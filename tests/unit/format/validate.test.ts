@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import {
+  describeIssue,
+  validateClassInkStroke,
+  validateLesson,
+  validateObject,
+  validatePage,
+} from '../../../src/format';
+import { sampleLesson } from '../../helpers/sample';
+
+// Tests break the lesson on purpose, so they reach into it untyped.
+type Loose = any;
+
+function issuePaths(value: unknown): string[] {
+  const result = validateLesson(value);
+  return result.ok ? [] : result.issues.map((issue) => issue.path);
+}
+
+describe('validateLesson', () => {
+  it("accepts the brief's sample lesson", () => {
+    expect(validateLesson(sampleLesson())).toMatchObject({ ok: true });
+  });
+
+  it('returns the same object, not a copy', () => {
+    const lesson = sampleLesson();
+    const result = validateLesson(lesson);
+    expect(result.ok && result.value).toBe(lesson);
+  });
+
+  it('accepts a blank page, a missing hidden, and shapes with no fill or outline', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].background = null;
+    delete lesson.pages[0].objects[0].hidden;
+    lesson.pages[0].objects[1].fill = null;
+    lesson.pages[0].objects[1].stroke = null;
+    delete lesson.pages[0].objects[1].label;
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
+  it('accepts a line that runs up and to the left', () => {
+    const lesson: Loose = sampleLesson();
+    Object.assign(lesson.pages[0].objects[1], { shape: 'line', width: -40, height: -10 });
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
+  it('accepts colours with an alpha channel', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[2].color = '#ffe60080';
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
+  it('keeps fields it does not know', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.author = 'B';
+    lesson.pages[0].notes = 'ask about friction';
+    lesson.pages[0].objects[0].rotation = 15;
+    const result = validateLesson(lesson);
+    expect(result).toMatchObject({ ok: true });
+    expect(lesson.pages[0].objects[0].rotation).toBe(15);
+  });
+
+  it('accepts an object type from a newer build', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects.push({ id: 'o9', type: 'image', layer: 'base', z: 0, src: 'assets/a.webp' });
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
+  it('still checks the common fields of an object type it does not know', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects.push({ id: 'o9', type: 'image', layer: 'sky', z: 0 });
+    expect(issuePaths(lesson)).toEqual(['pages[0].objects[3].layer']);
+  });
+
+  const broken: Array<[name: string, breakIt: (lesson: Loose) => void, path: string]> = [
+    ['another format', (l) => (l.format = 'flipchart'), 'format'],
+    ['a fractional version', (l) => (l.formatVersion = 1.5), 'formatVersion'],
+    ['no title', (l) => delete l.title, 'title'],
+    ['no pages', (l) => (l.pages = []), 'pages'],
+    ['a page that is not an object', (l) => (l.pages[0] = 'p1'), 'pages[0]'],
+    ['an empty page id', (l) => (l.pages[0].id = ''), 'pages[0].id'],
+    ['a zero page height', (l) => (l.pages[0].size = [612, 0]), 'pages[0].size'],
+    ['a page size with three numbers', (l) => (l.pages[0].size = [612, 792, 1]), 'pages[0].size'],
+    ['a missing background', (l) => delete l.pages[0].background, 'pages[0].background'],
+    [
+      'a background outside assets/',
+      (l) => (l.pages[0].background.asset = '../secrets.pdf'),
+      'pages[0].background.asset',
+    ],
+    ['pdfPage 0', (l) => (l.pages[0].background.pdfPage = 0), 'pages[0].background.pdfPage'],
+    ['objects that are not a list', (l) => (l.pages[0].objects = {}), 'pages[0].objects'],
+    ['no classInk', (l) => delete l.pages[0].classInk, 'pages[0].classInk'],
+    ['a layer that does not exist', (l) => (l.pages[0].objects[0].layer = 'top'), 'pages[0].objects[0].layer'],
+    ['z as text', (l) => (l.pages[0].objects[0].z = '0'), 'pages[0].objects[0].z'],
+    ['hidden as text', (l) => (l.pages[0].objects[0].hidden = 'yes'), 'pages[0].objects[0].hidden'],
+    ['text with no font size', (l) => delete l.pages[0].objects[0].fontSize, 'pages[0].objects[0].fontSize'],
+    ['text with zero width', (l) => (l.pages[0].objects[0].width = 0), 'pages[0].objects[0].width'],
+    ['a named colour', (l) => (l.pages[0].objects[0].color = 'red'), 'pages[0].objects[0].color'],
+    ['an alignment that does not exist', (l) => (l.pages[0].objects[0].align = 'justify'), 'pages[0].objects[0].align'],
+    ['x that is not finite', (l) => (l.pages[0].objects[0].x = Infinity), 'pages[0].objects[0].x'],
+    ['a shape kind that does not exist', (l) => (l.pages[0].objects[1].shape = 'star'), 'pages[0].objects[1].shape'],
+    ['a rectangle with negative width', (l) => (l.pages[0].objects[1].width = -1), 'pages[0].objects[1].width'],
+    ['a negative stroke width', (l) => (l.pages[0].objects[1].strokeWidth = -1), 'pages[0].objects[1].strokeWidth'],
+    ['a fill left out', (l) => delete l.pages[0].objects[1].fill, 'pages[0].objects[1].fill'],
+    ['toggle that is not a list', (l) => (l.pages[0].objects[1].onTap = { toggle: 'o1' }), 'pages[0].objects[1].onTap.toggle'],
+    ['onTap that is not an object', (l) => (l.pages[0].objects[1].onTap = 'o1'), 'pages[0].objects[1].onTap'],
+    ['ink with no points', (l) => (l.pages[0].objects[2].points = []), 'pages[0].objects[2].points'],
+    ['a point with no pressure', (l) => (l.pages[0].objects[2].points[1] = [104, 203]), 'pages[0].objects[2].points[1]'],
+    ['pressure above 1', (l) => (l.pages[0].objects[2].points[1] = [104, 203, 1.5]), 'pages[0].objects[2].points[1]'],
+    ['class ink with zero width', (l) => (l.pages[0].classInk[0].width = 0), 'pages[0].classInk[0].width'],
+    ['class ink with no id', (l) => delete l.pages[0].classInk[0].id, 'pages[0].classInk[0].id'],
+  ];
+
+  it.each(broken)('rejects %s', (_name, breakIt, path) => {
+    const lesson = sampleLesson();
+    breakIt(lesson);
+    expect(issuePaths(lesson)).toEqual([path]);
+  });
+
+  it('rejects things that are not lessons at all', () => {
+    expect(issuePaths(null)).toEqual(['']);
+    expect(issuePaths([])).toEqual(['']);
+    expect(issuePaths('lesson')).toEqual(['']);
+  });
+
+  it('rejects an id used twice on a page', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[2].id = 'o1';
+    const result = validateLesson(lesson);
+    expect(result).toMatchObject({
+      ok: false,
+      issues: [{ path: 'pages[0].objects[2].id', message: '"o1" is already used by pages[0].objects[0]' }],
+    });
+  });
+
+  it('rejects an id shared between a class ink stroke and an object', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].classInk[0].id = 'o2';
+    expect(issuePaths(lesson)).toEqual(['pages[0].classInk[0].id']);
+  });
+
+  it('rejects an id used on two different pages', () => {
+    const lesson: Loose = sampleLesson();
+    const second = structuredClone(lesson.pages[0]);
+    second.id = 'p2';
+    second.objects = [{ ...second.objects[0] }];
+    second.classInk = [];
+    lesson.pages.push(second);
+    expect(issuePaths(lesson)).toEqual(['pages[1].objects[0].id']);
+  });
+
+  it('reports every problem, not just the first', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.title = 7;
+    lesson.pages[0].objects[0].bold = 'yes';
+    lesson.pages[0].objects[1].height = -5;
+    expect(issuePaths(lesson)).toEqual(['title', 'pages[0].objects[0].bold', 'pages[0].objects[1].height']);
+  });
+
+  it('reports one issue for a stroke with many bad points', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[2].points = Array.from({ length: 500 }, () => [0, 0]);
+    expect(issuePaths(lesson)).toEqual(['pages[0].objects[2].points[0]']);
+  });
+});
+
+describe('validating one piece', () => {
+  it('accepts each piece of the sample on its own', () => {
+    const page = sampleLesson().pages[0]!;
+    expect(validatePage(page)).toMatchObject({ ok: true });
+    for (const object of page.objects) expect(validateObject(object)).toMatchObject({ ok: true });
+    expect(validateClassInkStroke(page.classInk[0])).toMatchObject({ ok: true });
+  });
+
+  it('names the field without a page prefix', () => {
+    const object: Loose = sampleLesson().pages[0]!.objects[0];
+    object.fontSize = -2;
+    const result = validateObject(object);
+    expect(result).toMatchObject({ ok: false, issues: [{ path: 'fontSize' }] });
+  });
+
+  it('rejects a page whose own ids repeat', () => {
+    const page: Loose = sampleLesson().pages[0];
+    page.classInk[0].id = 'p1';
+    const result = validatePage(page);
+    expect(result).toMatchObject({
+      ok: false,
+      issues: [{ path: 'classInk[0].id', message: '"p1" is already used by the page' }],
+    });
+  });
+});
+
+describe('describeIssue', () => {
+  it('reads as a sentence fragment', () => {
+    expect(describeIssue({ path: 'pages[0].size', message: 'must be [width, height]' })).toBe(
+      'pages[0].size must be [width, height]',
+    );
+    expect(describeIssue({ path: '', message: 'must be an object' })).toBe('lesson must be an object');
+  });
+});

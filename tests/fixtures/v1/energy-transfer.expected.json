@@ -1,0 +1,95 @@
+{
+  "format": "openpresent",
+  "formatVersion": 1,
+  "title": "Energy Transfer",
+  "pages": [
+    {
+      "id": "p1",
+      "size": [
+        612,
+        792
+      ],
+      "background": {
+        "asset": "assets/7635ed82e7ce75019543ad4fd4f0981c17dd4cebf42ca72491e9a4c059b01b8e.pdf",
+        "pdfPage": 1
+      },
+      "objects": [
+        {
+          "id": "o1",
+          "type": "text",
+          "layer": "middle",
+          "z": 0,
+          "x": 72,
+          "y": 140,
+          "width": 300,
+          "text": "Kinetic energy",
+          "fontSize": 18,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "hidden": true
+        },
+        {
+          "id": "o2",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "z": 1,
+          "x": 72,
+          "y": 100,
+          "width": 90,
+          "height": 28,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1,
+          "label": "Reveal",
+          "onTap": {
+            "toggle": [
+              "o1"
+            ]
+          }
+        },
+        {
+          "id": "o3",
+          "type": "ink",
+          "layer": "upper",
+          "z": 0,
+          "color": "#c0392b",
+          "width": 3,
+          "points": [
+            [
+              100,
+              200,
+              0.5
+            ],
+            [
+              104,
+              203,
+              0.6
+            ]
+          ]
+        }
+      ],
+      "classInk": [
+        {
+          "id": "k1",
+          "color": "#1c2530",
+          "width": 3,
+          "points": [
+            [
+              300,
+              400,
+              0.5
+            ],
+            [
+              306,
+              402,
+              0.5
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

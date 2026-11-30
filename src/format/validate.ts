@@ -1,0 +1,249 @@
+import { LAYERS } from './types';
+import type { ClassInkStroke, Lesson, LessonObject, Page } from './types';
+import { FORMAT } from './version';
+
+/** One thing wrong with a lesson, and where. `path` is empty for the root. */
+export interface Issue {
+  path: string;
+  message: string;
+}
+
+export type Validation<T> = { ok: true; value: T } | { ok: false; issues: Issue[] };
+
+type Fields = Record<string, unknown>;
+type Report = (path: string, message: string) => void;
+
+const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
+const ASSET_PATH = /^assets\/[\w.-]+$/;
+const ALIGNMENTS = ['left', 'center', 'right'];
+const SHAPES = ['rect', 'ellipse', 'line'];
+
+/** `pages[0].objects[2].fontSize must be more than 0` */
+export function describeIssue(issue: Issue): string {
+  return `${issue.path || 'lesson'} ${issue.message}`;
+}
+
+function isFields(value: unknown): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function at(path: string, key: string | number): string {
+  if (typeof key === 'number') return `${path}[${key}]`;
+  return path ? `${path}.${key}` : key;
+}
+
+function wantString(o: Fields, key: string, path: string, report: Report, allowEmpty = true): void {
+  const value = o[key];
+  if (typeof value !== 'string') report(at(path, key), 'must be a string');
+  else if (!allowEmpty && value === '') report(at(path, key), 'must not be empty');
+}
+
+interface NumberRule {
+  integer?: boolean;
+  min?: number;
+  above?: number;
+}
+
+function wantNumber(o: Fields, key: string, path: string, report: Report, rule: NumberRule = {}): void {
+  const value = o[key];
+  const where = at(path, key);
+  if (typeof value !== 'number' || !Number.isFinite(value)) return report(where, 'must be a number');
+  if (rule.integer && !Number.isInteger(value)) report(where, 'must be a whole number');
+  if (rule.min !== undefined && value < rule.min) report(where, `must be ${rule.min} or more`);
+  if (rule.above !== undefined && value <= rule.above) report(where, `must be more than ${rule.above}`);
+}
+
+function wantBoolean(o: Fields, key: string, path: string, report: Report): void {
+  if (typeof o[key] !== 'boolean') report(at(path, key), 'must be true or false');
+}
+
+function wantOneOf(o: Fields, key: string, path: string, report: Report, allowed: readonly string[]): void {
+  const value = o[key];
+  if (typeof value !== 'string' || !allowed.includes(value)) {
+    report(at(path, key), `must be one of: ${allowed.join(', ')}`);
+  }
+}
+
+function wantColor(o: Fields, key: string, path: string, report: Report, nullable = false): void {
+  const value = o[key];
+  if (nullable && value === null) return;
+  if (typeof value !== 'string' || !HEX_COLOR.test(value)) {
+    report(at(path, key), `must be a hex colour such as #1c2530${nullable ? ', or null' : ''}`);
+  }
+}
+
+function checkPoints(value: unknown, path: string, report: Report): void {
+  if (!Array.isArray(value) || value.length === 0) {
+    return report(path, 'must be a list with at least one point');
+  }
+  for (let i = 0; i < value.length; i++) {
+    const point: unknown = value[i];
+    const ok =
+      Array.isArray(point) &&
+      point.length === 3 &&
+      point.every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+      point[2] >= 0 &&
+      point[2] <= 1;
+    // A stroke can hold thousands of points, so stop at the first bad one.
+    if (!ok) return report(at(path, i), 'must be [x, y, pressure] with pressure from 0 to 1');
+  }
+}
+
+function checkTap(value: unknown, path: string, report: Report): void {
+  if (!isFields(value)) return report(path, 'must be an object');
+  const toggle = value.toggle;
+  if (!Array.isArray(toggle) || !toggle.every((id) => typeof id === 'string' && id !== '')) {
+    report(at(path, 'toggle'), 'must be a list of object ids');
+  }
+}
+
+function checkStroke(value: unknown, path: string, report: Report): void {
+  if (!isFields(value)) return report(path, 'must be an object');
+  wantString(value, 'id', path, report, false);
+  wantColor(value, 'color', path, report);
+  wantNumber(value, 'width', path, report, { above: 0 });
+  checkPoints(value.points, at(path, 'points'), report);
+}
+
+function checkObject(value: unknown, path: string, report: Report): void {
+  if (!isFields(value)) return report(path, 'must be an object');
+  wantString(value, 'id', path, report, false);
+  wantString(value, 'type', path, report, false);
+  wantOneOf(value, 'layer', path, report, LAYERS);
+  wantNumber(value, 'z', path, report);
+  if (value.hidden !== undefined) wantBoolean(value, 'hidden', path, report);
+  if (value.onTap !== undefined) checkTap(value.onTap, at(path, 'onTap'), report);
+
+  switch (value.type) {
+    case 'text':
+      wantNumber(value, 'x', path, report);
+      wantNumber(value, 'y', path, report);
+      wantNumber(value, 'width', path, report, { above: 0 });
+      wantString(value, 'text', path, report);
+      wantNumber(value, 'fontSize', path, report, { above: 0 });
+      wantBoolean(value, 'bold', path, report);
+      wantBoolean(value, 'italic', path, report);
+      wantOneOf(value, 'align', path, report, ALIGNMENTS);
+      wantColor(value, 'color', path, report);
+      break;
+    case 'shape': {
+      wantOneOf(value, 'shape', path, report, SHAPES);
+      wantNumber(value, 'x', path, report);
+      wantNumber(value, 'y', path, report);
+      // A line's width and height are the offset to its far end, so they may be negative.
+      const extent: NumberRule = value.shape === 'line' ? {} : { min: 0 };
+      wantNumber(value, 'width', path, report, extent);
+      wantNumber(value, 'height', path, report, extent);
+      wantColor(value, 'fill', path, report, true);
+      wantColor(value, 'stroke', path, report, true);
+      wantNumber(value, 'strokeWidth', path, report, { min: 0 });
+      if (value.label !== undefined) wantString(value, 'label', path, report);
+      break;
+    }
+    case 'ink':
+      wantColor(value, 'color', path, report);
+      wantNumber(value, 'width', path, report, { above: 0 });
+      checkPoints(value.points, at(path, 'points'), report);
+      break;
+    default:
+      // A type from a newer build. It is kept and written back, and never drawn.
+      break;
+  }
+}
+
+function checkBackground(value: unknown, path: string, report: Report): void {
+  if (value === null) return;
+  if (!isFields(value)) return report(path, 'must be an object, or null for a blank page');
+  if (typeof value.asset !== 'string' || !ASSET_PATH.test(value.asset)) {
+    report(at(path, 'asset'), 'must be a file inside assets/');
+  }
+  wantNumber(value, 'pdfPage', path, report, { integer: true, min: 1 });
+}
+
+function checkPage(value: unknown, path: string, report: Report): void {
+  if (!isFields(value)) return report(path, 'must be an object');
+  wantString(value, 'id', path, report, false);
+
+  const size = value.size;
+  const sizeOk =
+    Array.isArray(size) &&
+    size.length === 2 &&
+    size.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
+  if (!sizeOk) report(at(path, 'size'), 'must be [width, height], both more than 0');
+
+  checkBackground(value.background, at(path, 'background'), report);
+
+  const objects = value.objects;
+  if (!Array.isArray(objects)) report(at(path, 'objects'), 'must be a list');
+  else objects.forEach((object, i) => checkObject(object, at(at(path, 'objects'), i), report));
+
+  const classInk = value.classInk;
+  if (!Array.isArray(classInk)) report(at(path, 'classInk'), 'must be a list');
+  else classInk.forEach((stroke, i) => checkStroke(stroke, at(at(path, 'classInk'), i), report));
+}
+
+/** Pages, objects and class ink strokes share one set of ids across the lesson. */
+function checkUniqueIds(pages: unknown[], pathOf: (index: number) => string, report: Report): void {
+  const seen = new Map<string, string>();
+  const visit = (item: unknown, path: string): void => {
+    if (!isFields(item) || typeof item.id !== 'string' || item.id === '') return;
+    const first = seen.get(item.id);
+    if (first === undefined) seen.set(item.id, path || 'the page');
+    else report(at(path, 'id'), `"${item.id}" is already used by ${first}`);
+  };
+  pages.forEach((page, i) => {
+    const path = pathOf(i);
+    visit(page, path);
+    if (!isFields(page)) return;
+    if (Array.isArray(page.objects)) {
+      page.objects.forEach((object, j) => visit(object, at(at(path, 'objects'), j)));
+    }
+    if (Array.isArray(page.classInk)) {
+      page.classInk.forEach((stroke, j) => visit(stroke, at(at(path, 'classInk'), j)));
+    }
+  });
+}
+
+function collect<T>(value: unknown, check: (report: Report) => void): Validation<T> {
+  const issues: Issue[] = [];
+  check((path, message) => issues.push({ path, message }));
+  return issues.length === 0 ? { ok: true, value: value as T } : { ok: false, issues };
+}
+
+/**
+ * Checks a whole lesson against the current format. It never changes or copies
+ * the value, so fields this build does not know stay in place.
+ */
+export function validateLesson(value: unknown): Validation<Lesson> {
+  return collect(value, (report) => {
+    if (!isFields(value)) return report('', 'must be an object');
+    if (value.format !== FORMAT) report('format', `must be "${FORMAT}"`);
+    wantNumber(value, 'formatVersion', '', report, { integer: true, min: 1 });
+    wantString(value, 'title', '', report);
+
+    const pages = value.pages;
+    if (!Array.isArray(pages) || pages.length === 0) {
+      return report('pages', 'must be a list with at least one page');
+    }
+    pages.forEach((page, i) => checkPage(page, at('pages', i), report));
+    checkUniqueIds(pages, (i) => at('pages', i), report);
+  });
+}
+
+/** Checks one page on its own, including that its ids do not repeat. */
+export function validatePage(value: unknown): Validation<Page> {
+  return collect(value, (report) => {
+    checkPage(value, '', report);
+    checkUniqueIds([value], () => '', report);
+  });
+}
+
+/** Checks one object on its own. */
+export function validateObject(value: unknown): Validation<LessonObject> {
+  return collect(value, (report) => checkObject(value, '', report));
+}
+
+/** Checks one class ink stroke on its own. */
+export function validateClassInkStroke(value: unknown): Validation<ClassInkStroke> {
+  return collect(value, (report) => checkStroke(value, '', report));
+}

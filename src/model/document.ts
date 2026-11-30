@@ -1,0 +1,110 @@
+import type { AssetMap, Lesson, LessonFile } from '../format';
+import { CommandError } from './command';
+import type { Command } from './command';
+import { History } from './history';
+import { allIds } from './lookup';
+
+/** `p` for pages, `o` for objects, `k` for class ink strokes. */
+export type IdPrefix = 'p' | 'o' | 'k';
+
+export interface DocumentOptions {
+  /** A lesson saved by a newer build: it can be shown but not changed. */
+  readOnly?: boolean;
+}
+
+/**
+ * An open lesson: its data, its assets and its undo history.
+ *
+ * Read `lesson` freely, but change it only through `execute`, so every change
+ * can be undone and every listener hears about it.
+ */
+export class LessonDocument {
+  readonly lesson: Lesson;
+  readonly assets: AssetMap;
+  readonly readOnly: boolean;
+
+  #history = new History();
+  #listeners = new Set<() => void>();
+  #lastIssued = new Map<IdPrefix, number>();
+
+  constructor(file: LessonFile, options: DocumentOptions = {}) {
+    this.lesson = file.lesson;
+    this.assets = file.assets;
+    this.readOnly = options.readOnly ?? false;
+  }
+
+  /** Runs a command. Throws a CommandError, with the lesson untouched, if it cannot be done. */
+  execute(command: Command): void {
+    if (this.readOnly) throw new CommandError('This lesson is open read-only.');
+    this.#history.execute(command, this.lesson);
+    this.#notify();
+  }
+
+  undo(): boolean {
+    const changed = this.#history.undo(this.lesson);
+    if (changed) this.#notify();
+    return changed;
+  }
+
+  redo(): boolean {
+    const changed = this.#history.redo(this.lesson);
+    if (changed) this.#notify();
+    return changed;
+  }
+
+  get canUndo(): boolean {
+    return this.#history.canUndo;
+  }
+
+  get canRedo(): boolean {
+    return this.#history.canRedo;
+  }
+
+  get undoLabel(): string | null {
+    return this.#history.undoLabel;
+  }
+
+  get redoLabel(): string | null {
+    return this.#history.redoLabel;
+  }
+
+  /** True when there are changes that have not been saved. */
+  get isDirty(): boolean {
+    return this.#history.isDirty;
+  }
+
+  /** Call after the lesson has been written to disk. */
+  markSaved(): void {
+    this.#history.markSaved();
+    this.#notify();
+  }
+
+  /** Calls `listener` after every change. Returns a function that stops it. */
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  /**
+   * A new id such as `o7`, not used anywhere in the lesson. An id is never
+   * given out twice while the lesson is open, so undoing a delete cannot bring
+   * back an object whose id has since gone to another.
+   */
+  newId(prefix: IdPrefix): string {
+    const pattern = new RegExp(`^${prefix}(\\d+)$`);
+    let highest = this.#lastIssued.get(prefix) ?? 0;
+    for (const id of allIds(this.lesson)) {
+      const match = pattern.exec(id);
+      if (match) highest = Math.max(highest, Number(match[1]));
+    }
+    const next = highest + 1;
+    this.#lastIssued.set(prefix, next);
+    return `${prefix}${next}`;
+  }
+
+  #notify(): void {
+    for (const listener of [...this.#listeners]) listener();
+  }
+}

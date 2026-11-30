@@ -1,4 +1,7 @@
 {
+  // Config files and tests. There is no DOM lib here on purpose: the unit tests
+  // import src/format and src/model, so this also proves those two folders
+  // compile without any browser types.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -6,10 +9,15 @@
     "lib": ["ES2022"],
     "types": ["node"],
     "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "tests/render/**/*.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "tests/**/*.ts"]
 }
