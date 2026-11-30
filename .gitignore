@@ -1,0 +1,12 @@
+node_modules/
+dist/
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+
+# Local tooling
+.claude/
+.DS_Store
+*.local
