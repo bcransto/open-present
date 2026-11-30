@@ -1,12 +1,31 @@
 import { expect, test } from '@playwright/test';
 
-test('the blank app loads', async ({ page }) => {
+test('the app loads with a new lesson and the three-part window', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
 
   await page.goto('./');
 
   await expect(page).toHaveTitle('OpenPresent');
-  await expect(page.getByRole('heading', { name: 'OpenPresent' })).toBeVisible();
+  await expect(page.getByText('Untitled Lesson')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Layers' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Tool controls' })).toBeVisible();
+  await expect(page.locator('.op-page')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('the layers panel is left of the page and the controls panel is right of it', async ({ page }) => {
+  await page.goto('./');
+
+  const layers = (await page.getByRole('complementary', { name: 'Layers' }).boundingBox())!;
+  const stage = (await page.locator('.op-viewport').boundingBox())!;
+  const controls = (await page.getByRole('complementary', { name: 'Tool controls' }).boundingBox())!;
+
+  expect(layers.x).toBe(0);
+  expect(layers.x + layers.width).toBeCloseTo(stage.x, 0);
+  expect(stage.x + stage.width).toBeCloseTo(controls.x, 0);
+  expect(controls.x + controls.width).toBeCloseTo(page.viewportSize()!.width, 0);
 });

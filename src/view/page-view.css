@@ -1,0 +1,42 @@
+/* The area the page sits in. It fills whatever element hosts it. */
+.op-viewport {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
+  background: var(--stage, #dfe2e6);
+}
+
+/* A portrait page fits the width and scrolls. The gutter is reserved whether
+   or not a scrollbar shows, so the page's width never jumps. */
+.op-viewport[data-fit='width'] {
+  align-items: start;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* A landscape page fits whole, so nothing scrolls. */
+.op-viewport[data-fit='page'] {
+  align-items: center;
+}
+
+/* The sheet of paper, sized in CSS pixels. */
+.op-page {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 8%),
+    0 2px 8px rgb(0 0 0 / 14%);
+}
+
+/* The page's own coordinate space: one CSS pixel here is one PDF point, with
+   the origin at the top-left. Everything drawn on a page goes inside it. */
+.op-surface {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}

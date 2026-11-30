@@ -8,6 +8,8 @@ export { History } from './history';
 export { LessonDocument } from './document';
 export type { DocumentOptions, IdPrefix } from './document';
 export { allIds, idsOnPage, requirePage } from './lookup';
+export { LETTER, blankLesson, blankPage } from './blank';
+export type { Orientation } from './blank';
 export {
   addClassInk,
   addObject,

@@ -1,0 +1,144 @@
+<script lang="ts">
+  import type { Session } from './session.svelte';
+
+  let { session }: { session: Session } = $props();
+
+  const pageNumber = $derived(session.pageIndex + 1);
+</script>
+
+<header class="bar">
+  <div class="title" title={session.lesson.title}>{session.lesson.title}</div>
+
+  <nav class="pager" aria-label="Pages">
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="Previous page"
+      title="Previous page (←)"
+      disabled={!session.hasPrevious}
+      onclick={() => session.previous()}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+    </button>
+    <output class="count" aria-label="Page {pageNumber} of {session.pageCount}">
+      {pageNumber} / {session.pageCount}
+    </output>
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="Next page"
+      title="Next page (→)"
+      disabled={!session.hasNext}
+      onclick={() => session.next()}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+    </button>
+  </nav>
+
+  <div class="actions">
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="New portrait page"
+      title="New portrait page"
+      onclick={() => session.addBlankPage('portrait')}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <rect x="5.5" y="2.5" width="9" height="13" rx="1.5" />
+        <path d="M10 6.5v5M7.5 9h5" />
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="New landscape page"
+      title="New landscape page"
+      onclick={() => session.addBlankPage('landscape')}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <rect x="3.5" y="4.5" width="13" height="9" rx="1.5" />
+        <path d="M10 6.5v5M7.5 9h5" />
+      </svg>
+    </button>
+  </div>
+</header>
+
+<style>
+  .bar {
+    grid-area: bar;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px;
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .pager,
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .actions {
+    justify-content: flex-end;
+  }
+
+  .count {
+    min-width: 4.5em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+  }
+
+  .icon-button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .icon-button:hover:not(:disabled) {
+    background: var(--chrome-hover);
+  }
+
+  .icon-button:active:not(:disabled) {
+    background: var(--chrome-active);
+  }
+
+  .icon-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .icon-button:disabled {
+    color: var(--text-disabled);
+    cursor: default;
+  }
+
+  svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+</style>
