@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LayerName } from '../format';
   import { canHaveTapAction, objectKind, objectName, stackOf, tapTargets } from '../model';
+  import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -64,17 +65,7 @@
                   checked={other.chosen}
                   onchange={(event) => session.setTapTarget(other.id, event.currentTarget.checked)}
                 />
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  {#if other.kind === 'text'}
-                    <path d="M5 6.5V5h10v1.5M10 5v10M8 15h4" />
-                  {:else if other.kind === 'shape'}
-                    <rect x="4" y="5.5" width="12" height="9" rx="1" />
-                  {:else if other.kind === 'ink'}
-                    <path d="M3 13c2-6 4 4 6-2s3 3 4-1 2 1 4-2" />
-                  {:else}
-                    <circle cx="10" cy="10" r="5.5" />
-                  {/if}
-                </svg>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><KindIcon kind={other.kind} /></svg>
                 <span class="name">{other.name}</span>
               </label>
             </li>

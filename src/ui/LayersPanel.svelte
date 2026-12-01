@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { LayerName } from '../format';
   import { hasAction, objectKind, objectName, stackOf } from '../model';
+  import type { ObjectKind } from '../model';
+  import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -16,7 +18,7 @@
   interface Row {
     id: string;
     name: string;
-    kind: ReturnType<typeof objectKind>;
+    kind: ObjectKind;
     hidden: boolean;
     /** True if tapping it while teaching shows or hides something. */
     button: boolean;
@@ -167,17 +169,7 @@
               onpointerdown={(event) => rowPressed(event, item.id)}
               onclick={(event) => rowClicked(event, item.id)}
             >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                {#if item.kind === 'text'}
-                  <path d="M5 6.5V5h10v1.5M10 5v10M8 15h4" />
-                {:else if item.kind === 'shape'}
-                  <rect x="4" y="5.5" width="12" height="9" rx="1" />
-                {:else if item.kind === 'ink'}
-                  <path d="M3 13c2-6 4 4 6-2s3 3 4-1 2 1 4-2" />
-                {:else}
-                  <circle cx="10" cy="10" r="5.5" />
-                {/if}
-              </svg>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><KindIcon kind={item.kind} /></svg>
               <span class="name">{item.name}</span>
               {#if item.button}
                 <svg class="tap" viewBox="0 0 20 20" role="img" aria-label="Has a tap action">

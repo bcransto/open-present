@@ -60,6 +60,35 @@ test.beforeEach(async ({ page }) => {
   await expect(sheet(page)).toBeVisible();
 });
 
+test('each kind of object has its own small picture beside its name, in both panels', async ({ page }) => {
+  await addShape(page, 'Button', [100, 120], [220, 170]);
+  await addText(page, 100, 240, 'Words');
+  await page.keyboard.press('b');
+  await drag(page, [100, 330], [260, 350]);
+  await page.keyboard.press('v');
+
+  /** What is drawn inside an icon: the element, and enough of it to tell one mark from another. */
+  const markIn = (icon: Locator) =>
+    icon.evaluate((svg) => {
+      const mark = svg.firstElementChild!;
+      const isSvg = mark.namespaceURI === 'http://www.w3.org/2000/svg';
+      return `${isSvg ? '' : 'not svg: '}${mark.tagName} ${mark.getAttribute('d') ?? mark.getAttribute('width')}`;
+    });
+  const marks = { Words: 'path M5 6.5V5h10v1.5M10 5v10M8 15h4', Button: 'rect 12', Ink: 'path M3 13c2-6 4 4 6-2s3 3 4-1 2 1 4-2' };
+
+  for (const [name, mark] of Object.entries(marks)) {
+    expect(await markIn(rowButton(page, name).locator('svg').first()), `${name} in the layers panel`).toBe(mark);
+  }
+
+  // The same pictures stand beside the things a button can show or hide.
+  await rowButton(page, 'Button').click();
+  const targets = page.getByRole('region', { name: 'Action' }).getByRole('list');
+  for (const name of ['Words', 'Ink'] as const) {
+    const icon = targets.locator('label').filter({ hasText: name }).locator('svg');
+    expect(await markIn(icon), `${name} in the action list`).toBe(marks[name]);
+  }
+});
+
 test.describe('the layers panel', () => {
   test('starts with three empty layers between the class ink and the background', async ({ page }) => {
     for (const name of ['Upper', 'Middle', 'Base'] as const) {
