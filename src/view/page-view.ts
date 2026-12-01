@@ -1,10 +1,11 @@
 import type { AssetMap, Page } from '../format';
-import type { Bounds } from '../model';
+import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { InkLayer } from './ink-element';
 import { ObjectLayer } from './object-layer';
 import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
+import { createTextMeasurer } from './text-box';
 import './page-view.css';
 
 export interface PageViewState extends ObjectLayerState {
@@ -43,6 +44,8 @@ export class PageView {
   readonly objects: ObjectLayer;
   /** The page's class ink, and the stroke being drawn. */
   readonly ink: InkLayer;
+  /** How big a text box is when drawn here, which only the page that draws it can say. */
+  readonly measureText: TextMeasurer;
 
   readonly #background: PdfBackground;
   #erasing = new Set<Element>();
@@ -69,6 +72,7 @@ export class PageView {
     host.append(this.viewport);
 
     this.objects = new ObjectLayer(this.surface);
+    this.measureText = createTextMeasurer(this.surface, () => this.#scale);
     this.ink = new InkLayer(this.surface);
     this.#background = new PdfBackground(this.sheet);
     this.#resizeObserver = new ResizeObserver(() => this.#layout());
@@ -136,24 +140,6 @@ export class PageView {
       element.classList.add('is-erasing');
       this.#erasing.add(element);
     }
-  }
-
-  /**
-   * The space an object takes up on the page, in PDF points, or `null` if it
-   * is not drawn. A text box's height is only known once it is laid out, so
-   * this is measured from the screen.
-   */
-  boundsOf(id: string): Bounds | null {
-    const element = this.objects.elementFor(id);
-    if (!element) return null;
-    const sheet = this.sheet.getBoundingClientRect();
-    const box = element.getBoundingClientRect();
-    return {
-      left: (box.left - sheet.left) / this.#scale,
-      top: (box.top - sheet.top) / this.#scale,
-      width: box.width / this.#scale,
-      height: box.height / this.#scale,
-    };
   }
 
   destroy(): void {

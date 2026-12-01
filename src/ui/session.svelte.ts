@@ -26,6 +26,7 @@ import {
   findObject,
   hasAction,
   isShown,
+  measure,
   movePatch,
   removeObjects,
   restack,
@@ -38,7 +39,6 @@ import {
 import type {
   Alignment,
   Axis,
-  Bounds,
   Command,
   DocumentOptions,
   IdPrefix,
@@ -51,11 +51,18 @@ import type {
   Shown,
   StackPatch,
   StackShift,
+  TextMeasurer,
   TextStyle,
 } from '../model';
 import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
 import type { EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
+
+/** What a session has to be given, because it cannot work it out from the lesson. */
+export interface SessionOptions {
+  /** How big a text box is when drawn. Whatever draws the page supplies it. */
+  measureText: TextMeasurer;
+}
 
 /**
  * What the window is showing: the open lesson, the page in view, the active
@@ -92,10 +99,10 @@ export class Session implements Workspace {
   #textDefaults = $state.raw<TextStyle>({ ...DEFAULT_TEXT_STYLE });
   /** The kind and look of the next shape drawn. */
   #shapeDefaults = $state.raw<ShapeStyle>({ ...DEFAULT_SHAPE_STYLE });
-  /** Measures an object on the page. The page view provides it, since only it knows how tall text is. */
-  #measure: (id: string) => Bounds | null = () => null;
+  readonly #measureText: TextMeasurer;
 
-  constructor() {
+  constructor(options: SessionOptions) {
+    this.#measureText = options.measureText;
     this.#stopListening = this.#listen();
   }
 
@@ -414,11 +421,6 @@ export class Session implements Workspace {
 
   // ---- Arranging ----
 
-  /** Tells the session how to measure an object on the page. Called by the page area once it exists. */
-  setMeasurer(measure: (id: string) => Bounds | null): void {
-    this.#measure = measure;
-  }
-
   /** The selected object, when exactly one is selected. */
   get onlySelected(): LessonObject | null {
     const selected = this.selectedObjects;
@@ -474,14 +476,9 @@ export class Session implements Workspace {
     if (this.page.classInk.length > 0) this.run(clearClassInk(this.page.id));
   }
 
-  /** The selected objects that are drawn on the page, with the space each takes up. */
+  /** The selected objects with the space each takes up. */
   #measuredSelection(): Measured[] {
-    const measured: Measured[] = [];
-    for (const object of this.selectedObjects) {
-      const bounds = this.#measure(object.id);
-      if (bounds) measured.push({ id: object.id, bounds });
-    }
-    return measured;
+    return measure(this.selectedObjects, this.page, this.#measureText);
   }
 
   #applyStack(patches: readonly StackPatch[], label: string): void {

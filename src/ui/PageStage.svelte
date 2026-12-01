@@ -4,7 +4,13 @@
   import { PageView } from '../view/page-view';
   import type { Session } from './session.svelte';
 
-  let { session }: { session: Session } = $props();
+  interface Props {
+    session: Session;
+    /** Told when the page view is made, and with `null` when it goes. */
+    onview?: (view: PageView | null) => void;
+  }
+
+  let { session, onview }: Props = $props();
 
   let host: HTMLDivElement;
   let view = $state.raw<PageView>();
@@ -14,10 +20,10 @@
   onMount(() => {
     const created = new PageView(host);
     const workbench = new Workbench(session, created);
-    session.setMeasurer((id) => created.boundsOf(id));
     view = created;
+    onview?.(created);
     return () => {
-      session.setMeasurer(() => null);
+      onview?.(null);
       workbench.destroy();
       created.destroy();
     };

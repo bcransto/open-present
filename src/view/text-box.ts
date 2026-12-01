@@ -1,5 +1,6 @@
+import type { TextObject } from '../format';
 import { TEXT_LINE_HEIGHT } from '../model';
-import type { TextStyle } from '../model';
+import type { TextMeasurer, TextStyle } from '../model';
 import { createObjectElement } from './object-element';
 
 /** Makes the element for a saved text box, to be placed in the page surface. */
@@ -41,4 +42,32 @@ export function styleTextBox(element: HTMLElement, look: TextBoxLook, pageWidth:
   style.fontStyle = look.italic ? 'italic' : 'normal';
   style.textAlign = look.align;
   style.color = look.color;
+}
+
+/** Draws a saved text box into its element: its place, its formatting and its words. */
+export function drawTextObject(element: HTMLElement, text: TextObject, pageWidth: number): void {
+  styleTextBox(element, { ...text, autoWidth: text.autoWidth ?? false }, pageWidth);
+  if (element.textContent !== text.text) element.textContent = text.text;
+}
+
+/**
+ * Makes the measurer the model asks for: how big a text box is when drawn.
+ *
+ * It draws the box exactly as the page does, in the page's own surface, reads
+ * its size and takes it away again, all before the screen is next painted. So
+ * it measures the text object it is given, whether or not that box is on the
+ * page in view, and never a drawing that is out of date.
+ *
+ * @param scale screen pixels per point in the surface, at the time of asking
+ */
+export function createTextMeasurer(surface: HTMLElement, scale: () => number): TextMeasurer {
+  return (text, pageWidth) => {
+    const element = createTextElement();
+    drawTextObject(element, text, pageWidth);
+    element.style.visibility = 'hidden';
+    surface.append(element);
+    const box = element.getBoundingClientRect();
+    element.remove();
+    return { width: box.width / scale(), height: box.height / scale() };
+  };
 }

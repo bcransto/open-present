@@ -10,8 +10,17 @@
   import { Files } from './ui/files';
   import { Session } from './ui/session.svelte';
   import { listenForShortcuts } from './ui/shortcuts';
+  import type { PageView } from './view/page-view';
 
-  const session = new Session();
+  // Only the page area can say how big text is drawn, and it is made after
+  // the session. So the session is given a way to ask it once it is there.
+  let pageView: PageView | null = null;
+  const session = new Session({
+    measureText(text, pageWidth) {
+      if (!pageView) throw new Error('Text was measured before there was a page to draw it on.');
+      return pageView.measureText(text, pageWidth);
+    },
+  });
   const files = new Files(session);
   const autosaver = new Autosaver(session);
 
@@ -83,7 +92,7 @@
   {#if session.mode === 'prep'}
     <LayersPanel {session} />
   {/if}
-  <PageStage {session} />
+  <PageStage {session} onview={(view) => (pageView = view)} />
   {#if session.mode === 'prep'}
     <ControlsPanel {session} />
   {/if}

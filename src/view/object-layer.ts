@@ -3,7 +3,7 @@ import type { KnownObject, ObjectType, Page } from '../format';
 import { drawOrder, hasAction } from '../model';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
-import { createTextElement, styleTextBox } from './text-box';
+import { createTextElement, drawTextObject } from './text-box';
 
 export interface ObjectLayerState {
   /** Ids of the selected objects. */
@@ -30,13 +30,7 @@ interface Drawer<T extends KnownObject> {
 
 /** Each kind of object is drawn once, here. A new kind does not compile until it is too. */
 const DRAWERS: { [T in ObjectType]: Drawer<Extract<KnownObject, { type: T }>> } = {
-  text: {
-    create: createTextElement,
-    style(element, object, page) {
-      styleTextBox(element, { ...object, autoWidth: object.autoWidth ?? false }, page.size[0]);
-      if (element.textContent !== object.text) element.textContent = object.text;
-    },
-  },
+  text: { create: createTextElement, style: (element, object, page) => drawTextObject(element, object, page.size[0]) },
   shape: { create: createShapeElement, style: (element, object) => styleShape(element, object) },
   ink: { create: createInkElement, style: (element, object) => styleInk(element, object) },
 };
