@@ -171,13 +171,28 @@ describe('text', () => {
   it('restyles only the text boxes among the objects given, and only those that differ', async () => {
     const { doc, page } = await open();
     // o2 is bold already. o3 is not. o5 is a shape.
-    run(doc, edit.restyleText(page, ['o2', 'o3', 'o5'], { bold: true }));
+    run(doc, edit.restyleText(page, ['o2', 'o3', 'o5'], { bold: true }, measureText));
     expect(byId<TextObject>(page, 'o3').bold).toBe(true);
     expect(byId(page, 'o5')).not.toHaveProperty('bold');
     doc.undo();
     expect(doc.canUndo).toBe(false);
 
-    expect(edit.restyleText(page, ['o2'], { bold: true })).toBeNull();
+    expect(edit.restyleText(page, ['o2'], { bold: true }, measureText)).toBeNull();
+  });
+
+  it('saves a hugging box at the width its words take in their new formatting', async () => {
+    const { doc, page } = await open();
+    // o2 hugs 14 letters. At 28 points they measure 196 wide here, and at 14 points, 98.
+    run(doc, edit.restyleText(page, ['o2'], { fontSize: 14 }, measureText));
+    expect(byId<TextObject>(page, 'o2')).toMatchObject({ fontSize: 14, width: 98 });
+    doc.undo();
+    expect(byId<TextObject>(page, 'o2')).toMatchObject({ fontSize: 28, width: 190 });
+  });
+
+  it('leaves the width of a box that wraps alone when its formatting changes', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.restyleText(page, ['o4'], { fontSize: 30 }, measureText));
+    expect(byId<TextObject>(page, 'o4')).toMatchObject({ fontSize: 30, width: 190 });
   });
 
   it('makes a box hug its words, or wrap, and a box that wraps carries no field for it', async () => {

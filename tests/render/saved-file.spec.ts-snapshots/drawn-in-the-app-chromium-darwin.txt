@@ -21,7 +21,7 @@
           "z": 1,
           "x": 52.45714285714286,
           "y": 32.464285714285715,
-          "width": 114.79,
+          "width": 206.19,
           "autoWidth": true,
           "text": "Kinetic energy",
           "fontSize": 30,

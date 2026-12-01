@@ -1,4 +1,4 @@
-import { cleanText } from '../model';
+import { cleanText, hugWidth } from '../model';
 import type { TextStyle } from '../model';
 import { createObjectElement } from './object-element';
 import { styleTextBox } from './text-box';
@@ -60,7 +60,7 @@ export class TextBoxEditor {
     // The surface is scaled to fit the window. Measure in its own units.
     const scale = this.#surface.getBoundingClientRect().width / this.#surface.offsetWidth || 1;
     const width = this.element.getBoundingClientRect().width / scale;
-    return { text: cleanText(this.element.innerText), width: Math.max(1, Math.ceil(width * 100) / 100) };
+    return { text: cleanText(this.element.innerText), width: hugWidth(width) };
   }
 
   destroy(): void {

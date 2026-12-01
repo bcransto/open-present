@@ -304,6 +304,28 @@ test.describe('the Arrange controls', () => {
     expect(Number(await field(page, 'X').inputValue())).toBeCloseTo(before + 120 / scale, 0);
   });
 
+  test('a text box that hugs its words shows the width it is drawn at, after its formatting changes', async ({ page }) => {
+    await addText(page, 100, 150, 'Kinetic energy');
+    const box = boxNamed(page, 'Kinetic energy');
+    const scale = (await sheetBox(page)).width / 612;
+    /** How far the number in the W field is from the box's width on the page, in points. */
+    const off = async (): Promise<number> =>
+      Math.abs(Number(await field(page, 'W').inputValue()) - (await placeOf(page, box)).width / scale);
+    expect(await off()).toBeLessThan(0.1);
+
+    const text = page.getByRole('region', { name: 'Text' });
+    await text.getByLabel('Size').fill('30');
+    await text.getByLabel('Size').press('Enter');
+    await expect.poll(off).toBeLessThan(0.1);
+    await text.getByRole('button', { name: 'Bold', exact: true }).click();
+    await expect.poll(off).toBeLessThan(0.1);
+
+    // Told to wrap at the width shown, it stays on one line: the width was the true one.
+    const oneLine = (await placeOf(page, box)).height;
+    await arrange(page).getByLabel('Fit width to text').uncheck();
+    expect((await placeOf(page, box)).height).toBeCloseTo(oneLine, 0);
+  });
+
   test('give a text box a width to wrap at, or let it fit its text again', async ({ page }) => {
     await addText(page, 100, 150, 'Kinetic energy is the energy of motion');
     const box = boxNamed(page, 'Kinetic energy');

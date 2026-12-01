@@ -60,6 +60,7 @@ export {
   DEFAULT_TEXT_STYLE,
   TEXT_LINE_HEIGHT,
   cleanText,
+  hugWidth,
   isBlank,
   keepOnPage,
   placeTextBox,

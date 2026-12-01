@@ -18,7 +18,7 @@ import { nextZ } from './order';
 import type { ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
 import type { StackPatch, StackShift } from './stack';
-import { isBlank } from './text';
+import { hugWidth, isBlank } from './text';
 import type { TextStyle } from './text';
 
 /**
@@ -112,9 +112,25 @@ export function editText(page: Page, text: TextObject, words: string, style: Tex
   return updateObject(page.id, text.id, patch, 'Edit Text');
 }
 
-/** Changes the formatting of the text boxes among these objects, leaving any that already have it. */
-export function restyleText(page: Page, ids: readonly string[], change: Partial<TextStyle>): Command | null {
-  return restyle(page, objectsOn(page, ids).filter(isTextObject), change, 'Change Text');
+/**
+ * Changes the formatting of the text boxes among these objects, leaving any
+ * that already have it. A box that hugs its words is as wide as they are, so
+ * its width is measured again in the new formatting and saved with it.
+ */
+export function restyleText(
+  page: Page,
+  ids: readonly string[],
+  change: Partial<TextStyle>,
+  measureText: TextMeasurer,
+): Command | null {
+  const commands: Command[] = [];
+  for (const text of objectsOn(page, ids).filter(isTextObject)) {
+    if (!differsFrom(text, change)) continue;
+    const patch: ObjectPatch = { ...change };
+    if (text.autoWidth) patch.width = hugWidth(measureText({ ...text, ...change }, page.size[0]).width);
+    commands.push(updateObject(page.id, text.id, patch, 'Change Text'));
+  }
+  return asOne('Change Text', commands);
 }
 
 /** Sets whether a text box hugs its words or wraps at its width. */
@@ -142,13 +158,16 @@ export function labelShapes(page: Page, ids: readonly string[], label: string): 
   return restyle(page, objectsOn(page, ids).filter(isShapeObject), change, 'Change Label');
 }
 
+/** True if any field of the change is not what the object already has. */
+function differsFrom(object: LessonObject, change: ObjectPatch): boolean {
+  return Object.entries(change).some(([key, value]) => (object as unknown as Record<string, unknown>)[key] !== value);
+}
+
 /** The same change to each object that does not already have it, as one step. */
-function restyle<T extends LessonObject>(page: Page, objects: readonly T[], change: ObjectPatch, label: string): Command | null {
-  const differs = (object: T): boolean =>
-    Object.entries(change).some(([key, value]) => (object as unknown as Record<string, unknown>)[key] !== value);
+function restyle(page: Page, objects: readonly LessonObject[], change: ObjectPatch, label: string): Command | null {
   return asOne(
     label,
-    objects.filter(differs).map((object) => updateObject(page.id, object.id, change, label)),
+    objects.filter((object) => differsFrom(object, change)).map((object) => updateObject(page.id, object.id, change, label)),
   );
 }
 

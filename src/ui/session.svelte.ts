@@ -520,7 +520,7 @@ export class Session implements Workspace {
       return;
     }
 
-    this.#do(edit.restyleText(this.page, this.#selection, change));
+    this.#do(edit.restyleText(this.page, this.#selection, change, this.#measureText));
   }
 
   get #selectedText(): TextObject[] {

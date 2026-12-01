@@ -36,6 +36,15 @@ export function isBlank(text: string): boolean {
   return text.trim() === '';
 }
 
+/**
+ * The width saved for a box that hugs its words, from how wide they measure:
+ * rounded up to a hundredth of a point, so that a box later told to wrap at
+ * its saved width is never a hair too narrow for the words it held.
+ */
+export function hugWidth(measured: number): number {
+  return Math.max(1, Math.ceil(measured * 100) / 100);
+}
+
 /** Keeps a box's top-left corner on the page, so it cannot be dragged out of reach. */
 export function keepOnPage(
   x: number,

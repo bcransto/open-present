@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
@@ -22,10 +22,19 @@ import { addText, counter, importPdf, prep, selectRows, sheet, stroke, teach } f
  * because a text box's width depends on the system's fonts. If the file the
  * app writes is ever meant to change, that is a change to the format: see
  * "The lesson file" in the README before making a new copy.
+ *
+ * The copy has been remade once, on purpose. A heading whose size was changed
+ * after it was typed used to be saved with the width it had before (114.79
+ * points on a Mac). It is now saved with the width it is drawn at (206.19).
+ * That was the only difference.
  */
 const PDF = buildPdf([{ width: 612, height: 792, gray: 0.94, text: 'Forces' }]);
 
-/** The lesson this test saved on a Mac, kept as a fixture for the tests that open old files. */
+/**
+ * The lesson this test saved on a Mac when it was first written, kept as a
+ * fixture for the tests that open old files. It is a file version 1 really
+ * wrote, stale heading width and all, and is never remade.
+ */
 const fixturePath = fileURLToPath(new URL(`../fixtures/v${FORMAT_VERSION}/drawn-in-the-app.op`, import.meta.url));
 
 test.use({ viewport: { width: 1280, height: 900 } });
@@ -198,16 +207,9 @@ test('a lesson drawn with the tools is saved as the same file as ever', async ({
   expect(opened.warnings).toEqual([]);
   expect(writeLessonFile(opened)).toEqual(bytes);
 
-  // Kept once, from a Mac, as a fixture: a file that the app itself wrote.
+  // Kept once, from a Mac, as a fixture: a file that the app itself wrote. Only if it is missing.
   if (process.env.UPDATE_FIXTURES === '1' && !existsSync(fixturePath)) {
     writeFileSync(fixturePath, bytes);
     writeFileSync(fixturePath.replace(/\.op$/, '.expected.json'), `${JSON.stringify(opened.lesson, null, 2)}\n`);
   }
-});
-
-test('the fixture kept from this test is still the file the app wrote', () => {
-  // On the system it was saved on, drawing the lesson again gives the same file.
-  test.skip(process.platform !== 'darwin', 'The fixture was saved on a Mac, and text is measured with its fonts.');
-  const fixture = JSON.parse(strFromU8(unzipSync(new Uint8Array(readFileSync(fixturePath)))['lesson.json']!)) as unknown;
-  expect(`${JSON.stringify(fixture, null, 2)}\n`).toMatchSnapshot('drawn-in-the-app.txt');
 });
