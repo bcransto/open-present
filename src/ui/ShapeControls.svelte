@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { ShapeKind } from '../format';
+  import { SHAPE_KINDS } from '../format';
+  import { shapeKindName } from '../model';
   import ColourPicker, { FILL_COLOURS } from './ColourPicker.svelte';
   import type { Session } from './session.svelte';
 
@@ -9,11 +10,7 @@
   const isLine = $derived(style.shape === 'line');
   const hasSelection = $derived(session.selectedShapes.length > 0);
 
-  const kinds: Array<{ value: ShapeKind; name: string }> = [
-    { value: 'rect', name: 'Rectangle' },
-    { value: 'ellipse', name: 'Ellipse' },
-    { value: 'line', name: 'Line' },
-  ];
+  const kinds = SHAPE_KINDS.map((value) => ({ value, name: shapeKindName(value) }));
 
   const MAX_WIDTH = 40;
 

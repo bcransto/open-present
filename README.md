@@ -141,6 +141,24 @@ tests/
 `format/` and `model/` use no browser code, so they can be reused outside the browser. The unit
 tests are type-checked without browser types to keep it that way.
 
+### Adding a kind of object
+
+Text, shapes and ink are the kinds of object a page can hold. Each is set out once in each part of
+the code that needs to know about it. Add a new kind to `KnownObject` in `src/format/types.ts`,
+and the compiler stops at every one of them until the new kind is there too:
+
+| Where | What it says about a kind |
+| --- | --- |
+| `KNOWN_TYPES` in `src/format/types.ts` | that this build knows it |
+| `CHECKS` in `src/format/validate.ts` | which fields it must have, checked on opening |
+| `KINDS` in `src/model/kinds.ts` | its name, where it is, how it moves, whether it can be a button |
+| `DRAWERS` in `src/view/object-layer.ts` | how it is drawn |
+| `MARKS` in `src/ui/KindIcon.svelte` | its small picture in the panels |
+
+The compiler does not ask for three things, which have to be remembered: the kind's own styles in
+`src/view/page-view.css`, a fixture that holds one, and whichever tools and controls should act on
+it. An object of a kind this build does not know is kept, saved back and never drawn.
+
 ### Tests
 
 - **Unit tests** cover the format's validator, saving and reopening, every command's do and undo,

@@ -24,6 +24,11 @@ interface Kind<T extends KnownObject> {
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
 
+/** What to call each shape a shape object can be. */
+export function shapeKindName(kind: ShapeKind): string {
+  return SHAPE_NAMES[kind];
+}
+
 const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
   text: {
     name(object) {
