@@ -1,9 +1,26 @@
 <script lang="ts">
+  import { newLessonFromPdf } from './import-pdf';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
 
   const pageNumber = $derived(session.pageIndex + 1);
+
+  let pdfPicker: HTMLInputElement;
+  let opening = $state(false);
+
+  async function pdfPicked(): Promise<void> {
+    const file = pdfPicker.files?.[0];
+    // Empty the picker, so choosing the same file again still counts as a change.
+    pdfPicker.value = '';
+    if (!file) return;
+    opening = true;
+    try {
+      await newLessonFromPdf(session, file);
+    } finally {
+      opening = false;
+    }
+  }
 </script>
 
 <header class="bar">
@@ -36,6 +53,24 @@
   </nav>
 
   <div class="actions">
+    <button
+      type="button"
+      class="text-button"
+      title="Start a new lesson from a PDF, one page for each PDF page"
+      disabled={opening}
+      onclick={() => pdfPicker.click()}
+    >
+      {opening ? 'Opening…' : 'New from PDF'}
+    </button>
+    <input
+      bind:this={pdfPicker}
+      type="file"
+      accept="application/pdf,.pdf"
+      aria-label="PDF to start a new lesson from"
+      hidden
+      onchange={pdfPicked}
+    />
+    <span class="divider" aria-hidden="true"></span>
     <button
       type="button"
       class="icon-button"
@@ -101,12 +136,8 @@
     color: var(--text-muted);
   }
 
-  .icon-button {
-    display: grid;
-    place-items: center;
-    width: 30px;
+  button {
     height: 30px;
-    padding: 0;
     border: 0;
     border-radius: 6px;
     background: none;
@@ -114,22 +145,41 @@
     cursor: pointer;
   }
 
-  .icon-button:hover:not(:disabled) {
+  button:hover:not(:disabled) {
     background: var(--chrome-hover);
   }
 
-  .icon-button:active:not(:disabled) {
+  button:active:not(:disabled) {
     background: var(--chrome-active);
   }
 
-  .icon-button:focus-visible {
+  button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
 
-  .icon-button:disabled {
+  button:disabled {
     color: var(--text-disabled);
     cursor: default;
+  }
+
+  .icon-button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    padding: 0;
+  }
+
+  .text-button {
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+
+  .divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 4px;
+    background: var(--border);
   }
 
   svg {

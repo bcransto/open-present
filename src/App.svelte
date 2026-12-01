@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import ControlsPanel from './ui/ControlsPanel.svelte';
   import LayersPanel from './ui/LayersPanel.svelte';
+  import Notice from './ui/Notice.svelte';
   import PageStage from './ui/PageStage.svelte';
   import TopBar from './ui/TopBar.svelte';
   import { Session } from './ui/session.svelte';
@@ -24,6 +25,7 @@
   <LayersPanel />
   <PageStage {session} />
   <ControlsPanel />
+  <Notice {session} />
 </div>
 
 <style>

@@ -18,7 +18,7 @@
 
   $effect(() => {
     void session.revision;
-    view?.show(session.page);
+    view?.show(session.page, session.assets);
   });
 </script>
 

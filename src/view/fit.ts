@@ -17,6 +17,33 @@ export interface Fit {
   height: number;
 }
 
+/**
+ * The most pixels a page background may hold. A Letter page across the full
+ * width of a 4K display is about 19 million.
+ */
+export const MAX_BACKGROUND_PIXELS = 40_000_000;
+
+/**
+ * The size, in device pixels, to draw a page background at so that it is sharp:
+ * one canvas pixel for each screen pixel. If that would be more than
+ * `maxPixels`, it is scaled down, keeping its shape.
+ *
+ * @param width the page's width on screen, in CSS pixels
+ * @param height the page's height on screen, in CSS pixels
+ * @param pixelRatio device pixels per CSS pixel: 2 on a Retina display
+ */
+export function backingSize(
+  width: number,
+  height: number,
+  pixelRatio: number,
+  maxPixels = MAX_BACKGROUND_PIXELS,
+): [width: number, height: number] {
+  const fullWidth = width * pixelRatio;
+  const fullHeight = height * pixelRatio;
+  const shrink = Math.min(1, Math.sqrt(maxPixels / (fullWidth * fullHeight)));
+  return [Math.max(1, Math.round(fullWidth * shrink)), Math.max(1, Math.round(fullHeight * shrink))];
+}
+
 /** A page taller than it is wide. A square page counts as landscape. */
 export function isPortrait(page: Size): boolean {
   return page[1] > page[0];

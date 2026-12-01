@@ -10,6 +10,7 @@ export type { DocumentOptions, IdPrefix } from './document';
 export { allIds, idsOnPage, requirePage } from './lookup';
 export { LETTER, blankLesson, blankPage } from './blank';
 export type { Orientation } from './blank';
+export { lessonFromPdf, titleFromFileName } from './from-pdf';
 export {
   addClassInk,
   addObject,

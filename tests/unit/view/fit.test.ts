@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAGE_GUTTER, fitPage, isPortrait } from '../../../src/view/fit';
+import { MAX_BACKGROUND_PIXELS, PAGE_GUTTER, backingSize, fitPage, isPortrait } from '../../../src/view/fit';
 
 const PORTRAIT = [612, 792] as const;
 const LANDSCAPE = [792, 612] as const;
@@ -54,6 +54,34 @@ describe('a landscape page', () => {
   it('keeps the gutter clear on every side', () => {
     const fit = fitPage(LANDSCAPE, [2000, 700], 25);
     expect(fit.height).toBe(650);
+  });
+});
+
+describe('backingSize', () => {
+  it('is one canvas pixel for each screen pixel', () => {
+    expect(backingSize(748, 968, 1)).toEqual([748, 968]);
+    expect(backingSize(748, 968, 2)).toEqual([1496, 1936]);
+  });
+
+  it('rounds to whole pixels', () => {
+    expect(backingSize(747.6, 967.5, 1.5)).toEqual([1121, 1451]);
+  });
+
+  it('draws a Letter page across a whole 4K display at full resolution', () => {
+    const width = 3840;
+    const height = (3840 * 792) / 612;
+    expect(backingSize(width, height, 1)).toEqual([3840, Math.round(height)]);
+    expect(3840 * height).toBeLessThan(MAX_BACKGROUND_PIXELS);
+  });
+
+  it('scales down, keeping its shape, when it would be too many pixels', () => {
+    const [width, height] = backingSize(6000, 8000, 2, 1_000_000);
+    expect(width * height).toBeLessThanOrEqual(1_000_000 * 1.01);
+    expect(width / height).toBeCloseTo(6000 / 8000, 2);
+  });
+
+  it('is never less than one pixel', () => {
+    expect(backingSize(0, 0, 2)).toEqual([1, 1]);
   });
 });
 
