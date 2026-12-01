@@ -6,7 +6,8 @@ import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, Page as LessonPage } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
 import { openLessonFile, sheet, teach, turnToPage } from './helpers/page';
-import { whatIsOnThePage } from './helpers/seen';
+import { boundsOf } from '../../src/model';
+import { drawnBoxes, whatIsOnThePage } from './helpers/seen';
 
 /**
  * Opens every fixture lesson in the app and checks each page two ways, in
@@ -15,6 +16,9 @@ import { whatIsOnThePage } from './helpers/seen';
  *   - a picture of the page, against one saved earlier;
  *   - a list of every object as drawn (its place, size, colours and type),
  *     against one saved earlier, compared exactly.
+ *
+ * It also checks that each object is drawn in the box the model works out for
+ * it without a screen, which is what aligning, and later resizing, go by.
  *
  * A fixture is a `.op` file kept from each format version, so this proves that
  * old files still open and still look the same.
@@ -64,6 +68,13 @@ test.use({ viewport: { width: 1100, height: 1400 }, deviceScaleFactor: 2 });
  * ever loosened too far, they say so.
  */
 const PICTURE = { scale: 'device', threshold: 0.01, maxDiffPixels: 4 } as const;
+
+/**
+ * How far a drawn box can be from where the lesson says it is, in points. The
+ * browser lays things out on a grid of sixty-fourths of a pixel, so a place
+ * such as 32.4643 is drawn at 32.4531. The lesson's own number is the true one.
+ */
+const SNAP = 1 / 64 + 0.001;
 
 const MODES = ['prep', 'teach'] as const;
 type Mode = (typeof MODES)[number];
@@ -118,6 +129,22 @@ for (const fixture of fixtures) {
           expect(await whatIsOnThePage(page)).toMatchSnapshot(`${pictureName(fixture, index + 1, mode)}.txt`);
         });
       }
+
+      test(`page ${index + 1} has every object drawn in the box the model works out for it`, async ({ page }) => {
+        await showPage(page, lessonPage, index + 1, pages.length, 'prep');
+        const drawn = await drawnBoxes(page);
+
+        for (const object of lessonPage.objects) {
+          const onScreen = drawn[object.id]!;
+          // The size of text is the one thing the model has to be told, so it is
+          // told what the screen shows. Everything else it works out for itself.
+          const box = boundsOf(object, lessonPage, () => ({ width: onScreen.width, height: onScreen.height }))!;
+          for (const side of ['left', 'top', 'width', 'height'] as const) {
+            const apart = Math.abs(onScreen[side] - box[side]);
+            expect(apart, `${object.id} ${side}: drawn at ${onScreen[side]}, worked out as ${box[side]}`).toBeLessThan(SNAP);
+          }
+        }
+      });
     }
   });
 }

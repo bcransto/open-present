@@ -141,6 +141,10 @@ tests/
 `format/` and `model/` use no browser code, so they can be reused outside the browser. The unit
 tests are type-checked without browser types to keep it that way.
 
+Where every object is, and how big, is worked out in `model/` from the lesson alone. The one
+exception is the size of text, which depends on a font: whatever draws the page hands the model a
+way to measure it (`TextMeasurer` in `src/model/geometry.ts`).
+
 ### Adding a kind of object
 
 Text, shapes and ink are the kinds of object a page can hold. Each is set out once in each part of
@@ -151,7 +155,7 @@ and the compiler stops at every one of them until the new kind is there too:
 | --- | --- |
 | `KNOWN_TYPES` in `src/format/types.ts` | that this build knows it |
 | `CHECKS` in `src/format/validate.ts` | which fields it must have, checked on opening |
-| `KINDS` in `src/model/kinds.ts` | its name, where it is, how it moves, whether it can be a button |
+| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers typed to place it, whether it can be a button |
 | `DRAWERS` in `src/view/object-layer.ts` | how it is drawn |
 | `MARKS` in `src/ui/KindIcon.svelte` | its small picture in the panels |
 

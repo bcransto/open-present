@@ -86,3 +86,36 @@ export async function whatIsOnThePage(page: Page): Promise<string> {
   });
   return `${lines.join('\n')}\n`;
 }
+
+/** A rectangle on the page, in points from its top-left. */
+export interface DrawnBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The box each object on the page in view is drawn in, by its id, read from
+ * the screen. An object that is not showing is left out.
+ */
+export async function drawnBoxes(page: Page): Promise<Record<string, DrawnBox>> {
+  return page.evaluate(() => {
+    const surface = document.querySelector<HTMLElement>('.op-surface')!;
+    const frame = surface.getBoundingClientRect();
+    const scale = frame.width / surface.offsetWidth;
+    const boxes: Record<string, { left: number; top: number; width: number; height: number }> = {};
+    for (const element of surface.querySelectorAll<HTMLElement>('[data-object-id]')) {
+      const style = getComputedStyle(element);
+      if (style.display === 'none') continue;
+      const box = element.getBoundingClientRect();
+      boxes[element.dataset.objectId!] = {
+        left: (box.left - frame.left) / scale,
+        top: (box.top - frame.top) / scale,
+        width: box.width / scale,
+        height: box.height / scale,
+      };
+    }
+    return boxes;
+  });
+}
