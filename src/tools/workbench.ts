@@ -1,5 +1,6 @@
 import type { PageView } from '../view/page-view';
 import { SelectTool } from './select';
+import { ShapeTool } from './shape';
 import { TextTool } from './text';
 import { TextEditing } from './text-editing';
 import type { PagePointer, Tool, ToolId, Workspace } from './types';
@@ -25,6 +26,7 @@ export class Workbench {
     this.#tools = {
       select: new SelectTool(workspace, view, this.#editing),
       text: new TextTool(workspace, this.#editing),
+      shape: new ShapeTool(workspace, view),
     };
 
     view.viewport.addEventListener('pointerdown', this.#onPointerDown);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ShapeControls from './ShapeControls.svelte';
   import TextControls from './TextControls.svelte';
   import type { Session } from './session.svelte';
 
@@ -9,6 +10,9 @@
 <aside class="panel" aria-label="Tool controls">
   {#if session.showsTextControls}
     <TextControls {session} />
+  {/if}
+  {#if session.showsShapeControls}
+    <ShapeControls {session} />
   {/if}
 </aside>
 

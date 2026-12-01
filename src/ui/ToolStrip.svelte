@@ -8,6 +8,7 @@
   const tools: Array<{ id: ToolId; name: string; key: string }> = [
     { id: 'select', name: 'Select', key: 'V' },
     { id: 'text', name: 'Text', key: 'T' },
+    { id: 'shape', name: 'Shape', key: 'U' },
   ];
 </script>
 
@@ -23,8 +24,11 @@
       <svg viewBox="0 0 20 20" aria-hidden="true">
         {#if tool.id === 'select'}
           <path class="solid" d="M5 2.5v13l3.4-3.1 2.2 5 2-.9-2.2-4.9 4.6-.3z" />
-        {:else}
+        {:else if tool.id === 'text'}
           <path d="M4.5 6V4.5h11V6M10 4.5v11M7.5 15.5h5" />
+        {:else}
+          <rect x="3" y="3" width="9.5" height="9.5" rx="1" />
+          <circle cx="12.5" cy="12.5" r="4.75" />
         {/if}
       </svg>
     </button>

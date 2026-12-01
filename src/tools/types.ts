@@ -1,7 +1,7 @@
 import type { Page } from '../format';
-import type { Command, IdPrefix, TextStyle } from '../model';
+import type { Command, IdPrefix, ShapeStyle, TextStyle } from '../model';
 
-export type ToolId = 'select' | 'text';
+export type ToolId = 'select' | 'text' | 'shape';
 
 /** A text box that is being typed in. The workspace holds one while editing. */
 export interface EditingHandle {
@@ -45,6 +45,9 @@ export interface Workspace {
 
   /** The formatting in force: the open edit's, else the selected box's, else the default for new boxes. */
   readonly textStyle: TextStyle;
+
+  /** The look in force for shapes: the selected shape's, else the default for new shapes. */
+  readonly shapeStyle: ShapeStyle;
 }
 
 /** A pointer event on the page area, in the terms tools think in. */

@@ -13,6 +13,7 @@ export type ShortcutAction =
   | 'file.saveAs'
   | 'tool.select'
   | 'tool.text'
+  | 'tool.shape'
   | 'escape'
   | 'selection.delete'
   | 'edit.undo'
@@ -42,6 +43,7 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'file.saveAs', key: 's', cmd: true, shift: true },
   { action: 'tool.select', key: 'v' },
   { action: 'tool.text', key: 't' },
+  { action: 'tool.shape', key: 'u' },
   // Finishes a text box and returns to Select.
   { action: 'escape', key: 'Escape', whileTyping: true },
   { action: 'selection.delete', key: 'Delete' },

@@ -14,6 +14,18 @@ export { lessonFromPdf, titleFromFileName } from './from-pdf';
 export { LESSON_EXTENSION, fileNameFor } from './file-name';
 export { drawOrder, nextZ } from './order';
 export {
+  DEFAULT_SHAPE_STYLE,
+  SHAPE_LABEL_FONT_SIZE,
+  clampToPage,
+  isInvisibleShape,
+  isTooSmallToDraw,
+  labelColourOn,
+  shapeBounds,
+  shapeFromDrag,
+  shapeStyleOf,
+} from './shape';
+export type { ShapeBox, ShapeStyle } from './shape';
+export {
   DEFAULT_TEXT_STYLE,
   TEXT_LINE_HEIGHT,
   cleanText,

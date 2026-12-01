@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TextAlign } from '../format';
+  import ColourPicker from './ColourPicker.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -10,17 +11,6 @@
     { value: 'left', name: 'Align left', lines: 'M4 5h12M4 8.5h7M4 12h12M4 15.5h7' },
     { value: 'center', name: 'Align centre', lines: 'M4 5h12M6.5 8.5h7M4 12h12M6.5 15.5h7' },
     { value: 'right', name: 'Align right', lines: 'M4 5h12M9 8.5h7M4 12h12M9 15.5h7' },
-  ];
-
-  const colours: Array<{ value: string; name: string }> = [
-    { value: '#1c2530', name: 'Ink' },
-    { value: '#c0392b', name: 'Red' },
-    { value: '#b35c00', name: 'Orange' },
-    { value: '#1e7b34', name: 'Green' },
-    { value: '#0b6e8f', name: 'Blue' },
-    { value: '#6b3fa0', name: 'Purple' },
-    { value: '#7a8490', name: 'Grey' },
-    { value: '#ffffff', name: 'White' },
   ];
 
   const MIN_SIZE = 4;
@@ -116,28 +106,11 @@
 
   <div class="row top">
     <span class="label" id="text-colour-label">Colour</span>
-    <div class="swatches" role="group" aria-labelledby="text-colour-label">
-      {#each colours as colour (colour.value)}
-        <button
-          type="button"
-          class="swatch"
-          style:--swatch={colour.value}
-          aria-label={colour.name}
-          aria-pressed={style.color.toLowerCase() === colour.value}
-          title={colour.name}
-          onmousedown={keepCaret}
-          onclick={() => session.setTextStyle({ color: colour.value })}
-        ></button>
-      {/each}
-      <input
-        type="color"
-        class="custom"
-        aria-label="Another colour"
-        title="Another colour"
-        value={style.color.slice(0, 7)}
-        onchange={(event) => session.setTextStyle({ color: event.currentTarget.value })}
-      />
-    </div>
+    <ColourPicker
+      value={style.color}
+      labelledby="text-colour-label"
+      onpick={(color) => color && session.setTextStyle({ color })}
+    />
   </div>
 </section>
 
@@ -238,38 +211,6 @@
     stroke: currentColor;
     stroke-width: 1.5;
     stroke-linecap: round;
-  }
-
-  .swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .swatch {
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border: 1px solid rgb(0 0 0 / 22%);
-    border-radius: 50%;
-    background: var(--swatch);
-    cursor: pointer;
-  }
-
-  .swatch[aria-pressed='true'] {
-    box-shadow:
-      0 0 0 2px var(--chrome),
-      0 0 0 4px var(--accent);
-  }
-
-  .custom {
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: none;
-    cursor: pointer;
   }
 
   input:focus-visible,

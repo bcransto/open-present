@@ -1,0 +1,436 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { readLessonFile } from '../../src/format';
+import { fakeDisk, readDiskFile, setDisk, writeDiskFile } from './helpers/disk';
+
+const sheet = (page: Page) => page.locator('.op-page');
+/** Shapes saved on the page, not counting one that is being drawn. */
+const shapes = (page: Page) => page.locator('.op-shape:not(.op-shape-preview)');
+const preview = (page: Page) => page.locator('.op-shape-preview');
+const outlineOf = (shape: Locator) => shape.locator('.op-shape-outline');
+const toolButton = (page: Page, name: 'Select' | 'Text' | 'Shape') =>
+  page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name });
+const shapeControls = (page: Page) => page.getByRole('region', { name: 'Shape' });
+const kindButton = (page: Page, name: 'Rectangle' | 'Ellipse' | 'Line') =>
+  shapeControls(page).getByRole('button', { name });
+const fill = (page: Page, name: string) =>
+  page.getByRole('group', { name: 'Fill' }).getByRole('button', { name, exact: true });
+const outline = (page: Page, name: string) =>
+  page.getByRole('group', { name: 'Outline' }).getByRole('button', { name, exact: true });
+const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo' });
+
+async function expectTool(page: Page, name: 'Select' | 'Text' | 'Shape'): Promise<void> {
+  await expect(toolButton(page, name)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', name.toLowerCase());
+}
+
+/** Drags on the page between two points, given in screen pixels from the sheet's top-left. */
+async function drag(
+  page: Page,
+  from: [number, number],
+  to: [number, number],
+  options: { shift?: boolean; release?: boolean } = {},
+): Promise<void> {
+  const box = (await sheet(page).boundingBox())!;
+  await page.mouse.move(box.x + from[0], box.y + from[1]);
+  await page.mouse.down();
+  if (options.shift) await page.keyboard.down('Shift');
+  await page.mouse.move(box.x + (from[0] + to[0]) / 2, box.y + (from[1] + to[1]) / 2, { steps: 3 });
+  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 3 });
+  if (options.release !== false) await page.mouse.up();
+  if (options.shift && options.release !== false) await page.keyboard.up('Shift');
+}
+
+/** Where an element is on screen, relative to the sheet's top-left. */
+async function placeOf(page: Page, locator: Locator) {
+  const sheetBox = (await sheet(page).boundingBox())!;
+  const box = (await locator.boundingBox())!;
+  return { x: box.x - sheetBox.x, y: box.y - sheetBox.y, width: box.width, height: box.height };
+}
+
+async function clickPage(page: Page, x: number, y: number): Promise<void> {
+  await sheet(page).click({ position: { x, y } });
+}
+
+/** Draws a shape with the Shape tool. Leaves the Select tool active, with the shape selected. */
+async function draw(page: Page, from: [number, number], to: [number, number]): Promise<void> {
+  await page.keyboard.press('u');
+  await drag(page, from, to);
+  await expectTool(page, 'Select');
+}
+
+async function drawnAs(shape: Locator) {
+  return outlineOf(shape).evaluate((element) => ({
+    kind: element.tagName,
+    fill: element.getAttribute('fill'),
+    stroke: element.getAttribute('stroke'),
+    strokeWidth: element.getAttribute('stroke-width'),
+  }));
+}
+
+test.beforeEach(async ({ page }) => {
+  await fakeDisk(page);
+  await page.goto('./');
+  await expect(sheet(page)).toBeVisible();
+});
+
+test.describe('the Shape tool', () => {
+  test('U picks it, and it has a button', async ({ page }) => {
+    await page.keyboard.press('u');
+    await expectTool(page, 'Shape');
+    await page.keyboard.press('v');
+    await toolButton(page, 'Shape').click();
+    await expectTool(page, 'Shape');
+    await expect(shapeControls(page)).toBeVisible();
+  });
+
+  test('a drag draws a rectangle between its two ends, and leaves it selected with Select active', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 120], [260, 220]);
+
+    await expect(shapes(page)).toHaveCount(1);
+    await expect(preview(page)).toHaveCount(0);
+    const place = await placeOf(page, shapes(page));
+    expect(place.x).toBeCloseTo(100, 0);
+    expect(place.y).toBeCloseTo(120, 0);
+    expect(place.width).toBeCloseTo(160, 0);
+    expect(place.height).toBeCloseTo(100, 0);
+    expect(await drawnAs(shapes(page))).toEqual({ kind: 'rect', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: '1.5' });
+
+    await expect(shapes(page)).toContainClass('is-selected');
+    await expectTool(page, 'Select');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Shape/);
+  });
+
+  test('the shape shows while it is being drawn, and is the same once the drag ends', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 120], [260, 220], { release: false });
+
+    await expect(preview(page)).toHaveCount(1);
+    await expect(shapes(page)).toHaveCount(0);
+    const drawing = await placeOf(page, preview(page));
+
+    await page.mouse.up();
+    await expect(preview(page)).toHaveCount(0);
+    const drawn = await placeOf(page, shapes(page));
+    expect(drawn.x).toBeCloseTo(drawing.x, 0);
+    expect(drawn.y).toBeCloseTo(drawing.y, 0);
+    expect(drawn.width).toBeCloseTo(drawing.width, 0);
+    expect(drawn.height).toBeCloseTo(drawing.height, 0);
+  });
+
+  test('a drag up and to the left draws the same rectangle', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [260, 220], [100, 120]);
+
+    const place = await placeOf(page, shapes(page));
+    expect(place.x).toBeCloseTo(100, 0);
+    expect(place.y).toBeCloseTo(120, 0);
+    expect(place.width).toBeCloseTo(160, 0);
+    expect(place.height).toBeCloseTo(100, 0);
+  });
+
+  test('a click without a drag draws nothing', async ({ page }) => {
+    await page.keyboard.press('u');
+    await clickPage(page, 200, 200);
+
+    await expect(shapes(page)).toHaveCount(0);
+    await expect(preview(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+    await expectTool(page, 'Shape');
+  });
+
+  test('the kind chosen in the panel is the kind drawn', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Ellipse').click();
+    await drag(page, [100, 100], [220, 180]);
+    expect((await drawnAs(shapes(page))).kind).toBe('ellipse');
+
+    await page.keyboard.press('u');
+    await expect(kindButton(page, 'Ellipse')).toHaveAttribute('aria-pressed', 'true');
+    await kindButton(page, 'Line').click();
+    await drag(page, [100, 300], [300, 360]);
+
+    await expect(shapes(page)).toHaveCount(2);
+    const line = shapes(page).filter({ has: page.locator('line.op-shape-outline') });
+    expect(await drawnAs(line)).toMatchObject({ kind: 'line', fill: 'none', stroke: '#0b6e8f' });
+  });
+
+  test('a line runs from where the drag starts to where it ends, even up and to the left', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Line').click();
+    await drag(page, [300, 260], [120, 140]);
+
+    const ends = await outlineOf(shapes(page)).evaluate((line) => {
+      const scale = document.querySelector<HTMLElement>('.op-surface')!.getBoundingClientRect().width /
+        document.querySelector<HTMLElement>('.op-surface')!.offsetWidth;
+      const sheetBox = document.querySelector('.op-page')!.getBoundingClientRect();
+      const origin = line.closest('.op-shape')!.getBoundingClientRect();
+      const at = (x: string, y: string) => [
+        Math.round(origin.left - sheetBox.left + Number(line.getAttribute(x)) * scale),
+        Math.round(origin.top - sheetBox.top + Number(line.getAttribute(y)) * scale),
+      ];
+      return { start: at('x1', 'y1'), end: at('x2', 'y2') };
+    });
+    expect(ends).toEqual({ start: [300, 260], end: [120, 140] });
+  });
+
+  test('holding Shift draws a square', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 100], [260, 150], { shift: true });
+
+    const place = await placeOf(page, shapes(page));
+    expect(place.width).toBeCloseTo(160, 0);
+    expect(place.height).toBeCloseTo(160, 0);
+  });
+
+  test('a shape cannot be drawn past the edge of the page', async ({ page }) => {
+    const size = (await sheet(page).boundingBox())!;
+    await page.keyboard.press('u');
+    await drag(page, [100, 100], [-80, -60]);
+
+    const place = await placeOf(page, shapes(page));
+    expect(place.x).toBeCloseTo(0, 0);
+    expect(place.y).toBeCloseTo(0, 0);
+    expect(place.width).toBeCloseTo(100, 0);
+    expect(place.height).toBeCloseTo(100, 0);
+    expect(place.x + place.width).toBeLessThan(size.width);
+  });
+});
+
+test.describe('a drawn shape', () => {
+  test.beforeEach(async ({ page }) => {
+    await draw(page, [100, 120], [260, 220]);
+  });
+
+  test('can be moved with the Select tool, and the move undone', async ({ page }) => {
+    const before = await placeOf(page, shapes(page));
+    await drag(page, [150, 160], [270, 240]);
+
+    const after = await placeOf(page, shapes(page));
+    expect(after.x - before.x).toBeCloseTo(120, 0);
+    expect(after.y - before.y).toBeCloseTo(80, 0);
+    expect(after.width).toBeCloseTo(before.width, 0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Move/);
+
+    await page.keyboard.press('Meta+z');
+    const undone = await placeOf(page, shapes(page));
+    expect(undone.x).toBeCloseTo(before.x, 0);
+    expect(undone.y).toBeCloseTo(before.y, 0);
+  });
+
+  test('can be restyled: fill, outline, width and kind', async ({ page }) => {
+    await fill(page, 'Pale yellow').click();
+    await outline(page, 'Red').click();
+    await page.getByLabel('Width').fill('4');
+    await page.getByLabel('Width').press('Enter');
+    expect(await drawnAs(shapes(page))).toEqual({ kind: 'rect', fill: '#fdf0c4', stroke: '#c0392b', strokeWidth: '4' });
+
+    await kindButton(page, 'Ellipse').click();
+    expect(await drawnAs(shapes(page))).toEqual({ kind: 'ellipse', fill: '#fdf0c4', stroke: '#c0392b', strokeWidth: '4' });
+
+    await fill(page, 'None').click();
+    expect((await drawnAs(shapes(page))).fill).toBe('none');
+    await expect(fill(page, 'None')).toHaveAttribute('aria-pressed', 'true');
+
+    // Each change is its own step.
+    for (let step = 0; step < 5; step++) await undoButton(page).click();
+    expect(await drawnAs(shapes(page))).toEqual({ kind: 'rect', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: '1.5' });
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Shape/);
+  });
+
+  test('can be deleted, and brought back', async ({ page }) => {
+    await page.keyboard.press('Delete');
+    await expect(shapes(page)).toHaveCount(0);
+    await expect(shapeControls(page)).toHaveCount(0);
+
+    await page.keyboard.press('Meta+z');
+    await expect(shapes(page)).toHaveCount(1);
+  });
+
+  test('can be given a label, which sits in its middle', async ({ page }) => {
+    await page.getByLabel('Label').fill('Reveal');
+    await page.getByLabel('Label').press('Enter');
+
+    const label = shapes(page).locator('.op-shape-label');
+    await expect(label).toHaveText('Reveal');
+    const shapeBox = (await shapes(page).boundingBox())!;
+    const words = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const box = range.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+    // Within three pixels: letters do not sit exactly in the middle of their
+    // line, and by how much depends on the font.
+    expect(Math.abs(words.x - (shapeBox.x + shapeBox.width / 2))).toBeLessThan(3);
+    expect(Math.abs(words.y - (shapeBox.y + shapeBox.height / 2))).toBeLessThan(3);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Label/);
+
+    await page.getByLabel('Label').fill('');
+    await page.getByLabel('Label').press('Enter');
+    await expect(label).toHaveText('');
+  });
+
+  test('has a label that can be read on a dark fill', async ({ page }) => {
+    await page.getByLabel('Label').fill('Reveal');
+    await page.getByLabel('Label').press('Enter');
+    const label = shapes(page).locator('.op-shape-label');
+    await expect(label).toHaveCSS('color', 'rgb(28, 37, 48)');
+
+    await fill(page, 'Ink').click();
+    await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)');
+  });
+
+  test('is picked up by a click inside it even with no fill, but not by its empty corners as an ellipse', async ({ page }) => {
+    await fill(page, 'None').click();
+    await kindButton(page, 'Ellipse').click();
+    await clickPage(page, 400, 400);
+    await expect(shapes(page)).not.toContainClass('is-selected');
+
+    // The middle of the ellipse.
+    await clickPage(page, 180, 170);
+    await expect(shapes(page)).toContainClass('is-selected');
+
+    // Just inside the corner of its bounding box, which the ellipse does not reach.
+    await clickPage(page, 104, 123);
+    await expect(shapes(page)).not.toContainClass('is-selected');
+  });
+
+  test('with no fill, no outline and no label, shows a faint guide so it can still be found', async ({ page }) => {
+    await fill(page, 'None').click();
+    await outline(page, 'None').click();
+    await clickPage(page, 400, 400);
+
+    await expect(shapes(page)).toContainClass('is-invisible');
+    await expect(shapes(page)).toHaveCSS('outline-style', 'dashed');
+
+    await clickPage(page, 180, 170);
+    await expect(shapes(page)).toContainClass('is-selected');
+  });
+
+  test('sits under a shape drawn later', async ({ page }) => {
+    await fill(page, 'Ink').click();
+    await draw(page, [180, 160], [340, 280]);
+    await fill(page, 'Pale yellow').click();
+    await expect(shapes(page)).toHaveCount(2);
+
+    // Where the two overlap, a click picks the later one.
+    await clickPage(page, 400, 400);
+    await clickPage(page, 220, 190);
+    const selected = page.locator('.op-shape.is-selected');
+    await expect(selected).toHaveCount(1);
+    expect((await drawnAs(selected)).fill).toBe('#fdf0c4');
+  });
+
+  test('is left alone when the Shape tool is picked again and its controls are changed', async ({ page }) => {
+    await page.keyboard.press('u');
+    await expect(page.locator('.is-selected')).toHaveCount(0);
+    await kindButton(page, 'Line').click();
+    await outline(page, 'Red').click();
+
+    expect(await drawnAs(shapes(page))).toEqual({ kind: 'rect', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: '1.5' });
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Shape/);
+  });
+
+  test('keeps its look for the next shape drawn', async ({ page }) => {
+    await outline(page, 'Purple').click();
+
+    await draw(page, [300, 300], [380, 360]);
+    await expect(shapes(page)).toHaveCount(2);
+    expect(await drawnAs(page.locator('.op-shape.is-selected'))).toMatchObject({ stroke: '#6b3fa0' });
+  });
+});
+
+test.describe('a line', () => {
+  test('can be picked up a few pixels off its stroke, and has no fill or label controls', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Line').click();
+    await drag(page, [100, 200], [300, 200]);
+    await expect(shapeControls(page).getByRole('group', { name: 'Fill' })).toHaveCount(0);
+    await expect(page.getByLabel('Label')).toHaveCount(0);
+
+    await clickPage(page, 400, 400);
+    await expect(shapes(page)).not.toContainClass('is-selected');
+
+    await clickPage(page, 200, 205);
+    await expect(shapes(page)).toContainClass('is-selected');
+
+    await clickPage(page, 200, 230);
+    await expect(shapes(page)).not.toContainClass('is-selected');
+  });
+
+  test('can be dragged like any other shape', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Line').click();
+    await drag(page, [100, 200], [300, 260]);
+    const before = await placeOf(page, shapes(page));
+
+    await drag(page, [200, 230], [260, 330]);
+
+    const after = await placeOf(page, shapes(page));
+    expect(after.x - before.x).toBeCloseTo(60, 0);
+    expect(after.y - before.y).toBeCloseTo(100, 0);
+  });
+});
+
+test.describe('shapes and files', () => {
+  test('a saved lesson holds its shapes, and they come back when it is opened', async ({ page }) => {
+    await draw(page, [100, 120], [260, 220]);
+    await page.getByLabel('Label').fill('Reveal');
+    await page.getByLabel('Label').press('Enter');
+    await page.keyboard.press('u');
+    await kindButton(page, 'Line').click();
+    await drag(page, [300, 400], [120, 340]);
+    const before = await Promise.all([placeOf(page, shapes(page).nth(0)), placeOf(page, shapes(page).nth(1))]);
+
+    await setDisk(page, { saveAs: 'Shapes.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(page.locator('header .state')).toHaveCount(0);
+
+    const saved = readLessonFile((await readDiskFile(page, 'Shapes.op'))!);
+    expect(saved.lesson.pages[0]!.objects).toMatchObject([
+      { type: 'shape', shape: 'rect', layer: 'middle', z: 0, fill: '#d6ecf3', stroke: '#0b6e8f', label: 'Reveal' },
+      { type: 'shape', shape: 'line', layer: 'middle', z: 1 },
+    ]);
+    const line = saved.lesson.pages[0]!.objects[1] as { width: number; height: number };
+    expect(line.width).toBeLessThan(0);
+    expect(line.height).toBeLessThan(0);
+
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'New Lesson' }).click();
+    await expect(shapes(page)).toHaveCount(0);
+    await setDisk(page, { open: 'Shapes.op' });
+    await page.keyboard.press('Meta+o');
+
+    await expect(shapes(page)).toHaveCount(2);
+    await expect(shapes(page).locator('.op-shape-label').first()).toHaveText('Reveal');
+    const after = await Promise.all([placeOf(page, shapes(page).nth(0)), placeOf(page, shapes(page).nth(1))]);
+    for (const [index, place] of after.entries()) {
+      expect(place.x).toBeCloseTo(before[index]!.x, 0);
+      expect(place.y).toBeCloseTo(before[index]!.y, 0);
+      expect(place.width).toBeCloseTo(before[index]!.width, 0);
+      expect(place.height).toBeCloseTo(before[index]!.height, 0);
+    }
+  });
+
+  test('the version 1 fixture shows its Reveal button', async ({ page }) => {
+    const fixture = fileURLToPath(new URL('../fixtures/v1/energy-transfer.op', import.meta.url));
+    await writeDiskFile(page, 'energy-transfer.op', new Uint8Array(readFileSync(fixture)));
+    await setDisk(page, { open: 'energy-transfer.op' });
+    await page.keyboard.press('Meta+o');
+
+    await expect(shapes(page)).toHaveCount(1);
+    await expect(shapes(page).locator('.op-shape-label')).toHaveText('Reveal');
+    expect(await drawnAs(shapes(page))).toEqual({ kind: 'rect', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: '1' });
+    // The fixture's button is 90 by 28 points, at (72, 100).
+    const scale = (await sheet(page).boundingBox())!.width / 612;
+    const place = await placeOf(page, shapes(page));
+    expect(place.x).toBeCloseTo(72 * scale, 0);
+    expect(place.y).toBeCloseTo(100 * scale, 0);
+    expect(place.width).toBeCloseTo(90 * scale, 0);
+    expect(place.height).toBeCloseTo(28 * scale, 0);
+  });
+});

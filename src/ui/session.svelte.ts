@@ -1,6 +1,7 @@
-import { isTextObject } from '../format';
-import type { AssetMap, Lesson, LessonFile, LessonObject, Page, TextObject } from '../format';
+import { isShapeObject, isTextObject } from '../format';
+import type { AssetMap, Lesson, LessonFile, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import {
+  DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
   LessonDocument,
   addPage,
@@ -8,10 +9,11 @@ import {
   blankLesson,
   blankPage,
   removeObjects,
+  shapeStyleOf,
   textStyleOf,
   updateObject,
 } from '../model';
-import type { Command, DocumentOptions, IdPrefix, Orientation, TextStyle } from '../model';
+import type { Command, DocumentOptions, IdPrefix, Orientation, ShapeStyle, TextStyle } from '../model';
 import { titleFromFileName } from '../model';
 import type { EditingHandle, ToolId, Workspace } from '../tools/types';
 
@@ -39,6 +41,8 @@ export class Session implements Workspace {
   #draftStyle = $state.raw<TextStyle | null>(null);
   /** The formatting the next new text box starts with. */
   #textDefaults = $state.raw<TextStyle>({ ...DEFAULT_TEXT_STYLE });
+  /** The kind and look of the next shape drawn. */
+  #shapeDefaults = $state.raw<ShapeStyle>({ ...DEFAULT_SHAPE_STYLE });
 
   constructor() {
     this.#stopListening = this.#listen();
@@ -213,6 +217,10 @@ export class Session implements Workspace {
 
   setTool(tool: ToolId): void {
     this.finishEditing();
+    // The Text and Shape tools make new objects, and their controls set what
+    // the next one gets. Nothing stays selected, or those controls would
+    // restyle an object made earlier instead.
+    if (tool !== 'select') this.#selection = [];
     this.#tool = tool;
   }
 
@@ -313,6 +321,50 @@ export class Session implements Workspace {
 
   get #selectedText(): TextObject[] {
     return this.selectedObjects.filter(isTextObject);
+  }
+
+  // ---- Shapes ----
+
+  /** True when the shape controls have something to act on. */
+  get showsShapeControls(): boolean {
+    return this.#tool === 'shape' || this.selectedShapes.length > 0;
+  }
+
+  get selectedShapes(): ShapeObject[] {
+    return this.selectedObjects.filter(isShapeObject);
+  }
+
+  get shapeStyle(): ShapeStyle {
+    const [first] = this.selectedShapes;
+    return first ? shapeStyleOf(first) : this.#shapeDefaults;
+  }
+
+  /** Changes the kind or look of the selected shapes. It also becomes what the next new shape gets. */
+  setShapeStyle(change: Partial<ShapeStyle>): void {
+    this.#shapeDefaults = { ...this.#shapeDefaults, ...change };
+    this.#changeShapes(change, 'Change Shape');
+  }
+
+  /** The selected shape's label, or an empty string. */
+  get shapeLabel(): string {
+    return this.selectedShapes[0]?.label ?? '';
+  }
+
+  /** Sets the label of the selected shapes. An empty label removes it. */
+  setShapeLabel(label: string): void {
+    this.#changeShapes({ label: label === '' ? undefined : label }, 'Change Label');
+  }
+
+  #changeShapes(change: Partial<ShapeStyle> & { label?: string | undefined }, name: string): void {
+    const pageId = this.page.id;
+    const differs = (shape: ShapeObject): boolean =>
+      Object.entries(change).some(([key, value]) => shape[key as keyof ShapeObject] !== value);
+    const commands = this.selectedShapes
+      .filter(differs)
+      .map((shape) => updateObject(pageId, shape.id, change, name));
+    const [only] = commands;
+    if (commands.length === 1 && only) this.run(only);
+    else if (commands.length > 1) this.run(batch(name, commands));
   }
 
   // ---- Notices ----

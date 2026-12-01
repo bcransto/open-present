@@ -519,13 +519,24 @@ test.describe('the text controls', () => {
     });
   });
 
+  test('picking the Text tool again leaves the last box alone when the formatting is changed', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await expect(boxes(page)).toContainClass('is-selected');
+
+    await page.keyboard.press('t');
+    await expect(page.locator('.is-selected')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Bold' }).click();
+    await page.getByRole('button', { name: 'Red', exact: true }).click();
+
+    expect(await lookOf(boxes(page))).toMatchObject({ fontWeight: '400', color: 'rgb(28, 37, 48)' });
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Text/);
+  });
+
   test('show the formatting of the box that is selected', async ({ page }) => {
     await toolButton(page, 'Text').click();
     await page.getByRole('button', { name: 'Bold' }).click();
     await clickPage(page, 200, 150);
     await page.keyboard.type('Bold one');
-    await page.keyboard.press('Escape');
-    // The new box is left selected. Clear that, or the next change would restyle it.
     await page.keyboard.press('Escape');
 
     await toolButton(page, 'Text').click();

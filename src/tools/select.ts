@@ -1,4 +1,4 @@
-import { isTextObject } from '../format';
+import { isShapeObject, isTextObject } from '../format';
 import type { LessonObject } from '../format';
 import { keepOnPage, updateObject } from '../model';
 import type { PageView } from '../view/page-view';
@@ -8,8 +8,12 @@ import type { PagePointer, Tool, Workspace } from './types';
 /** How far the pointer must travel before a press becomes a drag, in screen pixels. */
 const DRAG_THRESHOLD = 3;
 
-/** An object with a place on the page. Text is the only kind so far. */
+/** An object with a place on the page that a drag can change: text and shapes. */
 type Placed = LessonObject & { x: number; y: number };
+
+function isPlaced(object: LessonObject): object is Placed {
+  return isTextObject(object) || isShapeObject(object);
+}
 
 interface Drag {
   object: Placed;
@@ -24,7 +28,7 @@ interface Drag {
 
 /**
  * The Select tool, as it works while preparing a lesson: a click selects, a
- * drag moves, and a double-click on a text box edits it.
+ * drag moves a text box or a shape, and a double-click on a text box edits it.
  */
 export class SelectTool implements Tool {
   readonly #workspace: Workspace;
@@ -47,7 +51,7 @@ export class SelectTool implements Tool {
     this.#workspace.select([object.id]);
 
     const element = this.#view.objects.elementFor(object.id);
-    if (element && isTextObject(object)) this.#startDrag(object, element, pointer);
+    if (element && isPlaced(object)) this.#startDrag(object, element, pointer);
   }
 
   doubleClick(pointer: PagePointer): void {

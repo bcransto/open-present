@@ -11,6 +11,8 @@ describe('the keymap', () => {
     expect(actionFor(press('v'), false)).toBe('tool.select');
     expect(actionFor(press('V'), false)).toBe('tool.select');
     expect(actionFor(press('t'), false)).toBe('tool.text');
+    expect(actionFor(press('u'), false)).toBe('tool.shape');
+    expect(actionFor(press('u'), true)).toBeNull();
   });
 
   it('undoes with Cmd+Z and redoes with Shift+Cmd+Z', () => {

@@ -34,6 +34,7 @@
         'file.saveAs': () => void files.saveAs(),
         'tool.select': () => session.setTool('select'),
         'tool.text': () => session.setTool('text'),
+        'tool.shape': () => session.setTool('shape'),
         escape: () => session.escape(),
         'selection.delete': () => session.deleteSelection(),
         'edit.undo': () => session.undo(),
