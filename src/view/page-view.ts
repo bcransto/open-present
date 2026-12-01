@@ -30,7 +30,7 @@ const NOTHING: PageViewState = {
  *       └── .op-page   the sheet, in CSS pixels
  *           ├── canvas.op-background   the PDF page, in device pixels
  *           └── .op-surface            the page's coordinate space, in PDF points
- *               ├── .op-text, .op-shape, .op-ink …   the page's objects
+ *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape or .op-ink
  *               └── svg.op-class-ink                 class ink, above them all
  */
 export class PageView {

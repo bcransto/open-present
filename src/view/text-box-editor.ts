@@ -1,5 +1,6 @@
 import { cleanText } from '../model';
 import type { TextStyle } from '../model';
+import { createObjectElement } from './object-element';
 import { styleTextBox } from './text-box';
 import type { TextBoxLook } from './text-box';
 
@@ -18,8 +19,8 @@ export class TextBoxEditor {
     this.#pageWidth = pageWidth;
     this.#look = look;
 
-    this.element = document.createElement('div');
-    this.element.className = 'op-text op-text-editor';
+    this.element = createObjectElement('op-text');
+    this.element.classList.add('op-text-editor');
     this.element.contentEditable = 'plaintext-only';
     this.element.spellcheck = false;
     this.element.setAttribute('role', 'textbox');

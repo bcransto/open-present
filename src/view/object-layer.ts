@@ -1,9 +1,9 @@
-import { isInkObject, isShapeObject, isTextObject } from '../format';
-import type { Page } from '../format';
+import { isKnownObject } from '../format';
+import type { KnownObject, ObjectType, Page } from '../format';
 import { drawOrder, hasAction } from '../model';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
-import { styleTextBox } from './text-box';
+import { createTextElement, styleTextBox } from './text-box';
 
 export interface ObjectLayerState {
   /** Ids of the selected objects. */
@@ -22,10 +22,28 @@ export interface ObjectLayerState {
   highlightId: string | null;
 }
 
-function createTextElement(): HTMLDivElement {
-  const element = document.createElement('div');
-  element.className = 'op-text';
-  return element;
+/** How one kind of object is drawn: the element made for it, and how that is kept up to date. */
+interface Drawer<T extends KnownObject> {
+  create(): HTMLElement;
+  style(element: HTMLElement, object: T, page: Page): void;
+}
+
+/** Each kind of object is drawn once, here. A new kind does not compile until it is too. */
+const DRAWERS: { [T in ObjectType]: Drawer<Extract<KnownObject, { type: T }>> } = {
+  text: {
+    create: createTextElement,
+    style(element, object, page) {
+      styleTextBox(element, { ...object, autoWidth: object.autoWidth ?? false }, page.size[0]);
+      if (element.textContent !== object.text) element.textContent = object.text;
+    },
+  },
+  shape: { create: createShapeElement, style: (element, object) => styleShape(element, object) },
+  ink: { create: createInkElement, style: (element, object) => styleInk(element, object) },
+};
+
+function drawerFor<T extends KnownObject>(object: T): Drawer<T> {
+  // The table is keyed by type, so the entry found is the one for this object.
+  return DRAWERS[object.type] as unknown as Drawer<T>;
 }
 
 /**
@@ -45,21 +63,11 @@ export class ObjectLayer {
     const seen = new Set<string>();
 
     drawOrder(page.objects).forEach((object, order) => {
-      let element: HTMLElement;
-      if (isTextObject(object)) {
-        element = this.#element(object.id, createTextElement);
-        styleTextBox(element, { ...object, autoWidth: object.autoWidth ?? false }, page.size[0]);
-        if (element.textContent !== object.text) element.textContent = object.text;
-      } else if (isShapeObject(object)) {
-        element = this.#element(object.id, createShapeElement);
-        styleShape(element, object);
-      } else if (isInkObject(object)) {
-        element = this.#element(object.id, createInkElement);
-        styleInk(element, object);
-      } else {
-        // An object type this build does not know is never drawn.
-        return;
-      }
+      // A kind of object this build does not know is never drawn.
+      if (!isKnownObject(object)) return;
+      const drawer = drawerFor(object);
+      const element = this.#element(object.id, drawer.create);
+      drawer.style(element, object, page);
       seen.add(object.id);
 
       // Stacking is set with z-index, not by moving elements around.

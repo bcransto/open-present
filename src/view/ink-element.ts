@@ -1,5 +1,6 @@
 import type { ClassInkStroke, InkPoint } from '../format';
 import { inkBounds, inkPath } from '../model';
+import { createObjectElement } from './object-element';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -48,8 +49,7 @@ function createSvg(): SVGSVGElement {
  *       └── path   the stroke, which is what a click selects
  */
 export function createInkElement(): HTMLDivElement {
-  const element = document.createElement('div');
-  element.className = 'op-ink';
+  const element = createObjectElement('op-ink');
   const svg = createSvg();
   svg.append(document.createElementNS(SVG, 'path'));
   element.append(svg);

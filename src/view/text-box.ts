@@ -1,5 +1,11 @@
 import { TEXT_LINE_HEIGHT } from '../model';
 import type { TextStyle } from '../model';
+import { createObjectElement } from './object-element';
+
+/** Makes the element for a saved text box, to be placed in the page surface. */
+export function createTextElement(): HTMLDivElement {
+  return createObjectElement('op-text');
+}
 
 /** The narrowest a self-sizing box may be forced to wrap, in points. */
 const MIN_WRAP_WIDTH = 72;
