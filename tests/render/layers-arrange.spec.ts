@@ -449,14 +449,23 @@ test.describe('several objects at once', () => {
     await expect(shapeNamed(page, 'B')).toContainClass('is-selected');
   });
 
-  test('align needs two or more selected', async ({ page }) => {
-    await rowButton(page, 'A').click();
-    await expect(arrange(page).getByRole('button', { name: 'Align left edges' })).toBeDisabled();
-    await expect(arrange(page).getByRole('button', { name: 'Distribute horizontally' })).toBeDisabled();
+  test('align needs two or more selected, and spacing out evenly needs three', async ({ page }) => {
+    const align = arrange(page).getByRole('button', { name: 'Align left edges' });
+    const spread = arrange(page).getByRole('button', { name: 'Distribute horizontally' });
 
+    await rowButton(page, 'A').click();
+    await expect(align).toBeDisabled();
+    await expect(spread).toBeDisabled();
+
+    // With two there is nothing to space out: both stay where they are.
     await rowButton(page, 'B').click({ modifiers: ['Shift'] });
-    await expect(arrange(page).getByRole('button', { name: 'Align left edges' })).toBeEnabled();
-    await expect(arrange(page).getByRole('button', { name: 'Distribute horizontally' })).toBeEnabled();
+    await expect(align).toBeEnabled();
+    await expect(spread).toBeDisabled();
+    await expect(spread).toHaveAttribute('title', 'Select three or more objects to space them evenly');
+
+    await rowButton(page, 'C').click({ modifiers: ['Shift'] });
+    await expect(spread).toBeEnabled();
+    await expect(spread).toHaveAttribute('title', 'Distribute horizontally');
   });
 
   test('align left lines their left edges up on the leftmost, as one step', async ({ page }) => {

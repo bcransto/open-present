@@ -174,7 +174,7 @@
           class="toggle"
           aria-label={spread.name}
           title={count < 3 ? 'Select three or more objects to space them evenly' : spread.name}
-          disabled={count < 2}
+          disabled={count < 3}
           onclick={() => session.distributeSelection(spread.value)}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d={spread.icon} /></svg>
