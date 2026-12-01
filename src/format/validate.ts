@@ -1,5 +1,5 @@
-import { LAYERS } from './types';
-import type { ClassInkStroke, Lesson, LessonObject, Page } from './types';
+import { LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isObjectType } from './types';
+import type { ClassInkStroke, Lesson, LessonObject, ObjectType, Page } from './types';
 import { FORMAT } from './version';
 
 /** One thing wrong with a lesson, and where. `path` is empty for the root. */
@@ -15,8 +15,6 @@ type Report = (path: string, message: string) => void;
 
 const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
 const ASSET_PATH = /^assets\/[\w.-]+$/;
-const ALIGNMENTS = ['left', 'center', 'right'];
-const SHAPES = ['rect', 'ellipse', 'line'];
 
 /** `pages[0].objects[2].fontSize must be more than 0` */
 export function describeIssue(issue: Issue): string {
@@ -114,43 +112,46 @@ function checkObject(value: unknown, path: string, report: Report): void {
   if (value.hidden !== undefined) wantBoolean(value, 'hidden', path, report);
   if (value.onTap !== undefined) checkTap(value.onTap, at(path, 'onTap'), report);
 
-  switch (value.type) {
-    case 'text':
-      wantNumber(value, 'x', path, report);
-      wantNumber(value, 'y', path, report);
-      wantNumber(value, 'width', path, report, { above: 0 });
-      if (value.autoWidth !== undefined) wantBoolean(value, 'autoWidth', path, report);
-      wantString(value, 'text', path, report);
-      wantNumber(value, 'fontSize', path, report, { above: 0 });
-      wantBoolean(value, 'bold', path, report);
-      wantBoolean(value, 'italic', path, report);
-      wantOneOf(value, 'align', path, report, ALIGNMENTS);
-      wantColor(value, 'color', path, report);
-      break;
-    case 'shape': {
-      wantOneOf(value, 'shape', path, report, SHAPES);
-      wantNumber(value, 'x', path, report);
-      wantNumber(value, 'y', path, report);
-      // A line's width and height are the offset to its far end, so they may be negative.
-      const extent: NumberRule = value.shape === 'line' ? {} : { min: 0 };
-      wantNumber(value, 'width', path, report, extent);
-      wantNumber(value, 'height', path, report, extent);
-      wantColor(value, 'fill', path, report, true);
-      wantColor(value, 'stroke', path, report, true);
-      wantNumber(value, 'strokeWidth', path, report, { min: 0 });
-      if (value.label !== undefined) wantString(value, 'label', path, report);
-      break;
-    }
-    case 'ink':
-      wantColor(value, 'color', path, report);
-      wantNumber(value, 'width', path, report, { above: 0 });
-      checkPoints(value.points, at(path, 'points'), report);
-      break;
-    default:
-      // A type from a newer build. It is kept and written back, and never drawn.
-      break;
-  }
+  // A type from a newer build has no check of its own. It is kept and written
+  // back, and never drawn.
+  if (isObjectType(value.type)) CHECKS[value.type](value, path, report);
 }
+
+type KindCheck = (value: Fields, path: string, report: Report) => void;
+
+/** The fields each kind of object has beyond those every object has. */
+const CHECKS: Record<ObjectType, KindCheck> = {
+  text(value, path, report) {
+    wantNumber(value, 'x', path, report);
+    wantNumber(value, 'y', path, report);
+    wantNumber(value, 'width', path, report, { above: 0 });
+    if (value.autoWidth !== undefined) wantBoolean(value, 'autoWidth', path, report);
+    wantString(value, 'text', path, report);
+    wantNumber(value, 'fontSize', path, report, { above: 0 });
+    wantBoolean(value, 'bold', path, report);
+    wantBoolean(value, 'italic', path, report);
+    wantOneOf(value, 'align', path, report, TEXT_ALIGNMENTS);
+    wantColor(value, 'color', path, report);
+  },
+  shape(value, path, report) {
+    wantOneOf(value, 'shape', path, report, SHAPE_KINDS);
+    wantNumber(value, 'x', path, report);
+    wantNumber(value, 'y', path, report);
+    // A line's width and height are the offset to its far end, so they may be negative.
+    const extent: NumberRule = value.shape === 'line' ? {} : { min: 0 };
+    wantNumber(value, 'width', path, report, extent);
+    wantNumber(value, 'height', path, report, extent);
+    wantColor(value, 'fill', path, report, true);
+    wantColor(value, 'stroke', path, report, true);
+    wantNumber(value, 'strokeWidth', path, report, { min: 0 });
+    if (value.label !== undefined) wantString(value, 'label', path, report);
+  },
+  ink(value, path, report) {
+    wantColor(value, 'color', path, report);
+    wantNumber(value, 'width', path, report, { above: 0 });
+    checkPoints(value.points, at(path, 'points'), report);
+  },
+};
 
 function checkBackground(value: unknown, path: string, report: Report): void {
   if (value === null) return;

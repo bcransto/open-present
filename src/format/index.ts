@@ -4,15 +4,26 @@
  * through this module. Nothing here uses the DOM.
  */
 export { FORMAT, FORMAT_VERSION } from './version';
-export { LAYERS, isInkObject, isShapeObject, isTextObject } from './types';
+export {
+  LAYERS,
+  SHAPE_KINDS,
+  TEXT_ALIGNMENTS,
+  isInkObject,
+  isKnownObject,
+  isObjectType,
+  isShapeObject,
+  isTextObject,
+} from './types';
 export type {
   ClassInkStroke,
   InkObject,
   InkPoint,
+  KnownObject,
   LayerName,
   Lesson,
   LessonObject,
   ObjectBase,
+  ObjectType,
   Page,
   PageBackground,
   ShapeKind,

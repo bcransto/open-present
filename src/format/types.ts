@@ -34,7 +34,9 @@ export interface ObjectBase {
   onTap?: TapAction;
 }
 
-export type TextAlign = 'left' | 'center' | 'right';
+/** The ways a text box's lines can be set. */
+export const TEXT_ALIGNMENTS = ['left', 'center', 'right'] as const;
+export type TextAlign = (typeof TEXT_ALIGNMENTS)[number];
 
 export interface TextObject extends ObjectBase {
   type: 'text';
@@ -56,7 +58,9 @@ export interface TextObject extends ObjectBase {
   color: string;
 }
 
-export type ShapeKind = 'rect' | 'ellipse' | 'line';
+/** The shapes a shape object can be. */
+export const SHAPE_KINDS = ['rect', 'ellipse', 'line'] as const;
+export type ShapeKind = (typeof SHAPE_KINDS)[number];
 
 export interface ShapeObject extends ObjectBase {
   type: 'shape';
@@ -87,12 +91,25 @@ export interface InkObject extends ObjectBase {
 }
 
 /**
+ * Every kind of object this build knows. A new kind is added here first: the
+ * compiler then points at each place that has to say what to do with it.
+ */
+export type KnownObject = TextObject | ShapeObject | InkObject;
+
+/** The `type` of each kind of object this build knows. */
+export type ObjectType = KnownObject['type'];
+
+/**
  * An object whose `type` this build does not know, written by a newer one.
  * It is kept and written back, and never drawn.
  */
 export type UnknownObject = ObjectBase;
 
-export type LessonObject = TextObject | ShapeObject | InkObject | UnknownObject;
+/**
+ * Anything a page can hold. Code that depends on the kind of object first
+ * asks `isKnownObject`, and then has one of the known kinds in hand.
+ */
+export type LessonObject = KnownObject | UnknownObject;
 
 /** Ink drawn while teaching. Always on top, and not an object. */
 export interface ClassInkStroke {
@@ -124,6 +141,19 @@ export interface Lesson {
   title: string;
   /** Never empty. */
   pages: Page[];
+}
+
+/** Has to name every known type, or it does not compile. */
+const KNOWN_TYPES: Record<ObjectType, true> = { text: true, shape: true, ink: true };
+
+/** True if this is the `type` of a kind of object this build knows. */
+export function isObjectType(type: unknown): type is ObjectType {
+  return typeof type === 'string' && Object.hasOwn(KNOWN_TYPES, type);
+}
+
+/** True unless the object is of a kind written by a newer build. */
+export function isKnownObject(object: LessonObject): object is KnownObject {
+  return isObjectType(object.type);
 }
 
 export function isTextObject(object: LessonObject): object is TextObject {
