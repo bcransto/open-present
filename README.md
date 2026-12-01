@@ -175,11 +175,12 @@ to alter how pages look:
    gh workflow run deploy.yml --ref <branch> -f new_pictures=true
    ```
 
-3. Download that run's `render-test-output` and copy the `*-linux.png` files into the snapshots
-   folder:
+3. Download that run's `render-test-output` into a folder of its own, look at the pictures, and
+   copy the `*-linux.png` files from its `tests/render/fixtures.spec.ts-snapshots/` into the same
+   folder here:
 
    ```bash
-   gh run download <run-id> -n render-test-output
+   gh run download <run-id> -n render-test-output -D /tmp/new-pictures
    ```
 
 A run whose render tests fail uploads the same `render-test-output`, with a picture of what it
