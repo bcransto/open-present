@@ -1,0 +1,560 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { buildPdf } from '../helpers/minimal-pdf';
+
+const sheet = (page: Page) => page.locator('.op-page');
+const layers = (page: Page) => page.getByRole('complementary', { name: 'Layers' });
+const group = (page: Page, name: 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
+/** A row in the layers panel, found by the object's name. */
+const row = (page: Page, name: string) => layers(page).locator('.row').filter({ has: page.locator('.name', { hasText: name }) });
+const rowButton = (page: Page, name: string) => row(page, name).locator('.pick');
+const arrange = (page: Page) => page.getByRole('region', { name: 'Arrange' });
+const field = (page: Page, name: 'X' | 'Y' | 'W' | 'H') => arrange(page).getByLabel(name, { exact: true });
+const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo' });
+const shapeNamed = (page: Page, label: string) =>
+  page.locator('.op-shape').filter({ has: page.locator('.op-shape-label', { hasText: label }) });
+const boxNamed = (page: Page, text: string) => page.locator('.op-text').filter({ hasText: text });
+
+/** The names of the rows in a layer, top first. */
+async function rowsIn(page: Page, name: 'Upper' | 'Middle' | 'Base'): Promise<string[]> {
+  return group(page, name).locator('.row .name').allTextContents();
+}
+
+async function sheetBox(page: Page) {
+  return (await sheet(page).boundingBox())!;
+}
+
+/** Drags on the page between two points, given in screen pixels from the sheet's top-left. */
+async function drag(page: Page, from: [number, number], to: [number, number]): Promise<void> {
+  const box = await sheetBox(page);
+  await page.mouse.move(box.x + from[0], box.y + from[1]);
+  await page.mouse.down();
+  await page.mouse.move(box.x + (from[0] + to[0]) / 2, box.y + (from[1] + to[1]) / 2, { steps: 3 });
+  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 3 });
+  await page.mouse.up();
+}
+
+async function clickPage(page: Page, x: number, y: number, modifiers?: Array<'Shift'>): Promise<void> {
+  await sheet(page).click({ position: { x, y }, modifiers });
+}
+
+/** Draws a filled rectangle with a label, which is also its name in the layers panel. */
+async function addShape(page: Page, label: string, from: [number, number], to: [number, number]): Promise<void> {
+  await page.keyboard.press('u');
+  await drag(page, from, to);
+  await page.getByLabel('Label').fill(label);
+  await page.getByLabel('Label').press('Enter');
+  await expect(shapeNamed(page, label)).toHaveCount(1);
+}
+
+async function addText(page: Page, x: number, y: number, text: string): Promise<void> {
+  await page.keyboard.press('t');
+  await clickPage(page, x, y);
+  await page.keyboard.type(text);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.op-text-editor')).toHaveCount(0);
+}
+
+/** Where an element is on screen, relative to the sheet's top-left. */
+async function placeOf(page: Page, locator: Locator) {
+  const origin = await sheetBox(page);
+  const box = (await locator.boundingBox())!;
+  return {
+    left: box.x - origin.x,
+    top: box.y - origin.y,
+    right: box.x - origin.x + box.width,
+    bottom: box.y - origin.y + box.height,
+    width: box.width,
+    height: box.height,
+  };
+}
+
+/** The label of the shape drawn on top at a point on the page. */
+async function topShapeAt(page: Page, x: number, y: number): Promise<string | null> {
+  const origin = await sheetBox(page);
+  return page.evaluate(
+    ([clientX, clientY]) =>
+      document.elementFromPoint(clientX!, clientY!)?.closest('.op-shape')?.querySelector('.op-shape-label')?.textContent ?? null,
+    [origin.x + x, origin.y + y],
+  );
+}
+
+/** Drags a row in the layers panel to just above or below another row, or into an empty layer. */
+async function dragRow(page: Page, name: string, target: Locator, where: 'above' | 'below' | 'into'): Promise<void> {
+  const from = (await rowButton(page, name).boundingBox())!;
+  const to = (await target.boundingBox())!;
+  const y = where === 'above' ? to.y + 3 : where === 'below' ? to.y + to.height - 3 : to.y + to.height / 2;
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, (from.y + y) / 2, { steps: 3 });
+  await page.mouse.move(to.x + 40, y, { steps: 3 });
+  await page.mouse.up();
+}
+
+/** Three overlapping rectangles, drawn in the order A, B, C, so C is on top. They all cover the point (200, 200). */
+async function threeShapes(page: Page): Promise<void> {
+  await addShape(page, 'A', [100, 120], [260, 260]);
+  await addShape(page, 'B', [150, 150], [320, 300]);
+  await addShape(page, 'C', [180, 180], [380, 240]);
+}
+
+/** Selects several objects by Shift-clicking their rows. */
+async function selectRows(page: Page, ...names: string[]): Promise<void> {
+  await rowButton(page, names[0]!).click();
+  for (const name of names.slice(1)) await rowButton(page, name).click({ modifiers: ['Shift'] });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./');
+  await expect(sheet(page)).toBeVisible();
+});
+
+test.describe('the layers panel', () => {
+  test('starts with three empty layers between the class ink and the background', async ({ page }) => {
+    for (const name of ['Upper', 'Middle', 'Base'] as const) {
+      await expect(group(page, name)).toContainText('Nothing here');
+    }
+    await expect(layers(page).locator('.fixed-row').first()).toContainText('Class ink');
+    await expect(layers(page).getByRole('button', { name: 'Clear' })).toBeDisabled();
+    await expect(layers(page).locator('.fixed-row').last()).toContainText('Background');
+    await expect(layers(page).locator('.fixed-row').last()).toContainText('Blank');
+  });
+
+  test('lists the page’s objects under their layer, the top one first', async ({ page }) => {
+    await threeShapes(page);
+    await addText(page, 120, 420, 'Kinetic energy\nsecond line');
+
+    expect(await rowsIn(page, 'Middle')).toEqual(['Kinetic energy', 'C', 'B', 'A']);
+    expect(await rowsIn(page, 'Upper')).toEqual([]);
+    expect(await rowsIn(page, 'Base')).toEqual([]);
+  });
+
+  test('names a shape with no label by its kind', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 100], [200, 160]);
+    expect(await rowsIn(page, 'Middle')).toEqual(['Rectangle']);
+  });
+
+  test('shows the PDF page behind the page in view', async ({ page }) => {
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'Notes.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(buildPdf([{ width: 612, height: 792 }, { width: 612, height: 792 }])),
+    });
+    await expect(layers(page).locator('.fixed-row').last()).toContainText('PDF page 1');
+    await page.keyboard.press('ArrowRight');
+    await expect(layers(page).locator('.fixed-row').last()).toContainText('PDF page 2');
+  });
+
+  test('a click on a row selects the object on the page, and the other way round', async ({ page }) => {
+    await threeShapes(page);
+
+    await rowButton(page, 'A').click();
+    await expect(shapeNamed(page, 'A')).toContainClass('is-selected');
+    await expect(shapeNamed(page, 'C')).not.toContainClass('is-selected');
+    await expect(rowButton(page, 'A')).toHaveAttribute('aria-pressed', 'true');
+
+    await clickPage(page, 360, 200);
+    await expect(rowButton(page, 'C')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rowButton(page, 'A')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('Shift and a click on a row adds it to the selection, or takes it out', async ({ page }) => {
+    await threeShapes(page);
+    await selectRows(page, 'A', 'B');
+    await expect(page.locator('.op-shape.is-selected')).toHaveCount(2);
+
+    await rowButton(page, 'A').click({ modifiers: ['Shift'] });
+    await expect(page.locator('.op-shape.is-selected')).toHaveCount(1);
+    await expect(shapeNamed(page, 'B')).toContainClass('is-selected');
+  });
+
+  test('a click on a row works from any tool, and leaves Select active', async ({ page }) => {
+    await threeShapes(page);
+    await page.keyboard.press('t');
+    await rowButton(page, 'B').click();
+
+    await expect(shapeNamed(page, 'B')).toContainClass('is-selected');
+    await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
+  });
+
+  test('the eye sets whether an object is hidden when the lesson starts', async ({ page }) => {
+    await threeShapes(page);
+    const eye = row(page, 'B').getByRole('button', { name: 'Starts hidden' });
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
+
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    // While preparing, a hidden object still shows, faintly, so it can be worked on.
+    await expect(shapeNamed(page, 'B')).toContainClass('starts-hidden');
+    await expect(shapeNamed(page, 'A')).not.toContainClass('starts-hidden');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Hide at Start/);
+
+    await eye.click();
+    await expect(shapeNamed(page, 'B')).not.toContainClass('starts-hidden');
+  });
+});
+
+test.describe('dragging rows', () => {
+  test.beforeEach(async ({ page }) => {
+    await threeShapes(page);
+    expect(await topShapeAt(page, 200, 200)).toBe('C');
+  });
+
+  test('within a layer changes which object is on top', async ({ page }) => {
+    await dragRow(page, 'A', rowButton(page, 'C'), 'above');
+
+    expect(await rowsIn(page, 'Middle')).toEqual(['A', 'C', 'B']);
+    expect(await topShapeAt(page, 200, 200)).toBe('A');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Reorder/);
+
+    await undoButton(page).click();
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'B', 'A']);
+    expect(await topShapeAt(page, 200, 200)).toBe('C');
+  });
+
+  test('down a layer sends an object behind the others', async ({ page }) => {
+    await dragRow(page, 'C', rowButton(page, 'A'), 'below');
+    expect(await rowsIn(page, 'Middle')).toEqual(['B', 'A', 'C']);
+    expect(await topShapeAt(page, 200, 200)).toBe('B');
+  });
+
+  test('to Upper puts that object above everything in Middle', async ({ page }) => {
+    await dragRow(page, 'A', group(page, 'Upper').locator('ul'), 'into');
+
+    expect(await rowsIn(page, 'Upper')).toEqual(['A']);
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'B']);
+    expect(await topShapeAt(page, 200, 200)).toBe('A');
+
+    // And it stays above them, whatever is added to Middle afterwards.
+    await addShape(page, 'D', [120, 140], [300, 280]);
+    expect(await rowsIn(page, 'Middle')).toEqual(['D', 'C', 'B']);
+    expect(await topShapeAt(page, 200, 200)).toBe('A');
+  });
+
+  test('to Base puts that object under everything else', async ({ page }) => {
+    await dragRow(page, 'C', group(page, 'Base').locator('ul'), 'into');
+
+    expect(await rowsIn(page, 'Base')).toEqual(['C']);
+    expect(await rowsIn(page, 'Middle')).toEqual(['B', 'A']);
+    expect(await topShapeAt(page, 200, 200)).toBe('B');
+  });
+
+  test('takes every selected row when one of them is dragged', async ({ page }) => {
+    await selectRows(page, 'A', 'C');
+    await dragRow(page, 'A', group(page, 'Upper').locator('ul'), 'into');
+
+    expect(await rowsIn(page, 'Upper')).toEqual(['C', 'A']);
+    expect(await rowsIn(page, 'Middle')).toEqual(['B']);
+    await undoButton(page).click();
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'B', 'A']);
+  });
+
+  test('a row dropped where it already is changes nothing', async ({ page }) => {
+    await dragRow(page, 'C', rowButton(page, 'B'), 'above');
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'B', 'A']);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Label/);
+  });
+
+  test('a press on a row without a drag is just a click', async ({ page }) => {
+    await rowButton(page, 'A').click();
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'B', 'A']);
+    await expect(shapeNamed(page, 'A')).toContainClass('is-selected');
+  });
+});
+
+test.describe('the Arrange controls', () => {
+  test('show for a selection, and not without one', async ({ page }) => {
+    await expect(arrange(page)).toHaveCount(0);
+    await addShape(page, 'A', [100, 120], [260, 260]);
+    await expect(arrange(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(arrange(page)).toHaveCount(0);
+  });
+
+  test('show a shape’s place and size in points, and set them', async ({ page }) => {
+    await addShape(page, 'A', [100, 120], [260, 260]);
+    const scale = (await sheetBox(page)).width / 612;
+    expect(Number(await field(page, 'X').inputValue())).toBeCloseTo(100 / scale, 0);
+    expect(Number(await field(page, 'Y').inputValue())).toBeCloseTo(120 / scale, 0);
+    expect(Number(await field(page, 'W').inputValue())).toBeCloseTo(160 / scale, 0);
+    expect(Number(await field(page, 'H').inputValue())).toBeCloseTo(140 / scale, 0);
+
+    await field(page, 'X').fill('72');
+    await field(page, 'X').press('Enter');
+    await field(page, 'Y').fill('144');
+    await field(page, 'Y').press('Enter');
+    await field(page, 'W').fill('216');
+    await field(page, 'W').press('Enter');
+    await field(page, 'H').fill('36');
+    await field(page, 'H').press('Enter');
+
+    const place = await placeOf(page, shapeNamed(page, 'A'));
+    expect(place.left).toBeCloseTo(72 * scale, 0);
+    expect(place.top).toBeCloseTo(144 * scale, 0);
+    expect(place.width).toBeCloseTo(216 * scale, 0);
+    expect(place.height).toBeCloseTo(36 * scale, 0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Resize/);
+
+    await undoButton(page).click();
+    expect((await placeOf(page, shapeNamed(page, 'A'))).height).toBeCloseTo(140, 0);
+    await expect(field(page, 'H')).not.toHaveValue('36');
+  });
+
+  test('put back the old number when a size is refused', async ({ page }) => {
+    await addShape(page, 'A', [100, 120], [260, 260]);
+    const before = await field(page, 'W').inputValue();
+
+    await field(page, 'W').fill('-50');
+    await field(page, 'W').press('Enter');
+
+    await expect(field(page, 'W')).toHaveValue(before);
+    expect((await placeOf(page, shapeNamed(page, 'A'))).width).toBeCloseTo(160, 0);
+    await expect(page.getByRole('alert')).toContainText('width must be 0 or more');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Label/);
+  });
+
+  test('follow the object when it is dragged', async ({ page }) => {
+    await addShape(page, 'A', [100, 120], [260, 260]);
+    const before = Number(await field(page, 'X').inputValue());
+    const scale = (await sheetBox(page)).width / 612;
+
+    await drag(page, [180, 190], [300, 190]);
+
+    expect(Number(await field(page, 'X').inputValue())).toBeCloseTo(before + 120 / scale, 0);
+  });
+
+  test('give a text box a width to wrap at, or let it fit its text again', async ({ page }) => {
+    await addText(page, 100, 150, 'Kinetic energy is the energy of motion');
+    const box = boxNamed(page, 'Kinetic energy');
+    const oneLine = (await placeOf(page, box)).height;
+    await expect(arrange(page).getByLabel('Fit width to text')).toBeChecked();
+    await expect(arrange(page).getByLabel('H', { exact: true })).toHaveCount(0);
+
+    await field(page, 'W').fill('100');
+    await field(page, 'W').press('Enter');
+
+    await expect(arrange(page).getByLabel('Fit width to text')).not.toBeChecked();
+    const wrapped = await placeOf(page, box);
+    const scale = (await sheetBox(page)).width / 612;
+    expect(wrapped.width).toBeCloseTo(100 * scale, 0);
+    expect(wrapped.height).toBeGreaterThan(oneLine * 2.5);
+
+    await arrange(page).getByLabel('Fit width to text').check();
+    expect((await placeOf(page, box)).height).toBeCloseTo(oneLine, 0);
+  });
+
+  test('move the selection to another layer', async ({ page }) => {
+    await threeShapes(page);
+    await rowButton(page, 'A').click();
+    await expect(arrange(page).getByRole('button', { name: 'Middle' })).toHaveAttribute('aria-pressed', 'true');
+
+    await arrange(page).getByRole('button', { name: 'Upper' }).click();
+
+    expect(await rowsIn(page, 'Upper')).toEqual(['A']);
+    expect(await topShapeAt(page, 200, 200)).toBe('A');
+    await expect(arrange(page).getByRole('button', { name: 'Upper' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Layer/);
+
+    await arrange(page).getByRole('button', { name: 'Base' }).click();
+    expect(await rowsIn(page, 'Base')).toEqual(['A']);
+    expect(await topShapeAt(page, 200, 200)).toBe('C');
+  });
+
+  test('move the selection forward, backward, to the front and to the back', async ({ page }) => {
+    await threeShapes(page);
+    await rowButton(page, 'A').click();
+
+    await arrange(page).getByRole('button', { name: 'Bring forward' }).click();
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'A', 'B']);
+    await arrange(page).getByRole('button', { name: 'Bring to front' }).click();
+    expect(await rowsIn(page, 'Middle')).toEqual(['A', 'C', 'B']);
+    expect(await topShapeAt(page, 200, 200)).toBe('A');
+
+    await arrange(page).getByRole('button', { name: 'Send backward' }).click();
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'A', 'B']);
+    await arrange(page).getByRole('button', { name: 'Send to back' }).click();
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'B', 'A']);
+  });
+});
+
+test.describe('several objects at once', () => {
+  test.beforeEach(async ({ page }) => {
+    await addShape(page, 'A', [80, 100], [160, 150]);
+    await addShape(page, 'B', [220, 200], [340, 300]);
+    await addShape(page, 'C', [400, 330], [460, 420]);
+  });
+
+  test('Shift and a click on the page adds to the selection, or takes away from it', async ({ page }) => {
+    await clickPage(page, 120, 125);
+    await clickPage(page, 280, 250, ['Shift']);
+    await expect(page.locator('.op-shape.is-selected')).toHaveCount(2);
+    await expect(rowButton(page, 'A')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rowButton(page, 'B')).toHaveAttribute('aria-pressed', 'true');
+
+    await clickPage(page, 120, 125, ['Shift']);
+    await expect(page.locator('.op-shape.is-selected')).toHaveCount(1);
+    await expect(shapeNamed(page, 'B')).toContainClass('is-selected');
+  });
+
+  test('Cmd+A selects everything on the page, and Delete removes it as one step', async ({ page }) => {
+    await page.keyboard.press('Meta+a');
+    await expect(page.locator('.op-shape.is-selected')).toHaveCount(3);
+
+    await page.keyboard.press('Delete');
+    await expect(page.locator('.op-shape')).toHaveCount(0);
+
+    await page.keyboard.press('Meta+z');
+    await expect(page.locator('.op-shape')).toHaveCount(3);
+    expect(await rowsIn(page, 'Middle')).toEqual(['C', 'B', 'A']);
+  });
+
+  test('a drag on one of them moves them all together, as one step', async ({ page }) => {
+    await selectRows(page, 'A', 'B');
+    const before = { a: await placeOf(page, shapeNamed(page, 'A')), b: await placeOf(page, shapeNamed(page, 'B')), c: await placeOf(page, shapeNamed(page, 'C')) };
+
+    await drag(page, [280, 250], [330, 310]);
+
+    const after = { a: await placeOf(page, shapeNamed(page, 'A')), b: await placeOf(page, shapeNamed(page, 'B')), c: await placeOf(page, shapeNamed(page, 'C')) };
+    expect(after.a.left - before.a.left).toBeCloseTo(50, 0);
+    expect(after.a.top - before.a.top).toBeCloseTo(60, 0);
+    expect(after.b.left - before.b.left).toBeCloseTo(50, 0);
+    expect(after.b.top - before.b.top).toBeCloseTo(60, 0);
+    expect(after.c.left).toBeCloseTo(before.c.left, 0);
+    await expect(page.locator('.op-shape.is-selected')).toHaveCount(2);
+
+    await undoButton(page).click();
+    expect((await placeOf(page, shapeNamed(page, 'A'))).left).toBeCloseTo(before.a.left, 0);
+    expect((await placeOf(page, shapeNamed(page, 'B'))).left).toBeCloseTo(before.b.left, 0);
+  });
+
+  test('dragged toward an edge, they stop together when the first one reaches it', async ({ page }) => {
+    await selectRows(page, 'A', 'B');
+    await drag(page, [280, 250], [80, 250]);
+
+    const a = await placeOf(page, shapeNamed(page, 'A'));
+    const b = await placeOf(page, shapeNamed(page, 'B'));
+    expect(a.left).toBeCloseTo(0, 0);
+    expect(b.left - a.left).toBeCloseTo(140, 0);
+  });
+
+  test('a click on one of them, without a drag, selects just that one', async ({ page }) => {
+    await selectRows(page, 'A', 'B');
+    await clickPage(page, 280, 250);
+
+    await expect(page.locator('.op-shape.is-selected')).toHaveCount(1);
+    await expect(shapeNamed(page, 'B')).toContainClass('is-selected');
+  });
+
+  test('align needs two or more selected', async ({ page }) => {
+    await rowButton(page, 'A').click();
+    await expect(arrange(page).getByRole('button', { name: 'Align left edges' })).toBeDisabled();
+    await expect(arrange(page).getByRole('button', { name: 'Distribute horizontally' })).toBeDisabled();
+
+    await rowButton(page, 'B').click({ modifiers: ['Shift'] });
+    await expect(arrange(page).getByRole('button', { name: 'Align left edges' })).toBeEnabled();
+    await expect(arrange(page).getByRole('button', { name: 'Distribute horizontally' })).toBeEnabled();
+  });
+
+  test('align left lines their left edges up on the leftmost, as one step', async ({ page }) => {
+    await page.keyboard.press('Meta+a');
+    await arrange(page).getByRole('button', { name: 'Align left edges' }).click();
+
+    for (const label of ['A', 'B', 'C']) expect((await placeOf(page, shapeNamed(page, label))).left).toBeCloseTo(80, 0);
+    expect((await placeOf(page, shapeNamed(page, 'B'))).top).toBeCloseTo(200, 0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Align/);
+
+    await undoButton(page).click();
+    expect((await placeOf(page, shapeNamed(page, 'B'))).left).toBeCloseTo(220, 0);
+    expect((await placeOf(page, shapeNamed(page, 'C'))).left).toBeCloseTo(400, 0);
+  });
+
+  test('align right, top, bottom and centres each line up what they say', async ({ page }) => {
+    await page.keyboard.press('Meta+a');
+    const places = async () => Promise.all(['A', 'B', 'C'].map((label) => placeOf(page, shapeNamed(page, label))));
+    const same = (values: number[], expected: number): void => {
+      for (const value of values) expect(value).toBeCloseTo(expected, 0);
+    };
+
+    await arrange(page).getByRole('button', { name: 'Align right edges' }).click();
+    same((await places()).map((place) => place.right), 460);
+    await undoButton(page).click();
+
+    await arrange(page).getByRole('button', { name: 'Align top edges' }).click();
+    same((await places()).map((place) => place.top), 100);
+    await undoButton(page).click();
+
+    await arrange(page).getByRole('button', { name: 'Align bottom edges' }).click();
+    same((await places()).map((place) => place.bottom), 420);
+    await undoButton(page).click();
+
+    await arrange(page).getByRole('button', { name: 'Align horizontal centres' }).click();
+    same((await places()).map((place) => place.left + place.width / 2), 270);
+    await undoButton(page).click();
+
+    await arrange(page).getByRole('button', { name: 'Align vertical centres' }).click();
+    same((await places()).map((place) => place.top + place.height / 2), 260);
+  });
+
+  test('distribute makes the gaps between them equal, leaving the two at the ends alone', async ({ page }) => {
+    await page.keyboard.press('Meta+a');
+    await arrange(page).getByRole('button', { name: 'Distribute horizontally' }).click();
+
+    const [a, b, c] = await Promise.all(['A', 'B', 'C'].map((label) => placeOf(page, shapeNamed(page, label))));
+    expect(a!.left).toBeCloseTo(80, 0);
+    expect(c!.left).toBeCloseTo(400, 0);
+    expect(b!.left - a!.right).toBeCloseTo(c!.left - b!.right, 0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Distribute/);
+
+    await arrange(page).getByRole('button', { name: 'Distribute vertically' }).click();
+    const [a2, b2, c2] = await Promise.all(['A', 'B', 'C'].map((label) => placeOf(page, shapeNamed(page, label))));
+    expect(b2!.top - a2!.bottom).toBeCloseTo(c2!.top - b2!.bottom, 0);
+  });
+});
+
+test.describe('text and shapes together', () => {
+  test('align by the bottom uses each text box’s real height', async ({ page }) => {
+    await addShape(page, 'A', [80, 100], [160, 260]);
+    await addText(page, 220, 120, 'Small');
+    await page.keyboard.press('t');
+    await page.getByLabel('Size').fill('48');
+    await page.getByLabel('Size').press('Enter');
+    await clickPage(page, 320, 180);
+    await page.keyboard.type('Large');
+    await page.keyboard.press('Escape');
+
+    await page.keyboard.press('Meta+a');
+    await arrange(page).getByRole('button', { name: 'Align bottom edges' }).click();
+
+    const bottoms = await Promise.all([
+      placeOf(page, shapeNamed(page, 'A')),
+      placeOf(page, boxNamed(page, 'Small')),
+      placeOf(page, boxNamed(page, 'Large')),
+    ]);
+    expect(bottoms[1]!.bottom).toBeCloseTo(bottoms[0]!.bottom, 0);
+    expect(bottoms[2]!.bottom).toBeCloseTo(bottoms[0]!.bottom, 0);
+    expect(bottoms[2]!.height).toBeGreaterThan(bottoms[1]!.height * 2);
+  });
+
+  test('a shape moved to Upper sits above text in Middle, and one moved to Base sits under it', async ({ page }) => {
+    await addShape(page, 'Cover', [100, 100], [300, 180]);
+    await addText(page, 120, 140, 'Answer');
+    const answer = boxNamed(page, 'Answer');
+    const origin = await sheetBox(page);
+    const textBox = (await answer.boundingBox())!;
+    const onTop = () =>
+      page.evaluate(
+        ([x, y]) => document.elementFromPoint(x!, y!)?.closest('.op-text, .op-shape')?.className ?? '',
+        [textBox.x + textBox.width / 2, textBox.y + textBox.height / 2],
+      );
+    expect(origin.width).toBeGreaterThan(0);
+    expect(await onTop()).toContain('op-text');
+
+    await rowButton(page, 'Cover').click();
+    await arrange(page).getByRole('button', { name: 'Upper' }).click();
+    expect(await onTop()).toContain('op-shape');
+
+    await arrange(page).getByRole('button', { name: 'Base' }).click();
+    expect(await onTop()).toContain('op-text');
+  });
+});

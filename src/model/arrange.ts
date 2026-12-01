@@ -1,0 +1,120 @@
+/** The rectangle an object covers on the page, in points. */
+export interface Bounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** An object and the space it takes up. A text box's height comes from laying it out, so it is measured, not stored. */
+export interface Measured {
+  id: string;
+  bounds: Bounds;
+}
+
+/** How far to move one object. */
+export interface Move {
+  id: string;
+  dx: number;
+  dy: number;
+}
+
+export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+export type Axis = 'horizontal' | 'vertical';
+
+/** How much of an object must stay on the page so it can always be found again, in points. */
+export const KEEP_ON_PAGE = 10;
+
+const right = (bounds: Bounds): number => bounds.left + bounds.width;
+const bottom = (bounds: Bounds): number => bounds.top + bounds.height;
+
+/** The smallest rectangle that holds all of these. */
+export function boundsOfAll(items: readonly Measured[]): Bounds {
+  const left = Math.min(...items.map((item) => item.bounds.left));
+  const top = Math.min(...items.map((item) => item.bounds.top));
+  return {
+    left,
+    top,
+    width: Math.max(...items.map((item) => right(item.bounds))) - left,
+    height: Math.max(...items.map((item) => bottom(item.bounds))) - top,
+  };
+}
+
+function withoutStandstill(moves: Move[]): Move[] {
+  return moves.filter((move) => Math.abs(move.dx) > 1e-6 || Math.abs(move.dy) > 1e-6);
+}
+
+/**
+ * The moves that line objects up with each other: by an edge, or by their
+ * centres. They line up within the space they already cover, so the group as a
+ * whole stays where it is. Objects already in place are left out.
+ */
+export function alignMoves(items: readonly Measured[], how: Alignment): Move[] {
+  if (items.length < 2) return [];
+  const all = boundsOfAll(items);
+  return withoutStandstill(
+    items.map(({ id, bounds }) => {
+      switch (how) {
+        case 'left':
+          return { id, dx: all.left - bounds.left, dy: 0 };
+        case 'center':
+          return { id, dx: all.left + all.width / 2 - (bounds.left + bounds.width / 2), dy: 0 };
+        case 'right':
+          return { id, dx: right(all) - right(bounds), dy: 0 };
+        case 'top':
+          return { id, dx: 0, dy: all.top - bounds.top };
+        case 'middle':
+          return { id, dx: 0, dy: all.top + all.height / 2 - (bounds.top + bounds.height / 2) };
+        case 'bottom':
+          return { id, dx: 0, dy: bottom(all) - bottom(bounds) };
+      }
+    }),
+  );
+}
+
+/**
+ * The moves that space objects out evenly along one direction. The two at the
+ * ends stay put, and the gaps between neighbours are made equal. It takes
+ * three or more to have anything to do.
+ */
+export function distributeMoves(items: readonly Measured[], axis: Axis): Move[] {
+  if (items.length < 3) return [];
+  const start = (bounds: Bounds): number => (axis === 'horizontal' ? bounds.left : bounds.top);
+  const size = (bounds: Bounds): number => (axis === 'horizontal' ? bounds.width : bounds.height);
+
+  const ordered = [...items].sort((a, b) => start(a.bounds) - start(b.bounds));
+  const first = ordered[0]!.bounds;
+  const last = ordered.at(-1)!.bounds;
+  const span = start(last) + size(last) - start(first);
+  const taken = ordered.reduce((sum, item) => sum + size(item.bounds), 0);
+  const gap = (span - taken) / (ordered.length - 1);
+
+  let next = start(first);
+  return withoutStandstill(
+    ordered.map(({ id, bounds }) => {
+      const shift = next - start(bounds);
+      next += size(bounds) + gap;
+      return axis === 'horizontal' ? { id, dx: shift, dy: 0 } : { id, dx: 0, dy: shift };
+    }),
+  );
+}
+
+/**
+ * Cuts a drag short so that none of the objects being moved leaves the page.
+ * They all move by the same amount, so they keep their places among themselves.
+ *
+ * @param positions the x and y of each object before the drag
+ */
+export function limitMove(
+  positions: ReadonlyArray<readonly [number, number]>,
+  delta: readonly [number, number],
+  pageSize: readonly [number, number],
+): [dx: number, dy: number] {
+  const limit = (wanted: number, axis: 0 | 1): number => {
+    const least = Math.max(...positions.map((position) => -position[axis]));
+    const most = Math.min(...positions.map((position) => pageSize[axis] - KEEP_ON_PAGE - position[axis]));
+    // An object already past an edge is not dragged further out, and can come back.
+    return Math.min(Math.max(wanted, Math.min(least, 0)), Math.max(most, 0));
+  };
+  return positions.length === 0 ? [delta[0], delta[1]] : [limit(delta[0], 0), limit(delta[1], 1)];
+}

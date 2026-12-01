@@ -449,7 +449,7 @@ test.describe('the text controls', () => {
     await toolButton(page, 'Text').click();
     await page.getByLabel('Size').fill('36');
     await page.getByLabel('Size').press('Enter');
-    await page.getByRole('button', { name: 'Bold' }).click();
+    await page.getByRole('button', { name: 'Bold', exact: true }).click();
     await page.getByRole('button', { name: 'Red', exact: true }).click();
 
     await clickPage(page, 150, 150);
@@ -471,11 +471,11 @@ test.describe('the text controls', () => {
     await clickPage(page, 150, 150);
     await page.keyboard.type('Heat');
 
-    await page.getByRole('button', { name: 'Italic' }).click();
+    await page.getByRole('button', { name: 'Italic', exact: true }).click();
     await page.getByRole('button', { name: 'Blue', exact: true }).click();
 
     await expect(editor(page)).toBeFocused();
-    await expect(page.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Italic', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.type(' rises');
     await page.keyboard.press('Escape');
 
@@ -494,7 +494,7 @@ test.describe('the text controls', () => {
 
     await kinetic.click();
     await page.getByRole('button', { name: 'Green', exact: true }).click();
-    await page.getByRole('button', { name: 'Align centre' }).click();
+    await page.getByRole('button', { name: 'Align centre', exact: true }).click();
     await page.getByLabel('Size').fill('30');
     await page.getByLabel('Size').press('Enter');
 
@@ -525,7 +525,7 @@ test.describe('the text controls', () => {
 
     await page.keyboard.press('t');
     await expect(page.locator('.is-selected')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Bold' }).click();
+    await page.getByRole('button', { name: 'Bold', exact: true }).click();
     await page.getByRole('button', { name: 'Red', exact: true }).click();
 
     expect(await lookOf(boxes(page))).toMatchObject({ fontWeight: '400', color: 'rgb(28, 37, 48)' });
@@ -534,21 +534,21 @@ test.describe('the text controls', () => {
 
   test('show the formatting of the box that is selected', async ({ page }) => {
     await toolButton(page, 'Text').click();
-    await page.getByRole('button', { name: 'Bold' }).click();
+    await page.getByRole('button', { name: 'Bold', exact: true }).click();
     await clickPage(page, 200, 150);
     await page.keyboard.type('Bold one');
     await page.keyboard.press('Escape');
 
     await toolButton(page, 'Text').click();
-    await page.getByRole('button', { name: 'Bold' }).click();
+    await page.getByRole('button', { name: 'Bold', exact: true }).click();
     await clickPage(page, 200, 300);
     await page.keyboard.type('Plain one');
     await page.keyboard.press('Escape');
 
     await box(page, 'Bold one').click();
-    await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await box(page, 'Plain one').click();
-    await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('Enter in the size field applies the size and gives the keys back to the page', async ({ page }) => {

@@ -36,6 +36,7 @@
         'tool.text': () => session.setTool('text'),
         'tool.shape': () => session.setTool('shape'),
         escape: () => session.escape(),
+        'selection.all': () => session.selectAll(),
         'selection.delete': () => session.deleteSelection(),
         'edit.undo': () => session.undo(),
         'edit.redo': () => session.redo(),
@@ -73,7 +74,7 @@
      then the controls for the active tool, with the tools down the right edge. -->
 <div class="window">
   <TopBar {session} {files} />
-  <LayersPanel />
+  <LayersPanel {session} />
   <PageStage {session} />
   <ControlsPanel {session} />
   <ToolStrip {session} />

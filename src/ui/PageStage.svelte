@@ -14,8 +14,10 @@
   onMount(() => {
     const created = new PageView(host);
     const workbench = new Workbench(session, created);
+    session.setMeasurer((id) => created.boundsOf(id));
     view = created;
     return () => {
+      session.setMeasurer(() => null);
       workbench.destroy();
       created.destroy();
     };

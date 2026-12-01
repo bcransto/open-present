@@ -21,6 +21,12 @@ describe('the keymap', () => {
     expect(actionFor(press('z'), false)).toBeNull();
   });
 
+  it('selects everything on the page with Cmd+A, except while typing, when it selects the text', () => {
+    expect(actionFor(press('a', { metaKey: true }), false)).toBe('selection.all');
+    expect(actionFor(press('a', { metaKey: true }), true)).toBeNull();
+    expect(actionFor(press('a'), false)).toBeNull();
+  });
+
   it('deletes the selection with Delete or Backspace', () => {
     expect(actionFor(press('Delete'), false)).toBe('selection.delete');
     expect(actionFor(press('Backspace'), false)).toBe('selection.delete');

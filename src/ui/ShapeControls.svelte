@@ -124,6 +124,11 @@
 <style>
   section {
     padding: 0 12px 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  section:first-child {
+    border-top: 0;
   }
 
   h2 {

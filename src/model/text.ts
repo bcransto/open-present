@@ -1,4 +1,5 @@
 import type { TextAlign, TextObject } from '../format';
+import { KEEP_ON_PAGE } from './arrange';
 
 /** The formatting of a text box. It applies to the whole box, not to words inside it. */
 export interface TextStyle {
@@ -19,9 +20,6 @@ export const DEFAULT_TEXT_STYLE: Readonly<TextStyle> = {
 
 /** The height of a line of text, as a multiple of its font size. */
 export const TEXT_LINE_HEIGHT = 1.25;
-
-/** How much of a box must stay on the page so it can always be found again, in points. */
-const KEEP_ON_PAGE = 10;
 
 export function textStyleOf(object: TextObject): TextStyle {
   const { fontSize, bold, italic, align, color } = object;

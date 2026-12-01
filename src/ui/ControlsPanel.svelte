@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ArrangeControls from './ArrangeControls.svelte';
   import ShapeControls from './ShapeControls.svelte';
   import TextControls from './TextControls.svelte';
   import type { Session } from './session.svelte';
@@ -13,6 +14,9 @@
   {/if}
   {#if session.showsShapeControls}
     <ShapeControls {session} />
+  {/if}
+  {#if session.selection.length > 0}
+    <ArrangeControls {session} />
   {/if}
 </aside>
 

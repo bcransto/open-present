@@ -15,6 +15,7 @@ export type ShortcutAction =
   | 'tool.text'
   | 'tool.shape'
   | 'escape'
+  | 'selection.all'
   | 'selection.delete'
   | 'edit.undo'
   | 'edit.redo'
@@ -46,6 +47,8 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'tool.shape', key: 'u' },
   // Finishes a text box and returns to Select.
   { action: 'escape', key: 'Escape', whileTyping: true },
+  // In a text box, Cmd+A selects the text, as usual.
+  { action: 'selection.all', key: 'a', cmd: true, whileTyping: false },
   { action: 'selection.delete', key: 'Delete' },
   { action: 'selection.delete', key: 'Backspace' },
   // While a text box is being typed in, these are left to the box, which

@@ -73,6 +73,7 @@ export class Workbench {
       clientX: event.clientX,
       clientY: event.clientY,
       objectId: objectElement?.dataset.objectId ?? null,
+      shiftKey: event.shiftKey,
       onPage: target !== null && this.#view.sheet.contains(target),
     };
   }

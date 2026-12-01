@@ -110,7 +110,7 @@ async function buildLesson(page: Page): Promise<void> {
   await expect(page.locator('canvas.op-background')).toBeVisible();
 
   await addText(page, 120, 150, 'Kinetic energy');
-  await page.getByRole('button', { name: 'Bold' }).click();
+  await page.getByRole('button', { name: 'Bold', exact: true }).click();
   await page.getByRole('button', { name: 'Red', exact: true }).click();
   await addText(page, 160, 320, 'Energy of motion');
 
@@ -119,7 +119,7 @@ async function buildLesson(page: Page): Promise<void> {
   await addText(page, 200, 120, 'Potential energy');
   await page.getByLabel('Size').fill('30');
   await page.getByLabel('Size').press('Enter');
-  await page.getByRole('button', { name: 'Align centre' }).click();
+  await page.getByRole('button', { name: 'Align centre', exact: true }).click();
   await page.keyboard.press('ArrowLeft');
   await expect(counter(page)).toHaveText('1 / 3');
 }

@@ -1,19 +1,49 @@
 import { isShapeObject, isTextObject } from '../format';
-import type { AssetMap, Lesson, LessonFile, LessonObject, Page, ShapeObject, TextObject } from '../format';
+import type {
+  AssetMap,
+  LayerName,
+  Lesson,
+  LessonFile,
+  LessonObject,
+  Page,
+  ShapeObject,
+  TextObject,
+} from '../format';
 import {
+  CommandError,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
   LessonDocument,
   addPage,
+  alignMoves,
   batch,
   blankLesson,
   blankPage,
+  clearClassInk,
+  distributeMoves,
   removeObjects,
+  restack,
   shapeStyleOf,
+  shiftInStack,
   textStyleOf,
   updateObject,
 } from '../model';
-import type { Command, DocumentOptions, IdPrefix, Orientation, ShapeStyle, TextStyle } from '../model';
+import type {
+  Alignment,
+  Axis,
+  Bounds,
+  Command,
+  DocumentOptions,
+  IdPrefix,
+  Measured,
+  Move,
+  ObjectPatch,
+  Orientation,
+  ShapeStyle,
+  StackPatch,
+  StackShift,
+  TextStyle,
+} from '../model';
 import { titleFromFileName } from '../model';
 import type { EditingHandle, ToolId, Workspace } from '../tools/types';
 
@@ -43,6 +73,8 @@ export class Session implements Workspace {
   #textDefaults = $state.raw<TextStyle>({ ...DEFAULT_TEXT_STYLE });
   /** The kind and look of the next shape drawn. */
   #shapeDefaults = $state.raw<ShapeStyle>({ ...DEFAULT_SHAPE_STYLE });
+  /** Measures an object on the page. The page view provides it, since only it knows how tall text is. */
+  #measure: (id: string) => Bounds | null = () => null;
 
   constructor() {
     this.#stopListening = this.#listen();
@@ -123,7 +155,14 @@ export class Session implements Workspace {
       this.#notice = 'This lesson was saved by a newer version of OpenPresent. It is open read-only.';
       return;
     }
-    this.#doc.execute(command);
+    try {
+      this.#doc.execute(command);
+    } catch (error) {
+      // The lesson refused the change and is as it was, for example a
+      // rectangle given a negative width. Say why, and carry on.
+      if (!(error instanceof CommandError)) throw error;
+      this.#notice = error.message;
+    }
   }
 
   newId(prefix: IdPrefix): string {
@@ -232,6 +271,27 @@ export class Session implements Workspace {
     this.#selection = [...ids];
   }
 
+  /**
+   * Selects from the layers panel. A row can be chosen whatever tool is
+   * active, so this finishes any typing and goes to the Select tool.
+   *
+   * @param add true to add the object to the selection, or take it out, instead of replacing it
+   */
+  selectRow(id: string, add: boolean): void {
+    this.finishEditing();
+    this.#tool = 'select';
+    if (!add) this.#selection = [id];
+    else if (this.#selection.includes(id)) this.#selection = this.#selection.filter((other) => other !== id);
+    else this.#selection = [...this.#selection, id];
+  }
+
+  /** Selects every object on the page in view. */
+  selectAll(): void {
+    this.finishEditing();
+    this.#tool = 'select';
+    this.#selection = this.page.objects.map((object) => object.id);
+  }
+
   /** The selected objects, in the order they sit on the page. */
   get selectedObjects(): LessonObject[] {
     const selected = new Set(this.#selection);
@@ -255,6 +315,106 @@ export class Session implements Workspace {
     if (this.#editing) this.finishEditing();
     else this.#selection = [];
     this.#tool = 'select';
+  }
+
+  // ---- Arranging ----
+
+  /** Tells the session how to measure an object on the page. Called by the page area once it exists. */
+  setMeasurer(measure: (id: string) => Bounds | null): void {
+    this.#measure = measure;
+  }
+
+  /** The selected object, when exactly one is selected. */
+  get onlySelected(): LessonObject | null {
+    const selected = this.selectedObjects;
+    return selected.length === 1 ? selected[0]! : null;
+  }
+
+  /** Changes fields of the selected object, when exactly one is selected. */
+  changeSelected(patch: ObjectPatch, label: string): void {
+    const object = this.onlySelected;
+    if (object) this.run(updateObject(this.page.id, object.id, patch, label));
+  }
+
+  /** Sets whether an object is hidden when the lesson starts. */
+  setStartsHidden(id: string, hidden: boolean): void {
+    // Absent means shown, so a shown object carries no field at all.
+    this.run(updateObject(this.page.id, id, { hidden: hidden ? true : undefined }, hidden ? 'Hide at Start' : 'Show at Start'));
+  }
+
+  /** The layer the whole selection is in, or `null` if it is spread over several. */
+  get selectionLayer(): LayerName | null {
+    const layers = new Set(this.selectedObjects.map((object) => object.layer));
+    const [only] = layers;
+    return layers.size === 1 && only ? only : null;
+  }
+
+  /** Moves objects to a place in a layer, as dropping their rows in the layers panel does. */
+  restack(ids: readonly string[], layer: LayerName, index: number): void {
+    this.#applyStack(restack(this.page.objects, ids, layer, index), 'Reorder');
+  }
+
+  /** Moves the selection to the top of another layer. */
+  moveSelectionToLayer(layer: LayerName): void {
+    this.#applyStack(restack(this.page.objects, this.#selection, layer, 0), 'Change Layer');
+  }
+
+  /** Moves the selection up or down within its layer. */
+  shiftSelection(shift: StackShift): void {
+    this.#applyStack(shiftInStack(this.page.objects, this.#selection, shift), 'Reorder');
+  }
+
+  /** Lines the selected objects up with each other. */
+  alignSelection(how: Alignment): void {
+    this.#applyMoves(alignMoves(this.#measuredSelection(), how), 'Align');
+  }
+
+  /** Spaces the selected objects out evenly. */
+  distributeSelection(axis: Axis): void {
+    this.#applyMoves(distributeMoves(this.#measuredSelection(), axis), 'Distribute');
+  }
+
+  /** Removes the class ink from the page in view. */
+  clearClassInk(): void {
+    if (this.page.classInk.length > 0) this.run(clearClassInk(this.page.id));
+  }
+
+  /** The selected objects that are drawn on the page, with the space each takes up. */
+  #measuredSelection(): Measured[] {
+    const measured: Measured[] = [];
+    for (const object of this.selectedObjects) {
+      const bounds = this.#measure(object.id);
+      if (bounds) measured.push({ id: object.id, bounds });
+    }
+    return measured;
+  }
+
+  #applyStack(patches: readonly StackPatch[], label: string): void {
+    const pageId = this.page.id;
+    this.#runAll(
+      patches.map(({ id, layer, z }) => updateObject(pageId, id, { layer, z }, label)),
+      label,
+    );
+  }
+
+  #applyMoves(moves: readonly Move[], label: string): void {
+    const page = this.page;
+    const commands: Command[] = [];
+    for (const { id, dx, dy } of moves) {
+      const object = page.objects.find((candidate) => candidate.id === id) as
+        | (LessonObject & { x?: number; y?: number })
+        | undefined;
+      if (object?.x === undefined || object.y === undefined) continue;
+      commands.push(updateObject(page.id, id, { x: object.x + dx, y: object.y + dy }, label));
+    }
+    this.#runAll(commands, label);
+  }
+
+  /** Runs commands as one step that can be undone. */
+  #runAll(commands: readonly Command[], label: string): void {
+    const [only] = commands;
+    if (commands.length === 1 && only) this.run(only);
+    else if (commands.length > 1) this.run(batch(label, commands));
   }
 
   // ---- Text ----

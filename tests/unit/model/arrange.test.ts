@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest';
+import type { LessonObject } from '../../../src/format';
+import {
+  alignMoves,
+  boundsOfAll,
+  distributeMoves,
+  limitMove,
+  objectKind,
+  objectName,
+  restack,
+  shiftInStack,
+  stackOf,
+} from '../../../src/model';
+import type { Measured, StackPatch } from '../../../src/model';
+import { sampleLesson } from '../../helpers/sample';
+
+const box = (id: string, left: number, top: number, width: number, height: number): Measured => ({
+  id,
+  bounds: { left, top, width, height },
+});
+
+/** Three boxes of different sizes, scattered. Together they cover 10..210 across and 20..160 down. */
+const scattered = [box('a', 10, 20, 40, 30), box('b', 100, 60, 20, 100), box('c', 150, 40, 60, 10)];
+
+/** Applies moves to boxes, to see where they end up. */
+function moved(items: readonly Measured[], moves: ReturnType<typeof alignMoves>): Measured[] {
+  return items.map((item) => {
+    const move = moves.find((candidate) => candidate.id === item.id);
+    return move
+      ? box(item.id, item.bounds.left + move.dx, item.bounds.top + move.dy, item.bounds.width, item.bounds.height)
+      : item;
+  });
+}
+
+describe('boundsOfAll', () => {
+  it('is the smallest box that holds them all', () => {
+    expect(boundsOfAll(scattered)).toEqual({ left: 10, top: 20, width: 200, height: 140 });
+  });
+});
+
+describe('alignMoves', () => {
+  it('lines up left edges on the leftmost one', () => {
+    const after = moved(scattered, alignMoves(scattered, 'left'));
+    expect(after.map((item) => item.bounds.left)).toEqual([10, 10, 10]);
+    expect(after.map((item) => item.bounds.top)).toEqual([20, 60, 40]);
+  });
+
+  it('lines up right edges on the rightmost one', () => {
+    const after = moved(scattered, alignMoves(scattered, 'right'));
+    expect(after.map((item) => item.bounds.left + item.bounds.width)).toEqual([210, 210, 210]);
+  });
+
+  it('lines up centres on the middle of the space they cover', () => {
+    const across = moved(scattered, alignMoves(scattered, 'center'));
+    expect(across.map((item) => item.bounds.left + item.bounds.width / 2)).toEqual([110, 110, 110]);
+    const down = moved(scattered, alignMoves(scattered, 'middle'));
+    expect(down.map((item) => item.bounds.top + item.bounds.height / 2)).toEqual([90, 90, 90]);
+  });
+
+  it('lines up top and bottom edges', () => {
+    const top = moved(scattered, alignMoves(scattered, 'top'));
+    expect(top.map((item) => item.bounds.top)).toEqual([20, 20, 20]);
+    const bottom = moved(scattered, alignMoves(scattered, 'bottom'));
+    expect(bottom.map((item) => item.bounds.top + item.bounds.height)).toEqual([160, 160, 160]);
+  });
+
+  it('keeps the group where it is', () => {
+    for (const how of ['left', 'center', 'right', 'top', 'middle', 'bottom'] as const) {
+      const after = boundsOfAll(moved(scattered, alignMoves(scattered, how)));
+      const before = boundsOfAll(scattered);
+      if (how === 'left' || how === 'center' || how === 'right') {
+        expect([after.top, after.height], how).toEqual([before.top, before.height]);
+      } else {
+        expect([after.left, after.width], how).toEqual([before.left, before.width]);
+      }
+    }
+  });
+
+  it('leaves out objects that are already in place', () => {
+    expect(alignMoves(scattered, 'left').map((move) => move.id)).toEqual(['b', 'c']);
+    expect(alignMoves([box('a', 5, 0, 10, 10), box('b', 5, 50, 30, 10)], 'left')).toEqual([]);
+  });
+
+  it('needs two or more objects', () => {
+    expect(alignMoves([scattered[0]!], 'left')).toEqual([]);
+    expect(alignMoves([], 'left')).toEqual([]);
+  });
+});
+
+describe('distributeMoves', () => {
+  it('makes the gaps between neighbours equal, and leaves the two ends where they are', () => {
+    const items = [box('a', 0, 0, 20, 10), box('b', 30, 0, 40, 10), box('c', 160, 0, 40, 10)];
+    const after = moved(items, distributeMoves(items, 'horizontal'));
+
+    expect(after[0]!.bounds.left).toBe(0);
+    expect(after[2]!.bounds.left).toBe(160);
+    const gaps = [
+      after[1]!.bounds.left - (after[0]!.bounds.left + after[0]!.bounds.width),
+      after[2]!.bounds.left - (after[1]!.bounds.left + after[1]!.bounds.width),
+    ];
+    expect(gaps).toEqual([50, 50]);
+  });
+
+  it('goes by where the objects are, not the order they were selected in', () => {
+    const items = [box('c', 160, 0, 40, 10), box('a', 0, 0, 20, 10), box('b', 30, 0, 40, 10)];
+    expect(distributeMoves(items, 'horizontal')).toEqual([{ id: 'b', dx: 40, dy: 0 }]);
+  });
+
+  it('works down the page too', () => {
+    const items = [box('a', 0, 0, 10, 10), box('b', 0, 20, 10, 10), box('c', 0, 100, 10, 10), box('d', 0, 150, 10, 10)];
+    const after = moved(items, distributeMoves(items, 'vertical'));
+    expect(after.map((item) => item.bounds.top)).toEqual([0, 50, 100, 150]);
+  });
+
+  it('pushes overlapping objects apart evenly', () => {
+    const items = [box('a', 0, 0, 60, 10), box('b', 10, 0, 60, 10), box('c', 40, 0, 60, 10)];
+    const after = moved(items, distributeMoves(items, 'horizontal'));
+    expect(after.map((item) => item.bounds.left)).toEqual([0, 20, 40]);
+  });
+
+  it('has nothing to do with fewer than three', () => {
+    expect(distributeMoves(scattered.slice(0, 2), 'horizontal')).toEqual([]);
+  });
+});
+
+describe('limitMove', () => {
+  const page = [612, 792] as const;
+
+  it('lets a move through when everything stays on the page', () => {
+    expect(limitMove([[100, 100], [300, 400]], [50, -20], page)).toEqual([50, -20]);
+  });
+
+  it('stops everything together when one object reaches an edge', () => {
+    const positions = [[30, 100], [300, 400]] as const;
+    expect(limitMove(positions, [-80, 0], page)).toEqual([-30, 0]);
+    expect(limitMove(positions, [0, -500], page)).toEqual([0, -100]);
+    expect(limitMove(positions, [900, 900], page)).toEqual([302, 382]);
+  });
+
+  it('lets an object that is already off the page come back, and no further out', () => {
+    expect(limitMove([[-40, 100]], [-10, 0], page)).toEqual([0, 0]);
+    expect(limitMove([[-40, 100]], [60, 0], page)).toEqual([60, 0]);
+  });
+});
+
+describe('stacking', () => {
+  const object = (id: string, layer: LessonObject['layer'], z: number): LessonObject => ({ id, type: 'note', layer, z });
+  /** Middle, top first: c, b, a. Upper: u. Base: empty. */
+  const objects = [object('a', 'middle', 0), object('b', 'middle', 1), object('u', 'upper', 0), object('c', 'middle', 2)];
+
+  /** The stacks after applying patches, each top first. */
+  function stacksAfter(patches: readonly StackPatch[]) {
+    const next = objects.map((item) => ({ ...item, ...patches.find((patch) => patch.id === item.id) }));
+    return Object.fromEntries(
+      (['upper', 'middle', 'base'] as const).map((layer) => [layer, stackOf(next, layer).map((item) => item.id)]),
+    );
+  }
+
+  it('lists a layer top first', () => {
+    expect(stackOf(objects, 'middle').map((item) => item.id)).toEqual(['c', 'b', 'a']);
+    expect(stackOf(objects, 'base')).toEqual([]);
+  });
+
+  it('moves an object to a place in its own layer', () => {
+    expect(stacksAfter(restack(objects, ['a'], 'middle', 0)).middle).toEqual(['a', 'c', 'b']);
+    expect(stacksAfter(restack(objects, ['c'], 'middle', 2)).middle).toEqual(['b', 'a', 'c']);
+    expect(stacksAfter(restack(objects, ['c'], 'middle', 1)).middle).toEqual(['b', 'c', 'a']);
+  });
+
+  it('moves an object into another layer, at the place asked for', () => {
+    expect(stacksAfter(restack(objects, ['a'], 'upper', 0))).toEqual({ upper: ['a', 'u'], middle: ['c', 'b'], base: [] });
+    expect(stacksAfter(restack(objects, ['a'], 'upper', 1))).toEqual({ upper: ['u', 'a'], middle: ['c', 'b'], base: [] });
+    expect(stacksAfter(restack(objects, ['b'], 'base', 0))).toEqual({ upper: ['u'], middle: ['c', 'a'], base: ['b'] });
+  });
+
+  it('moves several together, keeping their order among themselves', () => {
+    expect(stacksAfter(restack(objects, ['a', 'c'], 'upper', 1))).toEqual({ upper: ['u', 'c', 'a'], middle: ['b'], base: [] });
+    expect(stacksAfter(restack(objects, ['c', 'a'], 'middle', 1)).middle).toEqual(['b', 'c', 'a']);
+  });
+
+  it('changes only what has to change', () => {
+    expect(restack(objects, ['c'], 'middle', 0)).toEqual([]);
+    expect(restack(objects, ['b'], 'middle', 0)).toEqual([
+      { id: 'b', layer: 'middle', z: 2 },
+      { id: 'c', layer: 'middle', z: 1 },
+    ]);
+    expect(restack(objects, ['nobody'], 'upper', 0)).toEqual([]);
+  });
+
+  it('treats a place past the end as the bottom', () => {
+    expect(stacksAfter(restack(objects, ['c'], 'middle', 99)).middle).toEqual(['b', 'a', 'c']);
+    expect(stacksAfter(restack(objects, ['c'], 'middle', -5)).middle).toEqual(['c', 'b', 'a']);
+  });
+
+  it('brings to the front and sends to the back, within the layer', () => {
+    expect(stacksAfter(shiftInStack(objects, ['a'], 'front'))).toEqual({ upper: ['u'], middle: ['a', 'c', 'b'], base: [] });
+    expect(stacksAfter(shiftInStack(objects, ['c'], 'back')).middle).toEqual(['b', 'a', 'c']);
+  });
+
+  it('moves one place forward or backward', () => {
+    expect(stacksAfter(shiftInStack(objects, ['a'], 'forward')).middle).toEqual(['c', 'a', 'b']);
+    expect(stacksAfter(shiftInStack(objects, ['c'], 'backward')).middle).toEqual(['b', 'c', 'a']);
+  });
+
+  it('does nothing at the end of the stack', () => {
+    expect(shiftInStack(objects, ['c'], 'forward')).toEqual([]);
+    expect(shiftInStack(objects, ['a'], 'backward')).toEqual([]);
+    expect(shiftInStack(objects, ['c'], 'front')).toEqual([]);
+  });
+
+  it('moves two neighbours together without one jumping the other', () => {
+    expect(stacksAfter(shiftInStack(objects, ['a', 'b'], 'forward')).middle).toEqual(['b', 'a', 'c']);
+    expect(stacksAfter(shiftInStack(objects, ['b', 'c'], 'backward')).middle).toEqual(['a', 'c', 'b']);
+  });
+});
+
+describe('naming objects for the layers panel', () => {
+  const [text, button, ink] = sampleLesson().pages[0]!.objects;
+
+  it('names a text box by its first line with words in it', () => {
+    expect(objectName(text!)).toBe('Kinetic energy');
+    expect(objectName({ ...text!, text: '\n  \n  Second line  \nthird' } as LessonObject)).toBe('Second line');
+    expect(objectName({ ...text!, text: '   ' } as LessonObject)).toBe('Text');
+  });
+
+  it('names a shape by its label, or by its kind', () => {
+    expect(objectName(button!)).toBe('Reveal');
+    expect(objectName({ ...button!, label: undefined } as LessonObject)).toBe('Rectangle');
+    expect(objectName({ ...button!, label: '', shape: 'ellipse' } as LessonObject)).toBe('Ellipse');
+    expect(objectName({ ...button!, label: undefined, shape: 'line' } as LessonObject)).toBe('Line');
+  });
+
+  it('names ink, and anything from a newer version, by what it is', () => {
+    expect(objectName(ink!)).toBe('Ink');
+    expect(objectName({ id: 'o9', type: 'sticker', layer: 'base', z: 0 })).toBe('Sticker');
+  });
+
+  it('knows the kind of each, for its icon', () => {
+    expect([text!, button!, ink!].map(objectKind)).toEqual(['text', 'shape', 'ink']);
+    expect(objectKind({ id: 'o9', type: 'sticker', layer: 'base', z: 0 })).toBe('other');
+  });
+});

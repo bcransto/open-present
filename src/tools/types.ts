@@ -59,6 +59,8 @@ export interface PagePointer {
   clientY: number;
   /** The object under it, if any. */
   objectId: string | null;
+  /** True if Shift is held, which adds to the selection instead of replacing it. */
+  shiftKey: boolean;
   /** False when it is on the grey area around the page. */
   onPage: boolean;
 }

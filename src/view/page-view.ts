@@ -1,4 +1,5 @@
 import type { AssetMap, Page } from '../format';
+import type { Bounds } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { ObjectLayer } from './object-layer';
 import type { ObjectLayerState } from './object-layer';
@@ -89,6 +90,24 @@ export class PageView {
   pagePoint(clientX: number, clientY: number): [x: number, y: number] {
     const box = this.sheet.getBoundingClientRect();
     return [(clientX - box.left) / this.#scale, (clientY - box.top) / this.#scale];
+  }
+
+  /**
+   * The space an object takes up on the page, in PDF points, or `null` if it
+   * is not drawn. A text box's height is only known once it is laid out, so
+   * this is measured from the screen.
+   */
+  boundsOf(id: string): Bounds | null {
+    const element = this.objects.elementFor(id);
+    if (!element) return null;
+    const sheet = this.sheet.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    return {
+      left: (box.left - sheet.left) / this.#scale,
+      top: (box.top - sheet.top) / this.#scale,
+      width: box.width / this.#scale,
+      height: box.height / this.#scale,
+    };
   }
 
   destroy(): void {
