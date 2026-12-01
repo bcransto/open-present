@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { fakeDisk, readDiskFile, setDisk, writeDiskFile } from './helpers/disk';
-import { clickPage, drag, expectTool, placeOf, sheet, toolButton, undoButton } from './helpers/page';
+import { clickPage, drag, expectTool, placeOf, prep, sheet, teach, toolButton, undoButton } from './helpers/page';
 
 /** Shapes saved on the page, not counting one that is being drawn. */
 const shapes = (page: Page) => page.locator('.op-shape:not(.op-shape-preview)');
@@ -273,6 +273,20 @@ test.describe('a drawn shape', () => {
 
     await clickPage(page, 180, 170);
     await expect(shapes(page)).toContainClass('is-selected');
+  });
+
+  test('with nothing to see, shows its faint guide only while preparing, never to the class', async ({ page }) => {
+    await fill(page, 'None').click();
+    await outline(page, 'None').click();
+    await clickPage(page, 400, 400);
+    await expect(shapes(page)).toHaveCSS('outline-style', 'dashed');
+
+    // A tap target laid over part of the page must not show the class where it is.
+    await teach(page);
+    await expect(shapes(page)).toHaveCSS('outline-style', 'none');
+
+    await prep(page);
+    await expect(shapes(page)).toHaveCSS('outline-style', 'dashed');
   });
 
   test('sits under a shape drawn later', async ({ page }) => {

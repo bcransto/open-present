@@ -232,8 +232,11 @@ line.op-shape-outline {
 }
 
 /* A shape with nothing to see is still worth having: it can be a tap target
-   over part of the page. While preparing, a faint outline shows where it is. */
-.op-shape.is-invisible {
+   over part of the page. While preparing, a faint outline shows where it is.
+   While teaching it shows nothing, so the class cannot see where to tap.
+   `:where` keeps this rule no stronger than it was, so the outline of a
+   selected shape still wins over it. */
+:where(.op-viewport[data-mode='prep']) .op-shape.is-invisible {
   outline: calc(1px / var(--op-scale, 1)) dashed rgb(28 37 48 / 45%);
 }
 
