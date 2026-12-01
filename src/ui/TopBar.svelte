@@ -1,5 +1,6 @@
 <script lang="ts">
   import FileMenu from './FileMenu.svelte';
+  import ModeSwitch from './ModeSwitch.svelte';
   import type { Files } from './files';
   import type { Session } from './session.svelte';
 
@@ -8,7 +9,7 @@
   const pageNumber = $derived(session.pageIndex + 1);
 </script>
 
-<header class="bar">
+<header class="bar" data-mode={session.mode}>
   <div class="start">
     <FileMenu {files} />
     <div class="title" title={session.name}>
@@ -68,6 +69,8 @@
   </nav>
 
   <div class="actions">
+    <ModeSwitch {session} />
+    <span class="divider" aria-hidden="true"></span>
     <button
       type="button"
       class="icon-button"
@@ -168,6 +171,26 @@
 
   .icon-button:hover:not(:disabled) {
     background: var(--chrome-hover);
+  }
+
+  .divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 6px;
+    background: var(--border);
+  }
+
+  /* While teaching, the bar is dark, so the mode is obvious from across the room. */
+  .bar[data-mode='teach'] {
+    --text: #fff;
+    --text-muted: rgb(255 255 255 / 70%);
+    --text-disabled: rgb(255 255 255 / 30%);
+    --chrome-hover: rgb(255 255 255 / 14%);
+    --chrome-active: rgb(255 255 255 / 22%);
+    --border: rgb(255 255 255 / 22%);
+    background: #1c2530;
+    color: #fff;
+    border-bottom-color: #1c2530;
   }
 
   .icon-button:active:not(:disabled) {

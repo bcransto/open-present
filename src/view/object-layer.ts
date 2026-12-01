@@ -1,6 +1,7 @@
-import { isShapeObject, isTextObject } from '../format';
+import { isInkObject, isShapeObject, isTextObject } from '../format';
 import type { Page } from '../format';
 import { drawOrder } from '../model';
+import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
 import { styleTextBox } from './text-box';
 
@@ -9,6 +10,11 @@ export interface ObjectLayerState {
   selection: readonly string[];
   /** The object being edited in place, which is hidden while its editor stands in for it. */
   editingId: string | null;
+  /**
+   * While preparing, an object that starts hidden shows faintly so it can be
+   * worked on. While teaching, it is not shown at all.
+   */
+  teaching: boolean;
 }
 
 function createTextElement(): HTMLDivElement {
@@ -42,9 +48,11 @@ export class ObjectLayer {
       } else if (isShapeObject(object)) {
         element = this.#element(object.id, createShapeElement);
         styleShape(element, object);
+      } else if (isInkObject(object)) {
+        element = this.#element(object.id, createInkElement);
+        styleInk(element, object);
       } else {
-        // Ink arrives in a later step. An object type this build does not
-        // know is never drawn.
+        // An object type this build does not know is never drawn.
         return;
       }
       seen.add(object.id);
@@ -54,6 +62,7 @@ export class ObjectLayer {
       element.classList.toggle('is-selected', state.selection.includes(object.id));
       element.classList.toggle('is-editing', state.editingId === object.id);
       element.classList.toggle('starts-hidden', object.hidden === true);
+      element.hidden = state.teaching && object.hidden === true;
     });
 
     for (const [id, element] of this.#elements) {

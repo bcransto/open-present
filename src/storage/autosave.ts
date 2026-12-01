@@ -37,6 +37,11 @@ export interface Snapshot {
   dirty: boolean;
   /** The page in view, counting from 0. */
   pageIndex: number;
+  /**
+   * True if the window was in teach mode. A reload in the middle of a class
+   * must come back the same way, not show the hidden answers.
+   */
+  teaching?: boolean;
   updatedAt: number;
 }
 

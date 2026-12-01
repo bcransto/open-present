@@ -29,6 +29,7 @@
       tool: session.tool,
       selection: session.selection,
       editingId: session.editingObjectId,
+      teaching: session.mode === 'teach',
     });
   });
 </script>

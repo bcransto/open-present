@@ -1,6 +1,7 @@
-import { isShapeObject, isTextObject } from '../format';
+import { isTextObject } from '../format';
 import type { LessonObject } from '../format';
-import { batch, limitMove, updateObject } from '../model';
+import { batch, limitMove, movePatch, positionOf, updateObject } from '../model';
+import type { Command } from '../model';
 import type { PageView } from '../view/page-view';
 import type { TextEditing } from './text-editing';
 import type { PagePointer, Tool, Workspace } from './types';
@@ -8,15 +9,9 @@ import type { PagePointer, Tool, Workspace } from './types';
 /** How far the pointer must travel before a press becomes a drag, in screen pixels. */
 const DRAG_THRESHOLD = 3;
 
-/** An object with a place on the page that a drag can change: text and shapes. */
-type Placed = LessonObject & { x: number; y: number };
-
-function isPlaced(object: LessonObject): object is Placed {
-  return isTextObject(object) || isShapeObject(object);
-}
-
 interface Drag {
-  moving: Array<{ object: Placed; element: HTMLElement }>;
+  /** The selected objects a drag can move: text, shapes and permanent ink. */
+  moving: Array<{ object: LessonObject; element: HTMLElement; position: [x: number, y: number] }>;
   startX: number;
   startY: number;
   moved: boolean;
@@ -31,6 +26,8 @@ interface Drag {
  * A click selects one object. Shift and a click adds an object to the
  * selection, or takes it out. A drag moves everything that is selected, and a
  * double-click on a text box edits it.
+ *
+ * While teaching, nothing on the page can be selected or moved.
  */
 export class SelectTool implements Tool {
   readonly #workspace: Workspace;
@@ -46,6 +43,7 @@ export class SelectTool implements Tool {
 
   pointerDown(pointer: PagePointer): void {
     const workspace = this.#workspace;
+    if (workspace.mode === 'teach') return;
     const object = this.#objectAt(pointer);
     const selected = workspace.selection;
 
@@ -67,6 +65,7 @@ export class SelectTool implements Tool {
   }
 
   doubleClick(pointer: PagePointer): void {
+    if (this.#workspace.mode === 'teach') return;
     const object = this.#objectAt(pointer);
     if (object && isTextObject(object)) {
       this.cancel();
@@ -101,9 +100,10 @@ export class SelectTool implements Tool {
     const moving: Drag['moving'] = [];
     for (const object of page.objects) {
       const element = this.#view.objects.elementFor(object.id);
-      if (selected.has(object.id) && element && isPlaced(object)) moving.push({ object, element });
+      const position = positionOf(object);
+      if (selected.has(object.id) && element && position) moving.push({ object, element, position });
     }
-    const positions = moving.map(({ object }) => [object.x, object.y] as const);
+    const positions = moving.map(({ position }) => position);
 
     const onMove = (event: PointerEvent): void => {
       const drag = this.#drag;
@@ -129,9 +129,11 @@ export class SelectTool implements Tool {
       }
       const [dx, dy] = drag.by;
       if (dx === 0 && dy === 0) return;
-      const moves = drag.moving.map(({ object }) =>
-        updateObject(page.id, object.id, { x: object.x + dx, y: object.y + dy }, 'Move'),
-      );
+      const moves: Command[] = [];
+      for (const { object } of drag.moving) {
+        const patch = movePatch(object, dx, dy);
+        if (patch) moves.push(updateObject(page.id, object.id, patch, 'Move'));
+      }
       const [only] = moves;
       if (moves.length === 1 && only) workspace.run(only);
       else if (moves.length > 1) workspace.run(batch('Move', moves));

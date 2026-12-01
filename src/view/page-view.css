@@ -58,6 +58,76 @@
   cursor: text;
 }
 
+/* With these tools a drag on the page draws, erases or scrolls by hand, so
+   the browser must not turn a finger's drag into a scroll of its own. */
+.op-viewport[data-tool='pen'] .op-page,
+.op-viewport[data-tool='eraser'] .op-page,
+.op-viewport[data-tool='shape'] .op-page,
+.op-viewport[data-tool='hand'] .op-page {
+  touch-action: none;
+}
+
+.op-viewport[data-tool='pen'] .op-page {
+  cursor: crosshair;
+}
+
+.op-viewport[data-tool='eraser'] .op-page {
+  cursor: cell;
+}
+
+.op-viewport[data-tool='hand'] .op-page {
+  cursor: grab;
+}
+
+.op-viewport[data-tool='hand'].is-panning .op-page {
+  cursor: grabbing;
+}
+
+/* A stroke of permanent ink. Its place and outline are set in ink-element.ts.
+   Like a shape, the box takes no clicks, and carries touch-action for the
+   stroke inside it. */
+.op-ink {
+  position: absolute;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.op-ink svg,
+.op-class-ink {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+
+/* Ink never blocks a tap: a press goes through it to whatever is underneath.
+   The one exception is the Select tool while preparing, which can pick up a
+   stroke of permanent ink by the stroke itself. Class ink is never picked up. */
+.op-ink path,
+.op-class-ink path {
+  pointer-events: none;
+}
+
+.op-viewport[data-mode='prep'][data-tool='select'] .op-ink path {
+  pointer-events: all;
+  cursor: move;
+  touch-action: none;
+  /* A little wider than it looks, so a thin stroke is not hard to hit. */
+  stroke: transparent;
+  stroke-width: calc(8px / var(--op-scale, 1));
+}
+
+/* Class ink sits above every object, and below a text box being typed in. */
+.op-class-ink {
+  z-index: 99999;
+  pointer-events: none;
+}
+
+/* A stroke the eraser has touched, about to go. */
+.is-erasing {
+  opacity: 0.25;
+}
+
 /* A text box. Its position, width and formatting are set in text-box.ts. */
 .op-text {
   position: absolute;
@@ -79,10 +149,16 @@
 
 /* A shape. Its place, drawing and label are set in shape-element.ts. The box
    takes no clicks: only the drawn shape does, so the empty corners around an
-   ellipse let a click through to whatever is underneath. */
+   ellipse let a click through to whatever is underneath.
+
+   touch-action is set on the box, not on the drawing inside it: the browser
+   only honours it on an ordinary element, and looks up from whatever was
+   touched. So a finger's drag that starts on the shape moves the shape, and
+   one that starts on an empty corner still scrolls the page. */
 .op-shape {
   position: absolute;
   pointer-events: none;
+  touch-action: none;
 }
 
 .op-shape svg {
@@ -152,6 +228,7 @@ line.op-shape-outline {
 
 .op-text.is-selected,
 .op-shape.is-selected,
+.op-ink.is-selected,
 .op-text-editor {
   outline: calc(1.5px / var(--op-scale, 1)) solid var(--accent, #0b6e8f);
   outline-offset: calc(3px / var(--op-scale, 1));
@@ -159,8 +236,14 @@ line.op-shape-outline {
 
 /* An object that starts hidden shows faintly while preparing, so it can be edited. */
 .op-text.starts-hidden,
-.op-shape.starts-hidden {
+.op-shape.starts-hidden,
+.op-ink.starts-hidden {
   opacity: 0.4;
+}
+
+/* While teaching, an object that starts hidden is not there at all. */
+.op-surface [hidden] {
+  display: none;
 }
 
 /* The saved box steps aside while its editor stands in for it. */

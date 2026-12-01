@@ -1,17 +1,18 @@
 import type { AssetMap, Page } from '../format';
 import type { Bounds } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
+import { InkLayer } from './ink-element';
 import { ObjectLayer } from './object-layer';
 import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
 import './page-view.css';
 
 export interface PageViewState extends ObjectLayerState {
-  /** The active tool's id, which sets the cursor over the page. */
+  /** The active tool's id, which sets the cursor over the page and what a touch does. */
   tool: string;
 }
 
-const NOTHING: PageViewState = { tool: '', selection: [], editingId: null };
+const NOTHING: PageViewState = { tool: '', selection: [], editingId: null, teaching: false };
 
 /**
  * Shows one page at a time inside a host element, sized by the fit rules and
@@ -22,7 +23,8 @@ const NOTHING: PageViewState = { tool: '', selection: [], editingId: null };
  *       └── .op-page   the sheet, in CSS pixels
  *           ├── canvas.op-background   the PDF page, in device pixels
  *           └── .op-surface            the page's coordinate space, in PDF points
- *               └── .op-text …         the page's objects
+ *               ├── .op-text, .op-shape, .op-ink …   the page's objects
+ *               └── svg.op-class-ink                 class ink, above them all
  */
 export class PageView {
   /** The area the page sits in. Tools listen here for the pointer. */
@@ -32,8 +34,11 @@ export class PageView {
   /** The page's coordinate space, where objects and the text editor live. */
   readonly surface: HTMLDivElement;
   readonly objects: ObjectLayer;
+  /** The page's class ink, and the stroke being drawn. */
+  readonly ink: InkLayer;
 
   readonly #background: PdfBackground;
+  #erasing = new Set<Element>();
   readonly #resizeObserver: ResizeObserver;
   #stopWatchingPixelRatio = (): void => {};
   #page: Page | null = null;
@@ -57,6 +62,7 @@ export class PageView {
     host.append(this.viewport);
 
     this.objects = new ObjectLayer(this.surface);
+    this.ink = new InkLayer(this.surface);
     this.#background = new PdfBackground(this.sheet);
     this.#resizeObserver = new ResizeObserver(() => this.#layout());
     this.#resizeObserver.observe(this.viewport);
@@ -70,14 +76,19 @@ export class PageView {
    */
   show(page: Page, assets: AssetMap, state: PageViewState = NOTHING): void {
     const turned = this.#page?.id !== page.id || this.#assets !== assets;
-    if (turned) this.objects.clear();
+    if (turned) {
+      this.objects.clear();
+      this.ink.clear();
+    }
     this.#page = page;
     this.#assets = assets;
     this.sheet.hidden = false;
     this.sheet.dataset.pageId = page.id;
     this.viewport.dataset.tool = state.tool;
+    this.viewport.dataset.mode = state.teaching ? 'teach' : 'prep';
     this.#layout();
     this.objects.render(page, state);
+    this.ink.render(page.classInk);
     if (turned) this.viewport.scrollTop = 0;
   }
 
@@ -90,6 +101,21 @@ export class PageView {
   pagePoint(clientX: number, clientY: number): [x: number, y: number] {
     const box = this.sheet.getBoundingClientRect();
     return [(clientX - box.left) / this.#scale, (clientY - box.top) / this.#scale];
+  }
+
+  /**
+   * Fades the strokes the eraser has touched so far, by the ids of ink
+   * objects and of class ink strokes. They are removed when the eraser lifts.
+   */
+  markErasing(ids: ReadonlySet<string>): void {
+    for (const element of this.#erasing) element.classList.remove('is-erasing');
+    this.#erasing = new Set();
+    for (const id of ids) {
+      const element = this.objects.elementFor(id) ?? this.ink.pathFor(id);
+      if (!element) continue;
+      element.classList.add('is-erasing');
+      this.#erasing.add(element);
+    }
   }
 
   /**

@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "fflate": "^0.8.3",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "perfect-freehand": "^1.2.3"
   }
 }

@@ -35,6 +35,10 @@
         'tool.select': () => session.setTool('select'),
         'tool.text': () => session.setTool('text'),
         'tool.shape': () => session.setTool('shape'),
+        'tool.pen': () => session.setTool('pen'),
+        'tool.eraser': () => session.setTool('eraser'),
+        'tool.hand': () => session.setTool('hand'),
+        'ink.clear': () => session.clearClassInk(),
         escape: () => session.escape(),
         'selection.all': () => session.selectAll(),
         'selection.delete': () => session.deleteSelection(),
@@ -60,6 +64,7 @@
     void session.pageIndex;
     void session.file;
     void session.isDirty;
+    void session.mode;
     autosaver.schedule();
   });
 
@@ -71,12 +76,17 @@
 </script>
 
 <!-- Pixelmator Pro's arrangement: layers on the left, the page in the centre,
-     then the controls for the active tool, with the tools down the right edge. -->
-<div class="window">
+     then the controls for the active tool, with the tools down the right edge.
+     While teaching, both panels go, and the page has the room. -->
+<div class="window" data-mode={session.mode}>
   <TopBar {session} {files} />
-  <LayersPanel {session} />
+  {#if session.mode === 'prep'}
+    <LayersPanel {session} />
+  {/if}
   <PageStage {session} />
-  <ControlsPanel {session} />
+  {#if session.mode === 'prep'}
+    <ControlsPanel {session} />
+  {/if}
   <ToolStrip {session} />
   <Notice {session} />
 </div>
@@ -90,5 +100,9 @@
       'layers stage controls tools' minmax(0, 1fr)
       / 240px minmax(0, 1fr) 260px 48px;
     user-select: none;
+  }
+
+  .window[data-mode='teach'] {
+    grid-template-columns: 0 minmax(0, 1fr) 0 48px;
   }
 </style>

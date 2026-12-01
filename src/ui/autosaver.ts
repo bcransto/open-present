@@ -41,7 +41,12 @@ export class Autosaver {
         const opened = parseLesson(JSON.parse(snapshot.lessonJson));
         this.#session.open(
           { lesson: opened.lesson, assets },
-          { handle: snapshot.handle, unsaved: snapshot.dirty, pageIndex: snapshot.pageIndex },
+          {
+            handle: snapshot.handle,
+            unsaved: snapshot.dirty,
+            pageIndex: snapshot.pageIndex,
+            mode: snapshot.teaching ? 'teach' : 'prep',
+          },
         );
       } catch (error) {
         console.warn('The stored copy of the last lesson could not be read, so it was dropped.', error);
@@ -88,6 +93,7 @@ export class Autosaver {
         handle: session.file,
         dirty: session.isDirty,
         pageIndex: session.pageIndex,
+        teaching: session.mode === 'teach',
       },
       session.assets,
     );

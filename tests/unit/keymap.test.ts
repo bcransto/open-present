@@ -13,6 +13,16 @@ describe('the keymap', () => {
     expect(actionFor(press('t'), false)).toBe('tool.text');
     expect(actionFor(press('u'), false)).toBe('tool.shape');
     expect(actionFor(press('u'), true)).toBeNull();
+    expect(actionFor(press('b'), false)).toBe('tool.pen');
+    expect(actionFor(press('e'), false)).toBe('tool.eraser');
+    expect(actionFor(press('h'), false)).toBe('tool.hand');
+  });
+
+  it('clears class ink with C, and not while typing', () => {
+    expect(actionFor(press('c'), false)).toBe('ink.clear');
+    expect(actionFor(press('c'), true)).toBeNull();
+    // Cmd+C is the system's Copy and is left alone.
+    expect(actionFor(press('c', { metaKey: true }), false)).toBeNull();
   });
 
   it('undoes with Cmd+Z and redoes with Shift+Cmd+Z', () => {

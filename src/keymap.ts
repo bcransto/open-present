@@ -14,6 +14,10 @@ export type ShortcutAction =
   | 'tool.select'
   | 'tool.text'
   | 'tool.shape'
+  | 'tool.pen'
+  | 'tool.eraser'
+  | 'tool.hand'
+  | 'ink.clear'
   | 'escape'
   | 'selection.all'
   | 'selection.delete'
@@ -45,6 +49,12 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'tool.select', key: 'v' },
   { action: 'tool.text', key: 't' },
   { action: 'tool.shape', key: 'u' },
+  // Pixelmator Pro's nearest equivalents: Paint, Erase and Hand.
+  { action: 'tool.pen', key: 'b' },
+  { action: 'tool.eraser', key: 'e' },
+  { action: 'tool.hand', key: 'h' },
+  // Clears the class ink on the page in view.
+  { action: 'ink.clear', key: 'c' },
   // Finishes a text box and returns to Select.
   { action: 'escape', key: 'Escape', whileTyping: true },
   // In a text box, Cmd+A selects the text, as usual.

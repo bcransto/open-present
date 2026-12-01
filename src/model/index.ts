@@ -16,6 +16,19 @@ export { LETTER, blankLesson, blankPage } from './blank';
 export type { Orientation } from './blank';
 export { lessonFromPdf, titleFromFileName } from './from-pdf';
 export { LESSON_EXTENSION, fileNameFor } from './file-name';
+export {
+  DEFAULT_PEN,
+  NO_PRESSURE,
+  PEN_COLOURS,
+  PEN_WIDTHS,
+  inkBounds,
+  inkPath,
+  inkPoint,
+  movePatch,
+  positionOf,
+  strokeTouches,
+} from './ink';
+export type { PenStyle } from './ink';
 export { drawOrder, nextZ } from './order';
 export {
   DEFAULT_SHAPE_STYLE,

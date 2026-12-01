@@ -1,4 +1,8 @@
 import type { PageView } from '../view/page-view';
+import { NO_PRESSURE } from '../model';
+import { EraserTool } from './eraser';
+import { HandTool } from './hand';
+import { PenTool } from './pen';
 import { SelectTool } from './select';
 import { ShapeTool } from './shape';
 import { TextTool } from './text';
@@ -27,6 +31,9 @@ export class Workbench {
       select: new SelectTool(workspace, view, this.#editing),
       text: new TextTool(workspace, this.#editing),
       shape: new ShapeTool(workspace, view),
+      pen: new PenTool(workspace, view),
+      eraser: new EraserTool(workspace, view),
+      hand: new HandTool(view),
     };
 
     view.viewport.addEventListener('pointerdown', this.#onPointerDown);
@@ -66,6 +73,7 @@ export class Workbench {
   };
 
   #pointer(event: MouseEvent): PagePointer {
+    const pointer = event instanceof PointerEvent ? event : null;
     const target = event.target instanceof Element ? event.target : null;
     const objectElement = target?.closest<HTMLElement>('[data-object-id]');
     return {
@@ -74,6 +82,9 @@ export class Workbench {
       clientY: event.clientY,
       objectId: objectElement?.dataset.objectId ?? null,
       shiftKey: event.shiftKey,
+      // Only a pen reports how hard it is pressing.
+      pressure: pointer?.pointerType === 'pen' ? pointer.pressure : NO_PRESSURE,
+      pointerId: pointer?.pointerId ?? -1,
       onPage: target !== null && this.#view.sheet.contains(target),
     };
   }

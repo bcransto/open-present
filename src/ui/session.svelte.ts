@@ -11,6 +11,7 @@ import type {
 } from '../format';
 import {
   CommandError,
+  DEFAULT_PEN,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
   LessonDocument,
@@ -21,6 +22,7 @@ import {
   blankPage,
   clearClassInk,
   distributeMoves,
+  movePatch,
   removeObjects,
   restack,
   shapeStyleOf,
@@ -39,13 +41,15 @@ import type {
   Move,
   ObjectPatch,
   Orientation,
+  PenStyle,
   ShapeStyle,
   StackPatch,
   StackShift,
   TextStyle,
 } from '../model';
 import { titleFromFileName } from '../model';
-import type { EditingHandle, ToolId, Workspace } from '../tools/types';
+import { TOOLS_IN } from '../tools/types';
+import type { EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
 /**
  * What the window is showing: the open lesson, the page in view, the active
@@ -64,7 +68,9 @@ export class Session implements Workspace {
   #file = $state.raw<FileSystemFileHandle | null>(null);
   #stopListening: () => void;
 
+  #mode = $state<Mode>('prep');
   #tool = $state<ToolId>('select');
+  #pen = $state.raw<PenStyle>({ ...DEFAULT_PEN });
   #selection = $state.raw<readonly string[]>([]);
   #editing = $state.raw<{ handle: EditingHandle; objectId: string | null } | null>(null);
   /** The formatting of the box being typed in, which is not in the lesson yet. */
@@ -90,9 +96,10 @@ export class Session implements Workspace {
    */
   open(
     file: LessonFile,
-    source: DocumentOptions & { handle?: FileSystemFileHandle | null; pageIndex?: number } = {},
+    source: DocumentOptions & { handle?: FileSystemFileHandle | null; pageIndex?: number; mode?: Mode } = {},
   ): void {
     this.finishEditing();
+    if (source.mode) this.setMode(source.mode);
     this.#stopListening();
     this.#doc = new LessonDocument(file, source);
     this.#file = source.handle ?? null;
@@ -248,6 +255,34 @@ export class Session implements Workspace {
     this.#pageIndex = index;
   }
 
+  // ---- Preparing and teaching ----
+
+  get mode(): Mode {
+    return this.#mode;
+  }
+
+  /**
+   * Switches between preparing a lesson and teaching it. Going to teach
+   * finishes any typing, lets go of the selection, and leaves a tool that
+   * works while teaching.
+   */
+  setMode(mode: Mode): void {
+    if (mode === this.#mode) return;
+    this.finishEditing();
+    this.#selection = [];
+    this.#mode = mode;
+    if (!TOOLS_IN[mode].includes(this.#tool)) this.#tool = 'select';
+  }
+
+  /** The colour and width the pen draws with, in both modes. */
+  get pen(): PenStyle {
+    return this.#pen;
+  }
+
+  setPen(change: Partial<PenStyle>): void {
+    this.#pen = { ...this.#pen, ...change };
+  }
+
   // ---- Tools and selection ----
 
   get tool(): ToolId {
@@ -255,6 +290,8 @@ export class Session implements Workspace {
   }
 
   setTool(tool: ToolId): void {
+    // Text and Shape are for building a lesson. While teaching, their keys do nothing.
+    if (!TOOLS_IN[this.#mode].includes(tool)) return;
     this.finishEditing();
     // The Text and Shape tools make new objects, and their controls set what
     // the next one gets. Nothing stays selected, or those controls would
@@ -278,6 +315,7 @@ export class Session implements Workspace {
    * @param add true to add the object to the selection, or take it out, instead of replacing it
    */
   selectRow(id: string, add: boolean): void {
+    if (this.#mode === 'teach') return;
     this.finishEditing();
     this.#tool = 'select';
     if (!add) this.#selection = [id];
@@ -287,6 +325,7 @@ export class Session implements Workspace {
 
   /** Selects every object on the page in view. */
   selectAll(): void {
+    if (this.#mode === 'teach') return;
     this.finishEditing();
     this.#tool = 'select';
     this.#selection = this.page.objects.map((object) => object.id);
@@ -401,13 +440,11 @@ export class Session implements Workspace {
     const page = this.page;
     const commands: Command[] = [];
     for (const { id, dx, dy } of moves) {
-      const object = page.objects.find((candidate) => candidate.id === id) as
-        | (LessonObject & { x?: number; y?: number })
-        | undefined;
-      if (object?.x === undefined || object.y === undefined) continue;
-      // To a hundredth of a point, so measuring noise does not end up in the file.
-      const tidy = (value: number): number => Math.round(value * 100) / 100;
-      commands.push(updateObject(page.id, id, { x: tidy(object.x + dx), y: tidy(object.y + dy) }, label));
+      const object = page.objects.find((candidate) => candidate.id === id);
+      // The new place is rounded to a hundredth of a point, so measuring noise
+      // does not end up in the file.
+      const patch = object && movePatch(object, dx, dy);
+      if (patch) commands.push(updateObject(page.id, id, patch, label));
     }
     this.#runAll(commands, label);
   }

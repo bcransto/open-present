@@ -23,7 +23,7 @@ test('left to right: layers, the page, the tool controls, then the tools', async
   const layers = (await page.getByRole('complementary', { name: 'Layers' }).boundingBox())!;
   const stage = (await page.locator('.op-viewport').boundingBox())!;
   const controls = (await page.getByRole('complementary', { name: 'Tool controls' }).boundingBox())!;
-  const tools = (await page.getByRole('toolbar', { name: 'Tools' }).boundingBox())!;
+  const tools = (await page.locator('.strip').boundingBox())!;
 
   expect(layers.x).toBe(0);
   expect(layers.x + layers.width).toBeCloseTo(stage.x, 0);

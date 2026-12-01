@@ -1,38 +1,81 @@
 <script lang="ts">
+  import { TOOLS_IN } from '../tools/types';
   import type { ToolId } from '../tools/types';
+  import PenPresets from './PenPresets.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
 
   // Every tool has a button here as well as its key in src/keymap.ts.
-  const tools: Array<{ id: ToolId; name: string; key: string }> = [
-    { id: 'select', name: 'Select', key: 'V' },
-    { id: 'text', name: 'Text', key: 'T' },
-    { id: 'shape', name: 'Shape', key: 'U' },
-  ];
+  const all: Record<ToolId, { name: string; key: string }> = {
+    select: { name: 'Select', key: 'V' },
+    text: { name: 'Text', key: 'T' },
+    shape: { name: 'Shape', key: 'U' },
+    pen: { name: 'Pen', key: 'B' },
+    eraser: { name: 'Eraser', key: 'E' },
+    hand: { name: 'Hand', key: 'H' },
+  };
+
+  // Text and Shape are for building a lesson, so they are not offered while teaching.
+  const tools = $derived(TOOLS_IN[session.mode].map((id) => ({ id, ...all[id] })));
+  const teaching = $derived(session.mode === 'teach');
+  const classInk = $derived.by(() => {
+    void session.revision;
+    return session.page.classInk.length;
+  });
 </script>
 
-<div class="strip" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-  {#each tools as tool (tool.id)}
-    <button
-      type="button"
-      aria-label={tool.name}
-      aria-pressed={session.tool === tool.id}
-      title="{tool.name} ({tool.key})"
-      onclick={() => session.setTool(tool.id)}
-    >
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        {#if tool.id === 'select'}
-          <path class="solid" d="M5 2.5v13l3.4-3.1 2.2 5 2-.9-2.2-4.9 4.6-.3z" />
-        {:else if tool.id === 'text'}
-          <path d="M4.5 6V4.5h11V6M10 4.5v11M7.5 15.5h5" />
-        {:else}
-          <rect x="3" y="3" width="9.5" height="9.5" rx="1" />
-          <circle cx="12.5" cy="12.5" r="4.75" />
-        {/if}
-      </svg>
-    </button>
-  {/each}
+<div class="strip">
+  <div class="tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+    {#each tools as tool (tool.id)}
+      <button
+        type="button"
+        class="tool"
+        aria-label={tool.name}
+        aria-pressed={session.tool === tool.id}
+        title="{tool.name} ({tool.key})"
+        onclick={() => session.setTool(tool.id)}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          {#if tool.id === 'select'}
+            <path class="solid" d="M5 2.5v13l3.4-3.1 2.2 5 2-.9-2.2-4.9 4.6-.3z" />
+          {:else if tool.id === 'text'}
+            <path d="M4.5 6V4.5h11V6M10 4.5v11M7.5 15.5h5" />
+          {:else if tool.id === 'shape'}
+            <rect x="3" y="3" width="9.5" height="9.5" rx="1" />
+            <circle cx="12.5" cy="12.5" r="4.75" />
+          {:else if tool.id === 'pen'}
+            <path d="m4 16 1-4L13.5 3.5a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L8 15zM12 5l3 3" />
+          {:else if tool.id === 'eraser'}
+            <path d="m8.5 16.5-4.8-4.8a1.2 1.2 0 0 1 0-1.7l6.6-6.6a1.2 1.2 0 0 1 1.7 0l4.3 4.3a1.2 1.2 0 0 1 0 1.7l-7 7.1zM7 7.5l5.5 5.5M8.5 16.5h8" />
+          {:else}
+            <path d="M7 10V4.8a1.2 1.2 0 0 1 2.4 0V9m0-.5V3.7a1.2 1.2 0 0 1 2.4 0V9m0-4.2a1.2 1.2 0 0 1 2.4 0V10m0-2.5a1.2 1.2 0 0 1 2.3 0V12c0 3.3-2 5.5-5 5.5-2.300 0-3.500-1-4.700-2.700L4 11.200a1.300 1.300 0 0 1 2.100-1.500L7 11" />
+          {/if}
+        </svg>
+      </button>
+    {/each}
+  </div>
+
+  <!-- While teaching there is no controls panel, so what the pen and the
+       eraser need sits here, under the tools. -->
+  {#if teaching && session.tool === 'pen'}
+    <div class="extras">
+      <PenPresets {session} compact />
+    </div>
+  {:else if teaching && session.tool === 'eraser'}
+    <div class="extras">
+      <button
+        type="button"
+        class="clear"
+        aria-label="Clear class ink on this page"
+        title="Clear class ink on this page (C)"
+        disabled={classInk === 0}
+        onclick={() => session.clearClassInk()}
+      >
+        Clear
+      </button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -41,13 +84,29 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 10px;
     padding: 8px 0;
+    overflow-y: auto;
     background: var(--chrome);
     border-left: 1px solid var(--border);
   }
 
-  button {
+  .tools {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .extras {
+    display: grid;
+    justify-items: center;
+    width: 100%;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .tool {
     display: grid;
     place-items: center;
     width: 34px;
@@ -60,13 +119,31 @@
     cursor: pointer;
   }
 
-  button:hover {
+  .tool:hover {
     background: var(--chrome-hover);
   }
 
-  button[aria-pressed='true'] {
+  .tool[aria-pressed='true'] {
     background: var(--accent);
     color: #fff;
+  }
+
+  .clear {
+    width: 40px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--text);
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .clear:disabled {
+    background: none;
+    color: var(--text-disabled);
+    cursor: default;
   }
 
   button:focus-visible {
@@ -79,7 +156,7 @@
     height: 20px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.6;
+    stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
   }

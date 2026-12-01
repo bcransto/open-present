@@ -92,10 +92,10 @@
     margin: 0;
     min-width: 210px;
     padding: 5px;
-    border: 1px solid var(--border);
+    border: 1px solid #cdd1d7;
     border-radius: 9px;
     background: #fff;
-    color: var(--text);
+    color: #1c2530;
     box-shadow: 0 8px 28px rgb(0 0 0 / 18%);
   }
 
@@ -131,7 +131,7 @@
     height: 1px;
     margin: 5px 0;
     border: 0;
-    background: var(--border);
+    background: #cdd1d7;
   }
 
   .opener:focus-visible {

@@ -1,7 +1,20 @@
 import type { Page } from '../format';
-import type { Command, IdPrefix, ShapeStyle, TextStyle } from '../model';
+import type { Command, IdPrefix, PenStyle, ShapeStyle, TextStyle } from '../model';
 
-export type ToolId = 'select' | 'text' | 'shape';
+export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'eraser' | 'hand';
+
+/**
+ * `prep` is for building a lesson: objects can be selected, moved and edited,
+ * and the pen draws permanent ink. `teach` is for giving it: the pen draws
+ * class ink, and nothing on the page can be rearranged.
+ */
+export type Mode = 'prep' | 'teach';
+
+/** The tools on offer in each mode. Text and Shape are for building a lesson, not for giving one. */
+export const TOOLS_IN: Readonly<Record<Mode, readonly ToolId[]>> = {
+  prep: ['select', 'text', 'shape', 'pen', 'eraser', 'hand'],
+  teach: ['select', 'pen', 'eraser', 'hand'],
+};
 
 /** A text box that is being typed in. The workspace holds one while editing. */
 export interface EditingHandle {
@@ -18,6 +31,8 @@ export interface EditingHandle {
 export interface Workspace {
   /** The page in view. */
   readonly page: Page;
+
+  readonly mode: Mode;
 
   readonly tool: ToolId;
   setTool(tool: ToolId): void;
@@ -48,6 +63,9 @@ export interface Workspace {
 
   /** The look in force for shapes: the selected shape's, else the default for new shapes. */
   readonly shapeStyle: ShapeStyle;
+
+  /** The colour and width the pen draws with. */
+  readonly pen: PenStyle;
 }
 
 /** A pointer event on the page area, in the terms tools think in. */
@@ -61,6 +79,10 @@ export interface PagePointer {
   objectId: string | null;
   /** True if Shift is held, which adds to the selection instead of replacing it. */
   shiftKey: boolean;
+  /** How hard a pen is pressing, from 0 to 1. A mouse or a finger gives 0.5. */
+  pressure: number;
+  /** Which pointer this is, so a drag can follow it and ignore any other touch. */
+  pointerId: number;
   /** False when it is on the grey area around the page. */
   onPage: boolean;
 }
