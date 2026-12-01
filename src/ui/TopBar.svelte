@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withKey } from '../keymap';
   import FileMenu from './FileMenu.svelte';
   import ModeSwitch from './ModeSwitch.svelte';
   import type { Files } from './files';
@@ -24,7 +25,7 @@
       type="button"
       class="icon-button"
       aria-label="Undo"
-      title={session.undoLabel ? `Undo ${session.undoLabel} (⌘Z)` : 'Undo (⌘Z)'}
+      title={withKey(session.undoLabel ? `Undo ${session.undoLabel}` : 'Undo', 'edit.undo')}
       disabled={!session.canUndo}
       onclick={() => session.undo()}
     >
@@ -34,7 +35,7 @@
       type="button"
       class="icon-button"
       aria-label="Redo"
-      title={session.redoLabel ? `Redo ${session.redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'}
+      title={withKey(session.redoLabel ? `Redo ${session.redoLabel}` : 'Redo', 'edit.redo')}
       disabled={!session.canRedo}
       onclick={() => session.redo()}
     >
@@ -47,7 +48,7 @@
       type="button"
       class="icon-button"
       aria-label="Previous page"
-      title="Previous page (←)"
+      title={withKey('Previous page', 'page.previous')}
       disabled={!session.hasPrevious}
       onclick={() => session.previous()}
     >
@@ -60,7 +61,7 @@
       type="button"
       class="icon-button"
       aria-label="Next page"
-      title="Next page (→)"
+      title={withKey('Next page', 'page.next')}
       disabled={!session.hasNext}
       onclick={() => session.next()}
     >

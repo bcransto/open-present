@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keyFor } from '../keymap';
   import PenPresets from './PenPresets.svelte';
   import type { Session } from './session.svelte';
 
@@ -23,7 +24,7 @@
     <button type="button" class="clear" disabled={classInk === 0} onclick={() => session.clearClassInk()}>
       Clear class ink on this page
     </button>
-    <p>Drag over a stroke to remove all of it. The C key clears the class ink from any tool.</p>
+    <p>Drag over a stroke to remove all of it. The {keyFor('ink.clear')} key clears the class ink from any tool.</p>
   </section>
 {/if}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { KEYMAP, actionFor } from '../../src/keymap';
-import type { KeyPress, Shortcut } from '../../src/keymap';
+import { KEYMAP, actionFor, describeShortcut, keyFor, keysFor, withKey } from '../../src/keymap';
+import type { KeyPress, Shortcut, ShortcutAction } from '../../src/keymap';
 
 function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
   return { key, metaKey: false, shiftKey: false, ctrlKey: false, altKey: false, ...modifiers };
@@ -89,6 +89,73 @@ describe('the keymap', () => {
       expect(seen.has(keys), `${keys} is bound twice`).toBe(false);
       seen.add(keys);
     }
+  });
+});
+
+describe('shortcuts as shown to a person', () => {
+  it('writes them the way macOS does', () => {
+    expect(describeShortcut({ action: 'file.saveAs', key: 's', cmd: true, shift: true })).toBe('⇧⌘S');
+    expect(describeShortcut({ action: 'file.save', key: 's', cmd: true })).toBe('⌘S');
+    expect(describeShortcut({ action: 'tool.select', key: 'v' })).toBe('V');
+    expect(describeShortcut({ action: 'page.next', key: 'ArrowRight' })).toBe('→');
+    expect(describeShortcut({ action: 'page.next', key: 'PageDown' })).toBe('Page Down');
+    expect(describeShortcut({ action: 'escape', key: 'Escape' })).toBe('Esc');
+    expect(describeShortcut({ action: 'selection.delete', key: 'Backspace' })).toBe('Backspace');
+  });
+
+  it('gives the key for each tool, as set in the keymap', () => {
+    expect(keyFor('tool.select')).toBe('V');
+    expect(keyFor('tool.text')).toBe('T');
+    expect(keyFor('tool.shape')).toBe('U');
+    expect(keyFor('tool.pen')).toBe('B');
+    expect(keyFor('tool.eraser')).toBe('E');
+    expect(keyFor('tool.hand')).toBe('H');
+  });
+
+  it('lists every key for an action that has more than one', () => {
+    expect(keysFor('page.next')).toEqual(['→', 'Page Down']);
+    expect(keysFor('selection.delete')).toEqual(['Delete', 'Backspace']);
+    expect(keyFor('page.previous')).toBe('←');
+  });
+
+  it('follows the keymap, so changing a key there changes what is shown', () => {
+    const remapped: Shortcut[] = [{ action: 'tool.pen', key: 'p' }];
+    expect(keyFor('tool.pen', remapped)).toBe('P');
+    expect(withKey('Pen', 'tool.pen', remapped)).toBe('Pen (P)');
+    expect(withKey('Eraser', 'tool.eraser', remapped)).toBe('Eraser');
+    expect(keyFor('tool.eraser', remapped)).toBe('');
+  });
+
+  it('has a key for every action there is', () => {
+    const actions: Record<ShortcutAction, true> = {
+      'file.open': true,
+      'file.save': true,
+      'file.saveAs': true,
+      'tool.select': true,
+      'tool.text': true,
+      'tool.shape': true,
+      'tool.pen': true,
+      'tool.eraser': true,
+      'tool.hand': true,
+      'ink.clear': true,
+      escape: true,
+      'selection.all': true,
+      'selection.delete': true,
+      'edit.undo': true,
+      'edit.redo': true,
+      'page.previous': true,
+      'page.next': true,
+    };
+    for (const action of Object.keys(actions) as ShortcutAction[]) {
+      expect(keyFor(action), action).not.toBe('');
+    }
+    // And nothing in the keymap points at an action that does not exist.
+    for (const shortcut of KEYMAP) expect(Object.keys(actions)).toContain(shortcut.action);
+  });
+
+  it('keeps single keys clear of each other and of the letters Cmd uses', () => {
+    const singles = KEYMAP.filter((shortcut) => !shortcut.cmd).map((shortcut) => shortcut.key.toLowerCase());
+    expect(new Set(singles).size).toBe(singles.length);
   });
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withKey } from '../keymap';
   import { TOOLS_IN } from '../tools/types';
   import type { ToolId } from '../tools/types';
   import PenPresets from './PenPresets.svelte';
@@ -6,18 +7,21 @@
 
   let { session }: { session: Session } = $props();
 
-  // Every tool has a button here as well as its key in src/keymap.ts.
-  const all: Record<ToolId, { name: string; key: string }> = {
-    select: { name: 'Select', key: 'V' },
-    text: { name: 'Text', key: 'T' },
-    shape: { name: 'Shape', key: 'U' },
-    pen: { name: 'Pen', key: 'B' },
-    eraser: { name: 'Eraser', key: 'E' },
-    hand: { name: 'Hand', key: 'H' },
+  // Every tool has a button here as well as a key. The keys are in
+  // src/keymap.ts, and the tooltips read them from there.
+  const names: Record<ToolId, string> = {
+    select: 'Select',
+    text: 'Text',
+    shape: 'Shape',
+    pen: 'Pen',
+    eraser: 'Eraser',
+    hand: 'Hand',
   };
 
   // Text and Shape are for building a lesson, so they are not offered while teaching.
-  const tools = $derived(TOOLS_IN[session.mode].map((id) => ({ id, ...all[id] })));
+  const tools = $derived(
+    TOOLS_IN[session.mode].map((id) => ({ id, name: names[id], hint: withKey(names[id], `tool.${id}`) })),
+  );
   const teaching = $derived(session.mode === 'teach');
   const classInk = $derived.by(() => {
     void session.revision;
@@ -33,7 +37,7 @@
         class="tool"
         aria-label={tool.name}
         aria-pressed={session.tool === tool.id}
-        title="{tool.name} ({tool.key})"
+        title={tool.hint}
         onclick={() => session.setTool(tool.id)}
       >
         <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -68,7 +72,7 @@
         type="button"
         class="clear"
         aria-label="Clear class ink on this page"
-        title="Clear class ink on this page (C)"
+        title={withKey('Clear class ink on this page', 'ink.clear')}
         disabled={classInk === 0}
         onclick={() => session.clearClassInk()}
       >

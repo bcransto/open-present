@@ -1,10 +1,99 @@
 # OpenPresent
 
-A browser-based lesson presenter for a teacher's Mac and classroom panel. It opens a PDF as page
-backgrounds, adds text boxes, shapes and show/hide buttons on top, lets the teacher draw ink over
-the page, and saves everything in one `.op` lesson file.
+A lesson presenter for a teacher's Mac and classroom panel, in the browser. It opens a PDF as page
+backgrounds, lets you add text boxes, shapes and show/hide buttons on top, draw ink over the page,
+and saves everything in one `.op` lesson file.
 
-It is a static web app for Chrome on macOS. There is no backend.
+It is a static web app for Chrome on macOS. There is no server and no account: lessons are files
+on your own disk.
+
+## Open it
+
+```bash
+open -na "Google Chrome" --args --app="https://bcransto.github.io/open-present/"
+```
+
+That opens OpenPresent in its own Chrome window, without tabs or an address bar. It also works in
+an ordinary Chrome tab at <https://bcransto.github.io/open-present/>.
+
+## How it works
+
+**Prep and Teach.** The switch at the top right sets what the page is for.
+
+- In **Prep** you build the lesson. Objects can be selected, moved and edited, and the pen draws
+  permanent ink. Objects set to start hidden show faintly, so you can still work on them.
+- In **Teach** you give it. The top bar goes dark, both side panels hide, and the page fills the
+  window. The pen draws class ink, nothing can be moved, and a tap on a button shows or hides
+  what it is set to.
+
+**The window, in Prep.** Layers are on the left, the page is in the middle, the controls for the
+active tool or the selected object are on the right, and the tools run down the right edge.
+
+**Pages.** A portrait page fits the width of the window and scrolls. A landscape page fits whole.
+A page from a PDF takes its size from the PDF, which is kept inside the lesson and drawn from at
+full sharpness.
+
+**Layers.** Each page has five, bottom to top: Background (the PDF page), Base, Middle, Upper, and
+Class ink. New text and shapes go on Middle, and ink drawn in Prep goes on Upper. Drag a row in
+the Layers panel to reorder it or move it to another layer.
+
+**Two kinds of ink.** Ink drawn in Prep is part of the lesson: each stroke is an object you can
+select, move and delete. Ink drawn in Teach is class ink. It is saved with the lesson and stays
+until you clear it, which leaves the lesson's own ink alone.
+
+**Buttons.** Any text box or shape can show or hide other objects when tapped. Select it in Prep
+and tick its targets under Action. What a tap shows or hides lasts for the teaching session and
+is never saved: switching to Teach always starts from each object's own starting state.
+
+**Files.** File > Save writes a `.op` file wherever you choose, and later saves go to the same
+file. OpenPresent also keeps a copy of the open lesson in Chrome about a second after every
+change, and brings it back when the window is reopened, so a crash or a reload loses nothing.
+
+## Shortcuts
+
+Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a text box.
+
+| Key                  | What it does                                               |
+| -------------------- | ---------------------------------------------------------- |
+| `V`                  | Select tool                                                |
+| `T`                  | Text tool (Prep only)                                      |
+| `U`                  | Shape tool (Prep only)                                     |
+| `B`                  | Pen                                                        |
+| `E`                  | Eraser                                                     |
+| `H`                  | Hand, to scroll a portrait page by dragging                |
+| `C`                  | Clear the class ink on this page                           |
+| `Esc`                | Finish a text box, or clear the selection; back to Select  |
+| `←` `Page Up`        | Previous page                                              |
+| `→` `Page Down`      | Next page                                                  |
+| `Delete` `Backspace` | Delete what is selected                                    |
+| `⌘A`                 | Select everything on the page                              |
+| `⌘Z`                 | Undo                                                       |
+| `⇧⌘Z`                | Redo                                                       |
+| `⌘O`                 | Open a lesson                                              |
+| `⌘S`                 | Save                                                       |
+| `⇧⌘S`                | Save As                                                    |
+
+With the Select tool, Shift and a click adds an object to the selection or takes it out. With the
+Shape tool, holding Shift draws a square, a circle, or a line at a multiple of 45 degrees.
+
+Every shortcut is defined in [`src/keymap.ts`](src/keymap.ts) and nowhere else. Tooltips and
+menus read their key names from it, and a test checks that the table above matches it.
+
+## The lesson file
+
+A `.op` file is a zip holding one JSON document and the files it refers to:
+
+```
+energy-transfer.op
+├── lesson.json
+└── assets/
+    └── <sha256>.pdf
+```
+
+Everything in `lesson.json` is measured in PDF points from the page's top-left corner. The format
+is described, field by field, in [`src/format/types.ts`](src/format/types.ts). It has a version
+number. When the format changes shape, older files are upgraded as they open and written in the
+new shape when next saved. A file from a newer version of OpenPresent opens read-only.
 
 ## Develop
 
@@ -15,15 +104,15 @@ npm install
 npm run dev
 ```
 
-| Command               | What it does                                             |
-| --------------------- | -------------------------------------------------------- |
-| `npm run dev`         | Start the dev server                                     |
-| `npm run build`       | Build the static site into `dist/`                       |
-| `npm run preview`     | Serve the built site locally                             |
-| `npm run check`       | Type-check the app, the tests and the config files       |
-| `npm test`            | Unit tests (Vitest)                                      |
-| `npm run test:render` | Render tests against the built site (Playwright, Chrome) |
-| `npm run test:all`    | All of the above                                         |
+| Command               | What it does                                                 |
+| --------------------- | ------------------------------------------------------------ |
+| `npm run dev`         | Start the dev server                                         |
+| `npm run build`       | Build the static site into `dist/`                           |
+| `npm run preview`     | Serve the built site locally                                 |
+| `npm run check`       | Type-check the app, the tests and the config files           |
+| `npm test`            | Unit tests (Vitest)                                          |
+| `npm run test:render` | Render tests against the built site (Playwright, Chromium)   |
+| `npm run test:all`    | All of the above                                             |
 
 The first time you run the render tests, install Playwright's browser:
 
@@ -31,6 +120,82 @@ The first time you run the render tests, install Playwright's browser:
 npx playwright install chromium
 ```
 
+### Where things are
+
+```
+src/
+├── format/      the .op format: types, validator, version upgrades, zip read and write
+├── model/       an open lesson: commands with undo, stacking, aligning, ink geometry
+├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink
+├── tools/       select, text, shape, pen, eraser, hand
+├── storage/     files on disk, and the autosaved copy in the browser
+├── ui/          the top bar, the panels and the tool strip (Svelte)
+├── keymap.ts    every shortcut
+└── main.ts
+tests/
+├── unit/        Vitest, in plain Node
+├── render/      Playwright, in Chromium, against the built site
+└── fixtures/    saved .op files, kept from every format version
+```
+
+`format/` and `model/` use no browser code, so they can be reused outside the browser. The unit
+tests are type-checked without browser types to keep it that way.
+
+### Tests
+
+- **Unit tests** cover the format's validator, saving and reopening, every command's do and undo,
+  and the geometry for fitting, aligning, stacking and ink.
+- **Render tests** drive the built app in Chromium: with a mouse, and in `touch.spec.ts` with
+  emulated finger touches. Chrome's Open and Save windows cannot be driven from a test, so they
+  are replaced with stand-ins that pick a file in the browser's private file system. Reading and
+  writing after that is the app's real code.
+- **Fixture tests** open every file in `tests/fixtures/` and check that it is still the lesson it
+  was saved as, then open it in the app and compare a picture of each page with a saved one.
+
+A fixture is written once and never rewritten: it is the proof that a file saved by an old version
+still opens. To add fixtures after a format change, see the top of
+[`tests/unit/format/fixtures.test.ts`](tests/unit/format/fixtures.test.ts).
+
+### Reference pictures
+
+The saved pictures are in `tests/render/fixtures.spec.ts-snapshots/`. There is one set for each
+operating system, because text is drawn with the system's own fonts. After a change that is meant
+to alter how pages look:
+
+1. Make the pictures for your own system, and look at them before keeping them:
+
+   ```bash
+   npx playwright test fixtures --update-snapshots
+   ```
+
+2. Make the ones for Linux, which the checks on GitHub compare against, by running the workflow
+   by hand with "new pictures" ticked, on the branch with your change:
+
+   ```bash
+   gh workflow run deploy.yml --ref <branch> -f new_pictures=true
+   ```
+
+3. Download that run's `render-test-output` and copy the `*-linux.png` files into the snapshots
+   folder:
+
+   ```bash
+   gh run download <run-id> -n render-test-output
+   ```
+
+A run whose render tests fail uploads the same `render-test-output`, with a picture of what it
+saw beside each one it expected.
+
 ## Deploy
 
-Every push to `main` runs the checks and tests, then publishes `dist/` to GitHub Pages.
+Every push to `main` runs the type check and all the tests, then publishes `dist/` to GitHub
+Pages. If anything fails, nothing is published.
+
+## Not built yet
+
+Google Drive storage, image import, an installable offline app, an MCP server for Claude to read
+and edit lessons, importing `.flipchart` files, export to standalone HTML, and browsers other
+than Chrome.
+
+## Licence
+
+Not chosen yet.

@@ -1,0 +1,596 @@
+{
+  "format": "openpresent",
+  "formatVersion": 1,
+  "title": "All Objects",
+  "pages": [
+    {
+      "id": "p1",
+      "size": [
+        612,
+        792
+      ],
+      "background": {
+        "asset": "assets/349bbbf66387d42d08e9f0bf09bc9f8ef22802831ffcbf9005028a6dcbbdecdb.pdf",
+        "pdfPage": 1
+      },
+      "objects": [
+        {
+          "id": "o1",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "base",
+          "z": 0,
+          "x": 90,
+          "y": 110,
+          "width": 430,
+          "height": 60,
+          "fill": "#fdf0c4",
+          "stroke": null,
+          "strokeWidth": 0
+        },
+        {
+          "id": "o2",
+          "type": "text",
+          "layer": "middle",
+          "z": 0,
+          "x": 100,
+          "y": 122,
+          "width": 190,
+          "autoWidth": true,
+          "text": "Kinetic energy",
+          "fontSize": 28,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "color": "#c0392b"
+        },
+        {
+          "id": "o3",
+          "type": "text",
+          "layer": "middle",
+          "z": 1,
+          "x": 100,
+          "y": 200,
+          "width": 180,
+          "text": "Energy cannot be created or destroyed, only moved from one store to another.",
+          "fontSize": 14,
+          "bold": false,
+          "italic": true,
+          "align": "center",
+          "color": "#1c2530"
+        },
+        {
+          "id": "o4",
+          "type": "text",
+          "layer": "middle",
+          "z": 2,
+          "x": 320,
+          "y": 200,
+          "width": 190,
+          "text": "Right-aligned\nover two lines",
+          "fontSize": 16,
+          "bold": false,
+          "italic": false,
+          "align": "right",
+          "color": "#0b6e8f"
+        },
+        {
+          "id": "o5",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "z": 3,
+          "x": 100,
+          "y": 320,
+          "width": 110,
+          "height": 34,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "label": "Reveal",
+          "onTap": {
+            "toggle": [
+              "o6"
+            ]
+          }
+        },
+        {
+          "id": "o6",
+          "type": "text",
+          "layer": "middle",
+          "z": 4,
+          "x": 230,
+          "y": 326,
+          "width": 200,
+          "autoWidth": true,
+          "text": "The answer is 42 joules",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1e7b34",
+          "hidden": true
+        },
+        {
+          "id": "o7",
+          "type": "shape",
+          "shape": "ellipse",
+          "layer": "middle",
+          "z": 5,
+          "x": 320,
+          "y": 400,
+          "width": 170,
+          "height": 90,
+          "fill": null,
+          "stroke": "#c0392b",
+          "strokeWidth": 3
+        },
+        {
+          "id": "o8",
+          "type": "shape",
+          "shape": "line",
+          "layer": "middle",
+          "z": 6,
+          "x": 290,
+          "y": 520,
+          "width": -190,
+          "height": -110,
+          "fill": null,
+          "stroke": "#6b3fa0",
+          "strokeWidth": 2
+        },
+        {
+          "id": "o9",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "z": 7,
+          "x": 100,
+          "y": 540,
+          "width": 140,
+          "height": 60,
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "onTap": {
+            "toggle": [
+              "o7",
+              "o8"
+            ]
+          }
+        },
+        {
+          "id": "o10",
+          "type": "ink",
+          "layer": "upper",
+          "z": 0,
+          "color": "#1c2530",
+          "width": 4,
+          "points": [
+            [
+              100,
+              640,
+              0.25
+            ],
+            [
+              116.67,
+              643.62,
+              0.33
+            ],
+            [
+              133.33,
+              647,
+              0.41
+            ],
+            [
+              150,
+              649.9,
+              0.48
+            ],
+            [
+              166.67,
+              652.12,
+              0.55
+            ],
+            [
+              183.33,
+              653.52,
+              0.62
+            ],
+            [
+              200,
+              654,
+              0.67
+            ],
+            [
+              216.67,
+              653.52,
+              0.73
+            ],
+            [
+              233.33,
+              652.12,
+              0.77
+            ],
+            [
+              250,
+              649.9,
+              0.8
+            ],
+            [
+              266.67,
+              647,
+              0.83
+            ],
+            [
+              283.33,
+              643.62,
+              0.84
+            ],
+            [
+              300,
+              640,
+              0.85
+            ],
+            [
+              316.67,
+              636.38,
+              0.84
+            ],
+            [
+              333.33,
+              633,
+              0.83
+            ],
+            [
+              350,
+              630.1,
+              0.8
+            ],
+            [
+              366.67,
+              627.88,
+              0.77
+            ],
+            [
+              383.33,
+              626.48,
+              0.73
+            ],
+            [
+              400,
+              626,
+              0.67
+            ],
+            [
+              416.67,
+              626.48,
+              0.62
+            ],
+            [
+              433.33,
+              627.88,
+              0.55
+            ],
+            [
+              450,
+              630.1,
+              0.48
+            ],
+            [
+              466.67,
+              633,
+              0.41
+            ],
+            [
+              483.33,
+              636.38,
+              0.33
+            ],
+            [
+              500,
+              640,
+              0.25
+            ]
+          ]
+        },
+        {
+          "id": "o11",
+          "type": "ink",
+          "layer": "upper",
+          "z": 1,
+          "color": "#ffd60a80",
+          "width": 14,
+          "points": [
+            [
+              100,
+              136,
+              0.5
+            ],
+            [
+              200,
+              136,
+              0.5
+            ],
+            [
+              296,
+              137,
+              0.5
+            ]
+          ]
+        },
+        {
+          "id": "o12",
+          "type": "shape",
+          "shape": "ellipse",
+          "layer": "upper",
+          "z": 2,
+          "x": 430,
+          "y": 610,
+          "width": 60,
+          "height": 60,
+          "fill": "#1c2530",
+          "stroke": null,
+          "strokeWidth": 0,
+          "label": "Top"
+        }
+      ],
+      "classInk": [
+        {
+          "id": "k1",
+          "color": "#0b6e8f",
+          "width": 6,
+          "points": [
+            [
+              360,
+              300,
+              0.5
+            ],
+            [
+              420,
+              330,
+              0.5
+            ],
+            [
+              500,
+              310,
+              0.5
+            ]
+          ]
+        },
+        {
+          "id": "k2",
+          "color": "#c0392b",
+          "width": 3,
+          "points": [
+            [
+              520,
+              700,
+              0.5
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "size": [
+        792,
+        612
+      ],
+      "background": null,
+      "objects": [
+        {
+          "id": "o13",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "base",
+          "z": 0,
+          "x": 60,
+          "y": 60,
+          "width": 672,
+          "height": 120,
+          "fill": "#e9e2f5",
+          "stroke": "#6b3fa0",
+          "strokeWidth": 1
+        },
+        {
+          "id": "o14",
+          "type": "text",
+          "layer": "middle",
+          "z": 0,
+          "x": 80,
+          "y": 90,
+          "width": 400,
+          "autoWidth": true,
+          "text": "A blank landscape page",
+          "fontSize": 36,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530"
+        },
+        {
+          "id": "o15",
+          "type": "shape",
+          "shape": "ellipse",
+          "layer": "middle",
+          "z": 1,
+          "x": 100,
+          "y": 260,
+          "width": 220,
+          "height": 120,
+          "fill": "#1c2530",
+          "stroke": "#c0392b",
+          "strokeWidth": 4,
+          "label": "White on a dark fill"
+        },
+        {
+          "id": "o16",
+          "type": "shape",
+          "shape": "line",
+          "layer": "middle",
+          "z": 2,
+          "x": 400,
+          "y": 260,
+          "width": 300,
+          "height": 0,
+          "fill": null,
+          "stroke": "#1e7b34",
+          "strokeWidth": 6
+        },
+        {
+          "id": "o17",
+          "type": "text",
+          "layer": "middle",
+          "z": 3,
+          "x": 400,
+          "y": 290,
+          "width": 300,
+          "text": "Wrapped text beside a level line, in a box three hundred points wide.",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530"
+        },
+        {
+          "id": "o18",
+          "type": "ink",
+          "layer": "upper",
+          "z": 0,
+          "color": "#0b6e8f",
+          "width": 6,
+          "points": [
+            [
+              100,
+              480,
+              0.25
+            ],
+            [
+              123.33,
+              483.62,
+              0.33
+            ],
+            [
+              146.67,
+              487,
+              0.41
+            ],
+            [
+              170,
+              489.9,
+              0.48
+            ],
+            [
+              193.33,
+              492.12,
+              0.55
+            ],
+            [
+              216.67,
+              493.52,
+              0.62
+            ],
+            [
+              240,
+              494,
+              0.67
+            ],
+            [
+              263.33,
+              493.52,
+              0.73
+            ],
+            [
+              286.67,
+              492.12,
+              0.77
+            ],
+            [
+              310,
+              489.9,
+              0.8
+            ],
+            [
+              333.33,
+              487,
+              0.83
+            ],
+            [
+              356.67,
+              483.62,
+              0.84
+            ],
+            [
+              380,
+              480,
+              0.85
+            ],
+            [
+              403.33,
+              476.38,
+              0.84
+            ],
+            [
+              426.67,
+              473,
+              0.83
+            ],
+            [
+              450,
+              470.1,
+              0.8
+            ],
+            [
+              473.33,
+              467.88,
+              0.77
+            ],
+            [
+              496.67,
+              466.48,
+              0.73
+            ],
+            [
+              520,
+              466,
+              0.67
+            ],
+            [
+              543.33,
+              466.48,
+              0.62
+            ],
+            [
+              566.67,
+              467.88,
+              0.55
+            ],
+            [
+              590,
+              470.1,
+              0.48
+            ],
+            [
+              613.33,
+              473,
+              0.41
+            ],
+            [
+              636.67,
+              476.38,
+              0.33
+            ],
+            [
+              660,
+              480,
+              0.25
+            ]
+          ]
+        }
+      ],
+      "classInk": []
+    }
+  ]
+}

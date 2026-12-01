@@ -1,49 +1,113 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FORMAT_VERSION, readLessonFile, writeLessonFile } from '../../../src/format';
+import { FORMAT_VERSION, readLessonFile, validateLesson, writeLessonFile } from '../../../src/format';
+import type { LessonFile } from '../../../src/format';
+import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { sampleLessonFile } from '../../helpers/sample';
 
 /**
- * One saved `.op` file per format version, kept forever, so every version this
- * app has ever written is proven to still open. Next to each is the lesson it
- * must open as, in the current format.
+ * Saved `.op` files for every format version, kept forever, so every version
+ * this app has ever written is proven to still open. Next to each is the
+ * lesson it must open as, in the current format.
+ *
+ *   tests/fixtures/v1/energy-transfer.op             the sample from the handoff brief
+ *   tests/fixtures/v1/energy-transfer.expected.json
+ *   tests/fixtures/v1/all-objects.op                 everything version 1 can hold
+ *   tests/fixtures/v1/all-objects.expected.json
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
- * add the new version's file with:
+ * add the new version's files with:
  *
  *   UPDATE_FIXTURES=1 npm test
  *
  * and update the expected JSON of the older fixtures by hand, to what the new
- * migration should turn them into.
+ * migration should turn them into. The render tests in tests/render/fixtures.spec.ts
+ * open the same files in the app and compare each page with a saved picture.
  */
-const fixturePath = (version: number, extension: string): string =>
-  fileURLToPath(new URL(`../../fixtures/v${version}/energy-transfer.${extension}`, import.meta.url));
+const fixturesDir = fileURLToPath(new URL('../../fixtures/', import.meta.url));
 
-const versions = Array.from({ length: FORMAT_VERSION }, (_, i) => i + 1);
+/** How to make each fixture for the current format version. */
+const builders: Record<string, () => Promise<LessonFile>> = {
+  'energy-transfer': sampleLessonFile,
+  'all-objects': allObjectsLessonFile,
+};
+
+interface Fixture {
+  version: number;
+  name: string;
+  op: string;
+  expected: string;
+}
+
+function fixturesOnDisk(): Fixture[] {
+  const found: Fixture[] = [];
+  for (let version = 1; version <= FORMAT_VERSION; version++) {
+    const dir = `${fixturesDir}v${version}/`;
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir).sort()) {
+      if (!file.endsWith('.op')) continue;
+      const name = file.slice(0, -'.op'.length);
+      found.push({ version, name, op: `${dir}${file}`, expected: `${dir}${name}.expected.json` });
+    }
+  }
+  return found;
+}
 
 describe('fixture lessons', () => {
-  it.runIf(process.env.UPDATE_FIXTURES === '1')('writes the fixture for the current version if it is missing', async () => {
-    const op = fixturePath(FORMAT_VERSION, 'op');
-    if (existsSync(op)) return;
-    const file = await sampleLessonFile();
-    mkdirSync(dirname(op), { recursive: true });
-    writeFileSync(op, writeLessonFile(file));
-    writeFileSync(fixturePath(FORMAT_VERSION, 'expected.json'), `${JSON.stringify(file.lesson, null, 2)}\n`);
+  it.runIf(process.env.UPDATE_FIXTURES === '1')('writes any fixture for the current version that is missing', async () => {
+    const dir = `${fixturesDir}v${FORMAT_VERSION}/`;
+    mkdirSync(dir, { recursive: true });
+    for (const [name, build] of Object.entries(builders)) {
+      if (existsSync(`${dir}${name}.op`)) continue;
+      const file = await build();
+      writeFileSync(`${dir}${name}.op`, writeLessonFile(file));
+      writeFileSync(`${dir}${name}.expected.json`, `${JSON.stringify(file.lesson, null, 2)}\n`);
+    }
   });
 
-  it.each(versions)('a version %i lesson still opens', (version) => {
-    const opened = readLessonFile(new Uint8Array(readFileSync(fixturePath(version, 'op'))));
-    const expected = JSON.parse(readFileSync(fixturePath(version, 'expected.json'), 'utf8'));
+  it('has at least one saved lesson for every format version', () => {
+    const versions = new Set(fixturesOnDisk().map((fixture) => fixture.version));
+    for (let version = 1; version <= FORMAT_VERSION; version++) expect(versions, `version ${version}`).toContain(version);
+  });
+
+  it('has every fixture this version knows how to make', () => {
+    const current = fixturesOnDisk().filter((fixture) => fixture.version === FORMAT_VERSION);
+    expect(current.map((fixture) => fixture.name).sort()).toEqual(Object.keys(builders).sort());
+  });
+
+  it.each(fixturesOnDisk())('v$version $name still opens, as the lesson it was saved as', (fixture) => {
+    const opened = readLessonFile(new Uint8Array(readFileSync(fixture.op)));
+    const expected = JSON.parse(readFileSync(fixture.expected, 'utf8'));
 
     expect(opened.lesson).toEqual({ ...expected, formatVersion: FORMAT_VERSION });
     expect(opened.readOnly).toBe(false);
     expect(opened.warnings).toEqual([]);
-    expect(opened.migratedFrom).toBe(version === FORMAT_VERSION ? null : version);
+    expect(opened.migratedFrom).toBe(fixture.version === FORMAT_VERSION ? null : fixture.version);
+    expect(validateLesson(opened.lesson)).toMatchObject({ ok: true });
 
-    const background = opened.lesson.pages[0]!.background!;
-    expect(opened.assets.get(background.asset)).toEqual(minimalPdf());
+    // Every page background is in the file, under the hash of its own contents.
+    for (const page of opened.lesson.pages) {
+      if (!page.background) continue;
+      const bytes = opened.assets.get(page.background.asset);
+      expect(bytes, page.background.asset).toBeDefined();
+      const hash = createHash('sha256').update(bytes!).digest('hex');
+      expect(page.background.asset).toBe(`assets/${hash}.pdf`);
+    }
+  });
+
+  it('the brief’s sample still holds the PDF it was saved with, byte for byte', () => {
+    const fixture = fixturesOnDisk().find((candidate) => candidate.name === 'energy-transfer' && candidate.version === 1)!;
+    const opened = readLessonFile(new Uint8Array(readFileSync(fixture.op)));
+    expect(opened.assets.get(opened.lesson.pages[0]!.background!.asset)).toEqual(minimalPdf());
+  });
+
+  it('a fixture saved again by this version is the same file, when it was written by this version', () => {
+    for (const fixture of fixturesOnDisk().filter((candidate) => candidate.version === FORMAT_VERSION)) {
+      const bytes = new Uint8Array(readFileSync(fixture.op));
+      expect(writeLessonFile(readLessonFile(bytes)), fixture.name).toEqual(bytes);
+    }
   });
 });

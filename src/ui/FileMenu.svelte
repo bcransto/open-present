@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keyFor } from '../keymap';
   import type { Files } from './files';
 
   let { files }: { files: Files } = $props();
@@ -35,14 +36,14 @@
   <button type="button" role="menuitem" onclick={() => choose(newFromPdf)}>New from PDF…</button>
   <hr />
   <button type="button" role="menuitem" onclick={() => choose(() => files.open())}>
-    Open… <kbd>⌘O</kbd>
+    Open… <kbd>{keyFor('file.open')}</kbd>
   </button>
   <hr />
   <button type="button" role="menuitem" onclick={() => choose(() => files.save())}>
-    Save <kbd>⌘S</kbd>
+    Save <kbd>{keyFor('file.save')}</kbd>
   </button>
   <button type="button" role="menuitem" onclick={() => choose(() => files.saveAs())}>
-    Save As… <kbd>⇧⌘S</kbd>
+    Save As… <kbd>{keyFor('file.saveAs')}</kbd>
   </button>
 </div>
 

@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      new_pictures:
+        description: Make new reference pictures for the fixture tests, instead of checking against the saved ones
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,15 +31,31 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:render
+      - name: Render tests
+        if: ${{ !inputs.new_pictures }}
+        run: npm run test:render
+      # Text is drawn with the system's fonts, so the reference pictures for
+      # Linux can only be made here. See "Reference pictures" in the README.
+      - name: Make new reference pictures
+        if: ${{ inputs.new_pictures }}
+        run: npx playwright test fixtures --update-snapshots
+      - name: Keep what the render tests saw
+        if: ${{ failure() || inputs.new_pictures }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-test-output
+          path: |
+            test-results/
+            tests/render/*-snapshots/
+          if-no-files-found: ignore
       - run: npm run build
-      - if: github.ref == 'refs/heads/main'
+      - if: ${{ github.ref == 'refs/heads/main' && !inputs.new_pictures }}
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.new_pictures }}
     needs: build
     runs-on: ubuntu-latest
     permissions:

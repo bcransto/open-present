@@ -71,6 +71,43 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'page.next', key: 'PageDown' },
 ];
 
+/** How keys are written for a person to read, where that differs from the key's own name. */
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  Escape: 'Esc',
+  PageUp: 'Page Up',
+  PageDown: 'Page Down',
+};
+
+/** A shortcut as shown in a tooltip or menu, the way macOS writes them: `⇧⌘S`, `V`, `←`. */
+export function describeShortcut(shortcut: Shortcut): string {
+  const key = KEY_NAMES[shortcut.key] ?? (shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key);
+  return `${shortcut.shift ? '⇧' : ''}${shortcut.cmd ? '⌘' : ''}${key}`;
+}
+
+/** Every key combination that does an action, as shown to a person, first-listed first. */
+export function keysFor(action: ShortcutAction, keymap: readonly Shortcut[] = KEYMAP): string[] {
+  return keymap.filter((shortcut) => shortcut.action === action).map(describeShortcut);
+}
+
+/**
+ * The main shortcut for an action, as shown to a person, or an empty string
+ * if it has none. Tooltips and menus get their key names here, so changing
+ * KEYMAP changes what they say.
+ */
+export function keyFor(action: ShortcutAction, keymap: readonly Shortcut[] = KEYMAP): string {
+  return keysFor(action, keymap)[0] ?? '';
+}
+
+/** A name with its shortcut after it in brackets, for a tooltip: `Undo (⌘Z)`. Just the name if there is no shortcut. */
+export function withKey(name: string, action: ShortcutAction, keymap: readonly Shortcut[] = KEYMAP): string {
+  const key = keyFor(action, keymap);
+  return key ? `${name} (${key})` : name;
+}
+
 /** The parts of a KeyboardEvent a shortcut depends on. */
 export interface KeyPress {
   key: string;
