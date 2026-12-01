@@ -1,41 +1,20 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
+import { addText, clickPage, drag, layers, placeOf, rowsIn, selectRows, sheet, undoButton } from './helpers/page';
 
-const sheet = (page: Page) => page.locator('.op-page');
-const layers = (page: Page) => page.getByRole('complementary', { name: 'Layers' });
 const group = (page: Page, name: 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
 /** A row in the layers panel, found by the object's name. */
 const row = (page: Page, name: string) => layers(page).locator('.row').filter({ has: page.locator('.name', { hasText: name }) });
 const rowButton = (page: Page, name: string) => row(page, name).locator('.pick');
 const arrange = (page: Page) => page.getByRole('region', { name: 'Arrange' });
 const field = (page: Page, name: 'X' | 'Y' | 'W' | 'H') => arrange(page).getByLabel(name, { exact: true });
-const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo' });
 const shapeNamed = (page: Page, label: string) =>
   page.locator('.op-shape').filter({ has: page.locator('.op-shape-label', { hasText: label }) });
 const boxNamed = (page: Page, text: string) => page.locator('.op-text').filter({ hasText: text });
 
-/** The names of the rows in a layer, top first. */
-async function rowsIn(page: Page, name: 'Upper' | 'Middle' | 'Base'): Promise<string[]> {
-  return group(page, name).locator('.row .name').allTextContents();
-}
-
 async function sheetBox(page: Page) {
   return (await sheet(page).boundingBox())!;
-}
-
-/** Drags on the page between two points, given in screen pixels from the sheet's top-left. */
-async function drag(page: Page, from: [number, number], to: [number, number]): Promise<void> {
-  const box = await sheetBox(page);
-  await page.mouse.move(box.x + from[0], box.y + from[1]);
-  await page.mouse.down();
-  await page.mouse.move(box.x + (from[0] + to[0]) / 2, box.y + (from[1] + to[1]) / 2, { steps: 3 });
-  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 3 });
-  await page.mouse.up();
-}
-
-async function clickPage(page: Page, x: number, y: number, modifiers?: Array<'Shift'>): Promise<void> {
-  await sheet(page).click({ position: { x, y }, modifiers });
 }
 
 /** Draws a filled rectangle with a label, which is also its name in the layers panel. */
@@ -45,28 +24,6 @@ async function addShape(page: Page, label: string, from: [number, number], to: [
   await page.getByLabel('Label').fill(label);
   await page.getByLabel('Label').press('Enter');
   await expect(shapeNamed(page, label)).toHaveCount(1);
-}
-
-async function addText(page: Page, x: number, y: number, text: string): Promise<void> {
-  await page.keyboard.press('t');
-  await clickPage(page, x, y);
-  await page.keyboard.type(text);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.op-text-editor')).toHaveCount(0);
-}
-
-/** Where an element is on screen, relative to the sheet's top-left. */
-async function placeOf(page: Page, locator: Locator) {
-  const origin = await sheetBox(page);
-  const box = (await locator.boundingBox())!;
-  return {
-    left: box.x - origin.x,
-    top: box.y - origin.y,
-    right: box.x - origin.x + box.width,
-    bottom: box.y - origin.y + box.height,
-    width: box.width,
-    height: box.height,
-  };
 }
 
 /** The label of the shape drawn on top at a point on the page. */
@@ -96,12 +53,6 @@ async function threeShapes(page: Page): Promise<void> {
   await addShape(page, 'A', [100, 120], [260, 260]);
   await addShape(page, 'B', [150, 150], [320, 300]);
   await addShape(page, 'C', [180, 180], [380, 240]);
-}
-
-/** Selects several objects by Shift-clicking their rows. */
-async function selectRows(page: Page, ...names: string[]): Promise<void> {
-  await rowButton(page, names[0]!).click();
-  for (const name of names.slice(1)) await rowButton(page, name).click({ modifiers: ['Shift'] });
 }
 
 test.beforeEach(async ({ page }) => {

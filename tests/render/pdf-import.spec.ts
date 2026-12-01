@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
+import { counter, importPdf, sheet } from './helpers/page';
 
 /** Three pages of different sizes, each with a rectangle of a different grey. */
 const PAGES = [
@@ -10,17 +11,7 @@ const PAGES = [
 ];
 const THREE_PAGES = buildPdf(PAGES);
 
-const counter = (page: Page) => page.getByRole('status');
-const sheet = (page: Page) => page.locator('.op-page');
 const background = (page: Page) => page.locator('canvas.op-background');
-
-async function importPdf(page: Page, name: string, bytes: Uint8Array): Promise<void> {
-  await page.locator('input[type="file"]').setInputFiles({
-    name,
-    mimeType: 'application/pdf',
-    buffer: Buffer.from(bytes),
-  });
-}
 
 /** The sheet's size on screen, and its canvas's size in pixels. */
 async function sizes(page: Page) {

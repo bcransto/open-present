@@ -4,14 +4,12 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { fakeDisk, readDiskFile, setDisk, writeDiskFile } from './helpers/disk';
+import { clickPage, drag, expectTool, placeOf, sheet, toolButton, undoButton } from './helpers/page';
 
-const sheet = (page: Page) => page.locator('.op-page');
 /** Shapes saved on the page, not counting one that is being drawn. */
 const shapes = (page: Page) => page.locator('.op-shape:not(.op-shape-preview)');
 const preview = (page: Page) => page.locator('.op-shape-preview');
 const outlineOf = (shape: Locator) => shape.locator('.op-shape-outline');
-const toolButton = (page: Page, name: 'Select' | 'Text' | 'Shape') =>
-  page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name });
 const shapeControls = (page: Page) => page.getByRole('region', { name: 'Shape' });
 const kindButton = (page: Page, name: 'Rectangle' | 'Ellipse' | 'Line') =>
   shapeControls(page).getByRole('button', { name });
@@ -19,40 +17,6 @@ const fill = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Fill' }).getByRole('button', { name, exact: true });
 const outline = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Outline' }).getByRole('button', { name, exact: true });
-const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo' });
-
-async function expectTool(page: Page, name: 'Select' | 'Text' | 'Shape'): Promise<void> {
-  await expect(toolButton(page, name)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', name.toLowerCase());
-}
-
-/** Drags on the page between two points, given in screen pixels from the sheet's top-left. */
-async function drag(
-  page: Page,
-  from: [number, number],
-  to: [number, number],
-  options: { shift?: boolean; release?: boolean } = {},
-): Promise<void> {
-  const box = (await sheet(page).boundingBox())!;
-  await page.mouse.move(box.x + from[0], box.y + from[1]);
-  await page.mouse.down();
-  if (options.shift) await page.keyboard.down('Shift');
-  await page.mouse.move(box.x + (from[0] + to[0]) / 2, box.y + (from[1] + to[1]) / 2, { steps: 3 });
-  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 3 });
-  if (options.release !== false) await page.mouse.up();
-  if (options.shift && options.release !== false) await page.keyboard.up('Shift');
-}
-
-/** Where an element is on screen, relative to the sheet's top-left. */
-async function placeOf(page: Page, locator: Locator) {
-  const sheetBox = (await sheet(page).boundingBox())!;
-  const box = (await locator.boundingBox())!;
-  return { x: box.x - sheetBox.x, y: box.y - sheetBox.y, width: box.width, height: box.height };
-}
-
-async function clickPage(page: Page, x: number, y: number): Promise<void> {
-  await sheet(page).click({ position: { x, y } });
-}
 
 /** Draws a shape with the Shape tool. Leaves the Select tool active, with the shape selected. */
 async function draw(page: Page, from: [number, number], to: [number, number]): Promise<void> {

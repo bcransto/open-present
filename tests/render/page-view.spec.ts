@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { PAGE_GUTTER } from '../../src/view/fit';
+import { counter } from './helpers/page';
 
 interface Geometry {
   /** The space the page sits in, without any scrollbar. */
@@ -32,7 +33,6 @@ async function measure(page: Page): Promise<Geometry> {
   });
 }
 
-const counter = (page: Page) => page.getByRole('status');
 const previous = (page: Page) => page.getByRole('button', { name: 'Previous page' });
 const next = (page: Page) => page.getByRole('button', { name: 'Next page' });
 const newPortrait = (page: Page) => page.getByRole('button', { name: 'New portrait page' });

@@ -1,0 +1,150 @@
+import { expect } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { setDisk, writeDiskFile } from './disk';
+
+/**
+ * What the render tests share: where things are on the screen, and the few
+ * moves nearly every test makes. A helper that only one test file needs stays
+ * in that file.
+ */
+
+/** The sheet of paper. */
+export const sheet = (page: Page): Locator => page.locator('.op-page');
+/** The area the page sits in, which scrolls. */
+export const viewport = (page: Page): Locator => page.locator('.op-viewport');
+/** "2 / 3": the page in view and how many there are. */
+export const counter = (page: Page): Locator => page.getByRole('status');
+/** The lesson's name in the top bar. */
+export const lessonName = (page: Page): Locator => page.locator('header .name');
+
+export type ModeName = 'Prep' | 'Teach';
+export const modeButton = (page: Page, name: ModeName): Locator =>
+  page.getByRole('group', { name: 'Mode' }).getByRole('button', { name });
+
+export async function teach(page: Page): Promise<void> {
+  await modeButton(page, 'Teach').click();
+  await expect(viewport(page)).toHaveAttribute('data-mode', 'teach');
+}
+
+export async function prep(page: Page): Promise<void> {
+  await modeButton(page, 'Prep').click();
+  await expect(viewport(page)).toHaveAttribute('data-mode', 'prep');
+}
+
+/**
+ * Opens a lesson file through the app's own Open command. The stand-in disk
+ * must be in place first: call `fakeDisk` before the page is loaded.
+ *
+ * @param name the file's name without `.op`, which is also what the top bar should then show
+ */
+export async function openLessonFile(page: Page, name: string, bytes: Uint8Array): Promise<void> {
+  await writeDiskFile(page, `${name}.op`, bytes);
+  await setDisk(page, { open: `${name}.op` });
+  await page.keyboard.press('Meta+o');
+  await expect(lessonName(page)).toHaveText(name);
+}
+
+/** Turns to a page of the lesson in view, counting from 1, and waits for it to be drawn. */
+export async function turnToPage(page: Page, number: number, total: number): Promise<void> {
+  for (let turn = 1; turn < number; turn++) await page.keyboard.press('ArrowRight');
+  await expect(counter(page)).toHaveText(`${number} / ${total}`);
+}
+
+/** The layers panel, and one of its rows by the object's name. */
+export const layers = (page: Page): Locator => page.getByRole('complementary', { name: 'Layers' });
+export const layerRow = (page: Page, name: string): Locator =>
+  layers(page).locator('.row').filter({ has: page.locator('.name', { hasText: name }) });
+
+/** Selects objects by their rows in the layers panel: the first by a click, the rest by Shift-click. */
+export async function selectRows(page: Page, ...names: string[]): Promise<void> {
+  await layerRow(page, names[0]!).locator('.pick').click();
+  for (const name of names.slice(1)) await layerRow(page, name).locator('.pick').click({ modifiers: ['Shift'] });
+}
+
+/** Clicks the page at a point, in screen pixels from the sheet's top-left. */
+export async function clickPage(page: Page, x: number, y: number, modifiers?: Array<'Shift'>): Promise<void> {
+  await sheet(page).click({ position: { x, y }, modifiers });
+}
+
+/**
+ * Presses at the first point, moves through the rest and lets go: a drag with
+ * two points, a pen stroke with more. Points are in screen pixels from the
+ * sheet's top-left.
+ */
+export async function stroke(page: Page, ...points: Array<[number, number]>): Promise<void> {
+  const box = (await sheet(page).boundingBox())!;
+  const [first, ...rest] = points;
+  await page.mouse.move(box.x + first![0], box.y + first![1]);
+  await page.mouse.down();
+  for (const [x, y] of rest) await page.mouse.move(box.x + x, box.y + y, { steps: 4 });
+  await page.mouse.up();
+}
+
+/** Types a new text box at a point on the page, and leaves it selected with the Select tool. */
+export async function addText(page: Page, x: number, y: number, words: string): Promise<void> {
+  await page.keyboard.press('t');
+  await clickPage(page, x, y);
+  await page.keyboard.type(words);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.op-text-editor')).toHaveCount(0);
+}
+
+/** Starts a new lesson from a PDF, as choosing one in the File menu does. */
+export async function importPdf(page: Page, name: string, bytes: Uint8Array): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
+}
+
+export const undoButton = (page: Page): Locator => page.getByRole('button', { name: 'Undo' });
+export const redoButton = (page: Page): Locator => page.getByRole('button', { name: 'Redo' });
+
+/** A button in the strip of tools, by its name: "Select", "Pen" and so on. */
+export const toolButton = (page: Page, name: string): Locator =>
+  page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name, exact: true });
+
+/** Waits until a tool is the one in use. */
+export async function expectTool(page: Page, name: string): Promise<void> {
+  await expect(toolButton(page, name)).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewport(page)).toHaveAttribute('data-tool', name.toLowerCase());
+}
+
+export type LayerTitle = 'Upper' | 'Middle' | 'Base';
+/** One layer's part of the layers panel. */
+export const layerGroup = (page: Page, name: LayerTitle): Locator =>
+  layers(page).getByRole('region', { name: `${name} layer` });
+
+/** The names of the rows in a layer, top first. */
+export async function rowsIn(page: Page, name: LayerTitle): Promise<string[]> {
+  return layerGroup(page, name).locator('.row .name').allTextContents();
+}
+
+/**
+ * Drags on the page between two points, in screen pixels from the sheet's
+ * top-left, by way of the point halfway.
+ *
+ * @param options.shift hold Shift from just after the press
+ * @param options.release `false` leaves the button held down at the end
+ */
+export async function drag(
+  page: Page,
+  from: [number, number],
+  to: [number, number],
+  options: { shift?: boolean; release?: boolean } = {},
+): Promise<void> {
+  const box = (await sheet(page).boundingBox())!;
+  await page.mouse.move(box.x + from[0], box.y + from[1]);
+  await page.mouse.down();
+  if (options.shift) await page.keyboard.down('Shift');
+  await page.mouse.move(box.x + (from[0] + to[0]) / 2, box.y + (from[1] + to[1]) / 2, { steps: 3 });
+  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 3 });
+  if (options.release !== false) await page.mouse.up();
+  if (options.shift && options.release !== false) await page.keyboard.up('Shift');
+}
+
+/** Where an element is on screen, relative to the sheet's top-left. */
+export async function placeOf(page: Page, locator: Locator) {
+  const origin = (await sheet(page).boundingBox())!;
+  const box = (await locator.boundingBox())!;
+  const x = box.x - origin.x;
+  const y = box.y - origin.y;
+  return { x, y, left: x, top: y, right: x + box.width, bottom: y + box.height, width: box.width, height: box.height };
+}

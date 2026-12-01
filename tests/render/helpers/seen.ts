@@ -1,0 +1,88 @@
+import type { Page } from '@playwright/test';
+
+/**
+ * Everything on the page in view, as the browser has drawn it, written out
+ * as lines of text: each object's stacking order, whether it can be seen, its
+ * place and size in page points, and the colours and type it is drawn with.
+ *
+ * It is read from the drawn page alone, never from the app's own idea of the
+ * lesson, so it holds whatever the drawing code actually did. A picture can
+ * miss a small change; this cannot, because every number is compared exactly.
+ *
+ *   page p1, 612 x 792 points, prep
+ *   o1  order 0  opacity 1  box 90 110 430 60
+ *       rect  box 90 110 430 60  fill rgb(253, 240, 196)  stroke none  0px
+ *   o2  order 1  opacity 1  box 100 122 196.5 39.2
+ *       words "Kinetic energy"  box …  rgb(192, 57, 43)  28px 700 normal left
+ *   class ink k1  box …  fill rgb(11, 110, 143)  outline 412 characters, 5f0c9a11
+ */
+export async function whatIsOnThePage(page: Page): Promise<string> {
+  const lines = await page.evaluate(() => {
+    const surface = document.querySelector<HTMLElement>('.op-surface')!;
+    const frame = surface.getBoundingClientRect();
+    // The surface is laid out in page points and scaled to the screen as a whole.
+    const scale = frame.width / surface.offsetWidth;
+    const round = (value: number): number => Math.round(value * 100) / 100 + 0;
+    const boxOf = (element: Element): string => {
+      const box = element.getBoundingClientRect();
+      const numbers = [(box.left - frame.left) / scale, (box.top - frame.top) / scale, box.width / scale, box.height / scale];
+      return `box ${numbers.map(round).join(' ')}`;
+    };
+    /** A short stand-in for a long outline: any change to the outline changes it. */
+    const fingerprint = (text: string): string => {
+      let hash = 5381;
+      for (let index = 0; index < text.length; index++) hash = ((hash << 5) + hash + text.charCodeAt(index)) >>> 0;
+      return `${text.length} characters, ${hash.toString(16).padStart(8, '0')}`;
+    };
+    const DRAWN = new Set(['rect', 'ellipse', 'circle', 'line', 'polygon', 'polyline', 'path']);
+    const ownWords = (element: Element): string =>
+      [...element.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent ?? '')
+        .join('');
+
+    /** One line for each thing drawn inside an element: its outlines and its words. */
+    const partsOf = (root: Element): string[] => {
+      const parts: string[] = [];
+      for (const element of [root, ...root.querySelectorAll('*')]) {
+        const style = getComputedStyle(element);
+        const tag = element.tagName.toLowerCase();
+        if (element instanceof SVGElement && DRAWN.has(tag)) {
+          const outline = tag === 'path' ? `  outline ${fingerprint(element.getAttribute('d') ?? '')}` : '';
+          parts.push(`${tag}  ${boxOf(element)}  fill ${style.fill}  stroke ${style.stroke}  ${style.strokeWidth}${outline}`);
+        } else if (element instanceof HTMLElement && ownWords(element) !== '') {
+          const type = `${style.fontSize} ${style.fontWeight} ${style.fontStyle} ${style.textAlign}`;
+          parts.push(`words ${JSON.stringify(ownWords(element))}  ${boxOf(element)}  ${style.color}  ${type}`);
+        }
+      }
+      return parts;
+    };
+
+    const sheet = document.querySelector<HTMLElement>('.op-page')!;
+    const viewport = document.querySelector<HTMLElement>('.op-viewport')!;
+    const out = [
+      `page ${sheet.dataset.pageId}, ${surface.offsetWidth} x ${surface.offsetHeight} points, ${viewport.dataset.mode}`,
+    ];
+
+    const objects = [...surface.querySelectorAll<HTMLElement>('[data-object-id]')]
+      .map((element) => ({ element, style: getComputedStyle(element) }))
+      .sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex));
+    for (const { element, style } of objects) {
+      const id = element.dataset.objectId;
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        out.push(`${id}  order ${style.zIndex}  not shown`);
+        continue;
+      }
+      out.push(`${id}  order ${style.zIndex}  opacity ${style.opacity}  ${boxOf(element)}`);
+      for (const part of partsOf(element)) out.push(`    ${part}`);
+    }
+
+    for (const path of surface.querySelectorAll<SVGPathElement>('svg.op-class-ink path')) {
+      const style = getComputedStyle(path);
+      const outline = fingerprint(path.getAttribute('d') ?? '');
+      out.push(`class ink ${path.dataset.strokeId}  ${boxOf(path)}  fill ${style.fill}  outline ${outline}`);
+    }
+    return out;
+  });
+  return `${lines.join('\n')}\n`;
+}

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
+import { clickPage, counter, placeOf, redoButton, sheet, undoButton } from './helpers/page';
 
-const sheet = (page: Page) => page.locator('.op-page');
 /** Text boxes saved on the page, not counting one that is being typed in. */
 const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
 /** The text box being typed in. */
@@ -14,27 +14,12 @@ const editor = (page: Page) => page.locator('.op-text-editor');
 const box = (page: Page, text: string) => boxes(page).filter({ hasText: text });
 const toolButton = (page: Page, name: 'Select' | 'Text') =>
   page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name });
-const counter = (page: Page) => page.getByRole('status');
-const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo' });
-const redoButton = (page: Page) => page.getByRole('button', { name: 'Redo' });
 const textControls = (page: Page) => page.getByRole('region', { name: 'Text' });
 
 async function expectTool(page: Page, name: 'Select' | 'Text'): Promise<void> {
   await expect(toolButton(page, name)).toHaveAttribute('aria-pressed', 'true');
   await expect(toolButton(page, name === 'Select' ? 'Text' : 'Select')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', name.toLowerCase());
-}
-
-/** Clicks the page at a point given in screen pixels from the sheet's top-left. */
-async function clickPage(page: Page, x: number, y: number): Promise<void> {
-  await sheet(page).click({ position: { x, y } });
-}
-
-/** Where an element is on screen, relative to the sheet's top-left. */
-async function placeOf(page: Page, locator: Locator) {
-  const sheetBox = (await sheet(page).boundingBox())!;
-  const box = (await locator.boundingBox())!;
-  return { x: box.x - sheetBox.x, y: box.y - sheetBox.y, width: box.width, height: box.height };
 }
 
 async function lookOf(locator: Locator) {

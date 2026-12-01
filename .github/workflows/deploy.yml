@@ -38,7 +38,11 @@ jobs:
       # Linux can only be made here. See "Reference pictures" in the README.
       - name: Make new reference pictures
         if: ${{ inputs.new_pictures }}
-        run: npx playwright test fixtures --update-snapshots
+        run: |
+          npm run pictures
+          # The saved-file copy is only ever made when there is none. One that
+          # exists is never replaced here: that would be a change to the format.
+          npx playwright test saved-file --update-snapshots=missing || true
       - name: Keep what the render tests saw
         if: ${{ failure() || inputs.new_pictures }}
         uses: actions/upload-artifact@v7

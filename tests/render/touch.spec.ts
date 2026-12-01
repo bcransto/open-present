@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { sheet, viewport } from './helpers/page';
 
 /**
  * These tests drive the page with emulated finger touches rather than a mouse.
@@ -13,8 +14,6 @@ import type { Page } from '@playwright/test';
  */
 test.use({ hasTouch: true });
 
-const sheet = (page: Page) => page.locator('.op-page');
-const viewport = (page: Page) => page.locator('.op-viewport');
 const scrollTop = (page: Page) => viewport(page).evaluate((element) => element.scrollTop);
 
 /** Drags one finger across the page, between points given in screen pixels from the sheet's top-left. */

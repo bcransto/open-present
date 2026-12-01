@@ -17,6 +17,8 @@ import { sampleLessonFile } from '../../helpers/sample';
  *   tests/fixtures/v1/energy-transfer.expected.json
  *   tests/fixtures/v1/all-objects.op                 everything version 1 can hold
  *   tests/fixtures/v1/all-objects.expected.json
+ *   tests/fixtures/v1/drawn-in-the-app.op            a lesson the app itself saved
+ *   tests/fixtures/v1/drawn-in-the-app.expected.json
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -34,6 +36,14 @@ const builders: Record<string, () => Promise<LessonFile>> = {
   'energy-transfer': sampleLessonFile,
   'all-objects': allObjectsLessonFile,
 };
+
+/**
+ * Fixtures for the current version that are not built here, because the app
+ * wrote them: tests/render/saved-file.spec.ts draws a lesson with the app's
+ * tools and saves it. Made, when missing, by running that test on a Mac with
+ * UPDATE_FIXTURES=1.
+ */
+const savedByTheApp = ['drawn-in-the-app'];
 
 interface Fixture {
   version: number;
@@ -73,9 +83,9 @@ describe('fixture lessons', () => {
     for (let version = 1; version <= FORMAT_VERSION; version++) expect(versions, `version ${version}`).toContain(version);
   });
 
-  it('has every fixture this version knows how to make', () => {
+  it('has every fixture this version should have, and no others', () => {
     const current = fixturesOnDisk().filter((fixture) => fixture.version === FORMAT_VERSION);
-    expect(current.map((fixture) => fixture.name).sort()).toEqual(Object.keys(builders).sort());
+    expect(current.map((fixture) => fixture.name).sort()).toEqual([...Object.keys(builders), ...savedByTheApp].sort());
   });
 
   it.each(fixturesOnDisk())('v$version $name still opens, as the lesson it was saved as', (fixture) => {

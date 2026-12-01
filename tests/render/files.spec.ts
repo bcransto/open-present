@@ -8,6 +8,7 @@ import type { TextObject } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { sampleLesson } from '../helpers/sample';
 import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies, writeDiskFile } from './helpers/disk';
+import { addText, counter, importPdf, lessonName, sheet } from './helpers/page';
 
 const PDF = buildPdf([
   { width: 612, height: 792, gray: 0.9 },
@@ -15,33 +16,13 @@ const PDF = buildPdf([
   { width: 612, height: 1008, gray: 0.3 },
 ]);
 
-const sheet = (page: Page) => page.locator('.op-page');
 const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
-const editor = (page: Page) => page.locator('.op-text-editor');
-const counter = (page: Page) => page.getByRole('status');
-const lessonName = (page: Page) => page.locator('header .name');
 const lessonState = (page: Page) => page.locator('header .state');
 const notice = (page: Page) => page.getByRole('alert');
 
 async function fileMenu(page: Page, item: string): Promise<void> {
   await page.getByRole('button', { name: 'File', exact: true }).click();
   await page.getByRole('menuitem', { name: item }).click();
-}
-
-async function addText(page: Page, x: number, y: number, text: string): Promise<void> {
-  await page.keyboard.press('t');
-  await sheet(page).click({ position: { x, y } });
-  await page.keyboard.type(text);
-  await page.keyboard.press('Escape');
-  await expect(editor(page)).toHaveCount(0);
-}
-
-async function importPdf(page: Page, name: string, bytes: Uint8Array): Promise<void> {
-  await page.locator('input[type="file"]').setInputFiles({
-    name,
-    mimeType: 'application/pdf',
-    buffer: Buffer.from(bytes),
-  });
 }
 
 /** Everything about the page in view that a teacher could see change. */

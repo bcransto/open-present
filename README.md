@@ -150,7 +150,14 @@ tests are type-checked without browser types to keep it that way.
   are replaced with stand-ins that pick a file in the browser's private file system. Reading and
   writing after that is the app's real code.
 - **Fixture tests** open every file in `tests/fixtures/` and check that it is still the lesson it
-  was saved as, then open it in the app and compare a picture of each page with a saved one.
+  was saved as. Then they open it in the app and check each page, in Prep and in Teach, against
+  two things saved earlier: a picture, and a list of every object as drawn, with its place, size,
+  colours and type. The list is compared exactly, and catches what is too fine for a picture.
+- **Damage tests**, at the end of `fixtures.spec.ts`, check those two checks. Each opens a fixture
+  with one thing wrong (every object is taken away in turn) and requires the comparison to fail.
+- **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
+  and compares the text of the file with a copy kept from version 1. The app's code can be
+  rearranged freely, but a lesson made the same way must be saved as the same file.
 
 A fixture is written once and never rewritten: it is the proof that a file saved by an old version
 still opens. To add fixtures after a format change, see the top of
@@ -158,14 +165,14 @@ still opens. To add fixtures after a format change, see the top of
 
 ### Reference pictures
 
-The saved pictures are in `tests/render/fixtures.spec.ts-snapshots/`. There is one set for each
-operating system, because text is drawn with the system's own fonts. After a change that is meant
-to alter how pages look:
+The saved pictures and lists are in `tests/render/fixtures.spec.ts-snapshots/`. There is one set
+for each operating system, because text is drawn with the system's own fonts. After a change that
+is meant to alter how pages look:
 
-1. Make the pictures for your own system, and look at them before keeping them:
+1. Make them for your own system, and look at what changed before keeping it:
 
    ```bash
-   npx playwright test fixtures --update-snapshots
+   npm run pictures
    ```
 
 2. Make the ones for Linux, which the checks on GitHub compare against, by running the workflow
@@ -176,8 +183,8 @@ to alter how pages look:
    ```
 
 3. Download that run's `render-test-output` into a folder of its own, look at the pictures, and
-   copy the `*-linux.png` files from its `tests/render/fixtures.spec.ts-snapshots/` into the same
-   folder here:
+   copy the `*-linux.png` and `*-linux.txt` files from its
+   `tests/render/fixtures.spec.ts-snapshots/` into the same folder here:
 
    ```bash
    gh run download <run-id> -n render-test-output -D /tmp/new-pictures
@@ -185,6 +192,14 @@ to alter how pages look:
 
 A run whose render tests fail uploads the same `render-test-output`, with a picture of what it
 saw beside each one it expected.
+
+The comparison is tight on purpose: a handful of pixels. If these tests fail with no change to the
+code, the system's fonts have changed. Check the lists first. If only text sizes moved, make new
+pictures and lists.
+
+The copy that the saved-file test compares against is in
+`tests/render/saved-file.spec.ts-snapshots/`, and is not remade by any of this. Changing it means
+the app now writes a different file, which is a change to the format.
 
 ## Deploy
 

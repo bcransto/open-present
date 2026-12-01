@@ -2,14 +2,9 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { fakeDisk, readDiskFile, setDisk } from './helpers/disk';
+import { addText, drag, layers, prep, sheet, teach, undoButton, viewport } from './helpers/page';
 
-const sheet = (page: Page) => page.locator('.op-page');
-const viewport = (page: Page) => page.locator('.op-viewport');
-const layers = (page: Page) => page.getByRole('complementary', { name: 'Layers' });
 const action = (page: Page) => page.getByRole('region', { name: 'Action' });
-const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo' });
-const modeButton = (page: Page, name: 'Prep' | 'Teach') =>
-  page.getByRole('group', { name: 'Mode' }).getByRole('button', { name });
 /** A shape, found by its label. */
 const button = (page: Page, label: string) =>
   page.locator('.op-shape').filter({ has: page.locator('.op-shape-label', { hasText: label }) });
@@ -18,39 +13,12 @@ const text = (page: Page, words: string) => page.locator('.op-text').filter({ ha
 /** The tick box for one object in the list of things the selected object shows or hides. */
 const target = (page: Page, name: string) => action(page).getByRole('list').getByLabel(name);
 
-/** Drags on the page between two points, in screen pixels from the sheet's top-left. */
-async function drag(page: Page, from: [number, number], to: [number, number]): Promise<void> {
-  const box = (await sheet(page).boundingBox())!;
-  await page.mouse.move(box.x + from[0], box.y + from[1]);
-  await page.mouse.down();
-  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 5 });
-  await page.mouse.up();
-}
-
 async function addButton(page: Page, label: string, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('u');
   await drag(page, from, to);
   await page.getByLabel('Label').fill(label);
   await page.getByLabel('Label').press('Enter');
   await expect(button(page, label)).toHaveCount(1);
-}
-
-async function addText(page: Page, x: number, y: number, words: string): Promise<void> {
-  await page.keyboard.press('t');
-  await sheet(page).click({ position: { x, y } });
-  await page.keyboard.type(words);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.op-text-editor')).toHaveCount(0);
-}
-
-async function teach(page: Page): Promise<void> {
-  await modeButton(page, 'Teach').click();
-  await expect(viewport(page)).toHaveAttribute('data-mode', 'teach');
-}
-
-async function prep(page: Page): Promise<void> {
-  await modeButton(page, 'Prep').click();
-  await expect(viewport(page)).toHaveAttribute('data-mode', 'prep');
 }
 
 /** Selects an object by its row in the layers panel. */

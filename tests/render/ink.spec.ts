@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
+import { clickPage, counter, expectTool, layers, modeButton, placeOf, prep, rowsIn, sheet, stroke, teach, toolButton, undoButton, viewport } from './helpers/page';
 
-const sheet = (page: Page) => page.locator('.op-page');
-const viewport = (page: Page) => page.locator('.op-viewport');
 /** Strokes of permanent ink, which are objects. */
 const ink = (page: Page) => page.locator('.op-ink');
 /** Strokes of class ink, not counting one that is being drawn. */
@@ -13,60 +12,12 @@ const classInk = (page: Page) => page.locator('.op-class-ink path:not(.op-ink-dr
 const drawing = (page: Page) => page.locator('.op-ink-drawing');
 const shapes = (page: Page) => page.locator('.op-shape');
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Tools' });
-const toolButton = (page: Page, name: string) => toolbar(page).getByRole('button', { name, exact: true });
-const modeButton = (page: Page, name: 'Prep' | 'Teach') =>
-  page.getByRole('group', { name: 'Mode' }).getByRole('button', { name });
-const layers = (page: Page) => page.getByRole('complementary', { name: 'Layers' });
-const layerGroup = (page: Page, name: 'Upper' | 'Middle' | 'Base') =>
-  layers(page).getByRole('region', { name: `${name} layer` });
-const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo' });
-const counter = (page: Page) => page.getByRole('status');
-
-async function rowsIn(page: Page, name: 'Upper' | 'Middle' | 'Base'): Promise<string[]> {
-  return layerGroup(page, name).locator('.row .name').allTextContents();
-}
-
-async function expectTool(page: Page, name: string): Promise<void> {
-  await expect(toolButton(page, name)).toHaveAttribute('aria-pressed', 'true');
-  await expect(viewport(page)).toHaveAttribute('data-tool', name.toLowerCase());
-}
-
-/** Drags on the page through the given points, in screen pixels from the sheet's top-left. */
-async function stroke(page: Page, ...points: Array<[number, number]>): Promise<void> {
-  const box = (await sheet(page).boundingBox())!;
-  const [first, ...rest] = points;
-  await page.mouse.move(box.x + first![0], box.y + first![1]);
-  await page.mouse.down();
-  for (const [x, y] of rest) await page.mouse.move(box.x + x, box.y + y, { steps: 4 });
-  await page.mouse.up();
-}
-
-async function clickPage(page: Page, x: number, y: number): Promise<void> {
-  await sheet(page).click({ position: { x, y } });
-}
 
 /** Draws a filled rectangle in prep, and leaves the Select tool active. */
 async function addShape(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('u');
   await stroke(page, from, to);
   await expect(viewport(page)).toHaveAttribute('data-tool', 'select');
-}
-
-/** Where a stroke is on screen, relative to the sheet's top-left. */
-async function placeOf(page: Page, locator: Locator) {
-  const origin = (await sheet(page).boundingBox())!;
-  const box = (await locator.boundingBox())!;
-  return { left: box.x - origin.x, top: box.y - origin.y, right: box.x - origin.x + box.width, bottom: box.y - origin.y + box.height };
-}
-
-async function teach(page: Page): Promise<void> {
-  await modeButton(page, 'Teach').click();
-  await expect(modeButton(page, 'Teach')).toHaveAttribute('aria-pressed', 'true');
-}
-
-async function prep(page: Page): Promise<void> {
-  await modeButton(page, 'Prep').click();
-  await expect(modeButton(page, 'Prep')).toHaveAttribute('aria-pressed', 'true');
 }
 
 test.beforeEach(async ({ page }) => {
