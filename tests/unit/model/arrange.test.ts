@@ -81,6 +81,13 @@ describe('alignMoves', () => {
     expect(alignMoves([box('a', 5, 0, 10, 10), box('b', 5, 50, 30, 10)], 'left')).toEqual([]);
   });
 
+  it('treats a hair’s breadth as already in place, since bounds are measured from the screen', () => {
+    const nearly = [box('a', 5, 0, 10, 10), box('b', 5.004, 50, 30, 10)];
+    expect(alignMoves(nearly, 'left')).toEqual([]);
+    const evenly = [box('a', 0, 0, 20, 10), box('b', 60.003, 0, 20, 10), box('c', 120, 0, 20, 10)];
+    expect(distributeMoves(evenly, 'horizontal')).toEqual([]);
+  });
+
   it('needs two or more objects', () => {
     expect(alignMoves([scattered[0]!], 'left')).toEqual([]);
     expect(alignMoves([], 'left')).toEqual([]);

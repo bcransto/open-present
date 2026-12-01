@@ -380,8 +380,9 @@ test.describe('the Arrange controls', () => {
 
 test.describe('several objects at once', () => {
   test.beforeEach(async ({ page }) => {
+    // Unevenly spaced on purpose: the gaps across are 40 and 80, and down 50 and 30.
     await addShape(page, 'A', [80, 100], [160, 150]);
-    await addShape(page, 'B', [220, 200], [340, 300]);
+    await addShape(page, 'B', [200, 200], [320, 300]);
     await addShape(page, 'C', [400, 330], [460, 420]);
   });
 
@@ -435,7 +436,7 @@ test.describe('several objects at once', () => {
     const a = await placeOf(page, shapeNamed(page, 'A'));
     const b = await placeOf(page, shapeNamed(page, 'B'));
     expect(a.left).toBeCloseTo(0, 0);
-    expect(b.left - a.left).toBeCloseTo(140, 0);
+    expect(b.left - a.left).toBeCloseTo(120, 0);
   });
 
   test('a click on one of them, without a drag, selects just that one', async ({ page }) => {
@@ -465,7 +466,7 @@ test.describe('several objects at once', () => {
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Align/);
 
     await undoButton(page).click();
-    expect((await placeOf(page, shapeNamed(page, 'B'))).left).toBeCloseTo(220, 0);
+    expect((await placeOf(page, shapeNamed(page, 'B'))).left).toBeCloseTo(200, 0);
     expect((await placeOf(page, shapeNamed(page, 'C'))).left).toBeCloseTo(400, 0);
   });
 
@@ -503,6 +504,8 @@ test.describe('several objects at once', () => {
     const [a, b, c] = await Promise.all(['A', 'B', 'C'].map((label) => placeOf(page, shapeNamed(page, label))));
     expect(a!.left).toBeCloseTo(80, 0);
     expect(c!.left).toBeCloseTo(400, 0);
+    // The middle one moved from 200 to 220, which makes both gaps 60.
+    expect(b!.left).toBeCloseTo(220, 0);
     expect(b!.left - a!.right).toBeCloseTo(c!.left - b!.right, 0);
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Distribute/);
 

@@ -40,8 +40,14 @@ export function boundsOfAll(items: readonly Measured[]): Bounds {
   };
 }
 
+/**
+ * A move smaller than this is no move at all, in points. Bounds are measured
+ * from the screen, so objects that are already in place can come out a hair off.
+ */
+const STANDSTILL = 0.01;
+
 function withoutStandstill(moves: Move[]): Move[] {
-  return moves.filter((move) => Math.abs(move.dx) > 1e-6 || Math.abs(move.dy) > 1e-6);
+  return moves.filter((move) => Math.abs(move.dx) >= STANDSTILL || Math.abs(move.dy) >= STANDSTILL);
 }
 
 /**

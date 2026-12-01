@@ -405,7 +405,9 @@ export class Session implements Workspace {
         | (LessonObject & { x?: number; y?: number })
         | undefined;
       if (object?.x === undefined || object.y === undefined) continue;
-      commands.push(updateObject(page.id, id, { x: object.x + dx, y: object.y + dy }, label));
+      // To a hundredth of a point, so measuring noise does not end up in the file.
+      const tidy = (value: number): number => Math.round(value * 100) / 100;
+      commands.push(updateObject(page.id, id, { x: tidy(object.x + dx), y: tidy(object.y + dy) }, label));
     }
     this.#runAll(commands, label);
   }
