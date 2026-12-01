@@ -1,0 +1,95 @@
+import { parseLesson, serializeLesson } from '../format';
+import { Autosave } from '../storage/autosave';
+import type { Session } from './session.svelte';
+
+/** How long after the last change the lesson is stored, in milliseconds. */
+const DELAY = 800;
+
+/**
+ * Keeps the browser's stored copy of this window's lesson up to date, and
+ * brings it back when the window starts.
+ */
+export class Autosaver {
+  readonly #session: Session;
+  #autosave: Autosave | null = null;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #writing: Promise<void> = Promise.resolve();
+
+  constructor(session: Session) {
+    this.#session = session;
+  }
+
+  /**
+   * Opens the store and, if this window has a lesson to bring back, opens it.
+   * Nothing is stored before this has finished, so the blank lesson a window
+   * starts with can never replace the one being restored.
+   */
+  async start(): Promise<void> {
+    let autosave: Autosave;
+    try {
+      autosave = await Autosave.start();
+    } catch (error) {
+      // Without the browser's storage the app still works. It just cannot recover from a crash.
+      console.warn('Autosave is off: the browser’s storage could not be used.', error);
+      return;
+    }
+
+    const restored = autosave.restored;
+    if (restored) {
+      try {
+        const { snapshot, assets } = restored;
+        const opened = parseLesson(JSON.parse(snapshot.lessonJson));
+        this.#session.open(
+          { lesson: opened.lesson, assets },
+          { handle: snapshot.handle, unsaved: snapshot.dirty, pageIndex: snapshot.pageIndex },
+        );
+      } catch (error) {
+        console.warn('The stored copy of the last lesson could not be read, so it was dropped.', error);
+        await autosave.clear().catch(() => {});
+      }
+    }
+    this.#autosave = autosave;
+    // Catch anything that changed while the store was opening.
+    this.schedule();
+  }
+
+  /** Call after anything about the lesson changes. The copy is stored once things go quiet. */
+  schedule(): void {
+    if (!this.#autosave) return;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => void this.flush(), DELAY);
+  }
+
+  /** Stores the copy now, for when the window is about to go away. */
+  flush(): Promise<void> {
+    clearTimeout(this.#timer);
+    const autosave = this.#autosave;
+    if (!autosave) return Promise.resolve();
+    // One write at a time, in order, so an older copy never lands on top of a newer one.
+    this.#writing = this.#writing.then(() => this.#store(autosave)).catch((error: unknown) => {
+      console.warn('The lesson could not be autosaved.', error);
+    });
+    return this.#writing;
+  }
+
+  async #store(autosave: Autosave): Promise<void> {
+    const session = this.#session;
+    // A blank lesson nobody has touched is not worth bringing back, and a
+    // read-only one cannot be written in this version's format.
+    const nothingToKeep = session.readOnly || (!session.isDirty && session.file === null);
+    if (nothingToKeep) {
+      await autosave.clear();
+      return;
+    }
+    await autosave.save(
+      {
+        lessonJson: serializeLesson(session.lesson),
+        fileName: session.file?.name ?? null,
+        handle: session.file,
+        dirty: session.isDirty,
+        pageIndex: session.pageIndex,
+      },
+      session.assets,
+    );
+  }
+}

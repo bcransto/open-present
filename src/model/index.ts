@@ -11,6 +11,7 @@ export { allIds, idsOnPage, requirePage } from './lookup';
 export { LETTER, blankLesson, blankPage } from './blank';
 export type { Orientation } from './blank';
 export { lessonFromPdf, titleFromFileName } from './from-pdf';
+export { LESSON_EXTENSION, fileNameFor } from './file-name';
 export { drawOrder, nextZ } from './order';
 export {
   DEFAULT_TEXT_STYLE,

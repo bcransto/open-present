@@ -9,7 +9,7 @@ test('the app loads with a new lesson and the three-part window', async ({ page 
 
   await page.goto('./');
 
-  await expect(page).toHaveTitle('OpenPresent');
+  await expect(page).toHaveTitle('Untitled Lesson — OpenPresent');
   await expect(page.getByText('Untitled Lesson')).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Layers' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Tool controls' })).toBeVisible();

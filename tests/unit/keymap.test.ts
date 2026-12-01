@@ -24,7 +24,20 @@ describe('the keymap', () => {
     expect(actionFor(press('Backspace'), false)).toBe('selection.delete');
   });
 
-  it('while a text box is being typed in, keeps only Esc', () => {
+  it('opens with Cmd+O, saves with Cmd+S and saves as with Shift+Cmd+S', () => {
+    expect(actionFor(press('o', { metaKey: true }), false)).toBe('file.open');
+    expect(actionFor(press('s', { metaKey: true }), false)).toBe('file.save');
+    expect(actionFor(press('S', { metaKey: true, shiftKey: true }), false)).toBe('file.saveAs');
+    expect(actionFor(press('s'), false)).toBeNull();
+  });
+
+  it('still saves and opens while a text box is being typed in', () => {
+    expect(actionFor(press('s', { metaKey: true }), true)).toBe('file.save');
+    expect(actionFor(press('s', { metaKey: true, shiftKey: true }), true)).toBe('file.saveAs');
+    expect(actionFor(press('o', { metaKey: true }), true)).toBe('file.open');
+  });
+
+  it('while a text box is being typed in, keeps Esc and drops the other single keys', () => {
     expect(actionFor(press('Escape'), true)).toBe('escape');
     for (const key of ['v', 't', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']) {
       expect(actionFor(press(key), true), key).toBeNull();

@@ -6,6 +6,9 @@ interface Entry {
   command: Command;
 }
 
+/** Stands for a saved state that no amount of undoing reaches. It is never on a stack. */
+const NEVER_SAVED: Entry = { command: { label: '', do() {}, undo() {} } };
+
 /** The undo and redo stacks for one lesson. */
 export class History {
   #done: Entry[] = [];
@@ -63,5 +66,10 @@ export class History {
 
   markSaved(): void {
     this.#saved = this.#done.at(-1) ?? null;
+  }
+
+  /** Says the lesson has changes that are not saved, whatever is undone, until it is next saved. */
+  markUnsaved(): void {
+    this.#saved = NEVER_SAVED;
   }
 }

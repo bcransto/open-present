@@ -540,6 +540,26 @@ test.describe('the text controls', () => {
     await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  test('Enter in the size field applies the size and gives the keys back to the page', async ({ page }) => {
+    await page.getByRole('button', { name: 'New portrait page' }).click();
+    await expect(counter(page)).toHaveText('2 / 2');
+    await page.keyboard.press('t');
+    const size = page.getByLabel('Size');
+
+    await size.fill('24');
+    // While the field has the keyboard, the arrow keys belong to it.
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('2 / 2');
+
+    await size.press('Enter');
+    await expect(size).not.toBeFocused();
+    await expect(size).toHaveValue('24');
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await page.keyboard.press('v');
+    await expectTool(page, 'Select');
+  });
+
   test('the size stays between 4 and 400, and nonsense is ignored', async ({ page }) => {
     await page.keyboard.press('t');
     const size = page.getByLabel('Size');

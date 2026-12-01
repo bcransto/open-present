@@ -12,6 +12,7 @@ import {
   updateObject,
 } from '../model';
 import type { Command, DocumentOptions, IdPrefix, Orientation, TextStyle } from '../model';
+import { titleFromFileName } from '../model';
 import type { EditingHandle, ToolId, Workspace } from '../tools/types';
 
 /**
@@ -27,6 +28,8 @@ export class Session implements Workspace {
   #revision = $state(0);
   #pageIndex = $state(0);
   #notice = $state<string | null>(null);
+  /** The file on disk the lesson is saved as, once it has been saved or opened. */
+  #file = $state.raw<FileSystemFileHandle | null>(null);
   #stopListening: () => void;
 
   #tool = $state<ToolId>('select');
@@ -43,16 +46,57 @@ export class Session implements Workspace {
 
   // ---- The lesson ----
 
-  /** Replaces the lesson in the window with another, starting at its first page. */
-  open(file: LessonFile, options?: DocumentOptions): void {
+  /**
+   * Replaces the lesson in the window with another.
+   *
+   * @param source where it came from: the file it is saved as, if any, and the
+   *   page to start on, which is the first unless a session is being restored
+   */
+  open(
+    file: LessonFile,
+    source: DocumentOptions & { handle?: FileSystemFileHandle | null; pageIndex?: number } = {},
+  ): void {
     this.finishEditing();
     this.#stopListening();
-    this.#doc = new LessonDocument(file, options);
-    this.#pageIndex = 0;
+    this.#doc = new LessonDocument(file, source);
+    this.#file = source.handle ?? null;
+    this.#pageIndex = Math.min(Math.max(0, source.pageIndex ?? 0), file.lesson.pages.length - 1);
     this.#selection = [];
     this.#notice = null;
     this.#revision++;
     this.#stopListening = this.#listen();
+  }
+
+  /** The file the lesson is saved as, or `null` if it has never been saved. */
+  get file(): FileSystemFileHandle | null {
+    return this.#file;
+  }
+
+  /** The lesson's name: its file's name without the extension, or its title if it has no file yet. */
+  get name(): string {
+    return this.#file ? titleFromFileName(this.#file.name) : this.lesson.title;
+  }
+
+  /** True when the lesson has changes that are not in its file, or has no file. */
+  get isDirty(): boolean {
+    void this.#revision;
+    return this.#doc.isDirty;
+  }
+
+  /** True for a lesson saved by a newer version of the app. It can be shown but not changed or saved. */
+  get readOnly(): boolean {
+    return this.#doc.readOnly;
+  }
+
+  /** Sets the lesson's title, as part of saving it under a name. */
+  retitle(title: string): void {
+    this.#doc.retitle(title);
+  }
+
+  /** Records that the lesson has just been written to this file. */
+  markSaved(handle: FileSystemFileHandle): void {
+    this.#file = handle;
+    this.#doc.markSaved();
   }
 
   /** Read this in an effect to run it again whenever the lesson changes. */
@@ -71,6 +115,10 @@ export class Session implements Workspace {
   }
 
   run(command: Command): void {
+    if (this.#doc.readOnly) {
+      this.#notice = 'This lesson was saved by a newer version of OpenPresent. It is open read-only.';
+      return;
+    }
     this.#doc.execute(command);
   }
 
@@ -147,8 +195,8 @@ export class Session implements Workspace {
   addBlankPage(orientation: Orientation): void {
     this.finishEditing();
     const index = this.#pageIndex + 1;
-    this.#doc.execute(addPage(blankPage(this.#doc.newId('p'), orientation), index));
-    this.#turnTo(index);
+    this.run(addPage(blankPage(this.#doc.newId('p'), orientation), index));
+    if (!this.#doc.readOnly) this.#turnTo(index);
   }
 
   #turnTo(index: number): void {
@@ -187,7 +235,7 @@ export class Session implements Workspace {
     if (this.#editing) return;
     const ids = this.selectedObjects.map((object) => object.id);
     if (ids.length === 0) return;
-    this.#doc.execute(removeObjects(this.page.id, ids, 'Delete'));
+    this.run(removeObjects(this.page.id, ids, 'Delete'));
     this.#selection = [];
   }
 
@@ -259,8 +307,8 @@ export class Session implements Workspace {
       .filter(differs)
       .map((object) => updateObject(pageId, object.id, change, 'Change Text'));
     const [only] = commands;
-    if (commands.length === 1 && only) this.#doc.execute(only);
-    else if (commands.length > 1) this.#doc.execute(batch('Change Text', commands));
+    if (commands.length === 1 && only) this.run(only);
+    else if (commands.length > 1) this.run(batch('Change Text', commands));
   }
 
   get #selectedText(): TextObject[] {

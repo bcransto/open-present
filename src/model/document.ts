@@ -10,6 +10,11 @@ export type IdPrefix = 'p' | 'o' | 'k';
 export interface DocumentOptions {
   /** A lesson saved by a newer build: it can be shown but not changed. */
   readOnly?: boolean;
+  /**
+   * The lesson already differs from what is on disk, or is not on disk at all:
+   * one just made from a PDF, or one restored with changes that were never saved.
+   */
+  unsaved?: boolean;
 }
 
 /**
@@ -31,6 +36,17 @@ export class LessonDocument {
     this.lesson = file.lesson;
     this.assets = file.assets;
     this.readOnly = options.readOnly ?? false;
+    if (options.unsaved) this.#history.markUnsaved();
+  }
+
+  /**
+   * Sets the lesson's title to match the name of the file it is saved as. This
+   * belongs to saving, not to editing, so it is not a step that can be undone.
+   */
+  retitle(title: string): void {
+    if (this.readOnly || this.lesson.title === title) return;
+    this.lesson.title = title;
+    this.#notify();
   }
 
   /** Runs a command. Throws a CommandError, with the lesson untouched, if it cannot be done. */

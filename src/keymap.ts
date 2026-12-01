@@ -8,6 +8,9 @@
  */
 
 export type ShortcutAction =
+  | 'file.open'
+  | 'file.save'
+  | 'file.saveAs'
   | 'tool.select'
   | 'tool.text'
   | 'escape'
@@ -33,6 +36,10 @@ export interface Shortcut {
 }
 
 export const KEYMAP: readonly Shortcut[] = [
+  // These work while a text box is being typed in. The box is saved first.
+  { action: 'file.open', key: 'o', cmd: true },
+  { action: 'file.save', key: 's', cmd: true },
+  { action: 'file.saveAs', key: 's', cmd: true, shift: true },
   { action: 'tool.select', key: 'v' },
   { action: 'tool.text', key: 't' },
   // Finishes a text box and returns to Select.

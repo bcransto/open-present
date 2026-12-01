@@ -1,0 +1,221 @@
+import type { AssetMap } from '../format';
+
+/**
+ * A copy of each window's lesson, kept in the browser's own storage
+ * (IndexedDB) so that nothing is lost when Chrome quits, crashes or reloads.
+ *
+ * Each window has its own slot. A window that is reloaded finds its own slot
+ * again. A window that is opened fresh takes over the most recent slot whose
+ * window has gone, which is how a lesson comes back after Chrome is restarted.
+ * A slot that belongs to a window still open is never touched.
+ *
+ * PDFs are stored once, by their content hash, apart from the slots, so
+ * saving a change writes a few kilobytes, not the whole PDF.
+ */
+
+const DATABASE = 'openpresent';
+const SLOTS = 'slots';
+const ASSETS = 'assets';
+
+const WINDOW_ID_KEY = 'openpresent.window';
+const WINDOW_LOCK = 'openpresent.window.';
+const ADOPTION_LOCK = 'openpresent.adopt';
+
+/** How long an abandoned slot with unsaved changes is kept, in milliseconds. */
+const KEEP_ABANDONED_FOR = 30 * 24 * 60 * 60 * 1000;
+
+/** One window's lesson and where it stood. */
+export interface Snapshot {
+  /** The lesson.json text. */
+  lessonJson: string;
+  /** The assets the lesson uses, by path. Their bytes are stored separately. */
+  assetPaths: string[];
+  /** The file the lesson is saved as, if it has been saved. */
+  fileName: string | null;
+  handle: FileSystemFileHandle | null;
+  /** True if the lesson has changes its file does not. */
+  dirty: boolean;
+  /** The page in view, counting from 0. */
+  pageIndex: number;
+  updatedAt: number;
+}
+
+export interface Restored {
+  snapshot: Snapshot;
+  assets: AssetMap;
+}
+
+function request<T>(pending: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    pending.onsuccess = () => resolve(pending.result);
+    pending.onerror = () => reject(pending.error);
+  });
+}
+
+function finished(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  const opening = indexedDB.open(DATABASE, 1);
+  opening.onupgradeneeded = () => {
+    opening.result.createObjectStore(SLOTS);
+    opening.result.createObjectStore(ASSETS);
+  };
+  return request(opening);
+}
+
+/** Takes a lock and holds it for as long as this window lives. False if another window has it. */
+function holdLock(name: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    void navigator.locks.request(name, { ifAvailable: true }, (lock) => {
+      resolve(lock !== null);
+      // A promise that never settles keeps the lock until the window closes.
+      return lock ? new Promise<void>(() => {}) : undefined;
+    });
+  });
+}
+
+/**
+ * This window's id. It is kept in session storage, so it survives a reload
+ * and is gone when the window closes. The lock says the window is alive.
+ */
+async function claimWindowId(): Promise<string> {
+  let id = sessionStorage.getItem(WINDOW_ID_KEY);
+  for (;;) {
+    id ??= crypto.randomUUID();
+    if (await holdLock(WINDOW_LOCK + id)) break;
+    // A duplicated tab starts with a copy of the first one's id. Take another.
+    id = null;
+  }
+  sessionStorage.setItem(WINDOW_ID_KEY, id);
+  return id;
+}
+
+export class Autosave {
+  readonly #database: IDBDatabase;
+  readonly #windowId: string;
+  /** Paths of the assets already stored, so each is written once. */
+  readonly #storedAssets: Set<string>;
+
+  /** The lesson this window should start with, if there is one to bring back. */
+  readonly restored: Restored | null;
+
+  private constructor(database: IDBDatabase, windowId: string, storedAssets: Set<string>, restored: Restored | null) {
+    this.#database = database;
+    this.#windowId = windowId;
+    this.#storedAssets = storedAssets;
+    this.restored = restored;
+  }
+
+  /** Opens the store and finds this window's lesson. Rejects if the browser's storage cannot be used. */
+  static async start(): Promise<Autosave> {
+    const database = await openDatabase();
+    const windowId = await claimWindowId();
+
+    // One window at a time decides which abandoned slot it takes.
+    const snapshot = await navigator.locks.request(ADOPTION_LOCK, () => claimSlot(database, windowId));
+
+    const assets: AssetMap = new Map();
+    if (snapshot) {
+      const store = database.transaction(ASSETS).objectStore(ASSETS);
+      for (const path of snapshot.assetPaths) {
+        const bytes = await request<Uint8Array | undefined>(store.get(path));
+        if (bytes) assets.set(path, bytes);
+      }
+    }
+
+    const stored = await request(database.transaction(ASSETS).objectStore(ASSETS).getAllKeys());
+    return new Autosave(database, windowId, new Set(stored.map(String)), snapshot ? { snapshot, assets } : null);
+  }
+
+  /** Stores this window's lesson, replacing what was stored before. */
+  async save(snapshot: Omit<Snapshot, 'assetPaths' | 'updatedAt'>, assets: AssetMap): Promise<void> {
+    const transaction = this.#database.transaction([SLOTS, ASSETS], 'readwrite');
+    const done = finished(transaction);
+
+    const assetStore = transaction.objectStore(ASSETS);
+    const added: string[] = [];
+    for (const [path, bytes] of assets) {
+      if (this.#storedAssets.has(path)) continue;
+      // Bytes read out of a lesson file can be a window onto the whole file.
+      // Storing that would store the whole file, so take just the PDF.
+      const own = bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
+      assetStore.put(own, path);
+      added.push(path);
+    }
+
+    const record: Snapshot = { ...snapshot, assetPaths: [...assets.keys()], updatedAt: Date.now() };
+    transaction.objectStore(SLOTS).put(record, this.#windowId);
+
+    await done;
+    for (const path of added) this.#storedAssets.add(path);
+  }
+
+  /** Forgets this window's lesson, for when there is nothing worth bringing back. */
+  async clear(): Promise<void> {
+    const transaction = this.#database.transaction(SLOTS, 'readwrite');
+    const done = finished(transaction);
+    transaction.objectStore(SLOTS).delete(this.#windowId);
+    await done;
+  }
+}
+
+/**
+ * Finds the slot this window starts from, and tidies up the rest: its own slot
+ * if it has one (a reload), otherwise the newest slot whose window is gone.
+ */
+async function claimSlot(database: IDBDatabase, windowId: string): Promise<Snapshot | null> {
+  const alive = new Set((await navigator.locks.query()).held?.map((lock) => lock.name));
+
+  const transaction = database.transaction([SLOTS, ASSETS], 'readwrite');
+  const done = finished(transaction);
+  const slots = transaction.objectStore(SLOTS);
+  const assets = transaction.objectStore(ASSETS);
+
+  const keys = (await request(slots.getAllKeys())).map(String);
+  const records = await request<Snapshot[]>(slots.getAll());
+  const all = keys.map((key, index) => ({ key, snapshot: records[index]! }));
+
+  let mine = all.find((slot) => slot.key === windowId)?.snapshot ?? null;
+  const kept = new Set<string>();
+  const abandoned = all
+    .filter((slot) => slot.key !== windowId && !alive.has(WINDOW_LOCK + slot.key))
+    .sort((a, b) => b.snapshot.updatedAt - a.snapshot.updatedAt);
+
+  for (const slot of all) if (alive.has(WINDOW_LOCK + slot.key) || slot.key === windowId) kept.add(slot.key);
+
+  if (!mine) {
+    const newest = abandoned.shift();
+    if (newest) {
+      mine = newest.snapshot;
+      slots.put(mine, windowId);
+      slots.delete(newest.key);
+      kept.add(windowId);
+    }
+  }
+
+  // Of the other abandoned slots, keep only recent ones with unsaved changes,
+  // for the next window that opens.
+  const cutoff = Date.now() - KEEP_ABANDONED_FOR;
+  for (const slot of abandoned) {
+    if (slot.snapshot.dirty && slot.snapshot.updatedAt > cutoff) kept.add(slot.key);
+    else slots.delete(slot.key);
+  }
+
+  // Drop PDFs that no remaining slot uses.
+  const inUse = new Set<string>(mine?.assetPaths);
+  for (const slot of all) {
+    if (kept.has(slot.key)) for (const path of slot.snapshot.assetPaths) inUse.add(path);
+  }
+  for (const path of (await request(assets.getAllKeys())).map(String)) {
+    if (!inUse.has(path)) assets.delete(path);
+  }
+
+  await done;
+  return mine;
+}

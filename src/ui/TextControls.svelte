@@ -36,6 +36,12 @@
     input.value = String(session.textStyle.fontSize);
   }
 
+  // Enter applies the size and lets go of the field, so the tool and page keys
+  // work again straight away.
+  function leaveOnEnter(event: KeyboardEvent): void {
+    if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).blur();
+  }
+
   // A press on one of these buttons must not take the caret out of a text box
   // that is being typed in.
   function keepCaret(event: MouseEvent): void {
@@ -57,6 +63,7 @@
       step="1"
       value={style.fontSize}
       onchange={sizeChanged}
+      onkeydown={leaveOnEnter}
     />
   </div>
 

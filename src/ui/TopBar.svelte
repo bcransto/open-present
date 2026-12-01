@@ -1,31 +1,24 @@
 <script lang="ts">
-  import { newLessonFromPdf } from './import-pdf';
+  import FileMenu from './FileMenu.svelte';
+  import type { Files } from './files';
   import type { Session } from './session.svelte';
 
-  let { session }: { session: Session } = $props();
+  let { session, files }: { session: Session; files: Files } = $props();
 
   const pageNumber = $derived(session.pageIndex + 1);
-
-  let pdfPicker: HTMLInputElement;
-  let opening = $state(false);
-
-  async function pdfPicked(): Promise<void> {
-    const file = pdfPicker.files?.[0];
-    // Empty the picker, so choosing the same file again still counts as a change.
-    pdfPicker.value = '';
-    if (!file) return;
-    opening = true;
-    try {
-      await newLessonFromPdf(session, file);
-    } finally {
-      opening = false;
-    }
-  }
 </script>
 
 <header class="bar">
   <div class="start">
-    <div class="title" title={session.lesson.title}>{session.lesson.title}</div>
+    <FileMenu {files} />
+    <div class="title" title={session.name}>
+      <span class="name">{session.name}</span>
+      {#if session.readOnly}
+        <span class="state">Read-only</span>
+      {:else if session.isDirty}
+        <span class="state">Edited</span>
+      {/if}
+    </div>
     <button
       type="button"
       class="icon-button"
@@ -77,24 +70,6 @@
   <div class="actions">
     <button
       type="button"
-      class="text-button"
-      title="Start a new lesson from a PDF, one page for each PDF page"
-      disabled={opening}
-      onclick={() => pdfPicker.click()}
-    >
-      {opening ? 'Opening…' : 'New from PDF'}
-    </button>
-    <input
-      bind:this={pdfPicker}
-      type="file"
-      accept="application/pdf,.pdf"
-      aria-label="PDF to start a new lesson from"
-      hidden
-      onchange={pdfPicked}
-    />
-    <span class="divider" aria-hidden="true"></span>
-    <button
-      type="button"
       class="icon-button"
       aria-label="New portrait page"
       title="New portrait page"
@@ -127,18 +102,9 @@
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     gap: 12px;
-    padding: 0 12px;
+    padding: 0 12px 0 6px;
     background: var(--chrome);
     border-bottom: 1px solid var(--border);
-  }
-
-  .title {
-    min-width: 0;
-    margin-right: 8px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 600;
   }
 
   .start,
@@ -153,6 +119,28 @@
     min-width: 0;
   }
 
+  .title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    margin: 0 8px;
+  }
+
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .state {
+    flex: none;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
   .actions {
     justify-content: flex-end;
   }
@@ -164,8 +152,13 @@
     color: var(--text-muted);
   }
 
-  button {
+  .icon-button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
     height: 30px;
+    padding: 0;
     border: 0;
     border-radius: 6px;
     background: none;
@@ -173,44 +166,25 @@
     cursor: pointer;
   }
 
-  button:hover:not(:disabled) {
+  .icon-button:hover:not(:disabled) {
     background: var(--chrome-hover);
   }
 
-  button:active:not(:disabled) {
+  .icon-button:active:not(:disabled) {
     background: var(--chrome-active);
   }
 
-  button:focus-visible {
+  .icon-button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
 
-  button:disabled {
+  .icon-button:disabled {
     color: var(--text-disabled);
     cursor: default;
   }
 
-  .icon-button {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    padding: 0;
-  }
-
-  .text-button {
-    padding: 0 10px;
-    white-space: nowrap;
-  }
-
-  .divider {
-    width: 1px;
-    height: 18px;
-    margin: 0 4px;
-    background: var(--border);
-  }
-
-  svg {
+  .icon-button svg {
     width: 18px;
     height: 18px;
     fill: none;

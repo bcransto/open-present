@@ -1,0 +1,500 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { strToU8, zipSync } from 'fflate';
+import { readLessonFile, writeLessonFile } from '../../src/format';
+import type { TextObject } from '../../src/format';
+import { buildPdf } from '../helpers/minimal-pdf';
+import { sampleLesson } from '../helpers/sample';
+import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies, writeDiskFile } from './helpers/disk';
+
+const PDF = buildPdf([
+  { width: 612, height: 792, gray: 0.9 },
+  { width: 792, height: 612, gray: 0.6 },
+  { width: 612, height: 1008, gray: 0.3 },
+]);
+
+const sheet = (page: Page) => page.locator('.op-page');
+const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
+const editor = (page: Page) => page.locator('.op-text-editor');
+const counter = (page: Page) => page.getByRole('status');
+const lessonName = (page: Page) => page.locator('header .name');
+const lessonState = (page: Page) => page.locator('header .state');
+const notice = (page: Page) => page.getByRole('alert');
+
+async function fileMenu(page: Page, item: string): Promise<void> {
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+async function addText(page: Page, x: number, y: number, text: string): Promise<void> {
+  await page.keyboard.press('t');
+  await sheet(page).click({ position: { x, y } });
+  await page.keyboard.type(text);
+  await page.keyboard.press('Escape');
+  await expect(editor(page)).toHaveCount(0);
+}
+
+async function importPdf(page: Page, name: string, bytes: Uint8Array): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles({
+    name,
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(bytes),
+  });
+}
+
+/** Everything about the page in view that a teacher could see change. */
+async function describePage(page: Page) {
+  return page.evaluate(() => {
+    const sheetBox = document.querySelector('.op-page')!.getBoundingClientRect();
+    const round = (value: number): number => Math.round(value * 10) / 10;
+    const texts = [...document.querySelectorAll<HTMLElement>('.op-text:not(.op-text-editor)')]
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          text: element.textContent,
+          x: round(box.left - sheetBox.left),
+          y: round(box.top - sheetBox.top),
+          width: round(box.width),
+          height: round(box.height),
+          font: `${style.fontStyle} ${style.fontWeight} ${style.fontSize}`,
+          align: style.textAlign,
+          color: style.color,
+        };
+      })
+      .sort((a, b) => (a.text ?? '').localeCompare(b.text ?? ''));
+    // The colour at the middle of the PDF page, which differs from page to page.
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas.op-background');
+    let pdfColour: number[] | null = null;
+    if (canvas) {
+      const copy = document.createElement('canvas');
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      const context = copy.getContext('2d')!;
+      context.drawImage(canvas, 0, 0);
+      pdfColour = [...context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data.slice(0, 3)];
+    }
+    return {
+      counter: document.querySelector('output')!.textContent!.trim(),
+      shape: round(sheetBox.width / sheetBox.height),
+      pdfColour,
+      texts,
+    };
+  });
+}
+
+/**
+ * Describes every page of a lesson made from a PDF, leaving the first page in
+ * view. A PDF page is drawn a moment after the page turns, so it waits for that.
+ */
+async function describeLesson(page: Page) {
+  const total = Number((await counter(page).textContent())!.split('/')[1]);
+  while (await page.getByRole('button', { name: 'Previous page' }).isEnabled()) await page.keyboard.press('ArrowLeft');
+  const pages = [];
+  for (let number = 1; number <= total; number++) {
+    await expect(counter(page)).toHaveText(`${number} / ${total}`);
+    await expect(page.locator('canvas.op-background')).toBeVisible();
+    pages.push(await describePage(page));
+    if (number < total) await page.keyboard.press('ArrowRight');
+  }
+  while (await page.getByRole('button', { name: 'Previous page' }).isEnabled()) await page.keyboard.press('ArrowLeft');
+  return pages;
+}
+
+/** Builds a lesson worth saving: three PDF pages, with formatted text on two of them. */
+async function buildLesson(page: Page): Promise<void> {
+  await importPdf(page, 'Energy Transfer.pdf', PDF);
+  await expect(counter(page)).toHaveText('1 / 3');
+  await expect(page.locator('canvas.op-background')).toBeVisible();
+
+  await addText(page, 120, 150, 'Kinetic energy');
+  await page.getByRole('button', { name: 'Bold' }).click();
+  await page.getByRole('button', { name: 'Red', exact: true }).click();
+  await addText(page, 160, 320, 'Energy of motion');
+
+  await page.keyboard.press('ArrowRight');
+  await expect(counter(page)).toHaveText('2 / 3');
+  await addText(page, 200, 120, 'Potential energy');
+  await page.getByLabel('Size').fill('30');
+  await page.getByLabel('Size').press('Enter');
+  await page.getByRole('button', { name: 'Align centre' }).click();
+  await page.keyboard.press('ArrowLeft');
+  await expect(counter(page)).toHaveText('1 / 3');
+}
+
+async function waitForStoredCopy(page: Page, containing: string): Promise<void> {
+  await expect
+    .poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes(containing)))
+    .toBe(true);
+}
+
+test.beforeEach(async ({ page }) => {
+  await fakeDisk(page);
+  await page.goto('./');
+  await expect(sheet(page)).toBeVisible();
+});
+
+test.describe('saving', () => {
+  test('Save asks where the first time, suggesting the lesson’s name, and not again', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await page.keyboard.press('Meta+s');
+
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(await diskCalls(page)).toEqual([{ window: 'save', suggestedName: 'Untitled Lesson.op' }]);
+    const first = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!);
+    expect(first.lesson.pages[0]!.objects.map((object) => (object as TextObject).text)).toEqual(['Kinetic energy']);
+
+    await addText(page, 200, 300, 'Potential energy');
+    await expect(lessonState(page)).toHaveText('Edited');
+    await page.keyboard.press('Meta+s');
+
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(await diskCalls(page)).toHaveLength(1);
+    const second = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!);
+    expect(second.lesson.pages[0]!.objects.map((object) => (object as TextObject).text)).toEqual([
+      'Kinetic energy',
+      'Potential energy',
+    ]);
+  });
+
+  test('the saved file is a valid lesson with the original PDF inside', async ({ page }) => {
+    await buildLesson(page);
+    await setDisk(page, { saveAs: 'Energy.op' });
+    await fileMenu(page, 'Save As');
+    await expect(lessonState(page)).toHaveCount(0);
+
+    const bytes = (await readDiskFile(page, 'Energy.op'))!;
+    const opened = readLessonFile(bytes);
+
+    expect(opened.warnings).toEqual([]);
+    expect(opened.readOnly).toBe(false);
+    expect(opened.lesson.title).toBe('Energy');
+    expect(opened.lesson.pages.map((lessonPage) => lessonPage.size)).toEqual([
+      [612, 792],
+      [792, 612],
+      [612, 1008],
+    ]);
+    expect(opened.lesson.pages.map((lessonPage) => lessonPage.objects.length)).toEqual([2, 1, 0]);
+    expect(opened.lesson.pages[0]!.objects[1]).toMatchObject({
+      type: 'text',
+      text: 'Energy of motion',
+      bold: true,
+      color: '#c0392b',
+      autoWidth: true,
+      layer: 'middle',
+    });
+    expect(opened.lesson.pages[1]!.objects[0]).toMatchObject({ text: 'Potential energy', fontSize: 30, align: 'center' });
+    // One PDF for all three pages, byte for byte the file that was imported.
+    expect([...opened.assets.values()]).toEqual([PDF]);
+    // Writing it again gives the same bytes: nothing is lost or reordered.
+    expect(writeLessonFile(opened)).toEqual(bytes);
+  });
+
+  test('Save As saves a copy under a new name, which becomes the lesson’s file', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+
+    await setDisk(page, { saveAs: 'Period 3.op' });
+    await page.keyboard.press('Shift+Meta+s');
+    await expect(lessonName(page)).toHaveText('Period 3');
+    expect((await diskCalls(page)).at(-1)).toEqual({ window: 'save', suggestedName: 'Untitled Lesson.op' });
+
+    await addText(page, 200, 300, 'Added later');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+
+    expect(await diskCalls(page)).toHaveLength(2);
+    expect(readLessonFile((await readDiskFile(page, 'Period 3.op'))!).lesson.pages[0]!.objects).toHaveLength(2);
+    expect(readLessonFile((await readDiskFile(page, 'Period 3.op'))!).lesson.title).toBe('Period 3');
+    expect(readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!).lesson.pages[0]!.objects).toHaveLength(1);
+  });
+
+  test('closing the Save window without choosing saves nothing', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await setDisk(page, { cancel: true });
+    await page.keyboard.press('Meta+s');
+
+    await expect.poll(() => diskCalls(page)).toHaveLength(1);
+    await expect(lessonState(page)).toHaveText('Edited');
+    await expect(notice(page)).toHaveCount(0);
+    expect(await readDiskFile(page, 'Untitled Lesson.op')).toBeNull();
+  });
+
+  test('saving while a text box is being typed in saves that box too', async ({ page }) => {
+    await page.keyboard.press('t');
+    await sheet(page).click({ position: { x: 200, y: 150 } });
+    await page.keyboard.type('Still typing');
+    await page.keyboard.press('Meta+s');
+
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveText('Still typing');
+    const saved = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!);
+    expect(saved.lesson.pages[0]!.objects).toMatchObject([{ text: 'Still typing' }]);
+  });
+});
+
+test.describe('opening', () => {
+  test('a lesson that is saved and opened again is identical', async ({ page }) => {
+    await buildLesson(page);
+    const before = await describeLesson(page);
+    await setDisk(page, { saveAs: 'Energy.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+
+    await fileMenu(page, 'New Lesson');
+    await expect(counter(page)).toHaveText('1 / 1');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+
+    await setDisk(page, { open: 'Energy.op' });
+    await page.keyboard.press('Meta+o');
+    await expect(lessonName(page)).toHaveText('Energy');
+    await expect(counter(page)).toHaveText('1 / 3');
+    await expect(page.locator('canvas.op-background')).toBeVisible();
+
+    expect(await describeLesson(page)).toEqual(before);
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('the version 1 fixture opens, with its text over its PDF page', async ({ page }) => {
+    const fixture = fileURLToPath(new URL('../fixtures/v1/energy-transfer.op', import.meta.url));
+    await writeDiskFile(page, 'energy-transfer.op', new Uint8Array(readFileSync(fixture)));
+    await setDisk(page, { open: 'energy-transfer.op' });
+    await fileMenu(page, 'Open');
+
+    await expect(lessonName(page)).toHaveText('energy-transfer');
+    await expect(counter(page)).toHaveText('1 / 1');
+    await expect(page.locator('canvas.op-background')).toBeVisible();
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    // The box starts hidden in this lesson, so while preparing it shows faintly.
+    await expect(boxes(page)).toContainClass('starts-hidden');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('a file that is not a lesson is refused, and the open lesson is left alone', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await page.keyboard.press('Meta+s');
+    await writeDiskFile(page, 'notes.op', strToU8('These are my notes, not a lesson.'));
+    await setDisk(page, { open: 'notes.op' });
+    await fileMenu(page, 'Open');
+
+    await expect(notice(page)).toContainText('This file is not an OpenPresent lesson');
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+  });
+
+  test('closing the Open window without choosing changes nothing', async ({ page }) => {
+    await setDisk(page, { cancel: true });
+    await fileMenu(page, 'Open');
+
+    await expect.poll(() => diskCalls(page)).toEqual([{ window: 'open' }]);
+    await expect(notice(page)).toHaveCount(0);
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+  });
+
+  test('a lesson from a newer version opens read-only and cannot be changed or saved', async ({ page }) => {
+    const newer = { ...sampleLesson(), formatVersion: 99 };
+    newer.pages[0]!.background = null;
+    await writeDiskFile(page, 'future.op', zipSync({ 'lesson.json': strToU8(JSON.stringify(newer)) }));
+    await setDisk(page, { open: 'future.op' });
+    await fileMenu(page, 'Open');
+
+    await expect(notice(page)).toContainText('newer version of OpenPresent');
+    await expect(notice(page)).toContainText('read-only');
+    await expect(lessonState(page)).toHaveText('Read-only');
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    await notice(page).getByRole('button', { name: 'Dismiss' }).click();
+
+    await page.getByRole('button', { name: 'New portrait page' }).click();
+    await expect(counter(page)).toHaveText('1 / 1');
+    await expect(notice(page)).toContainText('read-only');
+    await notice(page).getByRole('button', { name: 'Dismiss' }).click();
+
+    const original = await readDiskFile(page, 'future.op');
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toContainText('cannot save it');
+    expect(await readDiskFile(page, 'future.op')).toEqual(original);
+    expect(await diskCalls(page)).toEqual([{ window: 'open' }]);
+  });
+});
+
+test.describe('unsaved changes', () => {
+  test('the lesson is marked Edited from a change until it is saved', async ({ page }) => {
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(page).toHaveTitle('Untitled Lesson — OpenPresent');
+
+    await addText(page, 200, 150, 'Kinetic energy');
+    await expect(lessonState(page)).toHaveText('Edited');
+    await expect(page).toHaveTitle('Untitled Lesson — Edited — OpenPresent');
+
+    await setDisk(page, { saveAs: 'Energy.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(page).toHaveTitle('Energy — OpenPresent');
+
+    await addText(page, 200, 300, 'Potential energy');
+    await expect(lessonState(page)).toHaveText('Edited');
+    await page.keyboard.press('Meta+z');
+    await expect(lessonState(page)).toHaveCount(0);
+  });
+
+  test('a lesson just made from a PDF counts as unsaved', async ({ page }) => {
+    await importPdf(page, 'Energy Transfer.pdf', PDF);
+    await expect(counter(page)).toHaveText('1 / 3');
+    await expect(lessonState(page)).toHaveText('Edited');
+  });
+
+  test('opening another lesson asks first, and keeps the changes if the answer is no', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    const questions: string[] = [];
+    page.once('dialog', (dialog) => {
+      questions.push(dialog.message());
+      void dialog.dismiss();
+    });
+
+    await fileMenu(page, 'Open');
+
+    await expect.poll(() => questions).toHaveLength(1);
+    expect(questions[0]).toContain('“Untitled Lesson” has changes that are not saved.');
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    expect(await diskCalls(page)).toEqual([]);
+  });
+
+  test('New Lesson discards the changes if the answer is yes, and does not ask about a saved lesson', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    page.once('dialog', (dialog) => void dialog.accept());
+    await fileMenu(page, 'New Lesson');
+    await expect(boxes(page)).toHaveCount(0);
+    await expect(lessonState(page)).toHaveCount(0);
+
+    await addText(page, 200, 150, 'Second lesson');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    let asked = false;
+    page.once('dialog', (dialog) => {
+      asked = true;
+      void dialog.dismiss();
+    });
+    await fileMenu(page, 'New Lesson');
+    await expect(boxes(page)).toHaveCount(0);
+    expect(asked).toBe(false);
+  });
+
+  test('New from PDF asks before the file picker opens', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    let pickerOpened = false;
+    page.on('filechooser', () => (pickerOpened = true));
+    page.once('dialog', (dialog) => void dialog.dismiss());
+
+    await fileMenu(page, 'New from PDF');
+
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    expect(pickerOpened).toBe(false);
+  });
+});
+
+test.describe('autosave', () => {
+  test('a reload brings back unsaved work, on the page that was in view', async ({ page }) => {
+    await page.getByRole('button', { name: 'New landscape page' }).click();
+    await addText(page, 200, 150, 'Not saved yet');
+    await waitForStoredCopy(page, 'Not saved yet');
+    const before = await describePage(page);
+
+    await page.reload();
+
+    await expect(counter(page)).toHaveText('2 / 2');
+    await expect(boxes(page)).toHaveText('Not saved yet');
+    expect(await describePage(page)).toEqual(before);
+    await expect(lessonState(page)).toHaveText('Edited');
+  });
+
+  test('a reload brings back a lesson made from a PDF, PDF and all', async ({ page }) => {
+    await buildLesson(page);
+    const before = await describeLesson(page);
+    await waitForStoredCopy(page, 'Potential energy');
+
+    await page.reload();
+
+    await expect(counter(page)).toHaveText('1 / 3');
+    await expect(page.locator('canvas.op-background')).toBeVisible();
+    expect(await describeLesson(page)).toEqual(before);
+    await expect(lessonName(page)).toHaveText('Energy Transfer');
+  });
+
+  test('after a reload, Save still goes to the lesson’s own file without asking', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await setDisk(page, { saveAs: 'Energy.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await addText(page, 200, 300, 'After saving');
+    await waitForStoredCopy(page, 'After saving');
+
+    await page.reload();
+
+    await expect(lessonName(page)).toHaveText('Energy');
+    await expect(lessonState(page)).toHaveText('Edited');
+    await expect(boxes(page)).toHaveCount(2);
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+
+    expect(await diskCalls(page)).toEqual([]);
+    expect(readLessonFile((await readDiskFile(page, 'Energy.op'))!).lesson.pages[0]!.objects).toHaveLength(2);
+  });
+
+  test('a saved lesson comes back after a reload with nothing marked as changed', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await setDisk(page, { saveAs: 'Energy.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => copy.dirty)).toEqual([false]);
+
+    await page.reload();
+
+    await expect(lessonName(page)).toHaveText('Energy');
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    await expect(lessonState(page)).toHaveCount(0);
+  });
+
+  test('a blank lesson nobody has touched is not stored', async ({ page }) => {
+    await page.waitForTimeout(1500);
+    expect(await storedCopies(page)).toEqual([]);
+  });
+
+  test('undoing everything in a new lesson clears its stored copy', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await waitForStoredCopy(page, 'Kinetic energy');
+    await page.keyboard.press('Meta+z');
+    await expect.poll(() => storedCopies(page)).toEqual([]);
+  });
+
+  test('a second window starts blank, and a later one picks up where a closed window left off', async ({ page, context }) => {
+    await addText(page, 200, 150, 'First window');
+    await waitForStoredCopy(page, 'First window');
+
+    // While the first window is open, its lesson is its own.
+    const second = await context.newPage();
+    await fakeDisk(second);
+    await second.goto('./');
+    await expect(sheet(second)).toBeVisible();
+    await second.waitForTimeout(500);
+    await expect(boxes(second)).toHaveCount(0);
+    await expect(lessonName(second)).toHaveText('Untitled Lesson');
+
+    // The first window is still intact, even after a reload of its own.
+    await page.reload();
+    await expect(boxes(page)).toHaveText('First window');
+
+    // Once it is closed, the next new window brings its lesson back.
+    await page.close();
+    const third = await context.newPage();
+    await fakeDisk(third);
+    await third.goto('./');
+    await expect(boxes(third)).toHaveText('First window');
+    await expect(lessonState(third)).toHaveText('Edited');
+    await expect(boxes(second)).toHaveCount(0);
+  });
+});

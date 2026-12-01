@@ -254,10 +254,11 @@ test.describe('a PDF with text in a font it does not carry', () => {
   });
 });
 
-test.describe('the New from PDF button', () => {
+test.describe('New from PDF, in the File menu', () => {
   test('opens a file picker for PDFs and starts a lesson from the one chosen', async ({ page }) => {
     const choosing = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'New from PDF' }).click();
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'New from PDF' }).click();
     const chooser = await choosing;
 
     expect(chooser.isMultiple()).toBe(false);
@@ -277,7 +278,6 @@ test.describe('the New from PDF button', () => {
     await expect(alert).toContainText('notes.pdf: This file is not a PDF, or it is damaged.');
     await expect(counter(page)).toHaveText('2 / 2');
     await expect(page.getByText('Untitled Lesson')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'New from PDF' })).toBeEnabled();
 
     await alert.getByRole('button', { name: 'Dismiss' }).click();
     await expect(alert).toHaveCount(0);
