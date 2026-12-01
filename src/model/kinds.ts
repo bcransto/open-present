@@ -24,7 +24,28 @@ interface Kind<T extends KnownObject> {
   canHaveTapAction: boolean;
   /** The rectangle one covers on its page. Only text needs anything measured. */
   bounds(object: T, page: Page, measureText: TextMeasurer): Bounds;
+  /** The numbers a person can type to place and size one, or `null` if it has none. */
+  frame(object: T): Frame | null;
+  /** The change that sets one of those numbers, or `null` if this kind does not have it. */
+  setFrame(object: T, field: FrameField, value: number): ObjectPatch | null;
 }
+
+/**
+ * Where an object is and how big, as numbers a person can type. `height` is
+ * `null` for a kind whose height follows from something else, as a text box's
+ * does from its words.
+ */
+export interface Frame {
+  x: number;
+  y: number;
+  width: number;
+  height: number | null;
+}
+
+export type FrameField = keyof Frame;
+
+/** The narrowest a text box can be made by typing a width, in points. */
+const NARROWEST_TEXT_BOX = 10;
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
 
@@ -43,6 +64,13 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
     bounds: (object, page, measureText) => ({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }),
+    frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: null }),
+    setFrame(_object, field, value) {
+      if (field === 'height') return null;
+      // A width that was typed is one the box wraps at from then on.
+      if (field === 'width') return { width: Math.max(NARROWEST_TEXT_BOX, value), autoWidth: false };
+      return { [field]: value };
+    },
   },
   shape: {
     name: (object) => object.label?.trim() || SHAPE_NAMES[object.shape],
@@ -51,6 +79,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     canHaveTapAction: true,
     // Where the shape is, without the half of its outline that lies outside that.
     bounds: (object) => shapeBounds(object),
+    frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
+    setFrame: (_object, field, value) => ({ [field]: value }),
   },
   ink: {
     name: () => 'Ink',
@@ -62,6 +92,9 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     move: (object, dx, dy) => ({ points: object.points.map(([x, y, pressure]) => inkPoint(x + dx, y + dy, pressure)) }),
     canHaveTapAction: false,
     bounds: (object) => inkBounds(object.points, object.width),
+    // A stroke is where it was drawn. It is moved by dragging, and has no size to set.
+    frame: () => null,
+    setFrame: () => null,
   },
 };
 
@@ -111,4 +144,17 @@ export function canHaveTapAction(object: LessonObject): boolean {
  */
 export function boundsOf(object: LessonObject, page: Page, measureText: TextMeasurer): Bounds | null {
   return isKnownObject(object) ? kindOf(object).bounds(object, page, measureText) : null;
+}
+
+/**
+ * Where an object is and how big, as numbers a person can type, or `null`
+ * for a kind of object that is not placed that way.
+ */
+export function frameOf(object: LessonObject): Frame | null {
+  return isKnownObject(object) ? kindOf(object).frame(object) : null;
+}
+
+/** The change that sets one of an object's typed numbers, or `null` if it does not have that one. */
+export function framePatch(object: LessonObject, field: FrameField, value: number): ObjectPatch | null {
+  return isKnownObject(object) ? kindOf(object).setFrame(object, field, value) : null;
 }

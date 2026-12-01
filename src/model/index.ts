@@ -13,8 +13,18 @@ export type { Shown } from './actions';
 export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove, measure } from './arrange';
 export type { Alignment, Axis, Measured, Move } from './arrange';
 export type { Bounds, Size, TextMeasurer } from './geometry';
-export { boundsOf, canHaveTapAction, movePatch, objectKind, objectName, positionOf, shapeKindName } from './kinds';
-export type { ObjectKind } from './kinds';
+export {
+  boundsOf,
+  canHaveTapAction,
+  frameOf,
+  framePatch,
+  movePatch,
+  objectKind,
+  objectName,
+  positionOf,
+  shapeKindName,
+} from './kinds';
+export type { Frame, FrameField, ObjectKind } from './kinds';
 export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
 export { LETTER, blankLesson, blankPage } from './blank';

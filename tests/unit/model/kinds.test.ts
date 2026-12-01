@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isKnownObject, isObjectType } from '../../../src/format';
 import type { LessonObject } from '../../../src/format';
-import { canHaveTapAction, movePatch, objectKind, objectName, positionOf } from '../../../src/model';
+import { canHaveTapAction, frameOf, framePatch, movePatch, objectKind, objectName, positionOf } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
 /** An object of a kind this build does not know, as a newer build might write it. */
@@ -62,5 +62,35 @@ describe('known and unknown kinds of object', () => {
     expect(canHaveTapAction(text)).toBe(true);
     expect(canHaveTapAction(shape)).toBe(true);
     expect(canHaveTapAction(ink)).toBe(false);
+  });
+});
+
+describe('the numbers typed to place and size an object', () => {
+  it('are a shape’s corner, width and height', async () => {
+    const { shape } = await oneOfEach();
+    expect(frameOf(shape)).toEqual({ x: 90, y: 110, width: 430, height: 60 });
+    expect(framePatch(shape, 'x', 12.5)).toEqual({ x: 12.5 });
+    expect(framePatch(shape, 'height', 80)).toEqual({ height: 80 });
+  });
+
+  it('are a text box’s corner and width, and no height, which follows from its words', async () => {
+    const { text } = await oneOfEach();
+    expect(frameOf(text)).toEqual({ x: 100, y: 122, width: 190, height: null });
+    expect(framePatch(text, 'y', 300)).toEqual({ y: 300 });
+    expect(framePatch(text, 'height', 50)).toBeNull();
+  });
+
+  it('make a text box wrap at a width that is typed, and no narrower than ten points', async () => {
+    const { text } = await oneOfEach();
+    expect(framePatch(text, 'width', 240)).toEqual({ width: 240, autoWidth: false });
+    expect(framePatch(text, 'width', 3)).toEqual({ width: 10, autoWidth: false });
+  });
+
+  it('are not there for ink, or for a kind from a newer build', async () => {
+    const { ink } = await oneOfEach();
+    for (const object of [ink, star]) {
+      expect(frameOf(object)).toBeNull();
+      expect(framePatch(object, 'x', 10)).toBeNull();
+    }
   });
 });

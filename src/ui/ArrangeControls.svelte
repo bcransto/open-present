@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { isShapeObject, isTextObject } from '../format';
+  import { isTextObject } from '../format';
   import type { LayerName } from '../format';
-  import type { Alignment, Axis, StackShift } from '../model';
+  import { frameOf, framePatch } from '../model';
+  import type { Alignment, Axis, FrameField, StackShift } from '../model';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -10,17 +11,14 @@
 
   // The lesson's objects are changed in place, which Svelte cannot see. So
   // the numbers shown are copied out of the object whenever the lesson changes.
-  /** The place and size of the one selected object, when it is a text box or a shape. */
+  /** The place and size of the one selected object, when it is of a kind that has them to type. */
   const placed = $derived.by(() => {
     void session.revision;
     const only = session.onlySelected;
-    if (only && isTextObject(only)) {
-      return { kind: 'text' as const, x: only.x, y: only.y, width: only.width, height: null, autoWidth: only.autoWidth === true };
-    }
-    if (only && isShapeObject(only)) {
-      return { kind: 'shape' as const, x: only.x, y: only.y, width: only.width, height: only.height, autoWidth: false };
-    }
-    return null;
+    const frame = only && frameOf(only);
+    if (!only || !frame) return null;
+    // Only a text box can be told to fit its width to its words. `null` for anything else.
+    return { ...frame, fitsWidth: isTextObject(only) ? only.autoWidth === true : null };
   });
   const layer = $derived.by(() => {
     void session.revision;
@@ -57,21 +55,20 @@
   /** Shown to one decimal place, which is finer than anyone places things by hand. */
   const shown = (value: number): string => String(Math.round(value * 10) / 10);
 
-  type Field = 'x' | 'y' | 'width' | 'height';
-  const fieldNames: Record<Field, string> = { x: 'Move', y: 'Move', width: 'Resize', height: 'Resize' };
+  const fieldNames: Record<FrameField, string> = { x: 'Move', y: 'Move', width: 'Resize', height: 'Resize' };
 
-  function numberChanged(event: Event, field: Field): void {
+  function numberChanged(event: Event, field: FrameField): void {
     const input = event.currentTarget as HTMLInputElement;
     const value = Number(input.value);
-    if (placed && input.value.trim() !== '' && Number.isFinite(value)) {
-      // Typing a width for a text box makes it wrap at that width from then on.
-      const patch =
-        placed.kind === 'text' && field === 'width' ? { width: Math.max(10, value), autoWidth: false } : { [field]: value };
-      session.changeSelected(patch, fieldNames[field]);
+    const only = session.onlySelected;
+    if (only && input.value.trim() !== '' && Number.isFinite(value)) {
+      // What typing a number does to each kind of object is the model's to say.
+      const patch = framePatch(only, field, value);
+      if (patch) session.changeSelected(patch, fieldNames[field]);
     }
     // Show what was applied, or put back what was there if the change was refused.
-    const now = session.onlySelected as Record<Field, number> | null;
-    if (now) input.value = shown(now[field]);
+    const now = session.onlySelected && frameOf(session.onlySelected)?.[field];
+    if (typeof now === 'number') input.value = shown(now);
   }
 
   // Enter applies the value and lets go of the field, so the tool and page
@@ -117,11 +114,11 @@
         </label>
       {/if}
     </div>
-    {#if placed.kind === 'text'}
+    {#if placed.fitsWidth !== null}
       <label class="check">
         <input
           type="checkbox"
-          checked={placed.autoWidth}
+          checked={placed.fitsWidth}
           onchange={(event) =>
             session.changeSelected({ autoWidth: event.currentTarget.checked ? true : undefined }, 'Change Width')}
         />
