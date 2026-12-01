@@ -1,4 +1,4 @@
-import { isShapeObject, isTextObject } from '../format';
+import { isKnownObject, isShapeObject, isTextObject } from '../format';
 import type {
   AssetMap,
   LayerName,
@@ -369,12 +369,17 @@ export class Session implements Workspace {
     else this.#selection = [...this.#selection, id];
   }
 
-  /** Selects every object on the page in view. */
+  /**
+   * Selects everything that can be seen on the page in view. An object of a
+   * kind from a newer version is not drawn, so it is left out: it should not
+   * be deleted or moved along with the rest by someone who cannot see it. Its
+   * row in the layers panel still selects it on purpose.
+   */
   selectAll(): void {
     if (this.#mode === 'teach') return;
     this.finishEditing();
     this.#tool = 'select';
-    this.#selection = this.page.objects.map((object) => object.id);
+    this.#selection = this.page.objects.filter(isKnownObject).map((object) => object.id);
   }
 
   /** The selected objects, in the order they sit on the page. */

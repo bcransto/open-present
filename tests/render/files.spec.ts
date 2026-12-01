@@ -8,7 +8,7 @@ import type { TextObject } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { sampleLesson } from '../helpers/sample';
 import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies, writeDiskFile } from './helpers/disk';
-import { addText, counter, importPdf, lessonName, sheet } from './helpers/page';
+import { addText, counter, importPdf, lessonName, openLessonFile, selectRows, sheet } from './helpers/page';
 
 const PDF = buildPdf([
   { width: 612, height: 792, gray: 0.9 },
@@ -477,5 +477,43 @@ test.describe('autosave', () => {
     await expect(boxes(third)).toHaveText('First window');
     await expect(lessonState(third)).toHaveText('Edited');
     await expect(boxes(second)).toHaveCount(0);
+  });
+});
+
+test.describe('a lesson holding a kind of object from a newer version', () => {
+  /** The sample lesson with one object on its page that this version does not know and cannot draw. */
+  async function openWithAStar(page: Page): Promise<void> {
+    const lesson = sampleLesson();
+    lesson.pages[0]!.objects.push({ id: 'o99', type: 'star', layer: 'middle', z: 50, points: 5 } as never);
+    lesson.pages[0]!.background = null;
+    await openLessonFile(page, 'Stars', writeLessonFile({ lesson, assets: new Map() }));
+  }
+
+  test('keeps that object when everything is selected and deleted', async ({ page }) => {
+    await openWithAStar(page);
+    const drawn = page.locator('.op-surface [data-object-id]');
+    await expect(drawn).not.toHaveCount(0);
+
+    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('Backspace');
+    await expect(drawn).toHaveCount(0);
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    const saved = readLessonFile((await readDiskFile(page, 'Stars.op'))!).lesson.pages[0]!.objects;
+    // Everything that could be seen is gone. What could not be seen is still there, untouched.
+    expect(saved).toEqual([{ id: 'o99', type: 'star', layer: 'middle', z: 50, points: 5 }]);
+  });
+
+  test('still lets that object be deleted on purpose, from its row in the layers panel', async ({ page }) => {
+    await openWithAStar(page);
+    await selectRows(page, 'Star');
+    await page.keyboard.press('Backspace');
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    const saved = readLessonFile((await readDiskFile(page, 'Stars.op'))!).lesson.pages[0]!.objects;
+    expect(saved.map((object) => object.id)).not.toContain('o99');
+    expect(saved.length).toBeGreaterThan(0);
   });
 });
