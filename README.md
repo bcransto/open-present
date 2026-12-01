@@ -125,7 +125,7 @@ npx playwright install chromium
 ```
 src/
 ├── format/      the .op format: types, validator, version upgrades, zip read and write
-├── model/       an open lesson: commands with undo, stacking, aligning, ink geometry
+├── model/       an open lesson: every editing action, commands with undo, geometry
 ├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink
 ├── tools/       select, text, shape, pen, eraser, hand
 ├── storage/     files on disk, and the autosaved copy in the browser
@@ -140,6 +140,11 @@ tests/
 
 `format/` and `model/` use no browser code, so they can be reused outside the browser. The unit
 tests are type-checked without browser types to keep it that way.
+
+Everything a person can do to a lesson is a plain function in `src/model/edit.ts`: add a text
+box, draw a stroke, line objects up, delete, and the rest. Each gives back one command that can be
+run and undone. The tools and panels call these and hold no editing rules of their own, so
+anything else that edits a lesson makes exactly the same changes.
 
 Where every object is, and how big, is worked out in `model/` from the lesson alone. The one
 exception is the size of text, which depends on a font: whatever draws the page hands the model a

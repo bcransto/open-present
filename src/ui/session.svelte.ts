@@ -15,41 +15,26 @@ import {
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
   LessonDocument,
-  addPage,
   afterTap,
-  alignMoves,
-  batch,
   blankLesson,
-  blankPage,
-  clearClassInk,
-  distributeMoves,
+  edit,
   findObject,
   hasAction,
-  isShown,
-  measure,
-  movePatch,
-  removeObjects,
-  restack,
+  hiddenOn,
   shapeStyleOf,
-  shiftInStack,
   textStyleOf,
-  updateObject,
-  withTapTarget,
 } from '../model';
 import type {
   Alignment,
   Axis,
   Command,
   DocumentOptions,
+  FrameField,
   IdPrefix,
-  Measured,
-  Move,
-  ObjectPatch,
   Orientation,
   PenStyle,
   ShapeStyle,
   Shown,
-  StackPatch,
   StackShift,
   TextMeasurer,
   TextStyle,
@@ -267,7 +252,7 @@ export class Session implements Workspace {
   addBlankPage(orientation: Orientation): void {
     this.finishEditing();
     const index = this.#pageIndex + 1;
-    this.run(addPage(blankPage(this.#doc.newId('p'), orientation), index));
+    this.run(edit.addBlankPage(this.#doc.newId('p'), orientation, index));
     if (!this.#doc.readOnly) this.#turnTo(index);
   }
 
@@ -307,9 +292,7 @@ export class Session implements Workspace {
    */
   get hiddenNow(): ReadonlySet<string> {
     void this.#revision;
-    if (this.#mode !== 'teach') return new Set();
-    const shown = this.#shown;
-    return new Set(this.page.objects.filter((object) => !isShown(shown, object)).map((object) => object.id));
+    return this.#mode === 'teach' ? hiddenOn(this.page, this.#shown) : new Set();
   }
 
   canTap(objectId: string): boolean {
@@ -325,7 +308,7 @@ export class Session implements Workspace {
   /** Adds an object to the ones the selected object shows or hides when tapped, or takes it out. */
   setTapTarget(targetId: string, included: boolean): void {
     const object = this.onlySelected;
-    if (object) this.changeSelected({ onTap: withTapTarget(object, targetId, included) }, 'Change Action');
+    if (object) this.run(edit.setTapTarget(this.page, object, targetId, included));
   }
 
   get highlightId(): string | null {
@@ -403,9 +386,9 @@ export class Session implements Workspace {
   /** Removes the selected objects. Does nothing while a text box is being typed in. */
   deleteSelection(): void {
     if (this.#editing) return;
-    const ids = this.selectedObjects.map((object) => object.id);
-    if (ids.length === 0) return;
-    this.run(removeObjects(this.page.id, ids, 'Delete'));
+    const command = edit.deleteObjects(this.page, this.#selection);
+    if (!command) return;
+    this.run(command);
     this.#selection = [];
   }
 
@@ -427,16 +410,21 @@ export class Session implements Workspace {
     return selected.length === 1 ? selected[0]! : null;
   }
 
-  /** Changes fields of the selected object, when exactly one is selected. */
-  changeSelected(patch: ObjectPatch, label: string): void {
+  /** Sets one of the numbers typed to place or size the selected object, when exactly one is selected. */
+  setFrameField(field: FrameField, value: number): void {
     const object = this.onlySelected;
-    if (object) this.run(updateObject(this.page.id, object.id, patch, label));
+    if (object) this.#do(edit.setFrameField(this.page, object, field, value));
+  }
+
+  /** Sets whether the selected text box hugs its words, when exactly one is selected. */
+  setFitsWidth(fits: boolean): void {
+    const object = this.onlySelected;
+    if (object && isTextObject(object)) this.run(edit.setFitsWidth(this.page, object, fits));
   }
 
   /** Sets whether an object is hidden when the lesson starts. */
   setStartsHidden(id: string, hidden: boolean): void {
-    // Absent means shown, so a shown object carries no field at all.
-    this.run(updateObject(this.page.id, id, { hidden: hidden ? true : undefined }, hidden ? 'Hide at Start' : 'Show at Start'));
+    this.run(edit.setStartsHidden(this.page, id, hidden));
   }
 
   /** The layer the whole selection is in, or `null` if it is spread over several. */
@@ -448,65 +436,37 @@ export class Session implements Workspace {
 
   /** Moves objects to a place in a layer, as dropping their rows in the layers panel does. */
   restack(ids: readonly string[], layer: LayerName, index: number): void {
-    this.#applyStack(restack(this.page.objects, ids, layer, index), 'Reorder');
+    this.#do(edit.restackObjects(this.page, ids, layer, index));
   }
 
   /** Moves the selection to the top of another layer. */
   moveSelectionToLayer(layer: LayerName): void {
-    this.#applyStack(restack(this.page.objects, this.#selection, layer, 0), 'Change Layer');
+    this.#do(edit.sendToLayer(this.page, this.#selection, layer));
   }
 
   /** Moves the selection up or down within its layer. */
   shiftSelection(shift: StackShift): void {
-    this.#applyStack(shiftInStack(this.page.objects, this.#selection, shift), 'Reorder');
+    this.#do(edit.shiftObjects(this.page, this.#selection, shift));
   }
 
   /** Lines the selected objects up with each other. */
   alignSelection(how: Alignment): void {
-    this.#applyMoves(alignMoves(this.#measuredSelection(), how), 'Align');
+    this.#do(edit.alignObjects(this.page, this.#selection, how, this.#measureText));
   }
 
   /** Spaces the selected objects out evenly. */
   distributeSelection(axis: Axis): void {
-    this.#applyMoves(distributeMoves(this.#measuredSelection(), axis), 'Distribute');
+    this.#do(edit.distributeObjects(this.page, this.#selection, axis, this.#measureText));
   }
 
   /** Removes the class ink from the page in view. */
   clearClassInk(): void {
-    if (this.page.classInk.length > 0) this.run(clearClassInk(this.page.id));
+    this.#do(edit.wipeClassInk(this.page));
   }
 
-  /** The selected objects with the space each takes up. */
-  #measuredSelection(): Measured[] {
-    return measure(this.selectedObjects, this.page, this.#measureText);
-  }
-
-  #applyStack(patches: readonly StackPatch[], label: string): void {
-    const pageId = this.page.id;
-    this.#runAll(
-      patches.map(({ id, layer, z }) => updateObject(pageId, id, { layer, z }, label)),
-      label,
-    );
-  }
-
-  #applyMoves(moves: readonly Move[], label: string): void {
-    const page = this.page;
-    const commands: Command[] = [];
-    for (const { id, dx, dy } of moves) {
-      const object = findObject(page, id);
-      // The new place is rounded to a hundredth of a point, so measuring noise
-      // does not end up in the file.
-      const patch = object && movePatch(object, dx, dy);
-      if (patch) commands.push(updateObject(page.id, id, patch, label));
-    }
-    this.#runAll(commands, label);
-  }
-
-  /** Runs commands as one step that can be undone. */
-  #runAll(commands: readonly Command[], label: string): void {
-    const [only] = commands;
-    if (commands.length === 1 && only) this.run(only);
-    else if (commands.length > 1) this.run(batch(label, commands));
+  /** Runs an edit, unless there turned out to be nothing to do. */
+  #do(command: Command | null): void {
+    if (command) this.run(command);
   }
 
   // ---- Text ----
@@ -560,15 +520,7 @@ export class Session implements Workspace {
       return;
     }
 
-    const pageId = this.page.id;
-    const differs = (object: TextObject): boolean =>
-      Object.entries(change).some(([key, value]) => object[key as keyof TextStyle] !== value);
-    const commands = this.#selectedText
-      .filter(differs)
-      .map((object) => updateObject(pageId, object.id, change, 'Change Text'));
-    const [only] = commands;
-    if (commands.length === 1 && only) this.run(only);
-    else if (commands.length > 1) this.run(batch('Change Text', commands));
+    this.#do(edit.restyleText(this.page, this.#selection, change));
   }
 
   get #selectedText(): TextObject[] {
@@ -594,7 +546,7 @@ export class Session implements Workspace {
   /** Changes the kind or look of the selected shapes. It also becomes what the next new shape gets. */
   setShapeStyle(change: Partial<ShapeStyle>): void {
     this.#shapeDefaults = { ...this.#shapeDefaults, ...change };
-    this.#changeShapes(change, 'Change Shape');
+    this.#do(edit.restyleShapes(this.page, this.#selection, change));
   }
 
   /** The selected shape's label, or an empty string. */
@@ -604,19 +556,7 @@ export class Session implements Workspace {
 
   /** Sets the label of the selected shapes. An empty label removes it. */
   setShapeLabel(label: string): void {
-    this.#changeShapes({ label: label === '' ? undefined : label }, 'Change Label');
-  }
-
-  #changeShapes(change: Partial<ShapeStyle> & { label?: string | undefined }, name: string): void {
-    const pageId = this.page.id;
-    const differs = (shape: ShapeObject): boolean =>
-      Object.entries(change).some(([key, value]) => shape[key as keyof ShapeObject] !== value);
-    const commands = this.selectedShapes
-      .filter(differs)
-      .map((shape) => updateObject(pageId, shape.id, change, name));
-    const [only] = commands;
-    if (commands.length === 1 && only) this.run(only);
-    else if (commands.length > 1) this.run(batch(name, commands));
+    this.#do(edit.labelShapes(this.page, this.#selection, label));
   }
 
   // ---- Notices ----

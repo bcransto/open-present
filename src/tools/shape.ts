@@ -1,5 +1,4 @@
-import type { ShapeObject } from '../format';
-import { addObject, clampToPage, isTooSmallToDraw, nextZ, shapeFromDrag } from '../model';
+import { clampToPage, edit, isTooSmallToDraw, shapeFromDrag } from '../model';
 import type { ShapeBox } from '../model';
 import type { PageView } from '../view/page-view';
 import { createShapeElement, styleShape } from '../view/shape-element';
@@ -62,8 +61,7 @@ export class ShapeTool implements Tool {
       if (!box || isTooSmallToDraw(box)) return;
 
       const id = workspace.newId('o');
-      const shape: ShapeObject = { id, type: 'shape', layer: 'middle', z: nextZ(page, 'middle'), ...style, ...box };
-      workspace.run(addObject(page.id, shape, 'Add Shape'));
+      workspace.run(edit.addShape(page, id, style, box));
       workspace.select([id]);
       workspace.setTool('select');
     };

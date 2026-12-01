@@ -1,5 +1,5 @@
-import type { InkObject, InkPoint } from '../format';
-import { NO_PRESSURE, addClassInk, addObject, clampToPage, inkPoint, nextZ } from '../model';
+import type { InkPoint } from '../format';
+import { NO_PRESSURE, clampToPage, edit, inkPoint } from '../model';
 import type { PageView } from '../view/page-view';
 import type { PagePointer, Tool, Workspace } from './types';
 
@@ -60,12 +60,9 @@ export class PenTool implements Tool {
     const onUp = (event: PointerEvent): void => {
       if (event.pointerId !== pointer.pointerId) return;
       this.cancel();
-      if (teaching) {
-        workspace.run(addClassInk(page.id, { id: workspace.newId('k'), color, width, points }));
-      } else {
-        const stroke: InkObject = { id: workspace.newId('o'), type: 'ink', layer: 'upper', z: nextZ(page, 'upper'), color, width, points };
-        workspace.run(addObject(page.id, stroke, 'Draw'));
-      }
+      // Ink drawn while teaching is class ink. Drawn while preparing, it is an object like any other.
+      const id = workspace.newId(teaching ? 'k' : 'o');
+      workspace.run(edit.drawStroke(page, id, teaching ? 'class' : 'permanent', { color, width }, points));
     };
 
     const onCancel = (event: PointerEvent): void => {

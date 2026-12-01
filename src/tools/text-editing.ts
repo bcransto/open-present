@@ -1,14 +1,5 @@
 import type { TextObject } from '../format';
-import {
-  addObject,
-  isBlank,
-  nextZ,
-  placeTextBox,
-  removeObjects,
-  textStyleOf,
-  updateObject,
-} from '../model';
-import type { TextStyle } from '../model';
+import { edit, isBlank, placeTextBox, textStyleOf } from '../model';
 import type { PageView } from '../view/page-view';
 import { TextBoxEditor } from '../view/text-box-editor';
 import type { Workspace } from './types';
@@ -54,22 +45,12 @@ export class TextEditing {
           const { text, width } = box.read();
           const typed = workspace.textStyle;
           this.#close(box);
+          // A box left empty is discarded, and takes no id.
           if (isBlank(text)) return;
 
           const id = workspace.newId('o');
-          const object: TextObject = {
-            id,
-            type: 'text',
-            layer: 'middle',
-            z: nextZ(page, 'middle'),
-            x,
-            y,
-            width,
-            autoWidth: true,
-            text,
-            ...typed,
-          };
-          workspace.run(addObject(page.id, object, 'Add Text'));
+          const command = edit.addText(page, id, { x, y }, text, typed, width);
+          if (command) workspace.run(command);
           workspace.select([id]);
         },
       },
@@ -106,18 +87,10 @@ export class TextEditing {
           const typed = workspace.textStyle;
           this.#close(box);
 
-          if (isBlank(text)) {
-            workspace.run(removeObjects(page.id, [object.id], 'Delete Text'));
-            return;
-          }
-          const patch = changes(object, { text, ...typed });
-          if (patch) {
-            // A box that hugs its text is re-measured, but only when something
-            // changed: measuring alone must not count as an edit.
-            if (autoWidth) patch.width = width;
-            workspace.run(updateObject(page.id, object.id, patch, 'Edit Text'));
-          }
-          workspace.select([object.id]);
+          const command = edit.editText(page, object, text, typed, width);
+          if (command) workspace.run(command);
+          // A box left empty has just been removed, so there is nothing to select.
+          if (!isBlank(text)) workspace.select([object.id]);
         },
       },
       object.id,
@@ -132,15 +105,3 @@ export class TextEditing {
     this.#workspace.endEditing();
   }
 }
-
-/** The fields of `next` that differ from the object, or `null` if none do. */
-function changes(object: TextObject, next: { text: string } & TextStyle): TextPatch | null {
-  const patch: Record<string, unknown> = {};
-  const current = object as unknown as Record<string, unknown>;
-  for (const [key, value] of Object.entries(next)) {
-    if (current[key] !== value) patch[key] = value;
-  }
-  return Object.keys(patch).length > 0 ? patch : null;
-}
-
-type TextPatch = Partial<Omit<TextObject, 'id' | 'type'>>;

@@ -1,6 +1,4 @@
-import { isInkObject } from '../format';
-import { batch, removeClassInk, removeObjects, strokeTouches } from '../model';
-import type { Command } from '../model';
+import { edit } from '../model';
 import type { PageView } from '../view/page-view';
 import type { PagePointer, Tool, Workspace } from './types';
 
@@ -46,16 +44,8 @@ export class EraserTool implements Tool {
       const from = last ?? to;
       last = to;
       const radius = REACH / this.#view.scale;
-      for (const stroke of page.classInk) {
-        if (touched.has(stroke.id)) continue;
-        if (strokeTouches(stroke.points, stroke.width, from, to, radius)) touched.add(stroke.id);
-      }
-      if (!teaching) {
-        for (const object of page.objects) {
-          if (!isInkObject(object) || touched.has(object.id)) continue;
-          if (strokeTouches(object.points, object.width, from, to, radius)) touched.add(object.id);
-        }
-      }
+      // While teaching, only class ink can be rubbed out. The lesson's own ink is safe.
+      for (const id of edit.strokesTouched(page, from, to, radius, !teaching)) touched.add(id);
       this.#view.markErasing(touched);
     };
 
@@ -68,15 +58,8 @@ export class EraserTool implements Tool {
     const onUp = (event: PointerEvent): void => {
       if (event.pointerId !== pointer.pointerId) return;
       this.cancel();
-      const classInk = page.classInk.filter((stroke) => touched.has(stroke.id)).map((stroke) => stroke.id);
-      const permanent = page.objects.filter((object) => touched.has(object.id)).map((object) => object.id);
-
-      const commands: Command[] = [];
-      if (classInk.length > 0) commands.push(removeClassInk(page.id, classInk));
-      if (permanent.length > 0) commands.push(removeObjects(page.id, permanent, 'Erase'));
-      const [only] = commands;
-      if (commands.length === 1 && only) workspace.run(only);
-      else if (commands.length > 1) workspace.run(batch('Erase', commands));
+      const command = edit.eraseStrokes(page, touched);
+      if (command) workspace.run(command);
     };
 
     const onCancel = (event: PointerEvent): void => {

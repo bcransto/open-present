@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTextObject } from '../format';
   import type { LayerName } from '../format';
-  import { frameOf, framePatch } from '../model';
+  import { frameOf } from '../model';
   import type { Alignment, Axis, FrameField, StackShift } from '../model';
   import type { Session } from './session.svelte';
 
@@ -55,17 +55,11 @@
   /** Shown to one decimal place, which is finer than anyone places things by hand. */
   const shown = (value: number): string => String(Math.round(value * 10) / 10);
 
-  const fieldNames: Record<FrameField, string> = { x: 'Move', y: 'Move', width: 'Resize', height: 'Resize' };
-
   function numberChanged(event: Event, field: FrameField): void {
     const input = event.currentTarget as HTMLInputElement;
     const value = Number(input.value);
-    const only = session.onlySelected;
-    if (only && input.value.trim() !== '' && Number.isFinite(value)) {
-      // What typing a number does to each kind of object is the model's to say.
-      const patch = framePatch(only, field, value);
-      if (patch) session.changeSelected(patch, fieldNames[field]);
-    }
+    // What typing a number does to each kind of object is the model's to say.
+    if (input.value.trim() !== '' && Number.isFinite(value)) session.setFrameField(field, value);
     // Show what was applied, or put back what was there if the change was refused.
     const now = session.onlySelected && frameOf(session.onlySelected)?.[field];
     if (typeof now === 'number') input.value = shown(now);
@@ -119,8 +113,7 @@
         <input
           type="checkbox"
           checked={placed.fitsWidth}
-          onchange={(event) =>
-            session.changeSelected({ autoWidth: event.currentTarget.checked ? true : undefined }, 'Change Width')}
+          onchange={(event) => session.setFitsWidth(event.currentTarget.checked)}
         />
         Fit width to text
       </label>

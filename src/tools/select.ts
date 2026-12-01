@@ -1,7 +1,6 @@
 import { isTextObject } from '../format';
 import type { LessonObject } from '../format';
-import { batch, findObject, limitMove, movePatch, positionOf, updateObject } from '../model';
-import type { Command } from '../model';
+import { edit, findObject, limitMove, positionOf } from '../model';
 import type { PageView } from '../view/page-view';
 import type { TextEditing } from './text-editing';
 import type { PagePointer, Tool, Workspace } from './types';
@@ -172,14 +171,9 @@ export class SelectTool implements Tool {
       }
       const [dx, dy] = drag.by;
       if (dx === 0 && dy === 0) return;
-      const moves: Command[] = [];
-      for (const { object } of drag.moving) {
-        const patch = movePatch(object, dx, dy);
-        if (patch) moves.push(updateObject(page.id, object.id, patch, 'Move'));
-      }
-      const [only] = moves;
-      if (moves.length === 1 && only) workspace.run(only);
-      else if (moves.length > 1) workspace.run(batch('Move', moves));
+      const ids = drag.moving.map(({ object }) => object.id);
+      const command = edit.moveObjects(page, ids, dx, dy);
+      if (command) workspace.run(command);
     };
 
     const onCancel = (): void => this.cancel();
