@@ -1,0 +1,29 @@
+page p1, 612 x 792 points, teach
+o1  order 0  opacity 1  box 90 110 430 60
+    rect  box 90 110 430 60  fill rgb(253, 240, 196)  stroke none  0px
+o2  order 1  opacity 1  box 100 122 192.95 35
+    words "Kinetic energy"  box 100 122 192.95 35  rgb(192, 57, 43)  28px 700 normal left
+o3  order 2  opacity 1  box 100 200 180 52.5
+    words "Energy cannot be created or destroyed, only moved from one store to another."  box 100 200 180 52.5  rgb(28, 37, 48)  14px 400 italic center
+o4  order 3  opacity 1  box 320 200 190 40
+    words "Right-aligned\nover two lines"  box 320 200 190 40  rgb(11, 110, 143)  16px 400 normal right
+o5  order 4  opacity 1  box 100 320 110 34
+    rect  box 100 320 110 34  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Reveal"  box 100 320 110 34  rgb(28, 37, 48)  14px 500 normal center
+o6  order 5  not shown
+o7  order 6  opacity 1  box 320 400 170 90
+    ellipse  box 320 400 170 90  fill none  stroke rgb(192, 57, 43)  3px
+o8  order 7  opacity 1  box 100 410 190 110
+    line  box 100 410 190 110  fill none  stroke rgb(107, 63, 160)  2px
+    line  box 100 410 190 110  fill none  stroke rgba(0, 0, 0, 0)  8.52537px
+o9  order 8  opacity 1  box 100 540 140 60
+    rect  box 100 540 140 60  fill none  stroke none  0px
+o10  order 9  opacity 1  box 98 624 404 32
+    path  box 98.61 624.12 402.78 31.89  fill rgb(28, 37, 48)  stroke none  1px  outline 2534 characters, 7cb4cb75
+o11  order 10  opacity 1  box 93 129 210 15
+    path  box 93.05 129 209.86 15  fill rgba(255, 214, 10, 0.5)  stroke none  1px  outline 1248 characters, 13ee4fad
+o12  order 11  opacity 1  box 430 610 60 60
+    ellipse  box 430 610 60 60  fill rgb(28, 37, 48)  stroke none  0px
+    words "Top"  box 430 610 60 60  rgb(255, 255, 255)  14px 500 normal center
+class ink k1  box 357.02 297.02 145.94 22.29  fill rgb(11, 110, 143)  outline 1334 characters, 14df7a39
+class ink k2  box 517.95 697.96 4.53 4.53  fill rgb(192, 57, 43)  outline 1220 characters, e18ba03e
