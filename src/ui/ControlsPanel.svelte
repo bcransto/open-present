@@ -1,8 +1,16 @@
 <script lang="ts">
-  // Controls for the active tool. Empty until there are tools.
+  import TextControls from './TextControls.svelte';
+  import type { Session } from './session.svelte';
+
+  let { session }: { session: Session } = $props();
 </script>
 
-<aside class="panel" aria-label="Tool controls"></aside>
+<!-- Controls for the active tool, or for what is selected. -->
+<aside class="panel" aria-label="Tool controls">
+  {#if session.showsTextControls}
+    <TextControls {session} />
+  {/if}
+</aside>
 
 <style>
   .panel {

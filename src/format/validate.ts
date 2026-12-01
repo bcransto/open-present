@@ -119,6 +119,7 @@ function checkObject(value: unknown, path: string, report: Report): void {
       wantNumber(value, 'x', path, report);
       wantNumber(value, 'y', path, report);
       wantNumber(value, 'width', path, report, { above: 0 });
+      if (value.autoWidth !== undefined) wantBoolean(value, 'autoWidth', path, report);
       wantString(value, 'text', path, report);
       wantNumber(value, 'fontSize', path, report, { above: 0 });
       wantBoolean(value, 'bold', path, report);

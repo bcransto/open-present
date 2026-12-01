@@ -42,6 +42,12 @@ export interface TextObject extends ObjectBase {
   y: number;
   /** The box's width. Its height follows from the text. */
   width: number;
+  /**
+   * When true, the box hugs its text: it is as wide as its longest line, and
+   * wraps only at line breaks or the page's right edge. `width` then records
+   * the width it last measured. Absent means `false`: the text wraps at `width`.
+   */
+  autoWidth?: boolean;
   text: string;
   fontSize: number;
   bold: boolean;

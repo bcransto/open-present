@@ -1,7 +1,16 @@
 import type { AssetMap, Page } from '../format';
 import { PAGE_GUTTER, fitPage } from './fit';
+import { ObjectLayer } from './object-layer';
+import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
 import './page-view.css';
+
+export interface PageViewState extends ObjectLayerState {
+  /** The active tool's id, which sets the cursor over the page. */
+  tool: string;
+}
+
+const NOTHING: PageViewState = { tool: '', selection: [], editingId: null };
 
 /**
  * Shows one page at a time inside a host element, sized by the fit rules and
@@ -12,59 +21,81 @@ import './page-view.css';
  *       └── .op-page   the sheet, in CSS pixels
  *           ├── canvas.op-background   the PDF page, in device pixels
  *           └── .op-surface            the page's coordinate space, in PDF points
+ *               └── .op-text …         the page's objects
  */
 export class PageView {
-  readonly #viewport: HTMLDivElement;
-  readonly #sheet: HTMLDivElement;
-  readonly #surface: HTMLDivElement;
+  /** The area the page sits in. Tools listen here for the pointer. */
+  readonly viewport: HTMLDivElement;
+  /** The sheet of paper. A pointer event inside it is on the page. */
+  readonly sheet: HTMLDivElement;
+  /** The page's coordinate space, where objects and the text editor live. */
+  readonly surface: HTMLDivElement;
+  readonly objects: ObjectLayer;
+
   readonly #background: PdfBackground;
   readonly #resizeObserver: ResizeObserver;
   #stopWatchingPixelRatio = (): void => {};
   #page: Page | null = null;
   #assets: AssetMap = new Map();
+  #scale = 1;
 
   constructor(host: HTMLElement) {
-    this.#viewport = document.createElement('div');
-    this.#viewport.className = 'op-viewport';
-    this.#viewport.style.padding = `${PAGE_GUTTER}px`;
+    this.viewport = document.createElement('div');
+    this.viewport.className = 'op-viewport';
+    this.viewport.style.padding = `${PAGE_GUTTER}px`;
 
-    this.#sheet = document.createElement('div');
-    this.#sheet.className = 'op-page';
-    this.#sheet.hidden = true;
+    this.sheet = document.createElement('div');
+    this.sheet.className = 'op-page';
+    this.sheet.hidden = true;
 
-    this.#surface = document.createElement('div');
-    this.#surface.className = 'op-surface';
+    this.surface = document.createElement('div');
+    this.surface.className = 'op-surface';
 
-    this.#sheet.append(this.#surface);
-    this.#viewport.append(this.#sheet);
-    host.append(this.#viewport);
+    this.sheet.append(this.surface);
+    this.viewport.append(this.sheet);
+    host.append(this.viewport);
 
-    this.#background = new PdfBackground(this.#sheet);
+    this.objects = new ObjectLayer(this.surface);
+    this.#background = new PdfBackground(this.sheet);
     this.#resizeObserver = new ResizeObserver(() => this.#layout());
-    this.#resizeObserver.observe(this.#viewport);
+    this.#resizeObserver.observe(this.viewport);
     this.#watchPixelRatio();
   }
 
   /**
-   * Shows a page. Call it again after the page changes to redraw it.
+   * Shows a page. Call it again after anything about it changes to redraw it.
    *
    * @param assets the lesson's assets, which hold the PDF behind the page
    */
-  show(page: Page, assets: AssetMap): void {
+  show(page: Page, assets: AssetMap, state: PageViewState = NOTHING): void {
     const turned = this.#page?.id !== page.id || this.#assets !== assets;
+    if (turned) this.objects.clear();
     this.#page = page;
     this.#assets = assets;
-    this.#sheet.hidden = false;
-    this.#sheet.dataset.pageId = page.id;
+    this.sheet.hidden = false;
+    this.sheet.dataset.pageId = page.id;
+    this.viewport.dataset.tool = state.tool;
     this.#layout();
-    if (turned) this.#viewport.scrollTop = 0;
+    this.objects.render(page, state);
+    if (turned) this.viewport.scrollTop = 0;
+  }
+
+  /** Screen pixels per PDF point at the page's current size. */
+  get scale(): number {
+    return this.#scale;
+  }
+
+  /** The point on the page, in PDF points from its top-left, under a point on screen. */
+  pagePoint(clientX: number, clientY: number): [x: number, y: number] {
+    const box = this.sheet.getBoundingClientRect();
+    return [(clientX - box.left) / this.#scale, (clientY - box.top) / this.#scale];
   }
 
   destroy(): void {
     this.#resizeObserver.disconnect();
     this.#stopWatchingPixelRatio();
     this.#background.destroy();
-    this.#viewport.remove();
+    this.viewport.remove();
   }
 
   #layout(): void {
@@ -75,14 +106,16 @@ export class PageView {
     // The mode depends only on the page's shape. Set it before measuring,
     // because it decides whether room is kept for a scrollbar.
     const mode = fitPage(page.size, [0, 0]).mode;
-    this.#viewport.dataset.fit = mode;
+    this.viewport.dataset.fit = mode;
 
-    const fit = fitPage(page.size, [this.#viewport.clientWidth, this.#viewport.clientHeight]);
-    this.#sheet.style.width = `${fit.width}px`;
-    this.#sheet.style.height = `${fit.height}px`;
-    this.#surface.style.width = `${pageWidth}px`;
-    this.#surface.style.height = `${pageHeight}px`;
-    this.#surface.style.transform = `scale(${fit.scale})`;
+    const fit = fitPage(page.size, [this.viewport.clientWidth, this.viewport.clientHeight]);
+    this.#scale = fit.scale;
+    this.sheet.style.width = `${fit.width}px`;
+    this.sheet.style.height = `${fit.height}px`;
+    this.surface.style.width = `${pageWidth}px`;
+    this.surface.style.height = `${pageHeight}px`;
+    this.surface.style.transform = `scale(${fit.scale})`;
+    this.surface.style.setProperty('--op-scale', String(fit.scale));
 
     this.#background.update(page.background, this.#assets, fit.width, fit.height);
   }

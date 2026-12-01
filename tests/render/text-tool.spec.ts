@@ -1,0 +1,622 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { buildPdf } from '../helpers/minimal-pdf';
+
+const sheet = (page: Page) => page.locator('.op-page');
+/** Text boxes saved on the page, not counting one that is being typed in. */
+const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
+/** The text box being typed in. */
+const editor = (page: Page) => page.locator('.op-text-editor');
+/**
+ * One saved box, found by its text. Boxes are stacked with z-index, so their
+ * order in the document does not say which is which.
+ */
+const box = (page: Page, text: string) => boxes(page).filter({ hasText: text });
+const toolButton = (page: Page, name: 'Select' | 'Text') =>
+  page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name });
+const counter = (page: Page) => page.getByRole('status');
+const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo' });
+const redoButton = (page: Page) => page.getByRole('button', { name: 'Redo' });
+const textControls = (page: Page) => page.getByRole('region', { name: 'Text' });
+
+async function expectTool(page: Page, name: 'Select' | 'Text'): Promise<void> {
+  await expect(toolButton(page, name)).toHaveAttribute('aria-pressed', 'true');
+  await expect(toolButton(page, name === 'Select' ? 'Text' : 'Select')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', name.toLowerCase());
+}
+
+/** Clicks the page at a point given in screen pixels from the sheet's top-left. */
+async function clickPage(page: Page, x: number, y: number): Promise<void> {
+  await sheet(page).click({ position: { x, y } });
+}
+
+/** Where an element is on screen, relative to the sheet's top-left. */
+async function placeOf(page: Page, locator: Locator) {
+  const sheetBox = (await sheet(page).boundingBox())!;
+  const box = (await locator.boundingBox())!;
+  return { x: box.x - sheetBox.x, y: box.y - sheetBox.y, width: box.width, height: box.height };
+}
+
+async function lookOf(locator: Locator) {
+  return locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      fontStyle: style.fontStyle,
+      textAlign: style.textAlign,
+      color: style.color,
+    };
+  });
+}
+
+/** Adds a saved text box by typing it with the Text tool. Leaves the Select tool active, with the box selected. */
+async function addText(page: Page, x: number, y: number, text: string): Promise<void> {
+  await toolButton(page, 'Text').click();
+  await clickPage(page, x, y);
+  await page.keyboard.type(text);
+  await page.keyboard.press('Escape');
+  await expect(editor(page)).toHaveCount(0);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./');
+  await expect(sheet(page)).toBeVisible();
+});
+
+test.describe('switching tools', () => {
+  test('starts with Select, and V and T switch', async ({ page }) => {
+    await expectTool(page, 'Select');
+    await page.keyboard.press('t');
+    await expectTool(page, 'Text');
+    await page.keyboard.press('v');
+    await expectTool(page, 'Select');
+    await page.keyboard.press('Shift+T');
+    await expectTool(page, 'Select');
+  });
+
+  test('every tool has a button', async ({ page }) => {
+    await toolButton(page, 'Text').click();
+    await expectTool(page, 'Text');
+    await toolButton(page, 'Select').click();
+    await expectTool(page, 'Select');
+  });
+
+  test('Esc returns to Select', async ({ page }) => {
+    await page.keyboard.press('t');
+    await page.keyboard.press('Escape');
+    await expectTool(page, 'Select');
+  });
+});
+
+test.describe('the Text tool', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.keyboard.press('t');
+  });
+
+  test('a click on the page creates a box where the click landed, ready to type in', async ({ page }) => {
+    await clickPage(page, 200, 150);
+
+    await expect(editor(page)).toBeFocused();
+    const place = await placeOf(page, editor(page));
+    // Its left edge is at the click, and its first line is centred on it.
+    expect(place.x).toBeCloseTo(200, 0);
+    expect(Math.abs(place.y + place.height / 2 - 150)).toBeLessThan(1.5);
+
+    await page.keyboard.type('Kinetic energy');
+    await expect(editor(page)).toHaveText('Kinetic energy');
+    await expect(boxes(page)).toHaveCount(0);
+  });
+
+  test('clicking outside the box saves it in place and switches to Select, without creating another box', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Kinetic energy');
+    const typedAt = await placeOf(page, editor(page));
+
+    await clickPage(page, 420, 400);
+
+    await expect(editor(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveCount(1);
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    await expectTool(page, 'Select');
+    const savedAt = await placeOf(page, boxes(page));
+    expect(savedAt.x).toBeCloseTo(typedAt.x, 0);
+    expect(savedAt.y).toBeCloseTo(typedAt.y, 0);
+    expect(savedAt.width).toBeCloseTo(typedAt.width, 0);
+    expect(savedAt.height).toBeCloseTo(typedAt.height, 0);
+  });
+
+  test('clicking the grey area around the page saves the box too', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Kinetic energy');
+
+    await page.locator('.op-viewport').click({ position: { x: 4, y: 300 } });
+
+    await expect(editor(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    await expectTool(page, 'Select');
+  });
+
+  test('Esc saves the box and switches to Select', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Kinetic energy');
+    const typedAt = await placeOf(page, editor(page));
+
+    await page.keyboard.press('Escape');
+
+    await expect(editor(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    await expectTool(page, 'Select');
+    const savedAt = await placeOf(page, boxes(page));
+    expect(savedAt.x).toBeCloseTo(typedAt.x, 0);
+    expect(savedAt.y).toBeCloseTo(typedAt.y, 0);
+  });
+
+  test('a box left empty is discarded, whichever way it is finished', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.press('Escape');
+    await expect(editor(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveCount(0);
+
+    await page.keyboard.press('t');
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('   ');
+    await page.keyboard.press('Enter');
+    await clickPage(page, 420, 400);
+    await expect(editor(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveCount(0);
+
+    // Nothing happened to the lesson, so there is nothing to undo.
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('single-key shortcuts are off while a box is being typed in', async ({ page }) => {
+    await page.getByRole('button', { name: 'New portrait page' }).click();
+    await expect(counter(page)).toHaveText('2 / 2');
+    await clickPage(page, 200, 150);
+
+    await page.keyboard.type('vt TV');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('Backspace');
+
+    await expect(editor(page)).toHaveText('vt V');
+    await expect(editor(page)).toBeFocused();
+    await expectTool(page, 'Text');
+    await expect(counter(page)).toHaveText('2 / 2');
+  });
+
+  test('Enter starts a new line in the same box', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Kinetic');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('energy');
+    const oneLine = 18 * 1.25;
+    await page.keyboard.press('Escape');
+
+    await expect(boxes(page)).toHaveCount(1);
+    expect(await boxes(page).evaluate((element) => element.textContent)).toBe('Kinetic\nenergy');
+    const scale = await page.evaluate(() => {
+      const surface = document.querySelector<HTMLElement>('.op-surface')!;
+      return surface.getBoundingClientRect().width / surface.offsetWidth;
+    });
+    expect((await placeOf(page, boxes(page))).height).toBeCloseTo(2 * oneLine * scale, 0);
+  });
+
+  test('a click on a box that is already there edits it, instead of adding another', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Kinetic');
+    await page.keyboard.press('Escape');
+
+    await page.keyboard.press('t');
+    // A click at the end of the word puts the caret there.
+    const size = (await boxes(page).boundingBox())!;
+    await boxes(page).click({ position: { x: size.width - 1, y: size.height / 2 } });
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page)).toHaveText('Kinetic');
+    await page.keyboard.type(' energy');
+    await page.keyboard.press('Escape');
+
+    await expect(boxes(page)).toHaveCount(1);
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+  });
+
+  test('picking another tool saves the box being typed in', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Kinetic energy');
+
+    await toolButton(page, 'Select').click();
+
+    await expect(editor(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+  });
+});
+
+test.describe('the Select tool', () => {
+  test.beforeEach(async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await addText(page, 200, 300, 'Potential energy');
+    await expectTool(page, 'Select');
+  });
+
+  test('a click selects a box, and a click on the empty page or Esc clears the selection', async ({ page }) => {
+    const [kinetic, potential] = [box(page, 'Kinetic'), box(page, 'Potential')];
+    await expect(potential).toContainClass('is-selected');
+
+    await kinetic.click();
+    await expect(kinetic).toContainClass('is-selected');
+    await expect(potential).not.toContainClass('is-selected');
+
+    await clickPage(page, 500, 500);
+    await expect(page.locator('.is-selected')).toHaveCount(0);
+
+    await kinetic.click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.is-selected')).toHaveCount(0);
+  });
+
+  test('a drag moves the box, as one step that can be undone and redone', async ({ page }) => {
+    const kinetic = box(page, 'Kinetic');
+    const before = await placeOf(page, kinetic);
+    const start = (await kinetic.boundingBox())!;
+
+    await page.mouse.move(start.x + 10, start.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 70, start.y + 50, { steps: 4 });
+    await page.mouse.move(start.x + 130, start.y + 90, { steps: 4 });
+    await page.mouse.up();
+
+    const after = await placeOf(page, kinetic);
+    expect(after.x - before.x).toBeCloseTo(120, 0);
+    expect(after.y - before.y).toBeCloseTo(80, 0);
+    await expect(kinetic).toContainClass('is-selected');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Move/);
+
+    await page.keyboard.press('Meta+z');
+    const undone = await placeOf(page, kinetic);
+    expect(undone.x).toBeCloseTo(before.x, 0);
+    expect(undone.y).toBeCloseTo(before.y, 0);
+
+    await page.keyboard.press('Shift+Meta+z');
+    const redone = await placeOf(page, kinetic);
+    expect(redone.x).toBeCloseTo(after.x, 0);
+    expect(redone.y).toBeCloseTo(after.y, 0);
+  });
+
+  test('a click that does not move is not a move', async ({ page }) => {
+    await box(page, 'Kinetic').click();
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Text/);
+  });
+
+  test('a box cannot be dragged off the page', async ({ page }) => {
+    const kinetic = box(page, 'Kinetic');
+    const start = (await kinetic.boundingBox())!;
+
+    await page.mouse.move(start.x + 10, start.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(start.x - 400, start.y - 400, { steps: 6 });
+    await page.mouse.up();
+
+    const after = await placeOf(page, kinetic);
+    expect(after.x).toBeCloseTo(0, 0);
+    expect(after.y).toBeCloseTo(0, 0);
+  });
+
+  test('Delete removes the selected box, and undo brings it back', async ({ page }) => {
+    await box(page, 'Kinetic').click();
+    await page.keyboard.press('Delete');
+    await expect(boxes(page)).toHaveCount(1);
+    await expect(boxes(page)).toHaveText('Potential energy');
+
+    await page.keyboard.press('Meta+z');
+    await expect(boxes(page)).toHaveCount(2);
+    await expect(box(page, 'Kinetic energy')).toHaveCount(1);
+
+    await box(page, 'Potential').click();
+    await page.keyboard.press('Backspace');
+    await expect(boxes(page)).toHaveCount(1);
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+  });
+
+  test('Delete with nothing selected does nothing', async ({ page }) => {
+    await clickPage(page, 500, 500);
+    await page.keyboard.press('Delete');
+    await expect(boxes(page)).toHaveCount(2);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Text/);
+  });
+
+  test('a double-click edits a text box', async ({ page }) => {
+    const kinetic = box(page, 'Kinetic');
+    const before = await placeOf(page, kinetic);
+    await kinetic.dblclick();
+
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page)).toHaveText('Kinetic energy');
+    const editing = await placeOf(page, editor(page));
+    expect(editing.x).toBeCloseTo(before.x, 0);
+    expect(editing.y).toBeCloseTo(before.y, 0);
+    // The saved box steps aside, so the text is not seen twice.
+    await expect(kinetic).toBeHidden();
+
+    await page.keyboard.press('Meta+a');
+    await page.keyboard.type('Thermal energy');
+    await page.keyboard.press('Escape');
+
+    await expect(boxes(page)).toHaveCount(2);
+    await expect(box(page, 'Thermal energy')).toHaveCount(1);
+    await expect(box(page, 'Kinetic')).toHaveCount(0);
+    await expectTool(page, 'Select');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Edit Text/);
+
+    await page.keyboard.press('Meta+z');
+    await expect(box(page, 'Kinetic energy')).toHaveCount(1);
+    await expect(box(page, 'Thermal')).toHaveCount(0);
+  });
+
+  test('opening a box and closing it unchanged is not an edit', async ({ page }) => {
+    await box(page, 'Kinetic').dblclick();
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Text/);
+  });
+
+  test('a box emptied while editing is removed, and undo brings it back', async ({ page }) => {
+    await box(page, 'Kinetic').dblclick();
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+
+    await expect(boxes(page)).toHaveCount(1);
+    await expect(boxes(page)).toHaveText('Potential energy');
+
+    await undoButton(page).click();
+    await expect(boxes(page)).toHaveCount(2);
+    await expect(box(page, 'Kinetic energy')).toHaveCount(1);
+  });
+});
+
+test.describe('undo and redo', () => {
+  test('the buttons are off until there is something to undo or redo', async ({ page }) => {
+    await expect(undoButton(page)).toBeDisabled();
+    await expect(redoButton(page)).toBeDisabled();
+
+    await addText(page, 200, 150, 'Kinetic energy');
+    await expect(undoButton(page)).toBeEnabled();
+    await expect(redoButton(page)).toBeDisabled();
+
+    await undoButton(page).click();
+    await expect(boxes(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+    await expect(redoButton(page)).toHaveAttribute('title', /Redo Add Text/);
+
+    await redoButton(page).click();
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+  });
+
+  test('Cmd+Z and Shift+Cmd+Z step through adding two boxes', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await addText(page, 200, 300, 'Potential energy');
+
+    await page.keyboard.press('Meta+z');
+    await expect(boxes(page)).toHaveCount(1);
+    await page.keyboard.press('Meta+z');
+    await expect(boxes(page)).toHaveCount(0);
+    await page.keyboard.press('Meta+z');
+    await expect(boxes(page)).toHaveCount(0);
+
+    await page.keyboard.press('Shift+Meta+z');
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    await page.keyboard.press('Shift+Meta+z');
+    await expect(boxes(page)).toHaveCount(2);
+  });
+
+  test('while a box is being typed in, Cmd+Z leaves the rest of the lesson alone', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await page.keyboard.press('t');
+    await clickPage(page, 200, 300);
+    await page.keyboard.type('Potential');
+
+    await page.keyboard.press('Meta+z');
+
+    await expect(editor(page)).toHaveCount(1);
+    await expect(boxes(page)).toHaveCount(1);
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+  });
+});
+
+test.describe('the text controls', () => {
+  test('show for the Text tool, or for a selected text box, and not otherwise', async ({ page }) => {
+    await expect(textControls(page)).toHaveCount(0);
+
+    await page.keyboard.press('t');
+    await expect(textControls(page)).toBeVisible();
+
+    await page.keyboard.press('v');
+    await expect(textControls(page)).toHaveCount(0);
+
+    await addText(page, 200, 150, 'Kinetic energy');
+    await expect(textControls(page)).toBeVisible();
+
+    await clickPage(page, 500, 500);
+    await expect(textControls(page)).toHaveCount(0);
+  });
+
+  test('formatting chosen before typing goes into the new box', async ({ page }) => {
+    await toolButton(page, 'Text').click();
+    await page.getByLabel('Size').fill('36');
+    await page.getByLabel('Size').press('Enter');
+    await page.getByRole('button', { name: 'Bold' }).click();
+    await page.getByRole('button', { name: 'Red', exact: true }).click();
+
+    await clickPage(page, 150, 150);
+    await page.keyboard.type('Heat');
+    expect(await lookOf(editor(page))).toMatchObject({ fontSize: '36px', fontWeight: '700' });
+    await page.keyboard.press('Escape');
+
+    expect(await lookOf(boxes(page))).toEqual({
+      fontSize: '36px',
+      fontWeight: '700',
+      fontStyle: 'normal',
+      textAlign: 'left',
+      color: 'rgb(192, 57, 43)',
+    });
+  });
+
+  test('formatting changed while typing applies to the box and leaves the caret in it', async ({ page }) => {
+    await page.keyboard.press('t');
+    await clickPage(page, 150, 150);
+    await page.keyboard.type('Heat');
+
+    await page.getByRole('button', { name: 'Italic' }).click();
+    await page.getByRole('button', { name: 'Blue', exact: true }).click();
+
+    await expect(editor(page)).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.type(' rises');
+    await page.keyboard.press('Escape');
+
+    await expect(boxes(page)).toHaveText('Heat rises');
+    expect(await lookOf(boxes(page))).toMatchObject({ fontStyle: 'italic', color: 'rgb(11, 110, 143)' });
+    // Typing and formatting a new box is one step.
+    await undoButton(page).click();
+    await expect(boxes(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('formatting a selected box changes that box only, and can be undone', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await addText(page, 200, 300, 'Potential energy');
+    const [kinetic, potential] = [box(page, 'Kinetic'), box(page, 'Potential')];
+
+    await kinetic.click();
+    await page.getByRole('button', { name: 'Green', exact: true }).click();
+    await page.getByRole('button', { name: 'Align centre' }).click();
+    await page.getByLabel('Size').fill('30');
+    await page.getByLabel('Size').press('Enter');
+
+    expect(await lookOf(kinetic)).toMatchObject({
+      color: 'rgb(30, 123, 52)',
+      textAlign: 'center',
+      fontSize: '30px',
+    });
+    expect(await lookOf(potential)).toMatchObject({
+      color: 'rgb(28, 37, 48)',
+      textAlign: 'left',
+      fontSize: '18px',
+    });
+
+    await undoButton(page).click();
+    await undoButton(page).click();
+    await undoButton(page).click();
+    expect(await lookOf(kinetic)).toMatchObject({
+      color: 'rgb(28, 37, 48)',
+      textAlign: 'left',
+      fontSize: '18px',
+    });
+  });
+
+  test('show the formatting of the box that is selected', async ({ page }) => {
+    await toolButton(page, 'Text').click();
+    await page.getByRole('button', { name: 'Bold' }).click();
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Bold one');
+    await page.keyboard.press('Escape');
+    // The new box is left selected. Clear that, or the next change would restyle it.
+    await page.keyboard.press('Escape');
+
+    await toolButton(page, 'Text').click();
+    await page.getByRole('button', { name: 'Bold' }).click();
+    await clickPage(page, 200, 300);
+    await page.keyboard.type('Plain one');
+    await page.keyboard.press('Escape');
+
+    await box(page, 'Bold one').click();
+    await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+    await box(page, 'Plain one').click();
+    await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('the size stays between 4 and 400, and nonsense is ignored', async ({ page }) => {
+    await page.keyboard.press('t');
+    const size = page.getByLabel('Size');
+
+    await size.fill('9999');
+    await size.press('Enter');
+    await expect(size).toHaveValue('400');
+
+    await size.fill('1');
+    await size.press('Enter');
+    await expect(size).toHaveValue('4');
+
+    await size.fill('');
+    await size.press('Enter');
+    await expect(size).toHaveValue('4');
+  });
+});
+
+test.describe('text and pages', () => {
+  test('text stays on the page it was typed on', async ({ page }) => {
+    await addText(page, 200, 150, 'Page one');
+
+    await page.getByRole('button', { name: 'New landscape page' }).click();
+    await expect(counter(page)).toHaveText('2 / 2');
+    await expect(boxes(page)).toHaveCount(0);
+    await addText(page, 200, 150, 'Page two');
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(boxes(page)).toHaveText('Page one');
+    await page.keyboard.press('ArrowRight');
+    await expect(boxes(page)).toHaveText('Page two');
+  });
+
+  test('turning the page saves the box being typed in, on its own page', async ({ page }) => {
+    await page.getByRole('button', { name: 'New portrait page' }).click();
+    await page.keyboard.press('t');
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('On page two');
+
+    await page.getByRole('button', { name: 'Previous page' }).click();
+
+    await expect(counter(page)).toHaveText('1 / 2');
+    await expect(editor(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect(boxes(page)).toHaveText('On page two');
+  });
+
+  test('text keeps its place on the page when the window changes size', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    const sheetBefore = (await sheet(page).boundingBox())!;
+    const before = await placeOf(page, boxes(page));
+
+    await page.setViewportSize({ width: 1700, height: 950 });
+    await expect.poll(async () => (await sheet(page).boundingBox())!.width).toBeGreaterThan(sheetBefore.width + 100);
+
+    const sheetAfter = (await sheet(page).boundingBox())!;
+    const after = await placeOf(page, boxes(page));
+    const grew = sheetAfter.width / sheetBefore.width;
+    expect(after.x / before.x).toBeCloseTo(grew, 1);
+    expect(after.y / before.y).toBeCloseTo(grew, 1);
+    expect(after.width / before.width).toBeCloseTo(grew, 1);
+  });
+
+  test('text goes on top of a PDF page', async ({ page }) => {
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'Notes.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(buildPdf([{ width: 612, height: 792 }])),
+    });
+    await expect(page.locator('canvas.op-background')).toBeVisible();
+
+    await addText(page, 200, 150, 'Kinetic energy');
+
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    const onTop = await boxes(page).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return top === element;
+    });
+    expect(onTop).toBe(true);
+  });
+});

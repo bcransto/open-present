@@ -1,13 +1,27 @@
-import type { AssetMap, Lesson, LessonFile, Page } from '../format';
-import { LessonDocument, addPage, blankLesson, blankPage } from '../model';
-import type { DocumentOptions, Orientation } from '../model';
+import { isTextObject } from '../format';
+import type { AssetMap, Lesson, LessonFile, LessonObject, Page, TextObject } from '../format';
+import {
+  DEFAULT_TEXT_STYLE,
+  LessonDocument,
+  addPage,
+  batch,
+  blankLesson,
+  blankPage,
+  removeObjects,
+  textStyleOf,
+  updateObject,
+} from '../model';
+import type { Command, DocumentOptions, IdPrefix, Orientation, TextStyle } from '../model';
+import type { EditingHandle, ToolId, Workspace } from '../tools/types';
 
 /**
- * What the window is showing: the open lesson and which page is in view.
- * This is the bridge between the plain-data model and Svelte: anything read
- * through it updates when the lesson changes.
+ * What the window is showing: the open lesson, the page in view, the active
+ * tool and what is selected. This is the bridge between the plain-data model
+ * and Svelte: anything read through it updates when the lesson changes.
+ *
+ * None of it is saved with the lesson.
  */
-export class Session {
+export class Session implements Workspace {
   #doc = $state.raw(new LessonDocument(blankLesson()));
   /** Goes up on every change to the lesson, which is plain data Svelte cannot watch. */
   #revision = $state(0);
@@ -15,15 +29,27 @@ export class Session {
   #notice = $state<string | null>(null);
   #stopListening: () => void;
 
+  #tool = $state<ToolId>('select');
+  #selection = $state.raw<readonly string[]>([]);
+  #editing = $state.raw<{ handle: EditingHandle; objectId: string | null } | null>(null);
+  /** The formatting of the box being typed in, which is not in the lesson yet. */
+  #draftStyle = $state.raw<TextStyle | null>(null);
+  /** The formatting the next new text box starts with. */
+  #textDefaults = $state.raw<TextStyle>({ ...DEFAULT_TEXT_STYLE });
+
   constructor() {
     this.#stopListening = this.#listen();
   }
 
+  // ---- The lesson ----
+
   /** Replaces the lesson in the window with another, starting at its first page. */
   open(file: LessonFile, options?: DocumentOptions): void {
+    this.finishEditing();
     this.#stopListening();
     this.#doc = new LessonDocument(file, options);
     this.#pageIndex = 0;
+    this.#selection = [];
     this.#notice = null;
     this.#revision++;
     this.#stopListening = this.#listen();
@@ -43,6 +69,47 @@ export class Session {
   get assets(): AssetMap {
     return this.#doc.assets;
   }
+
+  run(command: Command): void {
+    this.#doc.execute(command);
+  }
+
+  newId(prefix: IdPrefix): string {
+    return this.#doc.newId(prefix);
+  }
+
+  get canUndo(): boolean {
+    void this.#revision;
+    return this.#doc.canUndo;
+  }
+
+  get canRedo(): boolean {
+    void this.#revision;
+    return this.#doc.canRedo;
+  }
+
+  /** What undo would reverse, such as "Move", for the button's tooltip. */
+  get undoLabel(): string | null {
+    void this.#revision;
+    return this.#doc.undoLabel;
+  }
+
+  get redoLabel(): string | null {
+    void this.#revision;
+    return this.#doc.redoLabel;
+  }
+
+  undo(): void {
+    this.finishEditing();
+    this.#doc.undo();
+  }
+
+  redo(): void {
+    this.finishEditing();
+    this.#doc.redo();
+  }
+
+  // ---- Pages ----
 
   get pageCount(): number {
     return this.lesson.pages.length;
@@ -69,19 +136,138 @@ export class Session {
   }
 
   previous(): void {
-    if (this.hasPrevious) this.#pageIndex--;
+    if (this.hasPrevious) this.#turnTo(this.#pageIndex - 1);
   }
 
   next(): void {
-    if (this.hasNext) this.#pageIndex++;
+    if (this.hasNext) this.#turnTo(this.#pageIndex + 1);
   }
 
   /** Adds an empty Letter page after the one in view and turns to it. */
   addBlankPage(orientation: Orientation): void {
+    this.finishEditing();
     const index = this.#pageIndex + 1;
     this.#doc.execute(addPage(blankPage(this.#doc.newId('p'), orientation), index));
+    this.#turnTo(index);
+  }
+
+  #turnTo(index: number): void {
+    this.finishEditing();
+    this.#selection = [];
     this.#pageIndex = index;
   }
+
+  // ---- Tools and selection ----
+
+  get tool(): ToolId {
+    return this.#tool;
+  }
+
+  setTool(tool: ToolId): void {
+    this.finishEditing();
+    this.#tool = tool;
+  }
+
+  get selection(): readonly string[] {
+    return this.#selection;
+  }
+
+  select(ids: readonly string[]): void {
+    this.#selection = [...ids];
+  }
+
+  /** The selected objects, in the order they sit on the page. */
+  get selectedObjects(): LessonObject[] {
+    const selected = new Set(this.#selection);
+    return this.page.objects.filter((object) => selected.has(object.id));
+  }
+
+  /** Removes the selected objects. Does nothing while a text box is being typed in. */
+  deleteSelection(): void {
+    if (this.#editing) return;
+    const ids = this.selectedObjects.map((object) => object.id);
+    if (ids.length === 0) return;
+    this.#doc.execute(removeObjects(this.page.id, ids, 'Delete'));
+    this.#selection = [];
+  }
+
+  /**
+   * What Esc does: saves a text box that is being typed in, otherwise clears
+   * the selection. Either way the Select tool is left active.
+   */
+  escape(): void {
+    if (this.#editing) this.finishEditing();
+    else this.#selection = [];
+    this.#tool = 'select';
+  }
+
+  // ---- Text ----
+
+  get isEditing(): boolean {
+    return this.#editing !== null;
+  }
+
+  /** The saved box being edited, if the edit is not of a new box. */
+  get editingObjectId(): string | null {
+    return this.#editing?.objectId ?? null;
+  }
+
+  beginEditing(handle: EditingHandle, objectId: string | null, style: TextStyle): void {
+    this.finishEditing();
+    this.#editing = { handle, objectId };
+    this.#draftStyle = { ...style };
+    this.#selection = objectId ? [objectId] : [];
+  }
+
+  endEditing(): void {
+    this.#editing = null;
+    this.#draftStyle = null;
+  }
+
+  finishEditing(): void {
+    this.#editing?.handle.commit();
+  }
+
+  /** True when the text controls have something to act on. */
+  get showsTextControls(): boolean {
+    return this.#tool === 'text' || this.#editing !== null || this.#selectedText.length > 0;
+  }
+
+  get textStyle(): TextStyle {
+    if (this.#draftStyle) return this.#draftStyle;
+    const [first] = this.#selectedText;
+    return first ? textStyleOf(first) : this.#textDefaults;
+  }
+
+  /**
+   * Changes text formatting: of the box being typed in, else of the selected
+   * text boxes. It also becomes the formatting new boxes start with.
+   */
+  setTextStyle(change: Partial<TextStyle>): void {
+    this.#textDefaults = { ...this.#textDefaults, ...change };
+
+    if (this.#editing && this.#draftStyle) {
+      this.#draftStyle = { ...this.#draftStyle, ...change };
+      this.#editing.handle.restyle(this.#draftStyle);
+      return;
+    }
+
+    const pageId = this.page.id;
+    const differs = (object: TextObject): boolean =>
+      Object.entries(change).some(([key, value]) => object[key as keyof TextStyle] !== value);
+    const commands = this.#selectedText
+      .filter(differs)
+      .map((object) => updateObject(pageId, object.id, change, 'Change Text'));
+    const [only] = commands;
+    if (commands.length === 1 && only) this.#doc.execute(only);
+    else if (commands.length > 1) this.#doc.execute(batch('Change Text', commands));
+  }
+
+  get #selectedText(): TextObject[] {
+    return this.selectedObjects.filter(isTextObject);
+  }
+
+  // ---- Notices ----
 
   /** Something the teacher needs to be told, such as a file that would not open. */
   get notice(): string | null {
@@ -99,8 +285,13 @@ export class Session {
   #listen(): () => void {
     const doc = this.#doc;
     return doc.subscribe(() => {
-      // An undo can remove the page in view.
+      // An undo can remove the page in view, or objects that were selected.
       this.#pageIndex = Math.min(this.#pageIndex, doc.lesson.pages.length - 1);
+      const page = doc.lesson.pages[this.#pageIndex];
+      const onPage = new Set(page?.objects.map((object) => object.id));
+      if (this.#selection.some((id) => !onPage.has(id))) {
+        this.#selection = this.#selection.filter((id) => onPage.has(id));
+      }
       this.#revision++;
     });
   }

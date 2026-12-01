@@ -1,0 +1,68 @@
+import type { Page } from '../format';
+import type { Command, IdPrefix, TextStyle } from '../model';
+
+export type ToolId = 'select' | 'text';
+
+/** A text box that is being typed in. The workspace holds one while editing. */
+export interface EditingHandle {
+  /** Saves the box (or discards it, if it is empty) and ends the editing. */
+  commit(): void;
+  /** Shows a formatting change in the box straight away. */
+  restyle(style: TextStyle): void;
+}
+
+/**
+ * What a tool can see and do in the window. The Svelte session provides it, so
+ * tools stay plain TypeScript.
+ */
+export interface Workspace {
+  /** The page in view. */
+  readonly page: Page;
+
+  readonly tool: ToolId;
+  setTool(tool: ToolId): void;
+
+  /** Ids of the selected objects on the page in view. */
+  readonly selection: readonly string[];
+  select(ids: readonly string[]): void;
+
+  /** Runs a command on the lesson, as one step that can be undone. */
+  run(command: Command): void;
+  newId(prefix: IdPrefix): string;
+
+  readonly isEditing: boolean;
+  /**
+   * Starts a text edit. Any edit already open is saved first.
+   *
+   * @param objectId the box being edited, or `null` for a new one
+   * @param style the formatting the box starts with
+   */
+  beginEditing(handle: EditingHandle, objectId: string | null, style: TextStyle): void;
+  /** Called by the handle once its box has been saved or discarded. */
+  endEditing(): void;
+  /** Saves the open edit, if there is one. */
+  finishEditing(): void;
+
+  /** The formatting in force: the open edit's, else the selected box's, else the default for new boxes. */
+  readonly textStyle: TextStyle;
+}
+
+/** A pointer event on the page area, in the terms tools think in. */
+export interface PagePointer {
+  /** Where it is, in PDF points from the page's top-left. */
+  point: [x: number, y: number];
+  /** Where it is on screen. */
+  clientX: number;
+  clientY: number;
+  /** The object under it, if any. */
+  objectId: string | null;
+  /** False when it is on the grey area around the page. */
+  onPage: boolean;
+}
+
+export interface Tool {
+  pointerDown(pointer: PagePointer): void;
+  doubleClick?(pointer: PagePointer): void;
+  /** Called when a drag this tool started should be dropped. */
+  cancel?(): void;
+}

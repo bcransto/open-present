@@ -43,6 +43,14 @@ describe('validateLesson', () => {
     expect(validateLesson(lesson)).toMatchObject({ ok: true });
   });
 
+  it('accepts a text box that hugs its text', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[0].autoWidth = true;
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+    lesson.pages[0].objects[0].autoWidth = false;
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
   it('accepts colours with an alpha channel', () => {
     const lesson: Loose = sampleLesson();
     lesson.pages[0].objects[2].color = '#ffe60080';
@@ -94,6 +102,7 @@ describe('validateLesson', () => {
     ['hidden as text', (l) => (l.pages[0].objects[0].hidden = 'yes'), 'pages[0].objects[0].hidden'],
     ['text with no font size', (l) => delete l.pages[0].objects[0].fontSize, 'pages[0].objects[0].fontSize'],
     ['text with zero width', (l) => (l.pages[0].objects[0].width = 0), 'pages[0].objects[0].width'],
+    ['autoWidth as text', (l) => (l.pages[0].objects[0].autoWidth = 'yes'), 'pages[0].objects[0].autoWidth'],
     ['a named colour', (l) => (l.pages[0].objects[0].color = 'red'), 'pages[0].objects[0].color'],
     ['an alignment that does not exist', (l) => (l.pages[0].objects[0].align = 'justify'), 'pages[0].objects[0].align'],
     ['x that is not finite', (l) => (l.pages[0].objects[0].x = Infinity), 'pages[0].objects[0].x'],

@@ -1,0 +1,27 @@
+import { isTextObject } from '../format';
+import type { TextEditing } from './text-editing';
+import type { PagePointer, Tool, Workspace } from './types';
+
+/**
+ * The Text tool. A click on the page starts a new text box there. A click on
+ * a box that is already there edits that box.
+ *
+ * The rules for finishing a box (a click outside it, or Esc) belong to the
+ * workbench and the keymap, because they hold whichever tool started the edit.
+ */
+export class TextTool implements Tool {
+  readonly #workspace: Workspace;
+  readonly #editing: TextEditing;
+
+  constructor(workspace: Workspace, editing: TextEditing) {
+    this.#workspace = workspace;
+    this.#editing = editing;
+  }
+
+  pointerDown(pointer: PagePointer): void {
+    if (!pointer.onPage) return;
+    const under = this.#workspace.page.objects.find((object) => object.id === pointer.objectId);
+    if (under && isTextObject(under)) this.#editing.startExisting(under, pointer);
+    else this.#editing.startNew(pointer.point);
+  }
+}

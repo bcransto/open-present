@@ -24,7 +24,29 @@
 </script>
 
 <header class="bar">
-  <div class="title" title={session.lesson.title}>{session.lesson.title}</div>
+  <div class="start">
+    <div class="title" title={session.lesson.title}>{session.lesson.title}</div>
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="Undo"
+      title={session.undoLabel ? `Undo ${session.undoLabel} (⌘Z)` : 'Undo (⌘Z)'}
+      disabled={!session.canUndo}
+      onclick={() => session.undo()}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4 4 7.5 7.5 11M4 7.5h7.5a4.5 4.5 0 0 1 0 9H8" /></svg>
+    </button>
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="Redo"
+      title={session.redoLabel ? `Redo ${session.redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'}
+      disabled={!session.canRedo}
+      onclick={() => session.redo()}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 16 7.5 12.5 11M16 7.5H8.5a4.5 4.5 0 0 0 0 9H12" /></svg>
+    </button>
+  </div>
 
   <nav class="pager" aria-label="Pages">
     <button
@@ -112,17 +134,23 @@
 
   .title {
     min-width: 0;
+    margin-right: 8px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 600;
   }
 
+  .start,
   .pager,
   .actions {
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+
+  .start {
+    min-width: 0;
   }
 
   .actions {

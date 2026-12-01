@@ -7,6 +7,33 @@ function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
 }
 
 describe('the keymap', () => {
+  it('picks tools with Pixelmator Pro’s keys', () => {
+    expect(actionFor(press('v'), false)).toBe('tool.select');
+    expect(actionFor(press('V'), false)).toBe('tool.select');
+    expect(actionFor(press('t'), false)).toBe('tool.text');
+  });
+
+  it('undoes with Cmd+Z and redoes with Shift+Cmd+Z', () => {
+    expect(actionFor(press('z', { metaKey: true }), false)).toBe('edit.undo');
+    expect(actionFor(press('Z', { metaKey: true, shiftKey: true }), false)).toBe('edit.redo');
+    expect(actionFor(press('z'), false)).toBeNull();
+  });
+
+  it('deletes the selection with Delete or Backspace', () => {
+    expect(actionFor(press('Delete'), false)).toBe('selection.delete');
+    expect(actionFor(press('Backspace'), false)).toBe('selection.delete');
+  });
+
+  it('while a text box is being typed in, keeps only Esc', () => {
+    expect(actionFor(press('Escape'), true)).toBe('escape');
+    for (const key of ['v', 't', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']) {
+      expect(actionFor(press(key), true), key).toBeNull();
+    }
+    // Undo and redo are left to the text box, which undoes typing.
+    expect(actionFor(press('z', { metaKey: true }), true)).toBeNull();
+    expect(actionFor(press('z', { metaKey: true, shiftKey: true }), true)).toBeNull();
+  });
+
   it('turns pages with the arrow keys and Page Up and Page Down', () => {
     expect(actionFor(press('ArrowLeft'), false)).toBe('page.previous');
     expect(actionFor(press('PageUp'), false)).toBe('page.previous');
@@ -67,5 +94,15 @@ describe('actionFor', () => {
     expect(actionFor(press('v'), true, keymap)).toBeNull();
     expect(actionFor(press('z', { metaKey: true }), true, keymap)).toBe('page.previous');
     expect(actionFor(press('ArrowRight'), true)).toBeNull();
+  });
+
+  it('lets a shortcut say for itself whether it works while typing', () => {
+    const stated = [
+      { action: 'escape', key: 'Escape', whileTyping: true },
+      { action: 'edit.undo', key: 'z', cmd: true, whileTyping: false },
+    ] satisfies Shortcut[];
+    expect(actionFor(press('Escape'), true, stated)).toBe('escape');
+    expect(actionFor(press('z', { metaKey: true }), true, stated)).toBeNull();
+    expect(actionFor(press('z', { metaKey: true }), false, stated)).toBe('edit.undo');
   });
 });

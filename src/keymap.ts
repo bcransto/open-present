@@ -3,10 +3,19 @@
  * themselves: they are handed an action. To change or add a shortcut, edit
  * KEYMAP and nothing else.
  *
- * Cmd+Q and Cmd+W belong to macOS and Chrome and must never be bound here.
+ * Tool keys follow Pixelmator Pro. Cmd+Q and Cmd+W belong to macOS and Chrome
+ * and must never be bound here.
  */
 
-export type ShortcutAction = 'page.previous' | 'page.next';
+export type ShortcutAction =
+  | 'tool.select'
+  | 'tool.text'
+  | 'escape'
+  | 'selection.delete'
+  | 'edit.undo'
+  | 'edit.redo'
+  | 'page.previous'
+  | 'page.next';
 
 export interface Shortcut {
   action: ShortcutAction;
@@ -16,9 +25,24 @@ export interface Shortcut {
   cmd?: boolean;
   /** Needs the Shift key. */
   shift?: boolean;
+  /**
+   * Whether it works while text is being typed. By default a single key does
+   * not (it would type a letter) and a Command shortcut does.
+   */
+  whileTyping?: boolean;
 }
 
 export const KEYMAP: readonly Shortcut[] = [
+  { action: 'tool.select', key: 'v' },
+  { action: 'tool.text', key: 't' },
+  // Finishes a text box and returns to Select.
+  { action: 'escape', key: 'Escape', whileTyping: true },
+  { action: 'selection.delete', key: 'Delete' },
+  { action: 'selection.delete', key: 'Backspace' },
+  // While a text box is being typed in, these are left to the box, which
+  // undoes typing rather than the last change to the lesson.
+  { action: 'edit.undo', key: 'z', cmd: true, whileTyping: false },
+  { action: 'edit.redo', key: 'z', cmd: true, shift: true, whileTyping: false },
   { action: 'page.previous', key: 'ArrowLeft' },
   { action: 'page.previous', key: 'PageUp' },
   { action: 'page.next', key: 'ArrowRight' },
@@ -35,8 +59,9 @@ export interface KeyPress {
 }
 
 /**
- * The action a key press stands for, or `null`. While text is being typed,
- * single-key shortcuts are off, so only ones that need Command still work.
+ * The action a key press stands for, or `null`.
+ *
+ * @param typing true while key presses are going into text
  */
 export function actionFor(
   press: KeyPress,
@@ -47,7 +72,7 @@ export function actionFor(
   const key = press.key.toLowerCase();
   for (const shortcut of keymap) {
     const cmd = shortcut.cmd ?? false;
-    if (typing && !cmd) continue;
+    if (typing && !(shortcut.whileTyping ?? cmd)) continue;
     if (
       shortcut.key.toLowerCase() === key &&
       cmd === press.metaKey &&

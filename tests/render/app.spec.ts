@@ -17,15 +17,21 @@ test('the app loads with a new lesson and the three-part window', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('the layers panel is left of the page and the controls panel is right of it', async ({ page }) => {
+test('left to right: layers, the page, the tool controls, then the tools', async ({ page }) => {
   await page.goto('./');
 
   const layers = (await page.getByRole('complementary', { name: 'Layers' }).boundingBox())!;
   const stage = (await page.locator('.op-viewport').boundingBox())!;
   const controls = (await page.getByRole('complementary', { name: 'Tool controls' }).boundingBox())!;
+  const tools = (await page.getByRole('toolbar', { name: 'Tools' }).boundingBox())!;
 
   expect(layers.x).toBe(0);
   expect(layers.x + layers.width).toBeCloseTo(stage.x, 0);
   expect(stage.x + stage.width).toBeCloseTo(controls.x, 0);
-  expect(controls.x + controls.width).toBeCloseTo(page.viewportSize()!.width, 0);
+  expect(controls.x + controls.width).toBeCloseTo(tools.x, 0);
+  expect(tools.x + tools.width).toBeCloseTo(page.viewportSize()!.width, 0);
+  // The tools are a slim strip, and the page gets the most room.
+  expect(tools.width).toBeLessThan(60);
+  expect(stage.width).toBeGreaterThan(layers.width);
+  expect(stage.width).toBeGreaterThan(controls.width);
 });

@@ -44,10 +44,59 @@
 }
 
 /* The page's own coordinate space: one CSS pixel here is one PDF point, with
-   the origin at the top-left. Everything drawn on a page goes inside it. */
+   the origin at the top-left. Everything drawn on a page goes inside it.
+   --op-scale is how many screen pixels one point takes, for the few things
+   that should stay the same size on screen whatever the page's size. */
 .op-surface {
   position: absolute;
   top: 0;
   left: 0;
   transform-origin: 0 0;
+}
+
+.op-viewport[data-tool='text'] .op-page {
+  cursor: text;
+}
+
+/* A text box. Its position, width and formatting are set in text-box.ts. */
+.op-text {
+  position: absolute;
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  /* A drag on a box moves the box, even by touch, instead of scrolling. */
+  touch-action: none;
+}
+
+.op-viewport[data-tool='select'] .op-text {
+  cursor: move;
+}
+
+.op-text.is-selected,
+.op-text-editor {
+  outline: calc(1.5px / var(--op-scale, 1)) solid var(--accent, #0b6e8f);
+  outline-offset: calc(3px / var(--op-scale, 1));
+}
+
+/* An object that starts hidden shows faintly while preparing, so it can be edited. */
+.op-text.starts-hidden {
+  opacity: 0.4;
+}
+
+/* The saved box steps aside while its editor stands in for it. */
+.op-text.is-editing {
+  visibility: hidden;
+}
+
+.op-text-editor {
+  /* Above every object on the page. */
+  z-index: 100000;
+  /* An empty box still needs somewhere to show the caret. */
+  min-width: calc(8px / var(--op-scale, 1));
+  min-height: 1.25em;
+  cursor: text;
+  user-select: text;
+  outline-style: dashed;
+  touch-action: auto;
 }

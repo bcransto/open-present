@@ -165,6 +165,14 @@ describe('addObject', () => {
     expectRefused(sampleLesson(), addObject('p1', box));
   });
 
+  it('takes its label from the caller, like removeObjects', () => {
+    expect(addObject('p1', textBox('o4')).label).toBe('Add Object');
+    expect(addObject('p1', textBox('o4'), 'Add Text').label).toBe('Add Text');
+    expect(removeObjects('p1', ['o1']).label).toBe('Delete Object');
+    expect(removeObjects('p1', ['o1', 'o2']).label).toBe('Delete Objects');
+    expect(removeObjects('p1', ['o1'], 'Delete Text').label).toBe('Delete Text');
+  });
+
   it('refuses an id that is taken, even by a class ink stroke', () => {
     expectRefused(sampleLesson(), addObject('p1', textBox('o1')));
     expectRefused(sampleLesson(), addObject('p1', textBox('k1')));

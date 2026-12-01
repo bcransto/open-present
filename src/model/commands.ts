@@ -140,9 +140,9 @@ export function removePage(pageId: string): Command {
 }
 
 /** Adds an object to a page. */
-export function addObject(pageId: string, object: LessonObject): Command {
+export function addObject(pageId: string, object: LessonObject, label = 'Add Object'): Command {
   return {
-    label: 'Add Object',
+    label,
     do(lesson) {
       const page = requirePage(lesson, pageId);
       assertValid(validateObject(object), 'The new object');
@@ -156,11 +156,15 @@ export function addObject(pageId: string, object: LessonObject): Command {
 }
 
 /** Removes objects from a page, and from any tap action that pointed at them. */
-export function removeObjects(pageId: string, ids: readonly string[]): Command {
+export function removeObjects(
+  pageId: string,
+  ids: readonly string[],
+  label = ids.length === 1 ? 'Delete Object' : 'Delete Objects',
+): Command {
   let taken: Array<{ index: number; item: LessonObject }> = [];
   let reattach = (): void => {};
   return {
-    label: ids.length === 1 ? 'Delete Object' : 'Delete Objects',
+    label,
     do(lesson) {
       const page = requirePage(lesson, pageId);
       taken = takeById(page.objects, ids, 'object');
