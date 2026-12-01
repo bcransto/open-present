@@ -175,10 +175,13 @@ test.describe('the Text tool', () => {
     await expect(counter(page)).toHaveText('2 / 2');
     await clickPage(page, 200, 150);
 
+    // The keys go to the text: letters are typed, the arrow moves the caret
+    // and Backspace deletes a letter. Page Up is last, because where it leaves
+    // the caret differs between macOS and Linux.
     await page.keyboard.type('vt TV');
     await page.keyboard.press('ArrowLeft');
-    await page.keyboard.press('PageUp');
     await page.keyboard.press('Backspace');
+    await page.keyboard.press('PageUp');
 
     await expect(editor(page)).toHaveText('vt V');
     await expect(editor(page)).toBeFocused();
@@ -338,7 +341,7 @@ test.describe('the Select tool', () => {
     // The saved box steps aside, so the text is not seen twice.
     await expect(kinetic).toBeHidden();
 
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('Thermal energy');
     await page.keyboard.press('Escape');
 
@@ -363,7 +366,7 @@ test.describe('the Select tool', () => {
   test('a box emptied while editing is removed, and undo brings it back', async ({ page }) => {
     await box(page, 'Kinetic').dblclick();
     await expect(editor(page)).toBeFocused();
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Escape');
 
