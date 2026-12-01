@@ -1,7 +1,9 @@
 import { isKnownObject } from '../format';
-import type { KnownObject, LessonObject, ObjectType, ShapeKind } from '../format';
+import type { KnownObject, LessonObject, ObjectType, Page, ShapeKind } from '../format';
 import type { ObjectPatch } from './commands';
+import type { Bounds, TextMeasurer } from './geometry';
 import { inkBounds, inkPoint, toHundredths } from './ink';
+import { shapeBounds } from './shape';
 
 /**
  * What the editor has to be told about a kind of object. Each kind is set out
@@ -20,6 +22,8 @@ interface Kind<T extends KnownObject> {
   move(object: T, dx: number, dy: number): ObjectPatch;
   /** Whether one can be given a tap action, which shows or hides other objects. */
   canHaveTapAction: boolean;
+  /** The rectangle one covers on its page. Only text needs anything measured. */
+  bounds(object: T, page: Page, measureText: TextMeasurer): Bounds;
 }
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
@@ -38,12 +42,15 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     position: (object) => [object.x, object.y],
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
+    bounds: (object, page, measureText) => ({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }),
   },
   shape: {
     name: (object) => object.label?.trim() || SHAPE_NAMES[object.shape],
     position: (object) => [object.x, object.y],
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
+    // Where the shape is, without the half of its outline that lies outside that.
+    bounds: (object) => shapeBounds(object),
   },
   ink: {
     name: () => 'Ink',
@@ -54,6 +61,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     },
     move: (object, dx, dy) => ({ points: object.points.map(([x, y, pressure]) => inkPoint(x + dx, y + dy, pressure)) }),
     canHaveTapAction: false,
+    bounds: (object) => inkBounds(object.points, object.width),
   },
 };
 
@@ -94,4 +102,13 @@ export function movePatch(object: LessonObject, dx: number, dy: number): ObjectP
 /** True if the object can be given a tap action. Ink cannot: it is drawn, not pressed. */
 export function canHaveTapAction(object: LessonObject): boolean {
   return isKnownObject(object) ? kindOf(object).canHaveTapAction : true;
+}
+
+/**
+ * The rectangle an object covers on its page, in points, or `null` for a kind
+ * of object from a newer build. It is worked out from the lesson alone, but
+ * for the size of text, which has to be measured.
+ */
+export function boundsOf(object: LessonObject, page: Page, measureText: TextMeasurer): Bounds | null {
+  return isKnownObject(object) ? kindOf(object).bounds(object, page, measureText) : null;
 }

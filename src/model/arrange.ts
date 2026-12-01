@@ -1,15 +1,24 @@
-/** The rectangle an object covers on the page, in points. */
-export interface Bounds {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+import type { LessonObject, Page } from '../format';
+import type { Bounds, TextMeasurer } from './geometry';
+import { boundsOf } from './kinds';
 
-/** An object and the space it takes up. A text box's height comes from laying it out, so it is measured, not stored. */
+/** An object and the space it takes up. */
 export interface Measured {
   id: string;
   bounds: Bounds;
+}
+
+/**
+ * These objects with the space each takes up on its page. A kind of object
+ * from a newer build, which this one cannot place, is left out.
+ */
+export function measure(objects: readonly LessonObject[], page: Page, measureText: TextMeasurer): Measured[] {
+  const measured: Measured[] = [];
+  for (const object of objects) {
+    const bounds = boundsOf(object, page, measureText);
+    if (bounds) measured.push({ id: object.id, bounds });
+  }
+  return measured;
 }
 
 /** How far to move one object. */
@@ -41,8 +50,8 @@ export function boundsOfAll(items: readonly Measured[]): Bounds {
 }
 
 /**
- * A move smaller than this is no move at all, in points. Bounds are measured
- * from the screen, so objects that are already in place can come out a hair off.
+ * A move smaller than this is no move at all, in points. A text box's size is
+ * measured, so objects that are already in place can come out a hair off.
  */
 const STANDSTILL = 0.01;
 

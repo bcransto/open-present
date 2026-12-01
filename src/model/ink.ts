@@ -1,6 +1,6 @@
 import { getStroke } from 'perfect-freehand';
 import type { InkPoint } from '../format';
-import type { Bounds } from './arrange';
+import type { Bounds } from './geometry';
 
 /** The colour and width the pen draws with. */
 export interface PenStyle {

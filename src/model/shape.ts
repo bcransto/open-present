@@ -1,4 +1,5 @@
 import type { ShapeKind, ShapeObject } from '../format';
+import type { Bounds } from './geometry';
 
 /** What a shape looks like, apart from where it is and its label. */
 export interface ShapeStyle {
@@ -83,7 +84,7 @@ export function isTooSmallToDraw(box: ShapeBox): boolean {
 }
 
 /** The rectangle a shape covers. A line that runs up or to the left starts at its far end. */
-export function shapeBounds(box: ShapeBox): { left: number; top: number; width: number; height: number } {
+export function shapeBounds(box: ShapeBox): Bounds {
   return {
     left: Math.min(box.x, box.x + box.width),
     top: Math.min(box.y, box.y + box.height),
