@@ -8,7 +8,7 @@ export { History } from './history';
 export { LessonDocument } from './document';
 export type { DocumentOptions, IdPrefix } from './document';
 export { allIds, findObject, idsOnPage, requirePage } from './lookup';
-export { afterTap, hasAction, isShown, tapTargets, withTapTarget } from './actions';
+export { afterTap, hasAction, hiddenOn, isShown, tapTargets, withTapTarget } from './actions';
 export type { Shown } from './actions';
 export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove, measure } from './arrange';
 export type { Alignment, Axis, Measured, Move } from './arrange';
@@ -79,3 +79,5 @@ export {
   updateObject,
 } from './commands';
 export type { ObjectPatch } from './commands';
+/** Everything a person can do to a lesson: `edit.addText(…)`, `edit.alignObjects(…)` and so on. */
+export * as edit from './edit';

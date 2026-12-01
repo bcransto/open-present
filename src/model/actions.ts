@@ -1,4 +1,4 @@
-import type { Lesson, LessonObject, TapAction } from '../format';
+import type { Lesson, LessonObject, Page, TapAction } from '../format';
 
 /**
  * Which objects are showing right now, while teaching, where that differs
@@ -22,6 +22,11 @@ export function hasAction(object: LessonObject): boolean {
 /** True if the object is showing: as it starts, unless a tap has changed that. */
 export function isShown(shown: Shown, object: LessonObject): boolean {
   return shown.get(object.id) ?? object.hidden !== true;
+}
+
+/** The ids of the objects on a page that are not showing right now. */
+export function hiddenOn(page: Page, shown: Shown): Set<string> {
+  return new Set(page.objects.filter((object) => !isShown(shown, object)).map((object) => object.id));
 }
 
 /**

@@ -1,0 +1,301 @@
+import { isInkObject, isShapeObject, isTextObject } from '../format';
+import type { ClassInkStroke, InkObject, InkPoint, LayerName, LessonObject, Page, ShapeObject, TextObject } from '../format';
+import { withTapTarget } from './actions';
+import { alignMoves, distributeMoves, measure } from './arrange';
+import type { Alignment, Axis, Move } from './arrange';
+import { blankPage } from './blank';
+import type { Orientation } from './blank';
+import type { Command } from './command';
+import { addClassInk, addObject, addPage, batch, clearClassInk, removeClassInk, removeObjects, updateObject } from './commands';
+import type { ObjectPatch } from './commands';
+import type { TextMeasurer } from './geometry';
+import { strokeTouches } from './ink';
+import type { PenStyle } from './ink';
+import { framePatch, movePatch } from './kinds';
+import type { FrameField } from './kinds';
+import { findObject } from './lookup';
+import { nextZ } from './order';
+import type { ShapeBox, ShapeStyle } from './shape';
+import { restack, shiftInStack } from './stack';
+import type { StackPatch, StackShift } from './stack';
+import { isBlank } from './text';
+import type { TextStyle } from './text';
+
+/**
+ * Everything a person can do to a lesson, each as a plain function.
+ *
+ * Each takes the page as it stands and what is wanted, and gives back one
+ * command: a single step that can be run and undone. It gives `null` when
+ * there is nothing to do, so that nothing is added to the undo history.
+ *
+ * Nothing here knows about the screen, the selection or the tool in use. The
+ * app's tools and panels call these, and so can anything else that edits a
+ * lesson. An object that is made here is made the same way every time, with
+ * its fields in the same order, so it is saved as the same text.
+ */
+
+/** One step from several: `null` for none, the command itself for one, and one that runs them all for more. */
+export function asOne(label: string, commands: readonly Command[]): Command | null {
+  const [only] = commands;
+  if (!only) return null;
+  return commands.length === 1 ? only : batch(label, commands);
+}
+
+/** The objects with these ids, in the order they sit on the page. */
+function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
+  const wanted = new Set(ids);
+  return page.objects.filter((object) => wanted.has(object.id));
+}
+
+// ---- Pages ----
+
+/**
+ * Adds an empty Letter page.
+ *
+ * @param index where it goes among the lesson's pages, counting from 0
+ */
+export function addBlankPage(id: string, orientation: Orientation, index: number): Command {
+  return addPage(blankPage(id, orientation), index);
+}
+
+// ---- Text ----
+
+/**
+ * Adds a text box, as typing one does. It hugs its words until it is given a
+ * width. `null` if there is nothing to see in the words.
+ *
+ * @param measuredWidth how wide the words were when typed, kept as the box's width
+ */
+export function addText(
+  page: Page,
+  id: string,
+  at: { x: number; y: number },
+  words: string,
+  style: TextStyle,
+  measuredWidth: number,
+): Command | null {
+  if (isBlank(words)) return null;
+  const object: TextObject = {
+    id,
+    type: 'text',
+    layer: 'middle',
+    z: nextZ(page, 'middle'),
+    x: at.x,
+    y: at.y,
+    width: measuredWidth,
+    autoWidth: true,
+    text: words,
+    ...style,
+  };
+  return addObject(page.id, object, 'Add Text');
+}
+
+/**
+ * Changes a text box to what was typed in it: its words, and its formatting if
+ * that was changed on the way. A box left with nothing to see is removed.
+ * `null` if nothing is different.
+ *
+ * @param measuredWidth how wide the words are now, kept only by a box that hugs them
+ */
+export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number): Command | null {
+  if (isBlank(words)) return removeObjects(page.id, [text.id], 'Delete Text');
+
+  const patch: Record<string, unknown> = {};
+  const current = text as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries({ text: words, ...style })) {
+    if (current[key] !== value) patch[key] = value;
+  }
+  if (Object.keys(patch).length === 0) return null;
+  // A box that hugs its text is re-measured, but only when something changed:
+  // measuring alone must not count as an edit.
+  if (text.autoWidth ?? false) patch.width = measuredWidth;
+  return updateObject(page.id, text.id, patch, 'Edit Text');
+}
+
+/** Changes the formatting of the text boxes among these objects, leaving any that already have it. */
+export function restyleText(page: Page, ids: readonly string[], change: Partial<TextStyle>): Command | null {
+  return restyle(page, objectsOn(page, ids).filter(isTextObject), change, 'Change Text');
+}
+
+/** Sets whether a text box hugs its words or wraps at its width. */
+export function setFitsWidth(page: Page, text: TextObject, fits: boolean): Command {
+  // Absent means it wraps, so a box that wraps carries no field at all.
+  return updateObject(page.id, text.id, { autoWidth: fits ? true : undefined }, 'Change Width');
+}
+
+// ---- Shapes ----
+
+/** Adds a shape, as drawing one does. */
+export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBox): Command {
+  const shape: ShapeObject = { id, type: 'shape', layer: 'middle', z: nextZ(page, 'middle'), ...style, ...box };
+  return addObject(page.id, shape, 'Add Shape');
+}
+
+/** Changes the kind or look of the shapes among these objects, leaving any that already have it. */
+export function restyleShapes(page: Page, ids: readonly string[], change: Partial<ShapeStyle>): Command | null {
+  return restyle(page, objectsOn(page, ids).filter(isShapeObject), change, 'Change Shape');
+}
+
+/** Sets the label of the shapes among these objects. An empty label removes it. */
+export function labelShapes(page: Page, ids: readonly string[], label: string): Command | null {
+  const change = { label: label === '' ? undefined : label };
+  return restyle(page, objectsOn(page, ids).filter(isShapeObject), change, 'Change Label');
+}
+
+/** The same change to each object that does not already have it, as one step. */
+function restyle<T extends LessonObject>(page: Page, objects: readonly T[], change: ObjectPatch, label: string): Command | null {
+  const differs = (object: T): boolean =>
+    Object.entries(change).some(([key, value]) => (object as unknown as Record<string, unknown>)[key] !== value);
+  return asOne(
+    label,
+    objects.filter(differs).map((object) => updateObject(page.id, object.id, change, label)),
+  );
+}
+
+// ---- Ink ----
+
+/**
+ * Adds a stroke of ink: an object like any other, or class ink, which sits on
+ * top of everything and is cleared separately.
+ *
+ * @param id from the lesson's ids for objects, or for class ink, to match `kind`
+ */
+export function drawStroke(page: Page, id: string, kind: 'permanent' | 'class', pen: PenStyle, points: InkPoint[]): Command {
+  const { color, width } = pen;
+  if (kind === 'class') {
+    const stroke: ClassInkStroke = { id, color, width, points };
+    return addClassInk(page.id, stroke);
+  }
+  const stroke: InkObject = { id, type: 'ink', layer: 'upper', z: nextZ(page, 'upper'), color, width, points };
+  return addObject(page.id, stroke, 'Draw');
+}
+
+/**
+ * The ids of the strokes an eraser touches as it moves from one point to
+ * another: class ink always, and permanent ink too when asked.
+ *
+ * @param radius how far the eraser reaches, in points
+ */
+export function strokesTouched(
+  page: Page,
+  from: readonly [number, number],
+  to: readonly [number, number],
+  radius: number,
+  permanentToo: boolean,
+): string[] {
+  const touched: string[] = [];
+  for (const stroke of page.classInk) {
+    if (strokeTouches(stroke.points, stroke.width, from, to, radius)) touched.push(stroke.id);
+  }
+  if (permanentToo) {
+    for (const object of page.objects) {
+      if (isInkObject(object) && strokeTouches(object.points, object.width, from, to, radius)) touched.push(object.id);
+    }
+  }
+  return touched;
+}
+
+/** Removes strokes by id, whether class ink or permanent. `null` if none of them is on the page. */
+export function eraseStrokes(page: Page, ids: ReadonlySet<string>): Command | null {
+  const classInk = page.classInk.filter((stroke) => ids.has(stroke.id)).map((stroke) => stroke.id);
+  const permanent = page.objects.filter((object) => ids.has(object.id)).map((object) => object.id);
+
+  const commands: Command[] = [];
+  if (classInk.length > 0) commands.push(removeClassInk(page.id, classInk));
+  if (permanent.length > 0) commands.push(removeObjects(page.id, permanent, 'Erase'));
+  return asOne('Erase', commands);
+}
+
+/** Removes all the class ink from a page. `null` if it has none. */
+export function wipeClassInk(page: Page): Command | null {
+  return page.classInk.length > 0 ? clearClassInk(page.id) : null;
+}
+
+// ---- Moving and arranging ----
+
+/** Moves each object by its own amount, as one step. A kind of object that cannot be moved is passed over. */
+export function moveEach(page: Page, moves: readonly Move[], label: string): Command | null {
+  const commands: Command[] = [];
+  for (const { id, dx, dy } of moves) {
+    const object = findObject(page, id);
+    // The new place is rounded to a hundredth of a point, so that a measured
+    // size does not put a long tail of digits in the file.
+    const patch = object && movePatch(object, dx, dy);
+    if (patch) commands.push(updateObject(page.id, id, patch, label));
+  }
+  return asOne(label, commands);
+}
+
+/** Moves these objects together by one amount, as dragging them does. */
+export function moveObjects(page: Page, ids: readonly string[], dx: number, dy: number): Command | null {
+  return moveEach(
+    page,
+    objectsOn(page, ids).map((object) => ({ id: object.id, dx, dy })),
+    'Move',
+  );
+}
+
+/** Lines these objects up with each other. `null` if they already are, or there are fewer than two. */
+export function alignObjects(page: Page, ids: readonly string[], how: Alignment, measureText: TextMeasurer): Command | null {
+  return moveEach(page, alignMoves(measure(objectsOn(page, ids), page, measureText), how), 'Align');
+}
+
+/** Spaces these objects out evenly. `null` if they already are, or there are fewer than three. */
+export function distributeObjects(page: Page, ids: readonly string[], axis: Axis, measureText: TextMeasurer): Command | null {
+  return moveEach(page, distributeMoves(measure(objectsOn(page, ids), page, measureText), axis), 'Distribute');
+}
+
+/** Sets one of the numbers typed to place or size an object. `null` for a kind of object that does not have it. */
+export function setFrameField(page: Page, object: LessonObject, field: FrameField, value: number): Command | null {
+  const patch = framePatch(object, field, value);
+  const label = field === 'x' || field === 'y' ? 'Move' : 'Resize';
+  return patch && updateObject(page.id, object.id, patch, label);
+}
+
+// ---- Layers and order ----
+
+/**
+ * Moves objects to a place in a layer, as dropping their rows in the layers
+ * panel does.
+ *
+ * @param index where they go in the layer, counting from 0 at the top
+ */
+export function restackObjects(page: Page, ids: readonly string[], layer: LayerName, index: number): Command | null {
+  return stack(page, restack(page.objects, ids, layer, index), 'Reorder');
+}
+
+/** Moves objects to the top of another layer. */
+export function sendToLayer(page: Page, ids: readonly string[], layer: LayerName): Command | null {
+  return stack(page, restack(page.objects, ids, layer, 0), 'Change Layer');
+}
+
+/** Moves objects up or down within their layer. */
+export function shiftObjects(page: Page, ids: readonly string[], shift: StackShift): Command | null {
+  return stack(page, shiftInStack(page.objects, ids, shift), 'Reorder');
+}
+
+function stack(page: Page, patches: readonly StackPatch[], label: string): Command | null {
+  return asOne(
+    label,
+    patches.map(({ id, layer, z }) => updateObject(page.id, id, { layer, z }, label)),
+  );
+}
+
+// ---- Removing, hiding and tap actions ----
+
+/** Removes these objects, and takes them off anything that showed or hid them. `null` if none is on the page. */
+export function deleteObjects(page: Page, ids: readonly string[]): Command | null {
+  const found = objectsOn(page, ids).map((object) => object.id);
+  return found.length > 0 ? removeObjects(page.id, found, 'Delete') : null;
+}
+
+/** Sets whether an object is hidden when the lesson starts. */
+export function setStartsHidden(page: Page, id: string, hidden: boolean): Command {
+  // Absent means shown, so a shown object carries no field at all.
+  return updateObject(page.id, id, { hidden: hidden ? true : undefined }, hidden ? 'Hide at Start' : 'Show at Start');
+}
+
+/** Adds an object to the ones another shows or hides when tapped, or takes it out. */
+export function setTapTarget(page: Page, button: LessonObject, targetId: string, included: boolean): Command {
+  return updateObject(page.id, button.id, { onTap: withTapTarget(button, targetId, included) }, 'Change Action');
+}
