@@ -12,7 +12,9 @@ export { afterTap, hasAction, isShown, tapTargets, withTapTarget } from './actio
 export type { Shown } from './actions';
 export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove } from './arrange';
 export type { Alignment, Axis, Bounds, Measured, Move } from './arrange';
-export { objectKind, objectName, restack, shiftInStack, stackOf } from './stack';
+export { canHaveTapAction, movePatch, objectKind, objectName, positionOf } from './kinds';
+export type { ObjectKind } from './kinds';
+export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
 export { LETTER, blankLesson, blankPage } from './blank';
 export type { Orientation } from './blank';
@@ -26,9 +28,8 @@ export {
   inkBounds,
   inkPath,
   inkPoint,
-  movePatch,
-  positionOf,
   strokeTouches,
+  toHundredths,
 } from './ink';
 export type { PenStyle } from './ink';
 export { drawOrder, nextZ } from './order';

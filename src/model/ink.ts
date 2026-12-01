@@ -1,8 +1,6 @@
 import { getStroke } from 'perfect-freehand';
-import { isInkObject, isShapeObject, isTextObject } from '../format';
-import type { InkPoint, LessonObject } from '../format';
+import type { InkPoint } from '../format';
 import type { Bounds } from './arrange';
-import type { ObjectPatch } from './commands';
 
 /** The colour and width the pen draws with. */
 export interface PenStyle {
@@ -33,7 +31,9 @@ export const PEN_WIDTHS: ReadonlyArray<{ value: number; name: string }> = [
 /** The pressure recorded for a mouse or a finger, which have none of their own. */
 export const NO_PRESSURE = 0.5;
 
-const round = (value: number): number => Math.round(value * 100) / 100;
+/** A length as it is stored: to a hundredth of a point. */
+export const toHundredths = (value: number): number => Math.round(value * 100) / 100;
+const round = toHundredths;
 
 /** A point as it is stored: to a hundredth of a point, with pressure from 0 to 1. */
 export function inkPoint(x: number, y: number, pressure: number): InkPoint {
@@ -130,27 +130,4 @@ export function strokeTouches(
     if (distanceBetweenSegments(from, to, points[i - 1]!, points[i]!) <= reach) return true;
   }
   return false;
-}
-
-/**
- * Where an object is, as the point a drag moves: a text box's or shape's own
- * x and y, or the top-left of a stroke of ink. `null` for a kind of object
- * that has no place this build knows how to change.
- */
-export function positionOf(object: LessonObject): [x: number, y: number] | null {
-  if (isTextObject(object) || isShapeObject(object)) return [object.x, object.y];
-  if (isInkObject(object)) {
-    const bounds = inkBounds(object.points, 0);
-    return [bounds.left, bounds.top];
-  }
-  return null;
-}
-
-/** The change that moves an object by an amount, or `null` if it cannot be moved. */
-export function movePatch(object: LessonObject, dx: number, dy: number): ObjectPatch | null {
-  if (isTextObject(object) || isShapeObject(object)) return { x: round(object.x + dx), y: round(object.y + dy) };
-  if (isInkObject(object)) {
-    return { points: object.points.map(([x, y, pressure]) => inkPoint(x + dx, y + dy, pressure)) };
-  }
-  return null;
 }

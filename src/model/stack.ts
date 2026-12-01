@@ -1,4 +1,4 @@
-import { LAYERS, isInkObject, isShapeObject, isTextObject } from '../format';
+import { LAYERS } from '../format';
 import type { LayerName, LessonObject } from '../format';
 import { drawOrder } from './order';
 
@@ -94,26 +94,4 @@ export function shiftInStack(
     stacks.set(layer, stack);
   }
   return patchesFor(stacks);
-}
-
-const SHAPE_NAMES = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' } as const;
-
-/** What to call an object in the layers panel: its own words if it has any, else what it is. */
-export function objectName(object: LessonObject): string {
-  if (isTextObject(object)) {
-    const firstLine = object.text.split('\n').find((line) => line.trim() !== '');
-    return firstLine?.trim() ?? 'Text';
-  }
-  if (isShapeObject(object)) return object.label?.trim() || SHAPE_NAMES[object.shape];
-  if (isInkObject(object)) return 'Ink';
-  // A type from a newer build. Name it by its type, so it is not a mystery row.
-  return object.type.charAt(0).toUpperCase() + object.type.slice(1);
-}
-
-/** The kind of object, for the icon beside its name. */
-export function objectKind(object: LessonObject): 'text' | 'shape' | 'ink' | 'other' {
-  if (isTextObject(object)) return 'text';
-  if (isShapeObject(object)) return 'shape';
-  if (isInkObject(object)) return 'ink';
-  return 'other';
 }

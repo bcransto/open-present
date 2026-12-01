@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { isInkObject } from '../format';
   import type { LayerName } from '../format';
-  import { objectKind, objectName, stackOf, tapTargets } from '../model';
+  import { canHaveTapAction, objectKind, objectName, stackOf, tapTargets } from '../model';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -29,7 +28,7 @@
       id: selected.id,
       startsHidden: selected.hidden === true,
       // Ink never takes a tap, so a stroke cannot be a button. It can still be shown and hidden.
-      canBeButton: !isInkObject(selected),
+      canBeButton: canHaveTapAction(selected),
       others,
     };
   });

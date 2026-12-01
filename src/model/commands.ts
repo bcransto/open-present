@@ -1,15 +1,5 @@
 import { describeIssue, validateClassInkStroke, validateObject, validatePage } from '../format';
-import type {
-  ClassInkStroke,
-  InkObject,
-  Lesson,
-  LessonObject,
-  Page,
-  ShapeObject,
-  TapAction,
-  TextObject,
-  Validation,
-} from '../format';
+import type { ClassInkStroke, KnownObject, Lesson, LessonObject, Page, TapAction, Validation } from '../format';
 import { CommandError } from './command';
 import type { Command } from './command';
 import { allIds, idsOnPage, requirePage } from './lookup';
@@ -18,10 +8,9 @@ import { allIds, idsOnPage, requirePage } from './lookup';
  * New values for some of an object's fields. `undefined` removes an optional
  * field. An object's `id` and `type` never change.
  */
-export type ObjectPatch =
-  | Partial<Omit<TextObject, 'id' | 'type'>>
-  | Partial<Omit<ShapeObject, 'id' | 'type'>>
-  | Partial<Omit<InkObject, 'id' | 'type'>>;
+export type ObjectPatch = PatchOf<KnownObject>;
+/** Taken one kind at a time, so a patch holds fields of a single kind. */
+type PatchOf<T> = T extends KnownObject ? Partial<Omit<T, 'id' | 'type'>> : never;
 
 function assertValid(result: Validation<unknown>, what: string): void {
   const issue = result.ok ? undefined : result.issues[0];
