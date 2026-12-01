@@ -1,4 +1,5 @@
 import { isTextObject } from '../format';
+import { findObject } from '../model';
 import type { TextEditing } from './text-editing';
 import type { PagePointer, Tool, Workspace } from './types';
 
@@ -20,7 +21,7 @@ export class TextTool implements Tool {
 
   pointerDown(pointer: PagePointer): void {
     if (!pointer.onPage) return;
-    const under = this.#workspace.page.objects.find((object) => object.id === pointer.objectId);
+    const under = findObject(this.#workspace.page, pointer.objectId);
     if (under && isTextObject(under)) this.#editing.startExisting(under, pointer);
     else this.#editing.startNew(pointer.point);
   }

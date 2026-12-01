@@ -1,6 +1,6 @@
 import { isTextObject } from '../format';
 import type { LessonObject } from '../format';
-import { batch, limitMove, movePatch, positionOf, updateObject } from '../model';
+import { batch, findObject, limitMove, movePatch, positionOf, updateObject } from '../model';
 import type { Command } from '../model';
 import type { PageView } from '../view/page-view';
 import type { TextEditing } from './text-editing';
@@ -126,7 +126,7 @@ export class SelectTool implements Tool {
   }
 
   #objectAt(pointer: PagePointer): LessonObject | undefined {
-    return this.#workspace.page.objects.find((object) => object.id === pointer.objectId);
+    return findObject(this.#workspace.page, pointer.objectId);
   }
 
   /**

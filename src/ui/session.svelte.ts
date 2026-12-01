@@ -23,6 +23,7 @@ import {
   blankPage,
   clearClassInk,
   distributeMoves,
+  findObject,
   hasAction,
   isShown,
   movePatch,
@@ -305,12 +306,12 @@ export class Session implements Workspace {
   }
 
   canTap(objectId: string): boolean {
-    const object = this.page.objects.find((candidate) => candidate.id === objectId);
+    const object = findObject(this.page, objectId);
     return this.#mode === 'teach' && object !== undefined && hasAction(object);
   }
 
   tap(objectId: string): void {
-    const object = this.page.objects.find((candidate) => candidate.id === objectId);
+    const object = findObject(this.page, objectId);
     if (this.#mode === 'teach' && object) this.#shown = afterTap(this.#shown, this.lesson, object);
   }
 
@@ -495,7 +496,7 @@ export class Session implements Workspace {
     const page = this.page;
     const commands: Command[] = [];
     for (const { id, dx, dy } of moves) {
-      const object = page.objects.find((candidate) => candidate.id === id);
+      const object = findObject(page, id);
       // The new place is rounded to a hundredth of a point, so measuring noise
       // does not end up in the file.
       const patch = object && movePatch(object, dx, dy);

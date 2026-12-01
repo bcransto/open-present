@@ -1,8 +1,9 @@
 import { describeIssue, validateClassInkStroke, validateObject, validatePage } from '../format';
-import type { ClassInkStroke, KnownObject, Lesson, LessonObject, Page, TapAction, Validation } from '../format';
+import type { ClassInkStroke, KnownObject, Lesson, LessonObject, Page, Validation } from '../format';
 import { CommandError } from './command';
 import type { Command } from './command';
-import { allIds, idsOnPage, requirePage } from './lookup';
+import { allIds, findObject, idsOnPage, requirePage } from './lookup';
+import { dropReferences } from './references';
 
 /**
  * New values for some of an object's fields. `undefined` removes an optional
@@ -54,25 +55,6 @@ function putBack<T>(list: T[], taken: ReadonlyArray<{ index: number; item: T }>)
   for (const entry of taken) list.splice(entry.index, 0, entry.item);
 }
 
-/**
- * Removes these ids from every tap action in the lesson, so no button is left
- * pointing at an object that is gone. Returns a function that puts them back.
- */
-function detachTargets(lesson: Lesson, ids: ReadonlySet<string>): () => void {
-  const changed: Array<{ action: TapAction; toggle: string[] }> = [];
-  for (const page of lesson.pages) {
-    for (const object of page.objects) {
-      const action = object.onTap;
-      if (!action || !action.toggle.some((id) => ids.has(id))) continue;
-      changed.push({ action, toggle: action.toggle });
-      action.toggle = action.toggle.filter((id) => !ids.has(id));
-    }
-  }
-  return () => {
-    for (const entry of changed) entry.action.toggle = entry.toggle;
-  };
-}
-
 export function setTitle(title: string): Command {
   let previous = '';
   return {
@@ -118,7 +100,7 @@ export function removePage(pageId: string): Command {
       const index = lesson.pages.indexOf(page);
       lesson.pages.splice(index, 1);
       removed = { index, page };
-      reattach = detachTargets(lesson, new Set(page.objects.map((object) => object.id)));
+      reattach = dropReferences(lesson, new Set(page.objects.map((object) => object.id)));
     },
     undo(lesson) {
       if (!removed) return;
@@ -157,7 +139,7 @@ export function removeObjects(
     do(lesson) {
       const page = requirePage(lesson, pageId);
       taken = takeById(page.objects, ids, 'object');
-      reattach = detachTargets(lesson, new Set(ids));
+      reattach = dropReferences(lesson, new Set(ids));
     },
     undo(lesson) {
       reattach();
@@ -172,7 +154,7 @@ export function updateObject(pageId: string, id: string, patch: ObjectPatch, lab
   let before: Array<{ key: string; had: boolean; value: unknown }> = [];
 
   const fieldsOf = (lesson: Lesson): Record<string, unknown> => {
-    const object = requirePage(lesson, pageId).objects.find((candidate) => candidate.id === id);
+    const object = findObject(requirePage(lesson, pageId), id);
     if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
     return object as unknown as Record<string, unknown>;
   };
