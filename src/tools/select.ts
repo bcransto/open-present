@@ -9,6 +9,9 @@ import type { PagePointer, Tool, Workspace } from './types';
 /** How far the pointer must travel before a press becomes a drag, in screen pixels. */
 const DRAG_THRESHOLD = 3;
 
+/** How far a press may wander and still count as a tap on a button, in screen pixels. A finger is less steady than a mouse. */
+const TAP_SLOP = 10;
+
 interface Drag {
   /** The selected objects a drag can move: text, shapes and permanent ink. */
   moving: Array<{ object: LessonObject; element: HTMLElement; position: [x: number, y: number] }>;
@@ -27,13 +30,17 @@ interface Drag {
  * selection, or takes it out. A drag moves everything that is selected, and a
  * double-click on a text box edits it.
  *
- * While teaching, nothing on the page can be selected or moved.
+ * While teaching, nothing on the page can be selected or moved. A tap on an
+ * object that has an action fires it instead: it shows or hides the action's
+ * targets. The tap goes to the topmost object under it that has an action, so
+ * a label lying over a button does not get in the way, and nor does ink.
  */
 export class SelectTool implements Tool {
   readonly #workspace: Workspace;
   readonly #view: PageView;
   readonly #editing: TextEditing;
   #drag: Drag | null = null;
+  #stopTap: (() => void) | null = null;
 
   constructor(workspace: Workspace, view: PageView, editing: TextEditing) {
     this.#workspace = workspace;
@@ -43,7 +50,10 @@ export class SelectTool implements Tool {
 
   pointerDown(pointer: PagePointer): void {
     const workspace = this.#workspace;
-    if (workspace.mode === 'teach') return;
+    if (workspace.mode === 'teach') {
+      this.#startTap(pointer);
+      return;
+    }
     const object = this.#objectAt(pointer);
     const selected = workspace.selection;
 
@@ -73,13 +83,46 @@ export class SelectTool implements Tool {
     }
   }
 
-  /** Drops a drag without moving anything. */
+  /** Drops a drag without moving anything, and a tap without firing it. */
   cancel(): void {
+    this.#stopTap?.();
+    this.#stopTap = null;
     const drag = this.#drag;
     if (!drag) return;
     drag.stop();
     for (const { element } of drag.moving) element.style.translate = '';
     this.#drag = null;
+  }
+
+  /**
+   * Watches a press while teaching. If it lifts again about where it went
+   * down, it was a tap, and the button under it fires. If it wanders off, or
+   * the browser takes it over to scroll the page, nothing happens.
+   */
+  #startTap(pointer: PagePointer): void {
+    this.cancel();
+    const workspace = this.#workspace;
+    const button = this.#view
+      .objectsAt(pointer.clientX, pointer.clientY)
+      .find((id) => workspace.canTap(id));
+    if (button === undefined) return;
+
+    const onUp = (event: PointerEvent): void => {
+      if (event.pointerId !== pointer.pointerId) return;
+      this.cancel();
+      const wandered = Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY);
+      if (wandered <= TAP_SLOP) workspace.tap(button);
+    };
+    const onCancel = (event: PointerEvent): void => {
+      if (event.pointerId === pointer.pointerId) this.cancel();
+    };
+
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    this.#stopTap = () => {
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
   }
 
   #objectAt(pointer: PagePointer): LessonObject | undefined {

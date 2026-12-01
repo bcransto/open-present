@@ -66,6 +66,11 @@ export interface Workspace {
 
   /** The colour and width the pen draws with. */
   readonly pen: PenStyle;
+
+  /** True if tapping this object while teaching would show or hide something. */
+  canTap(objectId: string): boolean;
+  /** Fires an object's tap action: shows its hidden targets and hides its shown ones. */
+  tap(objectId: string): void;
 }
 
 /** A pointer event on the page area, in the terms tools think in. */

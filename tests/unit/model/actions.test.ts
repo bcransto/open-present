@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { validateObject } from '../../../src/format';
+import type { Lesson, LessonObject } from '../../../src/format';
+import { afterTap, hasAction, isShown, tapTargets, withTapTarget } from '../../../src/model';
+import type { Shown } from '../../../src/model';
+import { sampleLesson } from '../../helpers/sample';
+
+/** The sample lesson: o1 is a text box that starts hidden, o2 a button that toggles o1, o3 a stroke of ink. */
+function parts(lesson: Lesson = sampleLesson()) {
+  const [text, button, ink] = lesson.pages[0]!.objects as [LessonObject, LessonObject, LessonObject];
+  return { lesson, text, button, ink };
+}
+
+const nothingTapped: Shown = new Map();
+
+describe('an object’s tap action', () => {
+  it('lists the objects it shows or hides', () => {
+    const { text, button } = parts();
+    expect(tapTargets(button)).toEqual(['o1']);
+    expect(tapTargets(text)).toEqual([]);
+  });
+
+  it('makes it a button only if it has something to show or hide', () => {
+    const { text, button } = parts();
+    expect(hasAction(button)).toBe(true);
+    expect(hasAction(text)).toBe(false);
+    expect(hasAction({ ...button, onTap: { toggle: [] } })).toBe(false);
+  });
+});
+
+describe('isShown', () => {
+  it('goes by how the object starts, until a tap says otherwise', () => {
+    const { text, button } = parts();
+    expect(isShown(nothingTapped, text)).toBe(false);
+    expect(isShown(nothingTapped, button)).toBe(true);
+    expect(isShown(new Map([['o1', true]]), text)).toBe(true);
+    expect(isShown(new Map([['o2', false]]), button)).toBe(false);
+  });
+});
+
+describe('afterTap', () => {
+  it('shows a hidden target, and hides it again on the next tap', () => {
+    const { lesson, text, button } = parts();
+    const once = afterTap(nothingTapped, lesson, button);
+    expect(isShown(once, text)).toBe(true);
+    const twice = afterTap(once, lesson, button);
+    expect(isShown(twice, text)).toBe(false);
+  });
+
+  it('hides a target that was showing', () => {
+    const { lesson, button, ink } = parts();
+    button.onTap = { toggle: ['o3'] };
+    expect(isShown(afterTap(nothingTapped, lesson, button), ink)).toBe(false);
+  });
+
+  it('flips each target on its own: some appear as others go', () => {
+    const { lesson, text, button, ink } = parts();
+    button.onTap = { toggle: ['o1', 'o3'] };
+    const after = afterTap(nothingTapped, lesson, button);
+    expect(isShown(after, text)).toBe(true);
+    expect(isShown(after, ink)).toBe(false);
+  });
+
+  it('flips a target once even if it is listed twice', () => {
+    const { lesson, text, button } = parts();
+    button.onTap = { toggle: ['o1', 'o1'] };
+    expect(isShown(afterTap(nothingTapped, lesson, button), text)).toBe(true);
+  });
+
+  it('reaches a target on another page', () => {
+    const { lesson, button } = parts();
+    const elsewhere: LessonObject = { id: 'o9', type: 'note', layer: 'middle', z: 0, hidden: true };
+    lesson.pages.push({ id: 'p2', size: [612, 792], background: null, objects: [elsewhere], classInk: [] });
+    button.onTap = { toggle: ['o9'] };
+    expect(isShown(afterTap(nothingTapped, lesson, button), elsewhere)).toBe(true);
+  });
+
+  it('passes over a target that no longer exists', () => {
+    const { lesson, button } = parts();
+    button.onTap = { toggle: ['gone'] };
+    expect([...afterTap(nothingTapped, lesson, button)]).toEqual([]);
+  });
+
+  it('changes nothing when the object has no action', () => {
+    const { lesson, text } = parts();
+    expect(afterTap(nothingTapped, lesson, text)).toBe(nothingTapped);
+  });
+
+  it('never touches the lesson, which keeps how each object starts', () => {
+    const { lesson, button } = parts();
+    const before = structuredClone(lesson);
+    afterTap(afterTap(nothingTapped, lesson, button), lesson, button);
+    expect(lesson).toStrictEqual(before);
+  });
+});
+
+describe('withTapTarget', () => {
+  it('adds a target, keeping the ones already there', () => {
+    const { button } = parts();
+    expect(withTapTarget(button, 'o3', true)).toEqual({ toggle: ['o1', 'o3'] });
+  });
+
+  it('does not add a target twice', () => {
+    const { button } = parts();
+    expect(withTapTarget(button, 'o1', true)).toEqual({ toggle: ['o1'] });
+  });
+
+  it('gives an object with no action its first target', () => {
+    const { text } = parts();
+    expect(withTapTarget(text, 'o2', true)).toEqual({ toggle: ['o2'] });
+  });
+
+  it('takes a target out, and drops the action when none are left', () => {
+    const { button } = parts();
+    button.onTap = { toggle: ['o1', 'o3'] };
+    expect(withTapTarget(button, 'o1', false)).toEqual({ toggle: ['o3'] });
+    expect(withTapTarget({ ...button, onTap: { toggle: ['o1'] } }, 'o1', false)).toBeUndefined();
+  });
+
+  it('keeps anything else a newer version put in the action', () => {
+    const { button } = parts();
+    const newer = { ...button, onTap: { toggle: ['o1'], sound: 'ding' } } as unknown as LessonObject;
+    expect(withTapTarget(newer, 'o3', true)).toEqual({ toggle: ['o1', 'o3'], sound: 'ding' });
+  });
+
+  it('makes an action the format accepts', () => {
+    const { button } = parts();
+    expect(validateObject({ ...button, onTap: withTapTarget(button, 'o3', true) })).toMatchObject({ ok: true });
+  });
+});

@@ -1,10 +1,14 @@
 import { actionFor } from '../keymap';
 import type { ShortcutAction } from '../keymap';
 
+/** Kinds of input that are clicked, not typed in. A key pressed while one has the focus is still a shortcut. */
+const NOT_TYPED_IN = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'range', 'file', 'image']);
+
 /** True when key presses are going into text: a field, or a text box being edited. */
 function isTextTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target.matches('input, textarea, select');
+  if (target instanceof HTMLInputElement) return !NOT_TYPED_IN.has(target.type);
+  return target.isContentEditable || target.matches('textarea, select');
 }
 
 /**

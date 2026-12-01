@@ -8,6 +8,8 @@ export { History } from './history';
 export { LessonDocument } from './document';
 export type { DocumentOptions, IdPrefix } from './document';
 export { allIds, idsOnPage, requirePage } from './lookup';
+export { afterTap, hasAction, isShown, tapTargets, withTapTarget } from './actions';
+export type { Shown } from './actions';
 export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove } from './arrange';
 export type { Alignment, Axis, Bounds, Measured, Move } from './arrange';
 export { objectKind, objectName, restack, shiftInStack, stackOf } from './stack';

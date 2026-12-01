@@ -12,7 +12,14 @@ export interface PageViewState extends ObjectLayerState {
   tool: string;
 }
 
-const NOTHING: PageViewState = { tool: '', selection: [], editingId: null, teaching: false };
+const NOTHING: PageViewState = {
+  tool: '',
+  selection: [],
+  editingId: null,
+  teaching: false,
+  hidden: new Set(),
+  highlightId: null,
+};
 
 /**
  * Shows one page at a time inside a host element, sized by the fit rules and
@@ -101,6 +108,19 @@ export class PageView {
   pagePoint(clientX: number, clientY: number): [x: number, y: number] {
     const box = this.sheet.getBoundingClientRect();
     return [(clientX - box.left) / this.#scale, (clientY - box.top) / this.#scale];
+  }
+
+  /**
+   * The objects under a point on screen, top one first. Ink is never among
+   * them while teaching, because it takes no clicks: a tap goes through it.
+   */
+  objectsAt(clientX: number, clientY: number): string[] {
+    const ids: string[] = [];
+    for (const element of document.elementsFromPoint(clientX, clientY)) {
+      const id = element.closest<HTMLElement>('[data-object-id]')?.dataset.objectId;
+      if (id !== undefined && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
   }
 
   /**

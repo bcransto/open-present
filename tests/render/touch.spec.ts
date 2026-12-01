@@ -171,6 +171,44 @@ test.describe('a finger', () => {
     await expect(page.locator('.op-shape')).toContainClass('is-selected');
   });
 
+  /** A button and a text box it shows, which starts hidden. Ends in teach with the Select tool. */
+  async function revealLessonInTeach(page: Page): Promise<void> {
+    await addShape(page, [150, 200], [330, 330]);
+    await page.keyboard.press('t');
+    await sheet(page).click({ position: { x: 160, y: 420 } });
+    await page.keyboard.type('Kinetic energy');
+    await page.keyboard.press('Escape');
+    const action = page.getByRole('region', { name: 'Action' });
+    await action.getByLabel('Hidden when the lesson starts').check();
+    await page.getByRole('complementary', { name: 'Layers' }).locator('.row', { hasText: 'Rectangle' }).locator('.pick').click();
+    await action.getByRole('list').getByLabel('Kinetic energy').check();
+    await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Teach' }).click();
+    await expect(page.locator('.op-text')).toBeHidden();
+  }
+
+  test('while teaching, taps a button to reveal what it shows', async ({ page }) => {
+    await revealLessonInTeach(page);
+
+    await page.locator('.op-shape').tap();
+
+    await expect(page.locator('.op-text')).toBeVisible();
+    await page.locator('.op-shape').tap();
+    await expect(page.locator('.op-text')).toBeHidden();
+  });
+
+  test('while teaching, a drag that starts on a button scrolls the page and does not fire it', async ({ page }) => {
+    await revealLessonInTeach(page);
+    const origin = (await sheet(page).boundingBox())!;
+    const shape = (await page.locator('.op-shape').boundingBox())!;
+    const x = shape.x + shape.width / 2 - origin.x;
+    const y = shape.y + shape.height / 2 - origin.y;
+
+    await fingerDrag(page, [x, y], [x, y - 200]);
+
+    await expect.poll(() => scrollTop(page)).toBeGreaterThan(100);
+    await expect(page.locator('.op-text')).toBeHidden();
+  });
+
   test('drags a row in the layers panel to another layer', async ({ page }) => {
     await addShape(page, [150, 200], [330, 330]);
     const layers = page.getByRole('complementary', { name: 'Layers' });

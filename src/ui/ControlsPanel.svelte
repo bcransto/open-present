@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActionControls from './ActionControls.svelte';
   import ArrangeControls from './ArrangeControls.svelte';
   import InkControls from './InkControls.svelte';
   import ShapeControls from './ShapeControls.svelte';
@@ -19,6 +20,9 @@
   <InkControls {session} />
   {#if session.selection.length > 0}
     <ArrangeControls {session} />
+  {/if}
+  {#if session.selection.length === 1}
+    <ActionControls {session} />
   {/if}
 </aside>
 

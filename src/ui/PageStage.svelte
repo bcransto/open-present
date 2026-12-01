@@ -30,6 +30,8 @@
       selection: session.selection,
       editingId: session.editingObjectId,
       teaching: session.mode === 'teach',
+      hidden: session.hiddenNow,
+      highlightId: session.highlightId,
     });
   });
 </script>

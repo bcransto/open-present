@@ -139,7 +139,7 @@
   touch-action: none;
 }
 
-.op-viewport[data-tool='select'] .op-text {
+.op-viewport[data-mode='prep'][data-tool='select'] .op-text {
   cursor: move;
 }
 
@@ -192,9 +192,33 @@ line.op-shape-outline {
   touch-action: none;
 }
 
-.op-viewport[data-tool='select'] .op-shape-outline,
-.op-viewport[data-tool='select'] .op-shape-hit {
+.op-viewport[data-mode='prep'][data-tool='select'] .op-shape-outline,
+.op-viewport[data-mode='prep'][data-tool='select'] .op-shape-hit {
   cursor: move;
+}
+
+/* While teaching, nothing on the page is dragged. A finger's drag that starts
+   on an object scrolls the page like any other, and only a tap fires a button.
+   With the pen or eraser active the page itself still refuses to scroll. */
+.op-viewport[data-mode='teach'] .op-text,
+.op-viewport[data-mode='teach'] .op-shape,
+.op-viewport[data-mode='teach'] .op-ink {
+  touch-action: auto;
+}
+
+/* An object with a tap action is a button while teaching with the Select tool. */
+.op-viewport[data-mode='teach'][data-tool='select'] .op-text.has-action,
+.op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-shape-outline,
+.op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-shape-hit {
+  cursor: pointer;
+}
+
+/* An object pointed out from the controls panel, such as a tap target. */
+.op-text.is-highlighted,
+.op-shape.is-highlighted,
+.op-ink.is-highlighted {
+  outline: calc(2px / var(--op-scale, 1)) dashed #c0392b;
+  outline-offset: calc(4px / var(--op-scale, 1));
 }
 
 .op-shape-label {

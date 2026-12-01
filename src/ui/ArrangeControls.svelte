@@ -301,8 +301,16 @@
     width: 34px;
   }
 
+  /* The three layer buttons share the row's width, so they still fit when the
+     panel is narrowed by a scrollbar. */
+  .group.segmented {
+    min-width: 0;
+  }
+
   .text-toggle {
-    padding: 0 9px;
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px;
   }
 
   .toggle:hover:not(:disabled),

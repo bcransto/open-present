@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LayerName } from '../format';
-  import { objectKind, objectName, stackOf } from '../model';
+  import { hasAction, objectKind, objectName, stackOf } from '../model';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -18,6 +18,8 @@
     name: string;
     kind: ReturnType<typeof objectKind>;
     hidden: boolean;
+    /** True if tapping it while teaching shows or hides something. */
+    button: boolean;
   }
 
   // The lesson's objects are changed in place, which Svelte cannot see. So
@@ -34,6 +36,7 @@
             name: objectName(object),
             kind: objectKind(object),
             hidden: object.hidden === true,
+            button: hasAction(object),
           }),
         ),
       ]),
@@ -176,6 +179,12 @@
                 {/if}
               </svg>
               <span class="name">{item.name}</span>
+              {#if item.button}
+                <svg class="tap" viewBox="0 0 20 20" role="img" aria-label="Has a tap action">
+                  <title>Shows or hides something when tapped</title>
+                  <path d="M9 9.500V4.800a1.300 1.300 0 0 1 2.600 0v4.700l3.400.9c.8.200 1.300 1 1.200 1.800l-.5 3.100a2.500 2.500 0 0 1-2.500 2.200H10.500a2.500 2.500 0 0 1-2-1l-2.900-3.900a1.200 1.200 0 0 1 1.800-1.600z" />
+                </svg>
+              {/if}
             </button>
             <button
               type="button"

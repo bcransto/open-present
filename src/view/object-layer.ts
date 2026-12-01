@@ -1,6 +1,6 @@
 import { isInkObject, isShapeObject, isTextObject } from '../format';
 import type { Page } from '../format';
-import { drawOrder } from '../model';
+import { drawOrder, hasAction } from '../model';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
 import { styleTextBox } from './text-box';
@@ -10,11 +10,16 @@ export interface ObjectLayerState {
   selection: readonly string[];
   /** The object being edited in place, which is hidden while its editor stands in for it. */
   editingId: string | null;
-  /**
-   * While preparing, an object that starts hidden shows faintly so it can be
-   * worked on. While teaching, it is not shown at all.
-   */
+  /** True while teaching. */
   teaching: boolean;
+  /**
+   * Ids of the objects that are not showing right now, while teaching. They
+   * are not drawn at all. While preparing this is empty: an object that starts
+   * hidden shows faintly instead, so it can be worked on.
+   */
+  hidden: ReadonlySet<string>;
+  /** An object to point out with an outline, such as a tap target hovered in the controls. */
+  highlightId: string | null;
 }
 
 function createTextElement(): HTMLDivElement {
@@ -61,8 +66,12 @@ export class ObjectLayer {
       element.style.zIndex = String(order);
       element.classList.toggle('is-selected', state.selection.includes(object.id));
       element.classList.toggle('is-editing', state.editingId === object.id);
-      element.classList.toggle('starts-hidden', object.hidden === true);
-      element.hidden = state.teaching && object.hidden === true;
+      // Faint only while preparing. While teaching, an object that starts hidden
+      // is either not there or, once revealed, shown plainly.
+      element.classList.toggle('starts-hidden', !state.teaching && object.hidden === true);
+      element.classList.toggle('has-action', hasAction(object));
+      element.classList.toggle('is-highlighted', state.highlightId === object.id);
+      element.hidden = state.hidden.has(object.id);
     });
 
     for (const [id, element] of this.#elements) {

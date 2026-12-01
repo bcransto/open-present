@@ -16,12 +16,15 @@ import {
   DEFAULT_TEXT_STYLE,
   LessonDocument,
   addPage,
+  afterTap,
   alignMoves,
   batch,
   blankLesson,
   blankPage,
   clearClassInk,
   distributeMoves,
+  hasAction,
+  isShown,
   movePatch,
   removeObjects,
   restack,
@@ -29,6 +32,7 @@ import {
   shiftInStack,
   textStyleOf,
   updateObject,
+  withTapTarget,
 } from '../model';
 import type {
   Alignment,
@@ -43,6 +47,7 @@ import type {
   Orientation,
   PenStyle,
   ShapeStyle,
+  Shown,
   StackPatch,
   StackShift,
   TextStyle,
@@ -69,6 +74,13 @@ export class Session implements Workspace {
   #stopListening: () => void;
 
   #mode = $state<Mode>('prep');
+  /**
+   * What taps have shown and hidden while teaching. It lasts for the teaching
+   * session and is never saved: the lesson keeps only how each object starts.
+   */
+  #shown = $state.raw<Shown>(new Map());
+  /** An object to point out on the page, such as a tap target hovered in the controls. */
+  #highlightId = $state<string | null>(null);
   #tool = $state<ToolId>('select');
   #pen = $state.raw<PenStyle>({ ...DEFAULT_PEN });
   #selection = $state.raw<readonly string[]>([]);
@@ -102,6 +114,8 @@ export class Session implements Workspace {
     if (source.mode) this.setMode(source.mode);
     this.#stopListening();
     this.#doc = new LessonDocument(file, source);
+    this.#shown = new Map();
+    this.#highlightId = null;
     this.#file = source.handle ?? null;
     this.#pageIndex = Math.min(Math.max(0, source.pageIndex ?? 0), file.lesson.pages.length - 1);
     this.#selection = [];
@@ -270,8 +284,49 @@ export class Session implements Workspace {
     if (mode === this.#mode) return;
     this.finishEditing();
     this.#selection = [];
+    this.#highlightId = null;
+    // Each time teaching starts, everything is as the lesson says it starts.
+    this.#shown = new Map();
     this.#mode = mode;
     if (!TOOLS_IN[mode].includes(this.#tool)) this.#tool = 'select';
+  }
+
+  // ---- Tap actions ----
+
+  /**
+   * Ids of the objects on the page in view that are not showing right now.
+   * Only while teaching: while preparing, everything shows, hidden objects faintly.
+   */
+  get hiddenNow(): ReadonlySet<string> {
+    void this.#revision;
+    if (this.#mode !== 'teach') return new Set();
+    const shown = this.#shown;
+    return new Set(this.page.objects.filter((object) => !isShown(shown, object)).map((object) => object.id));
+  }
+
+  canTap(objectId: string): boolean {
+    const object = this.page.objects.find((candidate) => candidate.id === objectId);
+    return this.#mode === 'teach' && object !== undefined && hasAction(object);
+  }
+
+  tap(objectId: string): void {
+    const object = this.page.objects.find((candidate) => candidate.id === objectId);
+    if (this.#mode === 'teach' && object) this.#shown = afterTap(this.#shown, this.lesson, object);
+  }
+
+  /** Adds an object to the ones the selected object shows or hides when tapped, or takes it out. */
+  setTapTarget(targetId: string, included: boolean): void {
+    const object = this.onlySelected;
+    if (object) this.changeSelected({ onTap: withTapTarget(object, targetId, included) }, 'Change Action');
+  }
+
+  get highlightId(): string | null {
+    return this.#highlightId;
+  }
+
+  /** Points an object out on the page, or stops when given `null`. */
+  highlight(id: string | null): void {
+    this.#highlightId = id;
   }
 
   /** The colour and width the pen draws with, in both modes. */
