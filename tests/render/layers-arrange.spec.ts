@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
-import { addText, clickPage, drag, layers, placeOf, rowsIn, selectRows, sheet, undoButton } from './helpers/page';
+import { addText, clickPage, drag, dragRow, layers, placeOf, rowsIn, selectRows, sheet, undoButton } from './helpers/page';
 
 const group = (page: Page, name: 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
 /** A row in the layers panel, found by the object's name. */
@@ -34,18 +34,6 @@ async function topShapeAt(page: Page, x: number, y: number): Promise<string | nu
       document.elementFromPoint(clientX!, clientY!)?.closest('.op-shape')?.querySelector('.op-shape-label')?.textContent ?? null,
     [origin.x + x, origin.y + y],
   );
-}
-
-/** Drags a row in the layers panel to just above or below another row, or into an empty layer. */
-async function dragRow(page: Page, name: string, target: Locator, where: 'above' | 'below' | 'into'): Promise<void> {
-  const from = (await rowButton(page, name).boundingBox())!;
-  const to = (await target.boundingBox())!;
-  const y = where === 'above' ? to.y + 3 : where === 'below' ? to.y + to.height - 3 : to.y + to.height / 2;
-  await page.mouse.move(from.x + 40, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 40, (from.y + y) / 2, { steps: 3 });
-  await page.mouse.move(to.x + 40, y, { steps: 3 });
-  await page.mouse.up();
 }
 
 /** Three overlapping rectangles, drawn in the order A, B, C, so C is on top. They all cover the point (200, 200). */

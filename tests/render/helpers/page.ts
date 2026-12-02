@@ -148,3 +148,29 @@ export async function placeOf(page: Page, locator: Locator) {
   const y = box.y - origin.y;
   return { x, y, left: x, top: y, right: x + box.width, bottom: y + box.height, width: box.width, height: box.height };
 }
+
+/** One of the three kinds of shape, in the Shape controls. */
+export const shapeKindButton = (page: Page, name: 'Rectangle' | 'Ellipse' | 'Line'): Locator =>
+  page.getByRole('region', { name: 'Shape' }).getByRole('button', { name });
+
+/** A colour or a width to pick, by the name of the group it is in and its own. */
+export const swatch = (page: Page, group: 'Fill' | 'Outline' | 'Pen colour' | 'Pen width', name: string): Locator =>
+  page.getByRole('group', { name: group }).getByRole('button', { name, exact: true });
+
+/** Types a value into a field of the controls and applies it with Enter. */
+export async function setField(field: Locator, value: string): Promise<void> {
+  await field.fill(value);
+  await field.press('Enter');
+}
+
+/** Drags a row in the layers panel to just above or below another row, or into the middle of a layer's list. */
+export async function dragRow(page: Page, name: string, target: Locator, where: 'above' | 'below' | 'into'): Promise<void> {
+  const from = (await layerRow(page, name).locator('.pick').boundingBox())!;
+  const to = (await target.boundingBox())!;
+  const y = where === 'above' ? to.y + 3 : where === 'below' ? to.y + to.height - 3 : to.y + to.height / 2;
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, (from.y + y) / 2, { steps: 3 });
+  await page.mouse.move(to.x + 40, y, { steps: 3 });
+  await page.mouse.up();
+}
