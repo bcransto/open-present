@@ -148,6 +148,12 @@ box, draw a stroke, line objects up, delete, and the rest. Each gives back one c
 run and undone. The tools and panels call these and hold no editing rules of their own, so
 anything else that edits a lesson makes exactly the same changes.
 
+A press on the page that carries on until the pointer lifts is a gesture: a drag of a shape, a
+stroke of the pen, a shape being drawn. A tool only says what its gesture does. One function,
+`followPointer` in `src/tools/follow.ts`, follows every one of them, and the Layers panel's row
+drag too. So they all behave alike: only the pointer that pressed counts, Esc drops the gesture
+with nothing changed, and so does changing the tool or the page from the keyboard part-way.
+
 Nothing inside an open lesson is ever altered once it is there. A command puts a changed copy in
 place of each page and object it changes, and leaves the rest exactly as they were. So whether
 something changed can be told by whether it is still the same object, a page or object in hand is

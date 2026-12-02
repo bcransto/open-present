@@ -1,12 +1,7 @@
 import type { InkPoint } from '../format';
 import { NO_PRESSURE, clampToPage, edit, inkPoint } from '../model';
 import type { PageView } from '../view/page-view';
-import type { PagePointer, Tool, Workspace } from './types';
-
-interface Drawing {
-  points: InkPoint[];
-  stop(): void;
-}
+import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
 /**
  * The Pen tool. A drag on the page draws one stroke, in the colour and width
@@ -19,18 +14,17 @@ interface Drawing {
 export class PenTool implements Tool {
   readonly #workspace: Workspace;
   readonly #view: PageView;
-  #drawing: Drawing | null = null;
 
   constructor(workspace: Workspace, view: PageView) {
     this.#workspace = workspace;
     this.#view = view;
   }
 
-  pointerDown(pointer: PagePointer): void {
+  pointerDown(pointer: PagePointer): Gesture | void {
     if (!pointer.onPage) return;
-    this.cancel();
 
     const workspace = this.#workspace;
+    const view = this.#view;
     const page = workspace.page;
     const { color, width } = workspace.pen;
     const teaching = workspace.mode === 'teach';
@@ -38,59 +32,38 @@ export class PenTool implements Tool {
 
     const points: InkPoint[] = [];
     const add = (clientX: number, clientY: number, pressure: number): void => {
-      const [x, y] = clampToPage(this.#view.pagePoint(clientX, clientY), page.size);
+      const [x, y] = clampToPage(view.pagePoint(clientX, clientY), page.size);
       const point = inkPoint(x, y, pressure);
       const last = points.at(-1);
       // A pointer reports many times without moving. One point for each place is enough.
       if (last && last[0] === point[0] && last[1] === point[1]) return;
       points.push(point);
     };
-    const show = (): void => this.#view.ink.showDrawing({ color, width, points });
-
-    const onMove = (event: PointerEvent): void => {
-      if (event.pointerId !== pointer.pointerId) return;
-      const pressure = (sample: PointerEvent): number => (sample.pointerType === 'pen' ? sample.pressure : NO_PRESSURE);
-      // The browser hands over one event for each frame. The ones it held back
-      // in between make for a smoother line when the pen moves fast.
-      const samples = event.getCoalescedEvents?.() ?? [];
-      for (const sample of samples.length > 0 ? samples : [event]) add(sample.clientX, sample.clientY, pressure(sample));
-      show();
-    };
-
-    const onUp = (event: PointerEvent): void => {
-      if (event.pointerId !== pointer.pointerId) return;
-      this.cancel();
-      // Ink drawn while teaching is class ink. Drawn while preparing, it is an object like any other.
-      const id = workspace.newId(teaching ? 'k' : 'o');
-      workspace.run(edit.drawStroke(page, id, teaching ? 'class' : 'permanent', { color, width }, points));
-    };
-
-    const onCancel = (event: PointerEvent): void => {
-      if (event.pointerId === pointer.pointerId) this.cancel();
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    this.#drawing = {
-      points,
-      stop: () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onCancel);
-      },
-    };
+    // The stroke as drawn so far. It is not part of the lesson until the pointer lifts.
+    const show = (): void => view.ink.showDrawing({ color, width, points });
+    const takeDown = (): void => view.ink.showDrawing(null);
 
     add(pointer.clientX, pointer.clientY, pointer.pressure);
     show();
-  }
 
-  /** Drops the stroke being drawn without adding it. */
-  cancel(): void {
-    const drawing = this.#drawing;
-    if (!drawing) return;
-    drawing.stop();
-    this.#view.ink.showDrawing(null);
-    this.#drawing = null;
+    return {
+      move(event) {
+        const pressure = (sample: PointerEvent): number => (sample.pointerType === 'pen' ? sample.pressure : NO_PRESSURE);
+        // The browser hands over one event for each frame. The ones it held back
+        // in between make for a smoother line when the pen moves fast.
+        const samples = event.getCoalescedEvents?.() ?? [];
+        for (const sample of samples.length > 0 ? samples : [event]) add(sample.clientX, sample.clientY, pressure(sample));
+        show();
+      },
+
+      up() {
+        takeDown();
+        // Ink drawn while teaching is class ink. Drawn while preparing, it is an object like any other.
+        const id = workspace.newId(teaching ? 'k' : 'o');
+        workspace.run(edit.drawStroke(page, id, teaching ? 'class' : 'permanent', { color, width }, points));
+      },
+
+      cancel: takeDown,
+    };
   }
 }

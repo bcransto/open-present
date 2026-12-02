@@ -1,17 +1,23 @@
 import type { PageView } from '../view/page-view';
 import { NO_PRESSURE } from '../model';
 import { EraserTool } from './eraser';
+import { followPointer } from './follow';
 import { HandTool } from './hand';
 import { PenTool } from './pen';
 import { SelectTool } from './select';
 import { ShapeTool } from './shape';
+import { TapTool } from './tap';
 import { TextTool } from './text';
 import { TextEditing } from './text-editing';
-import type { PagePointer, Tool, ToolId, Workspace } from './types';
+import type { Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
 
 /**
  * Connects the page to the tools: it listens for the pointer on the page area
  * and hands each press to the active tool.
+ *
+ * If the press starts a gesture, such as a drag or a stroke, this follows it
+ * to its end. There is one gesture at a time, and it belongs to the pointer
+ * that started it: another pointer pressing meanwhile starts nothing.
  *
  * It also holds the one rule that applies whatever the tool: while a text box
  * is being typed in, a press outside it saves the box and returns to Select,
@@ -22,6 +28,10 @@ export class Workbench {
   readonly #view: PageView;
   readonly #editing: TextEditing;
   readonly #tools: Record<ToolId, Tool>;
+  /** What the Select tool is while teaching. */
+  readonly #tap: Tool;
+  /** The gesture under way, if there is one: whose it is, and how to drop it. */
+  #gesture: { pointerId: number; drop: () => void } | null = null;
 
   constructor(workspace: Workspace, view: PageView) {
     this.#workspace = workspace;
@@ -35,6 +45,7 @@ export class Workbench {
       eraser: new EraserTool(workspace, view),
       hand: new HandTool(view),
     };
+    this.#tap = new TapTool(workspace, view);
 
     view.viewport.addEventListener('pointerdown', this.#onPointerDown);
     view.viewport.addEventListener('dblclick', this.#onDoubleClick);
@@ -42,13 +53,34 @@ export class Workbench {
 
   destroy(): void {
     this.#workspace.finishEditing();
-    for (const tool of Object.values(this.#tools)) tool.cancel?.();
+    this.cancelGesture();
     this.#view.viewport.removeEventListener('pointerdown', this.#onPointerDown);
     this.#view.viewport.removeEventListener('dblclick', this.#onDoubleClick);
   }
 
+  /**
+   * Drops the gesture under way, if there is one, with nothing changed. Called
+   * when the tool, the mode or the page changes under it.
+   */
+  cancelGesture(): void {
+    this.#gesture?.drop();
+  }
+
+  /** The tool a press goes to. While teaching, tapping stands in for selecting. */
+  get #tool(): Tool {
+    const { tool, mode } = this.#workspace;
+    return mode === 'teach' && tool === 'select' ? this.#tap : this.#tools[tool];
+  }
+
   #onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || this.#isOnScrollbar(event)) return;
+
+    if (this.#gesture) {
+      // A second pointer, such as another finger, starts nothing while the first is at work.
+      if (event.pointerId !== this.#gesture.pointerId) return;
+      // The same pointer pressing again never lifted as far as this page knows. Start afresh.
+      this.cancelGesture();
+    }
 
     const box = this.#editing.element;
     if (box) {
@@ -64,12 +96,32 @@ export class Workbench {
 
     // Stops the press from starting a text selection or moving keyboard focus.
     event.preventDefault();
-    this.#tools[this.#workspace.tool].pointerDown(this.#pointer(event));
+    const gesture = this.#tool.pointerDown(this.#pointer(event));
+    if (gesture) this.#follow(event.pointerId, gesture);
   };
+
+  /** Follows a gesture to its end, and forgets it the moment it is over. */
+  #follow(pointerId: number, gesture: Gesture): void {
+    const over = (): void => {
+      this.#gesture = null;
+    };
+    const drop = followPointer(pointerId, {
+      move: (event) => gesture.move?.(event),
+      up: (event) => {
+        over();
+        gesture.up?.(event);
+      },
+      cancel: () => {
+        over();
+        gesture.cancel?.();
+      },
+    });
+    this.#gesture = { pointerId, drop };
+  }
 
   #onDoubleClick = (event: MouseEvent): void => {
     if (this.#editing.element) return;
-    this.#tools[this.#workspace.tool].doubleClick?.(this.#pointer(event));
+    this.#tool.doubleClick?.(this.#pointer(event));
   };
 
   #pointer(event: MouseEvent): PagePointer {

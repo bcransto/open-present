@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LayerName } from '../format';
   import { hasAction, objectKind, objectName, stackOf } from '../model';
+  import { followPointer } from '../tools/follow';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
@@ -45,9 +46,8 @@
   function rowPressed(event: PointerEvent, id: string): void {
     if (event.button !== 0) return;
     pressed = { id, x: event.clientX, y: event.clientY };
-    window.addEventListener('pointermove', dragMoved);
-    window.addEventListener('pointerup', dragEnded);
-    window.addEventListener('pointercancel', dragCancelled);
+    // Followed the same way as a drag on the page: this pointer only, and Esc drops it.
+    followPointer(event.pointerId, { move: dragMoved, up: dragEnded, cancel: dragCancelled });
   }
 
   function dragMoved(event: PointerEvent): void {
@@ -71,9 +71,6 @@
   function dragCancelled(): void {
     pressed = null;
     drop = null;
-    window.removeEventListener('pointermove', dragMoved);
-    window.removeEventListener('pointerup', dragEnded);
-    window.removeEventListener('pointercancel', dragCancelled);
   }
 
   /** The layer and place under the pointer, ignoring the rows being dragged. */

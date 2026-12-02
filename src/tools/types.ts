@@ -92,9 +92,29 @@ export interface PagePointer {
   onPage: boolean;
 }
 
-export interface Tool {
-  pointerDown(pointer: PagePointer): void;
-  doubleClick?(pointer: PagePointer): void;
-  /** Called when a drag this tool started should be dropped. */
+/**
+ * What a tool does with a press once it is down: a drag of a shape, a stroke
+ * of the pen. The tool only says what happens. Following the pointer, and
+ * deciding when the gesture is over, is done for it in one place: see
+ * `followPointer`.
+ *
+ * It ends exactly once, with `up` or with `cancel`, and never both.
+ */
+export interface Gesture {
+  /** The pointer moved. */
+  move?(event: PointerEvent): void;
+  /** The pointer lifted. Finish what was started. */
+  up?(event: PointerEvent): void;
+  /**
+   * The gesture was dropped: Esc was pressed, the browser took the pointer
+   * away, or the tool, the mode or the page changed under it. Put back
+   * whatever was shown, and change nothing in the lesson.
+   */
   cancel?(): void;
+}
+
+export interface Tool {
+  /** A press on the page area. Gives back a gesture if the press starts one. */
+  pointerDown(pointer: PagePointer): Gesture | void;
+  doubleClick?(pointer: PagePointer): void;
 }

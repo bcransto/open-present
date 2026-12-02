@@ -14,19 +14,30 @@
 
   let host: HTMLDivElement;
   let view = $state.raw<PageView>();
+  let workbench = $state.raw<Workbench>();
 
   // The page is drawn, and the tools are run, by plain DOM code. This
   // component only gives them a place to live and tells the view what to show.
   onMount(() => {
     const created = new PageView(host);
-    const workbench = new Workbench(session, created);
+    const tools = new Workbench(session, created);
     view = created;
+    workbench = tools;
     onview?.(created);
     return () => {
       onview?.(null);
-      workbench.destroy();
+      tools.destroy();
       created.destroy();
     };
+  });
+
+  // What a drag on the page is for: the tool, the mode and the page it is on.
+  const purpose = $derived(`${session.tool} ${session.mode} ${session.page.id}`);
+  // If that changes while something is being dragged or drawn, by a key
+  // pressed part-way, the gesture is dropped: it was for something else.
+  $effect(() => {
+    void purpose;
+    return () => workbench?.cancelGesture();
   });
 
   // Runs again whenever the page in view is a different one or a changed copy
