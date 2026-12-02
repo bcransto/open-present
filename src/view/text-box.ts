@@ -1,6 +1,6 @@
 import type { TextObject } from '../format';
 import { TEXT_LINE_HEIGHT } from '../model';
-import type { TextMeasurer, TextStyle } from '../model';
+import type { Size, TextMeasurer, TextStyle } from '../model';
 import { createObjectElement } from './object-element';
 
 /** Makes the element for a saved text box, to be placed in the page surface. */
@@ -50,24 +50,43 @@ export function drawTextObject(element: HTMLElement, text: TextObject, pageWidth
   if (element.textContent !== text.text) element.textContent = text.text;
 }
 
+/** Measures text boxes as the page draws them, in points. */
+export interface TextRuler {
+  /** The size of a box with this look holding these words. */
+  measure(look: TextBoxLook, words: string, pageWidth: number): Size;
+  /** The same for a saved text box, which is what the model asks for. */
+  measureText: TextMeasurer;
+}
+
 /**
- * Makes the measurer the model asks for: how big a text box is when drawn.
+ * Makes a ruler for the text on a sheet. It draws a box exactly as the page
+ * does, reads its size and takes it away again, all before the screen is next
+ * painted. So it measures the look and words it is given, whether or not that
+ * box is on the page in view, and never a drawing that is out of date.
  *
- * It draws the box exactly as the page does, in the page's own surface, reads
- * its size and takes it away again, all before the screen is next painted. So
- * it measures the text object it is given, whether or not that box is on the
- * page in view, and never a drawing that is out of date.
- *
- * @param scale screen pixels per point in the surface, at the time of asking
+ * The box is drawn in the sheet beside the page's surface, not inside it. The
+ * surface is scaled to fit the window, and a size read back through that
+ * scaling comes out a few millionths of a point off. That is enough to tip a
+ * width over to the next hundredth when it is rounded up for saving, so the
+ * same words could be saved a different width at a different zoom. Out here a
+ * size comes back exactly as it was laid out.
  */
-export function createTextMeasurer(surface: HTMLElement, scale: () => number): TextMeasurer {
-  return (text, pageWidth) => {
+export function createTextRuler(sheet: HTMLElement): TextRuler {
+  const measure = (look: TextBoxLook, words: string, pageWidth: number): Size => {
+    const host = document.createElement('div');
+    host.className = 'op-surface';
+    host.style.visibility = 'hidden';
     const element = createTextElement();
-    drawTextObject(element, text, pageWidth);
-    element.style.visibility = 'hidden';
-    surface.append(element);
+    styleTextBox(element, look, pageWidth);
+    element.textContent = words;
+    host.append(element);
+    sheet.append(host);
     const box = element.getBoundingClientRect();
-    element.remove();
-    return { width: box.width / scale(), height: box.height / scale() };
+    host.remove();
+    return { width: box.width, height: box.height };
+  };
+  return {
+    measure,
+    measureText: (text, pageWidth) => measure({ ...text, autoWidth: text.autoWidth ?? false }, text.text, pageWidth),
   };
 }

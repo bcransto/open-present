@@ -2,7 +2,7 @@ import { cleanText, hugWidth } from '../model';
 import type { TextStyle } from '../model';
 import { createObjectElement } from './object-element';
 import { styleTextBox } from './text-box';
-import type { TextBoxLook } from './text-box';
+import type { TextBoxLook, TextRuler } from './text-box';
 
 /**
  * A text box that can be typed in, placed in the page surface exactly where
@@ -10,12 +10,12 @@ import type { TextBoxLook } from './text-box';
  */
 export class TextBoxEditor {
   readonly element: HTMLDivElement;
-  readonly #surface: HTMLElement;
+  readonly #ruler: TextRuler;
   readonly #pageWidth: number;
   #look: TextBoxLook;
 
-  constructor(surface: HTMLElement, look: TextBoxLook, text: string, pageWidth: number) {
-    this.#surface = surface;
+  constructor(surface: HTMLElement, ruler: TextRuler, look: TextBoxLook, text: string, pageWidth: number) {
+    this.#ruler = ruler;
     this.#pageWidth = pageWidth;
     this.#look = look;
 
@@ -57,10 +57,10 @@ export class TextBoxEditor {
 
   /** The text as typed, tidied, and the box's width in points. */
   read(): { text: string; width: number } {
-    // The surface is scaled to fit the window. Measure in its own units.
-    const scale = this.#surface.getBoundingClientRect().width / this.#surface.offsetWidth || 1;
-    const width = this.element.getBoundingClientRect().width / scale;
-    return { text: cleanText(this.element.innerText), width: hugWidth(width) };
+    const text = cleanText(this.element.innerText);
+    // Measured as the saved box will be, so the two always agree.
+    const { width } = this.#ruler.measure(this.#look, text, this.#pageWidth);
+    return { text, width: hugWidth(width) };
   }
 
   destroy(): void {

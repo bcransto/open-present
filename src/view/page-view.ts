@@ -5,7 +5,8 @@ import { InkLayer } from './ink-element';
 import { ObjectLayer } from './object-layer';
 import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
-import { createTextMeasurer } from './text-box';
+import { createTextRuler } from './text-box';
+import type { TextRuler } from './text-box';
 import './page-view.css';
 
 export interface PageViewState extends ObjectLayerState {
@@ -44,7 +45,9 @@ export class PageView {
   readonly objects: ObjectLayer;
   /** The page's class ink, and the stroke being drawn. */
   readonly ink: InkLayer;
-  /** How big a text box is when drawn here, which only the page that draws it can say. */
+  /** Measures text as it is drawn here, which only the page that draws it can do. */
+  readonly ruler: TextRuler;
+  /** How big a saved text box is when drawn here. This is what the model asks for. */
   readonly measureText: TextMeasurer;
 
   readonly #background: PdfBackground;
@@ -72,7 +75,8 @@ export class PageView {
     host.append(this.viewport);
 
     this.objects = new ObjectLayer(this.surface);
-    this.measureText = createTextMeasurer(this.surface, () => this.#scale);
+    this.ruler = createTextRuler(this.sheet);
+    this.measureText = this.ruler.measureText;
     this.ink = new InkLayer(this.surface);
     this.#background = new PdfBackground(this.sheet);
     this.#resizeObserver = new ResizeObserver(() => this.#layout());

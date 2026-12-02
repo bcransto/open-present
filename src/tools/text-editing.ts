@@ -37,7 +37,8 @@ export class TextEditing {
     const page = workspace.page;
     const [x, y] = placeTextBox(point, style.fontSize, page.size);
 
-    const box = new TextBoxEditor(this.#view.surface, { ...style, x, y, width: 1, autoWidth: true }, '', page.size[0]);
+    const look = { ...style, x, y, width: 1, autoWidth: true };
+    const box = new TextBoxEditor(this.#view.surface, this.#view.ruler, look, '', page.size[0]);
     this.#box = box;
     workspace.beginEditing(
       {
@@ -79,6 +80,7 @@ export class TextEditing {
 
     const box = new TextBoxEditor(
       this.#view.surface,
+      this.#view.ruler,
       { ...style, x: object.x, y: object.y, width: object.width, autoWidth },
       object.text,
       page.size[0],
