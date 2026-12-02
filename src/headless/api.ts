@@ -12,6 +12,13 @@ import type { LessonDescription, Step, StepResult } from './steps';
 export interface Headless {
   /** Starts a new lesson: one empty portrait page. */
   create(title?: string): void;
+  /**
+   * Starts a new lesson from the bytes of a PDF, as New from PDF does in the
+   * app: one page for each page of the PDF, and named after the file.
+   *
+   * @param fileName the PDF's file name, such as `Energy Transfer.pdf`
+   */
+  createFromPdf(pdf: Base64, fileName: string): Promise<void>;
   /** Opens a lesson from the bytes of a `.op` file. Says anything that was wrong but not fatal. */
   open(file: Base64): { warnings: string[]; readOnly: boolean };
   /** Runs steps on the open lesson, in order, and says what each did. */
@@ -24,9 +31,12 @@ export interface Headless {
    * Draws a page, as the app shows it while preparing or while teaching, and
    * resolves once it is fully drawn. The sheet is then `.op-page` on this page.
    *
-   * @param width how wide to draw the sheet, in CSS pixels
+   * @param options.width how wide to draw the sheet, in CSS pixels
+   * @param options.tapped while teaching, the ids of buttons that have been
+   *   tapped since the lesson started, in order, wherever in the lesson they
+   *   are. The page is drawn as those taps leave it.
    */
-  show(options: { page: number; mode: 'prep' | 'teach'; width: number }): Promise<{ width: number; height: number }>;
+  show(options: { page: number; mode: 'prep' | 'teach'; width: number; tapped?: string[] }): Promise<{ width: number; height: number }>;
 }
 
 /** Bytes as text, which is how they cross between the page and whatever drives it. */

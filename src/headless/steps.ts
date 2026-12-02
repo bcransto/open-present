@@ -411,6 +411,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   },
 };
 
+/** The name of every kind of step there is. */
+export const STEP_NAMES = Object.keys(STEPS) as Array<Step['do']>;
+
 /**
  * Runs steps in order on the open lesson, and says what each did.
  *
@@ -422,7 +425,7 @@ export function runSteps(context: StepContext, steps: readonly Step[]): StepResu
   steps.forEach((step, index) => {
     const run = (STEPS as Record<string, ((context: StepContext, step: Step) => Omit<StepResult, 'step'>) | undefined>)[step.do];
     const where = `Step ${index + 1} (${String(step.do)})`;
-    if (!run) throw new CommandError(`${where} is not a step this tool knows. It knows: ${Object.keys(STEPS).join(', ')}.`);
+    if (!run) throw new CommandError(`${where} is not a step this tool knows. It knows: ${STEP_NAMES.join(', ')}.`);
     try {
       results.push({ step: step.do, ...run(context, step) });
     } catch (error) {

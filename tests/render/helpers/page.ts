@@ -174,3 +174,20 @@ export async function dragRow(page: Page, name: string, target: Locator, where: 
   await page.mouse.move(to.x + 40, y, { steps: 3 });
   await page.mouse.up();
 }
+
+/**
+ * Waits until the page's PDF background is drawn at the size the sheet is
+ * now. After the sheet changes size, as it does on the way into Teach, the
+ * app keeps the old drawing up, stretched, until a sharp one is ready. A
+ * picture taken before then is of the stretched one.
+ */
+export async function expectSharpBackground(page: Page): Promise<void> {
+  const pixelsOff = (): Promise<number | null> =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas.op-background');
+      const paper = document.querySelector<HTMLElement>('.op-page');
+      if (!canvas || !paper) return null;
+      return canvas.width - Math.round(paper.getBoundingClientRect().width * window.devicePixelRatio);
+    });
+  await expect.poll(pixelsOff, 'the background is drawn at the size of the sheet').toBe(0);
+}

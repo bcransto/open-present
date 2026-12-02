@@ -1,8 +1,9 @@
 import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
-import { LessonDocument, blankLesson, hiddenOn } from '../model';
+import { CommandError, LessonDocument, blankLesson, hiddenOn } from '../model';
 import { PAGE_GUTTER } from '../view/fit';
 import { PageView } from '../view/page-view';
-import { describeLesson, runSteps } from './steps';
+import { PdfError, lessonFileFromPdf } from '../view/pdf';
+import { describeLesson, runSteps, shownAfterTaps } from './steps';
 import type { Base64, Headless } from './api';
 
 const toBytes = (text: Base64): Uint8Array => Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
@@ -27,6 +28,16 @@ const headless: Headless = {
   create(title) {
     doc = new LessonDocument(blankLesson(title));
     settle();
+  },
+
+  async createFromPdf(pdf, fileName) {
+    try {
+      doc = new LessonDocument(await lessonFileFromPdf(fileName, toBytes(pdf)));
+      settle();
+    } catch (error) {
+      if (error instanceof PdfError) throw new Error(error.message);
+      throw error;
+    }
   },
 
   open(file) {
@@ -54,18 +65,20 @@ const headless: Headless = {
     return toBase64(writeLessonFile({ lesson: doc.lesson, assets: doc.assets }));
   },
 
-  async show({ page: number, mode, width }) {
+  async show({ page: number, mode, width, tapped = [] }) {
     const page = doc.lesson.pages[number - 1];
     if (!page) throw new Error(`There is no page ${number}. The lesson has ${doc.lesson.pages.length}.`);
     const teaching = mode === 'teach';
+    if (!teaching && tapped.length > 0) throw new CommandError('A button can only be tapped while teaching.');
+    // As when teaching starts: whatever starts hidden is not there, until a tap shows it.
+    const hidden = teaching ? hiddenOn(page, shownAfterTaps(doc.lesson, tapped)) : new Set<string>();
     const draw = (): void =>
       view.show(page, doc.assets, {
         tool: 'select',
         selection: [],
         editingId: null,
         teaching,
-        // As when teaching starts: whatever starts hidden is not there.
-        hidden: teaching ? hiddenOn(page, new Map()) : new Set(),
+        hidden,
         highlightId: null,
       });
 

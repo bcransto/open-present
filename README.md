@@ -197,17 +197,26 @@ npm run op -- describe lesson.op
 ```
 
 ```bash
-npm run op -- draw lesson.op --page 1 --mode teach --out page-1.png
+npm run op -- draw lesson.op --page 1 --mode teach --tap o2 --out page-1.png
 ```
 
 ```bash
-npm run op -- run steps.json --out lesson.op
+npm run op -- draw lesson.op --all --out pictures/
+```
+
+```bash
+npm run op -- run steps.json --pdf worksheet.pdf --out lesson.op --draw pictures/
 ```
 
 - **check** says whether a file is a lesson this version can open.
 - **describe** prints each page and object, with the box every object covers.
-- **draw** makes a picture of one page, as it is while preparing or while teaching.
-- **run** builds a lesson from a list of steps, or changes one given with `--lesson`, and saves it.
+- **draw** makes a picture of one page, or with `--all` of every page, as it is while preparing or
+  while teaching. `--tap` names a button that has been tapped, once for each tap, so a page can be
+  drawn part-way through a lesson.
+- **run** builds a lesson from a list of steps and saves it. It starts from an empty lesson, from
+  one given with `--lesson`, or from a PDF given with `--pdf`, which makes one page for each page
+  of the PDF as New from PDF does. With `--draw` it then draws every page into a folder, so a
+  lesson can be built and looked at in one go.
 
 A step names one thing a person can do in the app, and is carried out by the same function the
 app's own tool calls:
@@ -224,14 +233,34 @@ app's own tool calls:
 ]
 ```
 
-Objects are numbered as they are made: `o1`, `o2` and so on. The steps there are so far are
-`addBlankPage`, `addText`, `addShape`, `labelShapes`, `setStartsHidden`, `setTapTarget`,
-`alignObjects` and `undo`. They are set out in `src/headless/steps.ts`, and each of the other
-editing functions in `src/model/edit.ts` gets one the same way.
+Objects are numbered as they are made: `o1`, `o2` and so on. A step is about the first page unless
+it says otherwise, with `"page": 2`.
+
+There is a step for every function in `src/model/edit.ts`, under the function's own name, and one
+each for `undo` and `redo`:
+
+| Steps | What they do |
+| --- | --- |
+| `addBlankPage` | add a page |
+| `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting, and whether it hugs them |
+| `addShape`, `restyleShapes`, `labelShapes` | draw a shape, change its kind and look, and label it |
+| `drawStroke`, `eraseStrokes`, `wipeClassInk` | draw ink of either kind, rub strokes out, and clear a page's class ink |
+| `moveObjects`, `alignObjects`, `distributeObjects`, `setFrameField` | drag, line up, space out, and type a position or size |
+| `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers |
+| `deleteObjects`, `setStartsHidden`, `setTapTarget` | delete, hide at the start, and make a button |
+
+What each one takes is set out in `Step` in `src/headless/steps.ts`. The table of steps there is
+typed from `edit.ts`, so an editing function added without a step does not compile.
+
+A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
+height for a text box, a tap on a button that is hidden. Where the app tidies what it is given, so
+does the step. A move stops at the page's edge, and ink is kept on the page.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
-very pictures the app is checked against, and a lesson it builds from steps must be the same file,
-to the byte, as the app saves when the same things are done with the mouse.
+very pictures the app is checked against. And a lesson that uses every kind of step, built once in
+the app with the mouse and once by the tool, must be the same file to the byte, with the same
+pictures while preparing, while teaching, and after a button has been tapped. That test fails if
+there is a kind of step it does not use, so a new one has to be added to it.
 
 ### Tests
 

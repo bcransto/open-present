@@ -6,10 +6,27 @@ import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
-import type { ShapeObject, TextObject } from '../../src/format';
+import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
+import { STEP_NAMES } from '../../src/headless/steps';
 import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
+import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile } from './helpers/disk';
-import { addText, selectRows, sheet, stroke, teach } from './helpers/page';
+import {
+  addText,
+  counter,
+  dragRow,
+  expectSharpBackground,
+  importPdf,
+  layerGroup,
+  prep,
+  selectRows,
+  setField,
+  shapeKindButton,
+  sheet,
+  stroke,
+  swatch,
+  teach,
+} from './helpers/page';
 import { MODES, PICTURE, fixtures, pictureName } from './helpers/pictures';
 import { drawnBoxes } from './helpers/seen';
 
@@ -215,6 +232,295 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
       const out = testInfo.outputPath(`tool-${mode}.png`);
       await op('draw', lessonFile, '--mode', mode, '--width', String(fromTheApp.width), '--out', out);
       expectSamePicture(testInfo, readFileSync(out), fromTheApp.png, `built-lesson-${mode}`);
+    }
+  });
+});
+
+/**
+ * The exit test for stage 1 of phase 2: the tool can do everything the app can.
+ *
+ * A lesson is started from a PDF and worked on with every tool and control
+ * the app has: typed, drawn, restyled, dragged, lined up, reordered, undone,
+ * and written on while teaching. Then the tool builds it again from a list of
+ * steps, one for each thing that was done by hand.
+ *
+ * Where the mouse decided a number (where a click landed, how far a drag
+ * went) the steps are given the number the app saved. Everything else they
+ * have to arrive at themselves. The two must be the same file to the byte,
+ * with every object in the same box, and the same pictures of the first page:
+ * while preparing, while teaching, and after its button has been tapped.
+ *
+ * The list has to use every kind of step there is. So a kind of step added
+ * later fails here until it is done by hand above and by the tool below.
+ */
+test.describe('everything the app can do, the tool can do from steps', () => {
+  test.use({ viewport: { width: 1100, height: 1400 }, deviceScaleFactor: 2 });
+
+  const PDF = buildPdf([{ width: 612, height: 792, gray: 0.94, text: 'Forces' }]);
+
+  test('the same file, the same boxes and the same pictures, with every kind of step used', async ({ page }, testInfo) => {
+    test.slow();
+    const text = page.getByRole('region', { name: 'Text' });
+    const arrange = page.getByRole('region', { name: 'Arrange' });
+    const action = page.getByRole('region', { name: 'Action' });
+    /** Draws a shape of the kind last chosen, and leaves it selected with the Select tool. */
+    const drawShape = async (from: [number, number], to: [number, number]): Promise<void> => {
+      await stroke(page, from, to);
+      await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
+    };
+    /** Saves the lesson as it stands, and gives back the file and the lesson in it. */
+    const save = async (): Promise<{ bytes: Uint8Array; lesson: Lesson }> => {
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Meta+s');
+      await expect(page.locator('header .state')).toHaveCount(0);
+      const bytes = (await readDiskFile(page, 'Forces.op'))!;
+      return { bytes, lesson: readLessonFile(bytes).lesson };
+    };
+    const byId = <T extends LessonObject>(objects: readonly LessonObject[], id: string): T => objects.find((object) => object.id === id) as T;
+
+    // ---- In the app, by hand ----
+    await fakeDisk(page);
+    await page.goto('./');
+    await importPdf(page, 'Forces.pdf', PDF);
+    await expect(counter(page)).toHaveText('1 / 1');
+    await expect(page.locator('canvas.op-background')).toBeVisible();
+
+    // One of everything, each as it is when new: o1 to o7.
+    await addText(page, 50, 40, 'Kinetic energy');
+    await addText(page, 50, 110, 'Energy cannot be created or destroyed');
+    await page.keyboard.press('u');
+    await drawShape([50, 200], [150, 240]);
+    await page.keyboard.press('u');
+    await shapeKindButton(page, 'Ellipse').click();
+    await drawShape([220, 190], [320, 250]);
+    await page.keyboard.press('u');
+    await shapeKindButton(page, 'Line').click();
+    await drawShape([50, 300], [200, 330]);
+    await page.keyboard.press('b');
+    await stroke(page, [50, 380], [110, 360], [190, 390], [280, 370]);
+    await swatch(page, 'Pen colour', 'Highlighter').click();
+    await swatch(page, 'Pen width', 'Marker').click();
+    await stroke(page, [48, 55], [140, 57], [230, 56]);
+    await page.keyboard.press('v');
+    // Saved here to learn where the mouse put each of them, before anything is moved.
+    const born = (await save()).lesson.pages[0]!.objects;
+
+    // Changed from the controls.
+    await selectRows(page, 'Kinetic energy');
+    await text.getByRole('button', { name: 'Bold', exact: true }).click();
+    await setField(text.getByLabel('Size'), '30');
+    await selectRows(page, 'Energy cannot');
+    await setField(arrange.getByLabel('W', { exact: true }), '150');
+    await arrange.getByLabel('Fit width to text').check();
+    await arrange.getByLabel('Fit width to text').uncheck();
+    await action.getByLabel('Hidden when the lesson starts').check();
+    await selectRows(page, 'Rectangle');
+    await setField(page.getByLabel('Label'), 'Reveal');
+    await swatch(page, 'Fill', 'None').click();
+    await swatch(page, 'Outline', 'Red').click();
+    await action.getByRole('list').getByLabel('Energy cannot').check();
+    await selectRows(page, 'Ellipse');
+    await setField(arrange.getByLabel('X', { exact: true }), '250.5');
+    await setField(arrange.getByLabel('H', { exact: true }), '80');
+
+    // The button dragged by an awkward amount. Saved again, to learn how far it went.
+    await page.keyboard.press('Escape');
+    await stroke(page, [100, 220], [113, 231]);
+    const dragged = (await save()).lesson.pages[0]!.objects;
+
+    // Lined up and spaced out.
+    await selectRows(page, 'Reveal', 'Ellipse');
+    await arrange.getByRole('button', { name: 'Align top edges' }).click();
+    await selectRows(page, 'Reveal', 'Ellipse', 'Line');
+    await arrange.getByRole('button', { name: 'Distribute horizontally' }).click();
+
+    // Sent to another layer, sent to the back, and dropped among the ink by its row.
+    await selectRows(page, 'Line');
+    await arrange.getByRole('button', { name: 'Base', exact: true }).click();
+    await selectRows(page, 'Ellipse');
+    await arrange.getByRole('button', { name: 'Send to back' }).click();
+    await dragRow(page, 'Kinetic energy', layerGroup(page, 'Upper').locator('ul'), 'into');
+
+    // A change taken back and put back.
+    await selectRows(page, 'Kinetic energy');
+    await text.getByRole('button', { name: 'Italic', exact: true }).click();
+    await page.keyboard.press('Meta+z');
+    await page.keyboard.press('Shift+Meta+z');
+
+    // A second thing for the button to show, then deleted: o8.
+    await page.keyboard.press('u');
+    await shapeKindButton(page, 'Rectangle').click();
+    await drawShape([380, 300], [430, 340]);
+    await selectRows(page, 'Reveal');
+    await action.getByRole('list').getByLabel('Rectangle').check();
+    await selectRows(page, 'Rectangle');
+    await page.keyboard.press('Backspace');
+
+    // A second page, with a text box whose words are then changed by typing in it: o9.
+    await page.getByRole('button', { name: 'New landscape page' }).click();
+    await expect(counter(page)).toHaveText('2 / 2');
+    await addText(page, 80, 60, 'Second page');
+    await sheet(page).dblclick({ position: { x: 100, y: 68 } });
+    await page.keyboard.press('End');
+    await page.keyboard.type(' of two');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.op-text-editor')).toHaveCount(0);
+
+    // Class ink. On the second page two strokes, one rubbed out: k1 and k2.
+    // On the first, one cleared away and one left: k3 and k4.
+    await teach(page);
+    await page.keyboard.press('b');
+    await stroke(page, [100, 200], [200, 230], [320, 210]);
+    await stroke(page, [100, 320], [220, 330]);
+    await page.keyboard.press('e');
+    await stroke(page, [160, 300], [160, 350]);
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await page.keyboard.press('b');
+    await stroke(page, [330, 120], [400, 150], [430, 120]);
+    await page.keyboard.press('c');
+    await stroke(page, [300, 500], [420, 520]);
+    await prep(page);
+    await page.keyboard.press('v');
+    const fromTheApp = await save();
+
+    const boxesInTheApp = await drawnBoxes(page);
+    /** A picture of the sheet as the app shows it now, and how wide the sheet is. */
+    const pictureOfTheApp = async (): Promise<{ width: number; png: Buffer }> => {
+      await page.mouse.move(2, 2);
+      await expectSharpBackground(page);
+      const box = (await sheet(page).boundingBox())!;
+      expect(box.y + box.height, 'the whole page is in view').toBeLessThanOrEqual(1400);
+      return { width: box.width, png: await sheet(page).screenshot({ scale: 'device' }) };
+    };
+    const appInPrep = await pictureOfTheApp();
+    await teach(page);
+    const appInTeach = await pictureOfTheApp();
+    await page.locator('.op-shape').filter({ has: page.locator('.op-shape-label', { hasText: 'Reveal' }) }).click();
+    await expect(page.locator('.op-text').filter({ hasText: 'Energy cannot' })).toBeVisible();
+    const appAfterTheTap = await pictureOfTheApp();
+
+    // ---- By the tool, from steps ----
+    const [first, second] = fromTheApp.lesson.pages as [Lesson['pages'][number], Lesson['pages'][number]];
+    const boxOf = ({ x, y, width, height }: ShapeObject) => ({ x, y, width, height });
+    const question = byId<TextObject>(born, 'o1');
+    const law = byId<TextObject>(born, 'o2');
+    const button = byId<ShapeObject>(born, 'o3');
+    const pen = byId<InkObject>(born, 'o6');
+    const highlighter = byId<InkObject>(born, 'o7');
+    const buttonDragged = byId<ShapeObject>(dragged, 'o3');
+    const red = byId<ShapeObject>(first.objects, 'o3').stroke;
+    // Where the dragged row landed among the ink: how many strokes are above it.
+    const heading = byId<TextObject>(first.objects, 'o1');
+    const rowsAbove = first.objects.filter((object) => object.layer === 'upper' && object.z > heading.z).length;
+    const { x, y, fontSize, bold, italic, align, color } = byId<TextObject>(second.objects, 'o9');
+    const [onTheSecond] = second.classInk;
+    const [onTheFirst] = first.classInk;
+    expect(second.classInk.map((each) => each.id)).toEqual(['k1']);
+    expect(first.classInk.map((each) => each.id)).toEqual(['k4']);
+    // Where these three were drawn makes no difference to the file: the app rubbed all of them out again.
+    const anywhere = { x: 400, y: 300, width: 50, height: 40 };
+    const anyStroke: Array<[number, number]> = [[10, 10], [20, 20]];
+
+    const steps: Step[] = [
+      { do: 'addText', at: [question.x, question.y], words: 'Kinetic energy' },
+      { do: 'addText', at: [law.x, law.y], words: 'Energy cannot be created or destroyed' },
+      { do: 'addShape', box: boxOf(button) },
+      { do: 'addShape', shape: 'ellipse', box: boxOf(byId<ShapeObject>(born, 'o4')) },
+      { do: 'addShape', shape: 'line', box: boxOf(byId<ShapeObject>(born, 'o5')) },
+      { do: 'drawStroke', points: pen.points },
+      { do: 'drawStroke', pen: { color: highlighter.color, width: highlighter.width }, points: highlighter.points },
+
+      { do: 'restyleText', ids: ['o1'], style: { bold: true } },
+      { do: 'restyleText', ids: ['o1'], style: { fontSize: 30 } },
+      { do: 'setFrameField', id: 'o2', field: 'width', value: 150 },
+      { do: 'setFitsWidth', id: 'o2', fits: true },
+      { do: 'setFitsWidth', id: 'o2', fits: false },
+      { do: 'setStartsHidden', id: 'o2', hidden: true },
+      { do: 'labelShapes', ids: ['o3'], label: 'Reveal' },
+      { do: 'restyleShapes', ids: ['o3'], style: { fill: null } },
+      { do: 'restyleShapes', ids: ['o3'], style: { stroke: red } },
+      { do: 'setTapTarget', button: 'o3', target: 'o2' },
+      { do: 'setFrameField', id: 'o4', field: 'x', value: 250.5 },
+      { do: 'setFrameField', id: 'o4', field: 'height', value: 80 },
+
+      { do: 'moveObjects', ids: ['o3'], by: [buttonDragged.x - button.x, buttonDragged.y - button.y] },
+      { do: 'alignObjects', ids: ['o3', 'o4'], how: 'top' },
+      { do: 'distributeObjects', ids: ['o3', 'o4', 'o5'], axis: 'horizontal' },
+      { do: 'sendToLayer', ids: ['o5'], layer: 'base' },
+      { do: 'shiftObjects', ids: ['o4'], shift: 'back' },
+      { do: 'restackObjects', ids: ['o1'], layer: 'upper', index: rowsAbove },
+
+      { do: 'restyleText', ids: ['o1'], style: { italic: true } },
+      { do: 'undo' },
+      { do: 'redo' },
+
+      { do: 'addShape', box: anywhere },
+      { do: 'setTapTarget', button: 'o3', target: 'o8' },
+      { do: 'deleteObjects', ids: ['o8'] },
+
+      { do: 'addBlankPage', orientation: 'landscape', after: 1 },
+      { do: 'addText', page: 2, at: [x, y], words: 'Second page', style: { fontSize, bold, italic, align, color } },
+      { do: 'editText', page: 2, id: 'o9', words: 'Second page of two' },
+
+      { do: 'drawStroke', page: 2, ink: 'class', pen: { color: onTheSecond!.color, width: onTheSecond!.width }, points: onTheSecond!.points },
+      { do: 'drawStroke', page: 2, ink: 'class', points: anyStroke },
+      { do: 'eraseStrokes', page: 2, ids: ['k2'] },
+      { do: 'drawStroke', ink: 'class', points: anyStroke },
+      { do: 'wipeClassInk' },
+      { do: 'drawStroke', ink: 'class', pen: { color: onTheFirst!.color, width: onTheFirst!.width }, points: onTheFirst!.points },
+    ];
+    expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
+
+    const pdfFile = testInfo.outputPath('Forces.pdf');
+    const stepsFile = testInfo.outputPath('steps.json');
+    const lessonFile = testInfo.outputPath('built.op');
+    const pictures = testInfo.outputPath('pictures');
+    writeFileSync(pdfFile, PDF);
+    writeFileSync(stepsFile, JSON.stringify(steps));
+    const report = JSON.parse(await op('run', stepsFile, '--pdf', pdfFile, '--out', lessonFile, '--draw', pictures, '--width', String(appInPrep.width))) as {
+      steps: StepResult[];
+      lesson: LessonDescription;
+      pictures: string[];
+    };
+
+    // Each step did what the app's Undo button would have called it.
+    expect(report.steps.map((step) => step.did)).toEqual([
+      'Add Text', 'Add Text', 'Add Shape', 'Add Shape', 'Add Shape', 'Draw', 'Draw',
+      'Change Text', 'Change Text', 'Resize', 'Change Width', 'Change Width', 'Hide at Start', 'Change Label', 'Change Shape', 'Change Shape', 'Change Action', 'Move', 'Resize',
+      'Move', 'Align', 'Distribute', 'Change Layer', 'Reorder', 'Reorder',
+      'Change Text', 'Undo Change Text', 'Redo Change Text',
+      'Add Shape', 'Change Action', 'Delete',
+      'Add Page', 'Add Text', 'Edit Text',
+      'Draw', 'Draw', 'Erase', 'Draw', 'Clear Class Ink', 'Draw',
+    ]);
+
+    // The same file, to the byte.
+    const fromTheTool = new Uint8Array(readFileSync(lessonFile));
+    expect(readLessonFile(fromTheTool).lesson).toEqual(fromTheApp.lesson);
+    expect(Buffer.from(fromTheTool).equals(Buffer.from(fromTheApp.bytes)), 'the two files are the same bytes').toBe(true);
+
+    // Every object on the first page in the box the app draws it in.
+    expect(report.lesson.pages[0]!.objects.map((object) => object.id).sort()).toEqual(Object.keys(boxesInTheApp).sort());
+    for (const object of report.lesson.pages[0]!.objects) {
+      const drawn = boxesInTheApp[object.id]!;
+      for (const side of ['left', 'top', 'width', 'height'] as const) {
+        expect(Math.abs(object.box![side] - drawn[side]), `${object.id} ${side}`).toBeLessThan(1 / 64 + 0.001);
+      }
+    }
+
+    // The same picture while preparing, which the run drew along with every other page.
+    expect(report.pictures).toEqual([`${pictures}/page-1.png`, `${pictures}/page-2.png`]);
+    expectSamePicture(testInfo, readFileSync(report.pictures[0]!), appInPrep.png, 'every-step-prep');
+
+    // And while teaching: as the lesson starts, and after the button has been tapped.
+    for (const [name, fromTheApp, taps] of [
+      ['every-step-teach', appInTeach, []],
+      ['every-step-teach-tapped', appAfterTheTap, ['--tap', 'o3']],
+    ] as const) {
+      const out = testInfo.outputPath(`${name}.png`);
+      await op('draw', lessonFile, '--mode', 'teach', ...taps, '--width', String(fromTheApp.width), '--out', out);
+      expectSamePicture(testInfo, readFileSync(out), fromTheApp.png, name);
     }
   });
 });
