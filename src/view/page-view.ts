@@ -107,6 +107,17 @@ export class PageView {
     if (turned) this.viewport.scrollTop = 0;
   }
 
+  /**
+   * Resolves once the page last shown is fully drawn: its fonts are loaded and
+   * its PDF background, if it has one, is on the sheet at the size it is now.
+   * Rejects if the background could not be drawn. Until then a picture of the
+   * page could be of a page half drawn.
+   */
+  async ready(): Promise<void> {
+    await document.fonts.ready;
+    await this.#background.whenDrawn();
+  }
+
   /** Screen pixels per PDF point at the page's current size. */
   get scale(): number {
     return this.#scale;

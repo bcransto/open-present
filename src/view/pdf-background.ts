@@ -31,6 +31,12 @@ export class PdfBackground {
   /** Goes up whenever what should be on screen changes, so a slow drawing can tell it is stale. */
   #generation = 0;
   #cancelDrawing: (() => void) | null = null;
+  /** The latest drawing asked for, from when it was asked for until it is up, has failed or was overtaken. */
+  #work: Promise<void> = Promise.resolve();
+  /** Ends the wait for a drawing that was put off and then overtaken before it began. */
+  #giveUpWaiting: (() => void) | null = null;
+  /** Why the background asked for could not be drawn, if it could not. */
+  #failure: unknown = null;
 
   constructor(sheet: HTMLElement) {
     this.#sheet = sheet;
@@ -67,12 +73,29 @@ export class PdfBackground {
     this.#target = target;
     if (samePage) {
       // Only the size changed. Keep the old drawing up until the size settles.
-      this.#timer = setTimeout(() => void this.#draw(target), RESIZE_DELAY);
+      this.#work = new Promise((done) => {
+        this.#giveUpWaiting = done;
+        this.#timer = setTimeout(() => void this.#draw(target).then(done), RESIZE_DELAY);
+      });
     } else {
       // Another page. The old drawing would be wrong, so take it down now.
       this.#removeCanvas();
-      void this.#draw(target);
+      this.#work = this.#draw(target);
     }
+  }
+
+  /**
+   * Resolves once the background last asked for is on the sheet, or there is
+   * none to draw. Rejects if it could not be drawn.
+   */
+  async whenDrawn(): Promise<void> {
+    // Something newer may be asked for while waiting. Wait for that instead.
+    let generation: number;
+    do {
+      generation = this.#generation;
+      await this.#work;
+    } while (generation !== this.#generation);
+    if (this.#failure) throw this.#failure;
   }
 
   destroy(): void {
@@ -88,6 +111,9 @@ export class PdfBackground {
 
   #stopPending(): void {
     clearTimeout(this.#timer);
+    this.#giveUpWaiting?.();
+    this.#giveUpWaiting = null;
+    this.#failure = null;
     this.#generation++;
     this.#cancelDrawing?.();
     this.#cancelDrawing = null;
@@ -124,7 +150,9 @@ export class PdfBackground {
     } catch (error) {
       // A drawing that was overtaken is cancelled on purpose. Anything else is
       // a real failure: leave the page white and say why in the console.
-      if (!stale()) console.error(`Could not draw the background of PDF page ${target.pdfPage}.`, error);
+      if (stale()) return;
+      this.#failure = error;
+      console.error(`Could not draw the background of PDF page ${target.pdfPage}.`, error);
     }
   }
 }
