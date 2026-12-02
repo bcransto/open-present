@@ -1,0 +1,94 @@
+import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
+import { LessonDocument, blankLesson, hiddenOn } from '../model';
+import { PAGE_GUTTER } from '../view/fit';
+import { PageView } from '../view/page-view';
+import { describeLesson, runSteps } from './steps';
+import type { Base64, Headless } from './api';
+
+const toBytes = (text: Base64): Uint8Array => Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
+const toBase64 = (bytes: Uint8Array): Base64 => {
+  let text = '';
+  for (let start = 0; start < bytes.length; start += 0x8000) text += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  return btoa(text);
+};
+
+const stage = document.getElementById('stage');
+if (!stage) throw new Error('OpenPresent: #stage is missing from the headless page.');
+const view = new PageView(stage);
+let doc = new LessonDocument(blankLesson());
+
+/** Puts the first page on the sheet, so there is somewhere to measure text from the start. */
+function settle(): void {
+  view.show(doc.lesson.pages[0]!, doc.assets);
+}
+settle();
+
+const headless: Headless = {
+  create(title) {
+    doc = new LessonDocument(blankLesson(title));
+    settle();
+  },
+
+  open(file) {
+    try {
+      const opened = readLessonFile(toBytes(file));
+      doc = new LessonDocument(opened, { readOnly: opened.readOnly });
+      settle();
+      return { warnings: opened.warnings, readOnly: opened.readOnly };
+    } catch (error) {
+      // Only the message crosses to whatever is driving this page.
+      if (error instanceof LessonFormatError) throw new Error(error.message);
+      throw error;
+    }
+  },
+
+  run(steps) {
+    return runSteps({ doc, measureText: view.measureText }, steps);
+  },
+
+  describe() {
+    return describeLesson(doc.lesson, view.measureText);
+  },
+
+  save() {
+    return toBase64(writeLessonFile({ lesson: doc.lesson, assets: doc.assets }));
+  },
+
+  async show({ page: number, mode, width }) {
+    const page = doc.lesson.pages[number - 1];
+    if (!page) throw new Error(`There is no page ${number}. The lesson has ${doc.lesson.pages.length}.`);
+    const teaching = mode === 'teach';
+    const draw = (): void =>
+      view.show(page, doc.assets, {
+        tool: 'select',
+        selection: [],
+        editingId: null,
+        teaching,
+        // As when teaching starts: whatever starts hidden is not there.
+        hidden: teaching ? hiddenOn(page, new Map()) : new Set(),
+        highlightId: null,
+      });
+
+    // The view fits the page to the space it is given. Give it the space that
+    // makes the sheet the width asked for, tall enough that width alone decides.
+    stage.style.height = `${Math.ceil((width * page.size[1]) / page.size[0]) + 2 * PAGE_GUTTER + 200}px`;
+    stage.style.width = `${width + 2 * PAGE_GUTTER}px`;
+    draw();
+    // Anything else that takes up room, such as space kept for a scrollbar, is allowed for on a second go.
+    const short = width - view.sheet.getBoundingClientRect().width;
+    if (Math.abs(short) > 0.01) {
+      stage.style.width = `${width + 2 * PAGE_GUTTER + short}px`;
+      draw();
+    }
+    await view.ready();
+    const sheet = view.sheet.getBoundingClientRect();
+    return { width: sheet.width, height: sheet.height };
+  },
+};
+
+declare global {
+  interface Window {
+    openpresent: Headless;
+  }
+}
+window.openpresent = headless;
