@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { LayerName } from '../format';
   import { hasAction, objectKind, objectName, stackOf } from '../model';
-  import type { ObjectKind } from '../model';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
@@ -14,40 +13,10 @@
     { layer: 'base', name: 'Base' },
   ];
 
-  /** What one row shows. */
-  interface Row {
-    id: string;
-    name: string;
-    kind: ObjectKind;
-    hidden: boolean;
-    /** True if tapping it while teaching shows or hides something. */
-    button: boolean;
-  }
-
-  // The lesson's objects are changed in place, which Svelte cannot see. So
-  // each row is built fresh from its object whenever the lesson changes.
-  const stacks = $derived.by(() => {
-    void session.revision;
-    const objects = session.page.objects;
-    return new Map(
-      groups.map(({ layer }) => [
-        layer,
-        stackOf(objects, layer).map(
-          (object): Row => ({
-            id: object.id,
-            name: objectName(object),
-            kind: objectKind(object),
-            hidden: object.hidden === true,
-            button: hasAction(object),
-          }),
-        ),
-      ]),
-    );
-  });
-  const classInk = $derived.by(() => {
-    void session.revision;
-    return session.page.classInk.length;
-  });
+  // The objects in each layer, top first. An object that changes is replaced
+  // by a fresh copy, so each row below follows its own object and no other.
+  const stacks = $derived(new Map(groups.map(({ layer }) => [layer, stackOf(session.page.objects, layer)])));
+  const classInk = $derived(session.page.classInk.length);
   const background = $derived(session.page.background);
 
   // ---- Dragging rows ----
@@ -160,18 +129,21 @@
       <ul>
         {#each rows as item (item.id)}
           {@const selected = session.selection.includes(item.id)}
+          {@const name = objectName(item)}
+          {@const startsHidden = item.hidden === true}
           <li class="row" class:selected class:dragging={drop?.ids.includes(item.id)} data-row-id={item.id}>
             <button
               type="button"
               class="pick"
               aria-pressed={selected}
-              title={item.name}
+              title={name}
               onpointerdown={(event) => rowPressed(event, item.id)}
               onclick={(event) => rowClicked(event, item.id)}
             >
-              <svg viewBox="0 0 20 20" aria-hidden="true"><KindIcon kind={item.kind} /></svg>
-              <span class="name">{item.name}</span>
-              {#if item.button}
+              <svg viewBox="0 0 20 20" aria-hidden="true"><KindIcon kind={objectKind(item)} /></svg>
+              <span class="name">{name}</span>
+              <!-- Tapping it while teaching shows or hides something. -->
+              {#if hasAction(item)}
                 <svg class="tap" viewBox="0 0 20 20" role="img" aria-label="Has a tap action">
                   <title>Shows or hides something when tapped</title>
                   <path d="M9 9.500V4.800a1.300 1.300 0 0 1 2.600 0v4.700l3.400.9c.8.200 1.300 1 1.200 1.800l-.5 3.100a2.500 2.500 0 0 1-2.500 2.200H10.500a2.500 2.500 0 0 1-2-1l-2.900-3.900a1.200 1.200 0 0 1 1.800-1.600z" />
@@ -182,14 +154,14 @@
               type="button"
               class="eye"
               aria-label="Starts hidden"
-              aria-pressed={item.hidden}
-              title={item.hidden ? 'Hidden when the lesson starts' : 'Shown when the lesson starts'}
-              onclick={() => session.setStartsHidden(item.id, !item.hidden)}
+              aria-pressed={startsHidden}
+              title={startsHidden ? 'Hidden when the lesson starts' : 'Shown when the lesson starts'}
+              onclick={() => session.setStartsHidden(item.id, !startsHidden)}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z" />
                 <circle cx="10" cy="10" r="2.2" />
-                {#if item.hidden}<path d="m4 16 12-12" />{/if}
+                {#if startsHidden}<path d="m4 16 12-12" />{/if}
               </svg>
             </button>
           </li>

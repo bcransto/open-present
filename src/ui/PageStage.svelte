@@ -29,8 +29,9 @@
     };
   });
 
+  // Runs again whenever the page in view is a different one or a changed copy
+  // of itself, or anything else read here changes.
   $effect(() => {
-    void session.revision;
     view?.show(session.page, session.assets, {
       tool: session.tool,
       selection: session.selection,

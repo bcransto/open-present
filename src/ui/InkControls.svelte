@@ -6,10 +6,7 @@
   // The controls for the Pen and the Eraser, as shown in the right panel while preparing.
   let { session }: { session: Session } = $props();
 
-  const classInk = $derived.by(() => {
-    void session.revision;
-    return session.page.classInk.length;
-  });
+  const classInk = $derived(session.page.classInk.length);
 </script>
 
 {#if session.tool === 'pen'}

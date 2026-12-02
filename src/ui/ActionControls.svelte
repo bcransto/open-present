@@ -8,10 +8,9 @@
 
   const layers: LayerName[] = ['upper', 'middle', 'base'];
 
-  // The lesson's objects are changed in place, which Svelte cannot see. So
-  // what is shown is copied out of them whenever the lesson changes.
+  // What the panel shows for the one selected object. An object that changes
+  // is replaced by a fresh copy, so this is worked out again when it does.
   const view = $derived.by(() => {
-    void session.revision;
     const selected = session.onlySelected;
     if (!selected) return null;
     const targets = new Set(tapTargets(selected));

@@ -146,6 +146,12 @@ box, draw a stroke, line objects up, delete, and the rest. Each gives back one c
 run and undone. The tools and panels call these and hold no editing rules of their own, so
 anything else that edits a lesson makes exactly the same changes.
 
+Nothing inside an open lesson is ever altered once it is there. A command puts a changed copy in
+place of each page and object it changes, and leaves the rest exactly as they were. So whether
+something changed can be told by whether it is still the same object, a page or object in hand is
+never changed from under whoever holds it, and undo puts back precisely what there was. The unit
+tests freeze every lesson before editing it, so anything that broke this rule would throw.
+
 Where every object is, and how big, is worked out in `model/` from the lesson alone. The one
 exception is the size of text, which depends on a font: whatever draws the page hands the model a
 way to measure it (`TextMeasurer` in `src/model/geometry.ts`).

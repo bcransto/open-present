@@ -23,10 +23,7 @@
     TOOLS_IN[session.mode].map((id) => ({ id, name: names[id], hint: withKey(names[id], `tool.${id}`) })),
   );
   const teaching = $derived(session.mode === 'teach');
-  const classInk = $derived.by(() => {
-    void session.revision;
-    return session.page.classInk.length;
-  });
+  const classInk = $derived(session.page.classInk.length);
 </script>
 
 <div class="strip">

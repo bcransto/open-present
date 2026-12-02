@@ -9,21 +9,16 @@
 
   const count = $derived(session.selection.length);
 
-  // The lesson's objects are changed in place, which Svelte cannot see. So
-  // the numbers shown are copied out of the object whenever the lesson changes.
+  // An object that changes is replaced by a fresh copy, so this follows it.
+  const only = $derived(session.onlySelected);
   /** The place and size of the one selected object, when it is of a kind that has them to type. */
   const placed = $derived.by(() => {
-    void session.revision;
-    const only = session.onlySelected;
     const frame = only && frameOf(only);
     if (!only || !frame) return null;
     // Only a text box can be told to fit its width to its words. `null` for anything else.
     return { ...frame, fitsWidth: isTextObject(only) ? only.autoWidth === true : null };
   });
-  const layer = $derived.by(() => {
-    void session.revision;
-    return session.selectionLayer;
-  });
+  const layer = $derived(session.selectionLayer);
 
   const layers: Array<{ value: LayerName; name: string }> = [
     { value: 'base', name: 'Base' },
