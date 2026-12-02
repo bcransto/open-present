@@ -17,12 +17,22 @@ import {
 import type { Command } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
 
+/** Makes everything inside a value impossible to alter, so that any attempt to throws. */
+function deepFreeze(value: unknown): void {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const inner of Object.values(value)) deepFreeze(inner);
+}
+
 /**
  * Runs a command through do, undo and redo. After `do` the lesson must still
  * be valid, after `undo` it must be exactly what it was, and after redo it
  * must be what `do` first made it.
  */
 function roundTrip(lesson: Lesson, command: Command): Lesson {
+  // A command puts changed copies in place of what it changes. If it altered
+  // a page, an object or a stroke that was already there, this would throw.
+  deepFreeze(lesson.pages);
   const before = structuredClone(lesson);
 
   command.do(lesson);

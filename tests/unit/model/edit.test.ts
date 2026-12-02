@@ -27,27 +27,48 @@ const measureText: TextMeasurer = (text, pageWidth) => {
   return { width, height: text.text.split('\n').length * text.fontSize * 1.25 };
 };
 
-async function open(): Promise<{ doc: LessonDocument; page: Page; second: Page }> {
+/**
+ * Opens the lesson. `page` and `second` are asked for afresh each time they
+ * are wanted: an edit to a page puts a changed copy in its place, so a page
+ * read before an edit is not the page afterwards.
+ */
+async function open(): Promise<{ doc: LessonDocument; page: () => Page; second: () => Page }> {
   const doc = new LessonDocument(await allObjectsLessonFile());
-  return { doc, page: doc.lesson.pages[0]!, second: doc.lesson.pages[1]! };
+  return { doc, page: () => doc.lesson.pages[0]!, second: () => doc.lesson.pages[1]! };
 }
 
 const byId = <T extends LessonObject = LessonObject>(page: Page, id: string): T =>
   page.objects.find((object) => object.id === id) as T;
 
+/** Makes everything inside a value impossible to alter, so that any attempt to throws. */
+function deepFreeze(value: unknown): void {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const inner of Object.values(value)) deepFreeze(inner);
+}
+
 /**
  * Runs an action, checks the lesson is still a valid one, then checks that
  * undo puts back exactly what was there and redo does the action again.
+ *
+ * Everything inside the lesson is frozen first. An action must put changed
+ * copies in place of what it changes, and never alter a page, an object or a
+ * stroke that is already there. If one tried, this would throw.
  */
 function run(doc: LessonDocument, command: Command | null): void {
   expect(command, 'the action had something to do').not.toBeNull();
+  deepFreeze(doc.lesson.pages);
   const before = structuredClone(doc.lesson);
+  const pagesBefore = doc.lesson.pages;
   doc.execute(command!);
   expect(validateLesson(doc.lesson)).toMatchObject({ ok: true });
   const after = structuredClone(doc.lesson);
 
   expect(doc.undo()).toBe(true);
   expect(doc.lesson).toEqual(before);
+  // Undo puts back the very pages there were, so every field is in the order it was in.
+  expect(doc.lesson.pages).toBe(pagesBefore);
+  expect(JSON.stringify(doc.lesson)).toBe(JSON.stringify(before));
   expect(doc.redo()).toBe(true);
   expect(doc.lesson).toEqual(after);
 }
@@ -68,7 +89,7 @@ describe('several changes as one step', () => {
     run(doc, both);
     expect(doc.undoLabel).toBe('Nudge');
     doc.undo();
-    expect([byId<ShapeObject>(page, 'o1').x, byId<ShapeObject>(page, 'o5').x]).toEqual([90, 100]);
+    expect([byId<ShapeObject>(page(), 'o1').x, byId<ShapeObject>(page(), 'o5').x]).toEqual([90, 100]);
     expect(doc.canUndo).toBe(false);
   });
 });
@@ -77,26 +98,64 @@ describe('what undo leaves behind', () => {
   it('puts a changed object back as it was, field for field in the same order', async () => {
     const { doc, page } = await open();
     const before = JSON.stringify(doc.lesson);
-    doc.execute(edit.moveObjects(page, ['o2', 'o5', 'o11'], 30, 40)!);
-    doc.execute(edit.labelShapes(page, ['o7'], 'New')!);
+    doc.execute(edit.moveObjects(page(), ['o2', 'o5', 'o11'], 30, 40)!);
+    doc.execute(edit.labelShapes(page(), ['o7'], 'New')!);
     doc.undo();
     doc.undo();
     expect(JSON.stringify(doc.lesson)).toBe(before);
   });
 
-  // Known, and not as it should be. Undoing a change that took a field away
-  // gives the field back, but as the object's last field, so the lesson is
-  // saved as slightly different text from before. Nothing is lost. Stage 5 of
-  // phase 1.5 puts the whole object back instead, and this test changes then.
-  it('puts a removed field back, though for now as the last field of its object', async () => {
+  it('puts a removed field back where it was among the fields of its object', async () => {
     const { doc, page } = await open();
-    const fields = (): string[] => Object.keys(byId(page, 'o2'));
-    expect(fields().indexOf('autoWidth')).toBe(7);
+    const fields = (): string[] => Object.keys(byId(page(), 'o2'));
+    const before = fields();
+    expect(before.indexOf('autoWidth')).toBe(7);
 
-    doc.execute(edit.setFitsWidth(page, byId<TextObject>(page, 'o2'), false));
+    doc.execute(edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false));
+    expect(fields()).not.toContain('autoWidth');
     doc.undo();
-    expect(byId<TextObject>(page, 'o2').autoWidth).toBe(true);
-    expect(fields().at(-1)).toBe('autoWidth');
+    expect(fields()).toEqual(before);
+  });
+});
+
+describe('what an edit leaves alone', () => {
+  it('puts a changed copy in place of the object and its page, and leaves everything else the very same', async () => {
+    const { doc, page, second } = await open();
+    const [pageBefore, otherPage] = [page(), second()];
+    const [moved, untouched] = [byId(page(), 'o1'), byId(page(), 'o7')];
+    const inkBefore = page().classInk;
+
+    doc.execute(edit.moveObjects(page(), ['o1'], 5, 5)!);
+
+    expect(page()).not.toBe(pageBefore);
+    expect(byId(page(), 'o1')).not.toBe(moved);
+    // What was in hand before the edit is as it was. It is the lesson that moved on.
+    expect(moved).toMatchObject({ x: 90, y: 110 });
+    expect(pageBefore.objects).toContain(moved);
+
+    expect(byId(page(), 'o7')).toBe(untouched);
+    expect(page().classInk).toBe(inkBefore);
+    expect(second()).toBe(otherPage);
+  });
+
+  it('gives back the very same objects on undo', async () => {
+    const { doc, page } = await open();
+    const [pageBefore, moved] = [page(), byId(page(), 'o1')];
+    doc.execute(edit.moveObjects(page(), ['o1'], 5, 5)!);
+    doc.undo();
+    expect(page()).toBe(pageBefore);
+    expect(byId(page(), 'o1')).toBe(moved);
+  });
+
+  it('copies only the buttons that pointed at a deleted object, on whatever page they are', async () => {
+    const { doc, page, second } = await open();
+    const [button, other, otherPage] = [byId(page(), 'o5'), byId(page(), 'o9'), second()];
+    doc.execute(edit.deleteObjects(page(), ['o6'])!);
+
+    expect(byId(page(), 'o5')).not.toBe(button);
+    expect(button.onTap).toEqual({ toggle: ['o6'] });
+    expect(byId(page(), 'o9')).toBe(other);
+    expect(second()).toBe(otherPage);
   });
 });
 
@@ -104,7 +163,7 @@ describe('pages', () => {
   it('adds a blank page where it is asked to', async () => {
     const { doc } = await open();
     run(doc, edit.addBlankPage(doc.newId('p'), 'landscape', 1));
-    expect(doc.lesson.pages.map((page) => page.id)).toEqual(['p1', 'p3', 'p2']);
+    expect(doc.lesson.pages.map((each) => each.id)).toEqual(['p1', 'p3', 'p2']);
     expect(doc.lesson.pages[1]).toEqual({ id: 'p3', size: [792, 612], background: null, objects: [], classInk: [] });
   });
 });
@@ -115,9 +174,9 @@ describe('text', () => {
   it('adds a box that hugs its words, on top of the middle layer, with its fields in the saved order', async () => {
     const { doc, page } = await open();
     const id = doc.newId('o');
-    run(doc, edit.addText(page, id, { x: 40, y: 50 }, 'Momentum', style, 77.5));
+    run(doc, edit.addText(page(), id, { x: 40, y: 50 }, 'Momentum', style, 77.5));
 
-    const added = byId<TextObject>(page, id);
+    const added = byId<TextObject>(page(), id);
     expect(added).toEqual({ id, type: 'text', layer: 'middle', z: 8, x: 40, y: 50, width: 77.5, autoWidth: true, text: 'Momentum', ...style });
     expect(Object.keys(added)).toEqual([
       'id', 'type', 'layer', 'z', 'x', 'y', 'width', 'autoWidth', 'text', 'fontSize', 'bold', 'italic', 'align', 'color',
@@ -127,80 +186,80 @@ describe('text', () => {
 
   it('adds nothing for words with nothing to see in them', async () => {
     const { page } = await open();
-    expect(edit.addText(page, 'o99', { x: 40, y: 50 }, '  \n ', style, 10)).toBeNull();
+    expect(edit.addText(page(), 'o99', { x: 40, y: 50 }, '  \n ', style, 10)).toBeNull();
   });
 
   it('changes the words of a box that hugs them, and keeps its new width', async () => {
     const { doc, page } = await open();
-    const box = byId<TextObject>(page, 'o2');
-    run(doc, edit.editText(page, box, 'Potential energy', textStyleOf(box), 222.2));
-    expect(byId<TextObject>(page, 'o2')).toMatchObject({ text: 'Potential energy', width: 222.2, autoWidth: true });
+    const box = byId<TextObject>(page(), 'o2');
+    run(doc, edit.editText(page(), box, 'Potential energy', textStyleOf(box), 222.2));
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ text: 'Potential energy', width: 222.2, autoWidth: true });
     expect(doc.undoLabel).toBe('Edit Text');
   });
 
   it('changes the words of a box that wraps, and leaves its width alone', async () => {
     const { doc, page } = await open();
-    const box = byId<TextObject>(page, 'o4');
-    run(doc, edit.editText(page, box, 'Shorter', textStyleOf(box), 55));
-    expect(byId<TextObject>(page, 'o4')).toMatchObject({ text: 'Shorter', width: 190 });
+    const box = byId<TextObject>(page(), 'o4');
+    run(doc, edit.editText(page(), box, 'Shorter', textStyleOf(box), 55));
+    expect(byId<TextObject>(page(), 'o4')).toMatchObject({ text: 'Shorter', width: 190 });
   });
 
   it('changes the formatting typed with, along with the words', async () => {
     const { doc, page } = await open();
-    const box = byId<TextObject>(page, 'o4');
-    run(doc, edit.editText(page, box, 'Now in red', { ...textStyleOf(box), color: '#c0392b', italic: true }, 80));
-    expect(byId<TextObject>(page, 'o4')).toMatchObject({ text: 'Now in red', color: '#c0392b', italic: true, bold: false });
+    const box = byId<TextObject>(page(), 'o4');
+    run(doc, edit.editText(page(), box, 'Now in red', { ...textStyleOf(box), color: '#c0392b', italic: true }, 80));
+    expect(byId<TextObject>(page(), 'o4')).toMatchObject({ text: 'Now in red', color: '#c0392b', italic: true, bold: false });
   });
 
   it('does nothing when the box was opened and closed with nothing changed', async () => {
     const { page } = await open();
-    const box = byId<TextObject>(page, 'o2');
+    const box = byId<TextObject>(page(), 'o2');
     // Even though it measures differently now, measuring alone is not an edit.
-    expect(edit.editText(page, box, box.text, textStyleOf(box), 999)).toBeNull();
+    expect(edit.editText(page(), box, box.text, textStyleOf(box), 999)).toBeNull();
   });
 
   it('removes a box that is left empty, and takes it off the button that showed it', async () => {
     const { doc, page } = await open();
-    const answer = byId<TextObject>(page, 'o6');
-    run(doc, edit.editText(page, answer, '   ', textStyleOf(answer), 0));
-    expect(byId(page, 'o6')).toBeUndefined();
-    expect(byId(page, 'o5').onTap).toEqual({ toggle: [] });
+    const answer = byId<TextObject>(page(), 'o6');
+    run(doc, edit.editText(page(), answer, '   ', textStyleOf(answer), 0));
+    expect(byId(page(), 'o6')).toBeUndefined();
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: [] });
     expect(doc.undoLabel).toBe('Delete Text');
   });
 
   it('restyles only the text boxes among the objects given, and only those that differ', async () => {
     const { doc, page } = await open();
     // o2 is bold already. o3 is not. o5 is a shape.
-    run(doc, edit.restyleText(page, ['o2', 'o3', 'o5'], { bold: true }, measureText));
-    expect(byId<TextObject>(page, 'o3').bold).toBe(true);
-    expect(byId(page, 'o5')).not.toHaveProperty('bold');
+    run(doc, edit.restyleText(page(), ['o2', 'o3', 'o5'], { bold: true }, measureText));
+    expect(byId<TextObject>(page(), 'o3').bold).toBe(true);
+    expect(byId(page(), 'o5')).not.toHaveProperty('bold');
     doc.undo();
     expect(doc.canUndo).toBe(false);
 
-    expect(edit.restyleText(page, ['o2'], { bold: true }, measureText)).toBeNull();
+    expect(edit.restyleText(page(), ['o2'], { bold: true }, measureText)).toBeNull();
   });
 
   it('saves a hugging box at the width its words take in their new formatting', async () => {
     const { doc, page } = await open();
     // o2 hugs 14 letters. At 28 points they measure 196 wide here, and at 14 points, 98.
-    run(doc, edit.restyleText(page, ['o2'], { fontSize: 14 }, measureText));
-    expect(byId<TextObject>(page, 'o2')).toMatchObject({ fontSize: 14, width: 98 });
+    run(doc, edit.restyleText(page(), ['o2'], { fontSize: 14 }, measureText));
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ fontSize: 14, width: 98 });
     doc.undo();
-    expect(byId<TextObject>(page, 'o2')).toMatchObject({ fontSize: 28, width: 190 });
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ fontSize: 28, width: 190 });
   });
 
   it('leaves the width of a box that wraps alone when its formatting changes', async () => {
     const { doc, page } = await open();
-    run(doc, edit.restyleText(page, ['o4'], { fontSize: 30 }, measureText));
-    expect(byId<TextObject>(page, 'o4')).toMatchObject({ fontSize: 30, width: 190 });
+    run(doc, edit.restyleText(page(), ['o4'], { fontSize: 30 }, measureText));
+    expect(byId<TextObject>(page(), 'o4')).toMatchObject({ fontSize: 30, width: 190 });
   });
 
   it('makes a box hug its words, or wrap, and a box that wraps carries no field for it', async () => {
     const { doc, page } = await open();
-    run(doc, edit.setFitsWidth(page, byId<TextObject>(page, 'o2'), false));
-    expect(byId(page, 'o2')).not.toHaveProperty('autoWidth');
-    run(doc, edit.setFitsWidth(page, byId<TextObject>(page, 'o4'), true));
-    expect(byId<TextObject>(page, 'o4').autoWidth).toBe(true);
+    run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false));
+    expect(byId(page(), 'o2')).not.toHaveProperty('autoWidth');
+    run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o4'), true));
+    expect(byId<TextObject>(page(), 'o4').autoWidth).toBe(true);
   });
 });
 
@@ -208,9 +267,9 @@ describe('shapes', () => {
   it('adds a shape on top of the middle layer, with its fields in the saved order', async () => {
     const { doc, page } = await open();
     const id = doc.newId('o');
-    run(doc, edit.addShape(page, id, { ...DEFAULT_SHAPE_STYLE, shape: 'ellipse' }, { x: 10, y: 20, width: 30, height: 40 }));
+    run(doc, edit.addShape(page(), id, { ...DEFAULT_SHAPE_STYLE, shape: 'ellipse' }, { x: 10, y: 20, width: 30, height: 40 }));
 
-    const added = byId<ShapeObject>(page, id);
+    const added = byId<ShapeObject>(page(), id);
     expect(added).toMatchObject({ type: 'shape', layer: 'middle', z: 8, shape: 'ellipse', x: 10, y: 20, width: 30, height: 40 });
     expect(Object.keys(added)).toEqual(['id', 'type', 'layer', 'z', 'shape', 'fill', 'stroke', 'strokeWidth', 'x', 'y', 'width', 'height']);
     expect(doc.undoLabel).toBe('Add Shape');
@@ -218,21 +277,21 @@ describe('shapes', () => {
 
   it('restyles only the shapes among the objects given, and only those that differ', async () => {
     const { doc, page } = await open();
-    run(doc, edit.restyleShapes(page, ['o2', 'o5', 'o7'], { stroke: '#c0392b' }));
-    expect(byId<ShapeObject>(page, 'o5').stroke).toBe('#c0392b');
-    expect(byId(page, 'o2')).not.toHaveProperty('stroke');
+    run(doc, edit.restyleShapes(page(), ['o2', 'o5', 'o7'], { stroke: '#c0392b' }));
+    expect(byId<ShapeObject>(page(), 'o5').stroke).toBe('#c0392b');
+    expect(byId(page(), 'o2')).not.toHaveProperty('stroke');
     // o7 had that outline already, so one shape changed and it is a single step.
     expect(doc.undoLabel).toBe('Change Shape');
-    expect(edit.restyleShapes(page, ['o7'], { stroke: '#c0392b' })).toBeNull();
+    expect(edit.restyleShapes(page(), ['o7'], { stroke: '#c0392b' })).toBeNull();
   });
 
   it('labels a shape, and takes the label off again when it is emptied', async () => {
     const { doc, page } = await open();
-    run(doc, edit.labelShapes(page, ['o7'], 'Circuit'));
-    expect(byId<ShapeObject>(page, 'o7').label).toBe('Circuit');
-    run(doc, edit.labelShapes(page, ['o7'], ''));
-    expect(byId(page, 'o7')).not.toHaveProperty('label');
-    expect(edit.labelShapes(page, ['o7'], '')).toBeNull();
+    run(doc, edit.labelShapes(page(), ['o7'], 'Circuit'));
+    expect(byId<ShapeObject>(page(), 'o7').label).toBe('Circuit');
+    run(doc, edit.labelShapes(page(), ['o7'], ''));
+    expect(byId(page(), 'o7')).not.toHaveProperty('label');
+    expect(edit.labelShapes(page(), ['o7'], '')).toBeNull();
   });
 });
 
@@ -243,9 +302,9 @@ describe('ink', () => {
   it('draws permanent ink as an object on top of the upper layer, with its fields in the saved order', async () => {
     const { doc, page } = await open();
     const id = doc.newId('o');
-    run(doc, edit.drawStroke(page, id, 'permanent', pen, points));
+    run(doc, edit.drawStroke(page(), id, 'permanent', pen, points));
 
-    const stroke = byId<InkObject>(page, id);
+    const stroke = byId<InkObject>(page(), id);
     expect(stroke).toEqual({ id, type: 'ink', layer: 'upper', z: 3, color: '#0b6e8f', width: 6, points });
     expect(Object.keys(stroke)).toEqual(['id', 'type', 'layer', 'z', 'color', 'width', 'points']);
     expect(doc.undoLabel).toBe('Draw');
@@ -253,31 +312,31 @@ describe('ink', () => {
 
   it('draws class ink after the class ink already there, and not as an object', async () => {
     const { doc, page } = await open();
-    const count = page.objects.length;
+    const count = page().objects.length;
     const id = doc.newId('k');
-    run(doc, edit.drawStroke(page, id, 'class', pen, points));
+    run(doc, edit.drawStroke(page(), id, 'class', pen, points));
 
-    expect(page.objects).toHaveLength(count);
-    expect(page.classInk.at(-1)).toEqual({ id, color: '#0b6e8f', width: 6, points });
-    expect(Object.keys(page.classInk.at(-1)!)).toEqual(['id', 'color', 'width', 'points']);
+    expect(page().objects).toHaveLength(count);
+    expect(page().classInk.at(-1)).toEqual({ id, color: '#0b6e8f', width: 6, points });
+    expect(Object.keys(page().classInk.at(-1)!)).toEqual(['id', 'color', 'width', 'points']);
   });
 
   it('finds the strokes an eraser touches: class ink always, permanent ink only when asked', async () => {
     const { page } = await open();
     // Across the highlighter o11, which runs along y = 136.
-    expect(edit.strokesTouched(page, [150, 120], [150, 150], 4, true)).toEqual(['o11']);
-    expect(edit.strokesTouched(page, [150, 120], [150, 150], 4, false)).toEqual([]);
+    expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, true)).toEqual(['o11']);
+    expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, false)).toEqual([]);
     // Across the class ink k1.
-    expect(edit.strokesTouched(page, [420, 300], [420, 350], 4, false)).toEqual(['k1']);
+    expect(edit.strokesTouched(page(), [420, 300], [420, 350], 4, false)).toEqual(['k1']);
     // Nowhere near anything.
-    expect(edit.strokesTouched(page, [5, 5], [6, 6], 4, true)).toEqual([]);
+    expect(edit.strokesTouched(page(), [5, 5], [6, 6], 4, true)).toEqual([]);
   });
 
   it('rubs out class ink and permanent ink together as one step', async () => {
     const { doc, page } = await open();
-    run(doc, edit.eraseStrokes(page, new Set(['k1', 'o11'])));
-    expect(page.classInk.map((stroke) => stroke.id)).toEqual(['k2']);
-    expect(byId(page, 'o11')).toBeUndefined();
+    run(doc, edit.eraseStrokes(page(), new Set(['k1', 'o11'])));
+    expect(page().classInk.map((stroke) => stroke.id)).toEqual(['k2']);
+    expect(byId(page(), 'o11')).toBeUndefined();
     expect(doc.undoLabel).toBe('Erase');
     doc.undo();
     expect(doc.canUndo).toBe(false);
@@ -285,26 +344,26 @@ describe('ink', () => {
 
   it('rubs out nothing when no stroke was touched', async () => {
     const { page } = await open();
-    expect(edit.eraseStrokes(page, new Set())).toBeNull();
-    expect(edit.eraseStrokes(page, new Set(['not-here']))).toBeNull();
+    expect(edit.eraseStrokes(page(), new Set())).toBeNull();
+    expect(edit.eraseStrokes(page(), new Set(['not-here']))).toBeNull();
   });
 
   it('wipes a page’s class ink, and has nothing to do on a page with none', async () => {
     const { doc, page, second } = await open();
-    run(doc, edit.wipeClassInk(page));
-    expect(page.classInk).toEqual([]);
-    expect(edit.wipeClassInk(second)).toBeNull();
+    run(doc, edit.wipeClassInk(page()));
+    expect(page().classInk).toEqual([]);
+    expect(edit.wipeClassInk(second())).toBeNull();
   });
 });
 
 describe('moving and arranging', () => {
   it('moves text, shapes and ink together by one amount, to a hundredth of a point', async () => {
     const { doc, page } = await open();
-    run(doc, edit.moveObjects(page, ['o11', 'o2', 'o1'], 10.004, -5.005));
+    run(doc, edit.moveObjects(page(), ['o11', 'o2', 'o1'], 10.004, -5.005));
 
-    expect(byId<TextObject>(page, 'o2')).toMatchObject({ x: 110, y: 117 });
-    expect(byId<ShapeObject>(page, 'o1')).toMatchObject({ x: 100, y: 105 });
-    expect(byId<InkObject>(page, 'o11').points[0]).toEqual([110, 131, 0.5]);
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 110, y: 117 });
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 100, y: 105 });
+    expect(byId<InkObject>(page(), 'o11').points[0]).toEqual([110, 131, 0.5]);
     expect(doc.undoLabel).toBe('Move');
     doc.undo();
     expect(doc.canUndo).toBe(false);
@@ -312,56 +371,56 @@ describe('moving and arranging', () => {
 
   it('has nothing to move when none of the objects is on the page', async () => {
     const { page } = await open();
-    expect(edit.moveObjects(page, ['o13'], 5, 5)).toBeNull();
-    expect(edit.moveObjects(page, [], 5, 5)).toBeNull();
+    expect(edit.moveObjects(page(), ['o13'], 5, 5)).toBeNull();
+    expect(edit.moveObjects(page(), [], 5, 5)).toBeNull();
   });
 
   it('lines objects up by an edge, using the measured size of text', async () => {
     const { doc, page } = await open();
     // o4 is text 190 wide ending at 510. o7 ends at 490. o12 ends at 490.
-    run(doc, edit.alignObjects(page, ['o4', 'o7', 'o12'], 'right', measureText));
-    expect(byId<ShapeObject>(page, 'o7').x + 170).toBe(510);
-    expect(byId<ShapeObject>(page, 'o12').x + 60).toBe(510);
-    expect(byId<TextObject>(page, 'o4').x).toBe(320);
+    run(doc, edit.alignObjects(page(), ['o4', 'o7', 'o12'], 'right', measureText));
+    expect(byId<ShapeObject>(page(), 'o7').x + 170).toBe(510);
+    expect(byId<ShapeObject>(page(), 'o12').x + 60).toBe(510);
+    expect(byId<TextObject>(page(), 'o4').x).toBe(320);
     expect(doc.undoLabel).toBe('Align');
   });
 
   it('has nothing to line up when the objects already are, or there is only one', async () => {
     const { page } = await open();
-    expect(edit.alignObjects(page, ['o7', 'o12'], 'right', measureText)).toBeNull();
-    expect(edit.alignObjects(page, ['o7'], 'left', measureText)).toBeNull();
+    expect(edit.alignObjects(page(), ['o7', 'o12'], 'right', measureText)).toBeNull();
+    expect(edit.alignObjects(page(), ['o7'], 'left', measureText)).toBeNull();
   });
 
   it('spaces three objects out evenly, and has nothing to do for two', async () => {
     const { doc, page } = await open();
-    run(doc, edit.distributeObjects(page, ['o1', 'o5', 'o9'], 'vertical', measureText));
-    const [top, middle, bottom] = ['o1', 'o5', 'o9'].map((id) => byId<ShapeObject>(page, id));
+    run(doc, edit.distributeObjects(page(), ['o1', 'o5', 'o9'], 'vertical', measureText));
+    const [top, middle, bottom] = ['o1', 'o5', 'o9'].map((id) => byId<ShapeObject>(page(), id));
     expect(middle!.y - (top!.y + top!.height)).toBeCloseTo(bottom!.y - (middle!.y + middle!.height), 2);
     expect(doc.undoLabel).toBe('Distribute');
 
-    expect(edit.distributeObjects(page, ['o1', 'o9'], 'vertical', measureText)).toBeNull();
+    expect(edit.distributeObjects(page(), ['o1', 'o9'], 'vertical', measureText)).toBeNull();
   });
 
   it('sets a typed number, as a move or a resize', async () => {
     const { doc, page } = await open();
-    run(doc, edit.setFrameField(page, byId(page, 'o1'), 'x', 12));
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'x', 12));
     expect(doc.undoLabel).toBe('Move');
-    run(doc, edit.setFrameField(page, byId(page, 'o1'), 'height', 80));
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'height', 80));
     expect(doc.undoLabel).toBe('Resize');
-    expect(byId<ShapeObject>(page, 'o1')).toMatchObject({ x: 12, height: 80 });
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 12, height: 80 });
 
     // A width typed for a text box is one it wraps at from then on.
-    run(doc, edit.setFrameField(page, byId(page, 'o2'), 'width', 240));
-    expect(byId<TextObject>(page, 'o2')).toMatchObject({ width: 240, autoWidth: false });
+    run(doc, edit.setFrameField(page(), byId(page(), 'o2'), 'width', 240));
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ width: 240, autoWidth: false });
   });
 
   it('has no typed number to set for ink, and refuses one a shape cannot have', async () => {
     const { doc, page } = await open();
-    expect(edit.setFrameField(page, byId(page, 'o10'), 'x', 12)).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o10'), 'x', 12)).toBeNull();
 
-    const tooNarrow = edit.setFrameField(page, byId(page, 'o1'), 'width', -5)!;
+    const tooNarrow = edit.setFrameField(page(), byId(page(), 'o1'), 'width', -5)!;
     expect(() => doc.execute(tooNarrow)).toThrow(CommandError);
-    expect(byId<ShapeObject>(page, 'o1').width).toBe(430);
+    expect(byId<ShapeObject>(page(), 'o1').width).toBe(430);
   });
 });
 
@@ -374,74 +433,74 @@ describe('layers and order', () => {
 
   it('drops objects at a place in another layer', async () => {
     const { doc, page } = await open();
-    run(doc, edit.restackObjects(page, ['o2'], 'upper', 1));
-    expect(order(page, 'upper')).toEqual(['o12', 'o2', 'o11', 'o10']);
+    run(doc, edit.restackObjects(page(), ['o2'], 'upper', 1));
+    expect(order(page(), 'upper')).toEqual(['o12', 'o2', 'o11', 'o10']);
     expect(doc.undoLabel).toBe('Reorder');
   });
 
   it('sends objects to the top of another layer', async () => {
     const { doc, page } = await open();
-    run(doc, edit.sendToLayer(page, ['o8'], 'base'));
-    expect(order(page, 'base')).toEqual(['o8', 'o1']);
+    run(doc, edit.sendToLayer(page(), ['o8'], 'base'));
+    expect(order(page(), 'base')).toEqual(['o8', 'o1']);
     expect(doc.undoLabel).toBe('Change Layer');
   });
 
   it('brings an object to the front of its layer, and has nothing to do once it is there', async () => {
     const { doc, page } = await open();
-    run(doc, edit.shiftObjects(page, ['o2'], 'front'));
-    expect(order(page, 'middle')[0]).toBe('o2');
-    expect(edit.shiftObjects(page, ['o2'], 'front')).toBeNull();
+    run(doc, edit.shiftObjects(page(), ['o2'], 'front'));
+    expect(order(page(), 'middle')[0]).toBe('o2');
+    expect(edit.shiftObjects(page(), ['o2'], 'front')).toBeNull();
   });
 });
 
 describe('removing, hiding and tap actions', () => {
   it('deletes objects and takes them off the buttons that showed them, and undo puts both back', async () => {
     const { doc, page } = await open();
-    run(doc, edit.deleteObjects(page, ['o7', 'o6']));
-    expect(byId(page, 'o7')).toBeUndefined();
-    expect(byId(page, 'o5').onTap).toEqual({ toggle: [] });
-    expect(byId(page, 'o9').onTap).toEqual({ toggle: ['o8'] });
+    run(doc, edit.deleteObjects(page(), ['o7', 'o6']));
+    expect(byId(page(), 'o7')).toBeUndefined();
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: [] });
+    expect(byId(page(), 'o9').onTap).toEqual({ toggle: ['o8'] });
     expect(doc.undoLabel).toBe('Delete');
 
     doc.undo();
-    expect(byId(page, 'o5').onTap).toEqual({ toggle: ['o6'] });
-    expect(byId(page, 'o9').onTap).toEqual({ toggle: ['o7', 'o8'] });
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6'] });
+    expect(byId(page(), 'o9').onTap).toEqual({ toggle: ['o7', 'o8'] });
   });
 
   it('has nothing to delete when none of the objects is on the page', async () => {
     const { page } = await open();
-    expect(edit.deleteObjects(page, [])).toBeNull();
-    expect(edit.deleteObjects(page, ['o13', 'gone'])).toBeNull();
+    expect(edit.deleteObjects(page(), [])).toBeNull();
+    expect(edit.deleteObjects(page(), ['o13', 'gone'])).toBeNull();
   });
 
   it('hides an object at the start, and a shown object carries no field for it', async () => {
     const { doc, page } = await open();
-    run(doc, edit.setStartsHidden(page, 'o2', true));
-    expect(byId(page, 'o2').hidden).toBe(true);
+    run(doc, edit.setStartsHidden(page(), 'o2', true));
+    expect(byId(page(), 'o2').hidden).toBe(true);
     expect(doc.undoLabel).toBe('Hide at Start');
 
-    run(doc, edit.setStartsHidden(page, 'o6', false));
-    expect(byId(page, 'o6')).not.toHaveProperty('hidden');
+    run(doc, edit.setStartsHidden(page(), 'o6', false));
+    expect(byId(page(), 'o6')).not.toHaveProperty('hidden');
     expect(doc.undoLabel).toBe('Show at Start');
   });
 
   it('gives a button something to show, and takes its action away with its last target', async () => {
     const { doc, page } = await open();
-    run(doc, edit.setTapTarget(page, byId(page, 'o5'), 'o2', true));
-    expect(byId(page, 'o5').onTap).toEqual({ toggle: ['o6', 'o2'] });
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o5'), 'o2', true));
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6', 'o2'] });
     expect(doc.undoLabel).toBe('Change Action');
 
-    run(doc, edit.setTapTarget(page, byId(page, 'o5'), 'o6', false));
-    run(doc, edit.setTapTarget(page, byId(page, 'o5'), 'o2', false));
-    expect(byId(page, 'o5')).not.toHaveProperty('onTap');
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o5'), 'o6', false));
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o5'), 'o2', false));
+    expect(byId(page(), 'o5')).not.toHaveProperty('onTap');
   });
 });
 
 describe('what is hidden while teaching', () => {
   it('is whatever starts hidden, until a tap says otherwise', async () => {
     const { page } = await open();
-    expect([...hiddenOn(page, new Map())]).toEqual(['o6']);
-    expect([...hiddenOn(page, new Map([['o6', true]]))]).toEqual([]);
-    expect([...hiddenOn(page, new Map([['o7', false]]))].sort()).toEqual(['o6', 'o7']);
+    expect([...hiddenOn(page(), new Map())]).toEqual(['o6']);
+    expect([...hiddenOn(page(), new Map([['o6', true]]))]).toEqual([]);
+    expect([...hiddenOn(page(), new Map([['o7', false]]))].sort()).toEqual(['o6', 'o7']);
   });
 });

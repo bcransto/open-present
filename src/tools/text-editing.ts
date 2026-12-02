@@ -1,5 +1,6 @@
+import { isTextObject } from '../format';
 import type { TextObject } from '../format';
-import { edit, isBlank, placeTextBox, textStyleOf } from '../model';
+import { edit, findObject, isBlank, placeTextBox, textStyleOf } from '../model';
 import type { PageView } from '../view/page-view';
 import { TextBoxEditor } from '../view/text-box-editor';
 import type { Workspace } from './types';
@@ -65,10 +66,14 @@ export class TextEditing {
    *
    * @param at where on screen to put the caret; the end of the text if left out
    */
-  startExisting(object: TextObject, at?: { clientX: number; clientY: number }): void {
+  startExisting(chosen: TextObject, at?: { clientX: number; clientY: number }): void {
     const workspace = this.#workspace;
     workspace.finishEditing();
     const page = workspace.page;
+    // Finishing another edit may have changed the lesson, and a changed object
+    // is a fresh copy. So the box is looked up again, as it is now.
+    const object = findObject(page, chosen.id);
+    if (!object || !isTextObject(object)) return;
     const style = textStyleOf(object);
     const autoWidth = object.autoWidth ?? false;
 

@@ -1,4 +1,4 @@
-import type { Lesson, TapAction } from '../format';
+import type { Page } from '../format';
 
 /**
  * The links one object holds to others, by id. Today there is one kind of
@@ -8,20 +8,19 @@ import type { Lesson, TapAction } from '../format';
  */
 
 /**
- * Removes these ids from every link in the lesson, so nothing is left pointing
- * at an object that is gone. Returns a function that puts them back.
+ * These pages with the given ids taken out of every link, so nothing is left
+ * pointing at an object that is gone. An object that held such a link is a
+ * fresh copy, and so is its page. Everything else is the same as it was.
  */
-export function dropReferences(lesson: Lesson, ids: ReadonlySet<string>): () => void {
-  const changed: Array<{ action: TapAction; toggle: string[] }> = [];
-  for (const page of lesson.pages) {
-    for (const object of page.objects) {
+export function withoutReferences(pages: readonly Page[], ids: ReadonlySet<string>): Page[] {
+  return pages.map((page) => {
+    let touched = false;
+    const objects = page.objects.map((object) => {
       const action = object.onTap;
-      if (!action || !action.toggle.some((id) => ids.has(id))) continue;
-      changed.push({ action, toggle: action.toggle });
-      action.toggle = action.toggle.filter((id) => !ids.has(id));
-    }
-  }
-  return () => {
-    for (const entry of changed) entry.action.toggle = entry.toggle;
-  };
+      if (!action || !action.toggle.some((id) => ids.has(id))) return object;
+      touched = true;
+      return { ...object, onTap: { ...action, toggle: action.toggle.filter((id) => !ids.has(id)) } };
+    });
+    return touched ? { ...page, objects } : page;
+  });
 }

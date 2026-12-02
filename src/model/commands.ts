@@ -3,7 +3,7 @@ import type { ClassInkStroke, KnownObject, Lesson, LessonObject, Page, Validatio
 import { CommandError } from './command';
 import type { Command } from './command';
 import { allIds, findObject, idsOnPage, requirePage } from './lookup';
-import { dropReferences } from './references';
+import { withoutReferences } from './references';
 
 /**
  * New values for some of an object's fields. `undefined` removes an optional
@@ -25,34 +25,53 @@ function assertNewIds(lesson: Lesson, ids: readonly string[]): void {
   }
 }
 
-function removeItem<T>(list: T[], item: T): void {
-  const index = list.indexOf(item);
-  if (index !== -1) list.splice(index, 1);
+/**
+ * A command that changes the lesson's pages.
+ *
+ * Nothing inside a lesson is ever altered once it is there. `change` works out
+ * a new list of pages, in which whatever changed is a fresh copy and
+ * everything else is the very same page, object or stroke as before. So
+ * anything holding one of those can tell whether it changed by asking whether
+ * it is still the same one, and a page or object in hand is never changed
+ * from under whoever holds it.
+ *
+ * Undo puts back the list of pages there was before, which is exact: every
+ * field of every object is as it was, in the order it was in.
+ *
+ * @param change must not alter the lesson. It may throw a CommandError, and the lesson is then untouched.
+ */
+function changesPages(label: string, change: (lesson: Lesson) => Page[]): Command {
+  let before: Page[] | null = null;
+  return {
+    label,
+    do(lesson) {
+      const after = change(lesson);
+      before = lesson.pages;
+      lesson.pages = after;
+    },
+    undo(lesson) {
+      if (before) lesson.pages = before;
+    },
+  };
 }
 
-/** Takes the items with these ids out of a list and returns them with where they were. */
-function takeById<T extends { id: string }>(
-  list: T[],
-  ids: readonly string[],
-  what: string,
-): Array<{ index: number; item: T }> {
+/** The lesson's pages with one of them swapped for a changed copy. */
+function withPage(lesson: Lesson, pageId: string, change: (page: Page) => Page): Page[] {
+  const page = requirePage(lesson, pageId);
+  const changed = change(page);
+  return lesson.pages.map((each) => (each === page ? changed : each));
+}
+
+/** A list without the items that have these ids. Throws if one of them is not in it. */
+function without<T extends { id: string }>(list: readonly T[], ids: readonly string[], what: string): T[] {
   const wanted = new Set(ids);
-  const taken: Array<{ index: number; item: T }> = [];
-  list.forEach((item, index) => {
-    if (wanted.has(item.id)) taken.push({ index, item });
-  });
-  if (taken.length !== wanted.size) {
-    const found = new Set(taken.map((entry) => entry.item.id));
+  const kept = list.filter((item) => !wanted.has(item.id));
+  if (list.length - kept.length !== wanted.size) {
+    const found = new Set(list.map((item) => item.id));
     const missing = [...wanted].find((id) => !found.has(id));
     throw new CommandError(`There is no ${what} "${missing}" on this page.`);
   }
-  for (const entry of [...taken].reverse()) list.splice(entry.index, 1);
-  return taken;
-}
-
-/** Puts back what `takeById` took, each item where it was. */
-function putBack<T>(list: T[], taken: ReadonlyArray<{ index: number; item: T }>): void {
-  for (const entry of taken) list.splice(entry.index, 0, entry.item);
+  return kept;
 }
 
 export function setTitle(title: string): Command {
@@ -71,59 +90,35 @@ export function setTitle(title: string): Command {
 
 /** Adds a page at `index`, or at the end. */
 export function addPage(page: Page, index?: number): Command {
-  return {
-    label: 'Add Page',
-    do(lesson) {
-      assertValid(validatePage(page), 'The new page');
-      assertNewIds(lesson, idsOnPage(page));
-      const position = index ?? lesson.pages.length;
-      if (!Number.isInteger(position) || position < 0 || position > lesson.pages.length) {
-        throw new CommandError(`A page cannot be added at position ${position}.`);
-      }
-      lesson.pages.splice(position, 0, page);
-    },
-    undo(lesson) {
-      removeItem(lesson.pages, page);
-    },
-  };
+  return changesPages('Add Page', (lesson) => {
+    assertValid(validatePage(page), 'The new page');
+    assertNewIds(lesson, idsOnPage(page));
+    const position = index ?? lesson.pages.length;
+    if (!Number.isInteger(position) || position < 0 || position > lesson.pages.length) {
+      throw new CommandError(`A page cannot be added at position ${position}.`);
+    }
+    return [...lesson.pages.slice(0, position), page, ...lesson.pages.slice(position)];
+  });
 }
 
 /** Removes a page and everything on it. A lesson always keeps at least one page. */
 export function removePage(pageId: string): Command {
-  let removed: { index: number; page: Page } | null = null;
-  let reattach = (): void => {};
-  return {
-    label: 'Delete Page',
-    do(lesson) {
-      const page = requirePage(lesson, pageId);
-      if (lesson.pages.length === 1) throw new CommandError('A lesson needs at least one page.');
-      const index = lesson.pages.indexOf(page);
-      lesson.pages.splice(index, 1);
-      removed = { index, page };
-      reattach = dropReferences(lesson, new Set(page.objects.map((object) => object.id)));
-    },
-    undo(lesson) {
-      if (!removed) return;
-      reattach();
-      lesson.pages.splice(removed.index, 0, removed.page);
-    },
-  };
+  return changesPages('Delete Page', (lesson) => {
+    const page = requirePage(lesson, pageId);
+    if (lesson.pages.length === 1) throw new CommandError('A lesson needs at least one page.');
+    const rest = lesson.pages.filter((each) => each !== page);
+    return withoutReferences(rest, new Set(page.objects.map((object) => object.id)));
+  });
 }
 
 /** Adds an object to a page. */
 export function addObject(pageId: string, object: LessonObject, label = 'Add Object'): Command {
-  return {
-    label,
-    do(lesson) {
-      const page = requirePage(lesson, pageId);
-      assertValid(validateObject(object), 'The new object');
-      assertNewIds(lesson, [object.id]);
-      page.objects.push(object);
-    },
-    undo(lesson) {
-      removeItem(requirePage(lesson, pageId).objects, object);
-    },
-  };
+  return changesPages(label, (lesson) => {
+    requirePage(lesson, pageId);
+    assertValid(validateObject(object), 'The new object');
+    assertNewIds(lesson, [object.id]);
+    return withPage(lesson, pageId, (page) => ({ ...page, objects: [...page.objects, object] }));
+  });
 }
 
 /** Removes objects from a page, and from any tap action that pointed at them. */
@@ -132,107 +127,58 @@ export function removeObjects(
   ids: readonly string[],
   label = ids.length === 1 ? 'Delete Object' : 'Delete Objects',
 ): Command {
-  let taken: Array<{ index: number; item: LessonObject }> = [];
-  let reattach = (): void => {};
-  return {
-    label,
-    do(lesson) {
-      const page = requirePage(lesson, pageId);
-      taken = takeById(page.objects, ids, 'object');
-      reattach = dropReferences(lesson, new Set(ids));
-    },
-    undo(lesson) {
-      reattach();
-      putBack(requirePage(lesson, pageId).objects, taken);
-    },
-  };
+  return changesPages(label, (lesson) => {
+    const pages = withPage(lesson, pageId, (page) => ({ ...page, objects: without(page.objects, ids, 'object') }));
+    return withoutReferences(pages, new Set(ids));
+  });
 }
 
 /** Changes some fields of one object: moving it, restyling it, editing its text, changing its layer. */
 export function updateObject(pageId: string, id: string, patch: ObjectPatch, label = 'Change Object'): Command {
   const changes = patch as Record<string, unknown>;
-  let before: Array<{ key: string; had: boolean; value: unknown }> = [];
-
-  const fieldsOf = (lesson: Lesson): Record<string, unknown> => {
+  return changesPages(label, (lesson) => {
+    if ('id' in changes || 'type' in changes) {
+      throw new CommandError("An object's id and type cannot be changed.");
+    }
     const object = findObject(requirePage(lesson, pageId), id);
     if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
-    return object as unknown as Record<string, unknown>;
-  };
-  const restore = (fields: Record<string, unknown>): void => {
-    for (const { key, had, value } of before) {
-      if (had) fields[key] = value;
-      else delete fields[key];
-    }
-  };
 
-  return {
-    label,
-    do(lesson) {
-      if ('id' in changes || 'type' in changes) {
-        throw new CommandError("An object's id and type cannot be changed.");
-      }
-      const fields = fieldsOf(lesson);
-      before = Object.keys(changes).map((key) => ({ key, had: key in fields, value: fields[key] }));
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === undefined) delete fields[key];
-        else fields[key] = value;
-      }
-      const result = validateObject(fields);
-      if (!result.ok) {
-        restore(fields);
-        assertValid(result, 'The change');
-      }
-    },
-    undo(lesson) {
-      restore(fieldsOf(lesson));
-    },
-  };
+    // A copy with the changes made. A field that is already there keeps its
+    // place, a new one goes last, and one set to `undefined` is taken out.
+    const changed: Record<string, unknown> = { ...object };
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === undefined) delete changed[key];
+      else changed[key] = value;
+    }
+    assertValid(validateObject(changed), 'The change');
+
+    return withPage(lesson, pageId, (page) => ({
+      ...page,
+      objects: page.objects.map((each) => (each === object ? (changed as unknown as LessonObject) : each)),
+    }));
+  });
 }
 
 /** Adds a stroke of class ink to a page. */
 export function addClassInk(pageId: string, stroke: ClassInkStroke): Command {
-  return {
-    label: 'Draw',
-    do(lesson) {
-      const page = requirePage(lesson, pageId);
-      assertValid(validateClassInkStroke(stroke), 'The new stroke');
-      assertNewIds(lesson, [stroke.id]);
-      page.classInk.push(stroke);
-    },
-    undo(lesson) {
-      removeItem(requirePage(lesson, pageId).classInk, stroke);
-    },
-  };
+  return changesPages('Draw', (lesson) => {
+    requirePage(lesson, pageId);
+    assertValid(validateClassInkStroke(stroke), 'The new stroke');
+    assertNewIds(lesson, [stroke.id]);
+    return withPage(lesson, pageId, (page) => ({ ...page, classInk: [...page.classInk, stroke] }));
+  });
 }
 
 /** Removes strokes of class ink from a page. This is what the eraser does in teach. */
 export function removeClassInk(pageId: string, ids: readonly string[]): Command {
-  let taken: Array<{ index: number; item: ClassInkStroke }> = [];
-  return {
-    label: 'Erase',
-    do(lesson) {
-      taken = takeById(requirePage(lesson, pageId).classInk, ids, 'stroke');
-    },
-    undo(lesson) {
-      putBack(requirePage(lesson, pageId).classInk, taken);
-    },
-  };
+  return changesPages('Erase', (lesson) =>
+    withPage(lesson, pageId, (page) => ({ ...page, classInk: without(page.classInk, ids, 'stroke') })),
+  );
 }
 
 /** Removes all class ink from a page. */
 export function clearClassInk(pageId: string): Command {
-  let previous: ClassInkStroke[] = [];
-  return {
-    label: 'Clear Class Ink',
-    do(lesson) {
-      const page = requirePage(lesson, pageId);
-      previous = page.classInk;
-      page.classInk = [];
-    },
-    undo(lesson) {
-      requirePage(lesson, pageId).classInk = previous;
-    },
-  };
+  return changesPages('Clear Class Ink', (lesson) => withPage(lesson, pageId, (page) => ({ ...page, classInk: [] })));
 }
 
 /** Several commands as one step, undone together. If one fails, the ones before it are undone. */
