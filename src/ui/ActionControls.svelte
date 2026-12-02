@@ -32,6 +32,16 @@
       others,
     };
   });
+
+  // Pointing at a name in the list outlines that object on the page, until the
+  // pointer leaves the name. But the list can go away from under the pointer,
+  // when the selection is dropped or changed from the keyboard, and then the
+  // pointer never leaves. So the outline also goes whenever the list is no
+  // longer this object's.
+  $effect(() => {
+    void view?.id;
+    return () => session.highlight(null);
+  });
 </script>
 
 {#if view}

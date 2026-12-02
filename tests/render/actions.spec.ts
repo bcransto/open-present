@@ -98,6 +98,29 @@ test.describe('setting up an action, while preparing', () => {
     await expect(text(page, 'Kinetic energy')).not.toContainClass('is-highlighted');
   });
 
+  test('a target stops being pointed out when the list goes away from under the pointer', async ({ page }) => {
+    await addButton(page, 'Reveal', [80, 100], [200, 150]);
+    await addText(page, 90, 240, 'Kinetic energy');
+    await addText(page, 90, 300, 'Potential energy');
+    const pointAt = async (name: string): Promise<void> => {
+      await action(page).getByRole('listitem').filter({ hasText: name }).hover();
+      await expect(text(page, name)).toContainClass('is-highlighted');
+    };
+
+    // Esc lets go of the selection, which closes the panel while the pointer is still on the name.
+    await selectRow(page, 'Reveal');
+    await pointAt('Kinetic energy');
+    await page.keyboard.press('Escape');
+    await expect(action(page)).toHaveCount(0);
+    await expect(text(page, 'Kinetic energy')).not.toContainClass('is-highlighted');
+
+    // So does choosing another object with the keyboard still where it was: the list is now that object's.
+    await selectRow(page, 'Reveal');
+    await pointAt('Potential energy');
+    await page.keyboard.press('Meta+a');
+    await expect(text(page, 'Potential energy')).not.toContainClass('is-highlighted');
+  });
+
   test('the starting visibility tick box and the eye in the layers panel are the same setting', async ({ page }) => {
     await addText(page, 90, 240, 'Kinetic energy');
     const eye = layers(page).getByRole('button', { name: 'Starts hidden' });

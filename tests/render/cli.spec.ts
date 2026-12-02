@@ -149,9 +149,6 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
     await action.getByLabel('Hidden when the lesson starts').check();
     await selectRows(page, 'Reveal');
     await action.getByRole('list').getByLabel('The joule').check();
-    // Pointing at a target's name outlines it on the page. Move off the name before
-    // the panel closes: a known bug leaves the outline behind if it closes first.
-    await page.mouse.move(2, 2);
     // Saved here, before anything is lined up, to learn where the mouse put things.
     const placed = readLessonFile(await save()).lesson.pages[0]!.objects;
 
