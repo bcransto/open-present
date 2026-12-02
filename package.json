@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:render": "playwright test",
+    "op": "node cli/op.ts",
     "pictures": "playwright test fixtures --update-snapshots --grep-invert \"a damaged lesson is noticed\"",
     "test:all": "npm run check && npm run test && npm run test:render"
   },

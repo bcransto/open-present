@@ -1,11 +1,12 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, Page as LessonPage } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
 import { openLessonFile, sheet, teach, turnToPage } from './helpers/page';
+import { MODES, PICTURE, fixtures, pictureName } from './helpers/pictures';
+import type { Mode } from './helpers/pictures';
 import { boundsOf } from '../../src/model';
 import { drawnBoxes, whatIsOnThePage } from './helpers/seen';
 
@@ -34,40 +35,9 @@ import { drawnBoxes, whatIsOnThePage } from './helpers/seen';
  *
  * The last group of tests here checks these two checks themselves. See there.
  */
-const fixturesDir = fileURLToPath(new URL('../fixtures/', import.meta.url));
-
-const fixtures = readdirSync(fixturesDir)
-  .filter((dir) => /^v\d+$/.test(dir))
-  .sort()
-  .flatMap((dir) =>
-    readdirSync(`${fixturesDir}${dir}`)
-      .filter((file) => file.endsWith('.op'))
-      .sort()
-      .map((file) => ({ version: dir, name: file.slice(0, -'.op'.length), path: `${fixturesDir}${dir}/${file}` })),
-  );
-
 // Tall enough that a whole portrait page is in view, so the picture is of all
 // of it, and at two screen pixels to the point, as on the Mac's own display.
 test.use({ viewport: { width: 1100, height: 1400 }, deviceScaleFactor: 2 });
-
-/**
- * How a page is compared with its saved picture.
- *
- * `scale: 'device'` keeps both screen pixels to the point. Left out, the
- * picture is quietly taken at one, whatever the screen is set to.
- *
- * `threshold` is how far one pixel's colour may be off before it counts as
- * different, from 0 to 1. Playwright's own setting is 0.2, which calls a pale
- * yellow band on a pale grey page the same colour as no band at all.
- *
- * `maxDiffPixels` is how many pixels may count as different. The smallest
- * thing on any fixture page, a dot of class ink, covers several times this.
- *
- * This is deliberately tight. The tests at the end of this file take each
- * object away in turn and require the check to fail, so if any of this is
- * ever loosened too far, they say so.
- */
-const PICTURE = { scale: 'device', threshold: 0.01, maxDiffPixels: 4 } as const;
 
 /**
  * How far a drawn box can be from where the lesson says it is, in points. The
@@ -75,12 +45,6 @@ const PICTURE = { scale: 'device', threshold: 0.01, maxDiffPixels: 4 } as const;
  * such as 32.4643 is drawn at 32.4531. The lesson's own number is the true one.
  */
 const SNAP = 1 / 64 + 0.001;
-
-const MODES = ['prep', 'teach'] as const;
-type Mode = (typeof MODES)[number];
-
-const pictureName = (fixture: { version: string; name: string }, pageNumber: number, mode: Mode): string =>
-  `${fixture.version}-${fixture.name}-page-${pageNumber}-${mode}`;
 
 /** Shows one page of the lesson that is open, in Prep or Teach, and waits until it is fully drawn. */
 async function showPage(page: Page, lessonPage: LessonPage, number: number, total: number, mode: Mode): Promise<void> {

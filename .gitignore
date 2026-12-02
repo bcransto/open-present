@@ -5,6 +5,8 @@ dist/
 test-results/
 playwright-report/
 blob-report/
+# Pictures from the app that the command line tool's are compared with. Made afresh by each run.
+tests/render/cli.spec.ts-snapshots/
 
 # Local tooling
 .claude/

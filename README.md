@@ -130,8 +130,10 @@ src/
 ├── tools/       select, text, shape, pen, eraser, hand
 ├── storage/     files on disk, and the autosaved copy in the browser
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
+├── headless/    the editor and page drawer on a bare page, for the command line tool
 ├── keymap.ts    every shortcut
 └── main.ts
+cli/             the command line tool
 tests/
 ├── unit/        Vitest, in plain Node
 ├── render/      Playwright, in Chromium, against the built site
@@ -173,6 +175,57 @@ and the compiler stops at every one of them until the new kind is there too:
 The compiler does not ask for three things, which have to be remembered: the kind's own styles in
 `src/view/page-view.css`, a fixture that holds one, and whichever tools and controls should act on
 it. An object of a kind this build does not know is kept, saved back and never drawn.
+
+### The command line tool
+
+`cli/op.ts` does from the command line what the app does in its window. It has no editor or page
+drawer of its own: it opens the app's, on a bare page in a hidden copy of Chrome, and asks them.
+So what it reads, writes and draws is exactly what the app would.
+
+```bash
+npm run op -- check lesson.op
+```
+
+```bash
+npm run op -- describe lesson.op
+```
+
+```bash
+npm run op -- draw lesson.op --page 1 --mode teach --out page-1.png
+```
+
+```bash
+npm run op -- run steps.json --out lesson.op
+```
+
+- **check** says whether a file is a lesson this version can open.
+- **describe** prints each page and object, with the box every object covers.
+- **draw** makes a picture of one page, as it is while preparing or while teaching.
+- **run** builds a lesson from a list of steps, or changes one given with `--lesson`, and saves it.
+
+A step names one thing a person can do in the app, and is carried out by the same function the
+app's own tool calls:
+
+```json
+[
+  { "do": "addText", "at": [72, 60], "words": "What is energy measured in?" },
+  { "do": "addShape", "box": { "x": 72, "y": 120, "width": 120, "height": 40 } },
+  { "do": "labelShapes", "ids": ["o2"], "label": "Reveal" },
+  { "do": "addText", "at": [220, 130], "words": "The joule" },
+  { "do": "setStartsHidden", "id": "o3", "hidden": true },
+  { "do": "setTapTarget", "button": "o2", "target": "o3" },
+  { "do": "alignObjects", "ids": ["o2", "o3"], "how": "middle" }
+]
+```
+
+Objects are numbered as they are made: `o1`, `o2` and so on. The steps there are so far are
+`addBlankPage`, `addText`, `addShape`, `labelShapes`, `setStartsHidden`, `setTapTarget`,
+`alignObjects` and `undo`. They are set out in `src/headless/steps.ts`, and each of the other
+editing functions in `src/model/edit.ts` gets one the same way.
+
+`tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
+very pictures the app is checked against, and a lesson it builds from steps must be the same file,
+to the byte, as the app saves when the same things are done with the mouse.
 
 ### Tests
 

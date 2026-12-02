@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>OpenPresent, with no window</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The editor and page drawer on their own, for the command line tool. See src/headless/main.ts. -->
+    <div id="stage"></div>
+    <script type="module" src="/src/headless/main.ts"></script>
+  </body>
+</html>
