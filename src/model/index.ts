@@ -36,6 +36,7 @@ export {
   NO_PRESSURE,
   PEN_COLOURS,
   PEN_WIDTHS,
+  addPenPoint,
   inkBounds,
   inkPath,
   inkPoint,

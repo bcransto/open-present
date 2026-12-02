@@ -6,6 +6,7 @@ import {
   NO_PRESSURE,
   PEN_COLOURS,
   PEN_WIDTHS,
+  addPenPoint,
   inkBounds,
   inkPath,
   inkPoint,
@@ -199,5 +200,42 @@ describe('moving objects', () => {
 
   it('cannot move a kind of object it does not know', () => {
     expect(movePatch({ id: 'o9', type: 'sticker', layer: 'base', z: 0 }, 1, 1)).toBeNull();
+  });
+});
+
+describe('addPenPoint', () => {
+  const page = [612, 792] as const;
+
+  it('adds each place the pen has been, stored as an ink point', () => {
+    const points: InkPoint[] = [];
+    addPenPoint(points, [100.123456, 200.987654], 0.5, page);
+    addPenPoint(points, [110, 205], 0.8, page);
+    expect(points).toEqual([
+      [100.12, 200.99, 0.5],
+      [110, 205, 0.8],
+    ]);
+  });
+
+  it('leaves out a place the same as the last, however hard the pen pressed', () => {
+    const points: InkPoint[] = [];
+    addPenPoint(points, [100, 200], 0.5, page);
+    addPenPoint(points, [100.001, 200.002], 0.9, page);
+    addPenPoint(points, [100, 201], 0.5, page);
+    addPenPoint(points, [100, 200], 0.5, page);
+    expect(points).toEqual([
+      [100, 200, 0.5],
+      [100, 201, 0.5],
+      [100, 200, 0.5],
+    ]);
+  });
+
+  it('keeps the stroke on the page', () => {
+    const points: InkPoint[] = [];
+    addPenPoint(points, [-20, 400], 0.5, page);
+    addPenPoint(points, [700, 900], 0.5, page);
+    expect(points).toEqual([
+      [0, 400, 0.5],
+      [612, 792, 0.5],
+    ]);
   });
 });

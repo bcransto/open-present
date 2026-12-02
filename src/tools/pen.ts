@@ -1,5 +1,5 @@
 import type { InkPoint } from '../format';
-import { NO_PRESSURE, clampToPage, edit, inkPoint } from '../model';
+import { NO_PRESSURE, addPenPoint, edit } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
@@ -31,14 +31,8 @@ export class PenTool implements Tool {
     workspace.select([]);
 
     const points: InkPoint[] = [];
-    const add = (clientX: number, clientY: number, pressure: number): void => {
-      const [x, y] = clampToPage(view.pagePoint(clientX, clientY), page.size);
-      const point = inkPoint(x, y, pressure);
-      const last = points.at(-1);
-      // A pointer reports many times without moving. One point for each place is enough.
-      if (last && last[0] === point[0] && last[1] === point[1]) return;
-      points.push(point);
-    };
+    const add = (clientX: number, clientY: number, pressure: number): void =>
+      addPenPoint(points, view.pagePoint(clientX, clientY), pressure, page.size);
     // The stroke as drawn so far. It is not part of the lesson until the pointer lifts.
     const show = (): void => view.ink.showDrawing({ color, width, points });
     const takeDown = (): void => view.ink.showDrawing(null);

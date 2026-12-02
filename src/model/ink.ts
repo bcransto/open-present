@@ -1,6 +1,7 @@
 import { getStroke } from 'perfect-freehand';
 import type { InkPoint } from '../format';
 import type { Bounds } from './geometry';
+import { clampToPage } from './shape';
 
 /** The colour and width the pen draws with. */
 export interface PenStyle {
@@ -38,6 +39,27 @@ const round = toHundredths;
 /** A point as it is stored: to a hundredth of a point, with pressure from 0 to 1. */
 export function inkPoint(x: number, y: number, pressure: number): InkPoint {
   return [round(x), round(y), round(Math.min(1, Math.max(0, pressure)))];
+}
+
+/**
+ * Adds a place the pen has been to a stroke that is being drawn. The place is
+ * kept on the page and stored as an ink point. A pointer reports many times
+ * without moving, and one point for each place is enough, so a place the same
+ * as the last is left out.
+ *
+ * @param points the stroke so far, which is added to
+ */
+export function addPenPoint(
+  points: InkPoint[],
+  at: readonly [number, number],
+  pressure: number,
+  pageSize: readonly [number, number],
+): void {
+  const [x, y] = clampToPage(at, pageSize);
+  const point = inkPoint(x, y, pressure);
+  const last = points.at(-1);
+  if (last && last[0] === point[0] && last[1] === point[1]) return;
+  points.push(point);
 }
 
 /**
