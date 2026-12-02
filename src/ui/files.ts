@@ -1,8 +1,7 @@
-import { LessonFormatError, addAsset, readLessonFile, writeLessonFile } from '../format';
-import type { AssetMap } from '../format';
-import { blankLesson, fileNameFor, lessonFromPdf, titleFromFileName } from '../model';
+import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
+import { blankLesson, fileNameFor, titleFromFileName } from '../model';
 import { DiskError, chooseFileToOpen, chooseWhereToSave, readFile, writeFile } from '../storage/disk';
-import { PdfError, measurePdf } from '../view/pdf';
+import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import type { Session } from './session.svelte';
 
 /**
@@ -41,13 +40,9 @@ export class Files {
   async newFromPdf(file: File): Promise<void> {
     const session = this.#session;
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const pageSizes = await measurePdf(bytes);
-      const assets: AssetMap = new Map();
-      const asset = await addAsset(assets, bytes, 'pdf');
-      const lesson = lessonFromPdf(titleFromFileName(file.name), asset, pageSizes);
+      const lesson = await lessonFileFromPdf(file.name, new Uint8Array(await file.arrayBuffer()));
       // It exists nowhere but in this window, so it counts as unsaved.
-      session.open({ lesson, assets }, { unsaved: true });
+      session.open(lesson, { unsaved: true });
     } catch (error) {
       this.#report(error, PdfError, `${file.name}: This PDF could not be opened.`, `${file.name}: `);
     }

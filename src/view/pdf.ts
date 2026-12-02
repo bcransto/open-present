@@ -1,4 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { addAsset } from '../format';
+import type { AssetMap, LessonFile } from '../format';
+import { lessonFromPdf, titleFromFileName } from '../model';
 
 export type { PDFDocumentProxy };
 
@@ -82,6 +85,20 @@ export async function measurePdf(bytes: Uint8Array): Promise<Array<[width: numbe
   } finally {
     await closePdf(pdf);
   }
+}
+
+/**
+ * A new lesson over a PDF: one lesson page for each page of the PDF, each the
+ * size of the page it shows. The PDF itself goes into the lesson's assets,
+ * unchanged, and the lesson is named after the file.
+ *
+ * @param fileName the PDF's file name, such as `Energy Transfer.pdf`
+ */
+export async function lessonFileFromPdf(fileName: string, bytes: Uint8Array): Promise<LessonFile> {
+  const pageSizes = await measurePdf(bytes);
+  const assets: AssetMap = new Map();
+  const asset = await addAsset(assets, bytes, 'pdf');
+  return { lesson: lessonFromPdf(titleFromFileName(fileName), asset, pageSizes), assets };
 }
 
 /**
