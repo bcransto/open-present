@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { validateLesson } from '../../../src/format';
-import type { ShapeObject, TextObject } from '../../../src/format';
-import { describeLesson, runSteps } from '../../../src/headless/steps';
+import type { InkObject, LessonObject, ShapeObject, TextObject } from '../../../src/format';
+import { describeLesson, runSteps, shownAfterTaps } from '../../../src/headless/steps';
 import type { Step, StepContext } from '../../../src/headless/steps';
-import { CommandError, LessonDocument, blankLesson } from '../../../src/model';
+import { CommandError, LessonDocument, blankLesson, hiddenOn } from '../../../src/model';
 import type { TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
@@ -95,6 +95,263 @@ describe('building a lesson from steps', () => {
     expect(attempt([{ do: 'addText', page: 3, at: [0, 0], words: 'Nowhere' }])).toThrow('There is no page 3. The lesson has 1.');
     expect(attempt([{ do: 'addShape', box: { x: 0, y: 0, width: -5, height: 10 } }])).toThrow('Step 1 (addShape) could not be done.');
     expect(attempt([{ do: 'paint' } as unknown as Step])).toThrow('Step 1 (paint) is not a step this tool knows.');
+  });
+});
+
+describe('a step for each thing a person can do in the app', () => {
+  /** The reveal lesson: a question `o1`, a button `o2`, and its hidden answer `o3`. */
+  const built = (): StepContext => {
+    const context = fresh();
+    runSteps(context, REVEAL);
+    return context;
+  };
+  const objects = (context: StepContext, page = 1): LessonObject[] => context.doc.lesson.pages[page - 1]!.objects;
+  const object = <T extends LessonObject>(context: StepContext, id: string): T => objects(context).find((each) => each.id === id) as T;
+  const did = (context: StepContext, steps: Step[]): Array<string | null> => runSteps(context, steps).map((result) => result.did);
+
+  it('tidies typed words as the app does: one kind of line break, and no empty lines at the end', () => {
+    const context = fresh();
+    runSteps(context, [{ do: 'addText', at: [10, 10], words: 'Hello\r\nthere\n\n' }]);
+    expect(object<TextObject>(context, 'o1').text).toBe('Hello\nthere');
+  });
+
+  it('changes the words in a text box, as typing in it does', () => {
+    const context = built();
+    expect(
+      did(context, [
+        { do: 'editText', id: 'o1', words: 'What is power measured in?\n' },
+        { do: 'editText', id: 'o3', words: 'The watt', style: { italic: true } },
+        { do: 'editText', id: 'o1', words: 'What is power measured in?' },
+      ]),
+    ).toEqual(['Edit Text', 'Edit Text', null]);
+    // A box that hugs its words is measured again.
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ text: 'What is power measured in?', width: 26 * 9 });
+    // The box keeps the formatting it had, but for what the step changes.
+    expect(object<TextObject>(context, 'o3')).toMatchObject({ text: 'The watt', bold: true, italic: true, width: 8 * 9 });
+  });
+
+  it('removes a text box left with nothing to see in it, and refuses to type in anything else', () => {
+    const context = built();
+    expect(did(context, [{ do: 'editText', id: 'o3', words: '  ' }])).toEqual(['Delete Text']);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
+    expect(() => runSteps(context, [{ do: 'editText', id: 'o2', words: 'No' }])).toThrow('"o2" is not a text box.');
+  });
+
+  it('changes the formatting of text boxes, and measures again the ones that hug their words', () => {
+    const context = built();
+    // A shape among them is passed over, as it is when the text controls are used on a mixed selection.
+    expect(did(context, [{ do: 'restyleText', ids: ['o1', 'o2', 'o3'], style: { fontSize: 24 } }])).toEqual(['Change Text']);
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ fontSize: 24, width: 27 * 12 });
+    expect(object<TextObject>(context, 'o3')).toMatchObject({ fontSize: 24, bold: true, width: 9 * 12 });
+    expect(did(context, [{ do: 'restyleText', ids: ['o1'], style: { fontSize: 24 } }])).toEqual([null]);
+  });
+
+  it('sets whether a text box hugs its words', () => {
+    const context = built();
+    expect(did(context, [{ do: 'setFitsWidth', id: 'o1', fits: false }])).toEqual(['Change Width']);
+    expect(object<TextObject>(context, 'o1')).not.toHaveProperty('autoWidth');
+    runSteps(context, [{ do: 'setFitsWidth', id: 'o1', fits: true }]);
+    expect(object<TextObject>(context, 'o1').autoWidth).toBe(true);
+    expect(() => runSteps(context, [{ do: 'setFitsWidth', id: 'o2', fits: true }])).toThrow('"o2" is not a text box.');
+  });
+
+  it('changes the kind and look of shapes', () => {
+    const context = built();
+    expect(did(context, [{ do: 'restyleShapes', ids: ['o2'], style: { shape: 'ellipse', fill: null, strokeWidth: 3 } }])).toEqual(['Change Shape']);
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ shape: 'ellipse', fill: null, stroke: '#0b6e8f', strokeWidth: 3, label: 'Reveal' });
+    expect(() => runSteps(context, [{ do: 'restyleShapes', ids: ['o2'], style: { shape: 'star' as 'rect' } }])).toThrow(
+      'shape must be one of: rect, ellipse, line',
+    );
+  });
+
+  it('draws ink as the pen does: on the page, to a hundredth, one point for each place', () => {
+    const context = built();
+    const results = runSteps(context, [
+      { do: 'drawStroke', points: [[10, 10], [20.123, 20.456], [20.123, 20.456], [700, 30]] },
+      { do: 'drawStroke', ink: 'class', pen: { color: '#c0392b', width: 6 }, points: [[5, 5, 0.8]] },
+    ]);
+    expect(results).toEqual([
+      { step: 'drawStroke', did: 'Draw', id: 'o4' },
+      { step: 'drawStroke', did: 'Draw', id: 'k1' },
+    ]);
+    expect(object<InkObject>(context, 'o4')).toEqual({
+      id: 'o4',
+      type: 'ink',
+      layer: 'upper',
+      z: 0,
+      color: '#1c2530',
+      width: 3,
+      points: [[10, 10, 0.5], [20.12, 20.46, 0.5], [612, 30, 0.5]],
+    });
+    expect(context.doc.lesson.pages[0]!.classInk).toEqual([{ id: 'k1', color: '#c0392b', width: 6, points: [[5, 5, 0.8]] }]);
+    expect(() => runSteps(context, [{ do: 'drawStroke', points: [] }])).toThrow('points must be a list with at least one point');
+    expect(() => runSteps(context, [{ do: 'drawStroke', ink: 'magic' as 'class', points: [[1, 1]] }])).toThrow(
+      'ink must be one of: permanent, class.',
+    );
+  });
+
+  it('rubs out strokes of either kind, and nothing that is not ink', () => {
+    const context = built();
+    runSteps(context, [
+      { do: 'drawStroke', points: [[10, 10], [20, 20]] },
+      { do: 'drawStroke', ink: 'class', points: [[5, 5], [9, 9]] },
+      { do: 'drawStroke', ink: 'class', points: [[50, 5], [90, 9]] },
+    ]);
+    expect(() => runSteps(context, [{ do: 'eraseStrokes', ids: ['k1', 'o1'] }])).toThrow('"o1" is not ink.');
+    expect(() => runSteps(context, [{ do: 'eraseStrokes', ids: ['k9'] }])).toThrow('There is no stroke "k9" on this page.');
+    expect(did(context, [{ do: 'eraseStrokes', ids: ['o4', 'k1'] }])).toEqual(['Erase']);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3']);
+    expect(context.doc.lesson.pages[0]!.classInk.map((stroke) => stroke.id)).toEqual(['k2']);
+
+    expect(did(context, [{ do: 'wipeClassInk' }, { do: 'wipeClassInk' }])).toEqual(['Clear Class Ink', null]);
+    expect(context.doc.lesson.pages[0]!.classInk).toEqual([]);
+  });
+
+  it('moves objects together, as a drag does, and no further than a drag could', () => {
+    const context = built();
+    expect(did(context, [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [10.004, -5] }])).toEqual(['Move']);
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 70, y: 45 });
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 70, y: 115 });
+
+    // Neither may leave the page, so both stop when the first reaches its edge.
+    runSteps(context, [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [-500, -100] }]);
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 0, y: 0 });
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 0, y: 70 });
+    expect(did(context, [{ do: 'moveObjects', ids: ['o1'], by: [-5, 0] }])).toEqual([null]);
+  });
+
+  it('spaces objects out evenly', () => {
+    const context = built();
+    expect(did(context, [{ do: 'distributeObjects', ids: ['o1', 'o2', 'o3'], axis: 'vertical' }])).toEqual(['Distribute']);
+    // The question ends at 72.5 and the answer starts at 128. The button, 40 tall, sits evenly between.
+    expect(object<ShapeObject>(context, 'o2').y).toBe(80.25);
+    expect(() => runSteps(context, [{ do: 'distributeObjects', ids: ['o1', 'o2', 'o3'], axis: 'diagonal' as 'vertical' }])).toThrow(
+      'axis must be one of: horizontal, vertical.',
+    );
+  });
+
+  it('sets the numbers typed to place and size an object, where its kind has them', () => {
+    const context = built();
+    expect(
+      did(context, [
+        { do: 'setFrameField', id: 'o2', field: 'width', value: 200 },
+        { do: 'setFrameField', id: 'o2', field: 'x', value: 12 },
+        { do: 'setFrameField', id: 'o1', field: 'width', value: 5 },
+      ]),
+    ).toEqual(['Resize', 'Move', 'Resize']);
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 12, width: 200 });
+    // A typed width is one the box wraps at, and it is never narrower than 10 points.
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ width: 10, autoWidth: false });
+
+    expect(() => runSteps(context, [{ do: 'setFrameField', id: 'o1', field: 'height', value: 50 }])).toThrow('"o1" has no height to set.');
+    runSteps(context, [{ do: 'drawStroke', points: [[10, 10], [20, 20]] }]);
+    expect(() => runSteps(context, [{ do: 'setFrameField', id: 'o4', field: 'x', value: 50 }])).toThrow('"o4" has no x to set.');
+    expect(() => runSteps(context, [{ do: 'setFrameField', id: 'o2', field: 'depth' as 'x', value: 1 }])).toThrow(
+      'field must be one of: x, y, width, height.',
+    );
+  });
+
+  it('reorders objects and moves them between layers', () => {
+    const context = built();
+    const stack = (): string[] => objects(context).map((each) => `${each.id} ${each.layer} ${each.z}`);
+    expect(stack()).toEqual(['o1 middle 0', 'o2 middle 1', 'o3 middle 2']);
+
+    expect(did(context, [{ do: 'shiftObjects', ids: ['o1'], shift: 'front' }])).toEqual(['Reorder']);
+    expect(stack()).toEqual(['o1 middle 2', 'o2 middle 0', 'o3 middle 1']);
+
+    expect(did(context, [{ do: 'sendToLayer', ids: ['o2'], layer: 'base' }])).toEqual(['Change Layer']);
+    expect(stack()).toEqual(['o1 middle 1', 'o2 base 0', 'o3 middle 0']);
+
+    // As dropping a row in the layers panel does: second from the top of Middle.
+    expect(did(context, [{ do: 'restackObjects', ids: ['o2'], layer: 'middle', index: 1 }])).toEqual(['Reorder']);
+    expect(stack()).toEqual(['o1 middle 2', 'o2 middle 1', 'o3 middle 0']);
+
+    expect(() => runSteps(context, [{ do: 'sendToLayer', ids: ['o2'], layer: 'top' as 'upper' }])).toThrow(
+      'layer must be one of: base, middle, upper.',
+    );
+    expect(() => runSteps(context, [{ do: 'shiftObjects', ids: ['o2'], shift: 'up' as 'front' }])).toThrow(
+      'shift must be one of: front, forward, backward, back.',
+    );
+  });
+
+  it('deletes objects, and takes back and puts back a step', () => {
+    const context = built();
+    expect(did(context, [{ do: 'deleteObjects', ids: ['o3'] }, { do: 'undo' }, { do: 'redo' }, { do: 'redo' }])).toEqual([
+      'Delete',
+      'Undo Delete',
+      'Redo Delete',
+      null,
+    ]);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
+  });
+
+  it('refuses a look with a name in it that the look does not have, so nothing misspelt is saved', () => {
+    const context = built();
+    const attempt = (step: Step) => () => runSteps(context, [step]);
+    const text = 'style has no "colour". It has: fontSize, bold, italic, align, color.';
+    expect(attempt({ do: 'addText', at: [0, 0], words: 'Hi', style: { colour: '#c0392b' } as object })).toThrow(text);
+    expect(attempt({ do: 'editText', id: 'o1', words: 'Hi', style: { colour: '#c0392b' } as object })).toThrow(text);
+    expect(attempt({ do: 'restyleText', ids: ['o1'], style: { colour: '#c0392b' } as object })).toThrow(text);
+    expect(attempt({ do: 'restyleShapes', ids: ['o2'], style: { outline: null } as object })).toThrow(
+      'style has no "outline". It has: shape, fill, stroke, strokeWidth.',
+    );
+    // A new shape's kind is given beside its look, not in it.
+    expect(attempt({ do: 'addShape', box: { x: 0, y: 0, width: 9, height: 9 }, style: { shape: 'line' } as object })).toThrow(
+      'style has no "shape". It has: fill, stroke, strokeWidth.',
+    );
+    expect(attempt({ do: 'drawStroke', pen: { colour: '#c0392b' } as object, points: [[1, 1]] })).toThrow(
+      'pen has no "colour". It has: color, width.',
+    );
+    expect(objects(context)).toHaveLength(3);
+  });
+
+  it('refuses an object that is not on the page, whichever step names it', () => {
+    const context = built();
+    const missing = 'There is no object "o9" on this page.';
+    const steps: Step[] = [
+      { do: 'labelShapes', ids: ['o2', 'o9'], label: 'No' },
+      { do: 'alignObjects', ids: ['o1', 'o9'], how: 'left' },
+      { do: 'restyleText', ids: ['o9'], style: { bold: true } },
+      { do: 'restyleShapes', ids: ['o9'], style: { fill: null } },
+      { do: 'moveObjects', ids: ['o1', 'o9'], by: [1, 1] },
+      { do: 'distributeObjects', ids: ['o1', 'o2', 'o9'], axis: 'vertical' },
+      { do: 'restackObjects', ids: ['o9'], layer: 'upper', index: 0 },
+      { do: 'sendToLayer', ids: ['o9'], layer: 'upper' },
+      { do: 'shiftObjects', ids: ['o9'], shift: 'front' },
+      { do: 'deleteObjects', ids: ['o1', 'o9'] },
+    ];
+    for (const step of steps) expect(() => runSteps(context, [step]), step.do).toThrow(missing);
+    // Nothing was changed on the way to finding out.
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3']);
+    expect(() => runSteps(context, [{ do: 'alignObjects', ids: ['o1', 'o2'], how: 'tidy' as 'left' }])).toThrow(
+      'how must be one of: left, center, right, top, middle, bottom.',
+    );
+  });
+});
+
+describe('what is showing while teaching, after buttons are tapped', () => {
+  it('shows what a tapped button shows, and hides it again on a second tap', () => {
+    const context = fresh();
+    runSteps(context, REVEAL);
+    const { lesson } = context.doc;
+    const page = lesson.pages[0]!;
+
+    expect([...hiddenOn(page, shownAfterTaps(lesson, []))]).toEqual(['o3']);
+    expect([...hiddenOn(page, shownAfterTaps(lesson, ['o2']))]).toEqual([]);
+    expect([...hiddenOn(page, shownAfterTaps(lesson, ['o2', 'o2']))]).toEqual(['o3']);
+  });
+
+  it('refuses a tap on what is not there, or would do nothing', () => {
+    const context = fresh();
+    runSteps(context, REVEAL);
+    const { lesson } = context.doc;
+    expect(() => shownAfterTaps(lesson, ['o9'])).toThrow(new CommandError('There is no object "o9" in this lesson.'));
+    expect(() => shownAfterTaps(lesson, ['o1'])).toThrow(new CommandError('"o1" is not a button: tapping it shows and hides nothing.'));
+
+    // A button that is itself hidden cannot be tapped until something has shown it.
+    runSteps(context, [{ do: 'setTapTarget', button: 'o3', target: 'o1' }]);
+    expect(() => shownAfterTaps(lesson, ['o3'])).toThrow(new CommandError('"o3" is hidden at that point, so it cannot be tapped.'));
+    expect([...hiddenOn(lesson.pages[0]!, shownAfterTaps(lesson, ['o2', 'o3']))]).toEqual(['o1']);
   });
 });
 

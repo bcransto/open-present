@@ -1,16 +1,43 @@
-import type { Lesson, Page, ShapeKind, TextObject } from '../format';
+import { LAYERS, isInkObject, isTextObject } from '../format';
+import type { InkPoint, LayerName, Lesson, LessonObject, Page, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
+  DEFAULT_PEN,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
+  NO_PRESSURE,
+  addPenPoint,
+  afterTap,
   boundsOf,
+  cleanText,
   edit,
+  frameOf,
+  hasAction,
   hugWidth,
   isBlank,
+  isShown,
+  limitMove,
   objectName,
+  positionOf,
   tapTargets,
+  textStyleOf,
 } from '../model';
-import type { Alignment, Bounds, Command, LessonDocument, Orientation, ShapeBox, ShapeStyle, TextMeasurer, TextStyle } from '../model';
+import type {
+  Alignment,
+  Axis,
+  Bounds,
+  Command,
+  FrameField,
+  LessonDocument,
+  Orientation,
+  PenStyle,
+  ShapeBox,
+  ShapeStyle,
+  Shown,
+  StackShift,
+  TextMeasurer,
+  TextStyle,
+} from '../model';
 
 /**
  * Editing a lesson from a list of steps, with no window and no mouse.
@@ -20,27 +47,87 @@ import type { Alignment, Bounds, Command, LessonDocument, Orientation, ShapeBox,
  * `model/edit`, so a lesson built from steps is the lesson the app would have
  * built: the same objects, with the same ids, saved as the same file.
  *
- * Only the steps the command line tool needs so far are here. Each of the
- * rest of `model/edit` gets one the same way: a line in `Step`, and an entry
- * in `STEPS`, which does not compile without it.
+ * There is a step for every one of those functions, under the function's own
+ * name, and one each for undo and redo. A new editing function needs a line
+ * in `Step` and an entry in `STEPS`, which does not compile without it.
+ *
+ * A step refuses what the app gives no way to do: an object that is not on
+ * the page, a text box's height, a tap on something hidden. Where the app
+ * tidies what it is given, so does the step: typed words lose their trailing
+ * line breaks, a move stops at the page's edge, and ink is kept on the page.
  */
 export type Step =
+  // ---- Pages ----
   /** Adds an empty Letter page after the last one, or after the page given. */
   | { do: 'addBlankPage'; orientation?: Orientation; after?: number }
+
+  // ---- Text ----
   /** Types a text box with its top-left corner at a point. It hugs its words. */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
+  /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. */
+  | { do: 'editText'; page?: number; id: string; words: string; style?: Partial<TextStyle> }
+  /** Changes the formatting of the text boxes among these objects. */
+  | { do: 'restyleText'; page?: number; ids: string[]; style: Partial<TextStyle> }
+  /** Sets whether a text box hugs its words or wraps at its width. */
+  | { do: 'setFitsWidth'; page?: number; id: string; fits: boolean }
+
+  // ---- Shapes ----
   /** Draws a shape. `box` is where it is and how big, as the file holds it. */
   | { do: 'addShape'; page?: number; box: ShapeBox; shape?: ShapeKind; style?: Partial<Omit<ShapeStyle, 'shape'>> }
+  /** Changes the kind or look of the shapes among these objects. */
+  | { do: 'restyleShapes'; page?: number; ids: string[]; style: Partial<ShapeStyle> }
   /** Sets the label of shapes. An empty label takes it off. */
   | { do: 'labelShapes'; page?: number; ids: string[]; label: string }
+
+  // ---- Ink ----
+  /**
+   * Draws a stroke with the pen, through these places in order. `permanent`
+   * ink is an object, as drawn while preparing. `class` ink is what is drawn
+   * while teaching. A place given no pressure gets a mouse's.
+   */
+  | { do: 'drawStroke'; page?: number; ink?: InkKind; pen?: Partial<PenStyle>; points: PenPlace[] }
+  /** Rubs out strokes, of either kind of ink. */
+  | { do: 'eraseStrokes'; page?: number; ids: string[] }
+  /** Clears all the class ink from a page. */
+  | { do: 'wipeClassInk'; page?: number }
+
+  // ---- Moving and arranging ----
+  /** Moves objects together by one amount, as dragging them does. */
+  | { do: 'moveObjects'; page?: number; ids: string[]; by: [dx: number, dy: number] }
+  /** Lines objects up with each other by an edge or by their centres. */
+  | { do: 'alignObjects'; page?: number; ids: string[]; how: Alignment }
+  /** Spaces three or more objects out evenly. */
+  | { do: 'distributeObjects'; page?: number; ids: string[]; axis: Axis }
+  /** Sets one of the numbers typed to place or size an object. */
+  | { do: 'setFrameField'; page?: number; id: string; field: FrameField; value: number }
+
+  // ---- Layers and order ----
+  /** Moves objects to a place in a layer, as dropping their rows in the layers panel does. `index` counts from 0 at the top. */
+  | { do: 'restackObjects'; page?: number; ids: string[]; layer: LayerName; index: number }
+  /** Moves objects to the top of another layer. */
+  | { do: 'sendToLayer'; page?: number; ids: string[]; layer: LayerName }
+  /** Moves objects up or down within their layer: one place, or all the way. */
+  | { do: 'shiftObjects'; page?: number; ids: string[]; shift: StackShift }
+
+  // ---- Removing, hiding and tap actions ----
+  /** Removes objects, and takes them off anything that showed or hid them. */
+  | { do: 'deleteObjects'; page?: number; ids: string[] }
   /** Sets whether an object is hidden when the lesson starts. */
   | { do: 'setStartsHidden'; page?: number; id: string; hidden: boolean }
   /** Makes one object show or hide another when tapped, or stops it doing so. */
   | { do: 'setTapTarget'; page?: number; button: string; target: string; included?: boolean }
-  /** Lines objects up with each other by an edge or by their centres. */
-  | { do: 'alignObjects'; page?: number; ids: string[]; how: Alignment }
+
+  // ---- The history ----
   /** Takes back the last step that changed the lesson. */
-  | { do: 'undo' };
+  | { do: 'undo' }
+  /** Puts back the step last taken back. */
+  | { do: 'redo' };
+
+/** The two kinds of ink: an object in the lesson, or what is drawn over it while teaching. */
+export type InkKind = 'permanent' | 'class';
+
+/** A place the pen was, in points, and how hard it pressed there from 0 to 1 if that is known. */
+export type PenPlace = [x: number, y: number] | [x: number, y: number, pressure: number];
 
 /** What a step did. */
 export interface StepResult {
@@ -59,6 +146,12 @@ export interface StepContext {
 
 type StepOf<K extends Step['do']> = Extract<Step, { do: K }>;
 
+/** The functions in `model/edit` that are not things a person does, but what those are built from. */
+type NotAStep = 'asOne' | 'moveEach' | 'strokesTouched';
+
+/** Every step there has to be: one for each editing function, and undo and redo. */
+type StepName = Exclude<keyof typeof edit, NotAStep> | 'undo' | 'redo';
+
 /** The page a step is about: the one it names, counting from 1, or the first. */
 function pageFor(doc: LessonDocument, number = 1): Page {
   const page = doc.lesson.pages[number - 1];
@@ -66,11 +159,57 @@ function pageFor(doc: LessonDocument, number = 1): Page {
   return page;
 }
 
-function objectOn(page: Page, id: string): Page['objects'][number] {
+function objectOn(page: Page, id: string): LessonObject {
   const object = page.objects.find((each) => each.id === id);
   if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
   return object;
 }
+
+/**
+ * The objects a step names, every one of which has to be on the page. The
+ * app only ever offers what is there. A step could name anything, and a
+ * wrong id passed over in silence would leave the lesson not as asked.
+ */
+function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
+  return ids.map((id) => objectOn(page, id));
+}
+
+function textOn(page: Page, id: string): TextObject {
+  const object = objectOn(page, id);
+  if (!isTextObject(object)) throw new CommandError(`"${id}" is not a text box.`);
+  return object;
+}
+
+/** The names in one of the tables below, in the order they are set out. */
+const namesIn = <T extends string>(table: Record<T, true>): T[] => Object.keys(table) as T[];
+
+/** A word a step gave where only certain words will do. */
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], what: string): T {
+  if (!allowed.includes(value as T)) throw new CommandError(`${what} must be one of: ${allowed.join(', ')}.`);
+  return value as T;
+}
+
+/**
+ * Part of a look, as a step gave it, with nothing in it but what that look
+ * has. A misspelt name would otherwise be saved into the lesson as a field
+ * that means nothing.
+ */
+function lookFrom<T extends object>(given: Partial<T> | undefined, has: Record<keyof T & string, true>, what: string): Partial<T> {
+  for (const name of Object.keys(given ?? {})) {
+    if (!Object.hasOwn(has, name)) throw new CommandError(`${what} has no "${name}". It has: ${namesIn(has).join(', ')}.`);
+  }
+  return given ?? {};
+}
+
+// Each of these has to name every one, or it does not compile.
+const TEXT_LOOK: Record<keyof TextStyle, true> = { fontSize: true, bold: true, italic: true, align: true, color: true };
+const SHAPE_LOOK: Record<keyof ShapeStyle, true> = { shape: true, fill: true, stroke: true, strokeWidth: true };
+const PEN_LOOK: Record<keyof PenStyle, true> = { color: true, width: true };
+const INK_KINDS: Record<InkKind, true> = { permanent: true, class: true };
+const ALIGNMENTS: Record<Alignment, true> = { left: true, center: true, right: true, top: true, middle: true, bottom: true };
+const AXES: Record<Axis, true> = { horizontal: true, vertical: true };
+const FRAME_FIELDS: Record<FrameField, true> = { x: true, y: true, width: true, height: true };
+const SHIFTS: Record<StackShift, true> = { front: true, forward: true, backward: true, back: true };
 
 /** Runs a command, if there is one, and says what it was called. */
 function carryOut(doc: LessonDocument, command: Command | null): string | null {
@@ -79,36 +218,171 @@ function carryOut(doc: LessonDocument, command: Command | null): string | null {
   return command.label;
 }
 
-/** One entry for each kind of step. A new kind does not compile until it has one. */
-const STEPS: { [K in Step['do']]: (context: StepContext, step: StepOf<K>) => Omit<StepResult, 'step'> } = {
+/**
+ * One entry for each kind of step. It does not compile if an editing function
+ * in `model/edit` has no entry here, or no line in `Step`.
+ */
+const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<StepResult, 'step'> } = {
+  // ---- Pages ----
+
   addBlankPage({ doc }, step) {
     const id = doc.newId('p');
     const index = step.after ?? doc.lesson.pages.length;
     return { did: carryOut(doc, edit.addBlankPage(id, step.orientation ?? 'portrait', index)), id };
   },
 
+  // ---- Text ----
+
   addText({ doc, measureText }, step) {
+    const words = cleanText(step.words);
     // As when typing in the app: a box with nothing to see in it is not kept, and takes no id.
-    if (isBlank(step.words)) return { did: null };
+    if (isBlank(words)) return { did: null };
     const page = pageFor(doc, step.page);
-    const style: TextStyle = { ...DEFAULT_TEXT_STYLE, ...step.style };
+    const style: TextStyle = { ...DEFAULT_TEXT_STYLE, ...lookFrom(step.style, TEXT_LOOK, 'style') };
     const [x, y] = step.at;
     const id = doc.newId('o');
     // The box hugs its words, so it is as wide as they measure in this formatting.
-    const typed: TextObject = { id, type: 'text', layer: 'middle', z: 0, x, y, width: 1, autoWidth: true, text: step.words, ...style };
+    const typed: TextObject = { id, type: 'text', layer: 'middle', z: 0, x, y, width: 1, autoWidth: true, text: words, ...style };
     const width = hugWidth(measureText(typed, page.size[0]).width);
-    return { did: carryOut(doc, edit.addText(page, id, { x, y }, step.words, style, width)), id };
+    return { did: carryOut(doc, edit.addText(page, id, { x, y }, words, style, width)), id };
   },
+
+  editText({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    const text = textOn(page, step.id);
+    const words = cleanText(step.words);
+    // The box keeps the formatting it has, but for what the step changes.
+    const style: TextStyle = { ...textStyleOf(text), ...lookFrom(step.style, TEXT_LOOK, 'style') };
+    // Measured as the box will be drawn. Only a box that hugs its words keeps the result.
+    const width = hugWidth(measureText({ ...text, ...style, text: words }, page.size[0]).width);
+    return { did: carryOut(doc, edit.editText(page, text, words, style, width)) };
+  },
+
+  restyleText({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.restyleText(page, step.ids, lookFrom(step.style, TEXT_LOOK, 'style'), measureText)) };
+  },
+
+  setFitsWidth({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    return { did: carryOut(doc, edit.setFitsWidth(page, textOn(page, step.id), step.fits)) };
+  },
+
+  // ---- Shapes ----
 
   addShape({ doc }, step) {
     const page = pageFor(doc, step.page);
-    const style: ShapeStyle = { ...DEFAULT_SHAPE_STYLE, ...step.style, ...(step.shape ? { shape: step.shape } : {}) };
+    const { shape: _kind, ...look } = SHAPE_LOOK;
+    const style: ShapeStyle = { ...DEFAULT_SHAPE_STYLE, ...lookFrom(step.style, look, 'style'), ...(step.shape ? { shape: step.shape } : {}) };
     const id = doc.newId('o');
     return { did: carryOut(doc, edit.addShape(page, id, style, step.box)), id };
   },
 
+  restyleShapes({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.restyleShapes(page, step.ids, lookFrom(step.style, SHAPE_LOOK, 'style'))) };
+  },
+
   labelShapes({ doc }, step) {
-    return { did: carryOut(doc, edit.labelShapes(pageFor(doc, step.page), step.ids, step.label)) };
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.labelShapes(page, step.ids, step.label)) };
+  },
+
+  // ---- Ink ----
+
+  drawStroke({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    const kind = step.ink === undefined ? 'permanent' : oneOf(step.ink, namesIn(INK_KINDS), 'ink');
+    const pen: PenStyle = { ...DEFAULT_PEN, ...lookFrom(step.pen, PEN_LOOK, 'pen') };
+    // Recorded as the pen records them: kept on the page, and one point for each place.
+    const points: InkPoint[] = [];
+    for (const [x, y, pressure] of step.points) addPenPoint(points, [x, y], pressure ?? NO_PRESSURE, page.size);
+    const id = doc.newId(kind === 'class' ? 'k' : 'o');
+    return { did: carryOut(doc, edit.drawStroke(page, id, kind, pen, points)), id };
+  },
+
+  eraseStrokes({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    // The eraser only ever takes ink. A step that named a text box must not rub that out.
+    for (const id of step.ids) {
+      if (page.classInk.some((stroke) => stroke.id === id)) continue;
+      const object = page.objects.find((each) => each.id === id);
+      if (!object) throw new CommandError(`There is no stroke "${id}" on this page.`);
+      if (!isInkObject(object)) throw new CommandError(`"${id}" is not ink.`);
+    }
+    return { did: carryOut(doc, edit.eraseStrokes(page, new Set(step.ids))) };
+  },
+
+  wipeClassInk({ doc }, step) {
+    return { did: carryOut(doc, edit.wipeClassInk(pageFor(doc, step.page))) };
+  },
+
+  // ---- Moving and arranging ----
+
+  moveObjects({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    const positions = objectsOn(page, step.ids)
+      .map(positionOf)
+      .filter((position) => position !== null);
+    // As a drag is: cut short so that nothing being moved leaves the page.
+    const [dx, dy] = limitMove(positions, step.by, page.size);
+    if (dx === 0 && dy === 0) return { did: null };
+    return { did: carryOut(doc, edit.moveObjects(page, step.ids, dx, dy)) };
+  },
+
+  alignObjects({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    const how = oneOf(step.how, namesIn(ALIGNMENTS), 'how');
+    return { did: carryOut(doc, edit.alignObjects(page, step.ids, how, measureText)) };
+  },
+
+  distributeObjects({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    const axis = oneOf(step.axis, namesIn(AXES), 'axis');
+    return { did: carryOut(doc, edit.distributeObjects(page, step.ids, axis, measureText)) };
+  },
+
+  setFrameField({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    const field = oneOf(step.field, namesIn(FRAME_FIELDS), 'field');
+    const object = objectOn(page, step.id);
+    // The app shows a field only for a number the object's kind has: no height for a text box, none at all for ink.
+    const now = frameOf(object)?.[field];
+    if (now === null || now === undefined) throw new CommandError(`"${step.id}" has no ${field} to set.`);
+    return { did: carryOut(doc, edit.setFrameField(page, object, field, step.value)) };
+  },
+
+  // ---- Layers and order ----
+
+  restackObjects({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.restackObjects(page, step.ids, oneOf(step.layer, LAYERS, 'layer'), step.index)) };
+  },
+
+  sendToLayer({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.sendToLayer(page, step.ids, oneOf(step.layer, LAYERS, 'layer'))) };
+  },
+
+  shiftObjects({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.shiftObjects(page, step.ids, oneOf(step.shift, namesIn(SHIFTS), 'shift'))) };
+  },
+
+  // ---- Removing, hiding and tap actions ----
+
+  deleteObjects({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.deleteObjects(page, step.ids)) };
   },
 
   setStartsHidden({ doc }, step) {
@@ -120,18 +394,20 @@ const STEPS: { [K in Step['do']]: (context: StepContext, step: StepOf<K>) => Omi
   setTapTarget({ doc }, step) {
     const page = pageFor(doc, step.page);
     const button = objectOn(page, step.button);
-    // The app only offers objects that are on the page. A step could name anything.
     objectOn(page, step.target);
     return { did: carryOut(doc, edit.setTapTarget(page, button, step.target, step.included ?? true)) };
   },
 
-  alignObjects({ doc, measureText }, step) {
-    return { did: carryOut(doc, edit.alignObjects(pageFor(doc, step.page), step.ids, step.how, measureText)) };
-  },
+  // ---- The history ----
 
   undo({ doc }) {
     const label = doc.undoLabel;
     return { did: doc.undo() ? `Undo ${label}` : null };
+  },
+
+  redo({ doc }) {
+    const label = doc.redoLabel;
+    return { did: doc.redo() ? `Redo ${label}` : null };
   },
 };
 
@@ -203,4 +479,22 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
       })),
     })),
   };
+}
+
+/**
+ * What is showing while teaching once these objects have been tapped, in
+ * order, from how the lesson starts. Each has to be a button that could be
+ * tapped at that moment: in the lesson, with something to show or hide, and
+ * not itself hidden.
+ */
+export function shownAfterTaps(lesson: Lesson, ids: readonly string[]): Shown {
+  let shown: Shown = new Map();
+  for (const id of ids) {
+    const tapped = lesson.pages.flatMap((page) => page.objects).find((object) => object.id === id);
+    if (!tapped) throw new CommandError(`There is no object "${id}" in this lesson.`);
+    if (!hasAction(tapped)) throw new CommandError(`"${id}" is not a button: tapping it shows and hides nothing.`);
+    if (!isShown(shown, tapped)) throw new CommandError(`"${id}" is hidden at that point, so it cannot be tapped.`);
+    shown = afterTap(shown, lesson, tapped);
+  }
+  return shown;
 }
