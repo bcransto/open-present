@@ -28,6 +28,7 @@ export type { Frame, FrameField, ObjectKind } from './kinds';
 export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
 export { LETTER, blankLesson, blankPage } from './blank';
+export { copiesOf } from './references';
 export type { Orientation } from './blank';
 export { lessonFromPdf, titleFromFileName } from './from-pdf';
 export { LESSON_EXTENSION, fileNameFor } from './file-name';
