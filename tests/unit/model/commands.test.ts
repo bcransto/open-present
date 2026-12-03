@@ -11,6 +11,8 @@ import {
   removeClassInk,
   removeObjects,
   removePage,
+  reorderPage,
+  resizePage,
   setTitle,
   updateObject,
 } from '../../../src/model';
@@ -87,6 +89,12 @@ function twoPageLesson(): Lesson {
   return lesson;
 }
 
+function threePageLesson(): Lesson {
+  const lesson = twoPageLesson();
+  lesson.pages.push(blankPage('p3'));
+  return lesson;
+}
+
 describe('setTitle', () => {
   it('renames the lesson', () => {
     const after = roundTrip(sampleLesson(), setTitle('Heat'));
@@ -121,6 +129,59 @@ describe('addPage', () => {
   it('refuses a position outside the lesson', () => {
     expectRefused(sampleLesson(), addPage(blankPage('p2'), 5));
     expectRefused(sampleLesson(), addPage(blankPage('p2'), -1));
+  });
+});
+
+describe('reorderPage', () => {
+  const order = (lesson: Lesson): string[] => lesson.pages.map((page) => page.id);
+
+  it('moves a page to a place among the others, and puts it back where it was', () => {
+    expect(order(roundTrip(threePageLesson(), reorderPage('p1', 2)))).toEqual(['p2', 'p3', 'p1']);
+    expect(order(roundTrip(threePageLesson(), reorderPage('p3', 0)))).toEqual(['p3', 'p1', 'p2']);
+    expect(order(roundTrip(threePageLesson(), reorderPage('p2', 0)))).toEqual(['p2', 'p1', 'p3']);
+  });
+
+  it('leaves every page the very page it was', () => {
+    const lesson = threePageLesson();
+    const [first, second, third] = lesson.pages;
+    reorderPage('p1', 1).do(lesson);
+    expect(lesson.pages[0]).toBe(second);
+    expect(lesson.pages[1]).toBe(first);
+    expect(lesson.pages[2]).toBe(third);
+  });
+
+  it('refuses a place that is not there, and a page that is not there', () => {
+    expectRefused(threePageLesson(), reorderPage('p1', 3));
+    expectRefused(threePageLesson(), reorderPage('p1', -1));
+    expectRefused(threePageLesson(), reorderPage('p1', 1.5));
+    expectRefused(threePageLesson(), reorderPage('p9', 0));
+  });
+});
+
+describe('resizePage', () => {
+  it('gives a blank page a size, and puts back the one it had', () => {
+    const after = roundTrip(twoPageLesson(), resizePage('p2', [960, 540]));
+    expect(after.pages[1]!.size).toEqual([960, 540]);
+    expect(after.pages[0]!.size).toEqual([612, 792]);
+  });
+
+  it('refuses a page from a PDF, which keeps the size of the PDF page', () => {
+    const lesson = twoPageLesson();
+    expectRefused(lesson, resizePage('p1', [960, 540]));
+    expect(() => resizePage('p1', [960, 540]).do(lesson)).toThrow('A page from a PDF keeps the size of the PDF page.');
+  });
+
+  it('refuses a page too small to work on or too big to draw', () => {
+    const lesson = twoPageLesson();
+    expectRefused(lesson, resizePage('p2', [71, 540]));
+    expectRefused(lesson, resizePage('p2', [960, 3601]));
+    expectRefused(lesson, resizePage('p2', [960, Number.NaN]));
+    expect(() => resizePage('p2', [0, 540]).do(lesson)).toThrow('A page can be from 72 to 3600 points each way.');
+    roundTrip(twoPageLesson(), resizePage('p2', [72, 3600]));
+  });
+
+  it('refuses a page that is not there', () => {
+    expectRefused(twoPageLesson(), resizePage('p9', [960, 540]));
   });
 });
 

@@ -27,7 +27,7 @@ export {
 export type { Frame, FrameField, ObjectKind } from './kinds';
 export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
-export { LETTER, blankLesson, blankPage } from './blank';
+export { LARGEST_PAGE_SIDE, LETTER, PAGE_SIZES, SMALLEST_PAGE_SIDE, WIDESCREEN, blankLesson, blankPage } from './blank';
 export { copiesOf } from './references';
 export type { Orientation } from './blank';
 export { lessonFromPdf, titleFromFileName } from './from-pdf';
@@ -78,6 +78,8 @@ export {
   removeClassInk,
   removeObjects,
   removePage,
+  reorderPage,
+  resizePage,
   setTitle,
   updateObject,
 } from './commands';

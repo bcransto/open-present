@@ -1,5 +1,6 @@
 import { describeIssue, validateClassInkStroke, validateObject, validatePage } from '../format';
 import type { ClassInkStroke, KnownObject, Lesson, LessonObject, Page, Validation } from '../format';
+import { LARGEST_PAGE_SIDE, SMALLEST_PAGE_SIDE } from './blank';
 import { CommandError } from './command';
 import type { Command } from './command';
 import { allIds, findObject, idsOnPage, requirePage } from './lookup';
@@ -89,8 +90,8 @@ export function setTitle(title: string): Command {
 }
 
 /** Adds a page at `index`, or at the end. */
-export function addPage(page: Page, index?: number): Command {
-  return changesPages('Add Page', (lesson) => {
+export function addPage(page: Page, index?: number, label = 'Add Page'): Command {
+  return changesPages(label, (lesson) => {
     assertValid(validatePage(page), 'The new page');
     assertNewIds(lesson, idsOnPage(page));
     const position = index ?? lesson.pages.length;
@@ -108,6 +109,38 @@ export function removePage(pageId: string): Command {
     if (lesson.pages.length === 1) throw new CommandError('A lesson needs at least one page.');
     const rest = lesson.pages.filter((each) => each !== page);
     return withoutReferences(rest, new Set(page.objects.map((object) => object.id)));
+  });
+}
+
+/**
+ * Moves a page to a place among the others.
+ *
+ * @param index where it ends up among the lesson's pages, counting from 0
+ */
+export function reorderPage(pageId: string, index: number): Command {
+  return changesPages('Move Page', (lesson) => {
+    const page = requirePage(lesson, pageId);
+    if (!Number.isInteger(index) || index < 0 || index >= lesson.pages.length) {
+      throw new CommandError(`A page cannot be moved to position ${index}.`);
+    }
+    const others = lesson.pages.filter((each) => each !== page);
+    return [...others.slice(0, index), page, ...others.slice(index)];
+  });
+}
+
+/**
+ * Gives a blank page a size, in points. A page from a PDF is refused: it is
+ * the size of the PDF page it shows. Everything on the page stays where it is.
+ */
+export function resizePage(pageId: string, size: readonly [width: number, height: number]): Command {
+  const [width, height] = size;
+  return changesPages('Change Page Size', (lesson) => {
+    if (requirePage(lesson, pageId).background) throw new CommandError('A page from a PDF keeps the size of the PDF page.');
+    const fits = (side: number): boolean => side >= SMALLEST_PAGE_SIDE && side <= LARGEST_PAGE_SIDE;
+    if (!fits(width) || !fits(height)) {
+      throw new CommandError(`A page can be from ${SMALLEST_PAGE_SIDE} to ${LARGEST_PAGE_SIDE} points each way.`);
+    }
+    return withPage(lesson, pageId, (page) => ({ ...page, size: [width, height] }));
   });
 }
 
