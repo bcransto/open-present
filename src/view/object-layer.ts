@@ -3,6 +3,7 @@ import type { KnownObject, ObjectType, Page } from '../format';
 import { drawOrder, hasAction } from '../model';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
+import { stackingNumbers } from './stacking';
 import { createTextElement, drawTextObject } from './text-box';
 
 export interface ObjectLayerState {
@@ -40,14 +41,33 @@ function drawerFor<T extends KnownObject>(object: T): Drawer<T> {
   return DRAWERS[object.type] as unknown as Drawer<T>;
 }
 
+/** What is drawn for one object, and what it was drawn from, so that a redraw can leave alone whatever is the same. */
+interface Drawn {
+  element: HTMLElement;
+  /** The object as it was when last drawn. `null` until it has been. */
+  object: KnownObject | null;
+  /** The width of the page it was drawn on, which a text box that hugs its words is drawn to fit. */
+  pageWidth: number;
+  /** Its place in the stacking order. */
+  order: number;
+  /** How it is marked: selected, hidden and so on, as one number. */
+  marks: number;
+}
+
 /**
  * Draws a page's objects as HTML elements inside the page surface, where one
  * CSS pixel is one PDF point. Elements are kept between redraws and matched to
- * objects by id, so a redraw only changes what is different.
+ * objects by id.
+ *
+ * A redraw touches only what is different. Nothing inside a lesson is ever
+ * altered: an object that changes is replaced by a fresh copy. So an object
+ * that is the very same one as last time looks as it did, and its element is
+ * left alone. A page can hold thousands of strokes of ink, and one change to
+ * it must not cost a restyling of them all.
  */
 export class ObjectLayer {
   readonly #surface: HTMLElement;
-  readonly #elements = new Map<string, HTMLElement>();
+  readonly #drawn = new Map<string, Drawn>();
 
   constructor(surface: HTMLElement) {
     this.#surface = surface;
@@ -55,53 +75,82 @@ export class ObjectLayer {
 
   render(page: Page, state: ObjectLayerState): void {
     const seen = new Set<string>();
+    const selected = new Set(state.selection);
+    const pageWidth = page.size[0];
 
-    drawOrder(page.objects).forEach((object, order) => {
+    const objects = drawOrder(page.objects);
+    // Stacking is set with z-index, not by moving elements around. An object
+    // keeps the number it has for as long as the numbers still run upwards.
+    const orders = stackingNumbers(objects.map((object) => this.#drawn.get(object.id)?.order ?? -1));
+
+    objects.forEach((object, index) => {
       // A kind of object this build does not know is never drawn.
       if (!isKnownObject(object)) return;
       const drawer = drawerFor(object);
-      const element = this.#element(object.id, drawer.create);
-      drawer.style(element, object, page);
+      const drawn = this.#drawnFor(object.id, drawer.create);
+      const { element } = drawn;
       seen.add(object.id);
 
-      // Stacking is set with z-index, not by moving elements around.
-      element.style.zIndex = String(order);
-      element.classList.toggle('is-selected', state.selection.includes(object.id));
-      element.classList.toggle('is-editing', state.editingId === object.id);
+      if (drawn.object !== object || drawn.pageWidth !== pageWidth) {
+        drawer.style(element, object, page);
+        drawn.object = object;
+        drawn.pageWidth = pageWidth;
+      }
+
+      const order = orders[index]!;
+      if (drawn.order !== order) {
+        element.style.zIndex = String(order);
+        drawn.order = order;
+      }
+
+      const isSelected = selected.has(object.id);
+      const isEditing = state.editingId === object.id;
       // Faint only while preparing. While teaching, an object that starts hidden
       // is either not there or, once revealed, shown plainly.
-      element.classList.toggle('starts-hidden', !state.teaching && object.hidden === true);
-      element.classList.toggle('has-action', hasAction(object));
-      element.classList.toggle('is-highlighted', state.highlightId === object.id);
-      element.hidden = state.hidden.has(object.id);
+      const startsHidden = !state.teaching && object.hidden === true;
+      const action = hasAction(object);
+      const isHighlighted = state.highlightId === object.id;
+      const isHidden = state.hidden.has(object.id);
+      const marks = Number(isSelected) | (Number(isEditing) << 1) | (Number(startsHidden) << 2) | (Number(action) << 3) | (Number(isHighlighted) << 4) | (Number(isHidden) << 5);
+      if (drawn.marks !== marks) {
+        element.classList.toggle('is-selected', isSelected);
+        element.classList.toggle('is-editing', isEditing);
+        element.classList.toggle('starts-hidden', startsHidden);
+        element.classList.toggle('has-action', action);
+        element.classList.toggle('is-highlighted', isHighlighted);
+        if (element.hidden !== isHidden) element.hidden = isHidden;
+        drawn.marks = marks;
+      }
     });
 
-    for (const [id, element] of this.#elements) {
+    for (const [id, { element }] of this.#drawn) {
       if (seen.has(id)) continue;
       element.remove();
-      this.#elements.delete(id);
+      this.#drawn.delete(id);
     }
   }
 
   /** The element drawn for an object, if it is on the page being shown. */
   elementFor(id: string): HTMLElement | undefined {
-    return this.#elements.get(id);
+    return this.#drawn.get(id)?.element;
   }
 
   /** Removes every element, for when another page is shown. */
   clear(): void {
-    for (const element of this.#elements.values()) element.remove();
-    this.#elements.clear();
+    for (const { element } of this.#drawn.values()) element.remove();
+    this.#drawn.clear();
   }
 
-  #element(id: string, create: () => HTMLElement): HTMLElement {
-    let element = this.#elements.get(id);
-    if (!element) {
-      element = create();
+  #drawnFor(id: string, create: () => HTMLElement): Drawn {
+    let drawn = this.#drawn.get(id);
+    if (!drawn) {
+      const element = create();
       element.dataset.objectId = id;
-      this.#elements.set(id, element);
+      // No marks and no stacking number yet, so the first redraw sets them all.
+      drawn = { element, object: null, pageWidth: 0, order: -1, marks: -1 };
+      this.#drawn.set(id, drawn);
       this.#surface.append(element);
     }
-    return element;
+    return drawn;
   }
 }

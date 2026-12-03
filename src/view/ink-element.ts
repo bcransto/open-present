@@ -13,22 +13,25 @@ export interface InkLook {
 
 /**
  * Working out a stroke's outline takes a moment, and a page can hold
- * hundreds. The outline is kept with its path and only worked out again when
- * the stroke's list of points is replaced by another, or its width changes.
+ * thousands. What a path was last drawn from is kept with it, and the path is
+ * only touched again where that differs: its outline when the stroke's list
+ * of points is replaced by another or its width changes, its colour when that
+ * changes.
  *
  * That is right for ink in the lesson, where a stroke is never altered, only
  * replaced. It is wrong for the stroke being drawn, whose one list of points
  * grows as the pen moves, so `showDrawing` does not use this.
  */
-const drawn = new WeakMap<SVGPathElement, { points: InkPoint[]; width: number }>();
+const drawn = new WeakMap<SVGPathElement, InkLook>();
 
 function drawStroke(path: SVGPathElement, look: InkLook): void {
   const last = drawn.get(path);
-  if (last?.points !== look.points || last.width !== look.width) {
-    path.setAttribute('d', inkPath(look.points, look.width));
-    drawn.set(path, { points: look.points, width: look.width });
-  }
-  path.setAttribute('fill', look.color);
+  const sameOutline = last?.points === look.points && last.width === look.width;
+  const sameColour = last?.color === look.color;
+  if (sameOutline && sameColour) return;
+  if (!sameOutline) path.setAttribute('d', inkPath(look.points, look.width));
+  if (!sameColour) path.setAttribute('fill', look.color);
+  drawn.set(path, { points: look.points, width: look.width, color: look.color });
 }
 
 function createSvg(): SVGSVGElement {
@@ -88,9 +91,19 @@ export class InkLayer {
   }
 
   render(strokes: readonly ClassInkStroke[]): void {
-    const seen = new Set<string>();
+    const wanted = new Set(strokes.map((stroke) => stroke.id));
+    for (const [id, path] of this.#paths) {
+      if (wanted.has(id)) continue;
+      path.remove();
+      this.#paths.delete(id);
+    }
+
+    // Paths are kept in the order the strokes were drawn, so a later stroke
+    // covers an earlier one. A path already in its place is left there: on a
+    // page full of ink, putting every one back after each stroke is what
+    // makes the pen fall behind.
+    let inPlace = this.#svg.firstElementChild;
     for (const stroke of strokes) {
-      seen.add(stroke.id);
       let path = this.#paths.get(stroke.id);
       if (!path) {
         path = document.createElementNS(SVG, 'path');
@@ -98,13 +111,9 @@ export class InkLayer {
         this.#paths.set(stroke.id, path);
       }
       drawStroke(path, stroke);
-      // In the order they were drawn, so a later stroke covers an earlier one.
-      this.#svg.insertBefore(path, this.#drawing);
-    }
-    for (const [id, path] of this.#paths) {
-      if (seen.has(id)) continue;
-      path.remove();
-      this.#paths.delete(id);
+      if (path === inPlace) inPlace = inPlace.nextElementSibling;
+      // A new stroke lands here, before the next one in place: at the end, that is the stroke being drawn.
+      else this.#svg.insertBefore(path, inPlace);
     }
   }
 

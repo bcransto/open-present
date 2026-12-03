@@ -113,6 +113,7 @@ npm run dev
 | `npm test`            | Unit tests (Vitest)                                          |
 | `npm run test:render` | Render tests against the built site (Playwright, Chromium)   |
 | `npm run test:all`    | All of the above                                             |
+| `npm run speed`       | Measure how long the app is busy on pages full of ink        |
 
 The first time you run the render tests, install Playwright's browser:
 
@@ -159,6 +160,10 @@ place of each page and object it changes, and leaves the rest exactly as they we
 something changed can be told by whether it is still the same object, a page or object in hand is
 never changed from under whoever holds it, and undo puts back precisely what there was. The unit
 tests freeze every lesson before editing it, so anything that broke this rule would throw.
+
+The page drawer leans on that. It is handed the whole page after every change, and leaves alone
+whatever it drew for an object or stroke that is still the very same one. So a change costs what
+changed, not what the page holds.
 
 Where every object is, and how big, is worked out in `model/` from the lesson alone. The one
 exception is the size of text, which depends on a font: whatever draws the page hands the model a
@@ -279,6 +284,16 @@ there is a kind of step it does not use, so a new one has to be added to it.
 - **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
   and compares the text of the file with a copy kept from version 1. The app's code can be
   rearranged freely, but a lesson made the same way must be saved as the same file.
+
+- **Redraw tests**, in `redraw.spec.ts`, watch a page full of ink while one thing is done to it,
+  and list what the page drawer touched. It must be only what changed: a new stroke, not every
+  stroke. That is what keeps a full page as quick to write on as an empty one.
+- **The speed measurement**, in `speed.spec.ts`, has the command line tool build lessons with 100,
+  500 and 2,000 strokes to a page, and reports how long the browser is busy for each thing a
+  teacher does on them: a pen stroke, a tap, a page turn. Its times are reported and never fail a
+  run, because the machines differ. An ordinary run measures the smallest lesson only, so the file
+  stays working. `npm run speed` measures them all, at this machine's speed and four times slower,
+  and leaves its table and the three lessons in `test-results/speed/`.
 
 A fixture is written once and never rewritten: it is the proof that a file saved by an old version
 still opens. To add fixtures after a format change, see the top of
