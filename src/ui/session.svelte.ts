@@ -21,6 +21,7 @@ import {
   findObject,
   hasAction,
   hiddenOn,
+  pageInViewAfter,
   shapeStyleOf,
   textStyleOf,
 } from '../model';
@@ -60,7 +61,10 @@ export class Session implements Workspace {
   #doc = $state.raw(new LessonDocument(blankLesson()));
   /** Goes up on every change to the lesson, which is plain data Svelte cannot watch. */
   #revision = $state(0);
-  #pageIndex = $state(0);
+  /** The page in view, by its id: it stays in view wherever it is moved to among the pages. */
+  #pageId = $state('p1');
+  /** The ids of the lesson's pages, in order, when last looked at. What a change did to them says which page to show. */
+  #pageIds: readonly string[] = ['p1'];
   #notice = $state<string | null>(null);
   /** The file on disk the lesson is saved as, once it has been saved or opened. */
   #file = $state.raw<FileSystemFileHandle | null>(null);
@@ -110,7 +114,8 @@ export class Session implements Workspace {
     this.#shown = new Map();
     this.#highlightId = null;
     this.#file = source.handle ?? null;
-    this.#pageIndex = Math.min(Math.max(0, source.pageIndex ?? 0), file.lesson.pages.length - 1);
+    this.#pageIds = file.lesson.pages.map((page) => page.id);
+    this.#pageId = this.#pageIds[Math.min(Math.max(0, source.pageIndex ?? 0), this.#pageIds.length - 1)]!;
     this.#selection = [];
     this.#notice = null;
     this.#revision++;
@@ -222,44 +227,45 @@ export class Session implements Workspace {
 
   /** The page in view, counting from 0. */
   get pageIndex(): number {
-    return this.#pageIndex;
+    return Math.max(
+      0,
+      this.lesson.pages.findIndex((page) => page.id === this.#pageId),
+    );
   }
 
   /** The page in view. */
   get page(): Page {
-    const page = this.lesson.pages[this.#pageIndex];
-    if (!page) throw new Error(`There is no page at position ${this.#pageIndex}.`);
+    const page = this.lesson.pages[this.pageIndex];
+    if (!page) throw new Error(`There is no page at position ${this.pageIndex}.`);
     return page;
   }
 
   get hasPrevious(): boolean {
-    return this.#pageIndex > 0;
+    return this.pageIndex > 0;
   }
 
   get hasNext(): boolean {
-    return this.#pageIndex < this.pageCount - 1;
+    return this.pageIndex < this.pageCount - 1;
   }
 
   previous(): void {
-    if (this.hasPrevious) this.#turnTo(this.#pageIndex - 1);
+    if (this.hasPrevious) this.#turnTo(this.pageIndex - 1);
   }
 
   next(): void {
-    if (this.hasNext) this.#turnTo(this.#pageIndex + 1);
+    if (this.hasNext) this.#turnTo(this.pageIndex + 1);
   }
 
-  /** Adds an empty Letter page after the one in view and turns to it. */
+  /** Adds an empty Letter page after the one in view. A page that has just appeared is the one shown. */
   addBlankPage(orientation: Orientation): void {
     this.finishEditing();
-    const index = this.#pageIndex + 1;
-    this.run(edit.addBlankPage(this.#doc.newId('p'), orientation, index));
-    if (!this.#doc.readOnly) this.#turnTo(index);
+    this.run(edit.addBlankPage(this.#doc.newId('p'), orientation, this.pageIndex + 1));
   }
 
   #turnTo(index: number): void {
     this.finishEditing();
     this.#selection = [];
-    this.#pageIndex = index;
+    this.#pageId = this.lesson.pages[index]!.id;
   }
 
   // ---- Preparing and teaching ----
@@ -582,9 +588,17 @@ export class Session implements Workspace {
   #listen(): () => void {
     const doc = this.#doc;
     return doc.subscribe(() => {
-      // An undo can remove the page in view, or objects that were selected.
-      this.#pageIndex = Math.min(this.#pageIndex, doc.lesson.pages.length - 1);
-      const page = doc.lesson.pages[this.#pageIndex];
+      // A change, or the undoing of one, can add a page, take away the page in
+      // view, or move it. Which page is then shown is the model's to say.
+      const pageIds = doc.lesson.pages.map((page) => page.id);
+      const inView = pageInViewAfter(this.#pageIds, pageIds, this.#pageId);
+      this.#pageIds = pageIds;
+      if (inView !== this.#pageId) {
+        this.#pageId = inView;
+        this.#selection = [];
+      }
+      // It can also remove objects that were selected.
+      const page = doc.lesson.pages.find((each) => each.id === inView);
       const onPage = new Set(page?.objects.map((object) => object.id));
       if (this.#selection.some((id) => !onPage.has(id))) {
         this.#selection = this.#selection.filter((id) => onPage.has(id));
