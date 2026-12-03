@@ -350,11 +350,24 @@ the app now writes a different file, which is a change to the format.
 Every push to `main` runs the type check and all the tests, then publishes `dist/` to GitHub
 Pages. If anything fails, nothing is published.
 
+Work is done on a branch, which a push does not check or publish. To run the same checks on a
+branch, start them by hand. Nothing is published from a branch:
+
+```bash
+gh workflow run deploy.yml --ref <branch>
+```
+
+The live app changes only when a branch is merged into `main`.
+
 ## Not built yet
 
-Google Drive storage, image import, an installable offline app, an MCP server for Claude to read
-and edit lessons, importing `.flipchart` files, export to standalone HTML, and browsers other
-than Chrome.
+Being built now, a stage at a time: nudging with the arrow keys, selecting by dragging a box,
+resizing by dragging, copy and paste, images, locking and grouping objects, objects that appear
+one after another, a cover to pull down over a page, polygons, and a library of saved objects.
+
+Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
+read and edit lessons (the command line tool is how Claude builds lessons for now), importing
+`.flipchart` files, export to standalone HTML, and browsers other than Chrome.
 
 ## Licence
 
