@@ -1,8 +1,5 @@
-import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
@@ -29,6 +26,7 @@ import {
 } from './helpers/page';
 import { MODES, PICTURE, fixtures, pictureName } from './helpers/pictures';
 import { drawnBoxes } from './helpers/seen';
+import { op, root } from './helpers/tool';
 
 /**
  * The command line tool, `cli/op.ts`, against the app.
@@ -38,14 +36,6 @@ import { drawnBoxes } from './helpers/seen';
  * draws must be the picture the app is checked against, and a lesson it
  * builds must be, to the byte, the file the app saves for the same steps.
  */
-const root = fileURLToPath(new URL('../../', import.meta.url));
-const run = promisify(execFile);
-
-/** Runs the tool and gives back what it printed. */
-async function op(...args: string[]): Promise<string> {
-  const { stdout } = await run(process.execPath, ['cli/op.ts', ...args], { cwd: root });
-  return stdout;
-}
 
 /** A PNG picture's width in pixels, read from its header. */
 const pngWidth = (png: Buffer): number => png.readUInt32BE(16);
