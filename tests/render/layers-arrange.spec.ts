@@ -519,8 +519,8 @@ test.describe('text and shapes together', () => {
     await addShape(page, 'A', [80, 100], [160, 260]);
     await addText(page, 220, 120, 'Small');
     await page.keyboard.press('t');
-    await page.getByLabel('Size').fill('48');
-    await page.getByLabel('Size').press('Enter');
+    await page.getByLabel('Size', { exact: true }).fill('48');
+    await page.getByLabel('Size', { exact: true }).press('Enter');
     await clickPage(page, 320, 180);
     await page.keyboard.type('Large');
     await page.keyboard.press('Escape');

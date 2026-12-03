@@ -188,8 +188,8 @@ test.describe('a drawn shape', () => {
   test('can be restyled: fill, outline, width and kind', async ({ page }) => {
     await fill(page, 'Pale yellow').click();
     await outline(page, 'Red').click();
-    await page.getByLabel('Width').fill('4');
-    await page.getByLabel('Width').press('Enter');
+    await page.getByLabel('Width', { exact: true }).fill('4');
+    await page.getByLabel('Width', { exact: true }).press('Enter');
     expect(await drawnAs(shapes(page))).toEqual({ kind: 'rect', fill: '#fdf0c4', stroke: '#c0392b', strokeWidth: '4' });
 
     await kindButton(page, 'Ellipse').click();

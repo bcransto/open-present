@@ -33,6 +33,13 @@ active tool or the selected object are on the right, and the tools run down the 
 A page from a PDF takes its size from the PDF, which is kept inside the lesson and drawn from at
 full sharpness.
 
+In Prep, the Page menu acts on the page in view. It can be duplicated, deleted, or moved earlier
+or later among the pages, and a blank page can be given a size: Letter either way up, a 16:9
+widescreen, or a width and height typed in points. A copy of a page has everything on it but the
+class ink, and its buttons show its own answers. After any of these, the page you see is the one
+you would expect: a new or copied page, the page you moved, or the page that took the place of one
+you deleted. Undo brings a deleted page back and shows it.
+
 **Layers.** Each page has five, bottom to top: Background (the PDF page), Base, Middle, Upper, and
 Class ink. New text and shapes go on Middle, and ink drawn in Prep goes on Upper. Drag a row in
 the Layers panel to reorder it or move it to another layer.
@@ -239,14 +246,15 @@ app's own tool calls:
 ```
 
 Objects are numbered as they are made: `o1`, `o2` and so on. A step is about the first page unless
-it says otherwise, with `"page": 2`.
+it says otherwise, with `"page": 2`. A step that deletes, copies, moves or sizes a page has to say
+which.
 
 There is a step for every function in `src/model/edit.ts`, under the function's own name, and one
 each for `undo` and `redo`:
 
 | Steps | What they do |
 | --- | --- |
-| `addBlankPage` | add a page |
+| `addBlankPage`, `duplicatePage`, `deletePage`, `movePage`, `setPageSize` | add a page, copy one, delete one, move one, and give a blank one a size |
 | `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting, and whether it hugs them |
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, change its kind and look, and label it |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk` | draw ink of either kind, rub strokes out, and clear a page's class ink |

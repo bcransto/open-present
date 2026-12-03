@@ -2,6 +2,7 @@
   import { withKey } from '../keymap';
   import FileMenu from './FileMenu.svelte';
   import ModeSwitch from './ModeSwitch.svelte';
+  import PageMenu from './PageMenu.svelte';
   import type { Files } from './files';
   import type { Session } from './session.svelte';
 
@@ -13,6 +14,10 @@
 <header class="bar" data-mode={session.mode}>
   <div class="start">
     <FileMenu {files} />
+    <!-- Pages are rearranged while preparing a lesson, not while giving it. -->
+    {#if session.mode === 'prep'}
+      <PageMenu {session} />
+    {/if}
     <div class="title" title={session.name}>
       <span class="name">{session.name}</span>
       {#if session.readOnly}

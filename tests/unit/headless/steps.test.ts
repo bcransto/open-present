@@ -285,6 +285,46 @@ describe('a step for each thing a person can do in the app', () => {
     expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
   });
 
+  it('duplicates, moves, resizes and deletes pages', () => {
+    const context = built();
+    const results = runSteps(context, [
+      { do: 'duplicatePage', page: 1 },
+      { do: 'movePage', page: 2, to: 1 },
+      { do: 'movePage', page: 1, to: 1 },
+      { do: 'addBlankPage', orientation: 'landscape' },
+      { do: 'setPageSize', page: 3, size: [960, 540] },
+      { do: 'deletePage', page: 2 },
+    ]);
+    expect(results).toEqual([
+      { step: 'duplicatePage', did: 'Duplicate Page', id: 'p2' },
+      { step: 'movePage', did: 'Move Page' },
+      { step: 'movePage', did: null },
+      { step: 'addBlankPage', did: 'Add Page', id: 'p3' },
+      { step: 'setPageSize', did: 'Change Page Size' },
+      { step: 'deletePage', did: 'Delete Page' },
+    ]);
+
+    // The copy went first, the original was deleted, and the new page is last.
+    const [copy, wide] = context.doc.lesson.pages;
+    expect(context.doc.lesson.pages.map((page) => page.id)).toEqual(['p2', 'p3']);
+    expect(copy!.objects.map((each) => each.id)).toEqual(['o4', 'o5', 'o6']);
+    // The copied button shows the copied answer.
+    expect(copy!.objects[1]!.onTap).toEqual({ toggle: ['o6'] });
+    expect(wide!.size).toEqual([960, 540]);
+  });
+
+  it('refuses a page step that does not say which page, or asks for what a page cannot be', () => {
+    const context = built();
+    const attempt = (step: Step) => () => runSteps(context, [step]);
+    expect(attempt({ do: 'deletePage' } as Step)).toThrow('Say which page, with "page".');
+    expect(attempt({ do: 'duplicatePage', page: 4 })).toThrow('There is no page 4. The lesson has 1.');
+    expect(attempt({ do: 'deletePage', page: 1 })).toThrow('A lesson needs at least one page.');
+    expect(attempt({ do: 'movePage', page: 1, to: 2 })).toThrow('A page can be moved to a place from 1 to 1.');
+    expect(attempt({ do: 'movePage', page: 1, to: 0 })).toThrow('A page can be moved to a place from 1 to 1.');
+    expect(attempt({ do: 'setPageSize', page: 1, size: [10, 540] })).toThrow('A page can be from 72 to 3600 points each way.');
+    expect(context.doc.lesson.pages).toHaveLength(1);
+  });
+
   it('refuses a look with a name in it that the look does not have, so nothing misspelt is saved', () => {
     const context = built();
     const attempt = (step: Step) => () => runSteps(context, [step]);

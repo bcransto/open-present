@@ -1,20 +1,33 @@
 import { isInkObject, isShapeObject, isTextObject } from '../format';
-import type { ClassInkStroke, InkObject, InkPoint, LayerName, LessonObject, Page, ShapeObject, TextObject } from '../format';
+import type { ClassInkStroke, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, distributeMoves, measure } from './arrange';
+import { KEEP_ON_PAGE, alignMoves, distributeMoves, measure } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
 import type { Command } from './command';
-import { addClassInk, addObject, addPage, batch, clearClassInk, removeClassInk, removeObjects, updateObject } from './commands';
+import {
+  addClassInk,
+  addObject,
+  addPage,
+  batch,
+  clearClassInk,
+  removeClassInk,
+  removeObjects,
+  removePage,
+  reorderPage,
+  resizePage,
+  updateObject,
+} from './commands';
 import type { ObjectPatch } from './commands';
 import type { TextMeasurer } from './geometry';
 import { strokeTouches } from './ink';
 import type { PenStyle } from './ink';
-import { framePatch, movePatch } from './kinds';
+import { framePatch, movePatch, positionOf } from './kinds';
 import type { FrameField } from './kinds';
 import { findObject } from './lookup';
 import { nextZ } from './order';
+import { copiesOf } from './references';
 import type { ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
 import type { StackPatch, StackShift } from './stack';
@@ -56,6 +69,64 @@ function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
  */
 export function addBlankPage(id: string, orientation: Orientation, index: number): Command {
   return addPage(blankPage(id, orientation), index);
+}
+
+/** Deletes a page and everything on it. The command refuses the lesson's only page. */
+export function deletePage(page: Page): Command {
+  return removePage(page.id);
+}
+
+/**
+ * Adds a copy of a page straight after it. Everything on the page is copied,
+ * with ids of its own, and a copied button shows the copied answer. The copy
+ * has no class ink: that was written on the original.
+ *
+ * @param newId gives an id nothing in the lesson has, for a page (`p`) or an
+ *   object (`o`). It is asked for the page's first, then once for each object in order.
+ */
+export function duplicatePage(lesson: Lesson, page: Page, newId: (prefix: 'p' | 'o') => string): Command {
+  const copy: Page = { ...page, id: newId('p'), objects: copiesOf(page.objects, () => newId('o')), classInk: [] };
+  return addPage(copy, lesson.pages.indexOf(page) + 1, 'Duplicate Page');
+}
+
+/**
+ * Moves a page to another place among the lesson's pages. `null` if it is there already.
+ *
+ * @param index where it ends up, counting from 0
+ */
+export function movePage(lesson: Lesson, page: Page, index: number): Command | null {
+  return lesson.pages.indexOf(page) === index ? null : reorderPage(page.id, index);
+}
+
+/**
+ * Gives a blank page a size, as one step. `null` if it is that size already.
+ * The command refuses a page from a PDF, and a size no page can be.
+ *
+ * Objects stay where they are. But the same ten points of each must stay on
+ * the page as when it is dragged, so that it can always be found again: one
+ * that the new edge would leave further out is brought back to there. And a
+ * text box that hugs its words wraps at the page's right edge, so each is
+ * measured again on the new page.
+ */
+export function setPageSize(page: Page, size: readonly [width: number, height: number], measureText: TextMeasurer): Command | null {
+  const [width, height] = size;
+  if (page.size[0] === width && page.size[1] === height) return null;
+
+  const label = 'Change Page Size';
+  const commands: Command[] = [resizePage(page.id, size)];
+  for (const object of page.objects) {
+    const position = positionOf(object);
+    if (!position) continue;
+    const dx = Math.min(0, width - KEEP_ON_PAGE - position[0]);
+    const dy = Math.min(0, height - KEEP_ON_PAGE - position[1]);
+    const patch: Record<string, unknown> = { ...(dx < 0 || dy < 0 ? movePatch(object, dx, dy) : null) };
+    if (isTextObject(object) && object.autoWidth) {
+      const measured = hugWidth(measureText({ ...object, ...patch }, width).width);
+      if (measured !== object.width) patch.width = measured;
+    }
+    if (Object.keys(patch).length > 0) commands.push(updateObject(page.id, object.id, patch as ObjectPatch, label));
+  }
+  return asOne(label, commands);
 }
 
 // ---- Text ----

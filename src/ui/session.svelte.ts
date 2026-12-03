@@ -262,6 +262,42 @@ export class Session implements Workspace {
     this.run(edit.addBlankPage(this.#doc.newId('p'), orientation, this.pageIndex + 1));
   }
 
+  /** True when the page in view can be deleted: a lesson keeps at least one page. */
+  get canDeletePage(): boolean {
+    return this.pageCount > 1;
+  }
+
+  /** Deletes the page in view. The page that took its place is then shown. */
+  deletePage(): void {
+    this.finishEditing();
+    this.run(edit.deletePage(this.page));
+  }
+
+  /** Adds a copy of the page in view straight after it, and shows the copy. */
+  duplicatePage(): void {
+    this.finishEditing();
+    this.run(edit.duplicatePage(this.lesson, this.page, (prefix) => this.#doc.newId(prefix)));
+  }
+
+  /** Moves the page in view one place earlier or later among the pages. It stays in view. */
+  movePage(by: -1 | 1): void {
+    const index = this.pageIndex + by;
+    if (index < 0 || index >= this.pageCount) return;
+    this.finishEditing();
+    this.#do(edit.movePage(this.lesson, this.page, index));
+  }
+
+  /** True when the page in view can be given a size. A page from a PDF keeps the size of the PDF page. */
+  get canResizePage(): boolean {
+    return this.page.background === null;
+  }
+
+  /** Gives the page in view a size, in points. */
+  setPageSize(size: readonly [width: number, height: number]): void {
+    this.finishEditing();
+    this.#do(edit.setPageSize(this.page, size, this.#measureText));
+  }
+
   #turnTo(index: number): void {
     this.finishEditing();
     this.#selection = [];

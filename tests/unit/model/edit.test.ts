@@ -166,6 +166,97 @@ describe('pages', () => {
     expect(doc.lesson.pages.map((each) => each.id)).toEqual(['p1', 'p3', 'p2']);
     expect(doc.lesson.pages[1]).toEqual({ id: 'p3', size: [792, 612], background: null, objects: [], classInk: [] });
   });
+
+  it('deletes a page, but never the only one', async () => {
+    const { doc, page, second } = await open();
+    run(doc, edit.deletePage(second()));
+    expect(doc.lesson.pages.map((each) => each.id)).toEqual(['p1']);
+    expect(doc.undoLabel).toBe('Delete Page');
+    expect(() => doc.execute(edit.deletePage(page()))).toThrow(new CommandError('A lesson needs at least one page.'));
+  });
+
+  it('duplicates a page straight after it, with fresh ids and no class ink', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
+    expect(doc.undoLabel).toBe('Duplicate Page');
+    expect(doc.lesson.pages.map((each) => each.id)).toEqual(['p1', 'p3', 'p2']);
+
+    const copy = doc.lesson.pages[1]!;
+    expect(copy.size).toEqual(page().size);
+    // The same PDF page behind it, and the PDF is not stored twice.
+    expect(copy.background).toEqual(page().background);
+    expect(copy.classInk).toEqual([]);
+    expect(page().classInk).toHaveLength(2);
+    // The original's twelve objects are o1 to o12, and the lesson's ids ran to o18.
+    expect(copy.objects.map((object) => object.id)).toEqual(Array.from({ length: 12 }, (_, index) => `o${index + 19}`));
+    expect(copy.objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest)).toEqual(page().objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest));
+  });
+
+  it("points a duplicated page's buttons at the copies of what they showed", async () => {
+    const { doc, page } = await open();
+    run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
+    const copy = doc.lesson.pages[1]!;
+    // o5 shows o6, and o9 shows o7 and o8. Their copies are o23, o24, o27, o25 and o26.
+    expect(byId(copy, 'o23').onTap).toEqual({ toggle: ['o24'] });
+    expect(byId(copy, 'o27').onTap).toEqual({ toggle: ['o25', 'o26'] });
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6'] });
+    // While teaching, the copy's answer starts hidden like the original's, and each button shows its own.
+    expect([...hiddenOn(copy, new Map())]).toEqual(['o24']);
+  });
+
+  it('moves a page to another place among the pages', async () => {
+    const { doc, page, second } = await open();
+    expect(edit.movePage(doc.lesson, page(), 0)).toBeNull();
+    expect(edit.movePage(doc.lesson, second(), 1)).toBeNull();
+    run(doc, edit.movePage(doc.lesson, page(), 1));
+    expect(doc.undoLabel).toBe('Move Page');
+    expect(doc.lesson.pages.map((each) => each.id)).toEqual(['p2', 'p1']);
+    expect(() => doc.execute(edit.movePage(doc.lesson, doc.lesson.pages[0]!, 2)!)).toThrow(CommandError);
+  });
+
+  it('gives a blank page a size, as one step', async () => {
+    const { doc, second } = await open();
+    expect(edit.setPageSize(second(), [792, 612], measureText)).toBeNull();
+    run(doc, edit.setPageSize(second(), [960, 540], measureText));
+    expect(doc.undoLabel).toBe('Change Page Size');
+    expect(second().size).toEqual([960, 540]);
+    doc.undo();
+    expect(second().size).toEqual([792, 612]);
+    expect(doc.canUndo).toBe(false);
+  });
+
+  it('brings back onto a smaller page whatever would be left where it could not be found', async () => {
+    const { doc, second } = await open();
+    const before = structuredClone(second().objects);
+    run(doc, edit.setPageSize(second(), [400, 300], measureText));
+
+    // Ten points of everything stays on the page: nothing starts past 390 across or 290 down.
+    expect(byId<ShapeObject>(second(), 'o16')).toMatchObject({ x: 390, y: 260 });
+    expect(byId<TextObject>(second(), 'o17')).toMatchObject({ x: 390, y: 290 });
+    // The stroke of ink started at 466 down. Every point of it moves up by the same 176.
+    const ink = byId<InkObject>(second(), 'o18');
+    const inkBefore = before.find((object) => object.id === 'o18') as InkObject;
+    expect(ink.points.map(([x, y]) => [x, y])).toEqual(inkBefore.points.map(([x, y]) => [x, Math.round((y - 176) * 100) / 100]));
+    // What was already within reach is left where it was.
+    expect(byId(second(), 'o13')).toEqual(before[0]);
+    expect(byId(second(), 'o15')).toEqual(before[2]);
+  });
+
+  it('measures again a text box that hugs its words, which the narrower page now wraps', async () => {
+    const { doc, second } = await open();
+    run(doc, edit.setPageSize(second(), [400, 612], measureText));
+    // The heading starts 80 across, so on a page 400 wide it has 320 to itself.
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ x: 80, y: 90, width: 320, autoWidth: true });
+    // A box that wraps at a width of its own is not measured.
+    expect(byId<TextObject>(second(), 'o17').width).toBe(300);
+  });
+
+  it('refuses to resize a page from a PDF, or to a size no page can be', async () => {
+    const { doc, page, second } = await open();
+    expect(() => doc.execute(edit.setPageSize(page(), [960, 540], measureText)!)).toThrow('A page from a PDF keeps the size of the PDF page.');
+    expect(() => doc.execute(edit.setPageSize(second(), [20, 540], measureText)!)).toThrow('A page can be from 72 to 3600 points each way.');
+    expect(second().size).toEqual([792, 612]);
+  });
 });
 
 describe('text', () => {

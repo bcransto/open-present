@@ -232,7 +232,8 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
  * A lesson is started from a PDF and worked on with every tool and control
  * the app has: typed, drawn, restyled, dragged, lined up, reordered, undone,
  * and written on while teaching. Then the tool builds it again from a list of
- * steps, one for each thing that was done by hand.
+ * steps, one for each thing that was done by hand. Its pages are then
+ * duplicated, moved, resized and deleted, the same way.
  *
  * Where the mouse decided a number (where a click landed, how far a drag
  * went) the steps are given the number the app saved. Everything else they
@@ -372,6 +373,30 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await stroke(page, [300, 500], [420, 520]);
     await prep(page);
     await page.keyboard.press('v');
+
+    // Pages. The first is duplicated and its copy moved to the end: p3, with
+    // o10 to o16 on it. The landscape page is made a widescreen one. And a
+    // page is added and deleted again: p4.
+    const choose = async (name: string): Promise<void> => {
+      await page.getByRole('button', { name: 'Page', exact: true }).click();
+      await page.getByRole('menu', { name: 'Page' }).getByRole('menuitem', { name, exact: true }).click();
+    };
+    await choose('Duplicate Page');
+    await expect(counter(page)).toHaveText('2 / 3');
+    await choose('Move Later');
+    await expect(counter(page)).toHaveText('3 / 3');
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('2 / 3');
+    await page.getByRole('button', { name: 'Page', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'Widescreen 16:9' }).click();
+    await page.getByRole('button', { name: 'New portrait page' }).click();
+    await expect(counter(page)).toHaveText('3 / 4');
+    await choose('Delete Page');
+    await expect(counter(page)).toHaveText('3 / 3');
+    // Back to the first page, which is the one compared box for box and in pictures.
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 3');
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -391,7 +416,11 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     const appAfterTheTap = await pictureOfTheApp();
 
     // ---- By the tool, from steps ----
-    const [first, second] = fromTheApp.lesson.pages as [Lesson['pages'][number], Lesson['pages'][number]];
+    const [first, second, copy] = fromTheApp.lesson.pages as [Lesson['pages'][number], Lesson['pages'][number], Lesson['pages'][number]];
+    expect(fromTheApp.lesson.pages.map((each) => each.id)).toEqual(['p1', 'p2', 'p3']);
+    expect(second.size).toEqual([960, 540]);
+    // The copy's button shows the copy's answer: o12 is the copy of o3, and o11 of o2.
+    expect(byId(copy.objects, 'o12').onTap).toEqual({ toggle: ['o11'] });
     const boxOf = ({ x, y, width, height }: ShapeObject) => ({ x, y, width, height });
     const question = byId<TextObject>(born, 'o1');
     const law = byId<TextObject>(born, 'o2');
@@ -459,6 +488,12 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'drawStroke', ink: 'class', points: anyStroke },
       { do: 'wipeClassInk' },
       { do: 'drawStroke', ink: 'class', pen: { color: onTheFirst!.color, width: onTheFirst!.width }, points: onTheFirst!.points },
+
+      { do: 'duplicatePage', page: 1 },
+      { do: 'movePage', page: 2, to: 3 },
+      { do: 'setPageSize', page: 2, size: [960, 540] },
+      { do: 'addBlankPage', orientation: 'portrait', after: 2 },
+      { do: 'deletePage', page: 3 },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -483,6 +518,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Add Shape', 'Change Action', 'Delete',
       'Add Page', 'Add Text', 'Edit Text',
       'Draw', 'Draw', 'Erase', 'Draw', 'Clear Class Ink', 'Draw',
+      'Duplicate Page', 'Move Page', 'Change Page Size', 'Add Page', 'Delete Page',
     ]);
 
     // The same file, to the byte.
@@ -500,7 +536,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     }
 
     // The same picture while preparing, which the run drew along with every other page.
-    expect(report.pictures).toEqual([`${pictures}/page-1.png`, `${pictures}/page-2.png`]);
+    expect(report.pictures).toEqual([`${pictures}/page-1.png`, `${pictures}/page-2.png`, `${pictures}/page-3.png`]);
     expectSamePicture(testInfo, readFileSync(report.pictures[0]!), appInPrep.png, 'every-step-prep');
 
     // And while teaching: as the lesson starts, and after the button has been tapped.

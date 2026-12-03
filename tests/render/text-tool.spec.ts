@@ -432,8 +432,8 @@ test.describe('the text controls', () => {
 
   test('formatting chosen before typing goes into the new box', async ({ page }) => {
     await toolButton(page, 'Text').click();
-    await page.getByLabel('Size').fill('36');
-    await page.getByLabel('Size').press('Enter');
+    await page.getByLabel('Size', { exact: true }).fill('36');
+    await page.getByLabel('Size', { exact: true }).press('Enter');
     await page.getByRole('button', { name: 'Bold', exact: true }).click();
     await page.getByRole('button', { name: 'Red', exact: true }).click();
 
@@ -480,8 +480,8 @@ test.describe('the text controls', () => {
     await kinetic.click();
     await page.getByRole('button', { name: 'Green', exact: true }).click();
     await page.getByRole('button', { name: 'Align centre', exact: true }).click();
-    await page.getByLabel('Size').fill('30');
-    await page.getByLabel('Size').press('Enter');
+    await page.getByLabel('Size', { exact: true }).fill('30');
+    await page.getByLabel('Size', { exact: true }).press('Enter');
 
     expect(await lookOf(kinetic)).toMatchObject({
       color: 'rgb(30, 123, 52)',
@@ -540,7 +540,7 @@ test.describe('the text controls', () => {
     await page.getByRole('button', { name: 'New portrait page' }).click();
     await expect(counter(page)).toHaveText('2 / 2');
     await page.keyboard.press('t');
-    const size = page.getByLabel('Size');
+    const size = page.getByLabel('Size', { exact: true });
 
     await size.fill('24');
     // While the field has the keyboard, the arrow keys belong to it.
@@ -558,7 +558,7 @@ test.describe('the text controls', () => {
 
   test('the size stays between 4 and 400, and nonsense is ignored', async ({ page }) => {
     await page.keyboard.press('t');
-    const size = page.getByLabel('Size');
+    const size = page.getByLabel('Size', { exact: true });
 
     await size.fill('9999');
     await size.press('Enter');

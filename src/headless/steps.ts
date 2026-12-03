@@ -60,6 +60,14 @@ export type Step =
   // ---- Pages ----
   /** Adds an empty Letter page after the last one, or after the page given. */
   | { do: 'addBlankPage'; orientation?: Orientation; after?: number }
+  /** Deletes a page and everything on it. A lesson keeps at least one page. */
+  | { do: 'deletePage'; page: number }
+  /** Adds a copy of a page straight after it, with everything on it but its class ink. */
+  | { do: 'duplicatePage'; page: number }
+  /** Moves a page to another place among the pages. `to` counts from 1, as `page` does. */
+  | { do: 'movePage'; page: number; to: number }
+  /** Gives a blank page a size, in points. A page from a PDF keeps the PDF's. */
+  | { do: 'setPageSize'; page: number; size: [width: number, height: number] }
 
   // ---- Text ----
   /** Types a text box with its top-left corner at a point. It hugs its words. */
@@ -159,6 +167,15 @@ function pageFor(doc: LessonDocument, number = 1): Page {
   return page;
 }
 
+/**
+ * The page a step about pages is for. Such a step has to say which: no page
+ * should be deleted or moved because a step left its number out.
+ */
+function namedPage(doc: LessonDocument, number: unknown): Page {
+  if (typeof number !== 'number') throw new CommandError('Say which page, with "page".');
+  return pageFor(doc, number);
+}
+
 function objectOn(page: Page, id: string): LessonObject {
   const object = page.objects.find((each) => each.id === id);
   if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
@@ -229,6 +246,35 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const id = doc.newId('p');
     const index = step.after ?? doc.lesson.pages.length;
     return { did: carryOut(doc, edit.addBlankPage(id, step.orientation ?? 'portrait', index)), id };
+  },
+
+  deletePage({ doc }, step) {
+    return { did: carryOut(doc, edit.deletePage(namedPage(doc, step.page))) };
+  },
+
+  duplicatePage({ doc }, step) {
+    const page = namedPage(doc, step.page);
+    let id: string | undefined;
+    // The first id asked for is the new page's own.
+    const command = edit.duplicatePage(doc.lesson, page, (prefix) => {
+      const next = doc.newId(prefix);
+      id ??= next;
+      return next;
+    });
+    return { did: carryOut(doc, command), id };
+  },
+
+  movePage({ doc }, step) {
+    const page = namedPage(doc, step.page);
+    const count = doc.lesson.pages.length;
+    if (!Number.isInteger(step.to) || step.to < 1 || step.to > count) {
+      throw new CommandError(`A page can be moved to a place from 1 to ${count}.`);
+    }
+    return { did: carryOut(doc, edit.movePage(doc.lesson, page, step.to - 1)) };
+  },
+
+  setPageSize({ doc, measureText }, step) {
+    return { did: carryOut(doc, edit.setPageSize(namedPage(doc, step.page), step.size, measureText)) };
   },
 
   // ---- Text ----
