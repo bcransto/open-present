@@ -44,6 +44,21 @@ answers. After any of these, the page you see is the one
 you would expect: a new or copied page, the page you moved, or the page that took the place of one
 you deleted. Undo brings a deleted page back and shows it.
 
+**Selecting.** In Prep, with the Select tool, a click selects one object, and a drag that starts on
+an empty part of the page draws a box that selects whatever it touches: it need not hold an object
+whole. What is selected shows as the box moves, and `Esc` drops the box and puts the selection back
+as it was. Shift and a click adds an object or takes it out, and Shift and a box adds what the box
+touches. A box goes by the rectangle around each object, so the space beside a slanting line or
+inside a loop of ink counts as touching it. It passes over locked objects and class ink, as a click
+does. Selecting changes nothing in the lesson, so there is nothing to undo.
+
+**Scrolling under a drag.** While an object or a selection box is being dragged, in Prep or in
+Teach, holding the pointer within 48 pixels of the top or bottom of the page area scrolls a
+portrait page, faster the nearer the edge, so a drag can reach a part of the page that was out of
+sight. Something picked up near the edge does not set the page off until it is dragged nearer still.
+The pen, the eraser and the Shape tool do not scroll the page: a page moving under a held pen
+stretches the handwriting. To write further down, scroll with two fingers or the Hand tool.
+
 **Layers.** Each page has five, bottom to top: Background (the PDF page), Base, Middle, Upper, and
 Class. New text and shapes go on Middle, and ink drawn in Prep goes on Upper. Drag a row in the
 Layers panel to reorder it or move it to another layer.
@@ -58,8 +73,8 @@ drawn above everything else on the page, so a shape drawn in class is under the 
 it was drawn after it.
 
 **Locks.** A locked object stays where it is, while preparing and while teaching. In Prep a click
-on it lands on whatever is underneath, so it cannot be dragged or deleted, Select All leaves it
-out, and its place and size cannot be typed. Its row in the Layers panel still selects it, so it
+on it lands on whatever is underneath, so it cannot be dragged or deleted, Select All and a
+selection box leave it out, and its place and size cannot be typed. Its row in the Layers panel still selects it, so it
 can be restyled, but the row cannot be dragged to another layer or another place in its own. The
 padlock on the row locks and unlocks it. The Page menu locks or unlocks
 everything on the page at once. **Ignore Locks**, beside the Prep and Teach switch, lets locked
@@ -121,7 +136,8 @@ as a drag would move it: a locked object stays put unless locks are ignored, and
 object stay on the page. An arrow held down keeps nudging, and the whole move is one step to undo.
 With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page Down` always do.
 
-With the Select tool, Shift and a click adds an object to the selection or takes it out. With the
+With the Select tool, Shift and a click adds an object to the selection or takes it out, and Shift
+and a dragged box adds whatever the box touches. With the
 Shape tool, holding Shift draws a square, a circle, or a line at a multiple of 45 degrees.
 
 Every shortcut is defined in [`src/keymap.ts`](src/keymap.ts) and nowhere else. Tooltips and
@@ -180,7 +196,7 @@ npx playwright install chromium
 src/
 ├── format/      the .op format: types, validator, version upgrades, zip read and write
 ├── model/       an open lesson: every editing action, commands with undo, geometry
-├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink
+├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink, the overlay
 ├── tools/       select, text, shape, pen, eraser, hand
 ├── storage/     files on disk, and the autosaved copy in the browser
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
@@ -206,7 +222,22 @@ A press on the page that carries on until the pointer lifts is a gesture: a drag
 stroke of the pen, a shape being drawn. A tool only says what its gesture does. One function,
 `followPointer` in `src/tools/follow.ts`, follows every one of them, and the Layers panel's row
 drag too. So they all behave alike: only the pointer that pressed counts, Esc drops the gesture
-with nothing changed, and so does changing the tool or the page from the keyboard part-way.
+with nothing changed, and so does changing the tool or the page from the keyboard part-way. A
+gesture is told which of those dropped it, because one that changes the selection puts it back
+after Esc, and must leave it alone once another tool or page has settled it.
+
+`Workbench` in `src/tools/workbench.ts` starts every gesture on the page, and scrolls the page
+under one held near the top or bottom of the page area if the gesture says `scrollsAtEdge`. The
+pointer is still while the page moves, so such a gesture works from where the pointer is on the
+page, not on the screen. How fast it scrolls is one plain function, `edgeScrollSpeed` in
+`src/tools/edge-scroll.ts`.
+
+What can be selected on the page, as against by its row in the Layers panel, is one rule:
+`canBeSelectedOnPage` in `src/model/selection.ts`. Select All and the selection box both ask it,
+and `boxSelection` beside it says what a box selects. The page view has an overlay
+(`src/view/overlay.ts`) above everything on the page, for what is shown while something is being
+done and is no part of the lesson. So far that is the selection box. It is empty at rest, which is
+why no saved picture of a page changed when it was added.
 
 Nothing inside an open lesson is ever altered once it is there. A command puts a changed copy in
 place of each page and object it changes, and leaves the rest exactly as they were. So whether
@@ -308,6 +339,9 @@ each for `undo` and `redo`:
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField` | drag while preparing or while teaching, line up, space out, and type a position or size |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
+
+There is no step for selecting. A step names the objects it acts on by their ids, and selecting,
+by a click, a box or Select All, changes nothing in a lesson.
 
 What each one takes is set out in `Step` in `src/headless/steps.ts`. The table of steps there is
 typed from `edit.ts`, so an editing function added without a step does not compile.
@@ -411,7 +445,7 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: selecting by dragging a box, resizing by dragging, copy and
+Being built now, a stage at a time: resizing by dragging, copy and
 paste, images, grouping objects, objects that appear one after another, a cover to pull down over a
 page, polygons, and a library of saved objects.
 
