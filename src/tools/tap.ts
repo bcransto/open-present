@@ -54,13 +54,19 @@ export class TapTool implements Tool {
     };
 
     return {
+      // Only for a drag. A button held near the edge of the page area is still a tap.
+      get scrollsAtEdge() {
+        return dragging;
+      },
+
       move(event) {
         if (!object || !element || !position) return;
-        const dx = event.clientX - pointer.clientX;
-        const dy = event.clientY - pointer.clientY;
-        if (!dragging && Math.hypot(dx, dy) <= TAP_SLOP) return;
+        if (!dragging && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) <= TAP_SLOP) return;
         dragging = true;
-        by = limitMove([position], [dx / view.scale, dy / view.scale], page.size);
+        // How far the pointer has gone on the page, which is further than it
+        // has gone on screen once the page has scrolled under it.
+        const [x, y] = view.pagePoint(event.clientX, event.clientY);
+        by = limitMove([position], [x - pointer.point[0], y - pointer.point[1]], page.size);
         // Shown on top of where it is drawn while teaching, without touching the lesson. It is saved on release.
         element.style.translate = `${by[0]}px ${by[1]}px`;
       },

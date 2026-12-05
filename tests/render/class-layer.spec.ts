@@ -152,12 +152,13 @@ test.describe('while teaching', () => {
     await drawInClass(page, [300, 300], [380, 360]);
     const before = byId<ShapeObject>(await saved(page), 'o2');
     await page.keyboard.press('v');
-    await dragOnPage(page, [340, 330], [440, 380]);
+    // Up the page. Further down would be past the bottom of the window, where the page scrolls under a drag.
+    await dragOnPage(page, [340, 330], [440, 280]);
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Move/);
 
     const after = byId<ShapeObject>(await saved(page), 'o2');
     expect(after.x - before.x).toBeCloseTo(100, 0);
-    expect(after.y - before.y).toBeCloseTo(50, 0);
+    expect(after.y - before.y).toBeCloseTo(-50, 0);
     expect(after).not.toHaveProperty('movedInClass');
   });
 

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import type { Lesson } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
-import { openLessonFile, pointOnScreen, scrolledTo, selectedIds, undoButton, viewport } from './helpers/page';
+import { openLessonFile, pointOnScreen, scrolledTo, selectedIds, teach, undoButton, viewport } from './helpers/page';
 import { drawnBoxes } from './helpers/seen';
 
 /**
@@ -15,8 +15,9 @@ import { drawnBoxes } from './helpers/seen';
  */
 
 /**
- * One portrait page: a rectangle `o1` near the top, a button `o2` that shows
- * `o3`, and a rectangle `o4` near the bottom, out of sight until the page is scrolled.
+ * One portrait page: a rectangle `o1` near the top and some words `o3` that
+ * start hidden. Near the bottom, out of sight until the page is scrolled, a
+ * rectangle `o4` and a button `o5` that shows the words.
  */
 function lesson(): Lesson {
   const rect = { type: 'shape', layer: 'middle', shape: 'rect', width: 120, height: 50, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
@@ -31,9 +32,9 @@ function lesson(): Lesson {
         background: null,
         objects: [
           { ...rect, id: 'o1', z: 0, x: 100, y: 100, label: 'One' },
-          { ...rect, id: 'o2', z: 1, x: 350, y: 100, label: 'Reveal', onTap: { toggle: ['o3'] } },
           { id: 'o3', type: 'text', layer: 'middle', z: 2, x: 350, y: 180, width: 100, autoWidth: true, text: 'Shown', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530', hidden: true },
           { ...rect, id: 'o4', z: 3, x: 100, y: 700, label: 'Four' },
+          { ...rect, id: 'o5', z: 4, x: 350, y: 700, label: 'Reveal', onTap: { toggle: ['o3'] } },
         ],
       },
     ],
@@ -209,5 +210,43 @@ test.describe('the page does not scroll under', () => {
     await holdAt(page, x, bottom - 6);
     await expectNoScroll(page);
     await page.mouse.up();
+  });
+});
+
+test.describe('while teaching', () => {
+  test.beforeEach(async ({ page }) => {
+    await teach(page);
+    const { bottom } = await pageArea(page);
+    expect((await pointOnScreen(page, 100, 700))[1], 'the page is still taller than the window').toBeGreaterThan(bottom);
+  });
+
+  test('an object dragged to the bottom scrolls the page, stays under the pointer, and is moved for the class', async ({ page }) => {
+    const { bottom } = await pageArea(page);
+    const [x] = await pressAt(page, 160, 125);
+    await holdAt(page, x, bottom - 6);
+
+    await expect.poll(() => scrolledTo(page)).toBeGreaterThan(100);
+    const held = (await page.locator('[data-object-id="o1"]').boundingBox())!;
+    expect(held.y).toBeLessThan(bottom - 6);
+    expect(held.y + held.height).toBeGreaterThan(bottom - 6);
+
+    await page.mouse.up();
+    const [, sheetTop] = await pointOnScreen(page, 0, 0);
+    const scale = (await pointOnScreen(page, 0, 1))[1] - sheetTop;
+    expect((await drawnBoxes(page)).o1!.top).toBeCloseTo((bottom - 6 - sheetTop) / scale - 25, 0);
+  });
+
+  test('a button pressed and held near the bottom does not scroll the page, and fires when let go', async ({ page }) => {
+    // Scrolled so that the lower button lies along the bottom edge of the page area.
+    const { bottom } = await pageArea(page);
+    const [, y] = await pointOnScreen(page, 0, 725);
+    const top = await scrollTo(page, Math.round(y - (bottom - 15)));
+
+    const [, pressedY] = await pressAt(page, 410, 725);
+    expect(bottom - pressedY).toBeLessThan(30);
+    await expectNoScroll(page, top);
+    await expect(page.locator('[data-object-id="o3"]')).toBeHidden();
+    await page.mouse.up();
+    await expect(page.locator('[data-object-id="o3"]')).toBeVisible();
   });
 });
