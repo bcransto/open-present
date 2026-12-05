@@ -192,7 +192,8 @@ describe('a step for each thing a person can do in the app', () => {
       width: 3,
       points: [[10, 10, 0.5], [20.12, 20.46, 0.5], [612, 30, 0.5]],
     });
-    expect(context.doc.lesson.pages[0]!.classInk).toEqual([{ id: 'k1', color: '#c0392b', width: 6, points: [[5, 5, 0.8]] }]);
+    // Class ink is an ink object on the class layer, and keeps its own kind of id.
+    expect(object<InkObject>(context, 'k1')).toEqual({ id: 'k1', type: 'ink', layer: 'class', z: 0, color: '#c0392b', width: 6, points: [[5, 5, 0.8]] });
     expect(() => runSteps(context, [{ do: 'drawStroke', points: [] }])).toThrow('points must be a list with at least one point');
     expect(() => runSteps(context, [{ do: 'drawStroke', ink: 'magic' as 'class', points: [[1, 1]] }])).toThrow(
       'ink must be one of: permanent, class.',
@@ -209,11 +210,12 @@ describe('a step for each thing a person can do in the app', () => {
     expect(() => runSteps(context, [{ do: 'eraseStrokes', ids: ['k1', 'o1'] }])).toThrow('"o1" is not ink.');
     expect(() => runSteps(context, [{ do: 'eraseStrokes', ids: ['k9'] }])).toThrow('There is no stroke "k9" on this page.');
     expect(did(context, [{ do: 'eraseStrokes', ids: ['o4', 'k1'] }])).toEqual(['Erase']);
-    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3']);
-    expect(context.doc.lesson.pages[0]!.classInk.map((stroke) => stroke.id)).toEqual(['k2']);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3', 'k2']);
 
+    // Clearing the class ink takes only the ink on the class layer.
+    runSteps(context, [{ do: 'addShape', inClass: true, box: { x: 300, y: 300, width: 40, height: 40 } }]);
     expect(did(context, [{ do: 'wipeClassInk' }, { do: 'wipeClassInk' }])).toEqual(['Clear Class Ink', null]);
-    expect(context.doc.lesson.pages[0]!.classInk).toEqual([]);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3', 'o5']);
   });
 
   it('moves objects together, as a drag does, and no further than a drag could', () => {
@@ -258,18 +260,71 @@ describe('a step for each thing a person can do in the app', () => {
     expect(JSON.stringify(context.doc.lesson)).toBe(before);
   });
 
-  it('resets a page: what was moved in class goes back, and the class ink is cleared', () => {
+  it('resets a page: what was moved in class goes back, and the class layer is emptied', () => {
     const context = built();
     runSteps(context, [
       { do: 'moveInClass', ids: ['o2'], by: [30, 40] },
       { do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] },
+      { do: 'addShape', inClass: true, box: { x: 300, y: 300, width: 40, height: 40 } },
     ]);
     expect(did(context, [{ do: 'resetPage' }, { do: 'resetPage' }])).toEqual(['Reset Page', null]);
     expect(objects(context).some((each) => 'movedInClass' in each)).toBe(false);
-    expect(context.doc.lesson.pages[0]!.classInk).toEqual([]);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3']);
     expect(did(context, [{ do: 'undo' }])).toEqual(['Undo Reset Page']);
     expect(object(context, 'o2').movedInClass).toEqual([30, 40]);
-    expect(context.doc.lesson.pages[0]!.classInk).toHaveLength(1);
+    expect(objects(context).map((each) => `${each.id} ${each.layer}`)).toEqual(['o1 middle', 'o2 middle', 'o3 middle', 'k1 class', 'o4 class']);
+  });
+
+  it('draws a shape in class, on the class layer, and moves it there for real as a drag while teaching does', () => {
+    const context = built();
+    const results = runSteps(context, [
+      { do: 'addShape', inClass: true, shape: 'ellipse', box: { x: 300, y: 300, width: 40, height: 30 } },
+      { do: 'moveInClass', ids: ['o4'], by: [10, -20] },
+    ]);
+    expect(results).toEqual([
+      { step: 'addShape', did: 'Add Shape', id: 'o4' },
+      { step: 'moveInClass', did: 'Move' },
+    ]);
+    expect(object<ShapeObject>(context, 'o4')).toMatchObject({ layer: 'class', z: 0, shape: 'ellipse', x: 310, y: 280 });
+    expect(object(context, 'o4')).not.toHaveProperty('movedInClass');
+  });
+
+  it('keeps what was made in class by moving it down to a prepared layer, and moves nothing onto the class layer', () => {
+    const context = built();
+    runSteps(context, [
+      { do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] },
+      { do: 'drawStroke', ink: 'class', points: [[30, 10], [40, 20]] },
+      { do: 'addShape', inClass: true, box: { x: 300, y: 300, width: 40, height: 40 } },
+    ]);
+    const layerOf = (id: string): string => object(context, id).layer;
+    expect(did(context, [{ do: 'restackObjects', ids: ['k1', 'k2'], layer: 'upper', index: 0 }])).toEqual(['Reorder']);
+    expect(did(context, [{ do: 'sendToLayer', ids: ['o4'], layer: 'base' }])).toEqual(['Change Layer']);
+    expect([layerOf('k1'), layerOf('k2'), layerOf('o4')]).toEqual(['upper', 'upper', 'base']);
+
+    const refusal = 'Nothing is moved onto the class layer: it holds only what is made while teaching.';
+    expect(() => runSteps(context, [{ do: 'sendToLayer', ids: ['o1'], layer: 'class' as 'upper' }])).toThrow(refusal);
+    expect(() => runSteps(context, [{ do: 'restackObjects', ids: ['o1'], layer: 'class' as 'upper', index: 0 }])).toThrow(refusal);
+    expect(layerOf('o1')).toBe('middle');
+  });
+
+  it('refuses a step about one stroke of class ink, unless it rubs it out or keeps it, as the app offers no other', () => {
+    const context = built();
+    runSteps(context, [{ do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] }]);
+    const before = JSON.stringify(context.doc.lesson);
+    const refused: Step[] = [
+      { do: 'moveObjects', ids: ['k1'], by: [5, 5] },
+      { do: 'alignObjects', ids: ['o1', 'k1'], how: 'left' },
+      { do: 'distributeObjects', ids: ['o1', 'o2', 'k1'], axis: 'vertical' },
+      { do: 'shiftObjects', ids: ['k1'], shift: 'back' },
+      { do: 'deleteObjects', ids: ['k1'] },
+      { do: 'setLocked', ids: ['k1'], locked: true },
+      { do: 'setStartsHidden', id: 'k1', hidden: true },
+      { do: 'setTapTarget', button: 'o2', target: 'k1' },
+    ];
+    for (const step of refused) {
+      expect(() => runSteps(context, [step]), step.do).toThrow('"k1" is class ink, which is only rubbed out, cleared or kept.');
+    }
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
   });
 
   it('spaces objects out evenly', () => {
@@ -487,9 +542,9 @@ describe('saying what is in a lesson', () => {
     const { lesson } = await allObjectsLessonFile();
     const described = describeLesson(lesson, measureText);
 
-    expect(described).toMatchObject({ title: 'All Objects', formatVersion: 1 });
+    expect(described).toMatchObject({ title: 'All Objects', formatVersion: 2 });
     expect(described.pages.map((page) => [page.number, page.id, page.hasBackground, page.classInkStrokes, page.objects.length])).toEqual([
-      [1, 'p1', true, 2, 12],
+      [1, 'p1', true, 2, 15],
       [2, 'p2', false, 0, 6],
     ]);
     const first = Object.fromEntries(described.pages[0]!.objects.map((object) => [object.id, object]));
@@ -509,5 +564,7 @@ describe('saying what is in a lesson', () => {
     lesson.pages[0]!.objects[0]!.movedInClass = [12.5, -4];
     expect(describeLesson(lesson, measureText).pages[0]!.objects[0]).toMatchObject({ id: 'o1', locked: true, movedInClass: [12.5, -4] });
     expect(first.o10).toMatchObject({ type: 'ink', name: 'Ink', layer: 'upper', box: { left: 98, top: 624, width: 404, height: 32 } });
+    expect(first.k1).toMatchObject({ type: 'ink', layer: 'class', box: { left: 357, top: 297, width: 146, height: 36 } });
+    expect(first.o19).toMatchObject({ type: 'shape', layer: 'class', box: { left: 450, top: 650, width: 80, height: 60 } });
   });
 });

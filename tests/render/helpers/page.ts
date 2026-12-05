@@ -107,7 +107,7 @@ export async function expectTool(page: Page, name: string): Promise<void> {
   await expect(viewport(page)).toHaveAttribute('data-tool', name.toLowerCase());
 }
 
-export type LayerTitle = 'Upper' | 'Middle' | 'Base';
+export type LayerTitle = 'Class' | 'Upper' | 'Middle' | 'Base';
 /** One layer's part of the layers panel. */
 export const layerGroup = (page: Page, name: LayerTitle): Locator =>
   layers(page).getByRole('region', { name: `${name} layer` });

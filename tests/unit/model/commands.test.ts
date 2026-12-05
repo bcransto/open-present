@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { validateLesson } from '../../../src/format';
-import type { ClassInkStroke, Lesson, Page, ShapeObject, TextObject } from '../../../src/format';
+import type { Lesson, Page, ShapeObject, TextObject } from '../../../src/format';
 import {
   CommandError,
-  addClassInk,
   addObject,
   addPage,
   batch,
-  clearClassInk,
-  removeClassInk,
   removeObjects,
   removePage,
   reorderPage,
@@ -58,7 +55,7 @@ function expectRefused(lesson: Lesson, command: Command): void {
 }
 
 function blankPage(id: string): Page {
-  return { id, size: [792, 612], background: null, objects: [], classInk: [] };
+  return { id, size: [792, 612], background: null, objects: [] };
 }
 
 function textBox(id: string): TextObject {
@@ -77,10 +74,6 @@ function textBox(id: string): TextObject {
     align: 'left',
     color: '#000000',
   };
-}
-
-function stroke(id: string): ClassInkStroke {
-  return { id, color: '#1c2530', width: 3, points: [[1, 2, 0.5]] };
 }
 
 function twoPageLesson(): Lesson {
@@ -227,7 +220,7 @@ describe('removePage', () => {
 describe('addObject', () => {
   it('adds an object to the page', () => {
     const after = roundTrip(sampleLesson(), addObject('p1', textBox('o4')));
-    expect(after.pages[0]!.objects.map((object) => object.id)).toEqual(['o1', 'o2', 'o3', 'o4']);
+    expect(after.pages[0]!.objects.map((object) => object.id)).toEqual(['o1', 'o2', 'o3', 'k1', 'o4']);
   });
 
   it('refuses an object that breaks the format', () => {
@@ -244,7 +237,7 @@ describe('addObject', () => {
     expect(removeObjects('p1', ['o1'], 'Delete Text').label).toBe('Delete Text');
   });
 
-  it('refuses an id that is taken, even by a class ink stroke', () => {
+  it('refuses an id that is taken, even by class ink', () => {
     expectRefused(sampleLesson(), addObject('p1', textBox('o1')));
     expectRefused(sampleLesson(), addObject('p1', textBox('k1')));
   });
@@ -257,12 +250,12 @@ describe('addObject', () => {
 describe('removeObjects', () => {
   it('removes one object and puts it back in the same place', () => {
     const after = roundTrip(sampleLesson(), removeObjects('p1', ['o2']));
-    expect(after.pages[0]!.objects.map((object) => object.id)).toEqual(['o1', 'o3']);
+    expect(after.pages[0]!.objects.map((object) => object.id)).toEqual(['o1', 'o3', 'k1']);
   });
 
   it('removes several objects and puts each back in its own place', () => {
     const after = roundTrip(sampleLesson(), removeObjects('p1', ['o3', 'o1']));
-    expect(after.pages[0]!.objects.map((object) => object.id)).toEqual(['o2']);
+    expect(after.pages[0]!.objects.map((object) => object.id)).toEqual(['o2', 'k1']);
   });
 
   it('unhooks a button from the object it revealed, and hooks it up again on undo', () => {
@@ -329,37 +322,6 @@ describe('updateObject', () => {
   });
 });
 
-describe('class ink', () => {
-  it('adds a stroke', () => {
-    const after = roundTrip(sampleLesson(), addClassInk('p1', stroke('k2')));
-    expect(after.pages[0]!.classInk.map((s) => s.id)).toEqual(['k1', 'k2']);
-  });
-
-  it('refuses a stroke that breaks the format or reuses an id', () => {
-    expectRefused(sampleLesson(), addClassInk('p1', { ...stroke('k2'), points: [] }));
-    expectRefused(sampleLesson(), addClassInk('p1', stroke('k1')));
-  });
-
-  it('erases strokes and puts each back in its own place', () => {
-    const lesson = sampleLesson();
-    lesson.pages[0]!.classInk.push(stroke('k2'), stroke('k3'));
-    const after = roundTrip(lesson, removeClassInk('p1', ['k3', 'k1']));
-    expect(after.pages[0]!.classInk.map((s) => s.id)).toEqual(['k2']);
-  });
-
-  it('refuses to erase a stroke that is not there', () => {
-    expectRefused(sampleLesson(), removeClassInk('p1', ['k9']));
-  });
-
-  it('clears the page, leaving permanent ink alone', () => {
-    const lesson = sampleLesson();
-    lesson.pages[0]!.classInk.push(stroke('k2'));
-    const after = roundTrip(lesson, clearClassInk('p1'));
-    expect(after.pages[0]!.classInk).toEqual([]);
-    expect(after.pages[0]!.objects.map((object) => object.id)).toContain('o3');
-  });
-});
-
 describe('batch', () => {
   it('does several commands as one and undoes them in reverse', () => {
     const command = batch('Align Left', [
@@ -369,7 +331,7 @@ describe('batch', () => {
     ]);
     expect(command.label).toBe('Align Left');
     const after = roundTrip(sampleLesson(), command);
-    expect(after.pages[0]!.objects.map((object) => (object as TextObject).x)).toEqual([50, 40, undefined]);
+    expect(after.pages[0]!.objects.map((object) => (object as TextObject).x)).toEqual([50, 40, undefined, undefined]);
   });
 
   it('undoes what it had done when a later command fails', () => {

@@ -96,7 +96,7 @@ test.describe('deleting a page', () => {
 });
 
 test.describe('duplicating a page', () => {
-  /** A "Reveal" button and the answer it shows, which starts hidden, and a stroke of class ink. */
+  /** A "Reveal" button and the answer it shows, which starts hidden, and on the class layer a stroke of class ink and a shape. */
   async function revealPage(page: Page): Promise<void> {
     await page.keyboard.press('u');
     await drag(page, [80, 100], [200, 150]);
@@ -109,27 +109,32 @@ test.describe('duplicating a page', () => {
     await teach(page);
     await page.keyboard.press('b');
     await stroke(page, [300, 300], [400, 330]);
+    await page.keyboard.press('u');
+    await stroke(page, [300, 400], [380, 450]);
     await page.keyboard.press('v');
     await prep(page);
   }
 
-  test('puts the copy straight after the page and shows it, with everything but the class ink', async ({ page }) => {
+  test('puts the copy straight after the page and shows it, with everything but what is on the class layer', async ({ page }) => {
     await revealPage(page);
     await page.getByRole('button', { name: 'New portrait page' }).click();
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('.op-class-ink path')).toHaveCount(1);
+    await expect(page.locator('.op-shape')).toHaveCount(2);
 
     await choose(page, 'Duplicate Page');
     await expect(counter(page)).toHaveText('2 / 3');
     await expect(layerRow(page, 'Reveal')).toHaveCount(1);
     await expect(layerRow(page, 'Kinetic energy')).toHaveCount(1);
     await expect(page.locator('.op-class-ink path')).toHaveCount(0);
+    await expect(page.locator('.op-shape')).toHaveCount(1);
 
     const [original, copy, blank] = (await saved(page)).pages;
-    expect(copy!.objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest)).toEqual(original!.objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest));
-    expect(copy!.objects.map((object) => object.id)).toEqual(['o3', 'o4']);
-    expect(copy!.classInk).toEqual([]);
-    expect(original!.classInk).toHaveLength(1);
+    const prepared = original!.objects.filter((object) => object.layer !== 'class');
+    expect(copy!.objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest)).toEqual(prepared.map(({ id: _id, onTap: _onTap, ...rest }) => rest));
+    // The original's class ink is k1, and the shape drawn in class o3.
+    expect(original!.objects.filter((object) => object.layer === 'class').map((object) => object.id)).toEqual(['k1', 'o3']);
+    expect(copy!.objects.map((object) => object.id)).toEqual(['o4', 'o5']);
     expect(blank!.objects).toEqual([]);
   });
 

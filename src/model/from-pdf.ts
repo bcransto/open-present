@@ -28,7 +28,6 @@ export function lessonFromPdf(
       size: [width, height],
       background: { asset, pdfPage: index + 1 },
       objects: [],
-      classInk: [],
     })),
   };
 }

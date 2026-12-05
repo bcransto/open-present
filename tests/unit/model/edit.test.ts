@@ -122,8 +122,7 @@ describe('what an edit leaves alone', () => {
   it('puts a changed copy in place of the object and its page, and leaves everything else the very same', async () => {
     const { doc, page, second } = await open();
     const [pageBefore, otherPage] = [page(), second()];
-    const [moved, untouched] = [byId(page(), 'o1'), byId(page(), 'o7')];
-    const inkBefore = page().classInk;
+    const [moved, untouched, classInk] = [byId(page(), 'o1'), byId(page(), 'o7'), byId(page(), 'k1')];
 
     doc.execute(edit.moveObjects(page(), ['o1'], 5, 5)!);
 
@@ -134,7 +133,7 @@ describe('what an edit leaves alone', () => {
     expect(pageBefore.objects).toContain(moved);
 
     expect(byId(page(), 'o7')).toBe(untouched);
-    expect(page().classInk).toBe(inkBefore);
+    expect(byId(page(), 'k1')).toBe(classInk);
     expect(second()).toBe(otherPage);
   });
 
@@ -164,7 +163,7 @@ describe('pages', () => {
     const { doc } = await open();
     run(doc, edit.addBlankPage(doc.newId('p'), 'landscape', 1));
     expect(doc.lesson.pages.map((each) => each.id)).toEqual(['p1', 'p3', 'p2']);
-    expect(doc.lesson.pages[1]).toEqual({ id: 'p3', size: [792, 612], background: null, objects: [], classInk: [] });
+    expect(doc.lesson.pages[1]).toEqual({ id: 'p3', size: [792, 612], background: null, objects: [] });
   });
 
   it('deletes a page, but never the only one', async () => {
@@ -175,7 +174,7 @@ describe('pages', () => {
     expect(() => doc.execute(edit.deletePage(page()))).toThrow(new CommandError('A lesson needs at least one page.'));
   });
 
-  it('duplicates a page straight after it, with fresh ids and no class ink', async () => {
+  it('duplicates a page straight after it, with fresh ids and nothing from the class layer', async () => {
     const { doc, page } = await open();
     run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
     expect(doc.undoLabel).toBe('Duplicate Page');
@@ -185,11 +184,13 @@ describe('pages', () => {
     expect(copy.size).toEqual(page().size);
     // The same PDF page behind it, and the PDF is not stored twice.
     expect(copy.background).toEqual(page().background);
-    expect(copy.classInk).toEqual([]);
-    expect(page().classInk).toHaveLength(2);
-    // The original's twelve objects are o1 to o12, and the lesson's ids ran to o18.
-    expect(copy.objects.map((object) => object.id)).toEqual(Array.from({ length: 12 }, (_, index) => `o${index + 19}`));
-    expect(copy.objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest)).toEqual(page().objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest));
+    // The original's twelve prepared objects are o1 to o12, and the lesson's ids ran to o19.
+    // Its class ink and the shape drawn in class are left behind, and take no ids.
+    expect(copy.objects.map((object) => object.id)).toEqual(Array.from({ length: 12 }, (_, index) => `o${index + 20}`));
+    expect(copy.objects.some((object) => object.layer === 'class')).toBe(false);
+    expect(page().objects.filter((object) => object.layer === 'class').map((object) => object.id)).toEqual(['k1', 'k2', 'o19']);
+    const prepared = page().objects.filter((object) => object.layer !== 'class');
+    expect(copy.objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest)).toEqual(prepared.map(({ id: _id, onTap: _onTap, ...rest }) => rest));
   });
 
   it('duplicates a page as it was prepared, with nothing on the copy moved in class', async () => {
@@ -200,19 +201,26 @@ describe('pages', () => {
     expect(copy.objects.some((object) => 'movedInClass' in object)).toBe(false);
     expect(byId(page(), 'o5').movedInClass).toEqual([10, 20]);
     // Otherwise each copy is its original, field for field.
-    expect(byId(copy, 'o23')).toEqual({ ...byId(page(), 'o5'), id: 'o23', movedInClass: undefined, onTap: { toggle: ['o24'] } });
+    expect(byId(copy, 'o24')).toEqual({ ...byId(page(), 'o5'), id: 'o24', movedInClass: undefined, onTap: { toggle: ['o25'] } });
   });
 
   it("points a duplicated page's buttons at the copies of what they showed", async () => {
     const { doc, page } = await open();
     run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
     const copy = doc.lesson.pages[1]!;
-    // o5 shows o6, and o9 shows o7 and o8. Their copies are o23, o24, o27, o25 and o26.
-    expect(byId(copy, 'o23').onTap).toEqual({ toggle: ['o24'] });
-    expect(byId(copy, 'o27').onTap).toEqual({ toggle: ['o25', 'o26'] });
+    // o5 shows o6, and o9 shows o7 and o8. Their copies are o24, o25, o28, o26 and o27.
+    expect(byId(copy, 'o24').onTap).toEqual({ toggle: ['o25'] });
+    expect(byId(copy, 'o28').onTap).toEqual({ toggle: ['o26', 'o27'] });
     expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6'] });
     // While teaching, the copy's answer starts hidden like the original's, and each button shows its own.
-    expect([...hiddenOn(copy, new Map())]).toEqual(['o24']);
+    expect([...hiddenOn(copy, new Map())]).toEqual(['o25']);
+  });
+
+  it('duplicates a page without a button’s link to what was drawn in class', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setTapTarget(page(), byId(page(), 'o5'), 'o19', true));
+    run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
+    expect(byId(doc.lesson.pages[1]!, 'o24').onTap).toEqual({ toggle: ['o25'] });
   });
 
   it('moves a page to another place among the pages', async () => {
@@ -412,15 +420,18 @@ describe('ink', () => {
     expect(doc.undoLabel).toBe('Draw');
   });
 
-  it('draws class ink after the class ink already there, and not as an object', async () => {
+  it('draws class ink as an ink object on top of the class layer, with its fields in the same order', async () => {
     const { doc, page } = await open();
-    const count = page().objects.length;
     const id = doc.newId('k');
+    expect(id).toBe('k3');
     run(doc, edit.drawStroke(page(), id, 'class', pen, points));
 
-    expect(page().objects).toHaveLength(count);
-    expect(page().classInk.at(-1)).toEqual({ id, color: '#0b6e8f', width: 6, points });
-    expect(Object.keys(page().classInk.at(-1)!)).toEqual(['id', 'color', 'width', 'points']);
+    const stroke = byId<InkObject>(page(), id);
+    // Above k1, k2 and the shape drawn in class.
+    expect(stroke).toEqual({ id, type: 'ink', layer: 'class', z: 3, color: '#0b6e8f', width: 6, points });
+    expect(Object.keys(stroke)).toEqual(['id', 'type', 'layer', 'z', 'color', 'width', 'points']);
+    expect(page().objects.at(-1)).toBe(stroke);
+    expect(doc.undoLabel).toBe('Draw');
   });
 
   it('finds the strokes an eraser touches: class ink always, permanent ink only when asked', async () => {
@@ -430,17 +441,27 @@ describe('ink', () => {
     expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, false)).toEqual([]);
     // Across the class ink k1.
     expect(edit.strokesTouched(page(), [420, 300], [420, 350], 4, false)).toEqual(['k1']);
+    expect(edit.strokesTouched(page(), [420, 300], [420, 350], 4, true)).toEqual(['k1']);
     // Nowhere near anything.
     expect(edit.strokesTouched(page(), [5, 5], [6, 6], 4, true)).toEqual([]);
+  });
+
+  it('never finds a shape drawn in class: an eraser takes only ink', async () => {
+    const { page } = await open();
+    // Across the middle of the shape o19, and nothing else.
+    expect(edit.strokesTouched(page(), [470, 680], [500, 680], 4, false)).toEqual([]);
+    expect(edit.strokesTouched(page(), [470, 680], [500, 680], 4, true)).toEqual([]);
   });
 
   it('rubs out class ink and permanent ink together as one step', async () => {
     const { doc, page } = await open();
     run(doc, edit.eraseStrokes(page(), new Set(['k1', 'o11'])));
-    expect(page().classInk.map((stroke) => stroke.id)).toEqual(['k2']);
+    expect(byId(page(), 'k1')).toBeUndefined();
+    expect(byId(page(), 'k2')).toBeDefined();
     expect(byId(page(), 'o11')).toBeUndefined();
     expect(doc.undoLabel).toBe('Erase');
     doc.undo();
+    expect(byId(page(), 'k1')).toBeDefined();
     expect(doc.canUndo).toBe(false);
   });
 
@@ -450,14 +471,53 @@ describe('ink', () => {
     expect(edit.eraseStrokes(page(), new Set(['not-here']))).toBeNull();
   });
 
-  it('wipes a page’s class ink, and has nothing to do on a page with none', async () => {
+  it('wipes the ink off the class layer, leaving a shape drawn in class, and has nothing to do on a page with none', async () => {
     const { doc, page, second } = await open();
     run(doc, edit.wipeClassInk(page()));
-    expect(page().classInk).toEqual([]);
+    expect(doc.undoLabel).toBe('Clear Class Ink');
+    expect(page().objects.filter((object) => object.layer === 'class').map((object) => object.id)).toEqual(['o19']);
+    expect(edit.wipeClassInk(page())).toBeNull();
     expect(edit.wipeClassInk(second())).toBeNull();
+    doc.undo();
+    expect(page().objects.filter((object) => object.layer === 'class').map((object) => object.id)).toEqual(['k1', 'k2', 'o19']);
+  });
+
+  it('wipes no permanent ink', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.wipeClassInk(page())!);
+    expect(page().objects.filter((object) => object.type === 'ink').map((object) => object.id)).toEqual(['o10', 'o11']);
   });
 });
 
+describe('shapes drawn in class', () => {
+  const box = { x: 100, y: 100, width: 40, height: 30 };
+
+  it('go on top of the class layer, with their fields in the order of any other shape', async () => {
+    const { doc, page } = await open();
+    const id = doc.newId('o');
+    run(doc, edit.addShape(page(), id, DEFAULT_SHAPE_STYLE, box, true));
+    const shape = byId<ShapeObject>(page(), id);
+    expect(shape).toEqual({ id, type: 'shape', layer: 'class', z: 3, ...DEFAULT_SHAPE_STYLE, ...box });
+    expect(Object.keys(shape)).toEqual(['id', 'type', 'layer', 'z', 'shape', 'fill', 'stroke', 'strokeWidth', 'x', 'y', 'width', 'height']);
+    expect(doc.undoLabel).toBe('Add Shape');
+  });
+
+  it('are moved by a drag while teaching, as they were never prepared anywhere', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.moveInClass(page(), ['o19', 'o5'], 10.004, -20));
+    // The shape drawn in class really moves. The prepared button keeps its place, and is moved in class.
+    expect(byId<ShapeObject>(page(), 'o19')).toMatchObject({ x: 460, y: 630 });
+    expect(byId(page(), 'o19')).not.toHaveProperty('movedInClass');
+    expect(byId<ShapeObject>(page(), 'o5')).toMatchObject({ x: 100, y: 320, movedInClass: [10, -20] });
+    expect(doc.undoLabel).toBe('Move');
+  });
+
+  it('are cut short at the page’s edge as any drag in class is', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.moveInClass(page(), ['o19'], 1000, 0)!);
+    expect(byId<ShapeObject>(page(), 'o19').x).toBe(612 - 10);
+  });
+});
 describe('moving and arranging', () => {
   it('moves text, shapes and ink together by one amount, to a hundredth of a point', async () => {
     const { doc, page } = await open();
@@ -552,6 +612,36 @@ describe('layers and order', () => {
     run(doc, edit.shiftObjects(page(), ['o2'], 'front'));
     expect(order(page(), 'middle')[0]).toBe('o2');
     expect(edit.shiftObjects(page(), ['o2'], 'front')).toBeNull();
+  });
+
+  it('moves nothing onto the class layer, which is filled only in class', async () => {
+    const { page } = await open();
+    expect(edit.restackObjects(page(), ['o2'], 'class', 0)).toBeNull();
+    expect(edit.sendToLayer(page(), ['o2'], 'class')).toBeNull();
+    // Nor reorders it: rows cannot be dropped into it.
+    expect(edit.restackObjects(page(), ['o19'], 'class', 2)).toBeNull();
+  });
+
+  it('keeps a shape drawn in class by moving it down to a prepared layer, where it is an ordinary object', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.restackObjects(page(), ['o19'], 'middle', 0));
+    expect(order(page(), 'middle')[0]).toBe('o19');
+    expect(order(page(), 'class')).toEqual(['k2', 'k1']);
+    expect(byId<ShapeObject>(page(), 'o19')).toMatchObject({ x: 450, y: 650, layer: 'middle' });
+    expect(doc.undoLabel).toBe('Reorder');
+
+    run(doc, edit.sendToLayer(page(), ['k2'], 'upper'));
+    expect(order(page(), 'upper')[0]).toBe('k2');
+  });
+
+  it('keeps all the class ink at once, as one step, in the order it was drawn', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.restackObjects(page(), ['k1', 'k2'], 'upper', 0));
+    expect(order(page(), 'upper')).toEqual(['k2', 'k1', 'o12', 'o11', 'o10']);
+    expect(order(page(), 'class')).toEqual(['o19']);
+    doc.undo();
+    expect(order(page(), 'class')).toEqual(['o19', 'k2', 'k1']);
+    expect(doc.canUndo).toBe(false);
   });
 });
 
@@ -712,7 +802,7 @@ describe('locking', () => {
 
     run(doc, edit.eraseStrokes(page(), new Set(['o11', 'k1'])));
     expect(byId(page(), 'o11')).toBeDefined();
-    expect(page().classInk.map((stroke) => stroke.id)).toEqual(['k2']);
+    expect(byId(page(), 'k1')).toBeUndefined();
     run(doc, edit.eraseStrokes(page(), new Set(['o11']), 'ignored'));
     expect(byId(page(), 'o11')).toBeUndefined();
   });
@@ -789,7 +879,7 @@ describe('moving in class', () => {
 });
 
 describe('resetting a page', () => {
-  it('takes every object back to where it was prepared and clears the class ink, as one step', async () => {
+  it('takes every object back to where it was prepared and empties the class layer, as one step', async () => {
     const { doc, page } = await open();
     doc.execute(edit.moveInClass(page(), ['o5'], 10, 20)!);
     doc.execute(edit.moveInClass(page(), ['o7'], -30, 5)!);
@@ -797,14 +887,38 @@ describe('resetting a page', () => {
     doc.execute(edit.setLocked(page(), ['o7'], true)!);
     run(doc, edit.resetPage(page()));
     expect(page().objects.some((object) => 'movedInClass' in object)).toBe(false);
-    expect(page().classInk).toEqual([]);
+    expect(page().objects.filter((object) => object.layer === 'class')).toEqual([]);
+    expect(page().objects).toHaveLength(12);
     expect(doc.undoLabel).toBe('Reset Page');
 
-    // One undo puts back both the moves and the ink.
+    // One undo puts back the moves, the ink and the shape drawn in class.
     doc.undo();
     expect(byId(page(), 'o5').movedInClass).toEqual([10, 20]);
     expect(byId(page(), 'o7').movedInClass).toEqual([-30, 5]);
-    expect(page().classInk.map((stroke) => stroke.id)).toEqual(['k1', 'k2']);
+    expect(page().objects.filter((object) => object.layer === 'class').map((object) => object.id)).toEqual(['k1', 'k2', 'o19']);
+  });
+
+  it('empties the class layer of whatever is on it, even a shape locked while preparing', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setLocked(page(), ['o19'], true)!);
+    run(doc, edit.resetPage(page()));
+    expect(byId(page(), 'o19')).toBeUndefined();
+  });
+
+  it('leaves alone what was kept from the class layer', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.restackObjects(page(), ['o19', 'k1'], 'middle', 0)!);
+    run(doc, edit.resetPage(page()));
+    expect(byId(page(), 'o19')).toMatchObject({ layer: 'middle', x: 450, y: 650 });
+    expect(byId(page(), 'k1')).toMatchObject({ layer: 'middle' });
+    expect(byId(page(), 'k2')).toBeUndefined();
+  });
+
+  it('takes a button’s link to what was drawn in class with it, and undo puts the link back', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setTapTarget(page(), byId(page(), 'o5'), 'o19', true));
+    run(doc, edit.resetPage(page()));
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6'] });
   });
 
   it('is one step called Reset Page even with only ink to clear, or only moves to put back', async () => {
@@ -817,7 +931,7 @@ describe('resetting a page', () => {
     expect(doc.undoLabel).toBe('Reset Page');
   });
 
-  it('has nothing to do on a page with no class ink and nothing moved', async () => {
+  it('has nothing to do on a page with nothing on the class layer and nothing moved', async () => {
     const { second } = await open();
     expect(edit.resetPage(second())).toBeNull();
   });

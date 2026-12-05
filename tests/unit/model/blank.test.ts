@@ -10,7 +10,7 @@ describe('blankPage', () => {
 
   it('is empty and valid', () => {
     const page = blankPage('p7', 'landscape');
-    expect(page).toEqual({ id: 'p7', size: [792, 612], background: null, objects: [], classInk: [] });
+    expect(page).toEqual({ id: 'p7', size: [792, 612], background: null, objects: [] });
     expect(validatePage(page)).toMatchObject({ ok: true });
   });
 
@@ -19,7 +19,6 @@ describe('blankPage', () => {
     const second = blankPage('p2', 'portrait');
     expect(second.size).not.toBe(first.size);
     expect(second.objects).not.toBe(first.objects);
-    expect(second.classInk).not.toBe(first.classInk);
   });
 });
 

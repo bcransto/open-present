@@ -1,5 +1,5 @@
-import { LAYERS, isInkObject, isTextObject } from '../format';
-import type { InkPoint, LayerName, Lesson, LessonObject, Page, ShapeKind, TextObject } from '../format';
+import { isInkObject, isTextObject } from '../format';
+import type { InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
   DEFAULT_PEN,
@@ -16,6 +16,7 @@ import {
   hasAction,
   hugWidth,
   isBlank,
+  isClassInk,
   isLocked,
   isShown,
   limitMove,
@@ -55,7 +56,9 @@ import type {
  *
  * A step refuses what the app gives no way to do: an object that is not on
  * the page, a text box's height, a tap on something hidden, a move of
- * something locked, a move of ink while teaching. Where the app tidies what
+ * something locked, a move of ink while teaching, anything moved onto the
+ * class layer, and anything done to one stroke of class ink but rubbing it
+ * out or keeping it. Where the app tidies what
  * it is given, so does the step: typed words lose their trailing line breaks,
  * a move stops at the page's edge, and ink is kept on the page.
  */
@@ -65,7 +68,7 @@ export type Step =
   | { do: 'addBlankPage'; orientation?: Orientation; after?: number }
   /** Deletes a page and everything on it. A lesson keeps at least one page. */
   | { do: 'deletePage'; page: number }
-  /** Adds a copy of a page straight after it, with everything on it but its class ink. */
+  /** Adds a copy of a page straight after it, as it was prepared: with nothing from its class layer. */
   | { do: 'duplicatePage'; page: number }
   /** Moves a page to another place among the pages. `to` counts from 1, as `page` does. */
   | { do: 'movePage'; page: number; to: number }
@@ -83,8 +86,12 @@ export type Step =
   | { do: 'setFitsWidth'; page?: number; id: string; fits: boolean }
 
   // ---- Shapes ----
-  /** Draws a shape. `box` is where it is and how big, as the file holds it. */
-  | { do: 'addShape'; page?: number; box: ShapeBox; shape?: ShapeKind; style?: Partial<Omit<ShapeStyle, 'shape'>> }
+  /**
+   * Draws a shape. `box` is where it is and how big, as the file holds it. It
+   * goes on Middle, as drawn while preparing, or with `inClass` on the class
+   * layer, as drawn while teaching.
+   */
+  | { do: 'addShape'; page?: number; box: ShapeBox; shape?: ShapeKind; style?: Partial<Omit<ShapeStyle, 'shape'>>; inClass?: boolean }
   /** Changes the kind or look of the shapes among these objects. */
   | { do: 'restyleShapes'; page?: number; ids: string[]; style: Partial<ShapeStyle> }
   /** Sets the label of shapes. An empty label takes it off. */
@@ -93,21 +100,25 @@ export type Step =
   // ---- Ink ----
   /**
    * Draws a stroke with the pen, through these places in order. `permanent`
-   * ink is an object, as drawn while preparing. `class` ink is what is drawn
-   * while teaching. A place given no pressure gets a mouse's.
+   * ink goes on Upper, as drawn while preparing. `class` ink goes on the class
+   * layer, as drawn while teaching. A place given no pressure gets a mouse's.
    */
   | { do: 'drawStroke'; page?: number; ink?: InkKind; pen?: Partial<PenStyle>; points: PenPlace[] }
   /** Rubs out strokes, of either kind of ink. */
   | { do: 'eraseStrokes'; page?: number; ids: string[] }
-  /** Clears all the class ink from a page. */
+  /** Clears all the class ink from a page, and nothing else on its class layer. */
   | { do: 'wipeClassInk'; page?: number }
-  /** Takes a page back to how it was prepared: what was moved in class goes back, and the class ink is cleared. */
+  /** Takes a page back to how it was prepared: what was moved in class goes back, and the class layer is emptied. */
   | { do: 'resetPage'; page?: number }
 
   // ---- Moving and arranging ----
   /** Moves objects together by one amount, as dragging them does. */
   | { do: 'moveObjects'; page?: number; ids: string[]; by: [dx: number, dy: number] }
-  /** Moves text boxes and shapes together by one amount while teaching, as dragging them then does. Where they were prepared is left as it is. */
+  /**
+   * Moves text boxes and shapes together by one amount while teaching, as
+   * dragging them then does. Where they were prepared is left as it is. One
+   * drawn in class was not prepared anywhere, and is simply moved.
+   */
   | { do: 'moveInClass'; page?: number; ids: string[]; by: [dx: number, dy: number] }
   /** Lines objects up with each other by an edge or by their centres. */
   | { do: 'alignObjects'; page?: number; ids: string[]; how: Alignment }
@@ -117,10 +128,14 @@ export type Step =
   | { do: 'setFrameField'; page?: number; id: string; field: FrameField; value: number }
 
   // ---- Layers and order ----
-  /** Moves objects to a place in a layer, as dropping their rows in the layers panel does. `index` counts from 0 at the top. */
-  | { do: 'restackObjects'; page?: number; ids: string[]; layer: LayerName; index: number }
+  /**
+   * Moves objects to a place in a layer, as dropping their rows in the layers
+   * panel does. `index` counts from 0 at the top. Moving something off the
+   * class layer is how it is kept, and class ink can be moved all at once.
+   */
+  | { do: 'restackObjects'; page?: number; ids: string[]; layer: PreparedLayer; index: number }
   /** Moves objects to the top of another layer. */
-  | { do: 'sendToLayer'; page?: number; ids: string[]; layer: LayerName }
+  | { do: 'sendToLayer'; page?: number; ids: string[]; layer: PreparedLayer }
   /** Moves objects up or down within their layer: one place, or all the way. */
   | { do: 'shiftObjects'; page?: number; ids: string[]; shift: StackShift }
 
@@ -140,7 +155,7 @@ export type Step =
   /** Puts back the step last taken back. */
   | { do: 'redo' };
 
-/** The two kinds of ink: an object in the lesson, or what is drawn over it while teaching. */
+/** The two kinds of ink: drawn while preparing, or while teaching. */
 export type InkKind = 'permanent' | 'class';
 
 /** A place the pen was, in points, and how hard it pressed there from 0 to 1 if that is known. */
@@ -185,9 +200,17 @@ function namedPage(doc: LessonDocument, number: unknown): Page {
   return pageFor(doc, number);
 }
 
-function objectOn(page: Page, id: string): LessonObject {
+/**
+ * The object a step names, which has to be on the page. Class ink is refused
+ * unless asked for: the app never offers one stroke of it to be picked up,
+ * only all of it to be kept, cleared or reset, and a stroke to be rubbed out.
+ */
+function objectOn(page: Page, id: string, classInk: 'refused' | 'allowed' = 'refused'): LessonObject {
   const object = page.objects.find((each) => each.id === id);
   if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
+  if (classInk === 'refused' && isClassInk(object)) {
+    throw new CommandError(`"${id}" is class ink, which is only rubbed out, cleared or kept.`);
+  }
   return object;
 }
 
@@ -196,8 +219,17 @@ function objectOn(page: Page, id: string): LessonObject {
  * app only ever offers what is there. A step could name anything, and a
  * wrong id passed over in silence would leave the lesson not as asked.
  */
-function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
-  return ids.map((id) => objectOn(page, id));
+function objectsOn(page: Page, ids: readonly string[], classInk: 'refused' | 'allowed' = 'refused'): LessonObject[] {
+  return ids.map((id) => objectOn(page, id, classInk));
+}
+
+/**
+ * The layer a step moves objects to. Nothing is moved onto the class layer:
+ * it holds only what is made while teaching.
+ */
+function preparedLayer(layer: unknown): PreparedLayer {
+  if (layer === 'class') throw new CommandError('Nothing is moved onto the class layer: it holds only what is made while teaching.');
+  return oneOf(layer, namesIn(PREPARED_LAYERS), 'layer');
 }
 
 /**
@@ -244,6 +276,7 @@ const TEXT_LOOK: Record<keyof TextStyle, true> = { fontSize: true, bold: true, i
 const SHAPE_LOOK: Record<keyof ShapeStyle, true> = { shape: true, fill: true, stroke: true, strokeWidth: true };
 const PEN_LOOK: Record<keyof PenStyle, true> = { color: true, width: true };
 const INK_KINDS: Record<InkKind, true> = { permanent: true, class: true };
+const PREPARED_LAYERS: Record<PreparedLayer, true> = { base: true, middle: true, upper: true };
 const ALIGNMENTS: Record<Alignment, true> = { left: true, center: true, right: true, top: true, middle: true, bottom: true };
 const AXES: Record<Axis, true> = { horizontal: true, vertical: true };
 const FRAME_FIELDS: Record<FrameField, true> = { x: true, y: true, width: true, height: true };
@@ -345,7 +378,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const { shape: _kind, ...look } = SHAPE_LOOK;
     const style: ShapeStyle = { ...DEFAULT_SHAPE_STYLE, ...lookFrom(step.style, look, 'style'), ...(step.shape ? { shape: step.shape } : {}) };
     const id = doc.newId('o');
-    return { did: carryOut(doc, edit.addShape(page, id, style, step.box)), id };
+    return { did: carryOut(doc, edit.addShape(page, id, style, step.box, step.inClass ?? false)), id };
   },
 
   restyleShapes({ doc }, step) {
@@ -377,7 +410,6 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     // The eraser only ever takes ink. A step that named a text box must not rub that out.
     for (const id of step.ids) {
-      if (page.classInk.some((stroke) => stroke.id === id)) continue;
       const object = page.objects.find((each) => each.id === id);
       if (!object) throw new CommandError(`There is no stroke "${id}" on this page.`);
       if (!isInkObject(object)) throw new CommandError(`"${id}" is not ink.`);
@@ -449,14 +481,15 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   restackObjects({ doc }, step) {
     const page = pageFor(doc, step.page);
-    objectsOn(page, step.ids);
-    return { did: carryOut(doc, edit.restackObjects(page, step.ids, oneOf(step.layer, LAYERS, 'layer'), step.index)) };
+    // The class ink's row in the layers panel drags all of it down at once, to keep it.
+    objectsOn(page, step.ids, 'allowed');
+    return { did: carryOut(doc, edit.restackObjects(page, step.ids, preparedLayer(step.layer), step.index)) };
   },
 
   sendToLayer({ doc }, step) {
     const page = pageFor(doc, step.page);
     refuseLocked(objectsOn(page, step.ids), 'moved to another layer');
-    return { did: carryOut(doc, edit.sendToLayer(page, step.ids, oneOf(step.layer, LAYERS, 'layer'))) };
+    return { did: carryOut(doc, edit.sendToLayer(page, step.ids, preparedLayer(step.layer))) };
   },
 
   shiftObjects({ doc }, step) {
@@ -568,7 +601,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
       id: page.id,
       size: [page.size[0], page.size[1]],
       hasBackground: page.background !== null,
-      classInkStrokes: page.classInk.length,
+      classInkStrokes: page.objects.filter(isClassInk).length,
       objects: page.objects.map((object) => ({
         id: object.id,
         type: object.type,

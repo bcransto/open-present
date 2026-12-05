@@ -17,12 +17,12 @@ function wave(fromX: number, y: number, length: number): InkPoint[] {
 }
 
 /**
- * A lesson that uses everything format version 1 can hold, for the fixture
+ * A lesson that uses everything format version 2 can hold, for the fixture
  * that proves it all still opens and draws: both page shapes, a PDF page and
  * a blank one, every layer, text that hugs and text that wraps, every kind of
  * shape, labels on pale and dark fills, an unseen tap target, objects that
  * start hidden, tap actions, permanent ink with pen pressure, a highlighter,
- * and class ink.
+ * and on the class layer class ink and a shape drawn in class.
  */
 export async function allObjectsLessonFile(): Promise<LessonFile> {
   const assets: AssetMap = new Map();
@@ -31,7 +31,7 @@ export async function allObjectsLessonFile(): Promise<LessonFile> {
 
   const lesson: Lesson = {
     format: 'openpresent',
-    formatVersion: 1,
+    formatVersion: 2,
     title: 'All Objects',
     pages: [
       {
@@ -56,10 +56,10 @@ export async function allObjectsLessonFile(): Promise<LessonFile> {
           { id: 'o10', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 4, points: wave(100, 640, 400) },
           { id: 'o11', type: 'ink', layer: 'upper', z: 1, color: '#ffd60a80', width: 14, points: [[100, 136, 0.5], [200, 136, 0.5], [296, 137, 0.5]] },
           { id: 'o12', type: 'shape', shape: 'ellipse', layer: 'upper', z: 2, x: 430, y: 610, width: 60, height: 60, fill: '#1c2530', stroke: null, strokeWidth: 0, label: 'Top' },
-        ],
-        classInk: [
-          { id: 'k1', color: '#0b6e8f', width: 6, points: [[360, 300, 0.5], [420, 330, 0.5], [500, 310, 0.5]] },
-          { id: 'k2', color: '#c0392b', width: 3, points: [[520, 700, 0.5]] },
+          // The class layer: class ink, and a shape drawn in class over the one on Upper, under a dot of class ink.
+          { id: 'k1', type: 'ink', layer: 'class', z: 0, color: '#0b6e8f', width: 6, points: [[360, 300, 0.5], [420, 330, 0.5], [500, 310, 0.5]] },
+          { id: 'k2', type: 'ink', layer: 'class', z: 1, color: '#c0392b', width: 3, points: [[520, 700, 0.5]] },
+          { id: 'o19', type: 'shape', shape: 'rect', layer: 'class', z: 2, x: 450, y: 650, width: 80, height: 60, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 2 },
         ],
       },
       {
@@ -74,7 +74,6 @@ export async function allObjectsLessonFile(): Promise<LessonFile> {
           { id: 'o17', type: 'text', layer: 'middle', z: 3, x: 400, y: 290, width: 300, text: 'Wrapped text beside a level line, in a box three hundred points wide.', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530' },
           { id: 'o18', type: 'ink', layer: 'upper', z: 0, color: '#0b6e8f', width: 6, points: wave(100, 480, 560) },
         ],
-        classInk: [],
       },
     ],
   };

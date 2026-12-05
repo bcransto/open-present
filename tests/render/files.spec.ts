@@ -478,6 +478,53 @@ test.describe('autosave', () => {
     await expect(lessonState(third)).toHaveText('Edited');
     await expect(boxes(second)).toHaveCount(0);
   });
+
+  test('a copy stored before the class layer comes back upgraded, with its class ink, and is stored again as version 2', async ({ page, context }) => {
+    await addText(page, 200, 150, 'Stored by version 1');
+    await waitForStoredCopy(page, 'Stored by version 1');
+    // A second window stays open, so that the first one's copy can be changed once it is closed.
+    const second = await context.newPage();
+    await fakeDisk(second);
+    await second.goto('./');
+    await expect(sheet(second)).toBeVisible();
+    await page.close();
+
+    // The first window's copy, as version 1 stored it: class ink in a list of its own on the page.
+    await second.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          indexedDB.open('openpresent').onsuccess = (event) => {
+            const database = (event.target as IDBOpenDBRequest).result;
+            const slots = database.transaction('slots', 'readwrite').objectStore('slots');
+            slots.openCursor().onsuccess = (opened) => {
+              const cursor = (opened.target as IDBRequest<IDBCursorWithValue | null>).result;
+              if (!cursor) return done();
+              const slot = cursor.value as { lessonJson: string };
+              if (slot.lessonJson.includes('Stored by version 1')) {
+                const lesson = JSON.parse(slot.lessonJson);
+                lesson.formatVersion = 1;
+                lesson.pages[0].classInk = [{ id: 'k1', color: '#c0392b', width: 3, points: [[100, 300, 0.5], [300, 320, 0.5]] }];
+                cursor.update({ ...slot, lessonJson: JSON.stringify(lesson) });
+              }
+              cursor.continue();
+            };
+          };
+        }),
+    );
+
+    const third = await context.newPage();
+    await fakeDisk(third);
+    await third.goto('./');
+    await expect(boxes(third)).toHaveText('Stored by version 1');
+    await expect(third.locator('.op-class-ink path')).toHaveCount(1);
+    await expect(notice(third)).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const copy = (await storedCopies(third)).find((each) => each.lessonJson.includes('Stored by version 1'));
+        return copy && JSON.parse(copy.lessonJson).pages[0].objects.map((object: { id: string; layer: string }) => `${object.id} ${object.layer}`);
+      })
+      .toEqual(['o1 middle', 'k1 class']);
+  });
 });
 
 test.describe('a lesson holding a kind of object from a newer version', () => {
@@ -501,8 +548,10 @@ test.describe('a lesson holding a kind of object from a newer version', () => {
     await page.keyboard.press('Meta+s');
     await expect(lessonState(page)).toHaveCount(0);
     const saved = readLessonFile((await readDiskFile(page, 'Stars.op'))!).lesson.pages[0]!.objects;
-    // Everything that could be seen is gone. What could not be seen is still there, untouched.
-    expect(saved).toEqual([{ id: 'o99', type: 'star', layer: 'middle', z: 50, points: 5 }]);
+    // Everything that could be seen and picked up is gone. What could not be seen is still there, untouched.
+    // So is the class ink, which is never picked up a stroke at a time.
+    expect(saved.map((object) => object.id)).toEqual(['k1', 'o99']);
+    expect(saved[1]).toEqual({ id: 'o99', type: 'star', layer: 'middle', z: 50, points: 5 });
   });
 
   test('still lets that object be deleted on purpose, from its row in the layers panel', async ({ page }) => {

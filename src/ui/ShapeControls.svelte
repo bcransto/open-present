@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { SHAPE_KINDS } from '../format';
-  import { shapeKindName } from '../model';
   import ColourPicker, { FILL_COLOURS } from './ColourPicker.svelte';
+  import ShapeKinds from './ShapeKinds.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -9,8 +8,6 @@
   const style = $derived(session.shapeStyle);
   const isLine = $derived(style.shape === 'line');
   const hasSelection = $derived(session.selectedShapes.length > 0);
-
-  const kinds = SHAPE_KINDS.map((value) => ({ value, name: shapeKindName(value) }));
 
   const MAX_WIDTH = 40;
 
@@ -39,29 +36,8 @@
   <h2>Shape</h2>
 
   <div class="row">
-    <span class="label" id="shape-kind-label">Kind</span>
-    <div class="group" role="group" aria-labelledby="shape-kind-label">
-      {#each kinds as kind (kind.value)}
-        <button
-          type="button"
-          class="toggle"
-          aria-label={kind.name}
-          aria-pressed={style.shape === kind.value}
-          title={kind.name}
-          onclick={() => session.setShapeStyle({ shape: kind.value })}
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            {#if kind.value === 'rect'}
-              <rect x="3.5" y="5" width="13" height="10" rx="1" />
-            {:else if kind.value === 'ellipse'}
-              <ellipse cx="10" cy="10" rx="6.5" ry="5.5" />
-            {:else}
-              <path d="M4.5 15.5 15.5 4.5" />
-            {/if}
-          </svg>
-        </button>
-      {/each}
-    </div>
+    <span class="label">Kind</span>
+    <ShapeKinds {session} />
   </div>
 
   {#if !isLine}
@@ -179,46 +155,7 @@
     min-width: 0;
   }
 
-  .group {
-    display: flex;
-    gap: 4px;
-  }
-
-  .toggle {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 30px;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: #fff;
-    color: var(--text);
-    cursor: pointer;
-  }
-
-  .toggle:hover {
-    background: var(--chrome-hover);
-  }
-
-  .toggle[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: #fff;
-  }
-
-  svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  input:focus-visible,
-  button:focus-visible {
+  input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }

@@ -56,7 +56,6 @@ describe('lessonFromPdf', () => {
     const lesson = lessonFromPdf('Waves', asset, sizes);
     for (const page of lesson.pages) {
       expect(page.objects).toEqual([]);
-      expect(page.classInk).toEqual([]);
     }
     expect(lesson.pages[0]!.objects).not.toBe(lesson.pages[1]!.objects);
   });

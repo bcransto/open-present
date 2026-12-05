@@ -5,12 +5,13 @@ import { minimalPdf } from './minimal-pdf';
 /**
  * The sample lesson from the handoff brief: one Letter page over a PDF, with a
  * hidden text box (o1), a button that reveals it (o2), a stroke of permanent
- * ink (o3) and a stroke of class ink (k1). A fresh copy on every call.
+ * ink (o3) and a stroke of class ink (k1) on the class layer. A fresh copy on
+ * every call.
  */
 export function sampleLesson(): Lesson {
   return {
     format: 'openpresent',
-    formatVersion: 1,
+    formatVersion: 2,
     title: 'Energy Transfer',
     pages: [
       {
@@ -62,10 +63,11 @@ export function sampleLesson(): Lesson {
               [104, 203, 0.6],
             ],
           },
-        ],
-        classInk: [
           {
             id: 'k1',
+            type: 'ink',
+            layer: 'class',
+            z: 0,
             color: '#1c2530',
             width: 3,
             points: [

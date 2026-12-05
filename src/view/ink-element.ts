@@ -1,4 +1,4 @@
-import type { ClassInkStroke, InkPoint } from '../format';
+import type { InkObject, InkPoint } from '../format';
 import { inkBounds, inkPath } from '../model';
 import { createObjectElement } from './object-element';
 
@@ -44,8 +44,8 @@ function createSvg(): SVGSVGElement {
 }
 
 /**
- * Makes the element for a stroke of permanent ink, which is an object like
- * any other:
+ * Makes the element for a stroke of permanent ink, which is drawn like any
+ * other object:
  *
  *   div.op-ink     covers the stroke's bounds, and takes no clicks itself
  *   └── svg        placed so that its paths are in page coordinates
@@ -75,7 +75,13 @@ export function styleInk(element: HTMLElement, look: InkLook): void {
 
 /**
  * The class ink of the page in view: one svg above every object, with a path
- * for each stroke. Class ink is not an object, and it never takes a click.
+ * for each stroke, and nothing else. A page can hold thousands of strokes of
+ * class ink, and an element of its own for each, as permanent ink has, would
+ * make every change to the page slower. So although each stroke is an object
+ * on the class layer, it is drawn here and not with the other objects, and it
+ * never takes a click.
+ *
+ * Being above every object, it is also above a shape drawn in class after it.
  *
  * It also shows the stroke being drawn, whichever kind of ink that will be.
  */
@@ -90,7 +96,8 @@ export class InkLayer {
     surface.append(this.#svg);
   }
 
-  render(strokes: readonly ClassInkStroke[]): void {
+  /** @param strokes the class ink, bottom first */
+  render(strokes: readonly InkObject[]): void {
     const wanted = new Set(strokes.map((stroke) => stroke.id));
     for (const [id, path] of this.#paths) {
       if (wanted.has(id)) continue;

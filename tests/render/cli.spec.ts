@@ -17,6 +17,7 @@ import {
   layerGroup,
   layerRow,
   prep,
+  rowsIn,
   selectRows,
   setField,
   shapeKindButton,
@@ -72,7 +73,7 @@ test.describe('the tool draws a page as the app does', () => {
       // that no picture of the page alone could match.
       if (lessonPage.size[0] >= lessonPage.size[1]) continue;
       for (const mode of MODES) {
-        test(`${fixture.name} page ${index + 1} in ${mode}`, async ({}, testInfo) => {
+        test(`${fixture.version} ${fixture.name} page ${index + 1} in ${mode}`, async ({}, testInfo) => {
           const name = pictureName(fixture, index + 1, mode);
           const fromTheApp = appsPicture(name);
           // Drawn as wide as the app drew it, at two screen pixels to the CSS pixel.
@@ -232,7 +233,8 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
  *
  * A lesson is started from a PDF and worked on with every tool and control
  * the app has: typed, drawn, restyled, dragged, lined up, reordered, undone,
- * and written on and dragged while teaching. Then the tool builds it again from a list of
+ * written on, drawn on and dragged while teaching, and what was drawn in
+ * class kept. Then the tool builds it again from a list of
  * steps, one for each thing that was done by hand. Its pages are then
  * duplicated, moved, resized and deleted, the same way.
  *
@@ -420,6 +422,16 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toHaveText('1 / 3');
     await layerRow(page, 'Reveal').getByRole('button', { name: 'Locked', exact: true }).click();
+
+    // A shape drawn on the first page while teaching, o17, and kept by dragging its row down to Middle.
+    await teach(page);
+    await page.keyboard.press('u');
+    await stroke(page, [400, 600], [470, 650]);
+    await prep(page);
+    await page.keyboard.press('v');
+    expect(await rowsIn(page, 'Class')).toEqual(['Class ink', 'Rectangle']);
+    await dragRow(page, 'Rectangle', layerGroup(page, 'Middle').locator('ul'), 'into');
+    expect(await rowsIn(page, 'Class')).toEqual(['Class ink']);
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -461,10 +473,16 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     const heading = byId<TextObject>(first.objects, 'o1');
     const rowsAbove = first.objects.filter((object) => object.layer === 'upper' && object.z > heading.z).length;
     const { x, y, fontSize, bold, italic, align, color } = byId<TextObject>(second.objects, 'o9');
-    const [onTheSecond] = second.classInk;
-    const [onTheFirst] = first.classInk;
-    expect(second.classInk.map((each) => each.id)).toEqual(['k1']);
-    expect(first.classInk.map((each) => each.id)).toEqual(['k4']);
+    const classInkOn = (objects: readonly LessonObject[]): InkObject[] =>
+      objects.filter((object): object is InkObject => object.type === 'ink' && object.layer === 'class');
+    const [onTheSecond] = classInkOn(second.objects);
+    const [onTheFirst] = classInkOn(first.objects);
+    expect(classInkOn(second.objects).map((each) => each.id)).toEqual(['k1']);
+    expect(classInkOn(first.objects).map((each) => each.id)).toEqual(['k4']);
+    // The shape drawn in class, kept on Middle, and how many rows are above it there.
+    const kept = byId<ShapeObject>(first.objects, 'o17');
+    expect(kept.layer).toBe('middle');
+    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z).length;
     // Where these three were drawn makes no difference to the file: the app rubbed all of them out again.
     const anywhere = { x: 400, y: 300, width: 50, height: 40 };
     const anyStroke: Array<[number, number]> = [[10, 10], [20, 20]];
@@ -529,6 +547,10 @@ test.describe('everything the app can do, the tool can do from steps', () => {
 
       { do: 'setLocked', page: 3, ids: copy.objects.map((object) => object.id), locked: true },
       { do: 'setLocked', ids: ['o3'], locked: true },
+
+      // Drawn in the look the controls were last left at, which the app keeps for the next shape.
+      { do: 'addShape', inClass: true, shape: kept.shape, style: { fill: kept.fill, stroke: kept.stroke, strokeWidth: kept.strokeWidth }, box: boxOf(kept) },
+      { do: 'restackObjects', ids: ['o17'], layer: 'middle', index: keptRowsAbove },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -555,6 +577,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Draw', 'Draw', 'Erase', 'Move', 'Reset Page', 'Move', 'Draw', 'Clear Class Ink', 'Draw',
       'Duplicate Page', 'Move Page', 'Change Page Size', 'Add Page', 'Delete Page',
       'Lock', 'Lock',
+      'Add Shape', 'Reorder',
     ]);
 
     // The same file, to the byte.
@@ -562,9 +585,10 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     expect(readLessonFile(fromTheTool).lesson).toEqual(fromTheApp.lesson);
     expect(Buffer.from(fromTheTool).equals(Buffer.from(fromTheApp.bytes)), 'the two files are the same bytes').toBe(true);
 
-    // Every object on the first page in the box the app draws it in.
-    expect(report.lesson.pages[0]!.objects.map((object) => object.id).sort()).toEqual(Object.keys(boxesInTheApp).sort());
-    for (const object of report.lesson.pages[0]!.objects) {
+    // Every object on the first page in the box the app draws it in. Class ink is drawn all together, and has no box of its own.
+    const drawnOnTheFirst = report.lesson.pages[0]!.objects.filter((object) => !(object.type === 'ink' && object.layer === 'class'));
+    expect(drawnOnTheFirst.map((object) => object.id).sort()).toEqual(Object.keys(boxesInTheApp).sort());
+    for (const object of drawnOnTheFirst) {
       const drawn = boxesInTheApp[object.id]!;
       for (const side of ['left', 'top', 'width', 'height'] as const) {
         expect(Math.abs(object.box![side] - drawn[side]), `${object.id} ${side}`).toBeLessThan(1 / 64 + 0.001);

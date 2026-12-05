@@ -21,6 +21,7 @@ import {
   findObject,
   hasAction,
   hiddenOn,
+  isClassInk,
   isLocked,
   pageInViewAfter,
   shapeStyleOf,
@@ -387,7 +388,7 @@ export class Session implements Workspace {
   }
 
   setTool(tool: ToolId): void {
-    // Text and Shape are for building a lesson. While teaching, their keys do nothing.
+    // Text is for building a lesson. While teaching, its key does nothing.
     if (!TOOLS_IN[this.#mode].includes(tool)) return;
     this.finishEditing();
     // The Text and Shape tools make new objects, and their controls set what
@@ -425,14 +426,15 @@ export class Session implements Workspace {
    * An object of a kind from a newer version is not drawn, so it is left out:
    * it should not be deleted or moved along with the rest by someone who
    * cannot see it. A locked object is left out too, as a click passes it by.
-   * The row in the layers panel still selects either on purpose.
+   * The row in the layers panel still selects either on purpose. Class ink is
+   * never picked up, one stroke at a time, so it is left out as well.
    */
   selectAll(): void {
     if (this.#mode === 'teach') return;
     this.finishEditing();
     this.#tool = 'select';
     this.#selection = this.page.objects
-      .filter((object) => isKnownObject(object) && !isLocked(object, this.locks))
+      .filter((object) => isKnownObject(object) && !isLocked(object, this.locks) && !isClassInk(object))
       .map((object) => object.id);
   }
 
@@ -518,19 +520,19 @@ export class Session implements Workspace {
     this.#do(edit.distributeObjects(this.page, this.#selection, axis, this.#measureText, this.locks));
   }
 
-  /** Removes the class ink from the page in view. */
+  /** Removes the class ink from the page in view, and nothing else on its class layer. */
   clearClassInk(): void {
     this.#do(edit.wipeClassInk(this.page));
   }
 
-  /** True when the page in view has something moved in class, or class ink, to put back for the next class. */
+  /** True when the page in view has something moved in class, or anything on its class layer, to put back for the next class. */
   get canResetPage(): boolean {
     return edit.resetPage(this.page) !== null;
   }
 
   /**
    * Takes the page in view back to how it was prepared, for the next class:
-   * what was moved while teaching goes back, and the class ink is cleared.
+   * what was moved while teaching goes back, and the class layer is emptied.
    */
   resetPage(): void {
     this.#do(edit.resetPage(this.page));
@@ -573,8 +575,10 @@ export class Session implements Workspace {
     this.#do(this.#lockPage(locked));
   }
 
+  /** Class ink has no padlock, and is cleared for the next class whatever it says, so it is left as it is. */
   #lockPage(locked: boolean): Command | null {
-    return edit.setLocked(this.page, this.page.objects.map((object) => object.id), locked);
+    const ids = this.page.objects.filter((object) => !isClassInk(object)).map((object) => object.id);
+    return edit.setLocked(this.page, ids, locked);
   }
 
   // ---- Text ----

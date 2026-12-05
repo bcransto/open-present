@@ -1,14 +1,16 @@
 <script lang="ts">
-  import type { LayerName } from '../format';
-  import { hasAction, objectKind, objectName, stackOf } from '../model';
+  import { LAYERS } from '../format';
+  import type { LessonObject, PreparedLayer } from '../format';
+  import { drawOrder, hasAction, isClassInk, objectKind, objectName } from '../model';
   import { followPointer } from '../tools/follow';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
 
-  // Top to bottom, the way the layers are stacked on the page.
-  const groups: Array<{ layer: LayerName; name: string }> = [
+  // The prepared layers, top to bottom, the way they are stacked on the page.
+  // The class layer is above them all, and is set out on its own below.
+  const groups: Array<{ layer: PreparedLayer; name: string }> = [
     { layer: 'upper', name: 'Upper' },
     { layer: 'middle', name: 'Middle' },
     { layer: 'base', name: 'Base' },
@@ -16,8 +18,16 @@
 
   // The objects in each layer, top first. An object that changes is replaced
   // by a fresh copy, so each row below follows its own object and no other.
-  const stacks = $derived(new Map(groups.map(({ layer }) => [layer, stackOf(session.page.objects, layer)])));
-  const classInk = $derived(session.page.classInk.length);
+  // A page can hold thousands of strokes, so they are put in order once for all the layers.
+  const stacks = $derived.by(() => {
+    const topFirst = drawOrder(session.page.objects).reverse();
+    return new Map(LAYERS.map((layer) => [layer, topFirst.filter((object) => object.layer === layer)]));
+  });
+  // A page can hold thousands of strokes of class ink, so they are one row,
+  // dragged and cleared together. Everything else made in class has a row of its own.
+  const classLayer = $derived(stacks.get('class') ?? []);
+  const classInk = $derived(classLayer.filter(isClassInk).map((stroke) => stroke.id));
+  const madeInClass = $derived(classLayer.filter((object) => !isClassInk(object)));
   const background = $derived(session.page.background);
 
   // ---- Dragging rows ----
@@ -30,7 +40,7 @@
 
   interface Drop {
     ids: string[];
-    layer: LayerName;
+    layer: PreparedLayer;
     /** Where the rows would land in that layer, counted from the top among the rows not being dragged. */
     index: number;
     /** Where to draw the line that shows it, in pixels from the top of the panel's contents. */
@@ -39,13 +49,19 @@
 
   let panel: HTMLElement;
   let drop = $state.raw<Drop | null>(null);
-  let pressed: { id: string; x: number; y: number } | null = null;
+  let pressed: { ids: string[]; x: number; y: number } | null = null;
   /** True just after a drop, so the click that ends the drag does not also select. */
   let justDropped = false;
 
-  function rowPressed(event: PointerEvent, id: string): void {
+  /** What a drag from an object's row takes: every selected row, if it is one of them, else that row alone. */
+  function draggedWith(id: string): string[] {
+    const selected = session.selection;
+    return selected.includes(id) ? [...selected] : [id];
+  }
+
+  function rowPressed(event: PointerEvent, ids: string[]): void {
     if (event.button !== 0) return;
-    pressed = { id, x: event.clientX, y: event.clientY };
+    pressed = { ids, x: event.clientX, y: event.clientY };
     // Followed the same way as a drag on the page: this pointer only, and Esc drops it.
     followPointer(event.pointerId, { move: dragMoved, up: dragEnded, cancel: dragCancelled });
   }
@@ -53,10 +69,7 @@
   function dragMoved(event: PointerEvent): void {
     if (!pressed) return;
     if (!drop && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < DRAG_THRESHOLD) return;
-    // Dragging one of several selected rows takes them all.
-    const selected = session.selection;
-    const ids = selected.includes(pressed.id) ? [...selected] : [pressed.id];
-    drop = { ids, ...dropTarget(event.clientY, ids) };
+    drop = { ids: pressed.ids, ...dropTarget(event.clientY, pressed.ids) };
   }
 
   function dragEnded(): void {
@@ -73,9 +86,13 @@
     drop = null;
   }
 
-  /** The layer and place under the pointer, ignoring the rows being dragged. */
+  /**
+   * The layer and place under the pointer, ignoring the rows being dragged.
+   * Nothing is dropped onto the class layer, so a row dragged over it goes to
+   * the top of Upper.
+   */
   function dropTarget(clientY: number, ids: readonly string[]): Omit<Drop, 'ids'> {
-    const sections = [...panel.querySelectorAll<HTMLElement>('[data-layer]')];
+    const sections = [...panel.querySelectorAll<HTMLElement>('[data-layer]')].filter((section) => section.dataset.layer !== 'class');
     let nearest = sections[0]!;
     let nearestDistance = Infinity;
     for (const section of sections) {
@@ -87,16 +104,15 @@
       }
     }
 
-    const rows = [...nearest.querySelectorAll<HTMLElement>('[data-row-id]')].filter(
-      (row) => !ids.includes(row.dataset.rowId!),
-    );
+    const dragged = new Set(ids);
+    const rows = [...nearest.querySelectorAll<HTMLElement>('[data-row-id]')].filter((row) => !dragged.has(row.dataset.rowId!));
     const boxes = rows.map((row) => row.getBoundingClientRect());
     const index = boxes.filter((box) => clientY > box.top + box.height / 2).length;
 
     const list = nearest.querySelector('ul')!.getBoundingClientRect();
     const lineAt = boxes[index]?.top ?? boxes.at(-1)?.bottom ?? list.top;
     return {
-      layer: nearest.dataset.layer as LayerName,
+      layer: nearest.dataset.layer as PreparedLayer,
       index,
       y: lineAt - panel.getBoundingClientRect().top + panel.scrollTop,
     };
@@ -108,79 +124,104 @@
   }
 </script>
 
+{#snippet objectRow(item: LessonObject)}
+  {@const selected = session.selection.includes(item.id)}
+  {@const name = objectName(item)}
+  {@const startsHidden = item.hidden === true}
+  {@const locked = item.locked === true}
+  <li class="row" class:selected class:dragging={drop?.ids.includes(item.id)} data-row-id={item.id}>
+    <button
+      type="button"
+      class="pick"
+      aria-pressed={selected}
+      title={name}
+      onpointerdown={(event) => rowPressed(event, draggedWith(item.id))}
+      onclick={(event) => rowClicked(event, item.id)}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true"><KindIcon kind={objectKind(item)} /></svg>
+      <span class="name">{name}</span>
+      <!-- Tapping it while teaching shows or hides something. -->
+      {#if hasAction(item)}
+        <svg class="tap" viewBox="0 0 20 20" role="img" aria-label="Has a tap action">
+          <title>Shows or hides something when tapped</title>
+          <path d="M9 9.500V4.800a1.300 1.300 0 0 1 2.600 0v4.700l3.400.9c.8.200 1.300 1 1.200 1.800l-.5 3.100a2.500 2.500 0 0 1-2.500 2.200H10.500a2.500 2.500 0 0 1-2-1l-2.900-3.900a1.200 1.200 0 0 1 1.800-1.600z" />
+        </svg>
+      {/if}
+    </button>
+    <button
+      type="button"
+      class="eye"
+      aria-label="Starts hidden"
+      aria-pressed={startsHidden}
+      title={startsHidden ? 'Hidden when the lesson starts' : 'Shown when the lesson starts'}
+      onclick={() => session.setStartsHidden(item.id, !startsHidden)}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z" />
+        <circle cx="10" cy="10" r="2.2" />
+        {#if startsHidden}<path d="m4 16 12-12" />{/if}
+      </svg>
+    </button>
+    <!-- What the padlock shows is the lock itself, which Ignore Locks leaves as it is. -->
+    <button
+      type="button"
+      class="lock"
+      aria-label="Locked"
+      aria-pressed={locked}
+      title={locked ? 'Locked: it stays where it is on the page' : 'Not locked'}
+      onclick={() => session.setLocked(item.id, !locked)}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <rect x="5" y="9" width="10" height="7" rx="1.2" />
+        {#if locked}
+          <path d="M7.2 9V6.8a2.8 2.8 0 0 1 5.6 0V9" />
+        {:else}
+          <path d="M7.2 9V6.8a2.8 2.8 0 0 1 5.4-1" />
+        {/if}
+      </svg>
+    </button>
+  </li>
+{/snippet}
+
 <aside class="panel" aria-label="Layers" bind:this={panel}>
   <h2>Layers</h2>
 
-  <div class="fixed-row">
-    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13c2-6 4 4 6-2s3 3 4-1 2 1 4-2" /></svg>
-    <span class="name">Class ink</span>
-    <button type="button" class="clear" disabled={classInk === 0} onclick={() => session.clearClassInk()}>
-      Clear
-    </button>
-  </div>
+  <!-- What was made while teaching. Its rows are dragged down to keep what
+       they stand for, and nothing is dragged up into it. -->
+  <section data-layer="class" aria-label="Class layer">
+    <h3>Class</h3>
+    <ul>
+      {#if classInk.length > 0}
+        <li class="row" class:dragging={drop?.ids.includes(classInk[0]!)}>
+          <button
+            type="button"
+            class="pick"
+            title="Drag down to a layer to keep this ink"
+            onpointerdown={(event) => rowPressed(event, classInk)}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true"><KindIcon kind="ink" /></svg>
+            <span class="name">Class ink</span>
+            <span class="detail">{classInk.length === 1 ? '1 stroke' : `${classInk.length} strokes`}</span>
+          </button>
+          <!-- Named in full, so that it is not taken for another Clear button. -->
+          <button type="button" class="clear" aria-label="Clear class ink" onclick={() => session.clearClassInk()}>Clear</button>
+        </li>
+      {/if}
+      {#each madeInClass as item (item.id)}
+        {@render objectRow(item)}
+      {/each}
+      {#if classInk.length === 0 && madeInClass.length === 0}
+        <li class="empty">Nothing here</li>
+      {/if}
+    </ul>
+  </section>
 
   {#each groups as group (group.layer)}
-    {@const rows = stacks.get(group.layer) ?? []}
     <section data-layer={group.layer} aria-label="{group.name} layer">
       <h3>{group.name}</h3>
       <ul>
-        {#each rows as item (item.id)}
-          {@const selected = session.selection.includes(item.id)}
-          {@const name = objectName(item)}
-          {@const startsHidden = item.hidden === true}
-          {@const locked = item.locked === true}
-          <li class="row" class:selected class:dragging={drop?.ids.includes(item.id)} data-row-id={item.id}>
-            <button
-              type="button"
-              class="pick"
-              aria-pressed={selected}
-              title={name}
-              onpointerdown={(event) => rowPressed(event, item.id)}
-              onclick={(event) => rowClicked(event, item.id)}
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true"><KindIcon kind={objectKind(item)} /></svg>
-              <span class="name">{name}</span>
-              <!-- Tapping it while teaching shows or hides something. -->
-              {#if hasAction(item)}
-                <svg class="tap" viewBox="0 0 20 20" role="img" aria-label="Has a tap action">
-                  <title>Shows or hides something when tapped</title>
-                  <path d="M9 9.500V4.800a1.300 1.300 0 0 1 2.600 0v4.700l3.400.9c.8.200 1.300 1 1.200 1.800l-.5 3.100a2.500 2.500 0 0 1-2.500 2.200H10.500a2.500 2.500 0 0 1-2-1l-2.900-3.900a1.200 1.200 0 0 1 1.800-1.600z" />
-                </svg>
-              {/if}
-            </button>
-            <button
-              type="button"
-              class="eye"
-              aria-label="Starts hidden"
-              aria-pressed={startsHidden}
-              title={startsHidden ? 'Hidden when the lesson starts' : 'Shown when the lesson starts'}
-              onclick={() => session.setStartsHidden(item.id, !startsHidden)}
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z" />
-                <circle cx="10" cy="10" r="2.2" />
-                {#if startsHidden}<path d="m4 16 12-12" />{/if}
-              </svg>
-            </button>
-            <!-- What the padlock shows is the lock itself, which Ignore Locks leaves as it is. -->
-            <button
-              type="button"
-              class="lock"
-              aria-label="Locked"
-              aria-pressed={locked}
-              title={locked ? 'Locked: it stays where it is on the page' : 'Not locked'}
-              onclick={() => session.setLocked(item.id, !locked)}
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <rect x="5" y="9" width="10" height="7" rx="1.2" />
-                {#if locked}
-                  <path d="M7.2 9V6.8a2.8 2.8 0 0 1 5.6 0V9" />
-                {:else}
-                  <path d="M7.2 9V6.8a2.8 2.8 0 0 1 5.4-1" />
-                {/if}
-              </svg>
-            </button>
-          </li>
+        {#each stacks.get(group.layer) ?? [] as item (item.id)}
+          {@render objectRow(item)}
         {:else}
           <li class="empty">Nothing here</li>
         {/each}

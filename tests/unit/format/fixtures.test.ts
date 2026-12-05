@@ -19,6 +19,8 @@ import { sampleLessonFile } from '../../helpers/sample';
  *   tests/fixtures/v1/all-objects.expected.json
  *   tests/fixtures/v1/drawn-in-the-app.op            a lesson the app itself saved
  *   tests/fixtures/v1/drawn-in-the-app.expected.json
+ *   tests/fixtures/v2/…                              the same three, saved by version 2,
+ *                                                    which has the class layer
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:

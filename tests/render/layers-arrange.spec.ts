@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { addText, clickPage, drag, dragRow, layers, placeOf, rowsIn, selectRows, sheet, undoButton } from './helpers/page';
 
-const group = (page: Page, name: 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
+const group = (page: Page, name: 'Class' | 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
 /** A row in the layers panel, found by the object's name. */
 const row = (page: Page, name: string) => layers(page).locator('.row').filter({ has: page.locator('.name', { hasText: name }) });
 const rowButton = (page: Page, name: string) => row(page, name).locator('.pick');
@@ -78,12 +78,12 @@ test('each kind of object has its own small picture beside its name, in both pan
 });
 
 test.describe('the layers panel', () => {
-  test('starts with three empty layers between the class ink and the background', async ({ page }) => {
-    for (const name of ['Upper', 'Middle', 'Base'] as const) {
+  test('starts with four empty layers above the background, the class layer on top', async ({ page }) => {
+    for (const name of ['Class', 'Upper', 'Middle', 'Base'] as const) {
       await expect(group(page, name)).toContainText('Nothing here');
     }
-    await expect(layers(page).locator('.fixed-row').first()).toContainText('Class ink');
-    await expect(layers(page).getByRole('button', { name: 'Clear' })).toBeDisabled();
+    await expect(layers(page).getByRole('button', { name: 'Clear' })).toHaveCount(0);
+    await expect(layers(page).locator('.fixed-row')).toHaveCount(1);
     await expect(layers(page).locator('.fixed-row').last()).toContainText('Background');
     await expect(layers(page).locator('.fixed-row').last()).toContainText('Blank');
   });

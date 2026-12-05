@@ -8,8 +8,8 @@ import type { Gesture, PagePointer, Tool, Workspace } from './types';
  * chosen. A tap leaves a dot.
  *
  * Which kind of ink it is depends on the mode. While preparing it is permanent
- * ink: an object on the Upper layer. While teaching it is class ink, which
- * sits above everything and is cleared between classes.
+ * ink, on the Upper layer. While teaching it is class ink, on the class layer,
+ * which is drawn above everything and cleared between classes.
  */
 export class PenTool implements Tool {
   readonly #workspace: Workspace;
@@ -52,7 +52,7 @@ export class PenTool implements Tool {
 
       up() {
         takeDown();
-        // Ink drawn while teaching is class ink. Drawn while preparing, it is an object like any other.
+        // Ink drawn while teaching is class ink. Drawn while preparing, it is permanent ink.
         const id = workspace.newId(teaching ? 'k' : 'o');
         workspace.run(edit.drawStroke(page, id, teaching ? 'class' : 'permanent', { color, width }, points));
       },

@@ -12,7 +12,7 @@ const REACH = 7;
  *
  * While teaching it only touches class ink, so nothing built into the lesson
  * can be rubbed out by accident. While preparing it takes permanent ink too,
- * but for strokes that are locked.
+ * but for strokes that are locked. It never takes anything but ink.
  */
 export class EraserTool implements Tool {
   readonly #workspace: Workspace;
@@ -30,7 +30,7 @@ export class EraserTool implements Tool {
     const teaching = workspace.mode === 'teach';
     workspace.select([]);
 
-    /** Ids of the strokes touched so far: ink objects and class ink alike. */
+    /** Ids of the strokes touched so far: permanent ink and class ink alike. */
     const touched = new Set<string>();
     let last: [number, number] | null = null;
     /** Takes every stroke the eraser passed over on its way from where it last was to here. */

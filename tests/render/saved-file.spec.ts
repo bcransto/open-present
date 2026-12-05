@@ -10,8 +10,8 @@ import { addText, counter, importPdf, prep, selectRows, setField, shapeKindButto
 
 /**
  * Builds a lesson with the app's own tools, one of everything, saves it, and
- * compares the text of the saved file with a copy kept from when this test was
- * written, at format version 1.
+ * compares the text of the saved file with a copy kept from when the format
+ * was last changed, at version 2.
  *
  * The app's code may be rearranged as much as anyone likes, but a lesson made
  * the same way must still be saved as the same file: the same fields, in the
@@ -23,17 +23,20 @@ import { addText, counter, importPdf, prep, selectRows, setField, shapeKindButto
  * app writes is ever meant to change, that is a change to the format: see
  * "The lesson file" in the README before making a new copy.
  *
- * The copy has been remade once, on purpose. A heading whose size was changed
+ * The copy has been remade twice, on purpose. A heading whose size was changed
  * after it was typed used to be saved with the width it had before (114.79
  * points on a Mac). It is now saved with the width it is drawn at (206.19).
- * That was the only difference.
+ * That was the only difference. Then format version 2 moved class ink onto the
+ * class layer: each stroke became an ink object there, at the end of its
+ * page's objects, `classInk` went, and the version number changed. Those were
+ * the only differences.
  */
 const PDF = buildPdf([{ width: 612, height: 792, gray: 0.94, text: 'Forces' }]);
 
 /**
- * The lesson this test saved on a Mac when it was first written, kept as a
- * fixture for the tests that open old files. It is a file version 1 really
- * wrote, stale heading width and all, and is never remade.
+ * The lesson this test saves on a Mac, kept once for each format version as a
+ * fixture for the tests that open old files. The one for version 1 is a file
+ * version 1 really wrote, stale heading width and all. None is ever remade.
  */
 const fixturePath = fileURLToPath(new URL(`../fixtures/v${FORMAT_VERSION}/drawn-in-the-app.op`, import.meta.url));
 

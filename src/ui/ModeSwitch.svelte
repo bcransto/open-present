@@ -6,7 +6,7 @@
 
   const modes: Array<{ value: Mode; name: string; hint: string }> = [
     { value: 'prep', name: 'Prep', hint: 'Build the lesson: the pen draws permanent ink, and objects can be moved and edited' },
-    { value: 'teach', name: 'Teach', hint: 'Give the lesson: the pen draws class ink, and what is not locked can be dragged' },
+    { value: 'teach', name: 'Teach', hint: 'Give the lesson: draw and write on the class layer, and drag what is not locked' },
   ];
 </script>
 

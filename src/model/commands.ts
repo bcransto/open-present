@@ -1,5 +1,5 @@
-import { describeIssue, validateClassInkStroke, validateObject, validatePage } from '../format';
-import type { ClassInkStroke, KnownObject, Lesson, LessonObject, Page, Validation } from '../format';
+import { describeIssue, validateObject, validatePage } from '../format';
+import type { KnownObject, Lesson, LessonObject, Page, Validation } from '../format';
 import { LARGEST_PAGE_SIDE, SMALLEST_PAGE_SIDE } from './blank';
 import { CommandError } from './command';
 import type { Command } from './command';
@@ -31,7 +31,7 @@ function assertNewIds(lesson: Lesson, ids: readonly string[]): void {
  *
  * Nothing inside a lesson is ever altered once it is there. `change` works out
  * a new list of pages, in which whatever changed is a fresh copy and
- * everything else is the very same page, object or stroke as before. So
+ * everything else is the very same page or object as before. So
  * anything holding one of those can tell whether it changed by asking whether
  * it is still the same one, and a page or object in hand is never changed
  * from under whoever holds it.
@@ -190,28 +190,6 @@ export function updateObject(pageId: string, id: string, patch: ObjectPatch, lab
       objects: page.objects.map((each) => (each === object ? (changed as unknown as LessonObject) : each)),
     }));
   });
-}
-
-/** Adds a stroke of class ink to a page. */
-export function addClassInk(pageId: string, stroke: ClassInkStroke): Command {
-  return changesPages('Draw', (lesson) => {
-    requirePage(lesson, pageId);
-    assertValid(validateClassInkStroke(stroke), 'The new stroke');
-    assertNewIds(lesson, [stroke.id]);
-    return withPage(lesson, pageId, (page) => ({ ...page, classInk: [...page.classInk, stroke] }));
-  });
-}
-
-/** Removes strokes of class ink from a page. This is what the eraser does in teach. */
-export function removeClassInk(pageId: string, ids: readonly string[]): Command {
-  return changesPages('Erase', (lesson) =>
-    withPage(lesson, pageId, (page) => ({ ...page, classInk: without(page.classInk, ids, 'stroke') })),
-  );
-}
-
-/** Removes all class ink from a page. */
-export function clearClassInk(pageId: string): Command {
-  return changesPages('Clear Class Ink', (lesson) => withPage(lesson, pageId, (page) => ({ ...page, classInk: [] })));
 }
 
 /** Several commands as one step, undone together. If one fails, the ones before it are undone. */

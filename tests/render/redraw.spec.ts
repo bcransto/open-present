@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
-import type { ClassInkStroke, InkObject, InkPoint, Lesson } from '../../src/format';
+import type { InkObject, InkPoint, Lesson } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
 import { layerRow, openLessonFile, prep, sheet, teach } from './helpers/page';
 
@@ -33,10 +33,13 @@ function inkyLesson(): Lesson {
     { length: STROKES },
     (_, index): InkObject => ({ id: `o${index + 4}`, type: 'ink', layer: 'upper', z: index, color: '#0b6e8f', width: 3, points: wave(index, 60) }),
   );
-  const classInk = Array.from({ length: STROKES }, (_, index): ClassInkStroke => ({ id: `k${index + 1}`, color: '#c0392b', width: 3, points: wave(index, 330) }));
+  const classInk = Array.from(
+    { length: STROKES },
+    (_, index): InkObject => ({ id: `k${index + 1}`, type: 'ink', layer: 'class', z: index, color: '#c0392b', width: 3, points: wave(index, 330) }),
+  );
   return {
     format: 'openpresent',
-    formatVersion: 1,
+    formatVersion: 2,
     title: 'Inky',
     pages: [
       {
@@ -48,8 +51,8 @@ function inkyLesson(): Lesson {
           { id: 'o2', type: 'text', layer: 'middle', z: 1, x: 200, y: 46, width: 90, autoWidth: true, text: 'The answer', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530', hidden: true },
           { id: 'o3', type: 'shape', layer: 'middle', z: 2, shape: 'rect', x: 400, y: 36, width: 120, height: 42, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 },
           ...ink,
+          ...classInk,
         ],
-        classInk,
       },
     ],
   };
@@ -164,6 +167,11 @@ test.describe('while teaching', () => {
   test('rubbing out one stroke touches only that stroke', async ({ page }) => {
     await page.keyboard.press('e');
     expect(await touchedBy(page, () => dragOnPage(page, [370, 126], [370, 139]))).toEqual(['k1']);
+  });
+
+  test('drawing a shape touches only the new shape', async ({ page }) => {
+    await page.keyboard.press('u');
+    expect(await touchedBy(page, () => dragOnPage(page, [200, 95], [310, 130]))).toEqual([`o${STROKES + 4}`]);
   });
 
   test('tapping a button touches only what it shows', async ({ page }) => {

@@ -25,7 +25,7 @@ export {
   shapeKindName,
 } from './kinds';
 export type { Frame, FrameField, ObjectKind } from './kinds';
-export { canMoveInClass, classOffset, positionInClass } from './in-class';
+export { canMoveInClass, classInkOn, classOffset, isClassInk, positionInClass } from './in-class';
 export { isLocked } from './locks';
 export type { Locks } from './locks';
 export { restack, shiftInStack, stackOf } from './stack';
@@ -74,12 +74,9 @@ export {
 } from './text';
 export type { TextStyle } from './text';
 export {
-  addClassInk,
   addObject,
   addPage,
   batch,
-  clearClassInk,
-  removeClassInk,
   removeObjects,
   removePage,
   reorderPage,

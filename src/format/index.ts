@@ -15,7 +15,6 @@ export {
   isTextObject,
 } from './types';
 export type {
-  ClassInkStroke,
   InkObject,
   InkPoint,
   KnownObject,
@@ -26,6 +25,7 @@ export type {
   ObjectType,
   Page,
   PageBackground,
+  PreparedLayer,
   ShapeKind,
   ShapeObject,
   TapAction,
@@ -33,13 +33,7 @@ export type {
   TextObject,
   UnknownObject,
 } from './types';
-export {
-  describeIssue,
-  validateClassInkStroke,
-  validateLesson,
-  validateObject,
-  validatePage,
-} from './validate';
+export { describeIssue, validateLesson, validateObject, validatePage } from './validate';
 export type { Issue, Validation } from './validate';
 export { LessonFormatError } from './errors';
 export type { FormatErrorCode } from './errors';

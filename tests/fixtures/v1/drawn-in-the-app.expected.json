@@ -1,6 +1,6 @@
 {
   "format": "openpresent",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "title": "Forces",
   "pages": [
     {
@@ -224,11 +224,12 @@
               0.5
             ]
           ]
-        }
-      ],
-      "classInk": [
+        },
         {
           "id": "k3",
+          "type": "ink",
+          "layer": "class",
+          "z": 0,
           "color": "#c0392b",
           "width": 6,
           "points": [
@@ -304,11 +305,12 @@
           "italic": true,
           "align": "center",
           "color": "#1c2530"
-        }
-      ],
-      "classInk": [
+        },
         {
           "id": "k1",
+          "type": "ink",
+          "layer": "class",
+          "z": 0,
           "color": "#0b6e8f",
           "width": 6,
           "points": [

@@ -1,12 +1,13 @@
 <script lang="ts">
   import { keyFor } from '../keymap';
+  import { isClassInk } from '../model';
   import PenPresets from './PenPresets.svelte';
   import type { Session } from './session.svelte';
 
   // The controls for the Pen and the Eraser, as shown in the right panel while preparing.
   let { session }: { session: Session } = $props();
 
-  const classInk = $derived(session.page.classInk.length);
+  const hasClassInk = $derived(session.page.objects.some(isClassInk));
 </script>
 
 {#if session.tool === 'pen'}
@@ -18,7 +19,7 @@
 {:else if session.tool === 'eraser'}
   <section aria-label="Eraser">
     <h2>Eraser</h2>
-    <button type="button" class="clear" disabled={classInk === 0} onclick={() => session.clearClassInk()}>
+    <button type="button" class="clear" disabled={!hasClassInk} onclick={() => session.clearClassInk()}>
       Clear class ink on this page
     </button>
     <p>Drag over a stroke to remove all of it. The {keyFor('ink.clear')} key clears the class ink from any tool.</p>

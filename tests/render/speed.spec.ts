@@ -222,8 +222,9 @@ for (const count of SIZES) {
     const building = Date.now() - started;
     const bytes = new Uint8Array(readFileSync(lessonFile));
     const { lesson } = readLessonFile(bytes);
-    expect(lesson.pages.map((each) => each.objects.filter((object) => object.type === 'ink').length)).toEqual([count, count, 0, 0]);
-    expect(lesson.pages.map((each) => each.classInk.length)).toEqual([0, 0, count, count]);
+    const inkOn = (layer: string) => lesson.pages.map((each) => each.objects.filter((object) => object.type === 'ink' && object.layer === layer).length);
+    expect(inkOn('upper')).toEqual([count, count, 0, 0]);
+    expect(inkOn('class')).toEqual([0, 0, count, count]);
 
     // ---- In the app ----
     await fakeDisk(page);

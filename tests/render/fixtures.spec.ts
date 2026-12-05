@@ -7,7 +7,7 @@ import { fakeDisk } from './helpers/disk';
 import { openLessonFile, sheet, teach, turnToPage } from './helpers/page';
 import { MODES, PICTURE, fixtures, pictureName } from './helpers/pictures';
 import type { Mode } from './helpers/pictures';
-import { boundsOf } from '../../src/model';
+import { boundsOf, isClassInk } from '../../src/model';
 import { drawnBoxes, whatIsOnThePage } from './helpers/seen';
 
 /**
@@ -98,7 +98,8 @@ for (const fixture of fixtures) {
         await showPage(page, lessonPage, index + 1, pages.length, 'prep');
         const drawn = await drawnBoxes(page);
 
-        for (const object of lessonPage.objects) {
+        // Class ink is drawn all together, apart from the objects, and has no box of its own on screen.
+        for (const object of lessonPage.objects.filter((each) => !isClassInk(each))) {
           const onScreen = drawn[object.id]!;
           // The size of text is the one thing the model has to be told, so it is
           // told what the screen shows. Everything else it works out for itself.
@@ -117,8 +118,8 @@ for (const fixture of fixtures) {
  * The two checks above, checked. Each test here opens a fixture with one
  * thing wrong and requires the comparison with what was saved to FAIL.
  *
- * Every object and every stroke of class ink on every fixture page is taken
- * away in turn, so nothing on those pages is too small to be seen. More tests
+ * Every object on every fixture page, every stroke of class ink among them,
+ * is taken away in turn, so nothing on those pages is too small to be seen. More tests
  * change an object without removing it.
  *
  * The list of objects must notice every one of them. The picture must notice
@@ -144,13 +145,6 @@ test.describe('a damaged lesson is noticed:', () => {
       }
     };
 
-  const withoutClassInk =
-    (pageId: string, id: string): Change =>
-    (lesson) => {
-      const page = pageOf(lesson, pageId);
-      page.classInk = page.classInk.filter((stroke) => stroke.id !== id);
-    };
-
   const withObjectChanged =
     (pageId: string, id: string, fields: Record<string, unknown>): Change =>
     (lesson) => {
@@ -164,12 +158,11 @@ test.describe('a damaged lesson is noticed:', () => {
    */
   async function expectToBeNoticed(
     page: Page,
-    fixtureName: string,
+    fixture: (typeof fixtures)[number],
     pageId: string,
     change: Change,
     tooFineForAPicture = false,
   ): Promise<void> {
-    const fixture = fixtures.find((candidate) => candidate.name === fixtureName)!;
     const file = readLessonFile(new Uint8Array(readFileSync(fixture.path)));
     change(file.lesson);
     const pages = file.lesson.pages;
@@ -188,22 +181,17 @@ test.describe('a damaged lesson is noticed:', () => {
   for (const fixture of fixtures) {
     const pages = readLessonFile(new Uint8Array(readFileSync(fixture.path))).lesson.pages;
     for (const [index, lessonPage] of pages.entries()) {
-      const where = `${fixture.name} page ${index + 1}`;
+      const where = `${fixture.version} ${fixture.name} page ${index + 1}`;
       for (const object of lessonPage.objects) {
         test(`${where} without object ${object.id}`, async ({ page }) => {
-          await expectToBeNoticed(page, fixture.name, lessonPage.id, withoutObject(lessonPage.id, object.id));
-        });
-      }
-      for (const stroke of lessonPage.classInk) {
-        test(`${where} without class ink ${stroke.id}`, async ({ page }) => {
-          await expectToBeNoticed(page, fixture.name, lessonPage.id, withoutClassInk(lessonPage.id, stroke.id));
+          await expectToBeNoticed(page, fixture, lessonPage.id, withoutObject(lessonPage.id, object.id));
         });
       }
     }
   }
 
   // Changes that leave every object in place. All are to the first page of the
-  // fixture that holds one of everything.
+  // first fixture that holds one of everything.
   const changes: Array<{ name: string; id: string; fields: Record<string, unknown>; tooFineForAPicture?: true }> = [
     { name: 'a button moved three points', id: 'o5', fields: { x: 103 } },
     { name: 'a heading in another colour', id: 'o2', fields: { color: '#0b6e8f' } },
@@ -223,7 +211,7 @@ test.describe('a damaged lesson is noticed:', () => {
   for (const change of changes) {
     test(change.name, async ({ page }) => {
       const altered = withObjectChanged('p1', change.id, change.fields);
-      await expectToBeNoticed(page, 'all-objects', 'p1', altered, change.tooFineForAPicture);
+      await expectToBeNoticed(page, fixtures.find((fixture) => fixture.name === 'all-objects')!, 'p1', altered, change.tooFineForAPicture);
     });
   }
 });

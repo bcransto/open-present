@@ -1,6 +1,6 @@
 import { isKnownObject } from '../format';
 import type { KnownObject, ObjectType, Page } from '../format';
-import { classOffset, drawOrder, hasAction, isLocked } from '../model';
+import { classOffset, drawOrder, hasAction, isClassInk, isLocked } from '../model';
 import type { Locks } from '../model';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
@@ -62,7 +62,8 @@ interface Drawn {
 /**
  * Draws a page's objects as HTML elements inside the page surface, where one
  * CSS pixel is one PDF point. Elements are kept between redraws and matched to
- * objects by id.
+ * objects by id. Class ink is not drawn here, but by the page's `InkLayer`.
+ * Everything else on the class layer is, above Upper.
  *
  * A redraw touches only what is different. Nothing inside a lesson is ever
  * altered: an object that changes is replaced by a fresh copy. So an object
@@ -83,7 +84,7 @@ export class ObjectLayer {
     const selected = new Set(state.selection);
     const pageWidth = page.size[0];
 
-    const objects = drawOrder(page.objects);
+    const objects = drawOrder(page.objects.filter((object) => !isClassInk(object)));
     // Stacking is set with z-index, not by moving elements around. An object
     // keeps the number it has for as long as the numbers still run upwards.
     const orders = stackingNumbers(objects.map((object) => this.#drawn.get(object.id)?.order ?? -1));

@@ -10,9 +10,11 @@ import type { Gesture, PagePointer, Tool, Workspace } from './types';
  * keeps a rectangle square, an ellipse round, and a line at a multiple of 45
  * degrees.
  *
- * The shape joins the lesson when the drag ends. It is left selected with the
- * Select tool active, the same way the Text tool finishes, so it can be moved
- * or restyled at once.
+ * The shape joins the lesson when the drag ends. While preparing it goes on
+ * Middle, and is left selected with the Select tool active, the same way the
+ * Text tool finishes, so it can be moved or restyled at once. While teaching
+ * it goes on the class layer. Nothing is selected while teaching, so the
+ * Shape tool stays in hand for the next one.
  */
 export class ShapeTool implements Tool {
   readonly #workspace: Workspace;
@@ -32,6 +34,7 @@ export class ShapeTool implements Tool {
     workspace.select([]);
     const style = workspace.shapeStyle;
     const page = workspace.page;
+    const teaching = workspace.mode === 'teach';
     const start = clampToPage(pointer.point, page.size);
 
     // The shape as drawn so far. It is not part of the lesson until the pointer lifts.
@@ -57,7 +60,8 @@ export class ShapeTool implements Tool {
         if (isTooSmallToDraw(box)) return;
 
         const id = workspace.newId('o');
-        workspace.run(edit.addShape(page, id, style, box));
+        workspace.run(edit.addShape(page, id, style, box, teaching));
+        if (teaching) return;
         workspace.select([id]);
         workspace.setTool('select');
       },

@@ -1,6 +1,6 @@
 {
   "format": "openpresent",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "title": "Energy Transfer",
   "pages": [
     {
@@ -69,11 +69,12 @@
               0.6
             ]
           ]
-        }
-      ],
-      "classInk": [
+        },
         {
           "id": "k1",
+          "type": "ink",
+          "layer": "class",
+          "z": 0,
           "color": "#1c2530",
           "width": 3,
           "points": [

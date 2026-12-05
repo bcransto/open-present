@@ -15,10 +15,10 @@ export function findObject(page: Page, id: string | null): LessonObject | undefi
 
 /** A page's own id and the ids of everything on it. */
 export function idsOnPage(page: Page): string[] {
-  return [page.id, ...page.objects.map((object) => object.id), ...page.classInk.map((stroke) => stroke.id)];
+  return [page.id, ...page.objects.map((object) => object.id)];
 }
 
-/** Every id in the lesson: pages, objects and class ink strokes. */
+/** Every id in the lesson: pages and objects. */
 export function allIds(lesson: Lesson): Set<string> {
   return new Set(lesson.pages.flatMap(idsOnPage));
 }

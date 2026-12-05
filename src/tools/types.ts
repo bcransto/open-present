@@ -6,15 +6,16 @@ export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'eraser' | 'hand';
 /**
  * `prep` is for building a lesson: objects can be selected, moved and edited,
  * and the pen draws permanent ink. `teach` is for giving it: the pen draws
- * class ink, and a text box or shape that is not locked can be dragged,
- * which keeps where it was prepared and saves how far it was moved in class.
+ * class ink and the Shape tool draws shapes, both on the class layer, and a
+ * text box or shape that is not locked can be dragged, which keeps where a
+ * prepared one was prepared and saves how far it was moved in class.
  */
 export type Mode = 'prep' | 'teach';
 
-/** The tools on offer in each mode. Text and Shape are for building a lesson, not for giving one. */
+/** The tools on offer in each mode. Text is for building a lesson, not for giving one. */
 export const TOOLS_IN: Readonly<Record<Mode, readonly ToolId[]>> = {
   prep: ['select', 'text', 'shape', 'pen', 'eraser', 'hand'],
-  teach: ['select', 'pen', 'eraser', 'hand'],
+  teach: ['select', 'shape', 'pen', 'eraser', 'hand'],
 };
 
 /** A text box that is being typed in. The workspace holds one while editing. */

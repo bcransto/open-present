@@ -1,6 +1,6 @@
 {
   "format": "openpresent",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "title": "All Objects",
   "pages": [
     {
@@ -333,11 +333,12 @@
           "stroke": null,
           "strokeWidth": 0,
           "label": "Top"
-        }
-      ],
-      "classInk": [
+        },
         {
           "id": "k1",
+          "type": "ink",
+          "layer": "class",
+          "z": 0,
           "color": "#0b6e8f",
           "width": 6,
           "points": [
@@ -360,6 +361,9 @@
         },
         {
           "id": "k2",
+          "type": "ink",
+          "layer": "class",
+          "z": 1,
           "color": "#c0392b",
           "width": 3,
           "points": [
@@ -589,8 +593,7 @@
             ]
           ]
         }
-      ],
-      "classInk": []
+      ]
     }
   ]
 }

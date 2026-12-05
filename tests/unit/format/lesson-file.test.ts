@@ -1,6 +1,6 @@
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { LessonFormatError, addAsset, readLessonFile, writeLessonFile } from '../../../src/format';
+import { LessonFormatError, addAsset, isInkObject, readLessonFile, writeLessonFile } from '../../../src/format';
 import type { AssetMap } from '../../../src/format';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { sampleLesson, sampleLessonFile } from '../../helpers/sample';
@@ -66,6 +66,35 @@ describe('saving and reopening a lesson', () => {
     const file = await sampleLessonFile();
     file.lesson.title = 'Énergie — 能量 ⚡';
     expect(readLessonFile(writeLessonFile(file)).lesson.title).toBe('Énergie — 能量 ⚡');
+  });
+});
+
+describe('a file saved by version 1', () => {
+  /** The sample lesson as version 1 saved it: its class ink in a list of its own, beside the objects. */
+  async function versionOneFile(): Promise<Uint8Array> {
+    const file = await sampleLessonFile();
+    const [page] = file.lesson.pages;
+    const classInk = page!.objects
+      .filter(isInkObject)
+      .filter((stroke) => stroke.layer === 'class')
+      .map(({ id, color, width, points }) => ({ id, color, width, points }));
+    const v1Page = { ...page, objects: page!.objects.filter((object) => object.layer !== 'class'), classInk };
+    const json = JSON.stringify({ ...file.lesson, formatVersion: 1, pages: [v1Page] });
+    const [asset, bytes] = [...file.assets][0]!;
+    return zipSync({ 'lesson.json': strToU8(json), [asset]: bytes });
+  }
+
+  it('opens as version 2, upgraded, with its class ink on the class layer', async () => {
+    const opened = readLessonFile(await versionOneFile());
+    expect(opened).toMatchObject({ readOnly: false, migratedFrom: 1, warnings: [] });
+    expect(opened.lesson).toEqual((await sampleLessonFile()).lesson);
+  });
+
+  it('is saved as version 2, with no classInk', async () => {
+    const saved = JSON.parse(strFromU8(unzipSync(writeLessonFile(readLessonFile(await versionOneFile())))['lesson.json']!));
+    expect(saved.formatVersion).toBe(2);
+    expect(saved.pages[0]).not.toHaveProperty('classInk');
+    expect(saved.pages[0].objects.at(-1)).toEqual({ id: 'k1', type: 'ink', layer: 'class', z: 0, color: '#1c2530', width: 3, points: [[300, 400, 0.5], [306, 402, 0.5]] });
   });
 });
 

@@ -3,10 +3,10 @@ import type { LayerName, LessonObject, Page } from '../format';
 
 /**
  * A page's objects in the order they are drawn, bottom first: by layer (Base,
- * Middle, Upper), then by `z` within the layer. Objects with the same `z` keep
- * the order they have in the file.
+ * Middle, Upper, Class), then by `z` within the layer. Objects with the same
+ * `z` keep the order they have in the file.
  */
-export function drawOrder(objects: readonly LessonObject[]): LessonObject[] {
+export function drawOrder<T extends LessonObject>(objects: readonly T[]): T[] {
   return objects
     .map((object, index) => ({ object, index }))
     .sort(

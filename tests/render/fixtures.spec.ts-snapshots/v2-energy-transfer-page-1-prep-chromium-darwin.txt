@@ -1,0 +1,9 @@
+page p1, 612 x 792 points, prep
+o1  order 0  opacity 0.4  box 72 140 300 22.5
+    words "Kinetic energy"  box 72 140 300 22.5  rgb(28, 37, 48)  18px 700 normal left
+o2  order 1  opacity 1  box 72 100 90 28
+    rect  box 72 100 90 28  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1px
+    words "Reveal"  box 72 100 90 28  rgb(28, 37, 48)  14px 500 normal center
+o3  order 2  opacity 1  box 98.5 198.5 7 6
+    path  box 98.51 198.51 6.97 5.97  fill rgb(192, 57, 43)  stroke rgba(0, 0, 0, 0)  9.41538px  outline 1248 characters, 9a6cf0cd
+class ink k1  box 298.51 398.51 8.97 4.97  fill rgb(28, 37, 48)  outline 1334 characters, 1743f10f

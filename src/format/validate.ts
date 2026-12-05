@@ -1,5 +1,5 @@
 import { LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isObjectType } from './types';
-import type { ClassInkStroke, Lesson, LessonObject, ObjectType, Page } from './types';
+import type { Lesson, LessonObject, ObjectType, Page } from './types';
 import { FORMAT } from './version';
 
 /** One thing wrong with a lesson, and where. `path` is empty for the root. */
@@ -100,14 +100,6 @@ function checkTap(value: unknown, path: string, report: Report): void {
   }
 }
 
-function checkStroke(value: unknown, path: string, report: Report): void {
-  if (!isFields(value)) return report(path, 'must be an object');
-  wantString(value, 'id', path, report, false);
-  wantColor(value, 'color', path, report);
-  wantNumber(value, 'width', path, report, { above: 0 });
-  checkPoints(value.points, at(path, 'points'), report);
-}
-
 function checkObject(value: unknown, path: string, report: Report): void {
   if (!isFields(value)) return report(path, 'must be an object');
   wantString(value, 'id', path, report, false);
@@ -185,13 +177,9 @@ function checkPage(value: unknown, path: string, report: Report): void {
   const objects = value.objects;
   if (!Array.isArray(objects)) report(at(path, 'objects'), 'must be a list');
   else objects.forEach((object, i) => checkObject(object, at(at(path, 'objects'), i), report));
-
-  const classInk = value.classInk;
-  if (!Array.isArray(classInk)) report(at(path, 'classInk'), 'must be a list');
-  else classInk.forEach((stroke, i) => checkStroke(stroke, at(at(path, 'classInk'), i), report));
 }
 
-/** Pages, objects and class ink strokes share one set of ids across the lesson. */
+/** Pages and objects share one set of ids across the lesson. */
 function checkUniqueIds(pages: unknown[], pathOf: (index: number) => string, report: Report): void {
   const seen = new Map<string, string>();
   const visit = (item: unknown, path: string): void => {
@@ -206,9 +194,6 @@ function checkUniqueIds(pages: unknown[], pathOf: (index: number) => string, rep
     if (!isFields(page)) return;
     if (Array.isArray(page.objects)) {
       page.objects.forEach((object, j) => visit(object, at(at(path, 'objects'), j)));
-    }
-    if (Array.isArray(page.classInk)) {
-      page.classInk.forEach((stroke, j) => visit(stroke, at(at(path, 'classInk'), j)));
     }
   });
 }
@@ -250,9 +235,4 @@ export function validatePage(value: unknown): Validation<Page> {
 /** Checks one object on its own. */
 export function validateObject(value: unknown): Validation<LessonObject> {
   return collect(value, (report) => checkObject(value, '', report));
-}
-
-/** Checks one class ink stroke on its own. */
-export function validateClassInkStroke(value: unknown): Validation<ClassInkStroke> {
-  return collect(value, (report) => checkStroke(value, '', report));
 }

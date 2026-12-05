@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { LayerName } from '../format';
-  import { canHaveTapAction, objectKind, objectName, stackOf, tapTargets } from '../model';
+  import { canHaveTapAction, isClassInk, objectKind, objectName, stackOf, tapTargets } from '../model';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
 
-  const layers: LayerName[] = ['upper', 'middle', 'base'];
+  const layers: LayerName[] = ['class', 'upper', 'middle', 'base'];
 
   // What the panel shows for the one selected object. An object that changes
   // is replaced by a fresh copy, so this is worked out again when it does.
@@ -15,9 +15,11 @@
     if (!selected) return null;
     const targets = new Set(tapTargets(selected));
     // Everything else on the page, in the order the layers panel lists it.
+    // Class ink is cleared for the next class, a stroke at a time is never
+    // picked out, and a page can hold thousands, so it is not offered.
     const others = layers
       .flatMap((layer) => stackOf(session.page.objects, layer))
-      .filter((object) => object.id !== selected.id)
+      .filter((object) => object.id !== selected.id && !isClassInk(object))
       .map((object) => ({
         id: object.id,
         name: objectName(object),

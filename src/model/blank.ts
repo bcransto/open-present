@@ -27,7 +27,7 @@ export const LARGEST_PAGE_SIDE = 3600;
 /** An empty Letter page with no background. */
 export function blankPage(id: string, orientation: Orientation): Page {
   const [width, height] = LETTER[orientation];
-  return { id, size: [width, height], background: null, objects: [], classInk: [] };
+  return { id, size: [width, height], background: null, objects: [] };
 }
 
 /** A new lesson: one empty portrait page and no assets. */

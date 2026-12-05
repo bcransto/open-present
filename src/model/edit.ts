@@ -1,5 +1,5 @@
 import { isInkObject, isShapeObject, isTextObject } from '../format';
-import type { ClassInkStroke, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
+import type { InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
 import { KEEP_ON_PAGE, alignMoves, distributeMoves, limitMove, measure } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
@@ -7,12 +7,9 @@ import { blankPage } from './blank';
 import type { Orientation } from './blank';
 import type { Command } from './command';
 import {
-  addClassInk,
   addObject,
   addPage,
   batch,
-  clearClassInk,
-  removeClassInk,
   removeObjects,
   removePage,
   reorderPage,
@@ -21,7 +18,7 @@ import {
 } from './commands';
 import type { ObjectPatch } from './commands';
 import type { TextMeasurer } from './geometry';
-import { classOffset, positionInClass } from './in-class';
+import { classOffset, isClassInk, positionInClass } from './in-class';
 import { strokeTouches, toHundredths } from './ink';
 import type { PenStyle } from './ink';
 import { framePatch, movePatch, positionOf } from './kinds';
@@ -93,19 +90,20 @@ export function deletePage(page: Page): Command {
 }
 
 /**
- * Adds a copy of a page straight after it. Everything on the page is copied,
- * with ids of its own, and a copied button shows the copied answer. The copy
- * has no class ink, and nothing on it has been moved in class: that happened
- * on the original.
+ * Adds a copy of a page straight after it, as the page was prepared.
+ * Everything on its prepared layers is copied, with ids of its own, and a
+ * copied button shows the copied answer. Nothing on the class layer comes
+ * with it, and nothing on the copy has been moved in class: that happened on
+ * the original.
  *
  * @param newId gives an id nothing in the lesson has, for a page (`p`) or an
- *   object (`o`). It is asked for the page's first, then once for each object in order.
+ *   object (`o`). It is asked for the page's first, then once for each object copied, in order.
  */
 export function duplicatePage(lesson: Lesson, page: Page, newId: (prefix: 'p' | 'o') => string): Command {
   const id = newId('p');
-  // Nor is anything on it moved in class: the copy is of the page as it was prepared.
-  const objects = copiesOf(page.objects, () => newId('o')).map(({ movedInClass: _moved, ...object }) => object);
-  const copy: Page = { ...page, id, objects, classInk: [] };
+  const prepared = page.objects.filter((object) => object.layer !== 'class');
+  const objects = copiesOf(prepared, () => newId('o')).map(({ movedInClass: _moved, ...object }) => object);
+  const copy: Page = { ...page, id, objects };
   return addPage(copy, lesson.pages.indexOf(page) + 1, 'Duplicate Page');
 }
 
@@ -232,9 +230,13 @@ export function setFitsWidth(page: Page, text: TextObject, fits: boolean): Comma
 
 // ---- Shapes ----
 
-/** Adds a shape, as drawing one does. */
-export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBox): Command {
-  const shape: ShapeObject = { id, type: 'shape', layer: 'middle', z: nextZ(page, 'middle'), ...style, ...box };
+/**
+ * Adds a shape, as drawing one does: on Middle while preparing, and on the
+ * class layer while teaching.
+ */
+export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBox, inClass = false): Command {
+  const layer = inClass ? 'class' : 'middle';
+  const shape: ShapeObject = { id, type: 'shape', layer, z: nextZ(page, layer), ...style, ...box };
   return addObject(page.id, shape, 'Add Shape');
 }
 
@@ -265,24 +267,22 @@ function restyle(page: Page, objects: readonly LessonObject[], change: ObjectPat
 // ---- Ink ----
 
 /**
- * Adds a stroke of ink: an object like any other, or class ink, which sits on
- * top of everything and is cleared separately.
+ * Adds a stroke of ink: permanent ink on Upper, as drawn while preparing, or
+ * class ink on the class layer, as drawn while teaching.
  *
  * @param id from the lesson's ids for objects, or for class ink, to match `kind`
  */
 export function drawStroke(page: Page, id: string, kind: 'permanent' | 'class', pen: PenStyle, points: InkPoint[]): Command {
   const { color, width } = pen;
-  if (kind === 'class') {
-    const stroke: ClassInkStroke = { id, color, width, points };
-    return addClassInk(page.id, stroke);
-  }
-  const stroke: InkObject = { id, type: 'ink', layer: 'upper', z: nextZ(page, 'upper'), color, width, points };
+  const layer = kind === 'class' ? 'class' : 'upper';
+  const stroke: InkObject = { id, type: 'ink', layer, z: nextZ(page, layer), color, width, points };
   return addObject(page.id, stroke, 'Draw');
 }
 
 /**
  * The ids of the strokes an eraser touches as it moves from one point to
- * another: class ink always, and permanent ink too when asked.
+ * another: class ink always, and permanent ink too when asked. A locked
+ * stroke is passed over.
  *
  * @param radius how far the eraser reaches, in points
  */
@@ -294,49 +294,43 @@ export function strokesTouched(
   permanentToo: boolean,
   locks: Locks = 'kept',
 ): string[] {
-  const touched: string[] = [];
-  for (const stroke of page.classInk) {
-    if (strokeTouches(stroke.points, stroke.width, from, to, radius)) touched.push(stroke.id);
-  }
-  if (permanentToo) {
-    for (const object of page.objects) {
-      if (isInkObject(object) && !isLocked(object, locks) && strokeTouches(object.points, object.width, from, to, radius)) {
-        touched.push(object.id);
-      }
-    }
-  }
-  return touched;
+  return page.objects
+    .filter(
+      (object) =>
+        isInkObject(object) &&
+        (permanentToo || isClassInk(object)) &&
+        !isLocked(object, locks) &&
+        strokeTouches(object.points, object.width, from, to, radius),
+    )
+    .map((object) => object.id);
 }
 
 /** Removes strokes by id, whether class ink or permanent. `null` if none of them is on the page. */
 export function eraseStrokes(page: Page, ids: ReadonlySet<string>, locks: Locks = 'kept'): Command | null {
-  const classInk = page.classInk.filter((stroke) => ids.has(stroke.id)).map((stroke) => stroke.id);
-  const permanent = unlockedOn(page, [...ids], locks).map((object) => object.id);
-
-  const commands: Command[] = [];
-  if (classInk.length > 0) commands.push(removeClassInk(page.id, classInk));
-  if (permanent.length > 0) commands.push(removeObjects(page.id, permanent, 'Erase'));
-  return asOne('Erase', commands);
+  const found = idsOf(unlockedOn(page, [...ids], locks));
+  return found.length > 0 ? removeObjects(page.id, found, 'Erase') : null;
 }
 
-/** Removes all the class ink from a page. `null` if it has none. */
+/** Removes the class ink from a page, and nothing else on the class layer. `null` if it has none. */
 export function wipeClassInk(page: Page): Command | null {
-  return page.classInk.length > 0 ? clearClassInk(page.id) : null;
+  const found = idsOf(page.objects.filter(isClassInk));
+  return found.length > 0 ? removeObjects(page.id, found, 'Clear Class Ink') : null;
 }
 
 /**
  * Takes a page back to how it was prepared, for the next class: everything
- * moved while teaching goes back to its own place, and the class ink is
- * cleared, as one step. A locked object goes back too: it may have been
- * moved before it was locked. `null` if nothing was moved and there is no
- * class ink.
+ * moved while teaching goes back to its own place, and everything on the
+ * class layer goes, as one step. A locked object goes back, and goes, too: it
+ * may have been moved, or drawn in class, before it was locked. `null` if
+ * nothing was moved and the class layer is empty.
  */
 export function resetPage(page: Page): Command | null {
   const label = 'Reset Page';
+  const madeInClass = idsOf(page.objects.filter((object) => object.layer === 'class'));
   const commands = page.objects
-    .filter((object) => object.movedInClass !== undefined)
+    .filter((object) => object.movedInClass !== undefined && object.layer !== 'class')
     .map((object) => updateObject(page.id, object.id, { movedInClass: undefined }, label));
-  if (page.classInk.length > 0) commands.push(clearClassInk(page.id));
+  if (madeInClass.length > 0) commands.push(removeObjects(page.id, madeInClass, label));
   // Always a step of its own, so that even ink alone is undone as Reset Page.
   return commands.length > 0 ? batch(label, commands) : null;
 }
@@ -367,10 +361,11 @@ export function moveObjects(page: Page, ids: readonly string[], dx: number, dy: 
 
 /**
  * Moves objects together by one amount while teaching, as dragging them does.
- * Each keeps its own place, which is where it was prepared: the amount is
- * added to how far it has been moved in class, to a hundredth of a point as
- * other moves are. One moved back to exactly where it started carries no
- * field for it.
+ * A prepared object keeps its own place, which is where it was prepared: the
+ * amount is added to how far it has been moved in class, to a hundredth of a
+ * point as other moves are. One moved back to exactly where it started
+ * carries no field for it. An object on the class layer was never prepared
+ * anywhere, so it is simply moved.
  *
  * Locks always hold while teaching, so a locked object is passed over. The
  * move is cut short as a drag is, so that ten points of each object stay on
@@ -390,6 +385,11 @@ export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: 
   const label = 'Move';
   const commands: Command[] = [];
   for (const { object } of moving) {
+    if (object.layer === 'class') {
+      const patch = byX === 0 && byY === 0 ? null : movePatch(object, byX, byY);
+      if (patch) commands.push(updateObject(page.id, object.id, patch, label));
+      continue;
+    }
     const [wasX, wasY] = classOffset(object);
     const x = toHundredths(wasX + byX);
     const y = toHundredths(wasY + byY);
@@ -438,18 +438,25 @@ export function setFrameField(page: Page, object: LessonObject, field: FrameFiel
 
 // ---- Layers and order ----
 
+/*
+ * Nothing is moved onto the class layer: it holds only what was made while
+ * teaching. Moving something off it, onto a prepared layer, is how it is kept.
+ */
+
 /**
  * Moves objects to a place in a layer, as dropping their rows in the layers
- * panel does.
+ * panel does. `null` for the class layer.
  *
  * @param index where they go in the layer, counting from 0 at the top
  */
 export function restackObjects(page: Page, ids: readonly string[], layer: LayerName, index: number): Command | null {
+  if (layer === 'class') return null;
   return stack(page, restack(page.objects, ids, layer, index), 'Reorder');
 }
 
-/** Moves objects to the top of another layer. */
+/** Moves objects to the top of another layer. `null` for the class layer. */
 export function sendToLayer(page: Page, ids: readonly string[], layer: LayerName, locks: Locks = 'kept'): Command | null {
+  if (layer === 'class') return null;
   return stack(page, restack(page.objects, idsOf(unlockedOn(page, ids, locks)), layer, 0), 'Change Layer');
 }
 

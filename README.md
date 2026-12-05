@@ -23,8 +23,10 @@ an ordinary Chrome tab at <https://bcransto.github.io/open-present/>.
 - In **Prep** you build the lesson. Objects can be selected, moved and edited, and the pen draws
   permanent ink. Objects set to start hidden show faintly, so you can still work on them.
 - In **Teach** you give it. The top bar goes dark, both side panels hide, and the page fills the
-  window. The pen draws class ink, a text box or shape that is not locked can be dragged, and a
-  tap on a button shows or hides what it is set to. A button that is not locked can be both: a
+  window. The pen draws class ink and the Shape tool draws shapes, both on the class layer, a text
+  box or shape that is not locked can be dragged, and a tap on a button shows or hides what it is
+  set to. What the pen and the Shape tool need, its colours and widths or the kind of shape, sits
+  in the tool strip under the tools. A button that is not locked can be both: a
   press that moves is a drag, and one that does not is a tap.
 
 **The window, in Prep.** Layers are on the left, the page is in the middle, the controls for the
@@ -37,14 +39,23 @@ full sharpness.
 In Prep, the Page menu acts on the page in view. It can be duplicated, deleted, or moved earlier
 or later among the pages, reset for the next class, and a blank page can be given a size: Letter
 either way up, a 16:9 widescreen, or a width and height typed in points. A copy of a page has
-everything on it but the class ink, with nothing moved in class, and its buttons show its own
+everything on it but what is on the class layer, with nothing moved in class, and its buttons show its own
 answers. After any of these, the page you see is the one
 you would expect: a new or copied page, the page you moved, or the page that took the place of one
 you deleted. Undo brings a deleted page back and shows it.
 
 **Layers.** Each page has five, bottom to top: Background (the PDF page), Base, Middle, Upper, and
-Class ink. New text and shapes go on Middle, and ink drawn in Prep goes on Upper. Drag a row in
-the Layers panel to reorder it or move it to another layer.
+Class. New text and shapes go on Middle, and ink drawn in Prep goes on Upper. Drag a row in the
+Layers panel to reorder it or move it to another layer.
+
+The class layer holds what was made while teaching: class ink, and shapes drawn in Teach. It is
+filled only in class, and nothing is moved onto it. In Prep it is a group at the top of the Layers
+panel. A shape on it has a row of its own and is an ordinary object: it can be selected, moved,
+restyled, locked and deleted. All its class ink is one row, which says how many strokes there are
+and has a Clear button. To keep something made in class, drag its row down into Upper, Middle or
+Base: dragging the class ink row keeps every stroke, as permanent ink, in one step. Class ink is
+drawn above everything else on the page, so a shape drawn in class is under the class ink even if
+it was drawn after it.
 
 **Locks.** A locked object stays where it is, while preparing and while teaching. In Prep a click
 on it lands on whatever is underneath, so it cannot be dragged or deleted, Select All leaves it
@@ -55,16 +66,18 @@ objects be picked up and moved for a while without unlocking them, and goes off 
 way into Teach. In Teach a locked object is never dragged, and a finger's drag that starts on it
 scrolls the page, but a locked button still works when tapped.
 
-**Two kinds of ink.** Ink drawn in Prep is part of the lesson: each stroke is an object you can
-select, move and delete. Ink drawn in Teach is class ink. It is saved with the lesson and stays
-until you clear it, which leaves the lesson's own ink alone.
+**Two kinds of ink.** Ink drawn in Prep is permanent ink, on Upper: each stroke is an object you
+can select, move and delete. Ink drawn in Teach is class ink, on the class layer. It is never
+picked up on the page, in either mode. It is saved with the lesson and stays until you clear it,
+which leaves the lesson's own ink alone, and the eraser takes only class ink while teaching.
 
 **What happened in class.** A lesson keeps each page as it was prepared, and beside that what
-happened while teaching it: the class ink, and how far things were dragged. Both are saved, so a
-reload in the middle of a lesson loses nothing. A dragged object keeps its own place: it is shown
-where it was dragged to while teaching, and where it was prepared while preparing. **Reset Page**
-puts a page back for the next class, as one step that can be undone: everything dragged goes back,
-and the class ink is cleared. It is in the tool strip while teaching, and in the Page menu while
+happened while teaching it: what is on the class layer, and how far things were dragged. Both are
+saved, so a reload in the middle of a lesson loses nothing. A prepared object that is dragged keeps
+its own place: it is shown where it was dragged to while teaching, and where it was prepared while
+preparing. A shape drawn in class was never prepared anywhere, so dragging it just moves it.
+**Reset Page** puts a page back for the next class, as one step that can be undone: everything
+dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is in the tool strip while teaching, and in the Page menu while
 preparing. A copy of a page is of the page as it was prepared.
 
 **Buttons.** Any text box or shape can show or hide other objects when tapped. Select it in Prep
@@ -83,7 +96,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | -------------------- | ---------------------------------------------------------- |
 | `V`                  | Select tool                                                |
 | `T`                  | Text tool (Prep only)                                      |
-| `U`                  | Shape tool (Prep only)                                     |
+| `U`                  | Shape tool                                                 |
 | `B`                  | Pen                                                        |
 | `E`                  | Eraser                                                     |
 | `H`                  | Hand, to scroll a portrait page by dragging                |
@@ -118,8 +131,13 @@ energy-transfer.op
 
 Everything in `lesson.json` is measured in PDF points from the page's top-left corner. The format
 is described, field by field, in [`src/format/types.ts`](src/format/types.ts). It has a version
-number. When the format changes shape, older files are upgraded as they open and written in the
-new shape when next saved. A file from a newer version of OpenPresent opens read-only.
+number, now 2. When the format changes shape, older files are upgraded as they open and written in
+the new shape when next saved. A file from a newer version of OpenPresent opens read-only.
+
+Version 2 added the class layer. Version 1 kept class ink in a list of its own on each page,
+`classInk`, of strokes that were not objects. A version 1 file, or a copy stored in the browser by
+the version before, opens with each of those strokes as an ink object on the class layer, in the
+order they were drawn.
 
 ## Develop
 
@@ -265,7 +283,7 @@ app's own tool calls:
 ]
 ```
 
-Objects are numbered as they are made: `o1`, `o2` and so on. A step is about the first page unless
+Objects are numbered as they are made: `o1`, `o2` and so on, and strokes of class ink `k1`, `k2`. A step is about the first page unless
 it says otherwise, with `"page": 2`. A step that deletes, copies, moves or sizes a page has to say
 which.
 
@@ -276,10 +294,10 @@ each for `undo` and `redo`:
 | --- | --- |
 | `addBlankPage`, `duplicatePage`, `deletePage`, `movePage`, `setPageSize` | add a page, copy one, delete one, move one, and give a blank one a size |
 | `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting, and whether it hugs them |
-| `addShape`, `restyleShapes`, `labelShapes` | draw a shape, change its kind and look, and label it |
-| `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind, rub strokes out, clear a page's class ink, and reset a page for the next class |
+| `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change its kind and look, and label it |
+| `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField` | drag while preparing or while teaching, line up, space out, and type a position or size |
-| `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers |
+| `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
 
 What each one takes is set out in `Step` in `src/headless/steps.ts`. The table of steps there is
@@ -287,8 +305,9 @@ typed from `edit.ts`, so an editing function added without a step does not compi
 
 A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
 height for a text box, a tap on a button that is hidden, a move or a deletion of an object that is
-locked, a move of ink while teaching. Where the app tidies what it is given, so does the step. A move stops at the page's edge,
-and ink is kept on the page.
+locked, a move of ink while teaching, anything moved onto the class layer, and anything done to one
+stroke of class ink but rubbing it out or keeping it. Where the app tidies what it is given, so does
+the step. A move stops at the page's edge, and ink is kept on the page.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
 very pictures the app is checked against. And a lesson that uses every kind of step, built once in
@@ -311,7 +330,8 @@ there is a kind of step it does not use, so a new one has to be added to it.
 - **Damage tests**, at the end of `fixtures.spec.ts`, check those two checks. Each opens a fixture
   with one thing wrong (every object is taken away in turn) and requires the comparison to fail.
 - **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
-  and compares the text of the file with a copy kept from version 1. The app's code can be
+  and compares the text of the file with a copy kept from when the format last changed, at version
+  2. The app's code can be
   rearranged freely, but a lesson made the same way must be saved as the same file.
 
 - **Redraw tests**, in `redraw.spec.ts`, watch a page full of ink while one thing is done to it,

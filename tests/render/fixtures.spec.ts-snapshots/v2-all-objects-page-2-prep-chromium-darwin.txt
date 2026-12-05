@@ -1,0 +1,15 @@
+page p2, 792 x 612 points, prep
+o13  order 0  opacity 1  box 60 60 672 120
+    rect  box 60 60 672 120  fill rgb(233, 226, 245)  stroke rgb(107, 63, 160)  1px
+o14  order 1  opacity 1  box 80 90 396.64 45
+    words "A blank landscape page"  box 80 90 396.64 45  rgb(28, 37, 48)  36px 700 normal left
+o15  order 2  opacity 1  box 100 260 220 120
+    ellipse  box 100 260 220 120  fill rgb(28, 37, 48)  stroke rgb(192, 57, 43)  4px
+    words "White on a dark fill"  box 100 260 220 120  rgb(255, 255, 255)  14px 500 normal center
+o16  order 3  opacity 1  box 400 260 300 0
+    line  box 400 260 300 0  fill none  stroke rgb(30, 123, 52)  6px
+    line  box 400 260 300 0  fill none  stroke rgba(0, 0, 0, 0)  21.3231px
+o17  order 4  opacity 1  box 400 290 300 45
+    words "Wrapped text beside a level line, in a box three hundred points wide."  box 400 290 300 45  rgb(28, 37, 48)  18px 400 normal left
+o18  order 5  opacity 1  box 97 463 566 34
+    path  box 97.91 462.94 564.16 34.32  fill rgb(11, 110, 143)  stroke rgba(0, 0, 0, 0)  12.1846px  outline 2532 characters, e79b96d9

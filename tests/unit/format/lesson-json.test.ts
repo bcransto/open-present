@@ -57,6 +57,80 @@ describe('migrate', () => {
   });
 });
 
+describe('from version 1 to version 2', () => {
+  /** A page of version 1: two objects, and class ink as a list of its own. */
+  const versionOne = (): RawLesson => ({
+    format: 'openpresent',
+    formatVersion: 1,
+    title: 'Waves',
+    pages: [
+      {
+        id: 'p1',
+        size: [612, 792],
+        background: null,
+        objects: [
+          { id: 'o1', type: 'shape', shape: 'rect', layer: 'middle', z: 0, x: 10, y: 10, width: 50, height: 20, fill: null, stroke: '#1c2530', strokeWidth: 1 },
+          { id: 'o2', type: 'ink', layer: 'upper', z: 0, color: '#c0392b', width: 3, points: [[1, 2, 0.5]] },
+        ],
+        classInk: [
+          { id: 'k1', color: '#0b6e8f', width: 6, points: [[300, 400, 0.5], [306, 402, 0.7]] },
+          { id: 'k4', color: '#ffd60a80', width: 14, points: [[20, 30, 0.5]], smoothing: 0.3 },
+        ],
+        notes: 'ask about friction',
+      },
+      { id: 'p2', size: [792, 612], background: null, objects: [], classInk: [] },
+    ],
+  });
+
+  it('makes each stroke of class ink an ink object on the class layer, in the order drawn, after the page’s objects', () => {
+    const [first, second] = (migrate(versionOne(), 1, 2).pages as Array<Record<string, unknown>>);
+    expect(first!.objects).toEqual([
+      { id: 'o1', type: 'shape', shape: 'rect', layer: 'middle', z: 0, x: 10, y: 10, width: 50, height: 20, fill: null, stroke: '#1c2530', strokeWidth: 1 },
+      { id: 'o2', type: 'ink', layer: 'upper', z: 0, color: '#c0392b', width: 3, points: [[1, 2, 0.5]] },
+      { id: 'k1', type: 'ink', layer: 'class', z: 0, color: '#0b6e8f', width: 6, points: [[300, 400, 0.5], [306, 402, 0.7]] },
+      { id: 'k4', type: 'ink', layer: 'class', z: 1, color: '#ffd60a80', width: 14, points: [[20, 30, 0.5]], smoothing: 0.3 },
+    ]);
+    expect(second!.objects).toEqual([]);
+  });
+
+  it('writes the fields of a stroke in the order a stroke drawn in class has them, with any it does not know after', () => {
+    const page = (migrate(versionOne(), 1, 2).pages as Array<{ objects: object[] }>)[0]!;
+    expect(Object.keys(page.objects[3]!)).toEqual(['id', 'type', 'layer', 'z', 'color', 'width', 'points', 'smoothing']);
+  });
+
+  it('takes away classInk, and keeps every other field of the page', () => {
+    const [first, second] = (migrate(versionOne(), 1, 2).pages as Array<Record<string, unknown>>);
+    expect(first).not.toHaveProperty('classInk');
+    expect(second).not.toHaveProperty('classInk');
+    expect(first!.notes).toBe('ask about friction');
+    expect(Object.keys(first!)).toEqual(['id', 'size', 'background', 'objects', 'notes']);
+  });
+
+  it('stamps the new version', () => {
+    expect(migrate(versionOne(), 1, 2).formatVersion).toBe(2);
+  });
+
+  it('opens a version 1 lesson as a version 2 one that the validator accepts, and says it was upgraded', () => {
+    const opened = parseLesson(versionOne());
+    expect(opened).toMatchObject({ readOnly: false, migratedFrom: 1, warnings: [] });
+    expect(opened.lesson.formatVersion).toBe(2);
+    expect(opened.lesson.pages[0]!.objects.map((object) => `${object.id} ${object.layer}`)).toEqual(['o1 middle', 'o2 upper', 'k1 class', 'k4 class']);
+  });
+
+  it('refuses a version 1 page whose class ink is not a list, and says where', () => {
+    const raw = versionOne();
+    (raw.pages as Array<Record<string, unknown>>)[1]!.classInk = 'none';
+    try {
+      parseLesson(raw);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(LessonFormatError);
+      expect((error as LessonFormatError).code).toBe('invalid');
+      expect((error as LessonFormatError).message).toBe('This lesson cannot be opened: pages[1].classInk must be a list.');
+    }
+  });
+});
+
 describe('parseLesson', () => {
   it('opens a current lesson as it is', () => {
     const raw = sampleLesson();

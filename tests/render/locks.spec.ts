@@ -20,7 +20,7 @@ import { layerRow, openLessonFile, prep, selectRows, sheet, teach, undoButton } 
 function lockedLesson(): Lesson {
   return {
     format: 'openpresent',
-    formatVersion: 1,
+    formatVersion: 2,
     title: 'Locks',
     pages: [
       {
@@ -34,7 +34,6 @@ function lockedLesson(): Lesson {
           { id: 'o4', type: 'shape', layer: 'middle', z: 2, shape: 'rect', x: 100, y: 400, width: 110, height: 34, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5, label: 'Reveal', onTap: { toggle: ['o5'] }, locked: true },
           { id: 'o5', type: 'text', layer: 'middle', z: 3, x: 250, y: 406, width: 90, autoWidth: true, text: 'The answer', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1e7b34', hidden: true },
         ],
-        classInk: [],
       },
     ],
   };

@@ -70,7 +70,7 @@ describe('afterTap', () => {
   it('reaches a target on another page', () => {
     const { lesson, button } = parts();
     const elsewhere: LessonObject = { id: 'o9', type: 'note', layer: 'middle', z: 0, hidden: true };
-    lesson.pages.push({ id: 'p2', size: [612, 792], background: null, objects: [elsewhere], classInk: [] });
+    lesson.pages.push({ id: 'p2', size: [612, 792], background: null, objects: [elsewhere] });
     button.onTap = { toggle: ['o9'] };
     expect(isShown(afterTap(nothingTapped, lesson, button), elsewhere)).toBe(true);
   });

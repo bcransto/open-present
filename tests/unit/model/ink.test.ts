@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateClassInkStroke, validateObject } from '../../../src/format';
+import { validateObject } from '../../../src/format';
 import type { InkObject, InkPoint, LessonObject } from '../../../src/format';
 import {
   DEFAULT_PEN,
@@ -51,10 +51,10 @@ describe('the pen’s presets', () => {
   it('all make ink the format accepts, the see-through highlighter included', () => {
     for (const colour of PEN_COLOURS) {
       for (const width of PEN_WIDTHS) {
-        const stroke = { id: 'k1', color: colour.value, width: width.value, points: level };
-        expect(validateClassInkStroke(stroke), `${colour.name} ${width.name}`).toMatchObject({ ok: true });
-        const object: InkObject = { ...stroke, id: 'o1', type: 'ink', layer: 'upper', z: 0 };
-        expect(validateObject(object), `${colour.name} ${width.name}`).toMatchObject({ ok: true });
+        for (const layer of ['upper', 'class'] as const) {
+          const stroke: InkObject = { id: 'o1', type: 'ink', layer, z: 0, color: colour.value, width: width.value, points: level };
+          expect(validateObject(stroke), `${colour.name} ${width.name} on ${layer}`).toMatchObject({ ok: true });
+        }
       }
     }
   });

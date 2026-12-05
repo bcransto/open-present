@@ -23,7 +23,7 @@ function atomLesson(): Lesson {
   const look = { fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
   return {
     format: 'openpresent',
-    formatVersion: 1,
+    formatVersion: 2,
     title: 'Atoms',
     pages: [
       {
@@ -37,10 +37,10 @@ function atomLesson(): Lesson {
           { id: 'o4', type: 'text', layer: 'middle', z: 3, x: 200, y: 166, width: 90, autoWidth: true, text: 'The answer', ...words, hidden: true },
           { id: 'o5', type: 'shape', layer: 'middle', z: 4, shape: 'rect', x: 60, y: 220, width: 100, height: 34, ...look, label: 'Hold', onTap: { toggle: ['o6'] }, locked: true },
           { id: 'o6', type: 'text', layer: 'middle', z: 5, x: 200, y: 226, width: 110, autoWidth: true, text: 'Held answer', ...words, hidden: true },
+          { id: 'k1', type: 'ink', layer: 'class', z: 0, color: '#c0392b', width: 3, points: [[400, 200, 0.5], [500, 220, 0.5]] },
         ],
-        classInk: [{ id: 'k1', color: '#c0392b', width: 3, points: [[400, 200, 0.5], [500, 220, 0.5]] }],
       },
-      { id: 'p2', size: [612, 792], background: null, objects: [], classInk: [] },
+      { id: 'p2', size: [612, 792], background: null, objects: [] },
     ],
   };
 }

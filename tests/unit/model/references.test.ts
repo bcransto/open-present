@@ -12,7 +12,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-/** The sample page's objects: a hidden text box `o1`, a button `o2` that shows it, and a stroke of ink `o3`. */
+/** The sample page's objects: a hidden text box `o1`, a button `o2` that shows it, a stroke of ink `o3`, and class ink `k1`. */
 const objects = (): LessonObject[] => deepFreeze(sampleLesson().pages[0]!.objects);
 
 /** Gives out `c1`, `c2` and so on. */
@@ -26,12 +26,12 @@ describe('copiesOf', () => {
     const originals = objects();
     const copies = copiesOf(originals, counter());
 
-    expect(copies.map((copy) => copy.id)).toEqual(['c1', 'c2', 'c3']);
+    expect(copies.map((copy) => copy.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
     expect(copies[0]).toEqual({ ...originals[0], id: 'c1' });
     expect(copies[2]).toEqual({ ...originals[2], id: 'c3' });
     for (const copy of copies) expect(validateObject(copy)).toMatchObject({ ok: true });
     // The originals are frozen: had a copy been made by altering one, this would have thrown.
-    expect(originals.map((original) => original.id)).toEqual(['o1', 'o2', 'o3']);
+    expect(originals.map((original) => original.id)).toEqual(['o1', 'o2', 'o3', 'k1']);
   });
 
   it('points a link between two of the copies at the copy, not the original', () => {

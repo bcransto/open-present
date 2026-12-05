@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  describeIssue,
-  validateClassInkStroke,
-  validateLesson,
-  validateObject,
-  validatePage,
-} from '../../../src/format';
+import { describeIssue, validateLesson, validateObject, validatePage } from '../../../src/format';
 import { sampleLesson } from '../../helpers/sample';
 
 // Tests break the lesson on purpose, so they reach into it untyped.
@@ -66,6 +60,20 @@ describe('validateLesson', () => {
     expect(validateLesson(lesson)).toMatchObject({ ok: true });
   });
 
+  it('accepts objects of every kind on the class layer, above Upper', () => {
+    const lesson: Loose = sampleLesson();
+    expect(lesson.pages[0].objects[3]).toMatchObject({ type: 'ink', layer: 'class' });
+    lesson.pages[0].objects[0].layer = 'class';
+    lesson.pages[0].objects[1].layer = 'class';
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
+  it('does not ask a page for class ink of its own: that is on the class layer', () => {
+    const lesson: Loose = sampleLesson();
+    expect(lesson.pages[0]).not.toHaveProperty('classInk');
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
   it('accepts colours with an alpha channel', () => {
     const lesson: Loose = sampleLesson();
     lesson.pages[0].objects[2].color = '#ffe60080';
@@ -91,7 +99,7 @@ describe('validateLesson', () => {
   it('still checks the common fields of an object type it does not know', () => {
     const lesson: Loose = sampleLesson();
     lesson.pages[0].objects.push({ id: 'o9', type: 'image', layer: 'sky', z: 0 });
-    expect(issuePaths(lesson)).toEqual(['pages[0].objects[3].layer']);
+    expect(issuePaths(lesson)).toEqual(['pages[0].objects[4].layer']);
   });
 
   const broken: Array<[name: string, breakIt: (lesson: Loose) => void, path: string]> = [
@@ -111,7 +119,6 @@ describe('validateLesson', () => {
     ],
     ['pdfPage 0', (l) => (l.pages[0].background.pdfPage = 0), 'pages[0].background.pdfPage'],
     ['objects that are not a list', (l) => (l.pages[0].objects = {}), 'pages[0].objects'],
-    ['no classInk', (l) => delete l.pages[0].classInk, 'pages[0].classInk'],
     ['a layer that does not exist', (l) => (l.pages[0].objects[0].layer = 'top'), 'pages[0].objects[0].layer'],
     ['z as text', (l) => (l.pages[0].objects[0].z = '0'), 'pages[0].objects[0].z'],
     ['hidden as text', (l) => (l.pages[0].objects[0].hidden = 'yes'), 'pages[0].objects[0].hidden'],
@@ -135,8 +142,8 @@ describe('validateLesson', () => {
     ['ink with no points', (l) => (l.pages[0].objects[2].points = []), 'pages[0].objects[2].points'],
     ['a point with no pressure', (l) => (l.pages[0].objects[2].points[1] = [104, 203]), 'pages[0].objects[2].points[1]'],
     ['pressure above 1', (l) => (l.pages[0].objects[2].points[1] = [104, 203, 1.5]), 'pages[0].objects[2].points[1]'],
-    ['class ink with zero width', (l) => (l.pages[0].classInk[0].width = 0), 'pages[0].classInk[0].width'],
-    ['class ink with no id', (l) => delete l.pages[0].classInk[0].id, 'pages[0].classInk[0].id'],
+    ['class ink with zero width', (l) => (l.pages[0].objects[3].width = 0), 'pages[0].objects[3].width'],
+    ['class ink with no id', (l) => delete l.pages[0].objects[3].id, 'pages[0].objects[3].id'],
   ];
 
   it.each(broken)('rejects %s', (_name, breakIt, path) => {
@@ -161,10 +168,10 @@ describe('validateLesson', () => {
     });
   });
 
-  it('rejects an id shared between a class ink stroke and an object', () => {
+  it('rejects an id shared between class ink and another object', () => {
     const lesson: Loose = sampleLesson();
-    lesson.pages[0].classInk[0].id = 'o2';
-    expect(issuePaths(lesson)).toEqual(['pages[0].classInk[0].id']);
+    lesson.pages[0].objects[3].id = 'o2';
+    expect(issuePaths(lesson)).toEqual(['pages[0].objects[3].id']);
   });
 
   it('rejects an id used on two different pages', () => {
@@ -172,7 +179,6 @@ describe('validateLesson', () => {
     const second = structuredClone(lesson.pages[0]);
     second.id = 'p2';
     second.objects = [{ ...second.objects[0] }];
-    second.classInk = [];
     lesson.pages.push(second);
     expect(issuePaths(lesson)).toEqual(['pages[1].objects[0].id']);
   });
@@ -197,7 +203,6 @@ describe('validating one piece', () => {
     const page = sampleLesson().pages[0]!;
     expect(validatePage(page)).toMatchObject({ ok: true });
     for (const object of page.objects) expect(validateObject(object)).toMatchObject({ ok: true });
-    expect(validateClassInkStroke(page.classInk[0])).toMatchObject({ ok: true });
   });
 
   it('names the field without a page prefix', () => {
@@ -209,11 +214,11 @@ describe('validating one piece', () => {
 
   it('rejects a page whose own ids repeat', () => {
     const page: Loose = sampleLesson().pages[0];
-    page.classInk[0].id = 'p1';
+    page.objects[3].id = 'p1';
     const result = validatePage(page);
     expect(result).toMatchObject({
       ok: false,
-      issues: [{ path: 'classInk[0].id', message: '"p1" is already used by the page' }],
+      issues: [{ path: 'objects[3].id', message: '"p1" is already used by the page' }],
     });
   });
 });

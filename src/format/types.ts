@@ -1,5 +1,5 @@
 /**
- * The `.op` lesson format, version 1.
+ * The `.op` lesson format, version 2.
  *
  * Every coordinate and size is in PDF points, with the origin at the page's
  * top-left corner and y increasing downward. US Letter is 612 x 792.
@@ -9,9 +9,18 @@
  * back to disk on save.
  */
 
-/** The three layers that hold objects, bottom to top. */
-export const LAYERS = ['base', 'middle', 'upper'] as const;
+/**
+ * The four layers that hold objects, bottom to top. The first three are the
+ * lesson as it was prepared. The class layer, above them, holds what was made
+ * while teaching: class ink, and shapes drawn in class. It is filled only in
+ * class, and emptied when the page is reset for the next class. Something on
+ * it is kept by moving it down to one of the other three.
+ */
+export const LAYERS = ['base', 'middle', 'upper', 'class'] as const;
 export type LayerName = (typeof LAYERS)[number];
+
+/** The layers a lesson is prepared on: all but the class layer. */
+export type PreparedLayer = Exclude<LayerName, 'class'>;
 
 /** One sample of a stroke. Pressure runs from 0 to 1. */
 export type InkPoint = [x: number, y: number, pressure: number];
@@ -41,8 +50,9 @@ export interface ObjectBase {
    * How far it has been dragged while teaching, from where it was prepared,
    * as `[dx, dy]` in points. It is drawn there while teaching, and at `x` and
    * `y` (or where its points are) while preparing, which this never changes.
-   * It belongs to what happened in class, and is cleared with the class ink
-   * when the page is reset. Absent means it has not been moved.
+   * It belongs to what happened in class, and is cleared when the page is
+   * reset. Absent means it has not been moved. An object on the class layer
+   * was never prepared anywhere, so a drag moves it, and it has none of this.
    */
   movedInClass?: [dx: number, dy: number];
   onTap?: TapAction;
@@ -96,7 +106,10 @@ export interface ShapeObject extends ObjectBase {
   label?: string;
 }
 
-/** Permanent ink, drawn in prep. An ordinary object. */
+/**
+ * A stroke of ink. Drawn while preparing, it is permanent ink, on Upper. Drawn
+ * while teaching, it is class ink, on the class layer.
+ */
 export interface InkObject extends ObjectBase {
   type: 'ink';
   color: string;
@@ -125,14 +138,6 @@ export type UnknownObject = ObjectBase;
  */
 export type LessonObject = KnownObject | UnknownObject;
 
-/** Ink drawn while teaching. Always on top, and not an object. */
-export interface ClassInkStroke {
-  id: string;
-  color: string;
-  width: number;
-  points: InkPoint[];
-}
-
 export interface PageBackground {
   /** Path of the PDF inside the lesson file, such as `assets/<sha256>.pdf`. */
   asset: string;
@@ -146,7 +151,6 @@ export interface Page {
   /** `null` for a blank page. */
   background: PageBackground | null;
   objects: LessonObject[];
-  classInk: ClassInkStroke[];
 }
 
 export interface Lesson {

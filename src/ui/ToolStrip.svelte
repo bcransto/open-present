@@ -1,8 +1,10 @@
 <script lang="ts">
   import { withKey } from '../keymap';
+  import { isClassInk } from '../model';
   import { TOOLS_IN } from '../tools/types';
   import type { ToolId } from '../tools/types';
   import PenPresets from './PenPresets.svelte';
+  import ShapeKinds from './ShapeKinds.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -18,12 +20,12 @@
     hand: 'Hand',
   };
 
-  // Text and Shape are for building a lesson, so they are not offered while teaching.
+  // Text is for building a lesson, so it is not offered while teaching.
   const tools = $derived(
     TOOLS_IN[session.mode].map((id) => ({ id, name: names[id], hint: withKey(names[id], `tool.${id}`) })),
   );
   const teaching = $derived(session.mode === 'teach');
-  const classInk = $derived(session.page.classInk.length);
+  const hasClassInk = $derived(session.page.objects.some(isClassInk));
 </script>
 
 <div class="strip">
@@ -57,20 +59,23 @@
     {/each}
   </div>
 
-  <!-- While teaching there is no controls panel, so what the pen and the
-       eraser need sits here, under the tools. So does resetting the page,
-       whatever the tool, since what it puts back was done with more than one. -->
+  <!-- While teaching there is no controls panel, so what the pen, the shape
+       tool and the eraser need sits here, under the tools. So does resetting
+       the page, whatever the tool, since what it puts back was done with more
+       than one. -->
   {#if teaching}
     <div class="extras">
       {#if session.tool === 'pen'}
         <PenPresets {session} compact />
+      {:else if session.tool === 'shape'}
+        <ShapeKinds {session} compact />
       {:else if session.tool === 'eraser'}
         <button
           type="button"
           class="clear"
           aria-label="Clear class ink on this page"
           title={withKey('Clear class ink on this page', 'ink.clear')}
-          disabled={classInk === 0}
+          disabled={!hasClassInk}
           onclick={() => session.clearClassInk()}
         >
           Clear
@@ -81,7 +86,7 @@
         type="button"
         class="clear"
         aria-label="Reset page for the next class"
-        title="Reset page for the next class: put back what was moved, and clear the class ink"
+        title="Reset page for the next class: put back what was moved, and clear what was drawn in class"
         disabled={!session.canResetPage}
         onclick={() => session.resetPage()}
       >

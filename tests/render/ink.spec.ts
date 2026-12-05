@@ -181,13 +181,14 @@ test.describe('the prep/teach switch', () => {
     expect((await viewport(page).boundingBox())!.width).toBeCloseTo(before.width, 0);
   });
 
-  test('offers only Select, Pen, Eraser and Hand while teaching', async ({ page }) => {
+  test('offers only Select, Shape, Pen, Eraser and Hand while teaching', async ({ page }) => {
     await page.keyboard.press('t');
     await teach(page);
 
-    await expect(toolbar(page).getByRole('button')).toHaveText(['', '', '', '']);
+    await expect(toolbar(page).getByRole('button')).toHaveText(['', '', '', '', '']);
     expect(await toolbar(page).getByRole('button').evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')))).toEqual([
       'Select',
+      'Shape',
       'Pen',
       'Eraser',
       'Hand',
@@ -198,7 +199,7 @@ test.describe('the prep/teach switch', () => {
     await page.keyboard.press('t');
     await expectTool(page, 'Select');
     await page.keyboard.press('u');
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Shape');
     await page.keyboard.press('b');
     await expectTool(page, 'Pen');
   });
@@ -263,7 +264,7 @@ test.describe('the pen, while teaching', () => {
     await page.keyboard.press('b');
   });
 
-  test('draws class ink, not an object', async ({ page }) => {
+  test('draws class ink, on the class layer and not on Upper', async ({ page }) => {
     await stroke(page, [100, 200], [300, 250]);
 
     await expect(classInk(page)).toHaveCount(1);
@@ -271,6 +272,7 @@ test.describe('the pen, while teaching', () => {
 
     await prep(page);
     expect(await rowsIn(page, 'Upper')).toEqual([]);
+    expect(await rowsIn(page, 'Class')).toEqual(['Class ink']);
     await expect(layers(page).getByRole('button', { name: 'Clear' })).toBeEnabled();
   });
 
@@ -332,7 +334,8 @@ test.describe('clearing class ink', () => {
     await layers(page).getByRole('button', { name: 'Clear' }).click();
     await expect(classInk(page)).toHaveCount(0);
     await expect(ink(page)).toHaveCount(1);
-    await expect(layers(page).getByRole('button', { name: 'Clear' })).toBeDisabled();
+    // With no class ink left, nor is its row, or its button.
+    await expect(layers(page).getByRole('button', { name: 'Clear' })).toHaveCount(0);
   });
 
   test('with the eraser’s button does the same, while preparing or teaching', async ({ page }) => {
@@ -371,12 +374,14 @@ test.describe('saving ink', () => {
     await expect(page.locator('header .state')).toHaveCount(0);
 
     const saved = readLessonFile((await readDiskFile(page, 'Ink.op'))!).lesson.pages[0]!;
-    expect(saved.objects).toMatchObject([{ type: 'ink', layer: 'upper', color: '#1c2530', width: 3 }]);
-    expect(saved.classInk).toMatchObject([{ color: '#1c2530', width: 3 }]);
-    const permanent = saved.objects[0] as { points: number[][] };
-    expect(permanent.points.length).toBeGreaterThan(2);
-    expect(permanent.points.every((point) => point.length === 3 && point[2] === 0.5)).toBe(true);
-    expect(saved.classInk[0]!.points.length).toBeGreaterThan(2);
+    expect(saved.objects).toMatchObject([
+      { type: 'ink', layer: 'upper', color: '#1c2530', width: 3 },
+      { type: 'ink', layer: 'class', color: '#1c2530', width: 3 },
+    ]);
+    const [permanent, temporary] = saved.objects as Array<{ points: number[][] }>;
+    expect(permanent!.points.length).toBeGreaterThan(2);
+    expect(permanent!.points.every((point) => point.length === 3 && point[2] === 0.5)).toBe(true);
+    expect(temporary!.points.length).toBeGreaterThan(2);
 
     const before = {
       ink: await placeOf(page, ink(page).locator('path')),

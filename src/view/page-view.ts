@@ -1,4 +1,5 @@
 import type { AssetMap, Page } from '../format';
+import { classInkOn } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { InkLayer } from './ink-element';
@@ -34,7 +35,7 @@ const NOTHING: PageViewState = {
  *           ├── canvas.op-background   the PDF page, in device pixels
  *           └── .op-surface            the page's coordinate space, in PDF points
  *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape or .op-ink
- *               └── svg.op-class-ink                 class ink, above them all
+ *               └── svg.op-class-ink                 class ink, above them all, and not among them
  */
 export class PageView {
   /** The area the page sits in. Tools listen here for the pointer. */
@@ -104,7 +105,7 @@ export class PageView {
     this.viewport.dataset.mode = state.teaching ? 'teach' : 'prep';
     this.#layout();
     this.objects.render(page, state);
-    this.ink.render(page.classInk);
+    this.ink.render(classInkOn(page));
     if (turned) this.viewport.scrollTop = 0;
   }
 
@@ -144,8 +145,8 @@ export class PageView {
   }
 
   /**
-   * Fades the strokes the eraser has touched so far, by the ids of ink
-   * objects and of class ink strokes. They are removed when the eraser lifts.
+   * Fades the strokes the eraser has touched so far, by their ids, whether
+   * permanent ink or class ink. They are removed when the eraser lifts.
    */
   markErasing(ids: ReadonlySet<string>): void {
     for (const element of this.#erasing) element.classList.remove('is-erasing');
