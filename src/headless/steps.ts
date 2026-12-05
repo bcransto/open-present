@@ -20,9 +20,7 @@ import {
   isClassInk,
   isLocked,
   isShown,
-  limitMove,
   objectName,
-  positionOf,
   tapTargets,
   textStyleOf,
 } from '../model';
@@ -431,15 +429,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   moveObjects({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
-    const objects = objectsOn(page, step.ids);
-    refuseLocked(objects, 'moved');
-    const positions = objects
-      .map(positionOf)
-      .filter((position) => position !== null);
-    // As a drag is: cut short so that nothing being moved leaves the page.
-    const [dx, dy] = limitMove(positions, step.by, page.size);
-    if (dx === 0 && dy === 0) return { did: null };
-    return { did: carryOut(doc, edit.moveObjects(page, step.ids, dx, dy, measureText)) };
+    refuseLocked(objectsOn(page, step.ids), 'moved');
+    // Cut short at the page's edge as a drag is, which the editing function does itself.
+    return { did: carryOut(doc, edit.moveObjects(page, step.ids, step.by[0], step.by[1], measureText)) };
   },
 
   moveInClass({ doc }, step) {

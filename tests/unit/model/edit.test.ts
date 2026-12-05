@@ -537,6 +537,24 @@ describe('moving and arranging', () => {
     expect(edit.moveObjects(page(), [], 5, 5, measureText)).toBeNull();
   });
 
+  it('cuts a move short as a drag is, so that ten points of each object stay on the page', async () => {
+    const { doc, page } = await open();
+    // The page is 612 wide. o12 is at x 430 and o7 at 320, so o12 reaches the edge first, 172 on.
+    run(doc, edit.moveObjects(page(), ['o7', 'o12'], 500, 0, measureText));
+    expect(byId<ShapeObject>(page(), 'o12').x).toBe(602);
+    expect(byId<ShapeObject>(page(), 'o7').x).toBe(492);
+    // Already as far as they can go, so there is nothing to do and nothing to undo.
+    expect(edit.moveObjects(page(), ['o7', 'o12'], 50, 0, measureText)).toBeNull();
+    // And back no further than the left and top edges.
+    run(doc, edit.moveObjects(page(), ['o12'], -1000, -1000, measureText));
+    expect(byId<ShapeObject>(page(), 'o12')).toMatchObject({ x: 0, y: 0 });
+  });
+
+  it('has nothing to do when asked to move objects by no amount', async () => {
+    const { page } = await open();
+    expect(edit.moveObjects(page(), ['o2', 'o7'], 0, 0, measureText)).toBeNull();
+  });
+
   it('lines objects up by an edge, using the measured size of text', async () => {
     const { doc, page } = await open();
     // o4 is text 190 wide ending at 510. o7 ends at 490. o12 ends at 490.

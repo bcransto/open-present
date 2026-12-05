@@ -366,7 +366,11 @@ export function moveEach(page: Page, moves: readonly Move[], label: string, meas
   return asOne(label, commands);
 }
 
-/** Moves these objects together by one amount, as dragging them does. */
+/**
+ * Moves these objects together by one amount, as dragging them does. The move
+ * is cut short as a drag is, so that ten points of each object stay on the
+ * page. `null` if nothing moves.
+ */
 export function moveObjects(
   page: Page,
   ids: readonly string[],
@@ -375,9 +379,19 @@ export function moveObjects(
   measureText: TextMeasurer,
   locks: Locks = 'kept',
 ): Command | null {
+  const moving = unlockedOn(page, ids, locks).flatMap((object) => {
+    const position = positionOf(object);
+    return position ? [{ id: object.id, position }] : [];
+  });
+  const [byX, byY] = limitMove(
+    moving.map(({ position }) => position),
+    [dx, dy],
+    page.size,
+  );
+  if (byX === 0 && byY === 0) return null;
   return moveEach(
     page,
-    unlockedOn(page, ids, locks).map((object) => ({ id: object.id, dx, dy })),
+    moving.map(({ id }) => ({ id, dx: byX, dy: byY })),
     'Move',
     measureText,
   );

@@ -47,7 +47,8 @@ export class Carry {
 
   /**
    * Shows everything moved by an amount from where it was picked up. The move
-   * is cut short so that ten points of each object stay on the page.
+   * is cut short so that ten points of each object stay on the page, which is
+   * where saving it will leave them: the editing function cuts it short the same way.
    */
   showMoved(wanted: readonly [dx: number, dy: number]): void {
     this.#by = limitMove(this.#positions, wanted, this.#page.size);
@@ -60,11 +61,13 @@ export class Carry {
     for (const { element } of this.#moving) element.style.translate = '';
   }
 
-  /** Moves everything in the lesson as far as it is shown moved, as one step, and shows it there. */
+  /**
+   * Moves everything in the lesson as far as it is shown moved, as one step,
+   * and shows it there. Nothing is saved if that is no distance at all.
+   */
   save(): void {
     this.putBack();
     const [dx, dy] = this.#by;
-    if (dx === 0 && dy === 0) return;
     const ids = this.#moving.map(({ id }) => id);
     const command = edit.moveObjects(this.#page, ids, dx, dy, this.#view.measureText, this.#locks);
     if (command) this.#workspace.run(command);
