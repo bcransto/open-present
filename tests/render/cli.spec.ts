@@ -482,6 +482,15 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await expect(counter(page)).toHaveText('1 / 3');
     await page.keyboard.press('ControlOrMeta+v');
     await expect(page.locator('.op-object.is-selected')).toHaveText('Second page of two');
+    // Option and drag. The pasted text box stays where it is, and a copy of it is dragged off it: o23.
+    const pasted = (await page.locator('.op-object.is-selected').boundingBox())!;
+    await page.keyboard.down('Alt');
+    await page.mouse.move(pasted.x + 10, pasted.y + pasted.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(pasted.x + 50, pasted.y + pasted.height / 2 + 60, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Alt');
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Duplicate/);
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -532,6 +541,9 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     const rowsAbove = first.objects.filter((object) => object.layer === 'upper' && object.z > heading.z).length;
     // The text box typed on the second page was cut from there and pasted on the first, where it is o22.
     const { x, y, fontSize, bold, italic, align, color } = byId<TextObject>(first.objects, 'o22');
+    // The copy dragged with Option held, and so how far the drag went.
+    const draggedCopy = byId<TextObject>(first.objects, 'o23');
+    expect([draggedCopy.x - x, draggedCopy.y - y]).not.toEqual([0, 0]);
     expect(second.objects.filter((object) => object.layer !== 'class').map((object) => object.id).sort()).toEqual(['o18', 'o19', 'o20', 'o21']);
     // Each copy of the button shows the copy of the answer made with it, and is not locked as the original is.
     const buttonCopies = second.objects.filter((object): object is ShapeObject => object.type === 'shape');
@@ -548,8 +560,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The shape drawn in class, kept on Middle, and how many rows are above it there.
     const kept = byId<ShapeObject>(first.objects, 'o17');
     expect(kept.layer).toBe('middle');
-    // The text box pasted on top of Middle afterwards, o22, was not there yet.
-    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && object.id !== 'o22').length;
+    // The text box pasted on top of Middle afterwards, o22, and the copy dragged from it, o23, were not there yet.
+    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23'].includes(object.id)).length;
     // Where these three were drawn makes no difference to the file: the app rubbed all of them out again.
     const anywhere = { x: 400, y: 300, width: 50, height: 40 };
     const anyStroke: Array<[number, number]> = [[10, 10], [20, 20]];
@@ -629,6 +641,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'duplicateObjects', page: 2, ids: ['o18', 'o19'] },
       { do: 'cutObjects', page: 2, ids: ['o9'] },
       { do: 'pasteObjects' },
+      { do: 'dragCopies', ids: ['o22'], by: [draggedCopy.x - x, draggedCopy.y - y] },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -656,7 +669,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Duplicate Page', 'Move Page', 'Change Page Size', 'Add Page', 'Delete Page',
       'Lock', 'Lock',
       'Add Shape', 'Reorder',
-      'Copy', 'Paste', 'Duplicate', 'Cut', 'Paste',
+      'Copy', 'Paste', 'Duplicate', 'Cut', 'Paste', 'Duplicate',
     ]);
 
     // The same file, to the byte.

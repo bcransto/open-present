@@ -38,7 +38,7 @@ const NOTHING: PageViewState = {
  *           └── .op-surface            the page's coordinate space, in PDF points
  *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape or .op-ink
  *               ├── svg.op-class-ink                 class ink, above them all, and not among them
- *               └── .op-overlay                      a box being dragged and the selected object's handles, empty at rest
+ *               └── .op-overlay                      a box being dragged, the selected object's handles and copies being dragged, empty at rest
  */
 export class PageView {
   /** The area the page sits in. Tools listen here for the pointer. */

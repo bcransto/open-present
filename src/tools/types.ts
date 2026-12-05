@@ -46,8 +46,12 @@ export interface Workspace {
   /** Whether locks hold, or are being ignored for a moment so that locked objects can be moved. */
   readonly locks: Locks;
 
-  /** Runs a command on the lesson, as one step that can be undone. */
-  run(command: Command): void;
+  /**
+   * Runs a command on the lesson, as one step that can be undone.
+   *
+   * @returns false if the lesson would not take it and is as it was, as one that is open read-only will not
+   */
+  run(command: Command): boolean;
   newId(prefix: IdPrefix): string;
 
   readonly isEditing: boolean;
@@ -135,6 +139,15 @@ export interface Gesture {
   readonly scrollsAtEdge?: boolean;
   /** The pointer moved, or the page was scrolled under it. */
   move?(event: PointerEvent): void;
+  /**
+   * Option was pressed or let go while the gesture is under way, for a
+   * gesture that Option changes: a drag that leaves copies while it is held.
+   * A key can change with the pointer still, so this is told apart from
+   * `move`, and a gesture goes by what it was last told here, not by the
+   * events it is given. It starts as not held, and is told before the first
+   * `move`, and before `up`, if that is not so.
+   */
+  option?(held: boolean): void;
   /** The pointer lifted. Finish what was started. */
   up?(event: PointerEvent): void;
   /**

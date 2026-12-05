@@ -154,6 +154,14 @@
   left: 0;
 }
 
+/* The copies a drag with Option held is about to leave, shown under the
+   pointer until it lets go. They are held together so that they are moved as one. */
+.op-copies {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
 /* One handle, centred on its place on the page. It stays the same size on
    screen whatever the page's size: 20 pixels to take hold of, with a square
    of 10 in the middle of it to see. A drag that starts on one resizes the

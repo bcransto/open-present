@@ -499,6 +499,32 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object<TextObject>(context, 'o6')).toMatchObject({ text: 'What is energy measured in?', x: 70, y: 60 });
   });
 
+  it('drags copies of objects, as a drag with Option held does, and no further than a drag could', () => {
+    const context = built();
+    const results = runSteps(context, [
+      { do: 'setLocked', ids: ['o3'], locked: true },
+      { do: 'dragCopies', ids: ['o2', 'o3'], by: [25.004, -40] },
+      { do: 'undo' },
+      { do: 'redo' },
+      { do: 'dragCopies', ids: ['o2'], by: [0, 0] },
+    ]);
+    expect(results.slice(1)).toEqual([
+      { step: 'dragCopies', did: 'Duplicate', ids: ['o4', 'o5'] },
+      { step: 'undo', did: 'Undo Duplicate' },
+      { step: 'redo', did: 'Redo Duplicate' },
+      { step: 'dragCopies', did: null, ids: [] },
+    ]);
+    expect(object<ShapeObject>(context, 'o4')).toMatchObject({ x: 85, y: 80, onTap: { toggle: ['o5'] } });
+    // A locked object is copied like any other, and the copy is not locked.
+    expect(object(context, 'o5')).not.toHaveProperty('locked');
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 60, y: 120 });
+
+    // Neither copy may leave the page, so both stop where the first reaches its edge, as a move does.
+    runSteps(context, [{ do: 'dragCopies', ids: ['o1', 'o2'], by: [-500, -100] }]);
+    expect(object<TextObject>(context, 'o6')).toMatchObject({ x: 0, y: 0 });
+    expect(object<ShapeObject>(context, 'o7')).toMatchObject({ x: 0, y: 70 });
+  });
+
   it('refuses to paste before anything is copied, to copy what cannot be copied, and to cut what is locked', () => {
     const context = built();
     expect(() => runSteps(context, [{ do: 'pasteObjects' }])).toThrow('Nothing has been copied or cut by the steps before this one.');
@@ -512,13 +538,16 @@ describe('a step for each thing a person can do in the app', () => {
       [{ do: 'copyObjects', ids: ['o1', 'k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
       [{ do: 'cutObjects', ids: ['k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
       [{ do: 'duplicateObjects', ids: ['k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'dragCopies', ids: ['k1'], by: [5, 5] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
       [{ do: 'copyObjects', ids: ['o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
       [{ do: 'cutObjects', ids: ['o1', 'o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
       [{ do: 'duplicateObjects', ids: ['o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
+      [{ do: 'dragCopies', ids: ['o30'], by: [5, 5] }, '"o30" is sticker, a kind of object this version cannot copy.'],
       [{ do: 'cutObjects', ids: ['o1', 'o2'] }, '"o2" is locked, so it cannot be cut.'],
       [{ do: 'copyObjects', ids: ['o9'] }, 'There is no object "o9" on this page.'],
       [{ do: 'cutObjects', ids: ['o9'] }, 'There is no object "o9" on this page.'],
       [{ do: 'duplicateObjects', ids: ['o1', 'o9'] }, 'There is no object "o9" on this page.'],
+      [{ do: 'dragCopies', ids: ['o1', 'o9'], by: [5, 5] }, 'There is no object "o9" on this page.'],
     ];
     const before = JSON.stringify(context.doc.lesson);
     for (const [step, message] of refusals) expect(() => runSteps(context, [step]), step.do).toThrow(message);

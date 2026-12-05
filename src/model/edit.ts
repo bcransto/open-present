@@ -633,8 +633,8 @@ function isClassInkOn(page: Page, id: string): boolean {
 // ---- Copy, cut, paste and duplicate ----
 
 /*
- * What can be copied, and where a copy lands, are rules of their own in
- * `clipboard`. What a copy keeps of its original is here, in `copiesOnto`.
+ * What can be copied, and where a pasted copy lands, are rules of their own
+ * in `clipboard`. What a copy keeps of its original is here, in `copiesOnto`.
  */
 
 /**
@@ -667,7 +667,7 @@ export function cutObjects(page: Page, ids: readonly string[], locks: Locks = 'k
  * @param newId gives an id no object in the lesson has. It is asked once for each object pasted, from the bottom one up.
  */
 export function pasteObjects(page: Page, clip: Clip, newId: () => string, measureText: TextMeasurer): Command | null {
-  return added(page, copiesOnto(page, clipObjects(clip), newId, measureText), 'Paste');
+  return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, (copies) => landing(page, copies)), 'Paste');
 }
 
 /**
@@ -679,7 +679,46 @@ export function pasteObjects(page: Page, clip: Clip, newId: () => string, measur
  * @param newId gives an id no object in the lesson has. It is asked once for each object copied, from the bottom one up.
  */
 export function duplicateObjects(page: Page, ids: readonly string[], newId: () => string, measureText: TextMeasurer): Command | null {
-  return added(page, copiesOnto(page, objectsOn(page, ids), newId, measureText), 'Duplicate');
+  return added(page, copiesOnto(page, objectsOn(page, ids), newId, measureText, (copies) => landing(page, copies)), 'Duplicate');
+}
+
+/**
+ * Adds copies of these objects to their own page, each as far from its
+ * original as the objects were dragged, as one step: what dragging them with
+ * Option held does. The originals stay where they are. See `copiesOnto` for
+ * what a copy is.
+ *
+ * A copy lands where it was dropped, even exactly on another object: that is
+ * where it was put, so it does not step aside as a paste does. The drag is cut
+ * short as a move of the same objects is, so that ten points of each copy
+ * stay on the page. A locked object is copied with the rest, as duplicating
+ * copies it, though a plain drag would leave it behind.
+ *
+ * `null` if none of them can be copied, and for no distance at all: a copy
+ * left exactly on its original could not be seen to be there.
+ *
+ * @param newId gives an id no object in the lesson has. It is asked once for each object copied, from the bottom one up.
+ */
+export function dragCopies(
+  page: Page,
+  ids: readonly string[],
+  dx: number,
+  dy: number,
+  newId: () => string,
+  measureText: TextMeasurer,
+): Command | null {
+  const originals = objectsOn(page, ids).filter(canBeCopied);
+  const by = limitMove(
+    originals.map(positionOf).filter((position) => position !== null),
+    [dx, dy],
+    page.size,
+  );
+  if (by[0] === 0 && by[1] === 0) return null;
+  return added(
+    page,
+    copiesOnto(page, originals, newId, measureText, (copies) => copies.map(() => by)),
+    'Duplicate',
+  );
 }
 
 /** These objects added to a page as one step, in order. `null` for none. */
@@ -702,10 +741,19 @@ function added(page: Page, objects: readonly LessonObject[], label: string): Com
  *   - Each is in the layer its original is in, on top of what is there, in
  *     the order they had among themselves. One from the class layer goes on
  *     Middle: nothing is put on the class layer while preparing.
- *   - Where each lands is the answer `landing` gives. A text box that hugs
+ *   - Where each lands is for whoever adds them to say. A text box that hugs
  *     its words is measured where it lands, as the page's right edge wraps it.
+ *
+ * @param landingOf says how far across and down each copy is moved from where
+ *   its original was, given the copies in order as they are before that
  */
-function copiesOnto(page: Page, objects: readonly LessonObject[], newId: () => string, measureText: TextMeasurer): LessonObject[] {
+function copiesOnto(
+  page: Page,
+  objects: readonly LessonObject[],
+  newId: () => string,
+  measureText: TextMeasurer,
+  landingOf: (copies: readonly LessonObject[]) => ReadonlyArray<readonly [dx: number, dy: number]>,
+): LessonObject[] {
   const originals = drawOrder(objects.filter(canBeCopied));
   const onTop = new Map<LayerName, number>();
   const copies = copiesOf(originals, newId).map((copy): LessonObject => {
@@ -716,7 +764,7 @@ function copiesOnto(page: Page, objects: readonly LessonObject[], newId: () => s
     return { ...free, layer, z };
   });
 
-  const moves = landing(page, copies);
+  const moves = landingOf(copies);
   return copies.map((copy, index) => {
     const [dx, dy] = moves[index]!;
     const patch = (dx === 0 && dy === 0 ? null : movePatch(copy, dx, dy)) ?? {};

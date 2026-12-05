@@ -1,8 +1,14 @@
 import type { Page } from '../format';
-import { edit, isLocked, limitMove, positionOf } from '../model';
+import { canBeCopied, edit, isLocked, limitMove, positionOf } from '../model';
 import type { Locks } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Workspace } from './types';
+
+/** Some of the selected objects, as they are drawn, and where each was when picked up. */
+interface Held {
+  elements: HTMLElement[];
+  positions: Array<[x: number, y: number]>;
+}
 
 /**
  * The selected objects, picked up to be moved together: by a drag, or by the
@@ -12,6 +18,12 @@ import type { Workspace } from './types';
  *
  * Only what can be moved is picked up: text, shapes and permanent ink. One
  * that is locked can still be selected by its row, and stays where it is.
+ *
+ * A drag can leave copies instead, which is what holding Option does. Then
+ * the objects are shown staying where they are, with copies of them shown
+ * moved, and saving adds the copies and selects them. What is copied is
+ * whatever duplicating the selection would copy, which is the model's to say:
+ * a locked object is, though it would not have moved.
  */
 export class Carry {
   readonly #workspace: Workspace;
@@ -19,24 +31,35 @@ export class Carry {
   /** The page as it was when they were picked up, which the move is worked out from. */
   readonly #page: Page;
   readonly #locks: Locks;
-  readonly #moving: Array<{ id: string; element: HTMLElement }> = [];
-  readonly #positions: Array<[x: number, y: number]> = [];
+  /** The ids of everything selected when they were picked up. The editing functions pass over what they leave. */
+  readonly #ids: readonly string[];
+  /** What a move moves. */
+  readonly #moved: Held = { elements: [], positions: [] };
+  /** What a drag that leaves copies makes copies of. */
+  readonly #copied: Held = { elements: [], positions: [] };
   /** How far everything would move if saved now, in points. */
   #by: [dx: number, dy: number] = [0, 0];
+  /** True if saving now would leave copies that far off, and move nothing. */
+  #copying = false;
 
   constructor(workspace: Workspace, view: PageView) {
     this.#workspace = workspace;
     this.#view = view;
     this.#page = workspace.page;
     this.#locks = workspace.locks;
-    const selected = new Set(workspace.selection);
+    this.#ids = [...workspace.selection];
+    const selected = new Set(this.#ids);
     for (const object of this.#page.objects) {
-      if (!selected.has(object.id) || isLocked(object, this.#locks)) continue;
+      if (!selected.has(object.id)) continue;
       const element = view.objects.elementFor(object.id);
       const position = positionOf(object);
       if (!element || !position) continue;
-      this.#moving.push({ id: object.id, element });
-      this.#positions.push(position);
+      const hold = (held: Held): void => {
+        held.elements.push(element);
+        held.positions.push(position);
+      };
+      if (!isLocked(object, this.#locks)) hold(this.#moved);
+      if (canBeCopied(object)) hold(this.#copied);
     }
   }
 
@@ -46,33 +69,55 @@ export class Carry {
   }
 
   /**
-   * Shows everything moved by an amount from where it was picked up. The move
-   * is cut short so that ten points of each object stay on the page, which is
-   * where saving it will leave them: the editing function cuts it short the same way.
+   * Shows everything moved by an amount from where it was picked up, or with
+   * `copying`, shows it where it was and copies of it moved by that amount.
+   * The move is cut short so that ten points of each object stay on the page,
+   * which is where saving it will leave them: the editing functions cut it
+   * short the same way.
    */
-  showMoved(wanted: readonly [dx: number, dy: number]): void {
-    this.#by = limitMove(this.#positions, wanted, this.#page.size);
+  showMoved(wanted: readonly [dx: number, dy: number], copying = false): void {
+    const held = copying ? this.#copied : this.#moved;
+    this.#copying = copying;
+    this.#by = limitMove(held.positions, wanted, this.#page.size);
     // The separate `translate` property, which the page drawer leaves alone.
-    for (const { element } of this.#moving) element.style.translate = `${this.#by[0]}px ${this.#by[1]}px`;
-    // The handles of the one selected object go with it.
-    if (this.#moving.length > 0) this.#view.overlay.showHandlesMoved(this.#by);
+    const moved = copying ? '' : `${this.#by[0]}px ${this.#by[1]}px`;
+    for (const element of this.#moved.elements) element.style.translate = moved;
+    // Copies are taken of the objects as they are drawn where the lesson has them.
+    this.#view.overlay.showCopies(copying ? this.#copied.elements : null, this.#by);
+    // The handles of the one selected object go with it, or with its copy, which will be the one selected.
+    this.#view.overlay.showHandlesMoved(held.elements.length > 0 ? this.#by : [0, 0]);
   }
 
   /** Shows everything where the lesson says it is again, and changes nothing. */
   putBack(): void {
-    for (const { element } of this.#moving) element.style.translate = '';
+    for (const element of this.#moved.elements) element.style.translate = '';
+    this.#view.overlay.showCopies(null);
     this.#view.overlay.showHandlesMoved([0, 0]);
   }
 
   /**
-   * Moves everything in the lesson as far as it is shown moved, as one step,
-   * and shows it there. Nothing is saved if that is no distance at all.
+   * Changes the lesson to what is shown, as one step: moves everything as far
+   * as it is shown moved, or adds the copies where they are shown and selects
+   * them. Nothing is saved if that is no distance at all.
    */
   save(): void {
     this.putBack();
     const [dx, dy] = this.#by;
-    const ids = this.#moving.map(({ id }) => id);
-    const command = edit.moveObjects(this.#page, ids, dx, dy, this.#view.measureText, this.#locks);
-    if (command) this.#workspace.run(command);
+    const workspace = this.#workspace;
+    const measureText = this.#view.measureText;
+    if (!this.#copying) {
+      const command = edit.moveObjects(this.#page, this.#ids, dx, dy, measureText, this.#locks);
+      if (command) workspace.run(command);
+      return;
+    }
+
+    const copies: string[] = [];
+    const newId = (): string => {
+      const id = workspace.newId('o');
+      copies.push(id);
+      return id;
+    };
+    const command = edit.dragCopies(this.#page, this.#ids, dx, dy, newId, measureText);
+    if (command && workspace.run(command)) workspace.select(copies);
   }
 }

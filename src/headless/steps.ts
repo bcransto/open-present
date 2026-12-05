@@ -177,6 +177,12 @@ export type Step =
   | { do: 'pasteObjects'; page?: number }
   /** Adds a copy of each object ten points down and to the right of it, as ⌘D does. What was copied is left as it is. */
   | { do: 'duplicateObjects'; page?: number; ids: string[] }
+  /**
+   * Adds a copy of each object as far from it as `by`, as dragging them with
+   * Option held does. The originals stay where they are, and a copy lands
+   * where it is dropped, even exactly on another object.
+   */
+  | { do: 'dragCopies'; page?: number; ids: string[]; by: [dx: number, dy: number] }
 
   // ---- The history ----
   /** Takes back the last step that changed the lesson. */
@@ -200,7 +206,7 @@ export interface StepResult {
   did: string | null;
   /** The id of the object or page the step made, if it made one. */
   id?: string;
-  /** The ids of the objects the step made, for a step that can make several: a paste or a duplicate. */
+  /** The ids of the objects the step made, for a step that can make several: a paste, a duplicate or a drag of copies. */
   ids?: string[];
 }
 
@@ -648,6 +654,14 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     refuseUncopyable(objectsOn(page, step.ids));
     const ids = newObjectIds(doc);
     return { did: carryOut(doc, edit.duplicateObjects(page, step.ids, ids.next, measureText)), ids: ids.given };
+  },
+
+  dragCopies({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    refuseUncopyable(objectsOn(page, step.ids));
+    const ids = newObjectIds(doc);
+    // Cut short at the page's edge as a drag is, which the editing function does itself.
+    return { did: carryOut(doc, edit.dragCopies(page, step.ids, step.by[0], step.by[1], ids.next, measureText)), ids: ids.given };
   },
 
   // ---- The history ----

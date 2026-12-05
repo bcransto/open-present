@@ -1435,3 +1435,84 @@ describe('cutting objects', () => {
     expect(byId(page(), 'o9').onTap).toEqual({ toggle: ['o8'] });
   });
 });
+
+describe('dragging copies', () => {
+  const newIds = (doc: LessonDocument) => () => doc.newId('o');
+
+  it('adds a copy of each where it was dragged to and leaves the originals, on top, as one step, with the links among them kept', async () => {
+    const { doc, page } = await open();
+    const before = [byId(page(), 'o5'), byId(page(), 'o6')];
+    run(doc, edit.dragCopies(page(), ['o6', 'o5'], 40, -25.5, newIds(doc), measureText));
+    expect(doc.undoLabel).toBe('Duplicate');
+    expect(byId<ShapeObject>(page(), 'o20')).toMatchObject({ x: 140, y: 294.5, layer: 'middle', z: 8, onTap: { toggle: ['o21'] } });
+    expect(byId<TextObject>(page(), 'o21')).toMatchObject({ x: 270, y: 300.5, layer: 'middle', z: 9, hidden: true });
+    // The very objects that were there, untouched.
+    expect([byId(page(), 'o5'), byId(page(), 'o6')]).toEqual(before);
+    expect(byId(page(), 'o5')).toBe(before[0]);
+  });
+
+  it('leaves each copy as a duplicate that was then moved there would be, but for being one step', async () => {
+    const dragged = await open();
+    run(dragged.doc, edit.dragCopies(dragged.page(), ['o5', 'o6', 'o7'], 63.337, 41.2, newIds(dragged.doc), measureText));
+
+    const moved = await open();
+    moved.doc.execute(edit.duplicateObjects(moved.page(), ['o5', 'o6', 'o7'], newIds(moved.doc), measureText)!);
+    moved.doc.execute(edit.moveObjects(moved.page(), ['o20', 'o21', 'o22'], 63.337 - 10, 41.2 - 10, measureText)!);
+    expect(JSON.stringify(dragged.doc.lesson)).toBe(JSON.stringify(moved.doc.lesson));
+  });
+
+  it('lands a copy where it is dropped, even exactly on another object of its kind', async () => {
+    const { doc, page } = await open();
+    const [x, y] = [byId<ShapeObject>(page(), 'o7').x - byId<ShapeObject>(page(), 'o5').x, byId<ShapeObject>(page(), 'o7').y - byId<ShapeObject>(page(), 'o5').y];
+    run(doc, edit.dragCopies(page(), ['o5'], x, y, newIds(doc), measureText));
+    expect(byId<ShapeObject>(page(), 'o20')).toMatchObject({ x: byId<ShapeObject>(page(), 'o7').x, y: byId<ShapeObject>(page(), 'o7').y });
+  });
+
+  it('is cut short at the page’s edge exactly as a move of the same objects is', async () => {
+    for (const [dx, dy] of [[9000, 9000], [-9000, -9000], [9000, -3]] as const) {
+      const dragged = await open();
+      run(dragged.doc, edit.dragCopies(dragged.page(), ['o5', 'o7'], dx, dy, newIds(dragged.doc), measureText));
+      const moved = await open();
+      moved.doc.execute(edit.moveObjects(moved.page(), ['o5', 'o7'], dx, dy, measureText)!);
+      for (const [copy, original] of [['o20', 'o5'], ['o21', 'o7']] as const) {
+        const { x, y } = byId<ShapeObject>(moved.page(), original);
+        expect(byId<ShapeObject>(dragged.page(), copy), `${original} by ${dx}, ${dy}`).toMatchObject({ x, y });
+      }
+    }
+  });
+
+  it('has nothing to do for no distance at all, or a drag the page’s edge cuts down to none, and takes no id', async () => {
+    const { doc, page } = await open();
+    expect(edit.dragCopies(page(), ['o5'], 0, 0, newIds(doc), measureText)).toBeNull();
+    doc.execute(edit.moveObjects(page(), ['o5'], -9000, 0, measureText)!);
+    expect(edit.dragCopies(page(), ['o5'], -30, 0, newIds(doc), measureText)).toBeNull();
+    expect(doc.newId('o')).toBe('o20');
+  });
+
+  it('copies a locked object too, as duplicating does, and the copy is not locked or moved in class', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.moveInClass(page(), ['o7'], 5, 5)!);
+    doc.execute(edit.setLocked(page(), ['o7'], true)!);
+    run(doc, edit.dragCopies(page(), ['o7', 'o5'], 30, 30, newIds(doc), measureText));
+    expect(byId(page(), 'o21')).not.toHaveProperty('locked');
+    expect(byId(page(), 'o21')).not.toHaveProperty('movedInClass');
+    expect(byId(page(), 'o21')).toMatchObject({ x: 350, y: 430 });
+    expect(byId(page(), 'o7')).toMatchObject({ x: 320, y: 400, locked: true, movedInClass: [5, 5] });
+  });
+
+  it('measures a text box that hugs its words where its copy lands, as the page’s right edge wraps it', async () => {
+    const { doc, second } = await open();
+    // 22 letters of 18 points each measure 396 across. At x 480 on a page 792 wide there is room for 312.
+    run(doc, edit.dragCopies(second(), ['o14'], 400, 0, newIds(doc), measureText));
+    expect(byId<TextObject>(second(), 'o20')).toMatchObject({ x: 480, width: 312 });
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ x: 80, width: 400 });
+  });
+
+  it('has nothing to do for class ink, a kind from a newer version, or what is not on the page, and takes no id', async () => {
+    const { doc, page } = await open();
+    doc.execute(addObject('p1', { id: 'o30', type: 'sticker', layer: 'middle', z: 9 }));
+    expect(edit.dragCopies(page(), ['k1', 'o30', 'o99'], 20, 20, newIds(doc), measureText)).toBeNull();
+    expect(edit.dragCopies(page(), [], 20, 20, newIds(doc), measureText)).toBeNull();
+    expect(doc.newId('o')).toBe('o31');
+  });
+});

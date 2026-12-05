@@ -16,7 +16,8 @@ const DRAG_THRESHOLD = 3;
  *
  * A click selects one object. Shift and a click adds an object to the
  * selection, or takes it out. A drag moves everything that is selected, and a
- * double-click on a text box edits it.
+ * double-click on a text box edits it. A drag with Option held leaves
+ * everything where it is and drags copies.
  *
  * A drag that starts on an empty part of the page area draws a box, and
  * selects whatever the box touches. With Shift held it adds that to what was
@@ -177,6 +178,11 @@ export class SelectTool implements Tool {
    * A possible drag of everything selected. Nothing reaches the lesson until
    * the pointer lifts: until then the objects are only shown moved.
    *
+   * While Option is held it is a drag of copies, and the objects are shown
+   * staying where they are. Option can be pressed or let go at any time before
+   * the pointer lifts: what counts is whether it is held then, and what is
+   * shown changes with it, so the page always shows what letting go would leave.
+   *
    * @param clickSelects the object to select on its own if the press ends without moving
    */
   #drag(pointer: PagePointer, clickSelects: string | null): Gesture {
@@ -184,6 +190,9 @@ export class SelectTool implements Tool {
     const view = this.#view;
     const carry = new Carry(workspace, view);
     let moved = false;
+    /** How far the pointer has gone on the page since the press, in points. */
+    let gone: [dx: number, dy: number] = [0, 0];
+    let copying = false;
 
     return {
       get scrollsAtEdge() {
@@ -196,7 +205,14 @@ export class SelectTool implements Tool {
         // How far the pointer has gone on the page, which is further than it
         // has gone on screen once the page has scrolled under it.
         const [x, y] = view.pagePoint(event.clientX, event.clientY);
-        carry.showMoved([x - pointer.point[0], y - pointer.point[1]]);
+        gone = [x - pointer.point[0], y - pointer.point[1]];
+        carry.showMoved(gone, copying);
+      },
+
+      option(held) {
+        copying = held;
+        // Nothing shows until the press has become a drag.
+        if (moved) carry.showMoved(gone, copying);
       },
 
       up() {
