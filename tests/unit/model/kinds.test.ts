@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isKnownObject, isObjectType, isShapeObject } from '../../../src/format';
 import type { LessonObject } from '../../../src/format';
 import { canHaveTapAction, canMoveInClass, fitPatch, frameOf, movePatch, objectKind, objectName, positionOf } from '../../../src/model';
+import { resizingOf } from '../../../src/model/kinds';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
 /** An object of a kind this build does not know, as a newer build might write it. */
@@ -134,5 +135,21 @@ describe('the change that fits an object to a box', () => {
   it('has no answer for ink, or for a kind from a newer build', async () => {
     const { ink } = await oneOfEach();
     for (const object of [ink, star]) expect(fitPatch(object, { x: 10 })).toBeNull();
+  });
+});
+
+describe('how an object is resized by dragging', () => {
+  it('is by its box for a rectangle or an ellipse, by its ends for a line, and by its width for a text box', async () => {
+    const { text, shape, line } = await oneOfEach();
+    expect(resizingOf(shape)).toEqual({ by: 'box', smallest: 1 });
+    expect(resizingOf({ ...shape, shape: 'ellipse' } as LessonObject)).toEqual({ by: 'box', smallest: 1 });
+    expect(resizingOf(line)).toEqual({ by: 'ends' });
+    expect(resizingOf(text)).toEqual({ by: 'width', smallest: 10 });
+  });
+
+  it('is not at all for ink, or for a kind from a newer build', async () => {
+    const { ink } = await oneOfEach();
+    expect(resizingOf(ink)).toBeNull();
+    expect(resizingOf(star)).toBeNull();
   });
 });

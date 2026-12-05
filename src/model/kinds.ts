@@ -36,7 +36,19 @@ interface Kind<T extends KnownObject> {
    * one place that says what it does to an object, and how small one can be.
    */
   fit(object: T, to: FrameChange): ObjectPatch | null;
+  /** How one is resized by dragging, or `null` if it is not. */
+  resizing(object: T): Resizing | null;
 }
+
+/**
+ * How an object is resized by dragging, and the least it can be made that way.
+ *
+ * `box`: by the corners and sides of its box, each side no nearer the one
+ * opposite than `smallest` points. `width`: by its left and right sides
+ * alone, as a text box is, whose height follows from its words. `ends`: by
+ * its two ends, as a line is, which can go anywhere.
+ */
+export type Resizing = { by: 'box' | 'width'; smallest: number } | { by: 'ends' };
 
 /**
  * Where an object is and how big, as numbers a person can type. For a
@@ -101,6 +113,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       // A width it was given is one the box wraps at from then on.
       return to.width === undefined ? patch : { ...patch, autoWidth: false };
     },
+    resizing: () => ({ by: 'width', smallest: NARROWEST_TEXT_BOX }),
   },
   shape: {
     name: (object) => object.label?.trim() || SHAPE_NAMES[object.shape],
@@ -116,6 +129,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       if (object.shape === 'line') return given(to);
       return given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_SHAPE_SIDE, value) : value));
     },
+    resizing: (object) => (object.shape === 'line' ? { by: 'ends' } : { by: 'box', smallest: SMALLEST_SHAPE_SIDE }),
   },
   ink: {
     name: () => 'Ink',
@@ -132,6 +146,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // A stroke is where it was drawn. It is moved by dragging, and has no size to set.
     frame: () => null,
     fit: () => null,
+    // A stroke made bigger would have to be made thicker too, or look thinner than it was drawn.
+    resizing: () => null,
   },
 };
 
@@ -218,4 +234,13 @@ export function frameOf(object: LessonObject): Frame | null {
  */
 export function fitPatch(object: LessonObject, to: FrameChange): ObjectPatch | null {
   return isKnownObject(object) ? kindOf(object).fit(object, to) : null;
+}
+
+/**
+ * How an object is resized by dragging, or `null` if it is not: ink, and a
+ * kind of object from a newer build. Where its handles are, and what dragging
+ * one does, is worked out from this in `resize`.
+ */
+export function resizingOf(object: LessonObject): Resizing | null {
+  return isKnownObject(object) ? kindOf(object).resizing(object) : null;
 }

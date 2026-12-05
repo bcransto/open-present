@@ -28,6 +28,8 @@ export {
 } from './kinds';
 export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
 export { canMoveInClass, classInkOn, classOffset, isClassInk, positionInClass } from './in-class';
+export { handlesOf, resizePatch } from './resize';
+export type { Handle } from './resize';
 export { isLocked } from './locks';
 export type { Locks } from './locks';
 export { boxSelection, canBeSelectedOnPage, selectableOn } from './selection';
