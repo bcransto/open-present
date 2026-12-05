@@ -24,7 +24,15 @@ export type ShortcutAction =
   | 'edit.undo'
   | 'edit.redo'
   | 'page.previous'
-  | 'page.next';
+  | 'page.next'
+  | 'nudge.left'
+  | 'nudge.right'
+  | 'nudge.up'
+  | 'nudge.down'
+  | 'nudge.farLeft'
+  | 'nudge.farRight'
+  | 'nudge.farUp'
+  | 'nudge.farDown';
 
 export interface Shortcut {
   action: ShortcutAction;
@@ -39,6 +47,17 @@ export interface Shortcut {
    * not (it would type a letter) and a Command shortcut does.
    */
   whileTyping?: boolean;
+  /**
+   * Whether it needs something selected (`true`) or nothing selected
+   * (`false`), so that one key can do one thing or the other. Left out, it
+   * works either way. Nothing is ever selected while teaching.
+   */
+  selected?: boolean;
+  /**
+   * Whether it happens again and again while its key is held down, as the
+   * key repeats. Without this, holding a key down is one press.
+   */
+  repeats?: boolean;
 }
 
 export const KEYMAP: readonly Shortcut[] = [
@@ -65,9 +84,23 @@ export const KEYMAP: readonly Shortcut[] = [
   // undoes typing rather than the last change to the lesson.
   { action: 'edit.undo', key: 'z', cmd: true, whileTyping: false },
   { action: 'edit.redo', key: 'z', cmd: true, shift: true, whileTyping: false },
-  { action: 'page.previous', key: 'ArrowLeft' },
+  // With something selected while preparing, the arrows nudge it: a point at
+  // a time, or ten with Shift. Held down, they keep moving it, as one step.
+  { action: 'nudge.left', key: 'ArrowLeft', selected: true, repeats: true },
+  { action: 'nudge.right', key: 'ArrowRight', selected: true, repeats: true },
+  { action: 'nudge.up', key: 'ArrowUp', selected: true, repeats: true },
+  { action: 'nudge.down', key: 'ArrowDown', selected: true, repeats: true },
+  { action: 'nudge.farLeft', key: 'ArrowLeft', shift: true, selected: true, repeats: true },
+  { action: 'nudge.farRight', key: 'ArrowRight', shift: true, selected: true, repeats: true },
+  { action: 'nudge.farUp', key: 'ArrowUp', shift: true, selected: true, repeats: true },
+  { action: 'nudge.farDown', key: 'ArrowDown', shift: true, selected: true, repeats: true },
+  // With nothing selected, and always while teaching, they turn pages, as
+  // Page Up and Page Down do whatever is selected.
+  { action: 'page.previous', key: 'ArrowLeft', selected: false },
+  { action: 'page.previous', key: 'ArrowUp', selected: false },
   { action: 'page.previous', key: 'PageUp' },
-  { action: 'page.next', key: 'ArrowRight' },
+  { action: 'page.next', key: 'ArrowRight', selected: false },
+  { action: 'page.next', key: 'ArrowDown', selected: false },
   { action: 'page.next', key: 'PageDown' },
 ];
 
@@ -115,29 +148,40 @@ export interface KeyPress {
   shiftKey: boolean;
   ctrlKey: boolean;
   altKey: boolean;
+  /** True when the key is held down and this is it repeating. */
+  repeat: boolean;
 }
 
-/**
- * The action a key press stands for, or `null`.
- *
- * @param typing true while key presses are going into text
- */
+/** What the window is doing when a key is pressed, which decides what some keys do. */
+export interface KeyContext {
+  /** True while key presses are going into text. */
+  typing: boolean;
+  /** True while teaching, false while preparing. */
+  teaching: boolean;
+  /** True while something is selected. */
+  selected: boolean;
+}
+
+/** The action a key press stands for, or `null`. */
 export function actionFor(
   press: KeyPress,
-  typing: boolean,
+  context: KeyContext,
   keymap: readonly Shortcut[] = KEYMAP,
 ): ShortcutAction | null {
   if (press.ctrlKey || press.altKey) return null;
   const key = press.key.toLowerCase();
+  // Nothing can be selected while teaching. If the window says otherwise, the keys do not believe it.
+  const selected = !context.teaching && context.selected;
   for (const shortcut of keymap) {
     const cmd = shortcut.cmd ?? false;
-    if (typing && !(shortcut.whileTyping ?? cmd)) continue;
+    if (context.typing && !(shortcut.whileTyping ?? cmd)) continue;
+    if (shortcut.selected !== undefined && shortcut.selected !== selected) continue;
     if (
       shortcut.key.toLowerCase() === key &&
       cmd === press.metaKey &&
       (shortcut.shift ?? false) === press.shiftKey
     ) {
-      return shortcut.action;
+      return press.repeat && !shortcut.repeats ? null : shortcut.action;
     }
   }
   return null;

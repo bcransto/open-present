@@ -583,9 +583,10 @@ test.describe('text and pages', () => {
     await expect(boxes(page)).toHaveCount(0);
     await addText(page, 200, 150, 'Page two');
 
-    await page.keyboard.press('ArrowLeft');
+    // The new box is selected, so the arrows would nudge it. Page Up and Page Down turn the page whatever is selected.
+    await page.keyboard.press('PageUp');
     await expect(boxes(page)).toHaveText('Page one');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('PageDown');
     await expect(boxes(page)).toHaveText('Page two');
   });
 

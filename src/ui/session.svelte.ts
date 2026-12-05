@@ -474,7 +474,7 @@ export class Session implements Workspace {
   /** Sets one of the numbers typed to place or size the selected object, when exactly one is selected. */
   setFrameField(field: FrameField, value: number): void {
     const object = this.onlySelected;
-    if (object) this.#do(edit.setFrameField(this.page, object, field, value, this.locks));
+    if (object) this.#do(edit.setFrameField(this.page, object, field, value, this.#measureText, this.locks));
   }
 
   /** Sets whether the selected text box hugs its words, when exactly one is selected. */

@@ -1,5 +1,6 @@
 import type { PageView } from '../view/page-view';
 import { NO_PRESSURE } from '../model';
+import { Carry } from './carry';
 import { EraserTool } from './eraser';
 import { followPointer } from './follow';
 import { HandTool } from './hand';
@@ -22,6 +23,10 @@ import type { Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
  * It also holds the one rule that applies whatever the tool: while a text box
  * is being typed in, a press outside it saves the box and returns to Select,
  * and does nothing else.
+ *
+ * And it moves the selection with the arrow keys. A key held down repeats,
+ * and each repeat moves it further. As with a drag, nothing reaches the
+ * lesson until the key is let go: then the whole move is one step.
  */
 export class Workbench {
   readonly #workspace: Workspace;
@@ -32,6 +37,8 @@ export class Workbench {
   readonly #tap: Tool;
   /** The gesture under way, if there is one: whose it is, and how to drop it. */
   #gesture: { pointerId: number; drop: () => void } | null = null;
+  /** The selection being moved with the arrow keys, until the key is let go. */
+  #nudging: Carry | null = null;
 
   constructor(workspace: Workspace, view: PageView) {
     this.#workspace = workspace;
@@ -53,6 +60,7 @@ export class Workbench {
 
   destroy(): void {
     this.#workspace.finishEditing();
+    this.finishNudge();
     this.cancelGesture();
     this.#view.viewport.removeEventListener('pointerdown', this.#onPointerDown);
     this.#view.viewport.removeEventListener('dblclick', this.#onDoubleClick);
@@ -64,6 +72,24 @@ export class Workbench {
    */
   cancelGesture(): void {
     this.#gesture?.drop();
+  }
+
+  /**
+   * Moves the selection a step, on from wherever the arrow keys have moved it
+   * so far, and shows it there. Nothing is moved while the pointer is at work
+   * on the page: the objects are its to move.
+   */
+  nudge(dx: number, dy: number): void {
+    if (this.#gesture) return;
+    const carry = (this.#nudging ??= new Carry(this.#workspace, this.#view));
+    carry.showMoved([carry.by[0] + dx, carry.by[1] + dy]);
+  }
+
+  /** Saves the move made with the arrow keys, if one is under way, as one step. */
+  finishNudge(): void {
+    const carry = this.#nudging;
+    this.#nudging = null;
+    carry?.save();
   }
 
   /** The tool a press goes to. While teaching, tapping stands in for selecting. */

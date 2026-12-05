@@ -122,6 +122,21 @@ test.describe('while preparing', () => {
     expect(await touchedBy(page, () => dragOnPage(page, [460, 57], [360, 90]))).toEqual(['o3']);
   });
 
+  test('nudging a box with an arrow touches only the box', async ({ page }) => {
+    await page.mouse.click(...(await onScreen(page, 460, 57)));
+    expect(await touchedBy(page, () => page.keyboard.press('ArrowRight'))).toEqual(['o3']);
+  });
+
+  test('holding an arrow down touches only the box, while it is held and when it is let go', async ({ page }) => {
+    await page.mouse.click(...(await onScreen(page, 460, 57)));
+    expect(
+      await touchedBy(page, async () => {
+        for (let press = 0; press < 5; press++) await page.keyboard.down('ArrowDown');
+      }),
+    ).toEqual(['o3']);
+    expect(await touchedBy(page, () => page.keyboard.up('ArrowDown'))).toEqual(['o3']);
+  });
+
   test('undoing the drag touches only the box', async ({ page }) => {
     await dragOnPage(page, [460, 57], [360, 90]);
     expect(await touchedBy(page, () => page.keyboard.press('Meta+z'))).toEqual(['o3']);

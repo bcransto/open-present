@@ -15,6 +15,8 @@
   // Only the page area can say how big text is drawn, and it is made after
   // the session. So the session is given a way to ask it once it is there.
   let pageView: PageView | null = null;
+  // The page area, which moves the selection with the arrow keys.
+  let stage: ReturnType<typeof PageStage>;
   const session = new Session({
     measureText(text, pageWidth) {
       if (!pageView) throw new Error('Text was measured before there was a page to draw it on.');
@@ -55,8 +57,18 @@
         'edit.redo': () => session.redo(),
         'page.previous': () => session.previous(),
         'page.next': () => session.next(),
+        // A point at a time, or ten with Shift.
+        'nudge.left': () => stage.nudge(-1, 0),
+        'nudge.right': () => stage.nudge(1, 0),
+        'nudge.up': () => stage.nudge(0, -1),
+        'nudge.down': () => stage.nudge(0, 1),
+        'nudge.farLeft': () => stage.nudge(-10, 0),
+        'nudge.farRight': () => stage.nudge(10, 0),
+        'nudge.farUp': () => stage.nudge(0, -10),
+        'nudge.farDown': () => stage.nudge(0, 10),
       },
-      () => session.isEditing,
+      () => ({ typing: session.isEditing, teaching: session.mode === 'teach', selected: session.selection.length > 0 }),
+      () => stage.finishNudge(),
     );
 
     return () => {
@@ -92,7 +104,7 @@
   {#if session.mode === 'prep'}
     <LayersPanel {session} />
   {/if}
-  <PageStage {session} onview={(view) => (pageView = view)} />
+  <PageStage bind:this={stage} {session} onview={(view) => (pageView = view)} />
   {#if session.mode === 'prep'}
     <ControlsPanel {session} />
   {/if}

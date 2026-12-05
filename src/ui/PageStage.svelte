@@ -31,6 +31,16 @@
     };
   });
 
+  /** Moves the selection a step with the arrow keys. See `Workbench.nudge`. */
+  export function nudge(dx: number, dy: number): void {
+    workbench?.nudge(dx, dy);
+  }
+
+  /** Saves the move made with the arrow keys, if one is under way. */
+  export function finishNudge(): void {
+    workbench?.finishNudge();
+  }
+
   // What a drag on the page is for: the tool, the mode and the page it is on.
   const purpose = $derived(`${session.tool} ${session.mode} ${session.page.id}`);
   // If that changes while something is being dragged or drawn, by a key

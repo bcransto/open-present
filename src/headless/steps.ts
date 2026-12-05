@@ -428,7 +428,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   // ---- Moving and arranging ----
 
-  moveObjects({ doc }, step) {
+  moveObjects({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     const objects = objectsOn(page, step.ids);
     refuseLocked(objects, 'moved');
@@ -438,7 +438,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // As a drag is: cut short so that nothing being moved leaves the page.
     const [dx, dy] = limitMove(positions, step.by, page.size);
     if (dx === 0 && dy === 0) return { did: null };
-    return { did: carryOut(doc, edit.moveObjects(page, step.ids, dx, dy)) };
+    return { did: carryOut(doc, edit.moveObjects(page, step.ids, dx, dy, measureText)) };
   },
 
   moveInClass({ doc }, step) {
@@ -466,7 +466,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, edit.distributeObjects(page, step.ids, axis, measureText)) };
   },
 
-  setFrameField({ doc }, step) {
+  setFrameField({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     const field = oneOf(step.field, namesIn(FRAME_FIELDS), 'field');
     const object = objectOn(page, step.id);
@@ -474,7 +474,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const now = frameOf(object)?.[field];
     if (now === null || now === undefined) throw new CommandError(`"${step.id}" has no ${field} to set.`);
     refuseLocked([object], field === 'x' || field === 'y' ? 'moved' : 'resized');
-    return { did: carryOut(doc, edit.setFrameField(page, object, field, step.value)) };
+    return { did: carryOut(doc, edit.setFrameField(page, object, field, step.value, measureText)) };
   },
 
   // ---- Layers and order ----

@@ -1,80 +1,164 @@
 import { describe, expect, it } from 'vitest';
 import { KEYMAP, actionFor, describeShortcut, keyFor, keysFor, withKey } from '../../src/keymap';
-import type { KeyPress, Shortcut, ShortcutAction } from '../../src/keymap';
+import type { KeyContext, KeyPress, Shortcut, ShortcutAction } from '../../src/keymap';
 
+/** A key going down for the first time, with these modifiers held. */
 function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
-  return { key, metaKey: false, shiftKey: false, ctrlKey: false, altKey: false, ...modifiers };
+  return { key, metaKey: false, shiftKey: false, ctrlKey: false, altKey: false, repeat: false, ...modifiers };
 }
+
+/** The same key again, because it is held down. */
+const held = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => press(key, { ...modifiers, repeat: true });
+
+/** Preparing, with nothing selected and nothing being typed. */
+const PREP: KeyContext = { typing: false, teaching: false, selected: false };
+/** Preparing, with something selected. */
+const SELECTED: KeyContext = { ...PREP, selected: true };
+/** Typing in a text box, which is selected as it is typed in. */
+const TYPING: KeyContext = { ...SELECTED, typing: true };
+const TEACH: KeyContext = { typing: false, teaching: true, selected: false };
+
+/** The four arrow keys. */
+const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const;
+
+/** The keys that must not be bound twice in the same circumstances: the same keys, and the same need for a selection. */
+const bindingOf = (shortcut: Shortcut): string =>
+  `${shortcut.cmd ? 'cmd+' : ''}${shortcut.shift ? 'shift+' : ''}${shortcut.key.toLowerCase()}${shortcut.selected === undefined ? '' : ` selected:${shortcut.selected}`}`;
 
 describe('the keymap', () => {
   it('picks tools with Pixelmator Pro’s keys', () => {
-    expect(actionFor(press('v'), false)).toBe('tool.select');
-    expect(actionFor(press('V'), false)).toBe('tool.select');
-    expect(actionFor(press('t'), false)).toBe('tool.text');
-    expect(actionFor(press('u'), false)).toBe('tool.shape');
-    expect(actionFor(press('u'), true)).toBeNull();
-    expect(actionFor(press('b'), false)).toBe('tool.pen');
-    expect(actionFor(press('e'), false)).toBe('tool.eraser');
-    expect(actionFor(press('h'), false)).toBe('tool.hand');
+    expect(actionFor(press('v'), PREP)).toBe('tool.select');
+    expect(actionFor(press('V'), PREP)).toBe('tool.select');
+    expect(actionFor(press('t'), PREP)).toBe('tool.text');
+    expect(actionFor(press('u'), PREP)).toBe('tool.shape');
+    expect(actionFor(press('u'), TYPING)).toBeNull();
+    expect(actionFor(press('b'), PREP)).toBe('tool.pen');
+    expect(actionFor(press('e'), PREP)).toBe('tool.eraser');
+    expect(actionFor(press('h'), PREP)).toBe('tool.hand');
   });
 
   it('clears class ink with C, and not while typing', () => {
-    expect(actionFor(press('c'), false)).toBe('ink.clear');
-    expect(actionFor(press('c'), true)).toBeNull();
+    expect(actionFor(press('c'), PREP)).toBe('ink.clear');
+    expect(actionFor(press('c'), TYPING)).toBeNull();
     // Cmd+C is the system's Copy and is left alone.
-    expect(actionFor(press('c', { metaKey: true }), false)).toBeNull();
+    expect(actionFor(press('c', { metaKey: true }), PREP)).toBeNull();
   });
 
   it('undoes with Cmd+Z and redoes with Shift+Cmd+Z', () => {
-    expect(actionFor(press('z', { metaKey: true }), false)).toBe('edit.undo');
-    expect(actionFor(press('Z', { metaKey: true, shiftKey: true }), false)).toBe('edit.redo');
-    expect(actionFor(press('z'), false)).toBeNull();
+    expect(actionFor(press('z', { metaKey: true }), PREP)).toBe('edit.undo');
+    expect(actionFor(press('Z', { metaKey: true, shiftKey: true }), PREP)).toBe('edit.redo');
+    expect(actionFor(press('z'), PREP)).toBeNull();
   });
 
   it('selects everything on the page with Cmd+A, except while typing, when it selects the text', () => {
-    expect(actionFor(press('a', { metaKey: true }), false)).toBe('selection.all');
-    expect(actionFor(press('a', { metaKey: true }), true)).toBeNull();
-    expect(actionFor(press('a'), false)).toBeNull();
+    expect(actionFor(press('a', { metaKey: true }), PREP)).toBe('selection.all');
+    expect(actionFor(press('a', { metaKey: true }), TYPING)).toBeNull();
+    expect(actionFor(press('a'), PREP)).toBeNull();
   });
 
   it('deletes the selection with Delete or Backspace', () => {
-    expect(actionFor(press('Delete'), false)).toBe('selection.delete');
-    expect(actionFor(press('Backspace'), false)).toBe('selection.delete');
+    expect(actionFor(press('Delete'), PREP)).toBe('selection.delete');
+    expect(actionFor(press('Backspace'), PREP)).toBe('selection.delete');
   });
 
   it('opens with Cmd+O, saves with Cmd+S and saves as with Shift+Cmd+S', () => {
-    expect(actionFor(press('o', { metaKey: true }), false)).toBe('file.open');
-    expect(actionFor(press('s', { metaKey: true }), false)).toBe('file.save');
-    expect(actionFor(press('S', { metaKey: true, shiftKey: true }), false)).toBe('file.saveAs');
-    expect(actionFor(press('s'), false)).toBeNull();
+    expect(actionFor(press('o', { metaKey: true }), PREP)).toBe('file.open');
+    expect(actionFor(press('s', { metaKey: true }), PREP)).toBe('file.save');
+    expect(actionFor(press('S', { metaKey: true, shiftKey: true }), PREP)).toBe('file.saveAs');
+    expect(actionFor(press('s'), PREP)).toBeNull();
   });
 
   it('still saves and opens while a text box is being typed in', () => {
-    expect(actionFor(press('s', { metaKey: true }), true)).toBe('file.save');
-    expect(actionFor(press('s', { metaKey: true, shiftKey: true }), true)).toBe('file.saveAs');
-    expect(actionFor(press('o', { metaKey: true }), true)).toBe('file.open');
+    expect(actionFor(press('s', { metaKey: true }), TYPING)).toBe('file.save');
+    expect(actionFor(press('s', { metaKey: true, shiftKey: true }), TYPING)).toBe('file.saveAs');
+    expect(actionFor(press('o', { metaKey: true }), TYPING)).toBe('file.open');
   });
 
   it('while a text box is being typed in, keeps Esc and drops the other single keys', () => {
-    expect(actionFor(press('Escape'), true)).toBe('escape');
-    for (const key of ['v', 't', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']) {
-      expect(actionFor(press(key), true), key).toBeNull();
+    expect(actionFor(press('Escape'), TYPING)).toBe('escape');
+    for (const key of ['v', 't', 'Backspace', 'Delete', 'PageUp', 'PageDown']) {
+      expect(actionFor(press(key), TYPING), key).toBeNull();
     }
     // Undo and redo are left to the text box, which undoes typing.
-    expect(actionFor(press('z', { metaKey: true }), true)).toBeNull();
-    expect(actionFor(press('z', { metaKey: true, shiftKey: true }), true)).toBeNull();
+    expect(actionFor(press('z', { metaKey: true }), TYPING)).toBeNull();
+    expect(actionFor(press('z', { metaKey: true, shiftKey: true }), TYPING)).toBeNull();
   });
 
-  it('turns pages with the arrow keys and Page Up and Page Down', () => {
-    expect(actionFor(press('ArrowLeft'), false)).toBe('page.previous');
-    expect(actionFor(press('PageUp'), false)).toBe('page.previous');
-    expect(actionFor(press('ArrowRight'), false)).toBe('page.next');
-    expect(actionFor(press('PageDown'), false)).toBe('page.next');
+  it('leaves the arrows to the text box being typed in, held or not, with Shift or not, so they move the caret', () => {
+    for (const key of ARROWS) {
+      for (const shiftKey of [false, true]) {
+        expect(actionFor(press(key, { shiftKey }), TYPING), key).toBeNull();
+        expect(actionFor(held(key, { shiftKey }), TYPING), key).toBeNull();
+        expect(actionFor(press(key, { shiftKey }), { ...TYPING, selected: false }), key).toBeNull();
+      }
+    }
+  });
+
+  it('turns pages with Page Up and Page Down, whatever is selected, in either mode', () => {
+    for (const context of [PREP, SELECTED, TEACH]) {
+      expect(actionFor(press('PageUp'), context)).toBe('page.previous');
+      expect(actionFor(press('PageDown'), context)).toBe('page.next');
+    }
+  });
+
+  it('turns pages with the arrows while preparing with nothing selected: Left and Up back, Right and Down on', () => {
+    expect(actionFor(press('ArrowLeft'), PREP)).toBe('page.previous');
+    expect(actionFor(press('ArrowUp'), PREP)).toBe('page.previous');
+    expect(actionFor(press('ArrowRight'), PREP)).toBe('page.next');
+    expect(actionFor(press('ArrowDown'), PREP)).toBe('page.next');
+    // Shift and an arrow is a larger nudge. With nothing to nudge, it is nothing.
+    for (const key of ARROWS) expect(actionFor(press(key, { shiftKey: true }), PREP), key).toBeNull();
+  });
+
+  it('turns pages with the arrows while teaching, as nothing is selected there', () => {
+    // Even if the window still thinks something is selected from preparing.
+    for (const context of [TEACH, { ...TEACH, selected: true }]) {
+      expect(actionFor(press('ArrowLeft'), context)).toBe('page.previous');
+      expect(actionFor(press('ArrowUp'), context)).toBe('page.previous');
+      expect(actionFor(press('ArrowRight'), context)).toBe('page.next');
+      expect(actionFor(press('ArrowDown'), context)).toBe('page.next');
+      for (const key of ARROWS) expect(actionFor(press(key, { shiftKey: true }), context), key).toBeNull();
+    }
+  });
+
+  it('nudges what is selected with the arrows while preparing, and further with Shift', () => {
+    expect(actionFor(press('ArrowLeft'), SELECTED)).toBe('nudge.left');
+    expect(actionFor(press('ArrowRight'), SELECTED)).toBe('nudge.right');
+    expect(actionFor(press('ArrowUp'), SELECTED)).toBe('nudge.up');
+    expect(actionFor(press('ArrowDown'), SELECTED)).toBe('nudge.down');
+    expect(actionFor(press('ArrowLeft', { shiftKey: true }), SELECTED)).toBe('nudge.farLeft');
+    expect(actionFor(press('ArrowRight', { shiftKey: true }), SELECTED)).toBe('nudge.farRight');
+    expect(actionFor(press('ArrowUp', { shiftKey: true }), SELECTED)).toBe('nudge.farUp');
+    expect(actionFor(press('ArrowDown', { shiftKey: true }), SELECTED)).toBe('nudge.farDown');
+    // Command and an arrow is the system's, and is left alone.
+    for (const key of ARROWS) expect(actionFor(press(key, { metaKey: true }), SELECTED), key).toBeNull();
+  });
+
+  it('keeps nudging while an arrow is held down, and turns no more pages', () => {
+    expect(actionFor(held('ArrowLeft'), SELECTED)).toBe('nudge.left');
+    expect(actionFor(held('ArrowDown', { shiftKey: true }), SELECTED)).toBe('nudge.farDown');
+    for (const context of [PREP, TEACH]) {
+      for (const key of ARROWS) expect(actionFor(held(key), context), key).toBeNull();
+      expect(actionFor(held('PageDown'), context)).toBeNull();
+    }
+  });
+
+  it('does nothing again for any other key held down', () => {
+    for (const shortcut of KEYMAP.filter((each) => !each.repeats)) {
+      const context = shortcut.selected ? SELECTED : PREP;
+      const modifiers = { metaKey: shortcut.cmd ?? false, shiftKey: shortcut.shift ?? false };
+      expect(actionFor(press(shortcut.key, modifiers), context), shortcut.key).toBe(shortcut.action);
+      expect(actionFor(held(shortcut.key, modifiers), context), shortcut.key).toBeNull();
+    }
+    // Only the nudges repeat.
+    expect([...new Set(KEYMAP.filter((each) => each.repeats).map((each) => each.action))].sort()).toEqual(
+      ['nudge.down', 'nudge.farDown', 'nudge.farLeft', 'nudge.farRight', 'nudge.farUp', 'nudge.left', 'nudge.right', 'nudge.up'],
+    );
   });
 
   it('ignores keys that are not bound', () => {
-    expect(actionFor(press('ArrowUp'), false)).toBeNull();
-    expect(actionFor(press('q'), false)).toBeNull();
+    expect(actionFor(press('q'), PREP)).toBeNull();
+    expect(actionFor(press('Home'), SELECTED)).toBeNull();
   });
 
   it('never binds Cmd+Q or Cmd+W, which belong to macOS and Chrome', () => {
@@ -82,10 +166,10 @@ describe('the keymap', () => {
     expect(taken).toEqual([]);
   });
 
-  it('never binds the same keys to two actions', () => {
+  it('never binds the same keys to two actions at once', () => {
     const seen = new Set<string>();
     for (const shortcut of KEYMAP) {
-      const keys = `${shortcut.cmd ? 'cmd+' : ''}${shortcut.shift ? 'shift+' : ''}${shortcut.key.toLowerCase()}`;
+      const keys = bindingOf(shortcut);
       expect(seen.has(keys), `${keys} is bound twice`).toBe(false);
       seen.add(keys);
     }
@@ -98,6 +182,7 @@ describe('shortcuts as shown to a person', () => {
     expect(describeShortcut({ action: 'file.save', key: 's', cmd: true })).toBe('⌘S');
     expect(describeShortcut({ action: 'tool.select', key: 'v' })).toBe('V');
     expect(describeShortcut({ action: 'page.next', key: 'ArrowRight' })).toBe('→');
+    expect(describeShortcut({ action: 'nudge.farUp', key: 'ArrowUp', shift: true })).toBe('⇧↑');
     expect(describeShortcut({ action: 'page.next', key: 'PageDown' })).toBe('Page Down');
     expect(describeShortcut({ action: 'escape', key: 'Escape' })).toBe('Esc');
     expect(describeShortcut({ action: 'selection.delete', key: 'Backspace' })).toBe('Backspace');
@@ -113,7 +198,8 @@ describe('shortcuts as shown to a person', () => {
   });
 
   it('lists every key for an action that has more than one', () => {
-    expect(keysFor('page.next')).toEqual(['→', 'Page Down']);
+    expect(keysFor('page.next')).toEqual(['→', '↓', 'Page Down']);
+    expect(keysFor('nudge.farLeft')).toEqual(['⇧←']);
     expect(keysFor('selection.delete')).toEqual(['Delete', 'Backspace']);
     expect(keyFor('page.previous')).toBe('←');
   });
@@ -145,6 +231,14 @@ describe('shortcuts as shown to a person', () => {
       'edit.redo': true,
       'page.previous': true,
       'page.next': true,
+      'nudge.left': true,
+      'nudge.right': true,
+      'nudge.up': true,
+      'nudge.down': true,
+      'nudge.farLeft': true,
+      'nudge.farRight': true,
+      'nudge.farUp': true,
+      'nudge.farDown': true,
     };
     for (const action of Object.keys(actions) as ShortcutAction[]) {
       expect(keyFor(action), action).not.toBe('');
@@ -153,9 +247,11 @@ describe('shortcuts as shown to a person', () => {
     for (const shortcut of KEYMAP) expect(Object.keys(actions)).toContain(shortcut.action);
   });
 
-  it('keeps single keys clear of each other and of the letters Cmd uses', () => {
-    const singles = KEYMAP.filter((shortcut) => !shortcut.cmd).map((shortcut) => shortcut.key.toLowerCase());
+  it('keeps single keys clear of each other, but for the arrows, which do one thing with a selection and another without', () => {
+    const singles = KEYMAP.filter((shortcut) => !shortcut.cmd && !shortcut.shift).map(bindingOf);
     expect(new Set(singles).size).toBe(singles.length);
+    const twice = KEYMAP.filter((shortcut) => shortcut.selected !== undefined).map((shortcut) => describeShortcut(shortcut));
+    expect([...new Set(twice)].sort()).toEqual(['←', '↑', '→', '↓', '⇧←', '⇧↑', '⇧→', '⇧↓'].sort());
   });
 });
 
@@ -168,30 +264,30 @@ describe('actionFor', () => {
   ] satisfies Shortcut[];
 
   it('matches a letter in either case', () => {
-    expect(actionFor(press('v'), false, keymap)).toBe('page.next');
-    expect(actionFor(press('V'), false, keymap)).toBe('page.next');
+    expect(actionFor(press('v'), PREP, keymap)).toBe('page.next');
+    expect(actionFor(press('V'), PREP, keymap)).toBe('page.next');
   });
 
   it('tells Cmd+Z from Shift+Cmd+Z', () => {
-    expect(actionFor(press('z', { metaKey: true }), false, keymap)).toBe('page.previous');
-    expect(actionFor(press('Z', { metaKey: true, shiftKey: true }), false, keymap)).toBe('page.next');
+    expect(actionFor(press('z', { metaKey: true }), PREP, keymap)).toBe('page.previous');
+    expect(actionFor(press('Z', { metaKey: true, shiftKey: true }), PREP, keymap)).toBe('page.next');
   });
 
   it('does not fire a single-key shortcut when a modifier is held', () => {
-    expect(actionFor(press('v', { metaKey: true }), false, keymap)).toBeNull();
-    expect(actionFor(press('v', { shiftKey: true }), false, keymap)).toBeNull();
-    expect(actionFor(press('v', { ctrlKey: true }), false, keymap)).toBeNull();
-    expect(actionFor(press('v', { altKey: true }), false, keymap)).toBeNull();
+    expect(actionFor(press('v', { metaKey: true }), PREP, keymap)).toBeNull();
+    expect(actionFor(press('v', { shiftKey: true }), PREP, keymap)).toBeNull();
+    expect(actionFor(press('v', { ctrlKey: true }), PREP, keymap)).toBeNull();
+    expect(actionFor(press('v', { altKey: true }), PREP, keymap)).toBeNull();
   });
 
   it('does not fire a Command shortcut without Command', () => {
-    expect(actionFor(press('z'), false, keymap)).toBeNull();
+    expect(actionFor(press('z'), PREP, keymap)).toBeNull();
   });
 
   it('turns single-key shortcuts off while typing, and keeps Command ones on', () => {
-    expect(actionFor(press('v'), true, keymap)).toBeNull();
-    expect(actionFor(press('z', { metaKey: true }), true, keymap)).toBe('page.previous');
-    expect(actionFor(press('ArrowRight'), true)).toBeNull();
+    expect(actionFor(press('v'), TYPING, keymap)).toBeNull();
+    expect(actionFor(press('z', { metaKey: true }), TYPING, keymap)).toBe('page.previous');
+    expect(actionFor(press('ArrowRight'), TYPING)).toBeNull();
   });
 
   it('lets a shortcut say for itself whether it works while typing', () => {
@@ -199,8 +295,31 @@ describe('actionFor', () => {
       { action: 'escape', key: 'Escape', whileTyping: true },
       { action: 'edit.undo', key: 'z', cmd: true, whileTyping: false },
     ] satisfies Shortcut[];
-    expect(actionFor(press('Escape'), true, stated)).toBe('escape');
-    expect(actionFor(press('z', { metaKey: true }), true, stated)).toBeNull();
-    expect(actionFor(press('z', { metaKey: true }), false, stated)).toBe('edit.undo');
+    expect(actionFor(press('Escape'), TYPING, stated)).toBe('escape');
+    expect(actionFor(press('z', { metaKey: true }), TYPING, stated)).toBeNull();
+    expect(actionFor(press('z', { metaKey: true }), PREP, stated)).toBe('edit.undo');
+  });
+
+  it('lets a shortcut need something selected, or nothing, and counts nothing as selected while teaching', () => {
+    const either = [
+      { action: 'page.next', key: 'n', selected: true },
+      { action: 'page.previous', key: 'n', selected: false },
+      { action: 'tool.pen', key: 'b' },
+    ] satisfies Shortcut[];
+    expect(actionFor(press('n'), SELECTED, either)).toBe('page.next');
+    expect(actionFor(press('n'), PREP, either)).toBe('page.previous');
+    expect(actionFor(press('n'), { ...TEACH, selected: true }, either)).toBe('page.previous');
+    for (const context of [PREP, SELECTED, TEACH]) expect(actionFor(press('b'), context, either)).toBe('tool.pen');
+  });
+
+  it('hears a key held down again only for a shortcut that repeats', () => {
+    const repeating = [
+      { action: 'page.next', key: 'n', repeats: true },
+      { action: 'page.previous', key: 'p' },
+    ] satisfies Shortcut[];
+    expect(actionFor(press('n'), PREP, repeating)).toBe('page.next');
+    expect(actionFor(held('n'), PREP, repeating)).toBe('page.next');
+    expect(actionFor(press('p'), PREP, repeating)).toBe('page.previous');
+    expect(actionFor(held('p'), PREP, repeating)).toBeNull();
   });
 });

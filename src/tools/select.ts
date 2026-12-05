@@ -1,7 +1,8 @@
 import { isTextObject } from '../format';
 import type { LessonObject } from '../format';
-import { edit, findObject, isLocked, limitMove, positionOf } from '../model';
+import { findObject } from '../model';
 import type { PageView } from '../view/page-view';
+import { Carry } from './carry';
 import type { TextEditing } from './text-editing';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
@@ -67,28 +68,8 @@ export class SelectTool implements Tool {
   #drag(pointer: PagePointer, clickSelects: string | null): Gesture {
     const workspace = this.#workspace;
     const view = this.#view;
-    const page = workspace.page;
-    const selected = new Set(workspace.selection);
-
-    /**
-     * The selected objects a drag can move: text, shapes and permanent ink.
-     * One that is locked can still be selected by its row, and stays put.
-     */
-    const moving: Array<{ object: LessonObject; element: HTMLElement; position: [x: number, y: number] }> = [];
-    for (const object of page.objects) {
-      const element = view.objects.elementFor(object.id);
-      const position = positionOf(object);
-      if (!selected.has(object.id) || isLocked(object, workspace.locks)) continue;
-      if (element && position) moving.push({ object, element, position });
-    }
-    const positions = moving.map(({ position }) => position);
-
+    const carry = new Carry(workspace, view);
     let moved = false;
-    /** How far everything would move if dropped now, in points. */
-    let by: [dx: number, dy: number] = [0, 0];
-    const showInPlace = (): void => {
-      for (const { element } of moving) element.style.translate = '';
-    };
 
     return {
       move(event) {
@@ -96,26 +77,15 @@ export class SelectTool implements Tool {
         const dy = event.clientY - pointer.clientY;
         if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
         moved = true;
-
-        by = limitMove(positions, [dx / view.scale, dy / view.scale], page.size);
-        // Show the move without touching the lesson. It is saved on release.
-        for (const { element } of moving) element.style.translate = `${by[0]}px ${by[1]}px`;
+        carry.showMoved([dx / view.scale, dy / view.scale]);
       },
 
       up() {
-        showInPlace();
-        if (!moved) {
-          if (clickSelects) workspace.select([clickSelects]);
-          return;
-        }
-        const [dx, dy] = by;
-        if (dx === 0 && dy === 0) return;
-        const ids = moving.map(({ object }) => object.id);
-        const command = edit.moveObjects(page, ids, dx, dy, workspace.locks);
-        if (command) workspace.run(command);
+        if (moved) carry.save();
+        else if (clickSelects) workspace.select([clickSelects]);
       },
 
-      cancel: showInPlace,
+      cancel: () => carry.putBack(),
     };
   }
 }

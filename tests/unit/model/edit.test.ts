@@ -98,7 +98,7 @@ describe('what undo leaves behind', () => {
   it('puts a changed object back as it was, field for field in the same order', async () => {
     const { doc, page } = await open();
     const before = JSON.stringify(doc.lesson);
-    doc.execute(edit.moveObjects(page(), ['o2', 'o5', 'o11'], 30, 40)!);
+    doc.execute(edit.moveObjects(page(), ['o2', 'o5', 'o11'], 30, 40, measureText)!);
     doc.execute(edit.labelShapes(page(), ['o7'], 'New')!);
     doc.undo();
     doc.undo();
@@ -124,7 +124,7 @@ describe('what an edit leaves alone', () => {
     const [pageBefore, otherPage] = [page(), second()];
     const [moved, untouched, classInk] = [byId(page(), 'o1'), byId(page(), 'o7'), byId(page(), 'k1')];
 
-    doc.execute(edit.moveObjects(page(), ['o1'], 5, 5)!);
+    doc.execute(edit.moveObjects(page(), ['o1'], 5, 5, measureText)!);
 
     expect(page()).not.toBe(pageBefore);
     expect(byId(page(), 'o1')).not.toBe(moved);
@@ -140,7 +140,7 @@ describe('what an edit leaves alone', () => {
   it('gives back the very same objects on undo', async () => {
     const { doc, page } = await open();
     const [pageBefore, moved] = [page(), byId(page(), 'o1')];
-    doc.execute(edit.moveObjects(page(), ['o1'], 5, 5)!);
+    doc.execute(edit.moveObjects(page(), ['o1'], 5, 5, measureText)!);
     doc.undo();
     expect(page()).toBe(pageBefore);
     expect(byId(page(), 'o1')).toBe(moved);
@@ -521,7 +521,7 @@ describe('shapes drawn in class', () => {
 describe('moving and arranging', () => {
   it('moves text, shapes and ink together by one amount, to a hundredth of a point', async () => {
     const { doc, page } = await open();
-    run(doc, edit.moveObjects(page(), ['o11', 'o2', 'o1'], 10.004, -5.005));
+    run(doc, edit.moveObjects(page(), ['o11', 'o2', 'o1'], 10.004, -5.005, measureText));
 
     expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 110, y: 117 });
     expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 100, y: 105 });
@@ -533,8 +533,8 @@ describe('moving and arranging', () => {
 
   it('has nothing to move when none of the objects is on the page', async () => {
     const { page } = await open();
-    expect(edit.moveObjects(page(), ['o13'], 5, 5)).toBeNull();
-    expect(edit.moveObjects(page(), [], 5, 5)).toBeNull();
+    expect(edit.moveObjects(page(), ['o13'], 5, 5, measureText)).toBeNull();
+    expect(edit.moveObjects(page(), [], 5, 5, measureText)).toBeNull();
   });
 
   it('lines objects up by an edge, using the measured size of text', async () => {
@@ -565,22 +565,49 @@ describe('moving and arranging', () => {
 
   it('sets a typed number, as a move or a resize', async () => {
     const { doc, page } = await open();
-    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'x', 12));
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'x', 12, measureText));
     expect(doc.undoLabel).toBe('Move');
-    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'height', 80));
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'height', 80, measureText));
     expect(doc.undoLabel).toBe('Resize');
     expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 12, height: 80 });
 
     // A width typed for a text box is one it wraps at from then on.
-    run(doc, edit.setFrameField(page(), byId(page(), 'o2'), 'width', 240));
+    run(doc, edit.setFrameField(page(), byId(page(), 'o2'), 'width', 240, measureText));
     expect(byId<TextObject>(page(), 'o2')).toMatchObject({ width: 240, autoWidth: false });
+  });
+
+  it('measures again a text box that hugs its words when it is moved across, as the page’s edge wraps it', async () => {
+    const { doc, second } = await open();
+    // The heading is 80 across a page 792 wide, and its words measure 396.
+    // Moved 400 further, it has only 312 before the edge, and wraps there.
+    run(doc, edit.moveObjects(second(), ['o14'], 400, 0, measureText));
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ x: 480, width: 312, autoWidth: true });
+    // Moved back, it has the room for its words again.
+    run(doc, edit.moveObjects(second(), ['o14'], -400, 0, measureText));
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ x: 80, width: 396 });
+    // So does a box placed by typing its X, or lined up with others.
+    run(doc, edit.setFrameField(second(), byId(second(), 'o14'), 'x', 500, measureText));
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ x: 500, width: 292 });
+    run(doc, edit.alignObjects(second(), ['o14', 'o15'], 'left', measureText));
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ x: 100, width: 396 });
+  });
+
+  it('does not measure a box moved only up or down, or one that wraps at a width of its own', async () => {
+    const { doc, second } = await open();
+    // Saved 400 wide, though its words measure 396 here: nothing that could change how it wraps has happened.
+    run(doc, edit.moveObjects(second(), ['o14'], 0, 30, measureText));
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ y: 120, width: 400 });
+    run(doc, edit.setFrameField(second(), byId(second(), 'o14'), 'y', 60, measureText));
+    expect(byId<TextObject>(second(), 'o14').width).toBe(400);
+    run(doc, edit.moveObjects(second(), ['o17'], 250, 0, measureText));
+    expect(byId<TextObject>(second(), 'o17')).toMatchObject({ x: 650, width: 300 });
   });
 
   it('has no typed number to set for ink, and refuses one a shape cannot have', async () => {
     const { doc, page } = await open();
-    expect(edit.setFrameField(page(), byId(page(), 'o10'), 'x', 12)).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o10'), 'x', 12, measureText)).toBeNull();
 
-    const tooNarrow = edit.setFrameField(page(), byId(page(), 'o1'), 'width', -5)!;
+    const tooNarrow = edit.setFrameField(page(), byId(page(), 'o1'), 'width', -5, measureText)!;
     expect(() => doc.execute(tooNarrow)).toThrow(CommandError);
     expect(byId<ShapeObject>(page(), 'o1').width).toBe(430);
   });
@@ -729,12 +756,12 @@ describe('locking', () => {
   it('passes over a locked object when objects are moved, unless locks are ignored', async () => {
     const { doc, page } = await open();
     lock(doc, 'o1');
-    run(doc, edit.moveObjects(page(), ['o1', 'o2'], 10, 0));
+    run(doc, edit.moveObjects(page(), ['o1', 'o2'], 10, 0, measureText));
     expect(byId<ShapeObject>(page(), 'o1').x).toBe(90);
     expect(byId<TextObject>(page(), 'o2').x).toBe(110);
-    expect(edit.moveObjects(page(), ['o1'], 10, 0)).toBeNull();
+    expect(edit.moveObjects(page(), ['o1'], 10, 0, measureText)).toBeNull();
 
-    run(doc, edit.moveObjects(page(), ['o1'], 10, 0, 'ignored'));
+    run(doc, edit.moveObjects(page(), ['o1'], 10, 0, measureText, 'ignored'));
     expect(byId<ShapeObject>(page(), 'o1').x).toBe(100);
   });
 
@@ -753,10 +780,10 @@ describe('locking', () => {
   it('sets no typed number for a locked object, unless locks are ignored', async () => {
     const { doc, page } = await open();
     lock(doc, 'o1');
-    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'x', 12)).toBeNull();
-    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'width', 200)).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'x', 12, measureText)).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'width', 200, measureText)).toBeNull();
 
-    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'width', 200, 'ignored'));
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'width', 200, measureText, 'ignored'));
     expect(byId<ShapeObject>(page(), 'o1').width).toBe(200);
   });
 

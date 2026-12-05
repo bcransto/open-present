@@ -137,14 +137,24 @@ export function setPageSize(page: Page, size: readonly [width: number, height: n
     if (!position) continue;
     const dx = Math.min(0, width - KEEP_ON_PAGE - position[0]);
     const dy = Math.min(0, height - KEEP_ON_PAGE - position[1]);
-    const patch: Record<string, unknown> = { ...(dx < 0 || dy < 0 ? movePatch(object, dx, dy) : null) };
-    if (isTextObject(object) && object.autoWidth) {
-      const measured = hugWidth(measureText({ ...object, ...patch }, width).width);
-      if (measured !== object.width) patch.width = measured;
-    }
-    if (Object.keys(patch).length > 0) commands.push(updateObject(page.id, object.id, patch as ObjectPatch, label));
+    const moved = (dx < 0 || dy < 0 ? movePatch(object, dx, dy) : null) ?? {};
+    const patch = measuredAgain(object, moved, width, measureText);
+    if (Object.keys(patch).length > 0) commands.push(updateObject(page.id, object.id, patch, label));
   }
   return asOne(label, commands);
+}
+
+/**
+ * A text box that hugs its words wraps at the page's right edge, so its saved
+ * width depends on how far it is from that edge. This is a change to an
+ * object with such a box's width measured again, as it will be once the
+ * change is made, if that comes out different. Anything else is given the
+ * change as it is.
+ */
+function measuredAgain(object: LessonObject, patch: ObjectPatch, pageWidth: number, measureText: TextMeasurer): ObjectPatch {
+  if (!isTextObject(object) || !object.autoWidth) return patch;
+  const width = hugWidth(measureText({ ...object, ...patch } as TextObject, pageWidth).width);
+  return width === object.width ? patch : { ...patch, width };
 }
 
 // ---- Text ----
@@ -337,25 +347,39 @@ export function resetPage(page: Page): Command | null {
 
 // ---- Moving and arranging ----
 
-/** Moves each object by its own amount, as one step. A kind of object that cannot be moved is passed over. */
-export function moveEach(page: Page, moves: readonly Move[], label: string): Command | null {
+/**
+ * Moves each object by its own amount, as one step. A kind of object that
+ * cannot be moved is passed over. A text box that hugs its words, moved
+ * across, is measured again where it ends up.
+ */
+export function moveEach(page: Page, moves: readonly Move[], label: string, measureText: TextMeasurer): Command | null {
   const commands: Command[] = [];
   for (const { id, dx, dy } of moves) {
     const object = findObject(page, id);
     // The new place is rounded to a hundredth of a point, so that a measured
     // size does not put a long tail of digits in the file.
     const patch = object && movePatch(object, dx, dy);
-    if (patch) commands.push(updateObject(page.id, id, patch, label));
+    if (!object || !patch) continue;
+    // A move straight up or down cannot change how far it is from the right edge.
+    commands.push(updateObject(page.id, id, dx === 0 ? patch : measuredAgain(object, patch, page.size[0], measureText), label));
   }
   return asOne(label, commands);
 }
 
 /** Moves these objects together by one amount, as dragging them does. */
-export function moveObjects(page: Page, ids: readonly string[], dx: number, dy: number, locks: Locks = 'kept'): Command | null {
+export function moveObjects(
+  page: Page,
+  ids: readonly string[],
+  dx: number,
+  dy: number,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
   return moveEach(
     page,
     unlockedOn(page, ids, locks).map((object) => ({ id: object.id, dx, dy })),
     'Move',
+    measureText,
   );
 }
 
@@ -411,7 +435,7 @@ export function alignObjects(
   measureText: TextMeasurer,
   locks: Locks = 'kept',
 ): Command | null {
-  return moveEach(page, alignMoves(measure(unlockedOn(page, ids, locks), page, measureText), how), 'Align');
+  return moveEach(page, alignMoves(measure(unlockedOn(page, ids, locks), page, measureText), how), 'Align', measureText);
 }
 
 /**
@@ -425,15 +449,27 @@ export function distributeObjects(
   measureText: TextMeasurer,
   locks: Locks = 'kept',
 ): Command | null {
-  return moveEach(page, distributeMoves(measure(unlockedOn(page, ids, locks), page, measureText), axis), 'Distribute');
+  return moveEach(page, distributeMoves(measure(unlockedOn(page, ids, locks), page, measureText), axis), 'Distribute', measureText);
 }
 
-/** Sets one of the numbers typed to place or size an object. `null` for a kind of object that does not have it, or one that is locked. */
-export function setFrameField(page: Page, object: LessonObject, field: FrameField, value: number, locks: Locks = 'kept'): Command | null {
+/**
+ * Sets one of the numbers typed to place or size an object. `null` for a kind
+ * of object that does not have it, or one that is locked. A text box that
+ * hugs its words, given an X, is measured again there.
+ */
+export function setFrameField(
+  page: Page,
+  object: LessonObject,
+  field: FrameField,
+  value: number,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
   if (isLocked(object, locks)) return null;
   const patch = framePatch(object, field, value);
+  if (!patch) return null;
   const label = field === 'x' || field === 'y' ? 'Move' : 'Resize';
-  return patch && updateObject(page.id, object.id, patch, label);
+  return updateObject(page.id, object.id, field === 'x' ? measuredAgain(object, patch, page.size[0], measureText) : patch, label);
 }
 
 // ---- Layers and order ----

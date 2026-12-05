@@ -101,8 +101,9 @@ test.describe('changing what the pointer is for drops what it was doing', () => 
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toHaveText('1 / 2');
 
+    // The shape is selected, so an arrow would nudge it. Page Down turns the page whatever is selected.
     await drag(page, [160, 160], [300, 320], { release: false });
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('PageDown');
     await expect(counter(page)).toHaveText('2 / 2');
     await page.mouse.up();
 

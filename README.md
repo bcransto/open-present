@@ -102,8 +102,10 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `H`                  | Hand, to scroll a portrait page by dragging                |
 | `C`                  | Clear the class ink on this page                           |
 | `Esc`                | Finish a text box, or clear the selection; back to Select  |
-| `←` `Page Up`        | Previous page                                              |
-| `→` `Page Down`      | Next page                                                  |
+| `←` `↑` `Page Up`    | Previous page                                              |
+| `→` `↓` `Page Down`  | Next page                                                  |
+| `←` `→` `↑` `↓`      | Nudge what is selected by a point                          |
+| `⇧←` `⇧→` `⇧↑` `⇧↓`  | Nudge what is selected by ten points                       |
 | `Delete` `Backspace` | Delete what is selected                                    |
 | `⌘A`                 | Select everything on the page                              |
 | `⌘Z`                 | Undo                                                       |
@@ -111,6 +113,12 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⌘O`                 | Open a lesson                                              |
 | `⌘S`                 | Save                                                       |
 | `⇧⌘S`                | Save As                                                    |
+
+The arrow keys do one of three things. While you are typing in a text box, they move the caret,
+and `Esc` finishes the box and leaves it selected. In Prep, with something selected, they nudge it,
+as a drag would move it: a locked object stays put unless locks are ignored, and ten points of each
+object stay on the page. An arrow held down keeps nudging, and the whole move is one step to undo.
+With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page Down` always do.
 
 With the Select tool, Shift and a click adds an object to the selection or takes it out. With the
 Shape tool, holding Shift draws a square, a circle, or a line at a multiple of 45 degrees.
@@ -402,9 +410,9 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: nudging with the arrow keys, selecting by dragging a box,
-resizing by dragging, copy and paste, images, grouping objects, objects that appear
-one after another, a cover to pull down over a page, polygons, and a library of saved objects.
+Being built now, a stage at a time: selecting by dragging a box, resizing by dragging, copy and
+paste, images, grouping objects, objects that appear one after another, a cover to pull down over a
+page, polygons, and a library of saved objects.
 
 Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
 read and edit lessons (the command line tool is how Claude builds lessons for now), importing

@@ -331,6 +331,14 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await stroke(page, [100, 220], [113, 231]);
     const dragged = (await save()).lesson.pages[0]!.objects;
 
+    // The heading nudged with the arrow keys: held down with Shift, three presses of ten, then one press of one.
+    await selectRows(page, 'Kinetic energy');
+    await page.keyboard.down('Shift');
+    for (let press = 0; press < 3; press++) await page.keyboard.down('ArrowRight');
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('Shift');
+    await page.keyboard.press('ArrowDown');
+
     // Lined up and spaced out.
     await selectRows(page, 'Reveal', 'Ellipse');
     await arrange.getByRole('button', { name: 'Align top edges' }).click();
@@ -510,6 +518,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'setFrameField', id: 'o4', field: 'height', value: 80 },
 
       { do: 'moveObjects', ids: ['o3'], by: [buttonDragged.x - button.x, buttonDragged.y - button.y] },
+      { do: 'moveObjects', ids: ['o1'], by: [30, 0] },
+      { do: 'moveObjects', ids: ['o1'], by: [0, 1] },
       { do: 'alignObjects', ids: ['o3', 'o4'], how: 'top' },
       { do: 'distributeObjects', ids: ['o3', 'o4', 'o5'], axis: 'horizontal' },
       { do: 'sendToLayer', ids: ['o5'], layer: 'base' },
@@ -570,7 +580,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     expect(report.steps.map((step) => step.did)).toEqual([
       'Add Text', 'Add Text', 'Add Shape', 'Add Shape', 'Add Shape', 'Draw', 'Draw',
       'Change Text', 'Change Text', 'Resize', 'Change Width', 'Change Width', 'Hide at Start', 'Change Label', 'Change Shape', 'Change Shape', 'Change Action', 'Move', 'Resize',
-      'Move', 'Align', 'Distribute', 'Change Layer', 'Reorder', 'Reorder',
+      'Move', 'Move', 'Move', 'Align', 'Distribute', 'Change Layer', 'Reorder', 'Reorder',
       'Change Text', 'Undo Change Text', 'Redo Change Text',
       'Add Shape', 'Change Action', 'Delete',
       'Add Page', 'Add Text', 'Edit Text',

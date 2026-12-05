@@ -95,13 +95,14 @@ async function buildLesson(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Red', exact: true }).click();
   await addText(page, 160, 320, 'Energy of motion');
 
-  await page.keyboard.press('ArrowRight');
+  // The new box is selected, so the arrows would nudge it. Page Down turns the page whatever is selected.
+  await page.keyboard.press('PageDown');
   await expect(counter(page)).toHaveText('2 / 3');
   await addText(page, 200, 120, 'Potential energy');
   await page.getByLabel('Size', { exact: true }).fill('30');
   await page.getByLabel('Size', { exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Align centre', exact: true }).click();
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('PageUp');
   await expect(counter(page)).toHaveText('1 / 3');
 }
 
