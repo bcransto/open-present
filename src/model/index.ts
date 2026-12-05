@@ -28,6 +28,7 @@ export type { Frame, FrameField, ObjectKind } from './kinds';
 export { canMoveInClass, classInkOn, classOffset, isClassInk, positionInClass } from './in-class';
 export { isLocked } from './locks';
 export type { Locks } from './locks';
+export { canBeSelectedOnPage, selectableOn } from './selection';
 export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
 export { LARGEST_PAGE_SIDE, LETTER, PAGE_SIZES, SMALLEST_PAGE_SIDE, WIDESCREEN, blankLesson, blankPage } from './blank';

@@ -1,4 +1,4 @@
-import { isKnownObject, isShapeObject, isTextObject } from '../format';
+import { isShapeObject, isTextObject } from '../format';
 import type {
   AssetMap,
   LayerName,
@@ -21,9 +21,8 @@ import {
   findObject,
   hasAction,
   hiddenOn,
-  isClassInk,
-  isLocked,
   pageInViewAfter,
+  selectableOn,
   shapeStyleOf,
   textStyleOf,
 } from '../model';
@@ -422,20 +421,15 @@ export class Session implements Workspace {
   }
 
   /**
-   * Selects everything that can be seen on the page in view and picked up.
-   * An object of a kind from a newer version is not drawn, so it is left out:
-   * it should not be deleted or moved along with the rest by someone who
-   * cannot see it. A locked object is left out too, as a click passes it by.
-   * The row in the layers panel still selects either on purpose. Class ink is
-   * never picked up, one stroke at a time, so it is left out as well.
+   * Selects everything on the page in view that can be selected on the page.
+   * What that leaves out is the model's to say: see `canBeSelectedOnPage`.
+   * The row in the layers panel still selects any of it on purpose.
    */
   selectAll(): void {
     if (this.#mode === 'teach') return;
     this.finishEditing();
     this.#tool = 'select';
-    this.#selection = this.page.objects
-      .filter((object) => isKnownObject(object) && !isLocked(object, this.locks) && !isClassInk(object))
-      .map((object) => object.id);
+    this.#selection = selectableOn(this.page, this.locks);
   }
 
   /** The selected objects, in the order they sit on the page. */
