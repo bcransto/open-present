@@ -31,6 +31,17 @@ export function classOffset(object: LessonObject): [dx: number, dy: number] {
 }
 
 /**
+ * An object as it was prepared: without how far it has been dragged in class.
+ * That happened to the original, in a class, so a copy of an object is made
+ * from this. The very same object if it was never moved.
+ */
+export function asPrepared<T extends LessonObject>(object: T): T {
+  if (object.movedInClass === undefined) return object;
+  const { movedInClass: _moved, ...prepared } = object;
+  return prepared as T;
+}
+
+/**
  * Where an object is while teaching, as the point a drag moves: where it was
  * prepared, and as far from there as it has been dragged in class. `null` for
  * a kind of object from a newer build, which has no place this one knows.

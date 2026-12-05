@@ -27,7 +27,7 @@ export {
   touchesBox,
 } from './kinds';
 export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
-export { canMoveInClass, classInkOn, classOffset, isClassInk, positionInClass } from './in-class';
+export { asPrepared, canMoveInClass, classInkOn, classOffset, isClassInk, positionInClass } from './in-class';
 export { handlesOf, resizePatch } from './resize';
 export type { Handle } from './resize';
 export { isLocked } from './locks';

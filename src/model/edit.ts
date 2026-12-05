@@ -18,7 +18,7 @@ import {
 } from './commands';
 import type { ObjectPatch } from './commands';
 import type { TextMeasurer } from './geometry';
-import { canMoveInClass, classOffset, isClassInk, positionInClass } from './in-class';
+import { asPrepared, canMoveInClass, classOffset, isClassInk, positionInClass } from './in-class';
 import { strokeTouches, toHundredths } from './ink';
 import type { PenStyle } from './ink';
 import { fitPatch, movePatch, positionOf } from './kinds';
@@ -109,7 +109,7 @@ export function deletePage(page: Page): Command {
 export function duplicatePage(lesson: Lesson, page: Page, newId: (prefix: 'p' | 'o') => string): Command {
   const id = newId('p');
   const prepared = page.objects.filter((object) => object.layer !== 'class');
-  const objects = copiesOf(prepared, () => newId('o')).map(({ movedInClass: _moved, ...object }) => object);
+  const objects = copiesOf(prepared, () => newId('o')).map(asPrepared);
   const copy: Page = { ...page, id, objects };
   return addPage(copy, lesson.pages.indexOf(page) + 1, 'Duplicate Page');
 }
