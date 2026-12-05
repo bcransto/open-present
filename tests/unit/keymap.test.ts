@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEYMAP, actionFor, describeShortcut, keyFor, keysFor, withKey } from '../../src/keymap';
+import { KEYMAP, actionFor, clipboardActionFor, describeShortcut, isClipboardAction, keyFor, keysFor, withKey } from '../../src/keymap';
 import type { KeyContext, KeyPress, Shortcut, ShortcutAction } from '../../src/keymap';
 
 /** A key going down for the first time, with these modifiers held. */
@@ -21,9 +21,9 @@ const TEACH: KeyContext = { typing: false, teaching: true, selected: false };
 /** The four arrow keys. */
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const;
 
-/** The keys that must not be bound twice in the same circumstances: the same keys, and the same need for a selection. */
+/** The keys that must not be bound twice in the same circumstances: the same keys, the same need for a selection, and the same mode. */
 const bindingOf = (shortcut: Shortcut): string =>
-  `${shortcut.cmd ? 'cmd+' : ''}${shortcut.shift ? 'shift+' : ''}${shortcut.key.toLowerCase()}${shortcut.selected === undefined ? '' : ` selected:${shortcut.selected}`}`;
+  `${shortcut.cmd ? 'cmd+' : ''}${shortcut.shift ? 'shift+' : ''}${shortcut.key.toLowerCase()}${shortcut.selected === undefined ? '' : ` selected:${shortcut.selected}`}${shortcut.teaching === undefined ? '' : ` teaching:${shortcut.teaching}`}`;
 
 describe('the keymap', () => {
   it('picks tools with Pixelmator Pro’s keys', () => {
@@ -40,8 +40,51 @@ describe('the keymap', () => {
   it('clears class ink with C, and not while typing', () => {
     expect(actionFor(press('c'), PREP)).toBe('ink.clear');
     expect(actionFor(press('c'), TYPING)).toBeNull();
-    // Cmd+C is the system's Copy and is left alone.
+    // Cmd+C is Copy, which is not acted on as a key press.
     expect(actionFor(press('c', { metaKey: true }), PREP)).toBeNull();
+  });
+
+  it('leaves the keys for copy, cut and paste to the browser, which raises a clipboard event for each', () => {
+    for (const context of [PREP, SELECTED, TYPING, TEACH]) {
+      for (const key of ['c', 'x', 'v']) expect(actionFor(press(key, { metaKey: true }), context), key).toBeNull();
+    }
+    // They are in the keymap all the same, under the keys the browser gives them, so that they are listed with the rest.
+    expect(KEYMAP.filter((shortcut) => isClipboardAction(shortcut.action)).map((shortcut) => [shortcut.action, describeShortcut(shortcut)])).toEqual([
+      ['clipboard.copy', '⌘C'],
+      ['clipboard.cut', '⌘X'],
+      ['clipboard.paste', '⌘V'],
+    ]);
+  });
+
+  it('copies and cuts what is selected when the browser says to, while preparing', () => {
+    expect(clipboardActionFor('copy', SELECTED)).toBe('clipboard.copy');
+    expect(clipboardActionFor('cut', SELECTED)).toBe('clipboard.cut');
+    // With nothing selected there is nothing to copy, and the clipboard is left as it is.
+    for (const context of [PREP, TEACH, { ...TEACH, selected: true }]) {
+      expect(clipboardActionFor('copy', context)).toBeNull();
+      expect(clipboardActionFor('cut', context)).toBeNull();
+    }
+  });
+
+  it('pastes when the browser says to, while preparing, whatever is selected, and never while teaching', () => {
+    expect(clipboardActionFor('paste', PREP)).toBe('clipboard.paste');
+    expect(clipboardActionFor('paste', SELECTED)).toBe('clipboard.paste');
+    expect(clipboardActionFor('paste', TEACH)).toBeNull();
+  });
+
+  it('leaves copy, cut and paste to a text box that is being typed in, for its words', () => {
+    expect(clipboardActionFor('copy', TYPING)).toBeNull();
+    expect(clipboardActionFor('cut', TYPING)).toBeNull();
+    expect(clipboardActionFor('paste', TYPING)).toBeNull();
+    expect(clipboardActionFor('paste', { ...PREP, typing: true })).toBeNull();
+  });
+
+  it('duplicates what is selected with Cmd+D while preparing, and not while typing', () => {
+    expect(actionFor(press('d', { metaKey: true }), SELECTED)).toBe('selection.duplicate');
+    expect(actionFor(press('d', { metaKey: true }), PREP)).toBeNull();
+    expect(actionFor(press('d', { metaKey: true }), TYPING)).toBeNull();
+    expect(actionFor(press('d', { metaKey: true }), { ...TEACH, selected: true })).toBeNull();
+    expect(actionFor(press('d'), SELECTED)).toBeNull();
   });
 
   it('undoes with Cmd+Z and redoes with Shift+Cmd+Z', () => {
@@ -144,7 +187,8 @@ describe('the keymap', () => {
   });
 
   it('does nothing again for any other key held down', () => {
-    for (const shortcut of KEYMAP.filter((each) => !each.repeats)) {
+    // Copy, cut and paste are not acted on as key presses at all.
+    for (const shortcut of KEYMAP.filter((each) => !each.repeats && !isClipboardAction(each.action))) {
       const context = shortcut.selected ? SELECTED : PREP;
       const modifiers = { metaKey: shortcut.cmd ?? false, shiftKey: shortcut.shift ?? false };
       expect(actionFor(press(shortcut.key, modifiers), context), shortcut.key).toBe(shortcut.action);
@@ -227,6 +271,10 @@ describe('shortcuts as shown to a person', () => {
       escape: true,
       'selection.all': true,
       'selection.delete': true,
+      'selection.duplicate': true,
+      'clipboard.copy': true,
+      'clipboard.cut': true,
+      'clipboard.paste': true,
       'edit.undo': true,
       'edit.redo': true,
       'page.previous': true,
@@ -250,7 +298,8 @@ describe('shortcuts as shown to a person', () => {
   it('keeps single keys clear of each other, but for the arrows, which do one thing with a selection and another without', () => {
     const singles = KEYMAP.filter((shortcut) => !shortcut.cmd && !shortcut.shift).map(bindingOf);
     expect(new Set(singles).size).toBe(singles.length);
-    const twice = KEYMAP.filter((shortcut) => shortcut.selected !== undefined).map((shortcut) => describeShortcut(shortcut));
+    // A Command shortcut that needs a selection, such as Duplicate, shares its keys with nothing.
+    const twice = KEYMAP.filter((shortcut) => shortcut.selected !== undefined && !shortcut.cmd).map((shortcut) => describeShortcut(shortcut));
     expect([...new Set(twice)].sort()).toEqual(['←', '↑', '→', '↓', '⇧←', '⇧↑', '⇧→', '⇧↓'].sort());
   });
 });
@@ -310,6 +359,32 @@ describe('actionFor', () => {
     expect(actionFor(press('n'), PREP, either)).toBe('page.previous');
     expect(actionFor(press('n'), { ...TEACH, selected: true }, either)).toBe('page.previous');
     for (const context of [PREP, SELECTED, TEACH]) expect(actionFor(press('b'), context, either)).toBe('tool.pen');
+  });
+
+  it('lets a shortcut be for preparing only, or for teaching only', () => {
+    const byMode = [
+      { action: 'tool.text', key: 'n', teaching: false },
+      { action: 'page.next', key: 'n', teaching: true },
+      { action: 'tool.pen', key: 'b' },
+    ] satisfies Shortcut[];
+    expect(actionFor(press('n'), PREP, byMode)).toBe('tool.text');
+    expect(actionFor(press('n'), SELECTED, byMode)).toBe('tool.text');
+    expect(actionFor(press('n'), TEACH, byMode)).toBe('page.next');
+    for (const context of [PREP, TEACH]) expect(actionFor(press('b'), context, byMode)).toBe('tool.pen');
+  });
+
+  it('asks the same of a shortcut the browser raises as of one that is a key press', () => {
+    const stated = [
+      { action: 'clipboard.copy', key: 'c', cmd: true, selected: true },
+      { action: 'clipboard.paste', key: 'v', cmd: true, teaching: true },
+    ] satisfies Shortcut[];
+    // A Command shortcut works while typing unless it says otherwise, whichever way it arrives.
+    expect(clipboardActionFor('copy', TYPING, stated)).toBe('clipboard.copy');
+    expect(clipboardActionFor('copy', PREP, stated)).toBeNull();
+    expect(clipboardActionFor('paste', TEACH, stated)).toBe('clipboard.paste');
+    expect(clipboardActionFor('paste', PREP, stated)).toBeNull();
+    // An event the keymap has no shortcut for is nobody's.
+    expect(clipboardActionFor('cut', SELECTED, stated)).toBeNull();
   });
 
   it('hears a key held down again only for a shortcut that repeats', () => {

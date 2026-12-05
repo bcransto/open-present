@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { validateLesson } from '../../../src/format';
+import { parseClip, validateLesson } from '../../../src/format';
 import type { InkObject, LessonObject, ShapeObject, TextObject } from '../../../src/format';
 import { describeLesson, runSteps, shownAfterTaps } from '../../../src/headless/steps';
 import type { Step, StepContext } from '../../../src/headless/steps';
-import { CommandError, LessonDocument, blankLesson, hiddenOn } from '../../../src/model';
+import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn } from '../../../src/model';
 import type { TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
@@ -13,7 +13,7 @@ const measureText: TextMeasurer = (text) => ({
   height: text.fontSize * 1.25,
 });
 
-const fresh = (): StepContext => ({ doc: new LessonDocument(blankLesson()), measureText });
+const fresh = (): StepContext => ({ doc: new LessonDocument(blankLesson()), measureText, clipboard: { text: null } });
 
 /** A question, a button, and an answer that starts hidden and that the button shows. */
 const REVEAL: Step[] = [
@@ -432,6 +432,102 @@ describe('a step for each thing a person can do in the app', () => {
       null,
     ]);
     expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
+  });
+
+  it('copies and pastes, as ⌘C and ⌘V do: beside the original on its own page, and in the same place on another', () => {
+    const context = built();
+    const results = runSteps(context, [
+      { do: 'copyObjects', ids: ['o3', 'o2'] },
+      { do: 'pasteObjects' },
+      { do: 'addBlankPage' },
+      { do: 'pasteObjects', page: 2 },
+      { do: 'pasteObjects', page: 2 },
+    ]);
+
+    expect(results).toEqual([
+      { step: 'copyObjects', did: 'Copy' },
+      { step: 'pasteObjects', did: 'Paste', ids: ['o4', 'o5'] },
+      { step: 'addBlankPage', did: 'Add Page', id: 'p2' },
+      { step: 'pasteObjects', did: 'Paste', ids: ['o6', 'o7'] },
+      { step: 'pasteObjects', did: 'Paste', ids: ['o8', 'o9'] },
+    ]);
+    // The button was at 60, 120 and its answer at 220, 128. Each pasted button shows the answer pasted with it.
+    expect(object<ShapeObject>(context, 'o4')).toMatchObject({ x: 70, y: 130, label: 'Reveal', onTap: { toggle: ['o5'] } });
+    expect(object<TextObject>(context, 'o5')).toMatchObject({ x: 230, y: 138, hidden: true });
+    const [first, second, third, fourth] = objects(context, 2) as [ShapeObject, TextObject, ShapeObject, TextObject];
+    expect(first).toMatchObject({ id: 'o6', x: 60, y: 120, onTap: { toggle: ['o7'] } });
+    expect(second).toMatchObject({ id: 'o7', x: 220, y: 128 });
+    expect(third).toMatchObject({ id: 'o8', x: 70, y: 130, onTap: { toggle: ['o9'] } });
+    expect(fourth).toMatchObject({ id: 'o9', x: 230, y: 138 });
+    expect(validateLesson(context.doc.lesson)).toMatchObject({ ok: true });
+  });
+
+  it('keeps what was copied as the text of a clip, which is what the app puts on the clipboard', () => {
+    const context = built();
+    expect(context.clipboard.text).toBeNull();
+    runSteps(context, [{ do: 'copyObjects', ids: ['o2'] }]);
+    const read = parseClip(context.clipboard.text!);
+    expect(read.ok && read.clip.lesson.pages[0]!.objects.map((each) => each.id)).toEqual(['o2']);
+  });
+
+  it('cuts, as ⌘X does, and pastes back where it was cut from, as one step each', () => {
+    const context = built();
+    expect(runSteps(context, [{ do: 'cutObjects', ids: ['o2', 'o3'] }, { do: 'pasteObjects' }, { do: 'undo' }, { do: 'undo' }, { do: 'redo' }])).toEqual([
+      { step: 'cutObjects', did: 'Cut' },
+      { step: 'pasteObjects', did: 'Paste', ids: ['o4', 'o5'] },
+      { step: 'undo', did: 'Undo Paste' },
+      { step: 'undo', did: 'Undo Cut' },
+      { step: 'redo', did: 'Redo Cut' },
+    ]);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1']);
+    runSteps(context, [{ do: 'pasteObjects' }]);
+    expect(object<ShapeObject>(context, 'o6')).toMatchObject({ x: 60, y: 120, onTap: { toggle: ['o7'] } });
+  });
+
+  it('duplicates objects, as ⌘D does, without touching what was copied', () => {
+    const context = built();
+    const results = runSteps(context, [
+      { do: 'copyObjects', ids: ['o1'] },
+      { do: 'duplicateObjects', ids: ['o2', 'o3'] },
+      { do: 'pasteObjects' },
+    ]);
+    expect(results.slice(1)).toEqual([
+      { step: 'duplicateObjects', did: 'Duplicate', ids: ['o4', 'o5'] },
+      { step: 'pasteObjects', did: 'Paste', ids: ['o6'] },
+    ]);
+    expect(object<ShapeObject>(context, 'o4')).toMatchObject({ x: 70, y: 130, onTap: { toggle: ['o5'] } });
+    expect(object<TextObject>(context, 'o6')).toMatchObject({ text: 'What is energy measured in?', x: 70, y: 60 });
+  });
+
+  it('refuses to paste before anything is copied, to copy what cannot be copied, and to cut what is locked', () => {
+    const context = built();
+    expect(() => runSteps(context, [{ do: 'pasteObjects' }])).toThrow('Nothing has been copied or cut by the steps before this one.');
+
+    runSteps(context, [
+      { do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] },
+      { do: 'setLocked', ids: ['o2'], locked: true },
+    ]);
+    context.doc.execute(addObject('p1', { id: 'o30', type: 'sticker', layer: 'middle', z: 9 }));
+    const refusals: Array<[Step, string]> = [
+      [{ do: 'copyObjects', ids: ['o1', 'k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'cutObjects', ids: ['k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'duplicateObjects', ids: ['k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'copyObjects', ids: ['o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
+      [{ do: 'cutObjects', ids: ['o1', 'o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
+      [{ do: 'duplicateObjects', ids: ['o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
+      [{ do: 'cutObjects', ids: ['o1', 'o2'] }, '"o2" is locked, so it cannot be cut.'],
+      [{ do: 'copyObjects', ids: ['o9'] }, 'There is no object "o9" on this page.'],
+      [{ do: 'cutObjects', ids: ['o9'] }, 'There is no object "o9" on this page.'],
+      [{ do: 'duplicateObjects', ids: ['o1', 'o9'] }, 'There is no object "o9" on this page.'],
+    ];
+    const before = JSON.stringify(context.doc.lesson);
+    for (const [step, message] of refusals) expect(() => runSteps(context, [step]), step.do).toThrow(message);
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+    // None of them put anything on the clipboard.
+    expect(context.clipboard.text).toBeNull();
+    // A locked object is copied and duplicated like any other, and the copy is not locked.
+    expect(runSteps(context, [{ do: 'copyObjects', ids: ['o2'] }, { do: 'duplicateObjects', ids: ['o2'] }]).map((result) => result.did)).toEqual(['Copy', 'Duplicate']);
+    expect(objects(context).at(-1)).not.toHaveProperty('locked');
   });
 
   it('locks and unlocks objects, which can still be restyled while locked', () => {

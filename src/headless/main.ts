@@ -17,6 +17,8 @@ const stage = document.getElementById('stage');
 if (!stage) throw new Error('OpenPresent: #stage is missing from the headless page.');
 const view = new PageView(stage);
 let doc = new LessonDocument(blankLesson());
+/** What steps have copied or cut. It outlives the lesson, as the Mac's clipboard does, for as long as this page is open. */
+const clipboard: { text: string | null } = { text: null };
 
 /** Puts the first page on the sheet, so there is somewhere to measure text from the start. */
 function settle(): void {
@@ -54,7 +56,7 @@ const headless: Headless = {
   },
 
   run(steps) {
-    return runSteps({ doc, measureText: view.measureText }, steps);
+    return runSteps({ doc, measureText: view.measureText, clipboard }, steps);
   },
 
   describe() {

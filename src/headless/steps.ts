@@ -1,4 +1,4 @@
-import { isInkObject, isTextObject } from '../format';
+import { isInkObject, isTextObject, parseClip, serializeClip } from '../format';
 import type { InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
@@ -9,6 +9,7 @@ import {
   addPenPoint,
   afterTap,
   boundsOf,
+  canBeCopied,
   canMoveInClass,
   classOffset,
   cleanText,
@@ -59,7 +60,8 @@ import type {
  * the page, a text box's height, a handle an object does not have, a tap on
  * something hidden, a move of something locked, a move of ink while
  * teaching, anything moved onto the class layer, and anything done to one
- * stroke of class ink but rubbing it out or keeping it. Where the app tidies
+ * stroke of class ink but rubbing it out or keeping it, a copy of what cannot
+ * be copied, and a cut of something locked. Where the app tidies
  * what it is given, so does the step: typed words lose their trailing line
  * breaks, a move and a dragged handle stop at the page's edge, and ink is
  * kept on the page.
@@ -159,6 +161,23 @@ export type Step =
   /** Makes one object show or hide another when tapped, or stops it doing so. */
   | { do: 'setTapTarget'; page?: number; button: string; target: string; included?: boolean }
 
+  // ---- Copy, cut, paste and duplicate ----
+  /**
+   * Copies objects, as ⌘C does. It changes nothing in the lesson. What was
+   * copied is kept for `pasteObjects`, as the Mac's clipboard keeps it for the app.
+   */
+  | { do: 'copyObjects'; page?: number; ids: string[] }
+  /** Cuts objects, as ⌘X does: copies them and removes them from the page. */
+  | { do: 'cutObjects'; page?: number; ids: string[] }
+  /**
+   * Pastes what the steps last copied or cut onto a page, as ⌘V does: in the
+   * same place, or ten points down and to the right of an object of the same
+   * kind that is exactly there, as on the page it was copied from.
+   */
+  | { do: 'pasteObjects'; page?: number }
+  /** Adds a copy of each object ten points down and to the right of it, as ⌘D does. What was copied is left as it is. */
+  | { do: 'duplicateObjects'; page?: number; ids: string[] }
+
   // ---- The history ----
   /** Takes back the last step that changed the lesson. */
   | { do: 'undo' }
@@ -174,16 +193,27 @@ export type PenPlace = [x: number, y: number] | [x: number, y: number, pressure:
 /** What a step did. */
 export interface StepResult {
   step: Step['do'];
-  /** The name of the change as the app's Undo button would show it, or `null` if there was nothing to do. */
+  /**
+   * The name of the change as the app's Undo button would show it, or `null`
+   * if there was nothing to do. A copy changes nothing to undo, and is `Copy`.
+   */
   did: string | null;
   /** The id of the object or page the step made, if it made one. */
   id?: string;
+  /** The ids of the objects the step made, for a step that can make several: a paste or a duplicate. */
+  ids?: string[];
 }
 
-/** What a step is run with: the open lesson, and a way to measure text. */
+/** What a step is run with: the open lesson, a way to measure text, and a clipboard. */
 export interface StepContext {
   doc: LessonDocument;
   measureText: TextMeasurer;
+  /**
+   * What the steps have copied or cut, as the text of a clip: what the app
+   * puts on the Mac's clipboard. `null` until a step copies something. It
+   * lasts as long as whoever runs the steps keeps it.
+   */
+  clipboard: { text: string | null };
 }
 
 type StepOf<K extends Step['do']> = Extract<Step, { do: K }>;
@@ -252,6 +282,29 @@ function preparedLayer(layer: unknown): PreparedLayer {
 function refuseLocked(objects: readonly LessonObject[], what: string): void {
   const locked = objects.find((object) => isLocked(object, 'kept'));
   if (locked) throw new CommandError(`"${locked.id}" is locked, so it cannot be ${what}.`);
+}
+
+/**
+ * Refuses a step that would copy what cannot be copied: a kind of object from
+ * a newer version. The app leaves one out of a copy, where it cannot be seen
+ * anyway. A step that named one would otherwise do less than it was asked.
+ */
+function refuseUncopyable(objects: readonly LessonObject[]): void {
+  const left = objects.find((object) => !canBeCopied(object));
+  if (left) throw new CommandError(`"${left.id}" is ${left.type}, a kind of object this version cannot copy.`);
+}
+
+/** A way to give out new ids for objects, and the ids it has given out so far, in order. */
+function newObjectIds(doc: LessonDocument): { next: () => string; given: string[] } {
+  const given: string[] = [];
+  return {
+    given,
+    next() {
+      const id = doc.newId('o');
+      given.push(id);
+      return id;
+    },
+  };
 }
 
 function textOn(page: Page, id: string): TextObject {
@@ -553,6 +606,48 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const button = objectOn(page, step.button);
     objectOn(page, step.target);
     return { did: carryOut(doc, edit.setTapTarget(page, button, step.target, step.included ?? true)) };
+  },
+
+  // ---- Copy, cut, paste and duplicate ----
+
+  copyObjects({ doc, clipboard }, step) {
+    const page = pageFor(doc, step.page);
+    refuseUncopyable(objectsOn(page, step.ids));
+    const clip = edit.copyObjects(page, step.ids);
+    if (!clip) return { did: null };
+    clipboard.text = serializeClip(clip);
+    return { did: 'Copy' };
+  },
+
+  cutObjects({ doc, clipboard }, step) {
+    const page = pageFor(doc, step.page);
+    const objects = objectsOn(page, step.ids);
+    refuseUncopyable(objects);
+    refuseLocked(objects, 'cut');
+    const cut = edit.cutObjects(page, step.ids);
+    if (!cut) return { did: null };
+    // As in the app: what was cut is on the clipboard only once it is off the page.
+    const text = serializeClip(cut.clip);
+    const did = carryOut(doc, cut.command);
+    clipboard.text = text;
+    return { did };
+  },
+
+  pasteObjects({ doc, measureText, clipboard }, step) {
+    const page = pageFor(doc, step.page);
+    if (clipboard.text === null) throw new CommandError('Nothing has been copied or cut by the steps before this one.');
+    // Read back from its text, as the app reads what another window copied.
+    const read = parseClip(clipboard.text);
+    if (!read.ok) throw new CommandError('What was copied cannot be pasted by this version.');
+    const ids = newObjectIds(doc);
+    return { did: carryOut(doc, edit.pasteObjects(page, read.clip, ids.next, measureText)), ids: ids.given };
+  },
+
+  duplicateObjects({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    refuseUncopyable(objectsOn(page, step.ids));
+    const ids = newObjectIds(doc);
+    return { did: carryOut(doc, edit.duplicateObjects(page, step.ids, ids.next, measureText)), ids: ids.given };
   },
 
   // ---- The history ----

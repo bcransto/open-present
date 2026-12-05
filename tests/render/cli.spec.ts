@@ -462,6 +462,26 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     expect(await rowsIn(page, 'Class')).toEqual(['Class ink', 'Rectangle']);
     await dragRow(page, 'Rectangle', layerGroup(page, 'Middle').locator('ul'), 'into');
     expect(await rowsIn(page, 'Class')).toEqual(['Class ink']);
+
+    // Copy, cut, paste and duplicate. The locked button and its hidden answer
+    // are copied to the second page, o18 and o19, and duplicated there, o20
+    // and o21. The second page's text box is cut and pasted on the first: o22.
+    // The browser copies with Command on a Mac and Control elsewhere.
+    await selectRows(page, 'Reveal', 'Energy cannot');
+    await page.keyboard.press('ControlOrMeta+c');
+    await page.keyboard.press('PageDown');
+    await expect(counter(page)).toHaveText('2 / 3');
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect(page.locator('.op-object.is-selected')).toHaveCount(2);
+    await page.keyboard.press('Meta+d');
+    await expect(page.locator('.op-object:not(.op-ink)')).toHaveCount(5);
+    await selectRows(page, 'Second page of two');
+    await page.keyboard.press('ControlOrMeta+x');
+    await expect(page.locator('.op-object:not(.op-ink)')).toHaveCount(4);
+    await page.keyboard.press('PageUp');
+    await expect(counter(page)).toHaveText('1 / 3');
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect(page.locator('.op-object.is-selected')).toHaveText('Second page of two');
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -510,7 +530,15 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // Where the dragged row landed among the ink: how many strokes are above it.
     const heading = byId<TextObject>(first.objects, 'o1');
     const rowsAbove = first.objects.filter((object) => object.layer === 'upper' && object.z > heading.z).length;
-    const { x, y, fontSize, bold, italic, align, color } = byId<TextObject>(second.objects, 'o9');
+    // The text box typed on the second page was cut from there and pasted on the first, where it is o22.
+    const { x, y, fontSize, bold, italic, align, color } = byId<TextObject>(first.objects, 'o22');
+    expect(second.objects.filter((object) => object.layer !== 'class').map((object) => object.id).sort()).toEqual(['o18', 'o19', 'o20', 'o21']);
+    // Each copy of the button shows the copy of the answer made with it, and is not locked as the original is.
+    const buttonCopies = second.objects.filter((object): object is ShapeObject => object.type === 'shape');
+    const answerCopies = second.objects.filter((object): object is TextObject => object.type === 'text');
+    expect(buttonCopies.map((object) => object.onTap?.toggle)).toEqual(answerCopies.map((object) => [object.id]));
+    expect(answerCopies.every((object) => object.hidden === true)).toBe(true);
+    expect(buttonCopies.some((object) => 'locked' in object)).toBe(false);
     const classInkOn = (objects: readonly LessonObject[]): InkObject[] =>
       objects.filter((object): object is InkObject => object.type === 'ink' && object.layer === 'class');
     const [onTheSecond] = classInkOn(second.objects);
@@ -520,7 +548,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The shape drawn in class, kept on Middle, and how many rows are above it there.
     const kept = byId<ShapeObject>(first.objects, 'o17');
     expect(kept.layer).toBe('middle');
-    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z).length;
+    // The text box pasted on top of Middle afterwards, o22, was not there yet.
+    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && object.id !== 'o22').length;
     // Where these three were drawn makes no difference to the file: the app rubbed all of them out again.
     const anywhere = { x: 400, y: 300, width: 50, height: 40 };
     const anyStroke: Array<[number, number]> = [[10, 10], [20, 20]];
@@ -594,6 +623,12 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       // Drawn in the look the controls were last left at, which the app keeps for the next shape.
       { do: 'addShape', inClass: true, shape: kept.shape, style: { fill: kept.fill, stroke: kept.stroke, strokeWidth: kept.strokeWidth }, box: boxOf(kept) },
       { do: 'restackObjects', ids: ['o17'], layer: 'middle', index: keptRowsAbove },
+
+      { do: 'copyObjects', ids: ['o3', 'o2'] },
+      { do: 'pasteObjects', page: 2 },
+      { do: 'duplicateObjects', page: 2, ids: ['o18', 'o19'] },
+      { do: 'cutObjects', page: 2, ids: ['o9'] },
+      { do: 'pasteObjects' },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -621,6 +656,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Duplicate Page', 'Move Page', 'Change Page Size', 'Add Page', 'Delete Page',
       'Lock', 'Lock',
       'Add Shape', 'Reorder',
+      'Copy', 'Paste', 'Duplicate', 'Cut', 'Paste',
     ]);
 
     // The same file, to the byte.

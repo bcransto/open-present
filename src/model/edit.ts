@@ -1,10 +1,11 @@
-import { isInkObject, isShapeObject, isTextObject } from '../format';
-import type { InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
+import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
+import type { Clip, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
 import { alignMoves, distributeMoves, limitMove, measure, moveOntoPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
+import { canBeCopied, landing } from './clipboard';
 import type { Command } from './command';
 import {
   addObject,
@@ -26,7 +27,7 @@ import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
 import { findObject } from './lookup';
-import { nextZ } from './order';
+import { drawOrder, nextZ } from './order';
 import { copiesOf } from './references';
 import { resizePatch } from './resize';
 import type { Handle } from './resize';
@@ -58,6 +59,11 @@ import type { TextStyle } from './text';
  * something a button shows. The app has no row for one stroke where that
  * could be seen or undone, and class ink is drawn all together, whatever one
  * stroke says. What does those three passes over class ink.
+ *
+ * Copying and cutting are the two that give back something other than a
+ * command, because they put something on the clipboard: a clip, which says
+ * what was copied. Copying changes nothing in the lesson, so a clip is all it
+ * gives. Cutting gives the clip and the command that removes what is in it.
  */
 
 /** One step from several: `null` for none, the command itself for one, and one that runs them all for more. */
@@ -622,4 +628,98 @@ export function setTapTarget(page: Page, button: LessonObject, targetId: string,
 function isClassInkOn(page: Page, id: string): boolean {
   const object = findObject(page, id);
   return object !== undefined && isClassInk(object);
+}
+
+// ---- Copy, cut, paste and duplicate ----
+
+/*
+ * What can be copied, and where a copy lands, are rules of their own in
+ * `clipboard`. What a copy keeps of its original is here, in `copiesOnto`.
+ */
+
+/**
+ * What copying these objects puts on the clipboard: the ones that can be
+ * copied, as they are, in the order they sit on the page. A locked object is
+ * copied like any other. `null` if none of them can be copied.
+ */
+export function copyObjects(page: Page, ids: readonly string[]): Clip | null {
+  const objects = objectsOn(page, ids).filter(canBeCopied);
+  return objects.length > 0 ? clipOf(page, objects) : null;
+}
+
+/**
+ * Cuts objects: what goes on the clipboard, and the step that removes it from
+ * the page. A cut holds exactly what it removes. So a locked object, which
+ * is not removed, is not copied either, and neither is anything that cannot
+ * be copied, which stays on the page. `null` if that leaves nothing.
+ */
+export function cutObjects(page: Page, ids: readonly string[], locks: Locks = 'kept'): { clip: Clip; command: Command } | null {
+  const objects = unlockedOn(page, ids, locks).filter(canBeCopied);
+  if (objects.length === 0) return null;
+  return { clip: clipOf(page, objects), command: removeObjects(page.id, idsOf(objects), 'Cut') };
+}
+
+/**
+ * Adds copies of what a clip holds to a page, as one step. See `copiesOnto`
+ * for what a copy is and where it lands. `null` if the clip holds nothing
+ * that can be pasted.
+ *
+ * @param newId gives an id no object in the lesson has. It is asked once for each object pasted, from the bottom one up.
+ */
+export function pasteObjects(page: Page, clip: Clip, newId: () => string, measureText: TextMeasurer): Command | null {
+  return added(page, copiesOnto(page, clipObjects(clip), newId, measureText), 'Paste');
+}
+
+/**
+ * Adds copies of these objects to their own page, as one step: what copying
+ * them and pasting at once would do, without touching the clipboard. So each
+ * copy is ten points down and to the right of its original. `null` if none
+ * of them can be copied.
+ *
+ * @param newId gives an id no object in the lesson has. It is asked once for each object copied, from the bottom one up.
+ */
+export function duplicateObjects(page: Page, ids: readonly string[], newId: () => string, measureText: TextMeasurer): Command | null {
+  return added(page, copiesOnto(page, objectsOn(page, ids), newId, measureText), 'Duplicate');
+}
+
+/** These objects added to a page as one step, in order. `null` for none. */
+function added(page: Page, objects: readonly LessonObject[], label: string): Command | null {
+  return asOne(
+    label,
+    objects.map((object) => addObject(page.id, object, label)),
+  );
+}
+
+/**
+ * Copies of these objects as they are added to a page, in the order they are
+ * drawn in, bottom first. Whatever cannot be copied is left out.
+ *
+ *   - Each has a new id, and a link from one of them to another points at the
+ *     other's copy. A link to anything else is left out.
+ *   - Each is as its original was prepared: whether it starts hidden is kept,
+ *     and how far it was dragged in class is not. It is not locked, even if
+ *     its original is, so that it can be put where it is wanted.
+ *   - Each is in the layer its original is in, on top of what is there, in
+ *     the order they had among themselves. One from the class layer goes on
+ *     Middle: nothing is put on the class layer while preparing.
+ *   - Where each lands is the answer `landing` gives. A text box that hugs
+ *     its words is measured where it lands, as the page's right edge wraps it.
+ */
+function copiesOnto(page: Page, objects: readonly LessonObject[], newId: () => string, measureText: TextMeasurer): LessonObject[] {
+  const originals = drawOrder(objects.filter(canBeCopied));
+  const onTop = new Map<LayerName, number>();
+  const copies = copiesOf(originals, newId).map((copy): LessonObject => {
+    const { locked: _locked, ...free } = asPrepared(copy);
+    const layer = free.layer === 'class' ? 'middle' : free.layer;
+    const z = onTop.get(layer) ?? nextZ(page, layer);
+    onTop.set(layer, z + 1);
+    return { ...free, layer, z };
+  });
+
+  const moves = landing(page, copies);
+  return copies.map((copy, index) => {
+    const [dx, dy] = moves[index]!;
+    const patch = (dx === 0 && dy === 0 ? null : movePatch(copy, dx, dy)) ?? {};
+    return { ...copy, ...measuredAgain(copy, patch, page.size[0], measureText) } as LessonObject;
+  });
 }

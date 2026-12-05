@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { CLIP_TYPE } from './format';
   import ControlsPanel from './ui/ControlsPanel.svelte';
   import LayersPanel from './ui/LayersPanel.svelte';
   import Notice from './ui/Notice.svelte';
@@ -25,6 +26,11 @@
   });
   const files = new Files(session);
   const autosaver = new Autosaver(session);
+
+  /** Puts a clip on the clipboard. With nothing to put there, the clipboard keeps what it had. */
+  function putOn(clipboard: DataTransfer, clip: string | null): void {
+    if (clip !== null) clipboard.setData(CLIP_TYPE, clip);
+  }
 
   onMount(() => {
     void autosaver.start();
@@ -53,6 +59,12 @@
         escape: () => session.escape(),
         'selection.all': () => session.selectAll(),
         'selection.delete': () => session.deleteSelection(),
+        'selection.duplicate': () => session.duplicateSelection(),
+        // What is copied goes on the Mac's clipboard under a type of the app's
+        // own, so that it reaches another window and nothing else mistakes it.
+        'clipboard.copy': (clipboard) => putOn(clipboard, session.copySelection()),
+        'clipboard.cut': (clipboard) => putOn(clipboard, session.cutSelection()),
+        'clipboard.paste': (clipboard) => session.paste(clipboard.getData(CLIP_TYPE)),
         'edit.undo': () => session.undo(),
         'edit.redo': () => session.redo(),
         'page.previous': () => session.previous(),

@@ -21,6 +21,8 @@ export type ShortcutAction =
   | 'escape'
   | 'selection.all'
   | 'selection.delete'
+  | 'selection.duplicate'
+  | ClipboardAction
   | 'edit.undo'
   | 'edit.redo'
   | 'page.previous'
@@ -33,6 +35,35 @@ export type ShortcutAction =
   | 'nudge.farRight'
   | 'nudge.farUp'
   | 'nudge.farDown';
+
+/**
+ * Copy, cut and paste. These are not acted on as key presses. Their keys are
+ * the browser's own: it raises a clipboard event for them, as it does for
+ * Copy, Cut and Paste in its Edit menu, and only that event comes with the
+ * clipboard to write to or read from, with nobody asked for permission. So
+ * the app acts on the event. The keymap still says when: each is a shortcut
+ * here like any other, under the keys the browser gives it, and
+ * `clipboardActionFor` asks the same conditions of it as `actionFor` asks of
+ * a key press.
+ */
+export type ClipboardAction = 'clipboard.copy' | 'clipboard.cut' | 'clipboard.paste';
+
+/** An action that is acted on when its key is pressed: every one but copy, cut and paste. */
+export type KeyAction = Exclude<ShortcutAction, ClipboardAction>;
+
+/** The clipboard events a browser raises, by name. */
+export type ClipboardEventName = 'copy' | 'cut' | 'paste';
+
+const CLIPBOARD_ACTIONS: Readonly<Record<ClipboardEventName, ClipboardAction>> = {
+  copy: 'clipboard.copy',
+  cut: 'clipboard.cut',
+  paste: 'clipboard.paste',
+};
+
+/** True for copy, cut and paste, which arrive as clipboard events and not as key presses. */
+export function isClipboardAction(action: ShortcutAction): action is ClipboardAction {
+  return Object.values<ShortcutAction>(CLIPBOARD_ACTIONS).includes(action);
+}
 
 export interface Shortcut {
   action: ShortcutAction;
@@ -53,6 +84,11 @@ export interface Shortcut {
    * works either way. Nothing is ever selected while teaching.
    */
   selected?: boolean;
+  /**
+   * Whether it needs the lesson to be being taught (`true`) or prepared
+   * (`false`). Left out, it works in both.
+   */
+  teaching?: boolean;
   /**
    * Whether it happens again and again while its key is held down, as the
    * key repeats. Without this, holding a key down is one press.
@@ -80,6 +116,14 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'selection.all', key: 'a', cmd: true, whileTyping: false },
   { action: 'selection.delete', key: 'Delete' },
   { action: 'selection.delete', key: 'Backspace' },
+  // Adds a copy of what is selected, ten points down and to the right.
+  { action: 'selection.duplicate', key: 'd', cmd: true, whileTyping: false, selected: true },
+  // Copy, cut and paste objects, while preparing. The browser raises these:
+  // see ClipboardAction. While a text box is being typed in, they are left to
+  // the box, for its words. With nothing selected there is nothing to copy.
+  { action: 'clipboard.copy', key: 'c', cmd: true, whileTyping: false, selected: true },
+  { action: 'clipboard.cut', key: 'x', cmd: true, whileTyping: false, selected: true },
+  { action: 'clipboard.paste', key: 'v', cmd: true, whileTyping: false, teaching: false },
   // While a text box is being typed in, these are left to the box, which
   // undoes typing rather than the last change to the lesson.
   { action: 'edit.undo', key: 'z', cmd: true, whileTyping: false },
@@ -162,27 +206,47 @@ export interface KeyContext {
   selected: boolean;
 }
 
-/** The action a key press stands for, or `null`. */
-export function actionFor(
-  press: KeyPress,
-  context: KeyContext,
-  keymap: readonly Shortcut[] = KEYMAP,
-): ShortcutAction | null {
-  if (press.ctrlKey || press.altKey) return null;
-  const key = press.key.toLowerCase();
+/** True if a shortcut works in what the window is doing now, whatever its keys. */
+function worksIn(shortcut: Shortcut, context: KeyContext): boolean {
   // Nothing can be selected while teaching. If the window says otherwise, the keys do not believe it.
   const selected = !context.teaching && context.selected;
+  if (context.typing && !(shortcut.whileTyping ?? shortcut.cmd ?? false)) return false;
+  if (shortcut.selected !== undefined && shortcut.selected !== selected) return false;
+  return shortcut.teaching === undefined || shortcut.teaching === context.teaching;
+}
+
+/**
+ * The action a key press stands for, or `null`. Never copy, cut or paste:
+ * their keys are left to the browser, which raises a clipboard event.
+ */
+export function actionFor(press: KeyPress, context: KeyContext, keymap: readonly Shortcut[] = KEYMAP): KeyAction | null {
+  if (press.ctrlKey || press.altKey) return null;
+  const key = press.key.toLowerCase();
   for (const shortcut of keymap) {
-    const cmd = shortcut.cmd ?? false;
-    if (context.typing && !(shortcut.whileTyping ?? cmd)) continue;
-    if (shortcut.selected !== undefined && shortcut.selected !== selected) continue;
+    if (!worksIn(shortcut, context)) continue;
     if (
       shortcut.key.toLowerCase() === key &&
-      cmd === press.metaKey &&
+      (shortcut.cmd ?? false) === press.metaKey &&
       (shortcut.shift ?? false) === press.shiftKey
     ) {
-      return press.repeat && !shortcut.repeats ? null : shortcut.action;
+      const { action } = shortcut;
+      return isClipboardAction(action) || (press.repeat && !shortcut.repeats) ? null : action;
     }
   }
   return null;
+}
+
+/**
+ * The action a clipboard event stands for, or `null` when the event is not
+ * the app's to act on and is left to the browser: while text is being typed,
+ * for one. It is the keymap's shortcut for that event, if it works in what
+ * the window is doing now.
+ */
+export function clipboardActionFor(
+  event: ClipboardEventName,
+  context: KeyContext,
+  keymap: readonly Shortcut[] = KEYMAP,
+): ClipboardAction | null {
+  const action = CLIPBOARD_ACTIONS[event];
+  return keymap.some((shortcut) => shortcut.action === action && worksIn(shortcut, context)) ? action : null;
 }

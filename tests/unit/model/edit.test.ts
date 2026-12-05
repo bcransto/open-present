@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { validateLesson } from '../../../src/format';
-import type { InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
+import { clipObjects, clipOf, parseClip, serializeClip, validateLesson } from '../../../src/format';
+import type { Clip, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
 import {
   CommandError,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
   LessonDocument,
+  addObject,
   edit,
   hiddenOn,
+  hugWidth,
   textStyleOf,
   updateObject,
 } from '../../../src/model';
@@ -1125,5 +1127,311 @@ describe('what is hidden while teaching', () => {
     expect([...hiddenOn(page(), new Map())]).toEqual(['o6']);
     expect([...hiddenOn(page(), new Map([['o6', true]]))]).toEqual([]);
     expect([...hiddenOn(page(), new Map([['o7', false]]))].sort()).toEqual(['o6', 'o7']);
+  });
+});
+
+describe('copying objects', () => {
+  it('holds the objects asked for, as they are, in the order they sit on the page', async () => {
+    const { page } = await open();
+    const clip = edit.copyObjects(page(), ['o6', 'o5']);
+    expect(clipObjects(clip!)).toEqual([byId(page(), 'o5'), byId(page(), 'o6')]);
+    expect(clipObjects(clip!)[0]).toBe(byId(page(), 'o5'));
+    // It is what goes on the clipboard, and comes back from there as it went.
+    expect(parseClip(serializeClip(clip!))).toEqual({ ok: true, clip });
+  });
+
+  it('copies a locked object, which copying leaves where it is', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setLocked(page(), ['o5'], true)!);
+    expect(clipObjects(edit.copyObjects(page(), ['o5'])!)).toEqual([byId(page(), 'o5')]);
+  });
+
+  it('leaves out class ink and a kind of object from a newer version, and has nothing to copy without the rest', async () => {
+    const { doc, page } = await open();
+    doc.execute(addObject('p1', { id: 'o30', type: 'sticker', layer: 'middle', z: 9 }));
+    expect(clipObjects(edit.copyObjects(page(), ['k1', 'o30', 'o7', 'k2'])!).map((object) => object.id)).toEqual(['o7']);
+    expect(edit.copyObjects(page(), ['k1', 'o30'])).toBeNull();
+    expect(edit.copyObjects(page(), ['o99'])).toBeNull();
+    expect(edit.copyObjects(page(), [])).toBeNull();
+  });
+});
+
+describe('pasting objects', () => {
+  /** What copying these objects on a page puts on the clipboard, read back from its text as another window would read it. */
+  function copied(page: Page, ...ids: string[]): Clip {
+    const read = parseClip(serializeClip(edit.copyObjects(page, ids)!));
+    if (!read.ok) throw new Error(`The clip did not come back: ${read.why}.`);
+    return read.clip;
+  }
+
+  /** Pastes a clip on a page, as one step that is checked to undo and redo. */
+  const paste = (doc: LessonDocument, page: Page, clip: Clip): void =>
+    run(doc, edit.pasteObjects(page, clip, () => doc.newId('o'), measureText));
+
+  it('gives a pasted button the pasted answer to show, and leaves the original with its own', async () => {
+    const { doc, page } = await open();
+    paste(doc, page(), copied(page(), 'o5', 'o6'));
+
+    // The lesson's ids ran to o19, so the copies are o20 and o21.
+    expect(byId(page(), 'o20').onTap).toEqual({ toggle: ['o21'] });
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6'] });
+    // While teaching, both answers start hidden, and each button shows its own.
+    expect([...hiddenOn(page(), new Map())]).toEqual(['o6', 'o21']);
+    expect(doc.undoLabel).toBe('Paste');
+  });
+
+  it('gives every copy a new id, and puts the copies on top of their layers in the order they were in', async () => {
+    const { doc, page, second } = await open();
+    const before = second().objects;
+    // From the bottom up on the first page: o1 on Base, o2 then o5 on Middle, o10 on Upper.
+    paste(doc, second(), copied(page(), 'o10', 'o5', 'o1', 'o2'));
+
+    const added = second().objects.slice(before.length);
+    expect(second().objects.slice(0, before.length)).toEqual(before);
+    expect(added.map((object) => [object.id, object.layer, object.z])).toEqual([
+      ['o20', 'base', 1],
+      ['o21', 'middle', 4],
+      ['o22', 'middle', 5],
+      ['o23', 'upper', 1],
+    ]);
+    expect(added.map((object) => object.type)).toEqual(['shape', 'text', 'shape', 'ink']);
+    // The originals are where they were, as they were.
+    expect(page().objects.map((object) => object.id)).not.toContain('o20');
+  });
+
+  it('is one step however many objects it adds, and one for a single object too', async () => {
+    const { doc, page, second } = await open();
+    paste(doc, second(), copied(page(), 'o1', 'o2', 'o3'));
+    expect(doc.undo()).toBe(true);
+    expect(second().objects).toHaveLength(6);
+    expect(doc.redoLabel).toBe('Paste');
+
+    paste(doc, second(), copied(page(), 'o1'));
+    expect(doc.undoLabel).toBe('Paste');
+  });
+
+  it('lands in the same place on another page, and ten points down and to the right on the page it came from', async () => {
+    const { doc, page, second } = await open();
+    const clip = copied(page(), 'o7', 'o8');
+
+    paste(doc, second(), clip);
+    expect(byId<ShapeObject>(second(), 'o20')).toMatchObject({ x: 320, y: 400, width: 170, height: 90 });
+    expect(byId<ShapeObject>(second(), 'o21')).toMatchObject({ x: 290, y: 520, width: -190, height: -110 });
+
+    paste(doc, page(), clip);
+    expect(byId<ShapeObject>(page(), 'o22')).toMatchObject({ x: 330, y: 410, width: 170, height: 90 });
+    expect(byId<ShapeObject>(page(), 'o23')).toMatchObject({ x: 300, y: 530, width: -190, height: -110 });
+    // Apart from where it is, which one it is and its place in the stack, a copy is its original.
+    const { id: _id, x: _x, y: _y, z: _z, ...rest } = byId<ShapeObject>(page(), 'o22');
+    const { id: _id7, x: _x7, y: _y7, z: _z7, ...original } = byId<ShapeObject>(page(), 'o7');
+    expect(rest).toEqual(original);
+  });
+
+  it('lands a further ten points on for each time it is pasted again', async () => {
+    const { doc, page, second } = await open();
+    const clip = copied(page(), 'o7');
+
+    paste(doc, page(), clip);
+    paste(doc, page(), clip);
+    paste(doc, page(), clip);
+    expect(['o20', 'o21', 'o22'].map((id) => [byId<ShapeObject>(page(), id).x, byId<ShapeObject>(page(), id).y])).toEqual([
+      [330, 410],
+      [340, 420],
+      [350, 430],
+    ]);
+
+    // On another page the first is in the same place, and the next beside it.
+    paste(doc, second(), clip);
+    paste(doc, second(), clip);
+    expect(['o23', 'o24'].map((id) => [byId<ShapeObject>(second(), id).x, byId<ShapeObject>(second(), id).y])).toEqual([
+      [320, 400],
+      [330, 410],
+    ]);
+  });
+
+  it('moves pasted ink as it moves anything else, point by point', async () => {
+    const { doc, second } = await open();
+    const stroke = byId<InkObject>(second(), 'o18');
+    paste(doc, second(), copied(second(), 'o18'));
+    const moved = (value: number): number => Math.round((value + 10) * 100) / 100;
+    expect(byId<InkObject>(second(), 'o20').points).toEqual(stroke.points.map(([x, y, pressure]) => [moved(x), moved(y), pressure]));
+  });
+
+  it('keeps whether a copy starts hidden, and not that it was locked or how far it was moved in class', async () => {
+    const { doc, page, second } = await open();
+    doc.execute(edit.moveInClass(page(), ['o6'], 30, 40)!);
+    doc.execute(edit.setLocked(page(), ['o6'], true)!);
+    expect(byId(page(), 'o6')).toMatchObject({ hidden: true, locked: true, movedInClass: [30, 40] });
+
+    paste(doc, second(), copied(page(), 'o6'));
+    const copy = byId<TextObject>(second(), 'o20');
+    expect(copy.hidden).toBe(true);
+    expect(copy).not.toHaveProperty('locked');
+    expect(copy).not.toHaveProperty('movedInClass');
+    // It is where the original was prepared, not where it was dragged to in class.
+    expect(copy).toMatchObject({ x: 230, y: 326 });
+    // The original is still locked and still moved.
+    expect(byId(page(), 'o6')).toMatchObject({ locked: true, movedInClass: [30, 40] });
+  });
+
+  it('puts a copy of what was drawn in class on Middle, since nothing is put on the class layer while preparing', async () => {
+    const { doc, page, second } = await open();
+    paste(doc, second(), copied(page(), 'o19'));
+    expect(byId(second(), 'o20')).toMatchObject({ type: 'shape', layer: 'middle', z: 4, x: 450, y: 602 });
+    expect(second().objects.some((object) => object.layer === 'class')).toBe(false);
+  });
+
+  it('leaves out a link to anything that was not copied with it', async () => {
+    const { doc, page, second } = await open();
+    // o9 shows o7 and o8. Only o7 comes with it.
+    paste(doc, second(), copied(page(), 'o9', 'o7'));
+    expect(byId(second(), 'o21').onTap).toEqual({ toggle: ['o20'] });
+
+    paste(doc, second(), copied(page(), 'o5'));
+    expect(byId(second(), 'o22')).not.toHaveProperty('onTap');
+  });
+
+  it('passes over class ink and a kind of object from a newer version, whatever a clip holds', async () => {
+    const { doc, page, second } = await open();
+    const sticker: LessonObject = { id: 'o30', type: 'sticker', layer: 'middle', z: 9 };
+    const button: LessonObject = { ...byId(page(), 'o9'), onTap: { toggle: ['o30', 'k1', 'o7'] } };
+    // No copy in the app makes a clip like this one. Another build, or anything else, could.
+    const clip = clipOf(page(), [byId(page(), 'k1'), sticker, byId(page(), 'o7'), button]);
+
+    paste(doc, second(), clip);
+    const added = second().objects.slice(6);
+    expect(added.map((object) => [object.id, object.type])).toEqual([
+      ['o20', 'shape'],
+      ['o21', 'shape'],
+    ]);
+    expect(byId(second(), 'o21').onTap).toEqual({ toggle: ['o20'] });
+
+    expect(edit.pasteObjects(second(), clipOf(page(), [byId(page(), 'k1'), sticker]), () => doc.newId('o'), measureText)).toBeNull();
+    expect(edit.pasteObjects(second(), clipOf(page(), []), () => doc.newId('o'), measureText)).toBeNull();
+  });
+
+  it('brings a copy that would land off a smaller page back onto it, so that it can be found', async () => {
+    const { doc, page, second } = await open();
+    // The first page is 792 points tall and the second 612, so ten points of an object are on it down to 602.
+    paste(doc, second(), copied(page(), 'o12', 'o10'));
+    expect(byId<ShapeObject>(second(), 'o21')).toMatchObject({ x: 430, y: 602 });
+    const top = Math.min(...byId<InkObject>(second(), 'o20').points.map((point) => point[1]));
+    expect(top).toBe(602);
+  });
+
+  it('measures a text box that hugs its words where it lands, as the page’s right edge wraps it', async () => {
+    const { doc, page, second } = await open();
+    doc.execute(edit.moveObjects(second(), ['o14'], 400, 0, measureText)!);
+    // 22 letters of 18 points each measure 396 across. At x 480 on a page 792 wide there is room for 312.
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ x: 480, width: 312 });
+
+    // On the first page, 612 wide, there is room for 132.
+    paste(doc, page(), copied(second(), 'o14'));
+    expect(byId<TextObject>(page(), 'o20')).toMatchObject({ x: 480, y: 90, autoWidth: true, width: hugWidth(132) });
+    // A box that wraps at a width of its own keeps it.
+    paste(doc, page(), copied(second(), 'o17'));
+    expect(byId<TextObject>(page(), 'o21')).toMatchObject({ x: 400, y: 290, width: 300 });
+  });
+
+  it('adds each copy with its fields in the order its original has them, so that it is saved as the same text', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setLocked(page(), ['o5'], true)!);
+    paste(doc, page(), copied(page(), 'o5', 'o6'));
+    expect(Object.keys(byId(page(), 'o20'))).toEqual(Object.keys(byId(page(), 'o5')).filter((key) => key !== 'locked'));
+    expect(Object.keys(byId(page(), 'o21'))).toEqual(Object.keys(byId(page(), 'o6')));
+  });
+});
+
+describe('duplicating objects', () => {
+  it('adds copies ten points down and to the right, on top, as one step, with the links among them kept', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.duplicateObjects(page(), ['o6', 'o5'], () => doc.newId('o'), measureText));
+    expect(doc.undoLabel).toBe('Duplicate');
+    expect(byId<ShapeObject>(page(), 'o20')).toMatchObject({ x: 110, y: 330, layer: 'middle', z: 8, onTap: { toggle: ['o21'] } });
+    expect(byId<TextObject>(page(), 'o21')).toMatchObject({ x: 240, y: 336, layer: 'middle', z: 9, hidden: true });
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6'] });
+  });
+
+  it('steps on again from a copy when that is duplicated in its turn', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.duplicateObjects(page(), ['o7'], () => doc.newId('o'), measureText));
+    run(doc, edit.duplicateObjects(page(), ['o20'], () => doc.newId('o'), measureText));
+    expect(byId<ShapeObject>(page(), 'o21')).toMatchObject({ x: 340, y: 420 });
+  });
+
+  it('makes of a locked object a copy that is not locked, and of one moved in class a copy that is not', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.moveInClass(page(), ['o7'], 5, 5)!);
+    doc.execute(edit.setLocked(page(), ['o7'], true)!);
+    run(doc, edit.duplicateObjects(page(), ['o7'], () => doc.newId('o'), measureText));
+    expect(byId(page(), 'o20')).not.toHaveProperty('locked');
+    expect(byId(page(), 'o20')).not.toHaveProperty('movedInClass');
+    expect(byId(page(), 'o20')).toMatchObject({ x: 330, y: 410 });
+  });
+
+  it('has nothing to do for class ink, a kind from a newer version, or what is not on the page, and takes no id', async () => {
+    const { doc, page } = await open();
+    doc.execute(addObject('p1', { id: 'o30', type: 'sticker', layer: 'middle', z: 9 }));
+    expect(edit.duplicateObjects(page(), ['k1', 'o30', 'o99'], () => doc.newId('o'), measureText)).toBeNull();
+    expect(edit.duplicateObjects(page(), [], () => doc.newId('o'), measureText)).toBeNull();
+    expect(doc.newId('o')).toBe('o31');
+  });
+});
+
+describe('cutting objects', () => {
+  it('holds what it removes, as one step that undo puts back', async () => {
+    const { doc, page } = await open();
+    const [button, answer] = [byId(page(), 'o5'), byId(page(), 'o6')];
+    const cut = edit.cutObjects(page(), ['o6', 'o5']);
+    expect(clipObjects(cut!.clip)).toEqual([button, answer]);
+
+    run(doc, cut!.command);
+    expect(doc.undoLabel).toBe('Cut');
+    expect(page().objects.map((object) => object.id)).not.toContain('o5');
+    expect(page().objects.map((object) => object.id)).not.toContain('o6');
+  });
+
+  it('pastes back in the very place it was cut from, on the same page', async () => {
+    const { doc, page } = await open();
+    const cut = edit.cutObjects(page(), ['o7'])!;
+    doc.execute(cut.command);
+    run(doc, edit.pasteObjects(page(), cut.clip, () => doc.newId('o'), measureText));
+    expect(byId<ShapeObject>(page(), 'o20')).toMatchObject({ x: 320, y: 400 });
+  });
+
+  it('passes over a locked object, which it neither removes nor holds, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setLocked(page(), ['o5', 'o7'], true)!);
+
+    const cut = edit.cutObjects(page(), ['o5', 'o6', 'o7']);
+    expect(clipObjects(cut!.clip).map((object) => object.id)).toEqual(['o6']);
+    run(doc, cut!.command);
+    expect(page().objects.map((object) => object.id)).toEqual(expect.arrayContaining(['o5', 'o7']));
+    expect(page().objects.map((object) => object.id)).not.toContain('o6');
+
+    expect(edit.cutObjects(page(), ['o5', 'o7'])).toBeNull();
+    const ignoring = edit.cutObjects(page(), ['o5', 'o7'], 'ignored');
+    expect(clipObjects(ignoring!.clip).map((object) => object.id)).toEqual(['o5', 'o7']);
+    run(doc, ignoring!.command);
+    expect(page().objects.map((object) => object.id)).not.toContain('o5');
+  });
+
+  it('removes nothing it cannot hold: class ink and a kind from a newer version stay on the page', async () => {
+    const { doc, page } = await open();
+    doc.execute(addObject('p1', { id: 'o30', type: 'sticker', layer: 'middle', z: 9 }));
+
+    const cut = edit.cutObjects(page(), ['k1', 'o30', 'o7']);
+    expect(clipObjects(cut!.clip).map((object) => object.id)).toEqual(['o7']);
+    run(doc, cut!.command);
+    expect(page().objects.map((object) => object.id)).toEqual(expect.arrayContaining(['k1', 'o30']));
+
+    expect(edit.cutObjects(page(), ['k1', 'o30'])).toBeNull();
+    expect(edit.cutObjects(page(), ['o99'])).toBeNull();
+  });
+
+  it('takes what it removes off any button that showed it, as deleting does', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.cutObjects(page(), ['o7'])!.command);
+    expect(byId(page(), 'o9').onTap).toEqual({ toggle: ['o8'] });
   });
 });

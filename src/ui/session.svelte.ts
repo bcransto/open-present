@@ -1,4 +1,4 @@
-import { isShapeObject, isTextObject } from '../format';
+import { isShapeObject, isTextObject, parseClip, serializeClip } from '../format';
 import type {
   AssetMap,
   LayerName,
@@ -177,18 +177,25 @@ export class Session implements Workspace {
     return this.#doc.assets;
   }
 
-  run(command: Command): void {
+  /**
+   * Runs a command on the lesson, as one step that can be undone.
+   *
+   * @returns true if the lesson took the change. If it did not, it is as it was, and a notice says why.
+   */
+  run(command: Command): boolean {
     if (this.#doc.readOnly) {
       this.#notice = 'This lesson was saved by a newer version of OpenPresent. It is open read-only.';
-      return;
+      return false;
     }
     try {
       this.#doc.execute(command);
+      return true;
     } catch (error) {
       // The lesson refused the change and is as it was, for example a page
       // typed a size no page can be. Say why, and carry on.
       if (!(error instanceof CommandError)) throw error;
       this.#notice = error.message;
+      return false;
     }
   }
 
@@ -445,6 +452,75 @@ export class Session implements Workspace {
     if (!command) return;
     this.run(command);
     this.#selection = [];
+  }
+
+  // ---- Copy, cut, paste and duplicate ----
+
+  /*
+   * These are for preparing a lesson. What is copied, what a copy keeps and
+   * where it lands are the model's to say: see `edit.copyObjects` and the
+   * functions beside it. What goes on the clipboard is the text of a clip,
+   * and whoever holds the clipboard puts it there and reads it back.
+   */
+
+  /** What copying the selection puts on the clipboard, or `null` if there is nothing in it to copy. */
+  copySelection(): string | null {
+    if (this.#mode === 'teach') return null;
+    const clip = edit.copyObjects(this.page, this.#selection);
+    return clip && serializeClip(clip);
+  }
+
+  /**
+   * Cuts the selection: removes it from the page, and gives what then goes on
+   * the clipboard. A cut holds exactly what it removed. So it is `null`, and
+   * the clipboard is to be left as it is, when nothing was removed: nothing
+   * selected could be cut, or the lesson would not take the change.
+   */
+  cutSelection(): string | null {
+    if (this.#mode === 'teach') return null;
+    const cut = edit.cutObjects(this.page, this.#selection, this.locks);
+    if (!cut) return null;
+    const text = serializeClip(cut.clip);
+    return this.run(cut.command) ? text : null;
+  }
+
+  /**
+   * Pastes what the clipboard holds onto the page in view, and selects the
+   * copies with the Select tool, so that they can be dragged at once.
+   * Anything on the clipboard that is not a clip is passed over without a
+   * word: it was not copied from here, and is not this app's to paste.
+   *
+   * @param text what the clipboard holds under the clip's own type, or an empty string if it holds nothing there
+   */
+  paste(text: string): void {
+    if (this.#mode === 'teach') return;
+    const read = parseClip(text);
+    if (!read.ok) {
+      if (read.why === 'too-new') {
+        this.#notice = 'What is on the clipboard was copied in a newer version of OpenPresent. This version cannot paste it.';
+      }
+      return;
+    }
+    this.#addCopies((newId) => edit.pasteObjects(this.page, read.clip, newId, this.#measureText));
+  }
+
+  /** Adds a copy of each selected object beside it, and selects the copies in place of the originals. */
+  duplicateSelection(): void {
+    if (this.#mode === 'teach') return;
+    this.#addCopies((newId) => edit.duplicateObjects(this.page, this.#selection, newId, this.#measureText));
+  }
+
+  /** Runs an edit that adds copies to the page in view, then selects them with the Select tool. */
+  #addCopies(adding: (newId: () => string) => Command | null): void {
+    const added: string[] = [];
+    const command = adding(() => {
+      const id = this.#doc.newId('o');
+      added.push(id);
+      return id;
+    });
+    if (!command || !this.run(command)) return;
+    this.#tool = 'select';
+    this.#selection = added;
   }
 
   /**

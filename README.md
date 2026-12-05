@@ -135,6 +135,10 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⇧←` `⇧→` `⇧↑` `⇧↓`  | Nudge what is selected by ten points                       |
 | `Delete` `Backspace` | Delete what is selected                                    |
 | `⌘A`                 | Select everything on the page                              |
+| `⌘C`                 | Copy what is selected (Prep only)                          |
+| `⌘X`                 | Cut what is selected (Prep only)                           |
+| `⌘V`                 | Paste what was copied or cut (Prep only)                   |
+| `⌘D`                 | Duplicate what is selected (Prep only)                     |
 | `⌘Z`                 | Undo                                                       |
 | `⇧⌘Z`                | Redo                                                       |
 | `⌘O`                 | Open a lesson                                              |
