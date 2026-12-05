@@ -1,7 +1,7 @@
 import { isInkObject, isShapeObject, isTextObject } from '../format';
 import type { ClassInkStroke, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { KEEP_ON_PAGE, alignMoves, distributeMoves, measure } from './arrange';
+import { KEEP_ON_PAGE, alignMoves, distributeMoves, limitMove, measure } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -21,7 +21,8 @@ import {
 } from './commands';
 import type { ObjectPatch } from './commands';
 import type { TextMeasurer } from './geometry';
-import { strokeTouches } from './ink';
+import { classOffset, positionInClass } from './in-class';
+import { strokeTouches, toHundredths } from './ink';
 import type { PenStyle } from './ink';
 import { framePatch, movePatch, positionOf } from './kinds';
 import type { FrameField } from './kinds';
@@ -50,8 +51,9 @@ import type { TextStyle } from './text';
  *
  * Whatever moves, sizes or deletes objects passes over the ones that are
  * locked, as it passes over a kind that cannot be moved. Each takes `locks`,
- * which lifts that while locks are being ignored. Restyling, hiding at the
- * start and tap actions are not stopped by a lock.
+ * which lifts that while locks are being ignored in Prep. Moving in class
+ * does not: locks always hold while teaching. Restyling, hiding at the start
+ * and tap actions are not stopped by a lock.
  */
 
 /** One step from several: `null` for none, the command itself for one, and one that runs them all for more. */
@@ -93,13 +95,17 @@ export function deletePage(page: Page): Command {
 /**
  * Adds a copy of a page straight after it. Everything on the page is copied,
  * with ids of its own, and a copied button shows the copied answer. The copy
- * has no class ink: that was written on the original.
+ * has no class ink, and nothing on it has been moved in class: that happened
+ * on the original.
  *
  * @param newId gives an id nothing in the lesson has, for a page (`p`) or an
  *   object (`o`). It is asked for the page's first, then once for each object in order.
  */
 export function duplicatePage(lesson: Lesson, page: Page, newId: (prefix: 'p' | 'o') => string): Command {
-  const copy: Page = { ...page, id: newId('p'), objects: copiesOf(page.objects, () => newId('o')), classInk: [] };
+  const id = newId('p');
+  // Nor is anything on it moved in class: the copy is of the page as it was prepared.
+  const objects = copiesOf(page.objects, () => newId('o')).map(({ movedInClass: _moved, ...object }) => object);
+  const copy: Page = { ...page, id, objects, classInk: [] };
   return addPage(copy, lesson.pages.indexOf(page) + 1, 'Duplicate Page');
 }
 
@@ -318,6 +324,23 @@ export function wipeClassInk(page: Page): Command | null {
   return page.classInk.length > 0 ? clearClassInk(page.id) : null;
 }
 
+/**
+ * Takes a page back to how it was prepared, for the next class: everything
+ * moved while teaching goes back to its own place, and the class ink is
+ * cleared, as one step. A locked object goes back too: it may have been
+ * moved before it was locked. `null` if nothing was moved and there is no
+ * class ink.
+ */
+export function resetPage(page: Page): Command | null {
+  const label = 'Reset Page';
+  const commands = page.objects
+    .filter((object) => object.movedInClass !== undefined)
+    .map((object) => updateObject(page.id, object.id, { movedInClass: undefined }, label));
+  if (page.classInk.length > 0) commands.push(clearClassInk(page.id));
+  // Always a step of its own, so that even ink alone is undone as Reset Page.
+  return commands.length > 0 ? batch(label, commands) : null;
+}
+
 // ---- Moving and arranging ----
 
 /** Moves each object by its own amount, as one step. A kind of object that cannot be moved is passed over. */
@@ -340,6 +363,41 @@ export function moveObjects(page: Page, ids: readonly string[], dx: number, dy: 
     unlockedOn(page, ids, locks).map((object) => ({ id: object.id, dx, dy })),
     'Move',
   );
+}
+
+/**
+ * Moves objects together by one amount while teaching, as dragging them does.
+ * Each keeps its own place, which is where it was prepared: the amount is
+ * added to how far it has been moved in class, to a hundredth of a point as
+ * other moves are. One moved back to exactly where it started carries no
+ * field for it.
+ *
+ * Locks always hold while teaching, so a locked object is passed over. The
+ * move is cut short as a drag is, so that ten points of each object stay on
+ * the page, counted from where it is drawn while teaching. `null` if nothing moves.
+ */
+export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number): Command | null {
+  const moving = unlockedOn(page, ids, 'kept').flatMap((object) => {
+    const position = positionInClass(object);
+    return position ? [{ object, position }] : [];
+  });
+  const [byX, byY] = limitMove(
+    moving.map(({ position }) => position),
+    [dx, dy],
+    page.size,
+  );
+
+  const label = 'Move';
+  const commands: Command[] = [];
+  for (const { object } of moving) {
+    const [wasX, wasY] = classOffset(object);
+    const x = toHundredths(wasX + byX);
+    const y = toHundredths(wasY + byY);
+    if (x === wasX && y === wasY) continue;
+    const movedInClass: [number, number] | undefined = x === 0 && y === 0 ? undefined : [x, y];
+    commands.push(updateObject(page.id, object.id, { movedInClass }, label));
+  }
+  return asOne(label, commands);
 }
 
 /**
@@ -416,9 +474,9 @@ export function deleteObjects(page: Page, ids: readonly string[], locks: Locks =
 }
 
 /**
- * Locks objects, so that they stay where they are while preparing, or unlocks
- * them. Locking everything on a page is this with every id on it. `null` if
- * each is already as asked.
+ * Locks objects, so that they stay where they are while preparing and while
+ * teaching, or unlocks them. Locking everything on a page is this with every
+ * id on it. `null` if each is already as asked.
  */
 export function setLocked(page: Page, ids: readonly string[], locked: boolean): Command | null {
   const label = locked ? 'Lock' : 'Unlock';

@@ -6,7 +6,8 @@ export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'eraser' | 'hand';
 /**
  * `prep` is for building a lesson: objects can be selected, moved and edited,
  * and the pen draws permanent ink. `teach` is for giving it: the pen draws
- * class ink, and nothing on the page can be rearranged.
+ * class ink, and a text box or shape that is not locked can be dragged,
+ * which keeps where it was prepared and saves how far it was moved in class.
  */
 export type Mode = 'prep' | 'teach';
 

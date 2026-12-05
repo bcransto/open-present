@@ -1,0 +1,255 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { readLessonFile, writeLessonFile } from '../../src/format';
+import type { Lesson } from '../../src/format';
+import { fakeDisk, readDiskFile } from './helpers/disk';
+import { counter, openLessonFile, prep, sheet, teach, undoButton } from './helpers/page';
+
+/**
+ * Moving things while teaching. A text box or shape that is not locked can be
+ * dragged in Teach. Where it was prepared is kept: the lesson holds how far it
+ * was moved in class beside that, saves it, and shows it only while teaching.
+ * Reset Page puts everything back for the next class, and clears the class ink.
+ */
+
+/**
+ * One page, near its top so that all of it is in view while teaching: an atom
+ * `o1`, a locked title `o2`, a button `o3` and the answer `o4` it shows, a
+ * locked button `o5` and the answer `o6` it shows, and a stroke of class ink.
+ * A second page is blank.
+ */
+function atomLesson(): Lesson {
+  const words = { fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530' } as const;
+  const look = { fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
+  return {
+    format: 'openpresent',
+    formatVersion: 1,
+    title: 'Atoms',
+    pages: [
+      {
+        id: 'p1',
+        size: [612, 792],
+        background: null,
+        objects: [
+          { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'ellipse', x: 60, y: 60, width: 60, height: 60, ...look, label: 'Atom' },
+          { id: 'o2', type: 'shape', layer: 'middle', z: 1, shape: 'rect', x: 300, y: 60, width: 120, height: 40, ...look, label: 'Title', locked: true },
+          { id: 'o3', type: 'shape', layer: 'middle', z: 2, shape: 'rect', x: 60, y: 160, width: 100, height: 34, ...look, label: 'Reveal', onTap: { toggle: ['o4'] } },
+          { id: 'o4', type: 'text', layer: 'middle', z: 3, x: 200, y: 166, width: 90, autoWidth: true, text: 'The answer', ...words, hidden: true },
+          { id: 'o5', type: 'shape', layer: 'middle', z: 4, shape: 'rect', x: 60, y: 220, width: 100, height: 34, ...look, label: 'Hold', onTap: { toggle: ['o6'] }, locked: true },
+          { id: 'o6', type: 'text', layer: 'middle', z: 5, x: 200, y: 226, width: 110, autoWidth: true, text: 'Held answer', ...words, hidden: true },
+        ],
+        classInk: [{ id: 'k1', color: '#c0392b', width: 3, points: [[400, 200, 0.5], [500, 220, 0.5]] }],
+      },
+      { id: 'p2', size: [612, 792], background: null, objects: [], classInk: [] },
+    ],
+  };
+}
+
+/** A point on screen, from a place on the page in points. */
+async function onScreen(page: Page, x: number, y: number): Promise<[number, number]> {
+  const box = (await sheet(page).boundingBox())!;
+  const scale = box.width / 612;
+  return [box.x + x * scale, box.y + y * scale];
+}
+
+async function clickAt(page: Page, x: number, y: number): Promise<void> {
+  await page.mouse.click(...(await onScreen(page, x, y)));
+}
+
+/**
+ * Presses at one place on the page, drags to another and lets go. Both are in points.
+ *
+ * @param release `false` leaves the button held down at the end
+ */
+async function dragOnPage(page: Page, from: [number, number], to: [number, number], release = true): Promise<void> {
+  await page.mouse.move(...(await onScreen(page, ...from)));
+  await page.mouse.down();
+  await page.mouse.move(...(await onScreen(page, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 3 });
+  await page.mouse.move(...(await onScreen(page, ...to)), { steps: 3 });
+  if (release) await page.mouse.up();
+}
+
+/** Where an object is drawn on the page, in points, as the browser shows it. */
+async function drawnAt(page: Page, id: string): Promise<[number, number]> {
+  const box = (await sheet(page).boundingBox())!;
+  const scale = box.width / 612;
+  const drawn = (await page.locator(`[data-object-id="${id}"]`).boundingBox())!;
+  return [(drawn.x - box.x) / scale, (drawn.y - box.y) / scale];
+}
+
+/**
+ * Requires an object to be drawn at a place on the page, to within a point.
+ * A drag is made in screen pixels, so it can come out a little off a whole
+ * number of points.
+ */
+async function expectAt(page: Page, id: string, place: [number, number]): Promise<void> {
+  await expect
+    .poll(async () => {
+      const [x, y] = await drawnAt(page, id);
+      return Math.abs(x - place[0]) <= 1 && Math.abs(y - place[1]) <= 1;
+    }, `${id} drawn at ${place}`)
+    .toBe(true);
+}
+
+/** The element drawn for an object carries no drag still being shown. */
+async function expectNoDragShown(page: Page, id: string): Promise<void> {
+  await expect(page.locator(`[data-object-id="${id}"]`)).toHaveJSProperty('style.translate', '');
+}
+
+const answer = (page: Page, words: string): Locator => page.locator('.op-text').filter({ hasText: words });
+const classInk = (page: Page): Locator => page.locator('.op-class-ink path');
+const resetInTheStrip = (page: Page): Locator => page.locator('.strip').getByRole('button', { name: 'Reset page for the next class', exact: true });
+const RESET_IN_THE_MENU = 'Reset Page for the Next Class';
+
+/** Opens the Page menu, and gives back one of its items. */
+async function menuItem(page: Page, name: string): Promise<Locator> {
+  await page.getByRole('button', { name: 'Page', exact: true }).click();
+  return page.getByRole('menu', { name: 'Page' }).getByRole('menuitem', { name, exact: true });
+}
+
+/** The lesson as saved to its file now. */
+async function saved(page: Page): Promise<Lesson> {
+  await page.keyboard.press('Meta+s');
+  await expect(page.locator('header .state')).toHaveCount(0);
+  return readLessonFile((await readDiskFile(page, 'Atoms.op'))!).lesson;
+}
+
+test.beforeEach(async ({ page }) => {
+  await fakeDisk(page);
+  await page.goto('./');
+  await openLessonFile(page, 'Atoms', writeLessonFile({ lesson: atomLesson(), assets: new Map() }));
+  await expect(page.locator('.op-object')).toHaveCount(6);
+  await teach(page);
+});
+
+test.describe('while teaching', () => {
+  test('a shape that is not locked is dragged, as one step, and stays there over a page turn', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [390, 140]);
+    await expectAt(page, 'o1', [360, 110]);
+    await expectNoDragShown(page, 'o1');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Move/);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await expectAt(page, 'o1', [360, 110]);
+
+    await page.keyboard.press('Meta+z');
+    await expectAt(page, 'o1', [60, 60]);
+  });
+
+  test('the saved file holds how far it was moved, and the object’s own place unchanged', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [390, 140]);
+    await expectAt(page, 'o1', [360, 110]);
+
+    const atom = (await saved(page)).pages[0]!.objects[0]!;
+    expect(atom).toMatchObject({ id: 'o1', x: 60, y: 60 });
+    const [dx, dy] = atom.movedInClass!;
+    expect(Math.abs(dx - 300)).toBeLessThanOrEqual(1);
+    expect(Math.abs(dy - 50)).toBeLessThanOrEqual(1);
+    // To a hundredth of a point, as other moves are saved.
+    expect(Math.round(dx * 100) / 100).toBe(dx);
+  });
+
+  test('a reload in the middle of a lesson keeps what was moved', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [390, 140]);
+    await expectAt(page, 'o1', [360, 110]);
+    // Kept in the browser about a second after the change.
+    await page.waitForTimeout(1500);
+
+    await page.reload();
+
+    await expect(page.locator('.op-viewport')).toHaveAttribute('data-mode', 'teach');
+    await expectAt(page, 'o1', [360, 110]);
+  });
+
+  test('a locked shape is not dragged', async ({ page }) => {
+    await dragOnPage(page, [360, 80], [460, 180]);
+    await expectAt(page, 'o2', [300, 60]);
+    await expectNoDragShown(page, 'o2');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('a button that is not locked is dragged by a drag, and fired by a tap', async ({ page }) => {
+    await dragOnPage(page, [110, 177], [410, 277]);
+    await expectAt(page, 'o3', [360, 260]);
+    await expect(answer(page, 'The answer')).toBeHidden();
+
+    await clickAt(page, 410, 277);
+    await expect(answer(page, 'The answer')).toBeVisible();
+    await expectAt(page, 'o3', [360, 260]);
+  });
+
+  test('a locked button still fires, and is not dragged', async ({ page }) => {
+    await clickAt(page, 110, 237);
+    await expect(answer(page, 'Held answer')).toBeVisible();
+
+    await dragOnPage(page, [110, 237], [410, 337]);
+    await expectAt(page, 'o5', [60, 220]);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('Esc part-way drops the drag, with nothing changed', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [390, 140], false);
+    await expectAt(page, 'o1', [360, 110]);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+
+    await expectAt(page, 'o1', [60, 60]);
+    await expectNoDragShown(page, 'o1');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('Reset Page puts everything back and clears the class ink, as one step', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [390, 140]);
+    await dragOnPage(page, [110, 177], [410, 277]);
+    await expect(classInk(page)).toHaveCount(1);
+
+    await resetInTheStrip(page).click();
+    await expectAt(page, 'o1', [60, 60]);
+    await expectAt(page, 'o3', [60, 160]);
+    await expect(classInk(page)).toHaveCount(0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Reset Page/);
+    await expect(resetInTheStrip(page)).toBeDisabled();
+
+    // One undo brings back both what was moved and the ink.
+    await page.keyboard.press('Meta+z');
+    await expectAt(page, 'o1', [360, 110]);
+    await expectAt(page, 'o3', [360, 260]);
+    await expect(classInk(page)).toHaveCount(1);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Move/);
+  });
+});
+
+test.describe('while preparing', () => {
+  test('what was moved in class is shown where it was prepared', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [390, 140]);
+    await expectAt(page, 'o1', [360, 110]);
+
+    await prep(page);
+    await expectAt(page, 'o1', [60, 60]);
+    await teach(page);
+    await expectAt(page, 'o1', [360, 110]);
+  });
+
+  test('Reset Page in the Page menu puts everything back and clears the class ink, as one step', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [390, 140]);
+    await expectAt(page, 'o1', [360, 110]);
+    await prep(page);
+
+    await (await menuItem(page, RESET_IN_THE_MENU)).click();
+    await expect(classInk(page)).toHaveCount(0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Reset Page/);
+    await expect(await menuItem(page, RESET_IN_THE_MENU)).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await teach(page);
+    await expectAt(page, 'o1', [60, 60]);
+
+    await prep(page);
+    await page.keyboard.press('Meta+z');
+    await expect(classInk(page)).toHaveCount(1);
+    await teach(page);
+    await expectAt(page, 'o1', [360, 110]);
+  });
+});

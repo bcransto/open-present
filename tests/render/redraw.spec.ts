@@ -175,4 +175,15 @@ test.describe('while teaching', () => {
     // The answer starts hidden: while teaching it is not there, and while preparing it shows faintly.
     expect(await touchedBy(page, () => prep(page))).toEqual(['o2']);
   });
+
+  test('dragging a box touches only the box', async ({ page }) => {
+    expect(await touchedBy(page, () => dragOnPage(page, [460, 57], [360, 90]))).toEqual(['o3']);
+  });
+
+  test('going back to preparing after a box was dragged touches only it and what starts hidden', async ({ page }) => {
+    await dragOnPage(page, [460, 57], [360, 90]);
+    // The box was moved in class, which is not shown while preparing.
+    expect(await touchedBy(page, () => prep(page))).toEqual(['o2', 'o3']);
+    expect(await touchedBy(page, () => teach(page))).toEqual(['o2', 'o3']);
+  });
 });

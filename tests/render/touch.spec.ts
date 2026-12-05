@@ -170,8 +170,12 @@ test.describe('a finger', () => {
     await expect(page.locator('.op-shape')).toContainClass('is-selected');
   });
 
-  /** A button and a text box it shows, which starts hidden. Ends in teach with the Select tool. */
-  async function revealLessonInTeach(page: Page): Promise<void> {
+  /**
+   * A button and a text box it shows, which starts hidden. Ends in teach with the Select tool.
+   *
+   * @param locked lock the button by its padlock first
+   */
+  async function revealLessonInTeach(page: Page, locked = false): Promise<void> {
     await addShape(page, [150, 200], [330, 330]);
     await page.keyboard.press('t');
     await sheet(page).click({ position: { x: 160, y: 420 } });
@@ -181,6 +185,13 @@ test.describe('a finger', () => {
     await action.getByLabel('Hidden when the lesson starts').check();
     await page.getByRole('complementary', { name: 'Layers' }).locator('.row', { hasText: 'Rectangle' }).locator('.pick').click();
     await action.getByRole('list').getByLabel('Kinetic energy').check();
+    if (locked) {
+      await page
+        .getByRole('complementary', { name: 'Layers' })
+        .locator('.row', { hasText: 'Rectangle' })
+        .getByRole('button', { name: 'Locked', exact: true })
+        .click();
+    }
     await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Teach' }).click();
     await expect(page.locator('.op-text')).toBeHidden();
   }
@@ -195,8 +206,8 @@ test.describe('a finger', () => {
     await expect(page.locator('.op-text')).toBeHidden();
   });
 
-  test('while teaching, a drag that starts on a button scrolls the page and does not fire it', async ({ page }) => {
-    await revealLessonInTeach(page);
+  test('while teaching, a drag that starts on a locked button scrolls the page and does not fire it', async ({ page }) => {
+    await revealLessonInTeach(page, true);
     const origin = (await sheet(page).boundingBox())!;
     const shape = (await page.locator('.op-shape').boundingBox())!;
     const x = shape.x + shape.width / 2 - origin.x;
@@ -205,6 +216,22 @@ test.describe('a finger', () => {
     await fingerDrag(page, [x, y], [x, y - 200]);
 
     await expect.poll(() => scrollTop(page)).toBeGreaterThan(100);
+    await expect(page.locator('.op-text')).toBeHidden();
+  });
+
+  test('while teaching, a drag that starts on a button that is not locked moves it, without scrolling or firing it', async ({ page }) => {
+    await revealLessonInTeach(page);
+    const origin = (await sheet(page).boundingBox())!;
+    const before = (await page.locator('.op-shape').boundingBox())!;
+    const x = before.x + before.width / 2 - origin.x;
+    const y = before.y + before.height / 2 - origin.y;
+
+    await fingerDrag(page, [x, y], [x + 60, y + 150]);
+
+    const after = (await page.locator('.op-shape').boundingBox())!;
+    expect(after.x - before.x).toBeCloseTo(60, -1);
+    expect(after.y - before.y).toBeCloseTo(150, -1);
+    expect(await scrollTop(page)).toBe(0);
     await expect(page.locator('.op-text')).toBeHidden();
   });
 

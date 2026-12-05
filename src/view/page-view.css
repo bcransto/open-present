@@ -197,10 +197,12 @@ line.op-shape-outline {
   cursor: move;
 }
 
-/* While teaching, nothing on the page is dragged. A finger's drag that starts
-   on an object scrolls the page like any other, and only a tap fires a button.
-   With the pen or eraser active the page itself still refuses to scroll. */
-.op-viewport[data-mode='teach'] .op-object {
+/* While teaching, a text box or shape that is not locked can be dragged, so
+   it keeps the touch-action it has while preparing and takes a finger's drag.
+   One that is locked, and ink, cannot be: a finger's drag that starts on one
+   scrolls the page like any other, and only a tap fires a locked button. With
+   the pen or eraser active the page itself still refuses to scroll. */
+.op-viewport[data-mode='teach'] :is(.op-object.is-locked, .op-ink) {
   touch-action: auto;
 }
 

@@ -1,3 +1,5 @@
+import type { LessonObject } from '../format';
+import { canMoveInClass, edit, findObject, limitMove, positionInClass } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
@@ -5,12 +7,15 @@ import type { Gesture, PagePointer, Tool, Workspace } from './types';
 const TAP_SLOP = 10;
 
 /**
- * What the Select tool is while teaching. Nothing on the page can be selected
- * or moved. A tap on an object that has an action fires it instead: it shows
- * or hides the action's targets.
+ * What the Select tool is while teaching. Nothing on the page can be
+ * selected. A tap on an object that has an action fires it: it shows or hides
+ * the action's targets. A drag on a text box or a shape that is not locked
+ * moves it, as far as the class is concerned: where it was prepared is kept.
  *
  * The tap goes to the topmost object under it that has an action, so a label
- * lying over a button does not get in the way, and nor does ink.
+ * lying over a button does not get in the way, and nor does ink. The drag
+ * picks up the topmost object under it that can be moved, so an unlocked
+ * button can be both tapped and dragged, and a locked one only tapped.
  */
 export class TapTool implements Tool {
   readonly #workspace: Workspace;
@@ -23,19 +28,55 @@ export class TapTool implements Tool {
 
   /**
    * Watches a press. If it lifts again about where it went down, it was a
-   * tap, and the button under it fires. If it wanders off, or the browser
-   * takes it over to scroll the page, nothing happens.
+   * tap, and the button under it fires. If it wanders further than that on
+   * something that can be moved, it is a drag of that, saved when it lifts.
+   * Otherwise, or if the browser takes it over to scroll the page, nothing happens.
    */
   pointerDown(pointer: PagePointer): Gesture | void {
     const workspace = this.#workspace;
-    const button = this.#view.objectsAt(pointer.clientX, pointer.clientY).find((id) => workspace.canTap(id));
-    if (button === undefined) return;
+    const view = this.#view;
+    const page = workspace.page;
+    // Only what is showing is under the pointer: an object hidden while teaching is not drawn at all.
+    const under = view.objectsAt(pointer.clientX, pointer.clientY);
+    const button = under.find((id) => workspace.canTap(id));
+    const object = under
+      .map((id) => findObject(page, id))
+      .find((each): each is LessonObject => each !== undefined && canMoveInClass(each));
+    const element = object && view.objects.elementFor(object.id);
+    const position = object && positionInClass(object);
+    if (button === undefined && !(object && element && position)) return;
+
+    let dragging = false;
+    /** How far the object would move if dropped now, in points. */
+    let by: [dx: number, dy: number] = [0, 0];
+    const showInPlace = (): void => {
+      if (element) element.style.translate = '';
+    };
 
     return {
-      up(event) {
-        const wandered = Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY);
-        if (wandered <= TAP_SLOP) workspace.tap(button);
+      move(event) {
+        if (!object || !element || !position) return;
+        const dx = event.clientX - pointer.clientX;
+        const dy = event.clientY - pointer.clientY;
+        if (!dragging && Math.hypot(dx, dy) <= TAP_SLOP) return;
+        dragging = true;
+        by = limitMove([position], [dx / view.scale, dy / view.scale], page.size);
+        // Shown on top of where it is drawn while teaching, without touching the lesson. It is saved on release.
+        element.style.translate = `${by[0]}px ${by[1]}px`;
       },
+
+      up(event) {
+        if (dragging && object) {
+          showInPlace();
+          const command = edit.moveInClass(page, [object.id], by[0], by[1]);
+          if (command) workspace.run(command);
+          return;
+        }
+        const wandered = Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY);
+        if (button !== undefined && wandered <= TAP_SLOP) workspace.tap(button);
+      },
+
+      cancel: showInPlace,
     };
   }
 }

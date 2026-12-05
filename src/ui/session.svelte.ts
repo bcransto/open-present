@@ -523,6 +523,19 @@ export class Session implements Workspace {
     this.#do(edit.wipeClassInk(this.page));
   }
 
+  /** True when the page in view has something moved in class, or class ink, to put back for the next class. */
+  get canResetPage(): boolean {
+    return edit.resetPage(this.page) !== null;
+  }
+
+  /**
+   * Takes the page in view back to how it was prepared, for the next class:
+   * what was moved while teaching goes back, and the class ink is cleared.
+   */
+  resetPage(): void {
+    this.#do(edit.resetPage(this.page));
+  }
+
   /** Runs an edit, unless there turned out to be nothing to do. */
   #do(command: Command | null): void {
     if (command) this.run(command);

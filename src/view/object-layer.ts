@@ -1,6 +1,6 @@
 import { isKnownObject } from '../format';
 import type { KnownObject, ObjectType, Page } from '../format';
-import { drawOrder, hasAction, isLocked } from '../model';
+import { classOffset, drawOrder, hasAction, isLocked } from '../model';
 import type { Locks } from '../model';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
@@ -12,7 +12,7 @@ export interface ObjectLayerState {
   selection: readonly string[];
   /** The object being edited in place, which is hidden while its editor stands in for it. */
   editingId: string | null;
-  /** True while teaching. */
+  /** True while teaching, when an object is drawn as far from its own place as it has been moved in class. */
   teaching: boolean;
   /**
    * Ids of the objects that are not showing right now, while teaching. They
@@ -55,6 +55,8 @@ interface Drawn {
   order: number;
   /** How it is marked: selected, hidden and so on, as one number. */
   marks: number;
+  /** How far it is shifted from its own place, as its `transform`: empty unless it has been moved in class and this is Teach. */
+  shift: string;
 }
 
 /**
@@ -98,6 +100,18 @@ export class ObjectLayer {
         drawer.style(element, object, page);
         drawn.object = object;
         drawn.pageWidth = pageWidth;
+      }
+
+      // What happened in class is shown only while teaching. It is a transform,
+      // on top of the place the drawer set, so that the object's own drawing
+      // is left alone when only the mode changes. A drag under way, in either
+      // mode, is shown with the separate `translate` property, which adds to
+      // this and is cleared when the drag ends, so neither undoes the other.
+      const [dx, dy] = state.teaching ? classOffset(object) : [0, 0];
+      const shift = dx === 0 && dy === 0 ? '' : `translate(${dx}px, ${dy}px)`;
+      if (drawn.shift !== shift) {
+        element.style.transform = shift;
+        drawn.shift = shift;
       }
 
       const order = orders[index]!;
@@ -161,7 +175,7 @@ export class ObjectLayer {
       const element = create();
       element.dataset.objectId = id;
       // No marks and no stacking number yet, so the first redraw sets them all.
-      drawn = { element, object: null, pageWidth: 0, order: -1, marks: -1 };
+      drawn = { element, object: null, pageWidth: 0, order: -1, marks: -1, shift: '' };
       this.#drawn.set(id, drawn);
       this.#surface.append(element);
     }

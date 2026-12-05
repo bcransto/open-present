@@ -192,6 +192,17 @@ describe('pages', () => {
     expect(copy.objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest)).toEqual(page().objects.map(({ id: _id, onTap: _onTap, ...rest }) => rest));
   });
 
+  it('duplicates a page as it was prepared, with nothing on the copy moved in class', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.moveInClass(page(), ['o5', 'o2'], 10, 20)!);
+    run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
+    const copy = doc.lesson.pages[1]!;
+    expect(copy.objects.some((object) => 'movedInClass' in object)).toBe(false);
+    expect(byId(page(), 'o5').movedInClass).toEqual([10, 20]);
+    // Otherwise each copy is its original, field for field.
+    expect(byId(copy, 'o23')).toEqual({ ...byId(page(), 'o5'), id: 'o23', movedInClass: undefined, onTap: { toggle: ['o24'] } });
+  });
+
   it("points a duplicated page's buttons at the copies of what they showed", async () => {
     const { doc, page } = await open();
     run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
@@ -715,6 +726,107 @@ describe('locking', () => {
     run(doc, edit.setStartsHidden(page(), 'o5', true));
     run(doc, edit.setTapTarget(page(), byId(page(), 'o5'), 'o2', true));
     expect(byId(page(), 'o5')).toMatchObject({ fill: null, label: 'Show', hidden: true, locked: true, onTap: { toggle: ['o6', 'o2'] } });
+  });
+});
+
+describe('moving in class', () => {
+  /** Moves objects on the first page in class, as dragging them while teaching does. */
+  const moveInClass = (doc: LessonDocument, ids: string[], dx: number, dy: number): void =>
+    doc.execute(edit.moveInClass(doc.lesson.pages[0]!, ids, dx, dy)!);
+
+  it('adds up how far an object has been moved, to a hundredth of a point, and leaves its own place alone', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.moveInClass(page(), ['o5', 'o2'], 10.004, -5.006));
+    expect(byId(page(), 'o5').movedInClass).toEqual([10, -5.01]);
+    expect(byId(page(), 'o2').movedInClass).toEqual([10, -5.01]);
+    expect(doc.undoLabel).toBe('Move');
+
+    moveInClass(doc, ['o5'], 0.333, 20);
+    expect(byId(page(), 'o5').movedInClass).toEqual([10.33, 14.99]);
+    // Where it was prepared is where it still is in the file.
+    expect(byId<ShapeObject>(page(), 'o5')).toMatchObject({ x: 100, y: 320 });
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 100, y: 122 });
+  });
+
+  it('takes the field away when an object is moved back to exactly where it started', async () => {
+    const { doc, page } = await open();
+    const before = JSON.stringify(doc.lesson);
+    moveInClass(doc, ['o5'], 10, -5);
+    run(doc, edit.moveInClass(page(), ['o5'], -10, 5));
+    expect(byId(page(), 'o5')).not.toHaveProperty('movedInClass');
+    // A lesson with nothing moved in class is saved as it was before anything was.
+    expect(JSON.stringify(doc.lesson)).toBe(before);
+  });
+
+  it('passes over a locked object, whether or not locks are being ignored in Prep', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setLocked(page(), ['o5'], true)!);
+    run(doc, edit.moveInClass(page(), ['o5', 'o7'], 10, 0));
+    expect(byId(page(), 'o5')).not.toHaveProperty('movedInClass');
+    expect(byId(page(), 'o7').movedInClass).toEqual([10, 0]);
+    expect(edit.moveInClass(page(), ['o5'], 10, 0)).toBeNull();
+  });
+
+  it('has nothing to move when none of the objects is on the page, or there is no amount', async () => {
+    const { page } = await open();
+    expect(edit.moveInClass(page(), ['o13'], 5, 5)).toBeNull();
+    expect(edit.moveInClass(page(), [], 5, 5)).toBeNull();
+    expect(edit.moveInClass(page(), ['o5'], 0, 0)).toBeNull();
+  });
+
+  it('keeps ten points of each object on the page, counted from where it is drawn while teaching', async () => {
+    const { doc, page } = await open();
+    // o12 is prepared at x 430 on a page 612 wide, and drawn while teaching at 530.
+    moveInClass(doc, ['o12'], 100, 0);
+    run(doc, edit.moveInClass(page(), ['o12'], 200, 0));
+    expect(byId(page(), 'o12').movedInClass).toEqual([172, 0]);
+    // Already as far as it can go.
+    expect(edit.moveInClass(page(), ['o12'], 50, 0)).toBeNull();
+    // And back no further than the left edge.
+    moveInClass(doc, ['o12'], -1000, 0);
+    expect(byId(page(), 'o12').movedInClass).toEqual([-430, 0]);
+  });
+});
+
+describe('resetting a page', () => {
+  it('takes every object back to where it was prepared and clears the class ink, as one step', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20)!);
+    doc.execute(edit.moveInClass(page(), ['o7'], -30, 5)!);
+    // A locked object can have been moved before it was locked. It goes back too.
+    doc.execute(edit.setLocked(page(), ['o7'], true)!);
+    run(doc, edit.resetPage(page()));
+    expect(page().objects.some((object) => 'movedInClass' in object)).toBe(false);
+    expect(page().classInk).toEqual([]);
+    expect(doc.undoLabel).toBe('Reset Page');
+
+    // One undo puts back both the moves and the ink.
+    doc.undo();
+    expect(byId(page(), 'o5').movedInClass).toEqual([10, 20]);
+    expect(byId(page(), 'o7').movedInClass).toEqual([-30, 5]);
+    expect(page().classInk.map((stroke) => stroke.id)).toEqual(['k1', 'k2']);
+  });
+
+  it('is one step called Reset Page even with only ink to clear, or only moves to put back', async () => {
+    const { doc, page, second } = await open();
+    run(doc, edit.resetPage(page()));
+    expect(doc.undoLabel).toBe('Reset Page');
+
+    doc.execute(edit.moveInClass(second(), ['o14'], 10, 20)!);
+    run(doc, edit.resetPage(second()));
+    expect(doc.undoLabel).toBe('Reset Page');
+  });
+
+  it('has nothing to do on a page with no class ink and nothing moved', async () => {
+    const { second } = await open();
+    expect(edit.resetPage(second())).toBeNull();
+  });
+
+  it('is not what wiping the class ink does: that leaves moved objects where they are', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20)!);
+    run(doc, edit.wipeClassInk(page()));
+    expect(byId(page(), 'o5').movedInClass).toEqual([10, 20]);
   });
 });
 

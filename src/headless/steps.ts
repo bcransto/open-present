@@ -9,6 +9,7 @@ import {
   addPenPoint,
   afterTap,
   boundsOf,
+  classOffset,
   cleanText,
   edit,
   frameOf,
@@ -54,9 +55,9 @@ import type {
  *
  * A step refuses what the app gives no way to do: an object that is not on
  * the page, a text box's height, a tap on something hidden, a move of
- * something locked. Where the app tidies what it is given, so does the step:
- * typed words lose their trailing line breaks, a move stops at the page's
- * edge, and ink is kept on the page.
+ * something locked, a move of ink while teaching. Where the app tidies what
+ * it is given, so does the step: typed words lose their trailing line breaks,
+ * a move stops at the page's edge, and ink is kept on the page.
  */
 export type Step =
   // ---- Pages ----
@@ -100,10 +101,14 @@ export type Step =
   | { do: 'eraseStrokes'; page?: number; ids: string[] }
   /** Clears all the class ink from a page. */
   | { do: 'wipeClassInk'; page?: number }
+  /** Takes a page back to how it was prepared: what was moved in class goes back, and the class ink is cleared. */
+  | { do: 'resetPage'; page?: number }
 
   // ---- Moving and arranging ----
   /** Moves objects together by one amount, as dragging them does. */
   | { do: 'moveObjects'; page?: number; ids: string[]; by: [dx: number, dy: number] }
+  /** Moves text boxes and shapes together by one amount while teaching, as dragging them then does. Where they were prepared is left as it is. */
+  | { do: 'moveInClass'; page?: number; ids: string[]; by: [dx: number, dy: number] }
   /** Lines objects up with each other by an edge or by their centres. */
   | { do: 'alignObjects'; page?: number; ids: string[]; how: Alignment }
   /** Spaces three or more objects out evenly. */
@@ -313,6 +318,8 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const text = textOn(page, step.id);
     const words = cleanText(step.words);
+    // A box left with nothing to see is removed, and a locked one cannot be.
+    if (isBlank(words)) refuseLocked([text], 'deleted');
     // The box keeps the formatting it has, but for what the step changes.
     const style: TextStyle = { ...textStyleOf(text), ...lookFrom(step.style, TEXT_LOOK, 'style') };
     // Measured as the box will be drawn. Only a box that hugs its words keeps the result.
@@ -383,6 +390,10 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, edit.wipeClassInk(pageFor(doc, step.page))) };
   },
 
+  resetPage({ doc }, step) {
+    return { did: carryOut(doc, edit.resetPage(pageFor(doc, step.page))) };
+  },
+
   // ---- Moving and arranging ----
 
   moveObjects({ doc }, step) {
@@ -396,6 +407,17 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const [dx, dy] = limitMove(positions, step.by, page.size);
     if (dx === 0 && dy === 0) return { did: null };
     return { did: carryOut(doc, edit.moveObjects(page, step.ids, dx, dy)) };
+  },
+
+  moveInClass({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    const objects = objectsOn(page, step.ids);
+    refuseLocked(objects, 'moved');
+    // While teaching, a drag picks up a text box or a shape, and never ink.
+    const ink = objects.find(isInkObject);
+    if (ink) throw new CommandError(`"${ink.id}" is ink, which is not moved while teaching.`);
+    // Cut short at the page's edge as a drag is, which the editing function does itself.
+    return { did: carryOut(doc, edit.moveInClass(page, step.ids, step.by[0], step.by[1])) };
   },
 
   alignObjects({ doc, measureText }, step) {
@@ -527,9 +549,11 @@ export interface LessonDescription {
       startsHidden: boolean;
       /** True if it cannot be moved, sized or deleted until it is unlocked. */
       locked: boolean;
+      /** How far it has been dragged while teaching, as `[dx, dy]` in points: `[0, 0]` if it has not been. */
+      movedInClass: [dx: number, dy: number];
       /** The ids of the objects it shows or hides when tapped. */
       showsOrHides: string[];
-      /** The rectangle it covers, in points, or `null` for a kind from a newer version. */
+      /** The rectangle it covers where it was prepared, in points, or `null` for a kind from a newer version. */
       box: Bounds | null;
     }>;
   }>;
@@ -552,6 +576,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         layer: object.layer,
         startsHidden: object.hidden === true,
         locked: object.locked === true,
+        movedInClass: classOffset(object),
         showsOrHides: [...tapTargets(object)],
         box: boundsOf(object, page, measureText),
       })),

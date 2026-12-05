@@ -55,6 +55,12 @@
       Unlock Everything on This Page
     </button>
     <hr />
+    <!-- What happened in class is not shown while preparing, so this is where
+         a page is put back for the next class before teaching starts. -->
+    <button type="button" role="menuitem" disabled={!session.canResetPage} onclick={() => choose(() => session.resetPage())}>
+      Reset Page for the Next Class
+    </button>
+    <hr />
     <!-- Named in full, because the text controls have a Size of their own. -->
     <div class="size" role="group" aria-label="Page size">
       <span class="label">Size</span>

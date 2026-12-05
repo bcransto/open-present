@@ -32,10 +32,19 @@ export interface ObjectBase {
   /** The object's starting state. Absent means `false`. */
   hidden?: boolean;
   /**
-   * True if it stays where it is while preparing: it cannot be picked up on
-   * the page, moved, sized or deleted. It can still be restyled. Absent means `false`.
+   * True if it stays where it is, while preparing and while teaching: it
+   * cannot be picked up on the page, moved, sized or deleted. It can still be
+   * restyled, and a locked button still fires. Absent means `false`.
    */
   locked?: boolean;
+  /**
+   * How far it has been dragged while teaching, from where it was prepared,
+   * as `[dx, dy]` in points. It is drawn there while teaching, and at `x` and
+   * `y` (or where its points are) while preparing, which this never changes.
+   * It belongs to what happened in class, and is cleared with the class ink
+   * when the page is reset. Absent means it has not been moved.
+   */
+  movedInClass?: [dx: number, dy: number];
   onTap?: TapAction;
 }
 

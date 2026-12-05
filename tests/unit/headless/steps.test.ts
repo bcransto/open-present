@@ -137,6 +137,15 @@ describe('a step for each thing a person can do in the app', () => {
     expect(() => runSteps(context, [{ do: 'editText', id: 'o2', words: 'No' }])).toThrow('"o2" is not a text box.');
   });
 
+  it('refuses to empty a text box that is locked, since that would delete it', () => {
+    const context = built();
+    runSteps(context, [{ do: 'setLocked', ids: ['o3'], locked: true }]);
+    expect(() => runSteps(context, [{ do: 'editText', id: 'o3', words: '  ' }])).toThrow('"o3" is locked, so it cannot be deleted.');
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3']);
+    // Its words can still be changed, as restyling it can.
+    expect(did(context, [{ do: 'editText', id: 'o3', words: 'The watt' }])).toEqual(['Edit Text']);
+  });
+
   it('changes the formatting of text boxes, and measures again the ones that hug their words', () => {
     const context = built();
     // A shape among them is passed over, as it is when the text controls are used on a mixed selection.
@@ -218,6 +227,49 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 0, y: 0 });
     expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 0, y: 70 });
     expect(did(context, [{ do: 'moveObjects', ids: ['o1'], by: [-5, 0] }])).toEqual([null]);
+  });
+
+  it('moves objects in class, as a drag while teaching does, and leaves their own place alone', () => {
+    const context = built();
+    expect(did(context, [{ do: 'moveInClass', ids: ['o1', 'o2'], by: [10.004, -5] }])).toEqual(['Move']);
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 60, y: 50, movedInClass: [10, -5] });
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 60, y: 120, movedInClass: [10, -5] });
+
+    // No further than the page's edge, counted from where each is drawn while teaching.
+    runSteps(context, [{ do: 'moveInClass', ids: ['o2'], by: [-500, 0] }]);
+    expect(object(context, 'o2').movedInClass).toEqual([-60, -5]);
+    expect(did(context, [{ do: 'moveInClass', ids: ['o2'], by: [-5, 0] }])).toEqual([null]);
+    // Back to where it was prepared, it carries no field at all.
+    runSteps(context, [{ do: 'moveInClass', ids: ['o2'], by: [60, 5] }]);
+    expect(object(context, 'o2')).not.toHaveProperty('movedInClass');
+  });
+
+  it('refuses to move in class an object that is locked, or ink, which a drag while teaching does not pick up', () => {
+    const context = built();
+    runSteps(context, [
+      { do: 'drawStroke', points: [[10, 10], [20, 20]] },
+      { do: 'setLocked', ids: ['o2'], locked: true },
+    ]);
+    const before = JSON.stringify(context.doc.lesson);
+    expect(() => runSteps(context, [{ do: 'moveInClass', ids: ['o1', 'o2'], by: [5, 5] }])).toThrow('"o2" is locked, so it cannot be moved.');
+    expect(() => runSteps(context, [{ do: 'moveInClass', ids: ['o4'], by: [5, 5] }])).toThrow(
+      '"o4" is ink, which is not moved while teaching.',
+    );
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+  });
+
+  it('resets a page: what was moved in class goes back, and the class ink is cleared', () => {
+    const context = built();
+    runSteps(context, [
+      { do: 'moveInClass', ids: ['o2'], by: [30, 40] },
+      { do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] },
+    ]);
+    expect(did(context, [{ do: 'resetPage' }, { do: 'resetPage' }])).toEqual(['Reset Page', null]);
+    expect(objects(context).some((each) => 'movedInClass' in each)).toBe(false);
+    expect(context.doc.lesson.pages[0]!.classInk).toEqual([]);
+    expect(did(context, [{ do: 'undo' }])).toEqual(['Undo Reset Page']);
+    expect(object(context, 'o2').movedInClass).toEqual([30, 40]);
+    expect(context.doc.lesson.pages[0]!.classInk).toHaveLength(1);
   });
 
   it('spaces objects out evenly', () => {
@@ -393,6 +445,7 @@ describe('a step for each thing a person can do in the app', () => {
       { do: 'shiftObjects', ids: ['o9'], shift: 'front' },
       { do: 'deleteObjects', ids: ['o1', 'o9'] },
       { do: 'setLocked', ids: ['o1', 'o9'], locked: true },
+      { do: 'moveInClass', ids: ['o1', 'o9'], by: [1, 1] },
     ];
     for (const step of steps) expect(() => runSteps(context, [step]), step.do).toThrow(missing);
     // Nothing was changed on the way to finding out.
@@ -447,12 +500,14 @@ describe('saying what is in a lesson', () => {
       layer: 'middle',
       startsHidden: false,
       locked: false,
+      movedInClass: [0, 0],
       showsOrHides: ['o6'],
       box: { left: 100, top: 320, width: 110, height: 34 },
     });
     expect(first.o6).toMatchObject({ name: 'The answer is 42 joules', startsHidden: true });
     lesson.pages[0]!.objects[0]!.locked = true;
-    expect(describeLesson(lesson, measureText).pages[0]!.objects[0]).toMatchObject({ id: 'o1', locked: true });
+    lesson.pages[0]!.objects[0]!.movedInClass = [12.5, -4];
+    expect(describeLesson(lesson, measureText).pages[0]!.objects[0]).toMatchObject({ id: 'o1', locked: true, movedInClass: [12.5, -4] });
     expect(first.o10).toMatchObject({ type: 'ink', name: 'Ink', layer: 'upper', box: { left: 98, top: 624, width: 404, height: 32 } });
   });
 });

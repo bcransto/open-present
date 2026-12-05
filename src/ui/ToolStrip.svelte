@@ -58,22 +58,34 @@
   </div>
 
   <!-- While teaching there is no controls panel, so what the pen and the
-       eraser need sits here, under the tools. -->
-  {#if teaching && session.tool === 'pen'}
+       eraser need sits here, under the tools. So does resetting the page,
+       whatever the tool, since what it puts back was done with more than one. -->
+  {#if teaching}
     <div class="extras">
-      <PenPresets {session} compact />
-    </div>
-  {:else if teaching && session.tool === 'eraser'}
-    <div class="extras">
+      {#if session.tool === 'pen'}
+        <PenPresets {session} compact />
+      {:else if session.tool === 'eraser'}
+        <button
+          type="button"
+          class="clear"
+          aria-label="Clear class ink on this page"
+          title={withKey('Clear class ink on this page', 'ink.clear')}
+          disabled={classInk === 0}
+          onclick={() => session.clearClassInk()}
+        >
+          Clear
+        </button>
+      {/if}
+      <!-- Named in full, so that it is not taken for the Clear button. -->
       <button
         type="button"
         class="clear"
-        aria-label="Clear class ink on this page"
-        title={withKey('Clear class ink on this page', 'ink.clear')}
-        disabled={classInk === 0}
-        onclick={() => session.clearClassInk()}
+        aria-label="Reset page for the next class"
+        title="Reset page for the next class: put back what was moved, and clear the class ink"
+        disabled={!session.canResetPage}
+        onclick={() => session.resetPage()}
       >
-        Clear
+        Reset
       </button>
     </div>
   {/if}
@@ -102,6 +114,7 @@
   .extras {
     display: grid;
     justify-items: center;
+    gap: 10px;
     width: 100%;
     padding-top: 10px;
     border-top: 1px solid var(--border);

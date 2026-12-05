@@ -59,6 +59,13 @@ describe('validateLesson', () => {
     expect(validateLesson(lesson)).toMatchObject({ ok: true });
   });
 
+  it('accepts an object moved in class, by any amount either way, in points', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[0].movedInClass = [120.5, -40];
+    lesson.pages[0].objects[2].movedInClass = [-3, 0];
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
   it('accepts colours with an alpha channel', () => {
     const lesson: Loose = sampleLesson();
     lesson.pages[0].objects[2].color = '#ffe60080';
@@ -109,6 +116,10 @@ describe('validateLesson', () => {
     ['z as text', (l) => (l.pages[0].objects[0].z = '0'), 'pages[0].objects[0].z'],
     ['hidden as text', (l) => (l.pages[0].objects[0].hidden = 'yes'), 'pages[0].objects[0].hidden'],
     ['locked as text', (l) => (l.pages[0].objects[0].locked = 'yes'), 'pages[0].objects[0].locked'],
+    ['movedInClass as one number', (l) => (l.pages[0].objects[0].movedInClass = 12), 'pages[0].objects[0].movedInClass'],
+    ['movedInClass with three numbers', (l) => (l.pages[0].objects[0].movedInClass = [1, 2, 3]), 'pages[0].objects[0].movedInClass'],
+    ['movedInClass with text in it', (l) => (l.pages[0].objects[0].movedInClass = [1, '2']), 'pages[0].objects[0].movedInClass'],
+    ['movedInClass that is not finite', (l) => (l.pages[0].objects[0].movedInClass = [NaN, 0]), 'pages[0].objects[0].movedInClass'],
     ['text with no font size', (l) => delete l.pages[0].objects[0].fontSize, 'pages[0].objects[0].fontSize'],
     ['text with zero width', (l) => (l.pages[0].objects[0].width = 0), 'pages[0].objects[0].width'],
     ['autoWidth as text', (l) => (l.pages[0].objects[0].autoWidth = 'yes'), 'pages[0].objects[0].autoWidth'],

@@ -87,6 +87,11 @@ function checkPoints(value: unknown, path: string, report: Report): void {
   }
 }
 
+function checkOffset(value: unknown, path: string, report: Report): void {
+  const ok = Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
+  if (!ok) report(path, 'must be [dx, dy] in points');
+}
+
 function checkTap(value: unknown, path: string, report: Report): void {
   if (!isFields(value)) return report(path, 'must be an object');
   const toggle = value.toggle;
@@ -111,6 +116,7 @@ function checkObject(value: unknown, path: string, report: Report): void {
   wantNumber(value, 'z', path, report);
   if (value.hidden !== undefined) wantBoolean(value, 'hidden', path, report);
   if (value.locked !== undefined) wantBoolean(value, 'locked', path, report);
+  if (value.movedInClass !== undefined) checkOffset(value.movedInClass, at(path, 'movedInClass'), report);
   if (value.onTap !== undefined) checkTap(value.onTap, at(path, 'onTap'), report);
 
   // A type from a newer build has no check of its own. It is kept and written

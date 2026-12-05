@@ -232,7 +232,7 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
  *
  * A lesson is started from a PDF and worked on with every tool and control
  * the app has: typed, drawn, restyled, dragged, lined up, reordered, undone,
- * and written on while teaching. Then the tool builds it again from a list of
+ * and written on and dragged while teaching. Then the tool builds it again from a list of
  * steps, one for each thing that was done by hand. Its pages are then
  * duplicated, moved, resized and deleted, the same way.
  *
@@ -269,6 +269,15 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       return { bytes, lesson: readLessonFile(bytes).lesson };
     };
     const byId = <T extends LessonObject>(objects: readonly LessonObject[], id: string): T => objects.find((object) => object.id === id) as T;
+    /** Drags an object while teaching, from its middle, by an amount in screen pixels. */
+    const dragInTeach = async (id: string, by: [number, number]): Promise<void> => {
+      const box = (await page.locator(`[data-object-id="${id}"]`).boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + by[0], y + by[1], { steps: 4 });
+      await page.mouse.up();
+    };
 
     // ---- In the app, by hand ----
     await fakeDisk(page);
@@ -368,6 +377,14 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await stroke(page, [160, 300], [160, 350]);
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toHaveText('1 / 2');
+    // The ellipse dragged, put back by Reset Page, and dragged again by an
+    // awkward amount. Saved again, to learn how far it went.
+    await page.keyboard.press('v');
+    await dragInTeach('o4', [40, 30]);
+    await page.locator('.strip').getByRole('button', { name: 'Reset page for the next class', exact: true }).click();
+    await dragInTeach('o4', [57, 23]);
+    const movedInClass = byId((await save()).lesson.pages[0]!.objects, 'o4').movedInClass!;
+    expect(movedInClass).toHaveLength(2);
     await page.keyboard.press('b');
     await stroke(page, [330, 120], [400, 150], [430, 120]);
     await page.keyboard.press('c');
@@ -428,6 +445,9 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The copy's button shows the copy's answer: o12 is the copy of o3, and o11 of o2.
     expect(byId(copy.objects, 'o12').onTap).toEqual({ toggle: ['o11'] });
     expect(copy.objects.every((object) => object.locked === true)).toBe(true);
+    // The copy is of the page as prepared: the ellipse moved in class on the first is where it was prepared on the copy.
+    expect(byId(first.objects, 'o4').movedInClass).toEqual(movedInClass);
+    expect(copy.objects.some((object) => 'movedInClass' in object)).toBe(false);
     expect(first.objects.filter((object) => object.locked).map((object) => object.id)).toEqual(['o3']);
     const boxOf = ({ x, y, width, height }: ShapeObject) => ({ x, y, width, height });
     const question = byId<TextObject>(born, 'o1');
@@ -493,6 +513,10 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'drawStroke', page: 2, ink: 'class', pen: { color: onTheSecond!.color, width: onTheSecond!.width }, points: onTheSecond!.points },
       { do: 'drawStroke', page: 2, ink: 'class', points: anyStroke },
       { do: 'eraseStrokes', page: 2, ids: ['k2'] },
+      // How far the first drag went makes no difference to the file: Reset Page put it back.
+      { do: 'moveInClass', ids: ['o4'], by: [10, 10] },
+      { do: 'resetPage' },
+      { do: 'moveInClass', ids: ['o4'], by: movedInClass },
       { do: 'drawStroke', ink: 'class', points: anyStroke },
       { do: 'wipeClassInk' },
       { do: 'drawStroke', ink: 'class', pen: { color: onTheFirst!.color, width: onTheFirst!.width }, points: onTheFirst!.points },
@@ -528,7 +552,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Change Text', 'Undo Change Text', 'Redo Change Text',
       'Add Shape', 'Change Action', 'Delete',
       'Add Page', 'Add Text', 'Edit Text',
-      'Draw', 'Draw', 'Erase', 'Draw', 'Clear Class Ink', 'Draw',
+      'Draw', 'Draw', 'Erase', 'Move', 'Reset Page', 'Move', 'Draw', 'Clear Class Ink', 'Draw',
       'Duplicate Page', 'Move Page', 'Change Page Size', 'Add Page', 'Delete Page',
       'Lock', 'Lock',
     ]);
