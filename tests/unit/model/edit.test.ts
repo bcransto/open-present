@@ -218,7 +218,7 @@ describe('pages', () => {
 
   it('duplicates a page without a button’s link to what was drawn in class', async () => {
     const { doc, page } = await open();
-    doc.execute(edit.setTapTarget(page(), byId(page(), 'o5'), 'o19', true));
+    doc.execute(edit.setTapTarget(page(), byId(page(), 'o5'), 'o19', true)!);
     run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
     expect(byId(doc.lesson.pages[1]!, 'o24').onTap).toEqual({ toggle: ['o25'] });
   });
@@ -757,7 +757,8 @@ describe('locking', () => {
     const { doc, page } = await open();
     lock(doc, 'o2');
     run(doc, edit.setLocked(page(), page().objects.map((object) => object.id), true));
-    expect(page().objects.every((object) => object.locked === true)).toBe(true);
+    // All but the class ink, which has no padlock to show it and is never locked.
+    expect(page().objects.filter((object) => !object.locked).map((object) => object.id)).toEqual(['k1', 'k2']);
     doc.undo();
     expect(page().objects.filter((object) => object.locked).map((object) => object.id)).toEqual(['o2']);
   });
@@ -879,6 +880,32 @@ describe('locking', () => {
   });
 });
 
+describe('one stroke of class ink', () => {
+  it('is never locked, hidden at the start or made something a button shows', async () => {
+    const { doc, page } = await open();
+    expect(edit.setLocked(page(), ['k1'], true)).toBeNull();
+    expect(edit.setStartsHidden(page(), 'k1', true)).toBeNull();
+    expect(edit.setTapTarget(page(), byId(page(), 'o5'), 'k1', true)).toBeNull();
+
+    // Named along with something else, it is passed over.
+    run(doc, edit.setLocked(page(), ['k1', 'o1'], true));
+    expect(byId(page(), 'o1').locked).toBe(true);
+    expect(byId(page(), 'k1')).not.toHaveProperty('locked');
+  });
+
+  it('is still rubbed out, cleared, reset and kept', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.eraseStrokes(page(), new Set(['k1'])));
+    run(doc, edit.restackObjects(page(), ['k2'], 'upper', 0));
+    expect(byId(page(), 'k1')).toBeUndefined();
+    expect(byId(page(), 'k2').layer).toBe('upper');
+    // Once kept it is permanent ink, an object like any other.
+    run(doc, edit.setLocked(page(), ['k2'], true));
+    run(doc, edit.setStartsHidden(page(), 'k2', true));
+    expect(byId(page(), 'k2')).toMatchObject({ locked: true, hidden: true });
+  });
+});
+
 describe('moving in class', () => {
   /** Moves objects on the first page in class, as dragging them while teaching does. */
   const moveInClass = (doc: LessonDocument, ids: string[], dx: number, dy: number): void =>
@@ -987,7 +1014,7 @@ describe('resetting a page', () => {
 
   it('takes a button’s link to what was drawn in class with it, and undo puts the link back', async () => {
     const { doc, page } = await open();
-    doc.execute(edit.setTapTarget(page(), byId(page(), 'o5'), 'o19', true));
+    doc.execute(edit.setTapTarget(page(), byId(page(), 'o5'), 'o19', true)!);
     run(doc, edit.resetPage(page()));
     expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6'] });
   });

@@ -360,7 +360,7 @@ export class Session implements Workspace {
   /** Adds an object to the ones the selected object shows or hides when tapped, or takes it out. */
   setTapTarget(targetId: string, included: boolean): void {
     const object = this.onlySelected;
-    if (object) this.run(edit.setTapTarget(this.page, object, targetId, included));
+    if (object) this.#do(edit.setTapTarget(this.page, object, targetId, included));
   }
 
   get highlightId(): string | null {
@@ -485,7 +485,7 @@ export class Session implements Workspace {
 
   /** Sets whether an object is hidden when the lesson starts. */
   setStartsHidden(id: string, hidden: boolean): void {
-    this.run(edit.setStartsHidden(this.page, id, hidden));
+    this.#do(edit.setStartsHidden(this.page, id, hidden));
   }
 
   /** The layer the whole selection is in, or `null` if it is spread over several. */
@@ -570,15 +570,17 @@ export class Session implements Workspace {
     return this.#lockPage(false) !== null;
   }
 
-  /** Locks everything on the page in view, or unlocks it all. */
+  /** Locks everything on the page in view, or unlocks it all. Class ink has no padlock, and is left as it is. */
   lockPage(locked: boolean): void {
     this.#do(this.#lockPage(locked));
   }
 
-  /** Class ink has no padlock, and is cleared for the next class whatever it says, so it is left as it is. */
   #lockPage(locked: boolean): Command | null {
-    const ids = this.page.objects.filter((object) => !isClassInk(object)).map((object) => object.id);
-    return edit.setLocked(this.page, ids, locked);
+    return edit.setLocked(
+      this.page,
+      this.page.objects.map((object) => object.id),
+      locked,
+    );
   }
 
   // ---- Text ----

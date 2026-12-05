@@ -51,6 +51,11 @@ import type { TextStyle } from './text';
  * which lifts that while locks are being ignored in Prep. Moving in class
  * does not: locks always hold while teaching. Restyling, hiding at the start
  * and tap actions are not stopped by a lock.
+ *
+ * One stroke of class ink is never locked, hidden at the start or made
+ * something a button shows. The app has no row for one stroke where that
+ * could be seen or undone, and class ink is drawn all together, whatever one
+ * stroke says. What does those three passes over class ink.
  */
 
 /** One step from several: `null` for none, the command itself for one, and one that runs them all for more. */
@@ -542,22 +547,37 @@ export function deleteObjects(page: Page, ids: readonly string[], locks: Locks =
 /**
  * Locks objects, so that they stay where they are while preparing and while
  * teaching, or unlocks them. Locking everything on a page is this with every
- * id on it. `null` if each is already as asked.
+ * id on it: class ink is passed over. `null` if each is already as asked.
  */
 export function setLocked(page: Page, ids: readonly string[], locked: boolean): Command | null {
   const label = locked ? 'Lock' : 'Unlock';
   // Absent means unlocked, so an unlocked object carries no field at all.
   const change = { locked: locked ? true : undefined };
-  return restyle(page, objectsOn(page, ids), change, label);
+  return restyle(
+    page,
+    objectsOn(page, ids).filter((object) => !isClassInk(object)),
+    change,
+    label,
+  );
 }
 
-/** Sets whether an object is hidden when the lesson starts. */
-export function setStartsHidden(page: Page, id: string, hidden: boolean): Command {
+/** Sets whether an object is hidden when the lesson starts. `null` for a stroke of class ink. */
+export function setStartsHidden(page: Page, id: string, hidden: boolean): Command | null {
+  if (isClassInkOn(page, id)) return null;
   // Absent means shown, so a shown object carries no field at all.
   return updateObject(page.id, id, { hidden: hidden ? true : undefined }, hidden ? 'Hide at Start' : 'Show at Start');
 }
 
-/** Adds an object to the ones another shows or hides when tapped, or takes it out. */
-export function setTapTarget(page: Page, button: LessonObject, targetId: string, included: boolean): Command {
+/**
+ * Adds an object to the ones another shows or hides when tapped, or takes it
+ * out. `null` when asked to add a stroke of class ink.
+ */
+export function setTapTarget(page: Page, button: LessonObject, targetId: string, included: boolean): Command | null {
+  if (included && isClassInkOn(page, targetId)) return null;
   return updateObject(page.id, button.id, { onTap: withTapTarget(button, targetId, included) }, 'Change Action');
+}
+
+function isClassInkOn(page: Page, id: string): boolean {
+  const object = findObject(page, id);
+  return object !== undefined && isClassInk(object);
 }
