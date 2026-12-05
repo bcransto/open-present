@@ -497,7 +497,7 @@ export class Session implements Workspace {
 
   /** Moves objects to a place in a layer, as dropping their rows in the layers panel does. */
   restack(ids: readonly string[], layer: LayerName, index: number): void {
-    this.#do(edit.restackObjects(this.page, ids, layer, index));
+    this.#do(edit.restackObjects(this.page, ids, layer, index, this.locks));
   }
 
   /** Moves the selection to the top of another layer. */

@@ -821,6 +821,21 @@ describe('locking', () => {
     expect(byId(page(), 'o2').z).toBe(6);
   });
 
+  it('leaves a locked object in its layer when rows are dropped in another, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o2');
+    expect(edit.restackObjects(page(), ['o2'], 'upper', 1)).toBeNull();
+
+    // Dropped along with one that is not locked, only that one goes, to the place asked for.
+    run(doc, edit.restackObjects(page(), ['o2', 'o8'], 'upper', 1));
+    expect(byId(page(), 'o2').layer).toBe('middle');
+    const upper = page().objects.filter((object) => object.layer === 'upper').sort((a, b) => b.z - a.z);
+    expect(upper.map((object) => object.id)).toEqual(['o12', 'o8', 'o11', 'o10']);
+
+    run(doc, edit.restackObjects(page(), ['o2'], 'upper', 0, 'ignored'));
+    expect(byId(page(), 'o2').layer).toBe('upper');
+  });
+
   it('leaves locked ink when the eraser passes over it, unless locks are ignored', async () => {
     const { doc, page } = await open();
     lock(doc, 'o11');

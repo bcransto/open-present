@@ -46,8 +46,8 @@ import type { TextStyle } from './text';
  * lesson. An object that is made here is made the same way every time, with
  * its fields in the same order, so it is saved as the same text.
  *
- * Whatever moves, sizes or deletes objects passes over the ones that are
- * locked, as it passes over a kind that cannot be moved. Each takes `locks`,
+ * Whatever moves, sizes, reorders or deletes objects passes over the ones that
+ * are locked, as it passes over a kind that cannot be moved. Each takes `locks`,
  * which lifts that while locks are being ignored in Prep. Moving in class
  * does not: locks always hold while teaching. Restyling, hiding at the start
  * and tap actions are not stopped by a lock.
@@ -481,13 +481,21 @@ export function setFrameField(
 
 /**
  * Moves objects to a place in a layer, as dropping their rows in the layers
- * panel does. `null` for the class layer.
+ * panel does. `null` for the class layer. A locked one stays in its layer
+ * and its place there, and the others go without it.
  *
- * @param index where they go in the layer, counting from 0 at the top
+ * @param index where they go in the layer, counting from 0 at the top among
+ *   the objects that are not being moved
  */
-export function restackObjects(page: Page, ids: readonly string[], layer: LayerName, index: number): Command | null {
+export function restackObjects(
+  page: Page,
+  ids: readonly string[],
+  layer: LayerName,
+  index: number,
+  locks: Locks = 'kept',
+): Command | null {
   if (layer === 'class') return null;
-  return stack(page, restack(page.objects, ids, layer, index), 'Reorder');
+  return stack(page, restack(page.objects, idsOf(unlockedOn(page, ids, locks)), layer, index), 'Reorder');
 }
 
 /** Moves objects to the top of another layer. `null` for the class layer. */

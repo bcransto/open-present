@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LAYERS } from '../format';
   import type { LessonObject, PreparedLayer } from '../format';
-  import { drawOrder, hasAction, isClassInk, objectKind, objectName } from '../model';
+  import { drawOrder, hasAction, isClassInk, isLocked, objectKind, objectName } from '../model';
   import { followPointer } from '../tools/follow';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
@@ -53,14 +53,20 @@
   /** True just after a drop, so the click that ends the drag does not also select. */
   let justDropped = false;
 
-  /** What a drag from an object's row takes: every selected row, if it is one of them, else that row alone. */
+  /**
+   * What a drag from an object's row takes: every selected row, if it is one
+   * of them, else that row alone. A locked object's row stays where it is, as
+   * the object does on the page, so it is not among them.
+   */
   function draggedWith(id: string): string[] {
     const selected = session.selection;
-    return selected.includes(id) ? [...selected] : [id];
+    const rows = new Set(selected.includes(id) ? selected : [id]);
+    return session.page.objects.filter((object) => rows.has(object.id) && !isLocked(object, session.locks)).map((object) => object.id);
   }
 
   function rowPressed(event: PointerEvent, ids: string[]): void {
-    if (event.button !== 0) return;
+    // A press on a row with nothing to drag is still a click, which selects it.
+    if (event.button !== 0 || ids.length === 0) return;
     pressed = { ids, x: event.clientX, y: event.clientY };
     // Followed the same way as a drag on the page: this pointer only, and Esc drops it.
     followPointer(event.pointerId, { move: dragMoved, up: dragEnded, cancel: dragCancelled });

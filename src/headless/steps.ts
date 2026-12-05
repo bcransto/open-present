@@ -482,7 +482,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   restackObjects({ doc }, step) {
     const page = pageFor(doc, step.page);
     // The class ink's row in the layers panel drags all of it down at once, to keep it.
-    objectsOn(page, step.ids, 'allowed');
+    refuseLocked(objectsOn(page, step.ids, 'allowed'), 'reordered');
     return { did: carryOut(doc, edit.restackObjects(page, step.ids, preparedLayer(step.layer), step.index)) };
   },
 

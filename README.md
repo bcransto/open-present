@@ -60,7 +60,8 @@ it was drawn after it.
 **Locks.** A locked object stays where it is, while preparing and while teaching. In Prep a click
 on it lands on whatever is underneath, so it cannot be dragged or deleted, Select All leaves it
 out, and its place and size cannot be typed. Its row in the Layers panel still selects it, so it
-can be restyled, and the padlock on the row locks and unlocks it. The Page menu locks or unlocks
+can be restyled, but the row cannot be dragged to another layer or another place in its own. The
+padlock on the row locks and unlocks it. The Page menu locks or unlocks
 everything on the page at once. **Ignore Locks**, beside the Prep and Teach switch, lets locked
 objects be picked up and moved for a while without unlocking them, and goes off by itself on the
 way into Teach. In Teach a locked object is never dragged, and a finger's drag that starts on it

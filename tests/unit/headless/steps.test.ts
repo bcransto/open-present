@@ -417,6 +417,7 @@ describe('a step for each thing a person can do in the app', () => {
       [{ do: 'setFrameField', id: 'o2', field: 'width', value: 50 }, '"o2" is locked, so it cannot be resized.'],
       [{ do: 'sendToLayer', ids: ['o2'], layer: 'base' }, '"o2" is locked, so it cannot be moved to another layer.'],
       [{ do: 'shiftObjects', ids: ['o1', 'o2'], shift: 'front' }, '"o2" is locked, so it cannot be reordered.'],
+      [{ do: 'restackObjects', ids: ['o1', 'o2'], layer: 'base', index: 0 }, '"o2" is locked, so it cannot be reordered.'],
       [{ do: 'deleteObjects', ids: ['o2'] }, '"o2" is locked, so it cannot be deleted.'],
       [{ do: 'eraseStrokes', ids: ['o4'] }, '"o4" is locked, so it cannot be rubbed out.'],
     ];

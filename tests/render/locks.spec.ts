@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson } from '../../src/format';
 import { fakeDisk, readDiskFile } from './helpers/disk';
-import { layerRow, openLessonFile, prep, selectRows, sheet, teach, undoButton } from './helpers/page';
+import { dragRow, layerGroup, layerRow, openLessonFile, prep, rowsIn, selectRows, sheet, teach, undoButton } from './helpers/page';
 
 /**
  * Locked objects. A locked object takes no clicks while preparing, so it
@@ -181,6 +181,29 @@ test.describe('the Page menu', () => {
 
     await page.keyboard.press('Meta+z');
     await expect.poll(() => lockedRows(page)).toEqual(['Reveal', 'Title']);
+  });
+});
+
+test.describe('in the Layers panel, a drag on rows', () => {
+  test('leaves a locked object in its layer and its place there', async ({ page }) => {
+    await dragRow(page, 'Title', layerGroup(page, 'Base'), 'into');
+    expect(await rowsIn(page, 'Middle')).toEqual(['The answer', 'Reveal', 'Free words', 'Title']);
+    expect(await rowsIn(page, 'Base')).toEqual(['Backdrop']);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('takes the rows that are not locked, and leaves a locked one that was selected with them', async ({ page }) => {
+    await selectRows(page, 'Title', 'Free words');
+    await dragRow(page, 'Free words', layerRow(page, 'Backdrop'), 'below');
+    expect(await rowsIn(page, 'Middle')).toEqual(['The answer', 'Reveal', 'Title']);
+    expect(await rowsIn(page, 'Base')).toEqual(['Backdrop', 'Free words']);
+  });
+
+  test('takes a locked object too while locks are ignored', async ({ page }) => {
+    await ignoreLocks(page).click();
+    await dragRow(page, 'Title', layerRow(page, 'Backdrop'), 'above');
+    expect(await rowsIn(page, 'Base')).toEqual(['Title', 'Backdrop']);
+    await expect(padlock(page, 'Title')).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
