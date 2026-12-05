@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LessonObject, Page, TextObject } from '../../../src/format';
-import { alignMoves, boundsOf, distributeMoves, measure, movePatch } from '../../../src/model';
-import type { TextMeasurer } from '../../../src/model';
+import { alignMoves, boundsOf, boxBetween, distributeMoves, measure, movePatch, touchesBox } from '../../../src/model';
+import type { Bounds, TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
 /**
@@ -113,5 +113,60 @@ describe('lining objects up and spacing them out, with no screen', () => {
     const gapAbove = now.o5!.top - (now.o1!.top + now.o1!.height);
     const gapBelow = now.o9!.top - (now.o5!.top + now.o5!.height);
     expect(gapAbove).toBeCloseTo(gapBelow, 2);
+  });
+});
+
+describe('the box between two corners', () => {
+  it('is the same whichever corner comes first', () => {
+    const box = { left: 40, top: 60, width: 100, height: 30 };
+    expect(boxBetween([40, 60], [140, 90])).toEqual(box);
+    expect(boxBetween([140, 90], [40, 60])).toEqual(box);
+    expect(boxBetween([140, 60], [40, 90])).toEqual(box);
+  });
+});
+
+describe('whether a box touches an object', () => {
+  const box = (left: number, top: number, width: number, height: number): Bounds => ({ left, top, width, height });
+  const touches = (page: Page, id: string, around: Bounds): boolean => touchesBox(byId(page, id), around, page, measureText);
+
+  it('does when it lies inside the object, holds it whole, or crosses one of its edges', async () => {
+    const page = await firstPage();
+    // The rectangle o1 covers 90..520 across and 110..170 down.
+    expect(touches(page, 'o1', box(200, 130, 10, 10))).toBe(true);
+    expect(touches(page, 'o1', box(0, 0, 612, 792))).toBe(true);
+    expect(touches(page, 'o1', box(500, 160, 100, 100))).toBe(true);
+  });
+
+  it('does not when it lies clear of the object', async () => {
+    const page = await firstPage();
+    expect(touches(page, 'o1', box(200, 180, 50, 50))).toBe(false);
+    expect(touches(page, 'o1', box(530, 130, 50, 10))).toBe(false);
+    expect(touches(page, 'o1', box(10, 130, 70, 10))).toBe(false);
+    expect(touches(page, 'o1', box(200, 10, 50, 90))).toBe(false);
+  });
+
+  it('goes by the size a text box is measured to be, not the width saved for it', async () => {
+    const page = await firstPage();
+    // o3 wraps at 180 wide into three lines of 14 point text, so it runs from 200 down to 252.5.
+    expect(touches(page, 'o3', box(110, 240, 10, 5))).toBe(true);
+    expect(touches(page, 'o3', box(110, 260, 10, 5))).toBe(false);
+    // o6 hugs its 23 letters of 18 point text: 207 wide, though 200 is saved.
+    expect(touches(page, 'o6', box(433, 330, 10, 5))).toBe(true);
+    expect(touches(page, 'o6', box(440, 330, 10, 5))).toBe(false);
+  });
+
+  it('goes by the space between a line’s ends, and a stroke’s points with half its width', async () => {
+    const page = await firstPage();
+    expect(touches(page, 'o8', box(110, 420, 5, 5))).toBe(true);
+    expect(touches(page, 'o8', box(295, 420, 5, 5))).toBe(false);
+    // The stroke o11 is 14 wide along y = 136, so it reaches up to 129.
+    expect(touches(page, 'o11', box(150, 120, 10, 10))).toBe(true);
+    expect(touches(page, 'o11', box(150, 110, 10, 10))).toBe(false);
+  });
+
+  it('never touches a kind of object from a newer build, which has no place this one knows', async () => {
+    const page = await firstPage();
+    const star = { id: 'o99', type: 'star', layer: 'middle', z: 0, x: 100, y: 100, width: 50, height: 50 } as LessonObject;
+    expect(touchesBox(star, box(0, 0, 612, 792), page, measureText)).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { LessonObject, Page } from '../../../src/format';
-import { canBeSelectedOnPage, selectableOn } from '../../../src/model';
+import type { LessonObject, Page, TextObject } from '../../../src/format';
+import { boxSelection, canBeSelectedOnPage, selectableOn } from '../../../src/model';
+import type { Bounds, TextMeasurer } from '../../../src/model';
 
 function deepFreeze<T>(value: T): T {
   if (typeof value !== 'object' || value === null) return value;
@@ -74,5 +75,42 @@ describe('what can be selected on the page', () => {
   it('lists everything on a page that can be, in the page’s own order', () => {
     expect(selectableOn(page, 'kept')).toEqual(['o1', 'o3', 'o4']);
     expect(selectableOn(page, 'ignored')).toEqual(['o1', 'o2', 'o3', 'o4']);
+  });
+});
+
+describe('what a box dragged on the page selects', () => {
+  /** Stands in for the screen: every letter is half its font size wide, on one line 1.25 times the font size tall. */
+  const measureText: TextMeasurer = (text: TextObject) => ({
+    width: text.autoWidth ? text.text.length * (text.fontSize / 2) : text.width,
+    height: text.fontSize * 1.25,
+  });
+  const box = (left: number, top: number, width: number, height: number): Bounds => ({ left, top, width, height });
+  const all = box(0, 0, 612, 792);
+
+  it('is whatever it touches, not only what it holds whole, in the page’s own order', () => {
+    // Crosses the corner of o1, at 100..200 across and 100..150 down, and holds the stroke o3.
+    expect(boxSelection(page, box(190, 140, 200, 200), measureText, 'kept')).toEqual(['o1', 'o3']);
+  });
+
+  it('is nothing when it touches nothing', () => {
+    expect(boxSelection(page, box(400, 600, 50, 50), measureText, 'kept')).toEqual([]);
+  });
+
+  it('leaves out a locked object, unless locks are being ignored', () => {
+    expect(boxSelection(page, box(90, 90, 120, 170), measureText, 'kept')).toEqual(['o1']);
+    expect(boxSelection(page, box(90, 90, 120, 170), measureText, 'ignored')).toEqual(['o1', 'o2']);
+  });
+
+  it('leaves out class ink and kinds from a newer build, however much it covers', () => {
+    expect(boxSelection(page, all, measureText, 'kept')).toEqual(['o1', 'o3', 'o4']);
+    expect(boxSelection(page, all, measureText, 'ignored')).toEqual(['o1', 'o2', 'o3', 'o4']);
+  });
+
+  it('takes a text box at the size it is measured to be', () => {
+    const words = { id: 'o5', type: 'text', layer: 'middle', z: 5, x: 300, y: 600, width: 250, autoWidth: true, text: 'Hi', fontSize: 20, bold: false, italic: false, align: 'left', color: '#1c2530' } as LessonObject;
+    const withWords: Page = deepFreeze({ ...page, objects: [...page.objects, words] });
+    // The two letters are drawn 20 wide, though 250 is the width saved.
+    expect(boxSelection(withWords, box(310, 605, 5, 5), measureText, 'kept')).toEqual(['o5']);
+    expect(boxSelection(withWords, box(330, 605, 100, 5), measureText, 'kept')).toEqual([]);
   });
 });

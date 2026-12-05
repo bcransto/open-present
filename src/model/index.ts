@@ -12,6 +12,7 @@ export { afterTap, hasAction, hiddenOn, isShown, tapTargets, withTapTarget } fro
 export type { Shown } from './actions';
 export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove, measure } from './arrange';
 export type { Alignment, Axis, Measured, Move } from './arrange';
+export { boxBetween } from './geometry';
 export type { Bounds, Size, TextMeasurer } from './geometry';
 export {
   boundsOf,
@@ -23,12 +24,13 @@ export {
   objectName,
   positionOf,
   shapeKindName,
+  touchesBox,
 } from './kinds';
 export type { Frame, FrameField, ObjectKind } from './kinds';
 export { canMoveInClass, classInkOn, classOffset, isClassInk, positionInClass } from './in-class';
 export { isLocked } from './locks';
 export type { Locks } from './locks';
-export { canBeSelectedOnPage, selectableOn } from './selection';
+export { boxSelection, canBeSelectedOnPage, selectableOn } from './selection';
 export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
 export { LARGEST_PAGE_SIDE, LETTER, PAGE_SIZES, SMALLEST_PAGE_SIDE, WIDESCREEN, blankLesson, blankPage } from './blank';

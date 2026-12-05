@@ -1,6 +1,7 @@
 import { isKnownObject } from '../format';
 import type { KnownObject, LessonObject, ObjectType, Page, ShapeKind } from '../format';
 import type { ObjectPatch } from './commands';
+import { overlaps } from './geometry';
 import type { Bounds, TextMeasurer } from './geometry';
 import { inkBounds, inkPoint, toHundredths } from './ink';
 import { shapeBounds } from './shape';
@@ -155,6 +156,18 @@ export function movesInClass(object: LessonObject): boolean {
  */
 export function boundsOf(object: LessonObject, page: Page, measureText: TextMeasurer): Bounds | null {
   return isKnownObject(object) ? kindOf(object).bounds(object, page, measureText) : null;
+}
+
+/**
+ * True if a box on the page touches an object: it lies inside the rectangle
+ * the object covers, holds it whole, or crosses its edge. That rectangle is
+ * what `boundsOf` gives, so the corner of the box around an ellipse counts,
+ * and so does the space beside a slanting line. Never true for a kind of
+ * object from a newer build, which has no place this one knows.
+ */
+export function touchesBox(object: LessonObject, box: Bounds, page: Page, measureText: TextMeasurer): boolean {
+  const bounds = boundsOf(object, page, measureText);
+  return bounds !== null && overlaps(bounds, box);
 }
 
 /**

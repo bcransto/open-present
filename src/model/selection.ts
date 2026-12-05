@@ -1,6 +1,8 @@
 import { isKnownObject } from '../format';
 import type { LessonObject, Page } from '../format';
+import type { Bounds, TextMeasurer } from './geometry';
 import { isClassInk } from './in-class';
+import { touchesBox } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
 
@@ -24,4 +26,15 @@ export function canBeSelectedOnPage(object: LessonObject, locks: Locks): boolean
 /** The ids of everything on a page that can be selected on the page itself, in the page's own order. */
 export function selectableOn(page: Page, locks: Locks): string[] {
   return page.objects.filter((object) => canBeSelectedOnPage(object, locks)).map((object) => object.id);
+}
+
+/**
+ * The ids of what a box dragged on a page selects: everything it touches
+ * that can be selected on the page, in the page's own order. It need not hold
+ * an object whole.
+ */
+export function boxSelection(page: Page, box: Bounds, measureText: TextMeasurer, locks: Locks): string[] {
+  return page.objects
+    .filter((object) => canBeSelectedOnPage(object, locks) && touchesBox(object, box, page, measureText))
+    .map((object) => object.id);
 }

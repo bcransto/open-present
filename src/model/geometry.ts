@@ -8,6 +8,21 @@ export interface Bounds {
   height: number;
 }
 
+/** The rectangle between two corners, whichever of them comes first. */
+export function boxBetween(a: readonly [x: number, y: number], b: readonly [x: number, y: number]): Bounds {
+  return {
+    left: Math.min(a[0], b[0]),
+    top: Math.min(a[1], b[1]),
+    width: Math.abs(a[0] - b[0]),
+    height: Math.abs(a[1] - b[1]),
+  };
+}
+
+/** True if two rectangles share any point at all. Meeting at an edge counts. */
+export function overlaps(a: Bounds, b: Bounds): boolean {
+  return a.left <= b.left + b.width && b.left <= a.left + a.width && a.top <= b.top + b.height && b.top <= a.top + a.height;
+}
+
 export interface Size {
   width: number;
   height: number;
