@@ -80,6 +80,10 @@ export class SelectTool implements Tool {
     let dragged = false;
 
     return {
+      get scrollsAtEdge() {
+        return dragged;
+      },
+
       move(event) {
         if (!dragged && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) < DRAG_THRESHOLD) return;
         dragged = true;
@@ -117,12 +121,17 @@ export class SelectTool implements Tool {
     let moved = false;
 
     return {
+      get scrollsAtEdge() {
+        return moved;
+      },
+
       move(event) {
-        const dx = event.clientX - pointer.clientX;
-        const dy = event.clientY - pointer.clientY;
-        if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+        if (!moved && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) < DRAG_THRESHOLD) return;
         moved = true;
-        carry.showMoved([dx / view.scale, dy / view.scale]);
+        // How far the pointer has gone on the page, which is further than it
+        // has gone on screen once the page has scrolled under it.
+        const [x, y] = view.pagePoint(event.clientX, event.clientY);
+        carry.showMoved([x - pointer.point[0], y - pointer.point[1]]);
       },
 
       up() {

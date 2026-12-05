@@ -119,7 +119,19 @@ export type Dropped = 'let-go' | 'overtaken';
  * It ends exactly once, with `up` or with `cancel`, and never both.
  */
 export interface Gesture {
-  /** The pointer moved. */
+  /**
+   * True while the page should scroll under this gesture when the pointer is
+   * held near the top or bottom of the page area: while an object or a
+   * selection box is being dragged. Not for the pen, whose handwriting a
+   * moving page would stretch. It is asked each time the pointer moves, so a
+   * press that has not yet become a drag can say no.
+   *
+   * The pointer is still while the page scrolls, so after each scroll `move`
+   * is told again with the event it was last given. A gesture that says yes
+   * must work from where the pointer is on the page, not on the screen.
+   */
+  readonly scrollsAtEdge?: boolean;
+  /** The pointer moved, or the page was scrolled under it. */
   move?(event: PointerEvent): void;
   /** The pointer lifted. Finish what was started. */
   up?(event: PointerEvent): void;

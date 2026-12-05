@@ -1,6 +1,7 @@
 import type { PageView } from '../view/page-view';
 import { NO_PRESSURE } from '../model';
 import { Carry } from './carry';
+import { EdgeScroller } from './edge-scroller';
 import { EraserTool } from './eraser';
 import { followPointer } from './follow';
 import { HandTool } from './hand';
@@ -24,6 +25,9 @@ import type { Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
  * is being typed in, a press outside it saves the box and returns to Select,
  * and does nothing else.
  *
+ * It scrolls the page under a drag held near the top or bottom of the page
+ * area, for the gestures that ask for it: see `Gesture.scrollsAtEdge`.
+ *
  * And it moves the selection with the arrow keys. A key held down repeats,
  * and each repeat moves it further. As with a drag, nothing reaches the
  * lesson until the key is let go: then the whole move is one step.
@@ -37,6 +41,7 @@ export class Workbench {
   readonly #tap: Tool;
   /** The gesture under way, if there is one: whose it is, and how to drop it. */
   #gesture: { pointerId: number; drop: () => void } | null = null;
+  readonly #edge: EdgeScroller;
   /** The selection being moved with the arrow keys, until the key is let go. */
   #nudging: Carry | null = null;
 
@@ -53,6 +58,7 @@ export class Workbench {
       hand: new HandTool(view),
     };
     this.#tap = new TapTool(workspace, view);
+    this.#edge = new EdgeScroller(view.viewport);
 
     view.viewport.addEventListener('pointerdown', this.#onPointerDown);
     view.viewport.addEventListener('dblclick', this.#onDoubleClick);
@@ -123,16 +129,31 @@ export class Workbench {
     // Stops the press from starting a text selection or moving keyboard focus.
     event.preventDefault();
     const gesture = this.#tool.pointerDown(this.#pointer(event));
-    if (gesture) this.#follow(event.pointerId, gesture);
+    if (gesture) this.#follow(event, gesture);
   };
 
-  /** Follows a gesture to its end, and forgets it the moment it is over. */
-  #follow(pointerId: number, gesture: Gesture): void {
+  /**
+   * Follows a gesture to its end, and forgets it the moment it is over.
+   * Meanwhile the page scrolls under it near the edge, if it asks for that.
+   *
+   * @param press the press that started it
+   */
+  #follow(press: PointerEvent, gesture: Gesture): void {
+    const pointerId = press.pointerId;
+    const edge = this.#edge;
+    /** The last the pointer was heard from. It is where the pointer still is while the page scrolls. */
+    let last = press;
+    edge.start(press.clientY, () => gesture.move?.(last));
     const over = (): void => {
       this.#gesture = null;
+      edge.stop();
     };
     const drop = followPointer(pointerId, {
-      move: (event) => gesture.move?.(event),
+      move: (event) => {
+        last = event;
+        gesture.move?.(event);
+        edge.pointerAt(event.clientY, gesture.scrollsAtEdge === true);
+      },
       up: (event) => {
         over();
         gesture.up?.(event);
