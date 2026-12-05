@@ -54,11 +54,14 @@ export class Carry {
     this.#by = limitMove(this.#positions, wanted, this.#page.size);
     // The separate `translate` property, which the page drawer leaves alone.
     for (const { element } of this.#moving) element.style.translate = `${this.#by[0]}px ${this.#by[1]}px`;
+    // The handles of the one selected object go with it.
+    if (this.#moving.length > 0) this.#view.overlay.showHandlesMoved(this.#by);
   }
 
   /** Shows everything where the lesson says it is again, and changes nothing. */
   putBack(): void {
     for (const { element } of this.#moving) element.style.translate = '';
+    this.#view.overlay.showHandlesMoved([0, 0]);
   }
 
   /**

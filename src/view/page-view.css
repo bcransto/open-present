@@ -123,10 +123,11 @@
   pointer-events: none;
 }
 
-/* What is shown over the page while something is being done to it. It lies
-   above every object, the class ink and a text box being typed in, takes no
-   clicks, and is empty at rest. It has no size of its own: what is in it is
-   placed in page points, like everything else on the surface. */
+/* What is shown over the page while something is being done to it, and the
+   handles of the one selected object. It lies above every object, the class
+   ink and a text box being typed in, takes no clicks, and is empty at rest.
+   It has no size of its own: what is in it is placed in page points, like
+   everything else on the surface. */
 .op-overlay {
   position: absolute;
   top: 0;
@@ -142,6 +143,34 @@
   box-sizing: border-box;
   border: calc(1px / var(--op-scale, 1)) solid var(--accent, #0b6e8f);
   background: rgb(11 110 143 / 10%);
+}
+
+/* The handles the one selected object is resized by. They are held together
+   so that they can be shown moved along with the object while it is dragged. */
+.op-handles {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* One handle, centred on its place on the page. It stays the same size on
+   screen whatever the page's size: 20 pixels to take hold of, with a square
+   of 10 in the middle of it to see. */
+.op-handle {
+  position: absolute;
+  width: calc(20px / var(--op-scale, 1));
+  height: calc(20px / var(--op-scale, 1));
+  translate: -50% -50%;
+}
+
+.op-handle::after {
+  content: '';
+  position: absolute;
+  inset: 25%;
+  box-sizing: border-box;
+  border: calc(1.5px / var(--op-scale, 1)) solid var(--accent, #0b6e8f);
+  border-radius: calc(2px / var(--op-scale, 1));
+  background: #fff;
 }
 
 /* A stroke the eraser has touched, about to go. */

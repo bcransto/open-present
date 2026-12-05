@@ -1,10 +1,11 @@
 import type { AssetMap, Page } from '../format';
-import { classInkOn } from '../model';
+import { classInkOn, findObject, handlesOf, isLocked } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { InkLayer } from './ink-element';
 import { ObjectLayer } from './object-layer';
 import { Overlay } from './overlay';
+import type { ShownHandle } from './overlay';
 import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
 import { createTextRuler } from './text-box';
@@ -37,7 +38,7 @@ const NOTHING: PageViewState = {
  *           └── .op-surface            the page's coordinate space, in PDF points
  *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape or .op-ink
  *               ├── svg.op-class-ink                 class ink, above them all, and not among them
- *               └── .op-overlay                      what is shown while something is being done, empty at rest
+ *               └── .op-overlay                      a box being dragged and the selected object's handles, empty at rest
  */
 export class PageView {
   /** The area the page sits in. Tools listen here for the pointer. */
@@ -49,7 +50,7 @@ export class PageView {
   readonly objects: ObjectLayer;
   /** The page's class ink, and the stroke being drawn. */
   readonly ink: InkLayer;
-  /** What is drawn over the page while something is being done to it. Empty at rest. */
+  /** What is drawn over the page while something is being done to it, and the selected object's handles. Empty at rest. */
   readonly overlay: Overlay;
   /** Measures text as it is drawn here, which only the page that draws it can do. */
   readonly ruler: TextRuler;
@@ -112,7 +113,25 @@ export class PageView {
     this.#layout();
     this.objects.render(page, state);
     this.ink.render(classInkOn(page));
+    this.overlay.showHandles(this.#handles(page, state));
     if (turned) this.viewport.scrollTop = 0;
+  }
+
+  /**
+   * The handles to show: those of the selected object, when there is just
+   * the one and it is there to be resized. That is while preparing with the
+   * Select tool, and not while it is being typed in. A locked object shows
+   * none unless locks are being ignored, and neither does a kind that is not
+   * resized by dragging. Several objects are not resized together, so several
+   * selected show none.
+   */
+  #handles(page: Page, state: PageViewState): ShownHandle[] {
+    const [id, ...others] = state.selection;
+    if (id === undefined || others.length > 0) return [];
+    if (state.teaching || state.tool !== 'select' || state.editingId !== null) return [];
+    const object = findObject(page, id);
+    if (!object || isLocked(object, state.locks)) return [];
+    return handlesOf(object, page, this.measureText);
   }
 
   /**
