@@ -63,6 +63,38 @@ the Arrange controls does the same thing to the object as a dragged one, with th
 With several objects selected there are no handles: they are not resized together. A locked object
 has none either, unless Ignore Locks is on.
 
+**Copy, cut, paste and duplicate.** In Prep, `⌘C` copies what is selected, `⌘X` cuts it, `⌘V`
+pastes, and `⌘D` duplicates what is selected without touching the clipboard. What is copied goes on
+the Mac's own clipboard, so it can be pasted on another page, or in another window that has a
+different lesson open. The copies are new objects, and they come in selected, with the Select tool,
+ready to be dragged. A paste or a duplicate is one step to undo, however many objects it adds.
+
+- **Where a copy lands.** In the place its original was. If that would put it exactly on top of an
+  object of its own kind, which is what happens on the page it was copied from, it lands ten points
+  down and to the right instead, and ten more for as long as that is so. So a paste on another page
+  is in the same place, a paste on the same page is beside the original, pasting again and again
+  fans the copies out, and something cut and pasted back on its page goes back where it was. The
+  copies stay together and stop at the page's edge, and one that would be lost off a smaller page
+  is brought back onto it.
+- **What a copy keeps.** Everything about its original but four things. It has a new id. It is not
+  locked, even if its original is, so that it can be put where it is wanted. It is where its
+  original was prepared, not where that was dragged to in class. And it goes on top of its layer,
+  with the copies in the order their originals were in. A copy of something on the class layer goes
+  on Middle. Whether it starts hidden is kept.
+- **Buttons.** A pasted button shows the answer that was pasted with it, not the original. If the
+  answer was not copied with it, the copy shows nothing: a copy never reaches back to the page it
+  came from.
+- **What is left out.** A locked object can be copied, but not cut: a cut takes exactly what it
+  removes, so a locked object stays on the page and is not copied either, unless Ignore Locks is on.
+  Class ink is never copied. Nor is an object of a kind from a newer version of OpenPresent.
+- **Typing.** While a text box is being typed in, or the caret is in a field of the controls, the
+  same keys copy and paste words, as they do anywhere.
+- **In Teach** none of these keys does anything.
+
+Pasting needs no permission from Chrome, and nothing is ever asked. Whatever is on the clipboard
+that was not copied from OpenPresent is passed over: a paste then does nothing. Something copied in
+a newer version of OpenPresent than the window it is pasted in is refused, with a notice.
+
 **Scrolling under a drag.** While an object or a selection box is being dragged, in Prep or in
 Teach, holding the pointer within 48 pixels of the top or bottom of the page area scrolls a
 portrait page, faster the nearer the edge, so a drag can reach a part of the page that was out of
@@ -268,6 +300,29 @@ something changed can be told by whether it is still the same object, a page or 
 never changed from under whoever holds it, and undo puts back precisely what there was. The unit
 tests freeze every lesson before editing it, so anything that broke this rule would throw.
 
+Copy, cut, paste and duplicate are editing functions like the rest: `copyObjects`, `cutObjects`,
+`pasteObjects` and `duplicateObjects` in `src/model/edit.ts`. Two rules they share are worked out in
+`src/model/clipboard.ts` with no screen: `canBeCopied`, and `landing`, which says where copies land
+on a page. Fresh ids and re-pointed links come from `copiesOf` in `src/model/references.ts`, which
+duplicating a page uses too.
+
+What goes on the clipboard is a clip, set out in `src/format/clip.ts`. It is saved data that another
+window, and one day another version, will read, so it has a name and a version of its own,
+`openpresent-clip` version 1, and goes on the clipboard under a type of its own,
+`application/x-openpresent-clip`. Inside it is an ordinary lesson of one page that holds the copied
+objects. It is written by the code that writes `lesson.json` and read by the code that reads it, so
+a paste can put nothing on a page that opening a file would have refused, and a clip from an older
+version is upgraded as a file is. A new optional field beside the lesson does not move the clip's
+version. A change of shape does.
+
+The keys for copy, cut and paste are the browser's own. Chrome raises a `copy`, `cut` or `paste`
+event for them, and for the same commands in its Edit menu, and only that event comes with the
+clipboard in hand and no permission to ask for. So the app acts on the event and not on the key
+press (`listenForShortcuts` in `src/ui/shortcuts.ts`). The keymap still decides when: each of the
+three is a shortcut in `src/keymap.ts` with its conditions, and `clipboardActionFor` asks them of an
+event as `actionFor` asks them of a key. When the answer is no, as while typing, the event is left
+alone and the browser copies or pastes words.
+
 The page drawer leans on that. It is handed the whole page after every change, and leaves alone
 whatever it drew for an object or stroke that is still the very same one. So a change costs what
 changed, not what the page holds.
@@ -362,9 +417,16 @@ each for `undo` and `redo`:
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
+| `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects` | copy or cut objects, paste what was last copied or cut onto a page, and duplicate objects in place |
 
 There is no step for selecting. A step names the objects it acts on by their ids, and selecting,
 by a click, a box or Select All, changes nothing in a lesson.
+
+The tool has a clipboard of its own, which lasts for one run of steps: `pasteObjects` pastes what a
+`copyObjects` or `cutObjects` earlier in the same list put there. It holds the same text the app
+puts on the Mac's clipboard, and a paste reads it back the same way. It is not the Mac's clipboard,
+so the tool cannot paste what was copied in the app, or the other way about. A paste or a duplicate
+says which objects it made, as `ids`.
 
 What each one takes is set out in `Step` in `src/headless/steps.ts`. The table of steps there is
 typed from `edit.ts`, so an editing function added without a step does not compile.
@@ -372,8 +434,9 @@ typed from `edit.ts`, so an editing function added without a step does not compi
 A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
 height for a text box, a handle an object does not have, a tap on a button that is hidden, a move,
 a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
-onto the class layer, and anything done to one stroke of class ink but rubbing it out or keeping
-it. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
+onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
+it, a copy of a kind of object from a newer version, a cut of an object that is locked, and a paste
+before anything has been copied. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink is kept on the page.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
@@ -401,6 +464,10 @@ there is a kind of step it does not use, so a new one has to be added to it.
   2. The app's code can be
   rearranged freely, but a lesson made the same way must be saved as the same file.
 
+- **Clipboard tests**, in `clipboard.spec.ts`, copy and paste with the keys: within a page, to
+  another page, and between two windows with different lessons. A browser run for a test keeps a
+  clipboard of its own, so they do not touch what you have copied on the Mac. It also means they
+  do not prove the Mac's own clipboard carries a clip from one Chrome window to another.
 - **Redraw tests**, in `redraw.spec.ts`, watch a page full of ink while one thing is done to it,
   and list what the page drawer touched. It must be only what changed: a new stroke, not every
   stroke. That is what keeps a full page as quick to write on as an empty one.
@@ -469,7 +536,7 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: copy and paste, images, grouping objects, objects that appear one after another, a cover to pull down over a
+Being built now, a stage at a time: images, grouping objects, objects that appear one after another, a cover to pull down over a
 page, polygons, and a library of saved objects.
 
 Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
