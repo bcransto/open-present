@@ -98,6 +98,19 @@ export interface PagePointer {
 }
 
 /**
+ * Why a gesture was dropped before its pointer lifted.
+ *
+ * `let-go`: Esc was pressed, or the browser took the pointer away. Nothing
+ * else has changed, so whatever the gesture showed or selected is its own to
+ * put back.
+ *
+ * `overtaken`: the tool, the mode or the page changed under it, or its
+ * pointer pressed again without ever lifting. What is selected now was
+ * decided by whatever overtook it, and is not the gesture's to put back.
+ */
+export type Dropped = 'let-go' | 'overtaken';
+
+/**
  * What a tool does with a press once it is down: a drag of a shape, a stroke
  * of the pen. The tool only says what happens. Following the pointer, and
  * deciding when the gesture is over, is done for it in one place: see
@@ -114,8 +127,10 @@ export interface Gesture {
    * The gesture was dropped: Esc was pressed, the browser took the pointer
    * away, or the tool, the mode or the page changed under it. Put back
    * whatever was shown, and change nothing in the lesson.
+   *
+   * @param why which of those it was, for a gesture that changes what is selected
    */
-  cancel?(): void;
+  cancel?(why: Dropped): void;
 }
 
 export interface Tool {

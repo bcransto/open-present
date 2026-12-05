@@ -137,9 +137,9 @@ export class Workbench {
         over();
         gesture.up?.(event);
       },
-      cancel: () => {
+      cancel: (why) => {
         over();
-        gesture.cancel?.();
+        gesture.cancel?.(why);
       },
     });
     this.#gesture = { pointerId, drop };

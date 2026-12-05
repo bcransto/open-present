@@ -191,3 +191,42 @@ export async function expectSharpBackground(page: Page): Promise<void> {
     });
   await expect.poll(pixelsOff, 'the background is drawn at the size of the sheet').toBe(0);
 }
+
+/** A point on screen, from a place on the page in view in points. */
+export async function pointOnScreen(page: Page, x: number, y: number): Promise<[number, number]> {
+  const box = (await sheet(page).boundingBox())!;
+  const scale = await page.locator('.op-surface').evaluate((surface) => surface.getBoundingClientRect().width / (surface as HTMLElement).offsetWidth);
+  return [box.x + x * scale, box.y + y * scale];
+}
+
+/**
+ * Presses at one place on the page and drags through the others, all in
+ * points, by way of the point halfway to each.
+ *
+ * @param options.shift hold Shift from before the press
+ * @param options.release `false` leaves the button held down at the end
+ */
+export async function dragOnPage(
+  page: Page,
+  points: Array<[number, number]>,
+  options: { shift?: boolean; release?: boolean } = {},
+): Promise<void> {
+  if (options.shift) await page.keyboard.down('Shift');
+  let last = points[0]!;
+  await page.mouse.move(...(await pointOnScreen(page, ...last)));
+  await page.mouse.down();
+  for (const next of points.slice(1)) {
+    await page.mouse.move(...(await pointOnScreen(page, (last[0] + next[0]) / 2, (last[1] + next[1]) / 2)), { steps: 3 });
+    await page.mouse.move(...(await pointOnScreen(page, ...next)), { steps: 3 });
+    last = next;
+  }
+  if (options.release !== false) await page.mouse.up();
+  if (options.shift) await page.keyboard.up('Shift');
+}
+
+/** The ids of the objects drawn as selected, in order of their ids. */
+export const selectedIds = (page: Page): Promise<string[]> =>
+  page.locator('.op-object.is-selected').evaluateAll((elements) => elements.map((element) => (element as HTMLElement).dataset.objectId!).sort());
+
+/** How far down the page area has been scrolled, in screen pixels. */
+export const scrolledTo = (page: Page): Promise<number> => viewport(page).evaluate((element) => element.scrollTop);

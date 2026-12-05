@@ -1,6 +1,7 @@
 import { isTextObject } from '../format';
-import type { LessonObject } from '../format';
-import { findObject } from '../model';
+import type { LessonObject, TextObject } from '../format';
+import { boxBetween, boxSelection, findObject } from '../model';
+import type { Size, TextMeasurer } from '../model';
 import type { PageView } from '../view/page-view';
 import { Carry } from './carry';
 import type { TextEditing } from './text-editing';
@@ -16,6 +17,10 @@ const DRAG_THRESHOLD = 3;
  * A click selects one object. Shift and a click adds an object to the
  * selection, or takes it out. A drag moves everything that is selected, and a
  * double-click on a text box edits it.
+ *
+ * A drag that starts on an empty part of the page area draws a box, and
+ * selects whatever the box touches. With Shift held it adds that to what was
+ * selected. A locked object takes no clicks, so a box can start on one.
  */
 export class SelectTool implements Tool {
   readonly #workspace: Workspace;
@@ -33,11 +38,7 @@ export class SelectTool implements Tool {
     const object = this.#objectAt(pointer);
     const selected = workspace.selection;
 
-    if (!object) {
-      // Shift held over empty page is probably a missed click. Keep what is selected.
-      if (!pointer.shiftKey) workspace.select([]);
-      return;
-    }
+    if (!object) return this.#box(pointer);
     if (pointer.shiftKey) {
       workspace.select(selected.includes(object.id) ? selected.filter((id) => id !== object.id) : [...selected, object.id]);
       return;
@@ -57,6 +58,50 @@ export class SelectTool implements Tool {
 
   #objectAt(pointer: PagePointer): LessonObject | undefined {
     return findObject(this.#workspace.page, pointer.objectId);
+  }
+
+  /**
+   * A possible box, dragged from an empty part of the page area. What it
+   * touches is selected as it goes, so the page shows what letting go would
+   * leave selected. A press that lifts without moving is a click on nothing,
+   * which lets go of the selection.
+   *
+   * Nothing here changes the lesson, so there is nothing to undo.
+   */
+  #box(pointer: PagePointer): Gesture {
+    const workspace = this.#workspace;
+    const view = this.#view;
+    const before = workspace.selection;
+    // Shift adds to what is selected, and held over empty page with no drag it
+    // is probably a missed click. Either way, keep what is selected.
+    const kept = pointer.shiftKey ? before : [];
+    if (!pointer.shiftKey) workspace.select([]);
+    const measureText = measuringOnce(view.measureText);
+    let dragged = false;
+
+    return {
+      move(event) {
+        if (!dragged && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) < DRAG_THRESHOLD) return;
+        dragged = true;
+        const box = boxBetween(pointer.point, view.pagePoint(event.clientX, event.clientY));
+        view.overlay.showSelectionBox(box);
+
+        // What a box may select is the model's to say, from the page as it is now.
+        const touched = boxSelection(workspace.page, box, measureText, workspace.locks);
+        const wanted = [...kept, ...touched.filter((id) => !kept.includes(id))];
+        const now = workspace.selection;
+        // Selecting redraws the page, so not unless it is a different selection.
+        if (wanted.length !== now.length || wanted.some((id, index) => id !== now[index])) workspace.select(wanted);
+      },
+
+      up: () => view.overlay.showSelectionBox(null),
+
+      cancel(why) {
+        view.overlay.showSelectionBox(null);
+        // Esc puts the selection back. A change of tool, mode or page has already settled it.
+        if (why === 'let-go') workspace.select(before);
+      },
+    };
   }
 
   /**
@@ -88,4 +133,22 @@ export class SelectTool implements Tool {
       cancel: () => carry.putBack(),
     };
   }
+}
+
+/**
+ * A measurer that measures each text box once and remembers the answer, for
+ * something that asks about the same boxes over and over, as a box being
+ * dragged does on every move. Measuring means laying the text out. Nothing in
+ * a lesson is altered in place, so the same object is always the same size on
+ * a page of the same width.
+ */
+function measuringOnce(measureText: TextMeasurer): TextMeasurer {
+  const measured = new Map<TextObject, { pageWidth: number; size: Size }>();
+  return (text, pageWidth) => {
+    const last = measured.get(text);
+    if (last?.pageWidth === pageWidth) return last.size;
+    const size = measureText(text, pageWidth);
+    measured.set(text, { pageWidth, size });
+    return size;
+  };
 }
