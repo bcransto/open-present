@@ -18,7 +18,7 @@ import {
 } from './commands';
 import type { ObjectPatch } from './commands';
 import type { TextMeasurer } from './geometry';
-import { classOffset, isClassInk, positionInClass } from './in-class';
+import { canMoveInClass, classOffset, isClassInk, positionInClass } from './in-class';
 import { strokeTouches, toHundredths } from './ink';
 import type { PenStyle } from './ink';
 import { framePatch, movePatch, positionOf } from './kinds';
@@ -391,12 +391,13 @@ export function moveObjects(
  * carries no field for it. An object on the class layer was never prepared
  * anywhere, so it is simply moved.
  *
- * Locks always hold while teaching, so a locked object is passed over. The
- * move is cut short as a drag is, so that ten points of each object stay on
- * the page, counted from where it is drawn while teaching. `null` if nothing moves.
+ * Only what a drag while teaching picks up is moved. Ink is passed over, and
+ * so is a locked object: locks always hold while teaching. The move is cut
+ * short as a drag is, so that ten points of each object stay on the page,
+ * counted from where it is drawn while teaching. `null` if nothing moves.
  */
 export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number): Command | null {
-  const moving = unlockedOn(page, ids, 'kept').flatMap((object) => {
+  const moving = objectsOn(page, ids).filter(canMoveInClass).flatMap((object) => {
     const position = positionInClass(object);
     return position ? [{ object, position }] : [];
   });

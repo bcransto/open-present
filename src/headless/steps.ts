@@ -9,6 +9,7 @@ import {
   addPenPoint,
   afterTap,
   boundsOf,
+  canMoveInClass,
   classOffset,
   cleanText,
   edit,
@@ -445,9 +446,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const objects = objectsOn(page, step.ids);
     refuseLocked(objects, 'moved');
-    // While teaching, a drag picks up a text box or a shape, and never ink.
-    const ink = objects.find(isInkObject);
-    if (ink) throw new CommandError(`"${ink.id}" is ink, which is not moved while teaching.`);
+    // While teaching, a drag picks up only some kinds of object, and never ink.
+    const left = objects.find((object) => !canMoveInClass(object));
+    if (left) throw new CommandError(`"${left.id}" is ${left.type}, which is not moved while teaching.`);
     // Cut short at the page's edge as a drag is, which the editing function does itself.
     return { did: carryOut(doc, edit.moveInClass(page, step.ids, step.by[0], step.by[1])) };
   },

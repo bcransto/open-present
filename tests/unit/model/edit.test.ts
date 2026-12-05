@@ -899,6 +899,17 @@ describe('moving in class', () => {
     expect(edit.moveInClass(page(), ['o5'], 10, 0)).toBeNull();
   });
 
+  it('passes over ink of either kind, which a drag while teaching does not pick up', async () => {
+    const { doc, page } = await open();
+    expect(edit.moveInClass(page(), ['o10'], 10, 0)).toBeNull();
+    expect(edit.moveInClass(page(), ['k1'], 10, 0)).toBeNull();
+
+    const ink = JSON.stringify([byId(page(), 'o10'), byId(page(), 'k1')]);
+    run(doc, edit.moveInClass(page(), ['o10', 'k1', 'o5'], 10, 0));
+    expect(byId(page(), 'o5').movedInClass).toEqual([10, 0]);
+    expect(JSON.stringify([byId(page(), 'o10'), byId(page(), 'k1')])).toBe(ink);
+  });
+
   it('has nothing to move when none of the objects is on the page, or there is no amount', async () => {
     const { page } = await open();
     expect(edit.moveInClass(page(), ['o13'], 5, 5)).toBeNull();

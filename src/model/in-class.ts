@@ -1,6 +1,6 @@
-import { isInkObject, isShapeObject, isTextObject } from '../format';
+import { isInkObject } from '../format';
 import type { InkObject, LessonObject, Page } from '../format';
-import { positionOf } from './kinds';
+import { movesInClass, positionOf } from './kinds';
 import { isLocked } from './locks';
 import { drawOrder } from './order';
 
@@ -43,10 +43,11 @@ export function positionInClass(object: LessonObject): [x: number, y: number] | 
 }
 
 /**
- * True if a drag while teaching picks this object up: a text box or a shape
- * that is not locked. Locks always hold while teaching. Ink is not picked up
- * while teaching, so a drag over it goes to what is underneath.
+ * True if a drag while teaching picks this object up: it is of a kind that is
+ * moved in class, which the table of kinds says, and it is not locked. Locks
+ * always hold while teaching. The tool that drags, the editing function that
+ * saves the move and the command line tool all ask here.
  */
 export function canMoveInClass(object: LessonObject): boolean {
-  return (isTextObject(object) || isShapeObject(object)) && !isLocked(object, 'kept');
+  return movesInClass(object) && !isLocked(object, 'kept');
 }

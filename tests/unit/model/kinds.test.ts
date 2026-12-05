@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isKnownObject, isObjectType } from '../../../src/format';
 import type { LessonObject } from '../../../src/format';
-import { canHaveTapAction, frameOf, framePatch, movePatch, objectKind, objectName, positionOf } from '../../../src/model';
+import { canHaveTapAction, canMoveInClass, frameOf, framePatch, movePatch, objectKind, objectName, positionOf } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
 /** An object of a kind this build does not know, as a newer build might write it. */
@@ -62,6 +62,12 @@ describe('known and unknown kinds of object', () => {
     expect(canHaveTapAction(text)).toBe(true);
     expect(canHaveTapAction(shape)).toBe(true);
     expect(canHaveTapAction(ink)).toBe(false);
+  });
+
+  it('lets a drag while teaching pick up text and shapes that are not locked, and not ink or a kind from a newer build', async () => {
+    const { text, shape, ink } = await oneOfEach();
+    expect([text, shape, ink, star].map(canMoveInClass)).toEqual([true, true, false, false]);
+    expect(canMoveInClass({ ...shape, locked: true })).toBe(false);
   });
 });
 

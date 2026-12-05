@@ -22,6 +22,8 @@ interface Kind<T extends KnownObject> {
   move(object: T, dx: number, dy: number): ObjectPatch;
   /** Whether one can be given a tap action, which shows or hides other objects. */
   canHaveTapAction: boolean;
+  /** Whether a drag while teaching picks one up, to move it for the class. */
+  movesInClass: boolean;
   /** The rectangle one covers on its page. Only text needs anything measured. */
   bounds(object: T, page: Page, measureText: TextMeasurer): Bounds;
   /** The numbers a person can type to place and size one, or `null` if it has none. */
@@ -63,6 +65,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     position: (object) => [object.x, object.y],
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
+    movesInClass: true,
     bounds: (object, page, measureText) => ({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }),
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: null }),
     setFrame(_object, field, value) {
@@ -77,6 +80,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     position: (object) => [object.x, object.y],
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
+    movesInClass: true,
     // Where the shape is, without the half of its outline that lies outside that.
     bounds: (object) => shapeBounds(object),
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
@@ -91,6 +95,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     },
     move: (object, dx, dy) => ({ points: object.points.map(([x, y, pressure]) => inkPoint(x + dx, y + dy, pressure)) }),
     canHaveTapAction: false,
+    // A drag over ink while teaching goes to what is underneath it.
+    movesInClass: false,
     bounds: (object) => inkBounds(object.points, object.width),
     // A stroke is where it was drawn. It is moved by dragging, and has no size to set.
     frame: () => null,
@@ -135,6 +141,11 @@ export function movePatch(object: LessonObject, dx: number, dy: number): ObjectP
 /** True if the object can be given a tap action. Ink cannot: it is drawn, not pressed. */
 export function canHaveTapAction(object: LessonObject): boolean {
   return isKnownObject(object) ? kindOf(object).canHaveTapAction : true;
+}
+
+/** True if a drag while teaching picks up this kind of object. Not ink, and not a kind from a newer build. */
+export function movesInClass(object: LessonObject): boolean {
+  return isKnownObject(object) && kindOf(object).movesInClass;
 }
 
 /**
