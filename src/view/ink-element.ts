@@ -76,10 +76,16 @@ export function styleInk(element: HTMLElement, look: InkLook): void {
 /**
  * The class ink of the page in view: one svg above every object, with a path
  * for each stroke, and nothing else. A page can hold thousands of strokes of
- * class ink, and an element of its own for each, as permanent ink has, would
- * make every change to the page slower. So although each stroke is an object
+ * class ink, and an element of its own for each, as permanent ink has, makes
+ * everything done on the page slower. So although each stroke is an object
  * on the class layer, it is drawn here and not with the other objects, and it
  * never takes a click.
+ *
+ * That was measured, on 5 December 2026, while teaching on a page of 2,000
+ * strokes. With an element for each stroke, a tap on a button kept the
+ * browser busy for 16 thousandths of a second and each move of the pen for 9.
+ * Drawn here, 3 and 5. On a processor four times slower, 76 and 52 against
+ * 15 and 20, where 17 is the most that cannot be seen.
  *
  * Being above every object, it is also above a shape drawn in class after it.
  *
