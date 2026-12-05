@@ -52,12 +52,23 @@ touches. A box goes by the rectangle around each object, so the space beside a s
 inside a loop of ink counts as touching it. It passes over locked objects and class ink, as a click
 does. Selecting changes nothing in the lesson, so there is nothing to undo.
 
+**Resizing.** In Prep, with the Select tool, the one object that is selected shows handles, and
+dragging one resizes it. A rectangle or an ellipse has eight, at its corners and sides, and can be
+made no less than a point across or down. A line has one at each end, which can go anywhere. A text
+box has one at each side: only its width is set, no less than ten points, its height follows its
+words, and from then on it wraps at that width instead of hugging them. Ink has none. With Shift
+held, a rectangle or an ellipse dragged by a corner keeps its proportions, and a line keeps its
+direction. A handle stops at the page's edge. `Esc` puts the object back as it was. A size typed in
+the Arrange controls does the same thing to the object as a dragged one, with the same least sizes.
+With several objects selected there are no handles: they are not resized together. A locked object
+has none either, unless Ignore Locks is on.
+
 **Scrolling under a drag.** While an object or a selection box is being dragged, in Prep or in
 Teach, holding the pointer within 48 pixels of the top or bottom of the page area scrolls a
 portrait page, faster the nearer the edge, so a drag can reach a part of the page that was out of
 sight. Something picked up near the edge does not set the page off until it is dragged nearer still.
-The pen, the eraser and the Shape tool do not scroll the page: a page moving under a held pen
-stretches the handwriting. To write further down, scroll with two fingers or the Hand tool.
+The pen, the eraser, the Shape tool and a resize handle do not scroll the page: a page moving under
+a held pen stretches the handwriting. To write further down, scroll with two fingers or the Hand tool.
 
 **Layers.** Each page has five, bottom to top: Background (the PDF page), Base, Middle, Upper, and
 Class. New text and shapes go on Middle, and ink drawn in Prep goes on Upper. Drag a row in the
@@ -74,7 +85,7 @@ it was drawn after it.
 
 **Locks.** A locked object stays where it is, while preparing and while teaching. In Prep a click
 on it lands on whatever is underneath, so it cannot be dragged or deleted, Select All and a
-selection box leave it out, and its place and size cannot be typed. Its row in the Layers panel still selects it, so it
+selection box leave it out, it shows no handles, and its place and size cannot be typed. Its row in the Layers panel still selects it, so it
 can be restyled, but the row cannot be dragged to another layer or another place in its own. The
 padlock on the row locks and unlocks it. The Page menu locks or unlocks
 everything on the page at once. **Ignore Locks**, beside the Prep and Teach switch, lets locked
@@ -236,8 +247,16 @@ What can be selected on the page, as against by its row in the Layers panel, is 
 `canBeSelectedOnPage` in `src/model/selection.ts`. Select All and the selection box both ask it,
 and `boxSelection` beside it says what a box selects. The page view has an overlay
 (`src/view/overlay.ts`) above everything on the page, for what is shown while something is being
-done and is no part of the lesson. So far that is the selection box. It is empty at rest, which is
-why no saved picture of a page changed when it was added.
+done and is no part of the lesson: the selection box, and the handles of the one selected object.
+With nothing selected it is empty, which is why no saved picture of a page changed when it was
+added.
+
+How an object is sized has one answer, in the table of kinds: `fitPatch` in `src/model/kinds.ts`
+gives the change that fits an object to a box, and says how small each kind can be. A number typed
+in the Arrange controls and a dragged handle both end there. Where an object's handles are, and
+the box that dragging one to a point arrives at, are worked out in `src/model/resize.ts` with no
+screen. The Select tool shows the object resized from that while the handle is dragged, and calls
+the editing function `resizeObject` when the pointer lifts, as a move is shown and then saved.
 
 Nothing inside an open lesson is ever altered once it is there. A command puts a changed copy in
 place of each page and object it changes, and leaves the rest exactly as they were. So whether
@@ -263,7 +282,7 @@ and the compiler stops at every one of them until the new kind is there too:
 | --- | --- |
 | `KNOWN_TYPES` in `src/format/types.ts` | that this build knows it |
 | `CHECKS` in `src/format/validate.ts` | which fields it must have, checked on opening |
-| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers typed to place it, whether it can be a button |
+| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button |
 | `DRAWERS` in `src/view/object-layer.ts` | how it is drawn |
 | `MARKS` in `src/ui/KindIcon.svelte` | its small picture in the panels |
 
@@ -336,7 +355,7 @@ each for `undo` and `redo`:
 | `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting, and whether it hugs them |
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change its kind and look, and label it |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
-| `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField` | drag while preparing or while teaching, line up, space out, and type a position or size |
+| `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
 
@@ -347,10 +366,11 @@ What each one takes is set out in `Step` in `src/headless/steps.ts`. The table o
 typed from `edit.ts`, so an editing function added without a step does not compile.
 
 A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
-height for a text box, a tap on a button that is hidden, a move or a deletion of an object that is
-locked, a move of ink while teaching, anything moved onto the class layer, and anything done to one
-stroke of class ink but rubbing it out or keeping it. Where the app tidies what it is given, so does
-the step. A move stops at the page's edge, and ink is kept on the page.
+height for a text box, a handle an object does not have, a tap on a button that is hidden, a move,
+a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
+onto the class layer, and anything done to one stroke of class ink but rubbing it out or keeping
+it. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
+the page's edge, and ink is kept on the page.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
 very pictures the app is checked against. And a lesson that uses every kind of step, built once in
@@ -445,8 +465,7 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: resizing by dragging, copy and
-paste, images, grouping objects, objects that appear one after another, a cover to pull down over a
+Being built now, a stage at a time: copy and paste, images, grouping objects, objects that appear one after another, a cover to pull down over a
 page, polygons, and a library of saved objects.
 
 Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
