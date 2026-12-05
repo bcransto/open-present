@@ -75,6 +75,24 @@
   </nav>
 
   <div class="actions">
+    <!-- Beside the mode, because like the mode it changes what the hand can do
+         to everything on the page. It is lit while on, so it is not left on unseen. -->
+    {#if session.mode === 'prep'}
+      {@const ignoring = session.locks === 'ignored'}
+      <button
+        type="button"
+        class="ignore-locks"
+        aria-pressed={ignoring}
+        title={ignoring ? 'Locked objects can be moved. Click to hold them again' : 'Let locked objects be moved for now, without unlocking them'}
+        onclick={() => session.ignoreLocks(!ignoring)}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="5" y="9" width="10" height="7" rx="1.2" />
+          <path d="M7.2 9V6.8a2.8 2.8 0 0 1 5.4-1" />
+        </svg>
+        Ignore Locks
+      </button>
+    {/if}
     <ModeSwitch {session} />
     <span class="divider" aria-hidden="true"></span>
     <button
@@ -197,6 +215,46 @@
     background: #1c2530;
     color: #fff;
     border-bottom-color: #1c2530;
+  }
+
+  .ignore-locks {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    margin-right: 6px;
+    padding: 0 10px 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-muted);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ignore-locks:hover {
+    background: var(--chrome-hover);
+  }
+
+  .ignore-locks[aria-pressed='true'] {
+    background: #f2c230;
+    color: #1c2530;
+  }
+
+  .ignore-locks:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .ignore-locks svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .icon-button:active:not(:disabled) {

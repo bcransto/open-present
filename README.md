@@ -44,6 +44,14 @@ you deleted. Undo brings a deleted page back and shows it.
 Class ink. New text and shapes go on Middle, and ink drawn in Prep goes on Upper. Drag a row in
 the Layers panel to reorder it or move it to another layer.
 
+**Locks.** A locked object stays where it is while preparing. A click on it lands on whatever is
+underneath, so it cannot be dragged or deleted, Select All leaves it out, and its place and size
+cannot be typed. Its row in the Layers panel still selects it, so it can be restyled, and the
+padlock on the row locks and unlocks it. The Page menu locks or unlocks everything on the page at
+once. **Ignore Locks**, beside the Prep and Teach switch, lets locked objects be picked up and
+moved for a while without unlocking them, and goes off by itself on the way into Teach. While
+teaching a lock changes nothing: a locked button still works.
+
 **Two kinds of ink.** Ink drawn in Prep is part of the lesson: each stroke is an object you can
 select, move and delete. Ink drawn in Teach is class ink. It is saved with the lesson and stays
 until you clear it, which leaves the lesson's own ink alone.
@@ -260,14 +268,15 @@ each for `undo` and `redo`:
 | `drawStroke`, `eraseStrokes`, `wipeClassInk` | draw ink of either kind, rub strokes out, and clear a page's class ink |
 | `moveObjects`, `alignObjects`, `distributeObjects`, `setFrameField` | drag, line up, space out, and type a position or size |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers |
-| `deleteObjects`, `setStartsHidden`, `setTapTarget` | delete, hide at the start, and make a button |
+| `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
 
 What each one takes is set out in `Step` in `src/headless/steps.ts`. The table of steps there is
 typed from `edit.ts`, so an editing function added without a step does not compile.
 
 A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
-height for a text box, a tap on a button that is hidden. Where the app tidies what it is given, so
-does the step. A move stops at the page's edge, and ink is kept on the page.
+height for a text box, a tap on a button that is hidden, a move or a deletion of an object that is
+locked. Where the app tidies what it is given, so does the step. A move stops at the page's edge,
+and ink is kept on the page.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
 very pictures the app is checked against. And a lesson that uses every kind of step, built once in
@@ -362,7 +371,7 @@ The live app changes only when a branch is merged into `main`.
 ## Not built yet
 
 Being built now, a stage at a time: nudging with the arrow keys, selecting by dragging a box,
-resizing by dragging, copy and paste, images, locking and grouping objects, objects that appear
+resizing by dragging, copy and paste, images, grouping objects, objects that appear
 one after another, a cover to pull down over a page, polygons, and a library of saved objects.
 
 Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to

@@ -21,6 +21,7 @@ const NOTHING: PageViewState = {
   teaching: false,
   hidden: new Set(),
   highlightId: null,
+  locks: 'kept',
 };
 
 /**

@@ -15,6 +15,7 @@ import {
   hasAction,
   hugWidth,
   isBlank,
+  isLocked,
   isShown,
   limitMove,
   objectName,
@@ -52,9 +53,10 @@ import type {
  * in `Step` and an entry in `STEPS`, which does not compile without it.
  *
  * A step refuses what the app gives no way to do: an object that is not on
- * the page, a text box's height, a tap on something hidden. Where the app
- * tidies what it is given, so does the step: typed words lose their trailing
- * line breaks, a move stops at the page's edge, and ink is kept on the page.
+ * the page, a text box's height, a tap on something hidden, a move of
+ * something locked. Where the app tidies what it is given, so does the step:
+ * typed words lose their trailing line breaks, a move stops at the page's
+ * edge, and ink is kept on the page.
  */
 export type Step =
   // ---- Pages ----
@@ -117,9 +119,11 @@ export type Step =
   /** Moves objects up or down within their layer: one place, or all the way. */
   | { do: 'shiftObjects'; page?: number; ids: string[]; shift: StackShift }
 
-  // ---- Removing, hiding and tap actions ----
+  // ---- Removing, locking, hiding and tap actions ----
   /** Removes objects, and takes them off anything that showed or hid them. */
   | { do: 'deleteObjects'; page?: number; ids: string[] }
+  /** Locks objects, so that they cannot be moved, sized or deleted until unlocked, or unlocks them. */
+  | { do: 'setLocked'; page?: number; ids: string[]; locked: boolean }
   /** Sets whether an object is hidden when the lesson starts. */
   | { do: 'setStartsHidden'; page?: number; id: string; hidden: boolean }
   /** Makes one object show or hide another when tapped, or stops it doing so. */
@@ -189,6 +193,18 @@ function objectOn(page: Page, id: string): LessonObject {
  */
 function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
   return ids.map((id) => objectOn(page, id));
+}
+
+/**
+ * Refuses a step that would move, size or delete an object that is locked.
+ * The app passes over one, and its padlock shows why. A step that named one
+ * would otherwise leave the lesson not as asked, and say nothing.
+ *
+ * @param what what cannot be done to it, as in "cannot be moved"
+ */
+function refuseLocked(objects: readonly LessonObject[], what: string): void {
+  const locked = objects.find((object) => isLocked(object, 'kept'));
+  if (locked) throw new CommandError(`"${locked.id}" is locked, so it cannot be ${what}.`);
 }
 
 function textOn(page: Page, id: string): TextObject {
@@ -358,6 +374,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
       const object = page.objects.find((each) => each.id === id);
       if (!object) throw new CommandError(`There is no stroke "${id}" on this page.`);
       if (!isInkObject(object)) throw new CommandError(`"${id}" is not ink.`);
+      refuseLocked([object], 'rubbed out');
     }
     return { did: carryOut(doc, edit.eraseStrokes(page, new Set(step.ids))) };
   },
@@ -370,7 +387,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   moveObjects({ doc }, step) {
     const page = pageFor(doc, step.page);
-    const positions = objectsOn(page, step.ids)
+    const objects = objectsOn(page, step.ids);
+    refuseLocked(objects, 'moved');
+    const positions = objects
       .map(positionOf)
       .filter((position) => position !== null);
     // As a drag is: cut short so that nothing being moved leaves the page.
@@ -381,14 +400,14 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   alignObjects({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
-    objectsOn(page, step.ids);
+    refuseLocked(objectsOn(page, step.ids), 'moved');
     const how = oneOf(step.how, namesIn(ALIGNMENTS), 'how');
     return { did: carryOut(doc, edit.alignObjects(page, step.ids, how, measureText)) };
   },
 
   distributeObjects({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
-    objectsOn(page, step.ids);
+    refuseLocked(objectsOn(page, step.ids), 'moved');
     const axis = oneOf(step.axis, namesIn(AXES), 'axis');
     return { did: carryOut(doc, edit.distributeObjects(page, step.ids, axis, measureText)) };
   },
@@ -400,6 +419,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // The app shows a field only for a number the object's kind has: no height for a text box, none at all for ink.
     const now = frameOf(object)?.[field];
     if (now === null || now === undefined) throw new CommandError(`"${step.id}" has no ${field} to set.`);
+    refuseLocked([object], field === 'x' || field === 'y' ? 'moved' : 'resized');
     return { did: carryOut(doc, edit.setFrameField(page, object, field, step.value)) };
   },
 
@@ -413,22 +433,28 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   sendToLayer({ doc }, step) {
     const page = pageFor(doc, step.page);
-    objectsOn(page, step.ids);
+    refuseLocked(objectsOn(page, step.ids), 'moved to another layer');
     return { did: carryOut(doc, edit.sendToLayer(page, step.ids, oneOf(step.layer, LAYERS, 'layer'))) };
   },
 
   shiftObjects({ doc }, step) {
     const page = pageFor(doc, step.page);
-    objectsOn(page, step.ids);
+    refuseLocked(objectsOn(page, step.ids), 'reordered');
     return { did: carryOut(doc, edit.shiftObjects(page, step.ids, oneOf(step.shift, namesIn(SHIFTS), 'shift'))) };
   },
 
-  // ---- Removing, hiding and tap actions ----
+  // ---- Removing, locking, hiding and tap actions ----
 
   deleteObjects({ doc }, step) {
     const page = pageFor(doc, step.page);
-    objectsOn(page, step.ids);
+    refuseLocked(objectsOn(page, step.ids), 'deleted');
     return { did: carryOut(doc, edit.deleteObjects(page, step.ids)) };
+  },
+
+  setLocked({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.setLocked(page, step.ids, step.locked)) };
   },
 
   setStartsHidden({ doc }, step) {
@@ -499,6 +525,8 @@ export interface LessonDescription {
       name: string;
       layer: string;
       startsHidden: boolean;
+      /** True if it cannot be moved, sized or deleted until it is unlocked. */
+      locked: boolean;
       /** The ids of the objects it shows or hides when tapped. */
       showsOrHides: string[];
       /** The rectangle it covers, in points, or `null` for a kind from a newer version. */
@@ -523,6 +551,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         name: objectName(object),
         layer: object.layer,
         startsHidden: object.hidden === true,
+        locked: object.locked === true,
         showsOrHides: [...tapTargets(object)],
         box: boundsOf(object, page, measureText),
       })),

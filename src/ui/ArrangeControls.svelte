@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTextObject } from '../format';
   import type { LayerName } from '../format';
-  import { frameOf } from '../model';
+  import { frameOf, isLocked } from '../model';
   import type { Alignment, Axis, FrameField, StackShift } from '../model';
   import type { Session } from './session.svelte';
 
@@ -16,7 +16,8 @@
     const frame = only && frameOf(only);
     if (!only || !frame) return null;
     // Only a text box can be told to fit its width to its words. `null` for anything else.
-    return { ...frame, fitsWidth: isTextObject(only) ? only.autoWidth === true : null };
+    // A locked object can be selected by its row, but its place and size cannot be typed.
+    return { ...frame, fitsWidth: isTextObject(only) ? only.autoWidth === true : null, locked: isLocked(only, session.locks) };
   });
   const layer = $derived(session.selectionLayer);
 
@@ -74,11 +75,11 @@
     <div class="numbers">
       <label>
         <span>X</span>
-        <input type="number" step="1" value={shown(placed.x)} onchange={(e) => numberChanged(e, 'x')} onkeydown={leaveOnEnter} />
+        <input type="number" step="1" value={shown(placed.x)} disabled={placed.locked} onchange={(e) => numberChanged(e, 'x')} onkeydown={leaveOnEnter} />
       </label>
       <label>
         <span>Y</span>
-        <input type="number" step="1" value={shown(placed.y)} onchange={(e) => numberChanged(e, 'y')} onkeydown={leaveOnEnter} />
+        <input type="number" step="1" value={shown(placed.y)} disabled={placed.locked} onchange={(e) => numberChanged(e, 'y')} onkeydown={leaveOnEnter} />
       </label>
       <label>
         <span>W</span>
@@ -86,6 +87,7 @@
           type="number"
           step="1"
           value={shown(placed.width)}
+          disabled={placed.locked}
           onchange={(e) => numberChanged(e, 'width')}
           onkeydown={leaveOnEnter}
         />
@@ -97,6 +99,7 @@
             type="number"
             step="1"
             value={shown(placed.height)}
+            disabled={placed.locked}
             onchange={(e) => numberChanged(e, 'height')}
             onkeydown={leaveOnEnter}
           />
@@ -227,6 +230,11 @@
     font: inherit;
     font-variant-numeric: tabular-nums;
     user-select: text;
+  }
+
+  input[type='number']:disabled {
+    background: none;
+    color: var(--text-disabled);
   }
 
   .check {

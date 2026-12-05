@@ -51,6 +51,14 @@ describe('validateLesson', () => {
     expect(validateLesson(lesson)).toMatchObject({ ok: true });
   });
 
+  it('accepts an object that is locked, or says it is not', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[0].locked = true;
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+    lesson.pages[0].objects[0].locked = false;
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
   it('accepts colours with an alpha channel', () => {
     const lesson: Loose = sampleLesson();
     lesson.pages[0].objects[2].color = '#ffe60080';
@@ -100,6 +108,7 @@ describe('validateLesson', () => {
     ['a layer that does not exist', (l) => (l.pages[0].objects[0].layer = 'top'), 'pages[0].objects[0].layer'],
     ['z as text', (l) => (l.pages[0].objects[0].z = '0'), 'pages[0].objects[0].z'],
     ['hidden as text', (l) => (l.pages[0].objects[0].hidden = 'yes'), 'pages[0].objects[0].hidden'],
+    ['locked as text', (l) => (l.pages[0].objects[0].locked = 'yes'), 'pages[0].objects[0].locked'],
     ['text with no font size', (l) => delete l.pages[0].objects[0].fontSize, 'pages[0].objects[0].fontSize'],
     ['text with zero width', (l) => (l.pages[0].objects[0].width = 0), 'pages[0].objects[0].width'],
     ['autoWidth as text', (l) => (l.pages[0].objects[0].autoWidth = 'yes'), 'pages[0].objects[0].autoWidth'],

@@ -1,6 +1,7 @@
 import { isKnownObject } from '../format';
 import type { KnownObject, ObjectType, Page } from '../format';
-import { drawOrder, hasAction } from '../model';
+import { drawOrder, hasAction, isLocked } from '../model';
+import type { Locks } from '../model';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
 import { stackingNumbers } from './stacking';
@@ -21,6 +22,8 @@ export interface ObjectLayerState {
   hidden: ReadonlySet<string>;
   /** An object to point out with an outline, such as a tap target hovered in the controls. */
   highlightId: string | null;
+  /** Whether locks hold. While preparing, an object that is locked takes no clicks unless they are being ignored. */
+  locks: Locks;
 }
 
 /** How one kind of object is drawn: the element made for it, and how that is kept up to date. */
@@ -111,13 +114,24 @@ export class ObjectLayer {
       const action = hasAction(object);
       const isHighlighted = state.highlightId === object.id;
       const isHidden = state.hidden.has(object.id);
-      const marks = Number(isSelected) | (Number(isEditing) << 1) | (Number(startsHidden) << 2) | (Number(action) << 3) | (Number(isHighlighted) << 4) | (Number(isHidden) << 5);
+      // Marked whatever the mode. The page's stylesheet lets it take no clicks
+      // only while preparing, so a locked button still fires while teaching.
+      const locked = isLocked(object, state.locks);
+      const marks =
+        Number(isSelected) |
+        (Number(isEditing) << 1) |
+        (Number(startsHidden) << 2) |
+        (Number(action) << 3) |
+        (Number(isHighlighted) << 4) |
+        (Number(isHidden) << 5) |
+        (Number(locked) << 6);
       if (drawn.marks !== marks) {
         element.classList.toggle('is-selected', isSelected);
         element.classList.toggle('is-editing', isEditing);
         element.classList.toggle('starts-hidden', startsHidden);
         element.classList.toggle('has-action', action);
         element.classList.toggle('is-highlighted', isHighlighted);
+        element.classList.toggle('is-locked', locked);
         if (element.hidden !== isHidden) element.hidden = isHidden;
         drawn.marks = marks;
       }

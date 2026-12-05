@@ -48,6 +48,13 @@
       Move Later
     </button>
     <hr />
+    <button type="button" role="menuitem" disabled={!session.canLockPage} onclick={() => choose(() => session.lockPage(true))}>
+      Lock Everything on This Page
+    </button>
+    <button type="button" role="menuitem" disabled={!session.canUnlockPage} onclick={() => choose(() => session.lockPage(false))}>
+      Unlock Everything on This Page
+    </button>
+    <hr />
     <!-- Named in full, because the text controls have a Size of their own. -->
     <div class="size" role="group" aria-label="Page size">
       <span class="label">Size</span>

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import type { ClassInkStroke, InkObject, InkPoint, Lesson } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
-import { openLessonFile, prep, sheet, teach } from './helpers/page';
+import { layerRow, openLessonFile, prep, sheet, teach } from './helpers/page';
 
 /**
  * A change to a page redraws only what changed.
@@ -138,6 +138,16 @@ test.describe('while preparing', () => {
     await page.keyboard.press('e');
     // Across the first stroke of permanent ink, and nothing else.
     expect(await touchedBy(page, () => dragOnPage(page, [100, 126], [100, 139]))).toEqual(['o4']);
+  });
+
+  test('locking a box by its padlock touches only the box', async ({ page }) => {
+    const padlock = layerRow(page, 'Rectangle').getByRole('button', { name: 'Locked', exact: true });
+    expect(await touchedBy(page, () => padlock.click())).toEqual(['o3']);
+  });
+
+  test('ignoring locks touches only what is locked', async ({ page }) => {
+    await layerRow(page, 'Rectangle').getByRole('button', { name: 'Locked', exact: true }).click();
+    expect(await touchedBy(page, () => page.getByRole('button', { name: 'Ignore Locks', exact: true }).click())).toEqual(['o3']);
   });
 });
 

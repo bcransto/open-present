@@ -50,6 +50,7 @@
       teaching: session.mode === 'teach',
       hidden: session.hiddenNow,
       highlightId: session.highlightId,
+      locks: session.locks,
     });
   });
 </script>

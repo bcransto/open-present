@@ -1,5 +1,5 @@
 import type { Page } from '../format';
-import type { Command, IdPrefix, PenStyle, ShapeStyle, TextStyle } from '../model';
+import type { Command, IdPrefix, Locks, PenStyle, ShapeStyle, TextStyle } from '../model';
 
 export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'eraser' | 'hand';
 
@@ -40,6 +40,9 @@ export interface Workspace {
   /** Ids of the selected objects on the page in view. */
   readonly selection: readonly string[];
   select(ids: readonly string[]): void;
+
+  /** Whether locks hold, or are being ignored for a moment so that locked objects can be moved. */
+  readonly locks: Locks;
 
   /** Runs a command on the lesson, as one step that can be undone. */
   run(command: Command): void;

@@ -11,7 +11,8 @@ const REACH = 7;
  * be undone.
  *
  * While teaching it only touches class ink, so nothing built into the lesson
- * can be rubbed out by accident. While preparing it takes permanent ink too.
+ * can be rubbed out by accident. While preparing it takes permanent ink too,
+ * but for strokes that are locked.
  */
 export class EraserTool implements Tool {
   readonly #workspace: Workspace;
@@ -39,7 +40,7 @@ export class EraserTool implements Tool {
       last = to;
       const radius = REACH / view.scale;
       // While teaching, only class ink can be rubbed out. The lesson's own ink is safe.
-      for (const id of edit.strokesTouched(page, from, to, radius, !teaching)) touched.add(id);
+      for (const id of edit.strokesTouched(page, from, to, radius, !teaching, workspace.locks)) touched.add(id);
       view.markErasing(touched);
     };
     const unmark = (): void => view.markErasing(new Set());
@@ -54,7 +55,7 @@ export class EraserTool implements Tool {
 
       up() {
         unmark();
-        const command = edit.eraseStrokes(page, touched);
+        const command = edit.eraseStrokes(page, touched, workspace.locks);
         if (command) workspace.run(command);
       },
 

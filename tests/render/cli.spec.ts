@@ -15,6 +15,7 @@ import {
   expectSharpBackground,
   importPdf,
   layerGroup,
+  layerRow,
   prep,
   selectRows,
   setField,
@@ -393,10 +394,15 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await expect(counter(page)).toHaveText('3 / 4');
     await choose('Delete Page');
     await expect(counter(page)).toHaveText('3 / 3');
+
+    // Locks. Everything on the copy is locked from the Page menu, and the
+    // button on the first page by its padlock: it must still fire in Teach.
+    await choose('Lock Everything on This Page');
     // Back to the first page, which is the one compared box for box and in pictures.
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toHaveText('1 / 3');
+    await layerRow(page, 'Reveal').getByRole('button', { name: 'Locked', exact: true }).click();
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -421,6 +427,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     expect(second.size).toEqual([960, 540]);
     // The copy's button shows the copy's answer: o12 is the copy of o3, and o11 of o2.
     expect(byId(copy.objects, 'o12').onTap).toEqual({ toggle: ['o11'] });
+    expect(copy.objects.every((object) => object.locked === true)).toBe(true);
+    expect(first.objects.filter((object) => object.locked).map((object) => object.id)).toEqual(['o3']);
     const boxOf = ({ x, y, width, height }: ShapeObject) => ({ x, y, width, height });
     const question = byId<TextObject>(born, 'o1');
     const law = byId<TextObject>(born, 'o2');
@@ -494,6 +502,9 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'setPageSize', page: 2, size: [960, 540] },
       { do: 'addBlankPage', orientation: 'portrait', after: 2 },
       { do: 'deletePage', page: 3 },
+
+      { do: 'setLocked', page: 3, ids: copy.objects.map((object) => object.id), locked: true },
+      { do: 'setLocked', ids: ['o3'], locked: true },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -519,6 +530,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Add Page', 'Add Text', 'Edit Text',
       'Draw', 'Draw', 'Erase', 'Draw', 'Clear Class Ink', 'Draw',
       'Duplicate Page', 'Move Page', 'Change Page Size', 'Add Page', 'Delete Page',
+      'Lock', 'Lock',
     ]);
 
     // The same file, to the byte.

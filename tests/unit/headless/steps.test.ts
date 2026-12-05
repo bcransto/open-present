@@ -285,6 +285,39 @@ describe('a step for each thing a person can do in the app', () => {
     expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
   });
 
+  it('locks and unlocks objects, which can still be restyled while locked', () => {
+    const context = built();
+    expect(did(context, [{ do: 'setLocked', ids: ['o1', 'o2'], locked: true }, { do: 'setLocked', ids: ['o1'], locked: true }])).toEqual(['Lock', null]);
+    expect(objects(context).map((each) => each.locked)).toEqual([true, true, undefined]);
+    expect(did(context, [{ do: 'labelShapes', ids: ['o2'], label: 'Tap me' }])).toEqual(['Change Label']);
+
+    expect(did(context, [{ do: 'setLocked', ids: ['o1', 'o2'], locked: false }])).toEqual(['Unlock']);
+    expect(objects(context).every((each) => !('locked' in each))).toBe(true);
+    expect(did(context, [{ do: 'moveObjects', ids: ['o1'], by: [5, 5] }])).toEqual(['Move']);
+  });
+
+  it('refuses to move, size, reorder, delete or rub out an object that is locked, and says which', () => {
+    const context = built();
+    runSteps(context, [
+      { do: 'drawStroke', points: [[10, 10], [20, 20]] },
+      { do: 'setLocked', ids: ['o2', 'o4'], locked: true },
+    ]);
+    const refusals: Array<[Step, string]> = [
+      [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [5, 5] }, '"o2" is locked, so it cannot be moved.'],
+      [{ do: 'alignObjects', ids: ['o1', 'o2'], how: 'left' }, '"o2" is locked, so it cannot be moved.'],
+      [{ do: 'distributeObjects', ids: ['o1', 'o2', 'o3'], axis: 'vertical' }, '"o2" is locked, so it cannot be moved.'],
+      [{ do: 'setFrameField', id: 'o2', field: 'x', value: 5 }, '"o2" is locked, so it cannot be moved.'],
+      [{ do: 'setFrameField', id: 'o2', field: 'width', value: 50 }, '"o2" is locked, so it cannot be resized.'],
+      [{ do: 'sendToLayer', ids: ['o2'], layer: 'base' }, '"o2" is locked, so it cannot be moved to another layer.'],
+      [{ do: 'shiftObjects', ids: ['o1', 'o2'], shift: 'front' }, '"o2" is locked, so it cannot be reordered.'],
+      [{ do: 'deleteObjects', ids: ['o2'] }, '"o2" is locked, so it cannot be deleted.'],
+      [{ do: 'eraseStrokes', ids: ['o4'] }, '"o4" is locked, so it cannot be rubbed out.'],
+    ];
+    const before = JSON.stringify(context.doc.lesson);
+    for (const [step, message] of refusals) expect(() => runSteps(context, [step]), step.do).toThrow(message);
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+  });
+
   it('duplicates, moves, resizes and deletes pages', () => {
     const context = built();
     const results = runSteps(context, [
@@ -359,6 +392,7 @@ describe('a step for each thing a person can do in the app', () => {
       { do: 'sendToLayer', ids: ['o9'], layer: 'upper' },
       { do: 'shiftObjects', ids: ['o9'], shift: 'front' },
       { do: 'deleteObjects', ids: ['o1', 'o9'] },
+      { do: 'setLocked', ids: ['o1', 'o9'], locked: true },
     ];
     for (const step of steps) expect(() => runSteps(context, [step]), step.do).toThrow(missing);
     // Nothing was changed on the way to finding out.
@@ -412,10 +446,13 @@ describe('saying what is in a lesson', () => {
       name: 'Reveal',
       layer: 'middle',
       startsHidden: false,
+      locked: false,
       showsOrHides: ['o6'],
       box: { left: 100, top: 320, width: 110, height: 34 },
     });
     expect(first.o6).toMatchObject({ name: 'The answer is 42 joules', startsHidden: true });
+    lesson.pages[0]!.objects[0]!.locked = true;
+    expect(describeLesson(lesson, measureText).pages[0]!.objects[0]).toMatchObject({ id: 'o1', locked: true });
     expect(first.o10).toMatchObject({ type: 'ink', name: 'Ink', layer: 'upper', box: { left: 98, top: 624, width: 404, height: 32 } });
   });
 });

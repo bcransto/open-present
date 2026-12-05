@@ -25,6 +25,8 @@ export {
   shapeKindName,
 } from './kinds';
 export type { Frame, FrameField, ObjectKind } from './kinds';
+export { isLocked } from './locks';
+export type { Locks } from './locks';
 export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
 export { LARGEST_PAGE_SIDE, LETTER, PAGE_SIZES, SMALLEST_PAGE_SIDE, WIDESCREEN, blankLesson, blankPage } from './blank';

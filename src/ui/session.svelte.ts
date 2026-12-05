@@ -21,6 +21,7 @@ import {
   findObject,
   hasAction,
   hiddenOn,
+  isLocked,
   pageInViewAfter,
   shapeStyleOf,
   textStyleOf,
@@ -32,6 +33,7 @@ import type {
   DocumentOptions,
   FrameField,
   IdPrefix,
+  Locks,
   Orientation,
   PenStyle,
   ShapeStyle,
@@ -78,6 +80,11 @@ export class Session implements Workspace {
   #shown = $state.raw<Shown>(new Map());
   /** An object to point out on the page, such as a tap target hovered in the controls. */
   #highlightId = $state<string | null>(null);
+  /**
+   * True while locks are ignored in Prep, so that locked objects can be
+   * picked up and nudged. The lesson keeps which objects are locked.
+   */
+  #ignoringLocks = $state(false);
   #tool = $state<ToolId>('select');
   #pen = $state.raw<PenStyle>({ ...DEFAULT_PEN });
   #selection = $state.raw<readonly string[]>([]);
@@ -113,6 +120,7 @@ export class Session implements Workspace {
     this.#doc = new LessonDocument(file, source);
     this.#shown = new Map();
     this.#highlightId = null;
+    this.#ignoringLocks = false;
     this.#file = source.handle ?? null;
     this.#pageIds = file.lesson.pages.map((page) => page.id);
     this.#pageId = this.#pageIds[Math.min(Math.max(0, source.pageIndex ?? 0), this.#pageIds.length - 1)]!;
@@ -312,14 +320,15 @@ export class Session implements Workspace {
 
   /**
    * Switches between preparing a lesson and teaching it. Going to teach
-   * finishes any typing, lets go of the selection, and leaves a tool that
-   * works while teaching.
+   * finishes any typing, lets go of the selection, holds locks again, and
+   * leaves a tool that works while teaching.
    */
   setMode(mode: Mode): void {
     if (mode === this.#mode) return;
     this.finishEditing();
     this.#selection = [];
     this.#highlightId = null;
+    this.#ignoringLocks = false;
     // Each time teaching starts, everything is as the lesson says it starts.
     this.#shown = new Map();
     this.#mode = mode;
@@ -412,16 +421,19 @@ export class Session implements Workspace {
   }
 
   /**
-   * Selects everything that can be seen on the page in view. An object of a
-   * kind from a newer version is not drawn, so it is left out: it should not
-   * be deleted or moved along with the rest by someone who cannot see it. Its
-   * row in the layers panel still selects it on purpose.
+   * Selects everything that can be seen on the page in view and picked up.
+   * An object of a kind from a newer version is not drawn, so it is left out:
+   * it should not be deleted or moved along with the rest by someone who
+   * cannot see it. A locked object is left out too, as a click passes it by.
+   * The row in the layers panel still selects either on purpose.
    */
   selectAll(): void {
     if (this.#mode === 'teach') return;
     this.finishEditing();
     this.#tool = 'select';
-    this.#selection = this.page.objects.filter(isKnownObject).map((object) => object.id);
+    this.#selection = this.page.objects
+      .filter((object) => isKnownObject(object) && !isLocked(object, this.locks))
+      .map((object) => object.id);
   }
 
   /** The selected objects, in the order they sit on the page. */
@@ -433,7 +445,7 @@ export class Session implements Workspace {
   /** Removes the selected objects. Does nothing while a text box is being typed in. */
   deleteSelection(): void {
     if (this.#editing) return;
-    const command = edit.deleteObjects(this.page, this.#selection);
+    const command = edit.deleteObjects(this.page, this.#selection, this.locks);
     if (!command) return;
     this.run(command);
     this.#selection = [];
@@ -460,7 +472,7 @@ export class Session implements Workspace {
   /** Sets one of the numbers typed to place or size the selected object, when exactly one is selected. */
   setFrameField(field: FrameField, value: number): void {
     const object = this.onlySelected;
-    if (object) this.#do(edit.setFrameField(this.page, object, field, value));
+    if (object) this.#do(edit.setFrameField(this.page, object, field, value, this.locks));
   }
 
   /** Sets whether the selected text box hugs its words, when exactly one is selected. */
@@ -488,22 +500,22 @@ export class Session implements Workspace {
 
   /** Moves the selection to the top of another layer. */
   moveSelectionToLayer(layer: LayerName): void {
-    this.#do(edit.sendToLayer(this.page, this.#selection, layer));
+    this.#do(edit.sendToLayer(this.page, this.#selection, layer, this.locks));
   }
 
   /** Moves the selection up or down within its layer. */
   shiftSelection(shift: StackShift): void {
-    this.#do(edit.shiftObjects(this.page, this.#selection, shift));
+    this.#do(edit.shiftObjects(this.page, this.#selection, shift, this.locks));
   }
 
   /** Lines the selected objects up with each other. */
   alignSelection(how: Alignment): void {
-    this.#do(edit.alignObjects(this.page, this.#selection, how, this.#measureText));
+    this.#do(edit.alignObjects(this.page, this.#selection, how, this.#measureText, this.locks));
   }
 
   /** Spaces the selected objects out evenly. */
   distributeSelection(axis: Axis): void {
-    this.#do(edit.distributeObjects(this.page, this.#selection, axis, this.#measureText));
+    this.#do(edit.distributeObjects(this.page, this.#selection, axis, this.#measureText, this.locks));
   }
 
   /** Removes the class ink from the page in view. */
@@ -514,6 +526,42 @@ export class Session implements Workspace {
   /** Runs an edit, unless there turned out to be nothing to do. */
   #do(command: Command | null): void {
     if (command) this.run(command);
+  }
+
+  // ---- Locks ----
+
+  /** Whether locks hold, or are being ignored for a moment. They are only ever ignored while preparing. */
+  get locks(): Locks {
+    return this.#ignoringLocks ? 'ignored' : 'kept';
+  }
+
+  /** Ignores locks while preparing, so that locked objects can be picked up and moved, or holds them again. */
+  ignoreLocks(ignoring: boolean): void {
+    if (this.#mode === 'prep') this.#ignoringLocks = ignoring;
+  }
+
+  /** Locks an object, or unlocks it. */
+  setLocked(id: string, locked: boolean): void {
+    this.#do(edit.setLocked(this.page, [id], locked));
+  }
+
+  /** True when something on the page in view is not locked. */
+  get canLockPage(): boolean {
+    return this.#lockPage(true) !== null;
+  }
+
+  /** True when something on the page in view is locked. */
+  get canUnlockPage(): boolean {
+    return this.#lockPage(false) !== null;
+  }
+
+  /** Locks everything on the page in view, or unlocks it all. */
+  lockPage(locked: boolean): void {
+    this.#do(this.#lockPage(locked));
+  }
+
+  #lockPage(locked: boolean): Command | null {
+    return edit.setLocked(this.page, this.page.objects.map((object) => object.id), locked);
   }
 
   // ---- Text ----

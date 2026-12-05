@@ -128,6 +128,7 @@
           {@const selected = session.selection.includes(item.id)}
           {@const name = objectName(item)}
           {@const startsHidden = item.hidden === true}
+          {@const locked = item.locked === true}
           <li class="row" class:selected class:dragging={drop?.ids.includes(item.id)} data-row-id={item.id}>
             <button
               type="button"
@@ -159,6 +160,24 @@
                 <path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z" />
                 <circle cx="10" cy="10" r="2.2" />
                 {#if startsHidden}<path d="m4 16 12-12" />{/if}
+              </svg>
+            </button>
+            <!-- What the padlock shows is the lock itself, which Ignore Locks leaves as it is. -->
+            <button
+              type="button"
+              class="lock"
+              aria-label="Locked"
+              aria-pressed={locked}
+              title={locked ? 'Locked: it stays where it is on the page' : 'Not locked'}
+              onclick={() => session.setLocked(item.id, !locked)}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <rect x="5" y="9" width="10" height="7" rx="1.2" />
+                {#if locked}
+                  <path d="M7.2 9V6.8a2.8 2.8 0 0 1 5.6 0V9" />
+                {:else}
+                  <path d="M7.2 9V6.8a2.8 2.8 0 0 1 5.4-1" />
+                {/if}
               </svg>
             </button>
           </li>
@@ -282,7 +301,8 @@
     font-size: 0.8125rem;
   }
 
-  .eye {
+  .eye,
+  .lock {
     display: grid;
     flex: none;
     place-items: center;
@@ -298,7 +318,9 @@
   }
 
   .eye:hover,
-  .eye[aria-pressed='true'] {
+  .eye[aria-pressed='true'],
+  .lock:hover,
+  .lock[aria-pressed='true'] {
     opacity: 1;
   }
 

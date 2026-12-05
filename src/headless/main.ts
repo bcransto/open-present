@@ -80,6 +80,7 @@ const headless: Headless = {
         teaching,
         hidden,
         highlightId: null,
+        locks: 'kept',
       });
 
     // The view fits the page to the space it is given. Give it the space that

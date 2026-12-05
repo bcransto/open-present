@@ -587,6 +587,137 @@ describe('removing, hiding and tap actions', () => {
   });
 });
 
+describe('locking', () => {
+  /** Locks these objects on the first page, as their padlocks do. */
+  const lock = (doc: LessonDocument, ...ids: string[]): void => doc.execute(edit.setLocked(doc.lesson.pages[0]!, ids, true)!);
+
+  it('locks objects as one step, and an unlocked object carries no field for it', async () => {
+    const { doc, page } = await open();
+    const before = JSON.stringify(doc.lesson);
+    run(doc, edit.setLocked(page(), ['o1', 'o2'], true));
+    expect([byId(page(), 'o1').locked, byId(page(), 'o2').locked]).toEqual([true, true]);
+    expect(doc.undoLabel).toBe('Lock');
+
+    run(doc, edit.setLocked(page(), ['o1', 'o2'], false));
+    expect(byId(page(), 'o1')).not.toHaveProperty('locked');
+    expect(byId(page(), 'o2')).not.toHaveProperty('locked');
+    expect(doc.undoLabel).toBe('Unlock');
+    // A lesson with nothing locked is saved as it was before anything was.
+    expect(JSON.stringify(doc.lesson)).toBe(before);
+    expect(JSON.stringify(doc.lesson)).not.toContain('"locked"');
+  });
+
+  it('locks everything on a page as one step, given every id on it', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o2');
+    run(doc, edit.setLocked(page(), page().objects.map((object) => object.id), true));
+    expect(page().objects.every((object) => object.locked === true)).toBe(true);
+    doc.undo();
+    expect(page().objects.filter((object) => object.locked).map((object) => object.id)).toEqual(['o2']);
+  });
+
+  it('has nothing to do when every object is already as asked, or none is on the page', async () => {
+    const { doc, page } = await open();
+    expect(edit.setLocked(page(), ['o1'], false)).toBeNull();
+    expect(edit.setLocked(page(), [], true)).toBeNull();
+    expect(edit.setLocked(page(), ['o13'], true)).toBeNull();
+    lock(doc, 'o1');
+    expect(edit.setLocked(page(), ['o1'], true)).toBeNull();
+  });
+
+  it('passes over a locked object when objects are moved, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o1');
+    run(doc, edit.moveObjects(page(), ['o1', 'o2'], 10, 0));
+    expect(byId<ShapeObject>(page(), 'o1').x).toBe(90);
+    expect(byId<TextObject>(page(), 'o2').x).toBe(110);
+    expect(edit.moveObjects(page(), ['o1'], 10, 0)).toBeNull();
+
+    run(doc, edit.moveObjects(page(), ['o1'], 10, 0, 'ignored'));
+    expect(byId<ShapeObject>(page(), 'o1').x).toBe(100);
+  });
+
+  it('passes over a locked object when objects are deleted, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o7');
+    run(doc, edit.deleteObjects(page(), ['o7', 'o2']));
+    expect(byId(page(), 'o7')).toBeDefined();
+    expect(byId(page(), 'o2')).toBeUndefined();
+    expect(edit.deleteObjects(page(), ['o7'])).toBeNull();
+
+    run(doc, edit.deleteObjects(page(), ['o7'], 'ignored'));
+    expect(byId(page(), 'o7')).toBeUndefined();
+  });
+
+  it('sets no typed number for a locked object, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o1');
+    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'x', 12)).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'width', 200)).toBeNull();
+
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'width', 200, 'ignored'));
+    expect(byId<ShapeObject>(page(), 'o1').width).toBe(200);
+  });
+
+  it('lines objects up without a locked one among them, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o7');
+    // Without o7, o12 lines up with the right edge of o4 alone, at 510.
+    run(doc, edit.alignObjects(page(), ['o4', 'o7', 'o12'], 'right', measureText));
+    expect(byId<ShapeObject>(page(), 'o12').x + 60).toBe(510);
+    expect(byId<ShapeObject>(page(), 'o7').x).toBe(320);
+    doc.undo();
+
+    run(doc, edit.alignObjects(page(), ['o4', 'o7', 'o12'], 'right', measureText, 'ignored'));
+    expect(byId<ShapeObject>(page(), 'o7').x + 170).toBe(510);
+  });
+
+  it('spaces objects out without a locked one among them, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o5');
+    // That leaves two, which is too few to space out.
+    expect(edit.distributeObjects(page(), ['o1', 'o5', 'o9'], 'vertical', measureText)).toBeNull();
+    run(doc, edit.distributeObjects(page(), ['o1', 'o5', 'o9'], 'vertical', measureText, 'ignored'));
+    expect(byId<ShapeObject>(page(), 'o5').y).not.toBe(320);
+  });
+
+  it('leaves a locked object in its layer and its place there, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o8', 'o2');
+    expect(edit.sendToLayer(page(), ['o8'], 'base')).toBeNull();
+    expect(edit.shiftObjects(page(), ['o2'], 'front')).toBeNull();
+
+    run(doc, edit.sendToLayer(page(), ['o8'], 'base', 'ignored'));
+    expect(byId(page(), 'o8').layer).toBe('base');
+    run(doc, edit.shiftObjects(page(), ['o2'], 'front', 'ignored'));
+    expect(byId(page(), 'o2').z).toBe(6);
+  });
+
+  it('leaves locked ink when the eraser passes over it, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o11');
+    expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, true)).toEqual([]);
+    expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, true, 'ignored')).toEqual(['o11']);
+
+    run(doc, edit.eraseStrokes(page(), new Set(['o11', 'k1'])));
+    expect(byId(page(), 'o11')).toBeDefined();
+    expect(page().classInk.map((stroke) => stroke.id)).toEqual(['k2']);
+    run(doc, edit.eraseStrokes(page(), new Set(['o11']), 'ignored'));
+    expect(byId(page(), 'o11')).toBeUndefined();
+  });
+
+  it('still restyles a locked object, hides it at the start and gives it a tap action', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o5', 'o2');
+    run(doc, edit.restyleShapes(page(), ['o5'], { fill: null }));
+    run(doc, edit.labelShapes(page(), ['o5'], 'Show'));
+    run(doc, edit.restyleText(page(), ['o2'], { italic: true }, measureText));
+    run(doc, edit.setStartsHidden(page(), 'o5', true));
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o5'), 'o2', true));
+    expect(byId(page(), 'o5')).toMatchObject({ fill: null, label: 'Show', hidden: true, locked: true, onTap: { toggle: ['o6', 'o2'] } });
+  });
+});
+
 describe('what is hidden while teaching', () => {
   it('is whatever starts hidden, until a tap says otherwise', async () => {
     const { page } = await open();

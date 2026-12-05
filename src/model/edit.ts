@@ -25,6 +25,8 @@ import { strokeTouches } from './ink';
 import type { PenStyle } from './ink';
 import { framePatch, movePatch, positionOf } from './kinds';
 import type { FrameField } from './kinds';
+import { isLocked } from './locks';
+import type { Locks } from './locks';
 import { findObject } from './lookup';
 import { nextZ } from './order';
 import { copiesOf } from './references';
@@ -45,6 +47,11 @@ import type { TextStyle } from './text';
  * app's tools and panels call these, and so can anything else that edits a
  * lesson. An object that is made here is made the same way every time, with
  * its fields in the same order, so it is saved as the same text.
+ *
+ * Whatever moves, sizes or deletes objects passes over the ones that are
+ * locked, as it passes over a kind that cannot be moved. Each takes `locks`,
+ * which lifts that while locks are being ignored. Restyling, hiding at the
+ * start and tap actions are not stopped by a lock.
  */
 
 /** One step from several: `null` for none, the command itself for one, and one that runs them all for more. */
@@ -58,6 +65,13 @@ export function asOne(label: string, commands: readonly Command[]): Command | nu
 function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
   const wanted = new Set(ids);
   return page.objects.filter((object) => wanted.has(object.id));
+}
+
+const idsOf = (objects: readonly LessonObject[]): string[] => objects.map((object) => object.id);
+
+/** The objects with these ids that the hand may move, size or delete, in the order they sit on the page. */
+function unlockedOn(page: Page, ids: readonly string[], locks: Locks): LessonObject[] {
+  return objectsOn(page, ids).filter((object) => !isLocked(object, locks));
 }
 
 // ---- Pages ----
@@ -272,6 +286,7 @@ export function strokesTouched(
   to: readonly [number, number],
   radius: number,
   permanentToo: boolean,
+  locks: Locks = 'kept',
 ): string[] {
   const touched: string[] = [];
   for (const stroke of page.classInk) {
@@ -279,16 +294,18 @@ export function strokesTouched(
   }
   if (permanentToo) {
     for (const object of page.objects) {
-      if (isInkObject(object) && strokeTouches(object.points, object.width, from, to, radius)) touched.push(object.id);
+      if (isInkObject(object) && !isLocked(object, locks) && strokeTouches(object.points, object.width, from, to, radius)) {
+        touched.push(object.id);
+      }
     }
   }
   return touched;
 }
 
 /** Removes strokes by id, whether class ink or permanent. `null` if none of them is on the page. */
-export function eraseStrokes(page: Page, ids: ReadonlySet<string>): Command | null {
+export function eraseStrokes(page: Page, ids: ReadonlySet<string>, locks: Locks = 'kept'): Command | null {
   const classInk = page.classInk.filter((stroke) => ids.has(stroke.id)).map((stroke) => stroke.id);
-  const permanent = page.objects.filter((object) => ids.has(object.id)).map((object) => object.id);
+  const permanent = unlockedOn(page, [...ids], locks).map((object) => object.id);
 
   const commands: Command[] = [];
   if (classInk.length > 0) commands.push(removeClassInk(page.id, classInk));
@@ -317,26 +334,45 @@ export function moveEach(page: Page, moves: readonly Move[], label: string): Com
 }
 
 /** Moves these objects together by one amount, as dragging them does. */
-export function moveObjects(page: Page, ids: readonly string[], dx: number, dy: number): Command | null {
+export function moveObjects(page: Page, ids: readonly string[], dx: number, dy: number, locks: Locks = 'kept'): Command | null {
   return moveEach(
     page,
-    objectsOn(page, ids).map((object) => ({ id: object.id, dx, dy })),
+    unlockedOn(page, ids, locks).map((object) => ({ id: object.id, dx, dy })),
     'Move',
   );
 }
 
-/** Lines these objects up with each other. `null` if they already are, or there are fewer than two. */
-export function alignObjects(page: Page, ids: readonly string[], how: Alignment, measureText: TextMeasurer): Command | null {
-  return moveEach(page, alignMoves(measure(objectsOn(page, ids), page, measureText), how), 'Align');
+/**
+ * Lines these objects up with each other. `null` if they already are, or there are fewer than two.
+ * A locked one takes no part: the others line up among themselves.
+ */
+export function alignObjects(
+  page: Page,
+  ids: readonly string[],
+  how: Alignment,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
+  return moveEach(page, alignMoves(measure(unlockedOn(page, ids, locks), page, measureText), how), 'Align');
 }
 
-/** Spaces these objects out evenly. `null` if they already are, or there are fewer than three. */
-export function distributeObjects(page: Page, ids: readonly string[], axis: Axis, measureText: TextMeasurer): Command | null {
-  return moveEach(page, distributeMoves(measure(objectsOn(page, ids), page, measureText), axis), 'Distribute');
+/**
+ * Spaces these objects out evenly. `null` if they already are, or there are fewer than three.
+ * A locked one takes no part: the others are spaced out among themselves.
+ */
+export function distributeObjects(
+  page: Page,
+  ids: readonly string[],
+  axis: Axis,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
+  return moveEach(page, distributeMoves(measure(unlockedOn(page, ids, locks), page, measureText), axis), 'Distribute');
 }
 
-/** Sets one of the numbers typed to place or size an object. `null` for a kind of object that does not have it. */
-export function setFrameField(page: Page, object: LessonObject, field: FrameField, value: number): Command | null {
+/** Sets one of the numbers typed to place or size an object. `null` for a kind of object that does not have it, or one that is locked. */
+export function setFrameField(page: Page, object: LessonObject, field: FrameField, value: number, locks: Locks = 'kept'): Command | null {
+  if (isLocked(object, locks)) return null;
   const patch = framePatch(object, field, value);
   const label = field === 'x' || field === 'y' ? 'Move' : 'Resize';
   return patch && updateObject(page.id, object.id, patch, label);
@@ -355,13 +391,13 @@ export function restackObjects(page: Page, ids: readonly string[], layer: LayerN
 }
 
 /** Moves objects to the top of another layer. */
-export function sendToLayer(page: Page, ids: readonly string[], layer: LayerName): Command | null {
-  return stack(page, restack(page.objects, ids, layer, 0), 'Change Layer');
+export function sendToLayer(page: Page, ids: readonly string[], layer: LayerName, locks: Locks = 'kept'): Command | null {
+  return stack(page, restack(page.objects, idsOf(unlockedOn(page, ids, locks)), layer, 0), 'Change Layer');
 }
 
 /** Moves objects up or down within their layer. */
-export function shiftObjects(page: Page, ids: readonly string[], shift: StackShift): Command | null {
-  return stack(page, shiftInStack(page.objects, ids, shift), 'Reorder');
+export function shiftObjects(page: Page, ids: readonly string[], shift: StackShift, locks: Locks = 'kept'): Command | null {
+  return stack(page, shiftInStack(page.objects, idsOf(unlockedOn(page, ids, locks)), shift), 'Reorder');
 }
 
 function stack(page: Page, patches: readonly StackPatch[], label: string): Command | null {
@@ -371,12 +407,24 @@ function stack(page: Page, patches: readonly StackPatch[], label: string): Comma
   );
 }
 
-// ---- Removing, hiding and tap actions ----
+// ---- Removing, locking, hiding and tap actions ----
 
 /** Removes these objects, and takes them off anything that showed or hid them. `null` if none is on the page. */
-export function deleteObjects(page: Page, ids: readonly string[]): Command | null {
-  const found = objectsOn(page, ids).map((object) => object.id);
+export function deleteObjects(page: Page, ids: readonly string[], locks: Locks = 'kept'): Command | null {
+  const found = idsOf(unlockedOn(page, ids, locks));
   return found.length > 0 ? removeObjects(page.id, found, 'Delete') : null;
+}
+
+/**
+ * Locks objects, so that they stay where they are while preparing, or unlocks
+ * them. Locking everything on a page is this with every id on it. `null` if
+ * each is already as asked.
+ */
+export function setLocked(page: Page, ids: readonly string[], locked: boolean): Command | null {
+  const label = locked ? 'Lock' : 'Unlock';
+  // Absent means unlocked, so an unlocked object carries no field at all.
+  const change = { locked: locked ? true : undefined };
+  return restyle(page, objectsOn(page, ids), change, label);
 }
 
 /** Sets whether an object is hidden when the lesson starts. */

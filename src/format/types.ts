@@ -31,6 +31,11 @@ export interface ObjectBase {
   z: number;
   /** The object's starting state. Absent means `false`. */
   hidden?: boolean;
+  /**
+   * True if it stays where it is while preparing: it cannot be picked up on
+   * the page, moved, sized or deleted. It can still be restyled. Absent means `false`.
+   */
+  locked?: boolean;
   onTap?: TapAction;
 }
 

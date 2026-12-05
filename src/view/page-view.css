@@ -260,6 +260,16 @@ line.op-shape-outline {
   opacity: 0.4;
 }
 
+/* A locked object takes no clicks while preparing: a press on it lands on
+   whatever is underneath, or on the page. A shape and a stroke of ink take
+   clicks on what is drawn inside them, so the rule reaches those too, and it
+   comes after the rule that lets the Select tool pick up ink. While teaching
+   it does not apply: a locked button still fires when tapped. */
+.op-viewport[data-mode='prep'] .op-object.is-locked,
+.op-viewport[data-mode='prep'] .op-object.is-locked :is(path, .op-shape-outline, .op-shape-hit) {
+  pointer-events: none;
+}
+
 /* While teaching, an object that starts hidden is not there at all. */
 .op-surface [hidden] {
   display: none;

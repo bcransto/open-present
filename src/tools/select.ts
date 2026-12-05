@@ -1,6 +1,6 @@
 import { isTextObject } from '../format';
 import type { LessonObject } from '../format';
-import { edit, findObject, limitMove, positionOf } from '../model';
+import { edit, findObject, isLocked, limitMove, positionOf } from '../model';
 import type { PageView } from '../view/page-view';
 import type { TextEditing } from './text-editing';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
@@ -70,12 +70,16 @@ export class SelectTool implements Tool {
     const page = workspace.page;
     const selected = new Set(workspace.selection);
 
-    /** The selected objects a drag can move: text, shapes and permanent ink. */
+    /**
+     * The selected objects a drag can move: text, shapes and permanent ink.
+     * One that is locked can still be selected by its row, and stays put.
+     */
     const moving: Array<{ object: LessonObject; element: HTMLElement; position: [x: number, y: number] }> = [];
     for (const object of page.objects) {
       const element = view.objects.elementFor(object.id);
       const position = positionOf(object);
-      if (selected.has(object.id) && element && position) moving.push({ object, element, position });
+      if (!selected.has(object.id) || isLocked(object, workspace.locks)) continue;
+      if (element && position) moving.push({ object, element, position });
     }
     const positions = moving.map(({ position }) => position);
 
@@ -107,7 +111,7 @@ export class SelectTool implements Tool {
         const [dx, dy] = by;
         if (dx === 0 && dy === 0) return;
         const ids = moving.map(({ object }) => object.id);
-        const command = edit.moveObjects(page, ids, dx, dy);
+        const command = edit.moveObjects(page, ids, dx, dy, workspace.locks);
         if (command) workspace.run(command);
       },
 
