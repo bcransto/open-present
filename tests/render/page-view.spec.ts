@@ -193,3 +193,19 @@ test.describe('page navigation', () => {
     expect((await measure(page)).viewport.scrollTop).toBe(0);
   });
 });
+
+test.describe('the overlay', () => {
+  test('lies above the objects, the class ink and a text box being typed in, is empty at rest and takes no clicks', async ({ page }) => {
+    const overlay = page.locator('.op-surface > .op-overlay');
+    await expect(overlay).toHaveCount(1);
+    await expect(overlay.locator('*')).toHaveCount(0);
+
+    const stacking = (selector: string): Promise<number> =>
+      page.locator(selector).evaluate((element) => Number(getComputedStyle(element).zIndex));
+    expect(await stacking('.op-overlay')).toBeGreaterThan(await stacking('.op-class-ink'));
+    await page.keyboard.press('t');
+    await page.locator('.op-page').click({ position: { x: 100, y: 100 } });
+    expect(await stacking('.op-overlay')).toBeGreaterThan(await stacking('.op-text-editor'));
+    await expect(overlay).toHaveCSS('pointer-events', 'none');
+  });
+});

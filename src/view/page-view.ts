@@ -4,6 +4,7 @@ import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { InkLayer } from './ink-element';
 import { ObjectLayer } from './object-layer';
+import { Overlay } from './overlay';
 import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
 import { createTextRuler } from './text-box';
@@ -35,7 +36,8 @@ const NOTHING: PageViewState = {
  *           ├── canvas.op-background   the PDF page, in device pixels
  *           └── .op-surface            the page's coordinate space, in PDF points
  *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape or .op-ink
- *               └── svg.op-class-ink                 class ink, above them all, and not among them
+ *               ├── svg.op-class-ink                 class ink, above them all, and not among them
+ *               └── .op-overlay                      what is shown while something is being done, empty at rest
  */
 export class PageView {
   /** The area the page sits in. Tools listen here for the pointer. */
@@ -47,6 +49,8 @@ export class PageView {
   readonly objects: ObjectLayer;
   /** The page's class ink, and the stroke being drawn. */
   readonly ink: InkLayer;
+  /** What is drawn over the page while something is being done to it. Empty at rest. */
+  readonly overlay: Overlay;
   /** Measures text as it is drawn here, which only the page that draws it can do. */
   readonly ruler: TextRuler;
   /** How big a saved text box is when drawn here. This is what the model asks for. */
@@ -80,6 +84,7 @@ export class PageView {
     this.ruler = createTextRuler(this.sheet);
     this.measureText = this.ruler.measureText;
     this.ink = new InkLayer(this.surface);
+    this.overlay = new Overlay(this.surface);
     this.#background = new PdfBackground(this.sheet);
     this.#resizeObserver = new ResizeObserver(() => this.#layout());
     this.#resizeObserver.observe(this.viewport);
@@ -96,6 +101,7 @@ export class PageView {
     if (turned) {
       this.objects.clear();
       this.ink.clear();
+      this.overlay.clear();
     }
     this.#page = page;
     this.#assets = assets;
