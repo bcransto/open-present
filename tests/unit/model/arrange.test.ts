@@ -5,6 +5,7 @@ import {
   boundsOfAll,
   distributeMoves,
   limitMove,
+  moveOntoPage,
   objectKind,
   objectName,
   restack,
@@ -147,6 +148,25 @@ describe('limitMove', () => {
   it('lets an object that is already off the page come back, and no further out', () => {
     expect(limitMove([[-40, 100]], [-10, 0], page)).toEqual([0, 0]);
     expect(limitMove([[-40, 100]], [60, 0], page)).toEqual([60, 0]);
+  });
+});
+
+describe('moveOntoPage', () => {
+  const page = [400, 300] as const;
+
+  it('is no move at all for something with ten points on the page', () => {
+    expect(moveOntoPage([0, 0], page)).toEqual([0, 0]);
+    expect(moveOntoPage([390, 290], page)).toEqual([0, 0]);
+  });
+
+  it('brings something past the right or bottom edge back until ten points of it are on the page', () => {
+    expect(moveOntoPage([500, 100], page)).toEqual([-110, 0]);
+    expect(moveOntoPage([100, 700], page)).toEqual([0, -410]);
+    expect(moveOntoPage([395, 296], page)).toEqual([-5, -6]);
+  });
+
+  it('leaves alone something above or to the left of the page, as a change of page size does', () => {
+    expect(moveOntoPage([-40, -20], page)).toEqual([0, 0]);
   });
 });
 

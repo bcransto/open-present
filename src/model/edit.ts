@@ -1,7 +1,7 @@
 import { isInkObject, isShapeObject, isTextObject } from '../format';
 import type { InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { KEEP_ON_PAGE, alignMoves, distributeMoves, limitMove, measure } from './arrange';
+import { alignMoves, distributeMoves, limitMove, measure, moveOntoPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -142,8 +142,7 @@ export function setPageSize(page: Page, size: readonly [width: number, height: n
   for (const object of page.objects) {
     const position = positionOf(object);
     if (!position) continue;
-    const dx = Math.min(0, width - KEEP_ON_PAGE - position[0]);
-    const dy = Math.min(0, height - KEEP_ON_PAGE - position[1]);
+    const [dx, dy] = moveOntoPage(position, size);
     const moved = (dx < 0 || dy < 0 ? movePatch(object, dx, dy) : null) ?? {};
     const patch = measuredAgain(object, moved, width, measureText);
     if (Object.keys(patch).length > 0) commands.push(updateObject(page.id, object.id, patch, label));

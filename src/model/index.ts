@@ -10,7 +10,7 @@ export type { DocumentOptions, IdPrefix } from './document';
 export { allIds, findObject, idsOnPage, requirePage } from './lookup';
 export { afterTap, hasAction, hiddenOn, isShown, tapTargets, withTapTarget } from './actions';
 export type { Shown } from './actions';
-export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove, measure } from './arrange';
+export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove, measure, moveOntoPage } from './arrange';
 export type { Alignment, Axis, Measured, Move } from './arrange';
 export { boxBetween } from './geometry';
 export type { Bounds, Size, TextMeasurer } from './geometry';

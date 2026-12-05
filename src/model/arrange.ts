@@ -115,6 +115,20 @@ export function distributeMoves(items: readonly Measured[], axis: Axis): Move[] 
 }
 
 /**
+ * How far to move something so that it can be found on a page of this size:
+ * back from beyond the right or bottom edge until ten points of it are on the
+ * page. No move at all for something that is there already. This is for an
+ * object that finds itself on a page it was not placed on: a page made
+ * smaller under it, or one it is pasted onto.
+ *
+ * @param position the object's x and y
+ */
+export function moveOntoPage(position: readonly [number, number], pageSize: readonly [number, number]): [dx: number, dy: number] {
+  const back = (axis: 0 | 1): number => Math.min(0, pageSize[axis] - KEEP_ON_PAGE - position[axis]);
+  return [back(0), back(1)];
+}
+
+/**
  * Cuts a drag short so that none of the objects being moved leaves the page.
  * They all move by the same amount, so they keep their places among themselves.
  *
