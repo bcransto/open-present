@@ -21,8 +21,8 @@ import type { TextMeasurer } from './geometry';
 import { canMoveInClass, classOffset, isClassInk, positionInClass } from './in-class';
 import { strokeTouches, toHundredths } from './ink';
 import type { PenStyle } from './ink';
-import { framePatch, movePatch, positionOf } from './kinds';
-import type { FrameField } from './kinds';
+import { fitPatch, movePatch, positionOf } from './kinds';
+import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
 import { findObject } from './lookup';
@@ -154,11 +154,13 @@ export function setPageSize(page: Page, size: readonly [width: number, height: n
  * width depends on how far it is from that edge. This is a change to an
  * object with such a box's width measured again, as it will be once the
  * change is made, if that comes out different. Anything else is given the
- * change as it is.
+ * change as it is: so is a box the change itself gives a width to wrap at.
  */
 function measuredAgain(object: LessonObject, patch: ObjectPatch, pageWidth: number, measureText: TextMeasurer): ObjectPatch {
-  if (!isTextObject(object) || !object.autoWidth) return patch;
-  const width = hugWidth(measureText({ ...object, ...patch } as TextObject, pageWidth).width);
+  if (!isTextObject(object)) return patch;
+  const changed = { ...object, ...patch } as TextObject;
+  if (!changed.autoWidth) return patch;
+  const width = hugWidth(measureText(changed, pageWidth).width);
   return width === object.width ? patch : { ...patch, width };
 }
 
@@ -474,8 +476,8 @@ export function distributeObjects(
 
 /**
  * Sets one of the numbers typed to place or size an object. `null` for a kind
- * of object that does not have it, or one that is locked. A text box that
- * hugs its words, given an X, is measured again there.
+ * of object that does not have it, for one that is locked, and when it is
+ * the number the object has already.
  */
 export function setFrameField(
   page: Page,
@@ -486,10 +488,22 @@ export function setFrameField(
   locks: Locks = 'kept',
 ): Command | null {
   if (isLocked(object, locks)) return null;
-  const patch = framePatch(object, field, value);
-  if (!patch) return null;
-  const label = field === 'x' || field === 'y' ? 'Move' : 'Resize';
-  return updateObject(page.id, object.id, field === 'x' ? measuredAgain(object, patch, page.size[0], measureText) : patch, label);
+  return fitted(page, object, { [field]: value }, field === 'x' || field === 'y' ? 'Move' : 'Resize', measureText);
+}
+
+/**
+ * Fits an object to new numbers for its place and size, as one step. What
+ * that does to each kind of object, and how small one can be made, is its
+ * kind's to say. A text box that hugs its words, moved across, is measured
+ * again where it ends up. `null` for a kind of object that does not have one
+ * of the numbers, and when nothing about the object would change.
+ */
+function fitted(page: Page, object: LessonObject, to: FrameChange, label: string, measureText: TextMeasurer): Command | null {
+  const fit = fitPatch(object, to);
+  if (!fit) return null;
+  // Only a move across can change how far a box is from the page's right edge.
+  const patch = to.x === undefined ? fit : measuredAgain(object, fit, page.size[0], measureText);
+  return differsFrom(object, patch) ? updateObject(page.id, object.id, patch, label) : null;
 }
 
 // ---- Layers and order ----

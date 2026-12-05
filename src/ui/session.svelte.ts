@@ -185,8 +185,8 @@ export class Session implements Workspace {
     try {
       this.#doc.execute(command);
     } catch (error) {
-      // The lesson refused the change and is as it was, for example a
-      // rectangle given a negative width. Say why, and carry on.
+      // The lesson refused the change and is as it was, for example a page
+      // typed a size no page can be. Say why, and carry on.
       if (!(error instanceof CommandError)) throw error;
       this.#notice = error.message;
     }

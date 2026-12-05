@@ -621,13 +621,28 @@ describe('moving and arranging', () => {
     expect(byId<TextObject>(second(), 'o17')).toMatchObject({ x: 650, width: 300 });
   });
 
-  it('has no typed number to set for ink, and refuses one a shape cannot have', async () => {
-    const { doc, page } = await open();
+  it('has no typed number to set for ink, and nothing to do when the number typed is the one it has', async () => {
+    const { page } = await open();
     expect(edit.setFrameField(page(), byId(page(), 'o10'), 'x', 12, measureText)).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'width', 430, measureText)).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o3'), 'y', 200, measureText)).toBeNull();
+  });
 
-    const tooNarrow = edit.setFrameField(page(), byId(page(), 'o1'), 'width', -5, measureText)!;
-    expect(() => doc.execute(tooNarrow)).toThrow(CommandError);
-    expect(byId<ShapeObject>(page(), 'o1').width).toBe(430);
+  it('makes a shape typed thinner than a shape can be as thin as it can be', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'width', -5, measureText));
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 90, width: 1, height: 60 });
+    // A line's width is how far across its end is, which can be nothing or less.
+    run(doc, edit.setFrameField(page(), byId(page(), 'o8'), 'width', -5, measureText));
+    expect(byId<ShapeObject>(page(), 'o8')).toMatchObject({ width: -5, height: -110 });
+  });
+
+  it('makes a text box whose width is typed wrap there, even at the width it has, and does not measure it again', async () => {
+    const { doc, page } = await open();
+    // The heading hugs its words, which measure 196 here though it is saved 190 wide.
+    run(doc, edit.setFrameField(page(), byId(page(), 'o2'), 'width', 190, measureText));
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ width: 190, autoWidth: false });
+    expect(doc.undoLabel).toBe('Resize');
   });
 });
 

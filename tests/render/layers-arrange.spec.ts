@@ -269,16 +269,28 @@ test.describe('the Arrange controls', () => {
     await expect(field(page, 'H')).not.toHaveValue('36');
   });
 
-  test('put back the old number when a size is refused', async ({ page }) => {
+  test('make a shape typed thinner than a shape can be one point wide, and show that', async ({ page }) => {
     await addShape(page, 'A', [100, 120], [260, 260]);
-    const before = await field(page, 'W').inputValue();
+    const scale = (await sheetBox(page)).width / 612;
 
     await field(page, 'W').fill('-50');
     await field(page, 'W').press('Enter');
 
+    await expect(field(page, 'W')).toHaveValue('1');
+    expect((await placeOf(page, shapeNamed(page, 'A'))).width).toBeCloseTo(scale, 0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Resize/);
+  });
+
+  test('put back the old number when what is typed is not one', async ({ page }) => {
+    await addShape(page, 'A', [100, 120], [260, 260]);
+    const before = await field(page, 'W').inputValue();
+
+    await field(page, 'W').fill('');
+    await field(page, 'W').press('Enter');
+
     await expect(field(page, 'W')).toHaveValue(before);
     expect((await placeOf(page, shapeNamed(page, 'A'))).width).toBeCloseTo(160, 0);
-    await expect(page.getByRole('alert')).toContainText('width must be 0 or more');
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Label/);
   });
 

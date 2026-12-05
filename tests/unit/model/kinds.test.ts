@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { isKnownObject, isObjectType } from '../../../src/format';
+import { isKnownObject, isObjectType, isShapeObject } from '../../../src/format';
 import type { LessonObject } from '../../../src/format';
-import { canHaveTapAction, canMoveInClass, frameOf, framePatch, movePatch, objectKind, objectName, positionOf } from '../../../src/model';
+import { canHaveTapAction, canMoveInClass, fitPatch, frameOf, movePatch, objectKind, objectName, positionOf } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
 /** An object of a kind this build does not know, as a newer build might write it. */
 const star = { id: 'o99', type: 'star', layer: 'middle', z: 0, points: 5 } as LessonObject;
 
-async function oneOfEach(): Promise<{ text: LessonObject; shape: LessonObject; ink: LessonObject }> {
+async function oneOfEach(): Promise<{ text: LessonObject; shape: LessonObject; line: LessonObject; ink: LessonObject }> {
   const objects = (await allObjectsLessonFile()).lesson.pages[0]!.objects;
   const find = (type: string): LessonObject => objects.find((object) => object.type === type)!;
-  return { text: find('text'), shape: find('shape'), ink: find('ink') };
+  const line = objects.find((object) => isShapeObject(object) && object.shape === 'line')!;
+  return { text: find('text'), shape: find('shape'), line, ink: find('ink') };
 }
 
 describe('known and unknown kinds of object', () => {
@@ -71,32 +72,67 @@ describe('known and unknown kinds of object', () => {
   });
 });
 
-describe('the numbers typed to place and size an object', () => {
+describe('the numbers that place and size an object', () => {
   it('are a shape’s corner, width and height', async () => {
     const { shape } = await oneOfEach();
     expect(frameOf(shape)).toEqual({ x: 90, y: 110, width: 430, height: 60 });
-    expect(framePatch(shape, 'x', 12.5)).toEqual({ x: 12.5 });
-    expect(framePatch(shape, 'height', 80)).toEqual({ height: 80 });
+  });
+
+  it('are a line’s start and how far it is to its end, which can be up or to the left', async () => {
+    const { line } = await oneOfEach();
+    expect(frameOf(line)).toEqual({ x: 290, y: 520, width: -190, height: -110 });
   });
 
   it('are a text box’s corner and width, and no height, which follows from its words', async () => {
     const { text } = await oneOfEach();
     expect(frameOf(text)).toEqual({ x: 100, y: 122, width: 190, height: null });
-    expect(framePatch(text, 'y', 300)).toEqual({ y: 300 });
-    expect(framePatch(text, 'height', 50)).toBeNull();
-  });
-
-  it('make a text box wrap at a width that is typed, and no narrower than ten points', async () => {
-    const { text } = await oneOfEach();
-    expect(framePatch(text, 'width', 240)).toEqual({ width: 240, autoWidth: false });
-    expect(framePatch(text, 'width', 3)).toEqual({ width: 10, autoWidth: false });
   });
 
   it('are not there for ink, or for a kind from a newer build', async () => {
     const { ink } = await oneOfEach();
-    for (const object of [ink, star]) {
-      expect(frameOf(object)).toBeNull();
-      expect(framePatch(object, 'x', 10)).toBeNull();
-    }
+    for (const object of [ink, star]) expect(frameOf(object)).toBeNull();
+  });
+});
+
+describe('the change that fits an object to a box', () => {
+  it('gives a rectangle or an ellipse the box, or only the numbers of it that are given', async () => {
+    const { shape } = await oneOfEach();
+    expect(fitPatch(shape, { x: 12.5, y: 20, width: 300, height: 80 })).toEqual({ x: 12.5, y: 20, width: 300, height: 80 });
+    expect(fitPatch(shape, { x: 12.5 })).toEqual({ x: 12.5 });
+    expect(fitPatch(shape, { height: 80 })).toEqual({ height: 80 });
+  });
+
+  it('makes a rectangle or an ellipse no less than a point wide or tall', async () => {
+    const { shape } = await oneOfEach();
+    expect(fitPatch(shape, { width: 0.2, height: 1 })).toEqual({ width: 1, height: 1 });
+    expect(fitPatch(shape, { width: -5 })).toEqual({ width: 1 });
+    expect(fitPatch(shape, { height: 0 })).toEqual({ height: 1 });
+  });
+
+  it('gives a line its two ends, in any direction and however close', async () => {
+    const { line } = await oneOfEach();
+    expect(fitPatch(line, { x: 10, y: 20, width: -40, height: 0 })).toEqual({ x: 10, y: 20, width: -40, height: 0 });
+    expect(fitPatch(line, { width: 0, height: 0 })).toEqual({ width: 0, height: 0 });
+  });
+
+  it('gives a text box its place and its width, and has nothing for a height', async () => {
+    const { text } = await oneOfEach();
+    expect(fitPatch(text, { y: 300 })).toEqual({ y: 300 });
+    expect(fitPatch(text, { height: 50 })).toBeNull();
+    expect(fitPatch(text, { x: 40, width: 240, height: 50 })).toBeNull();
+  });
+
+  it('makes a text box wrap at a width it is given, and no narrower than ten points', async () => {
+    const { text } = await oneOfEach();
+    expect(fitPatch(text, { width: 240 })).toEqual({ width: 240, autoWidth: false });
+    expect(fitPatch(text, { x: 40, width: 240 })).toEqual({ x: 40, width: 240, autoWidth: false });
+    expect(fitPatch(text, { width: 3 })).toEqual({ width: 10, autoWidth: false });
+    // Placed and not sized, it goes on hugging its words if it did.
+    expect(fitPatch(text, { x: 40 })).toEqual({ x: 40 });
+  });
+
+  it('has no answer for ink, or for a kind from a newer build', async () => {
+    const { ink } = await oneOfEach();
+    for (const object of [ink, star]) expect(fitPatch(object, { x: 10 })).toBeNull();
   });
 });

@@ -17,8 +17,8 @@ export type { Bounds, Size, TextMeasurer } from './geometry';
 export {
   boundsOf,
   canHaveTapAction,
+  fitPatch,
   frameOf,
-  framePatch,
   movePatch,
   objectKind,
   objectName,
@@ -26,7 +26,7 @@ export {
   shapeKindName,
   touchesBox,
 } from './kinds';
-export type { Frame, FrameField, ObjectKind } from './kinds';
+export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
 export { canMoveInClass, classInkOn, classOffset, isClassInk, positionInClass } from './in-class';
 export { isLocked } from './locks';
 export type { Locks } from './locks';

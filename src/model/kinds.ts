@@ -27,16 +27,23 @@ interface Kind<T extends KnownObject> {
   movesInClass: boolean;
   /** The rectangle one covers on its page. Only text needs anything measured. */
   bounds(object: T, page: Page, measureText: TextMeasurer): Bounds;
-  /** The numbers a person can type to place and size one, or `null` if it has none. */
+  /** The numbers that place and size one, or `null` if it has none. */
   frame(object: T): Frame | null;
-  /** The change that sets one of those numbers, or `null` if this kind does not have it. */
-  setFrame(object: T, field: FrameField, value: number): ObjectPatch | null;
+  /**
+   * The change that fits one to a box: to all of those numbers, or to the
+   * ones given. `null` if this kind does not have one of them. However the
+   * box was arrived at, by typing a number or dragging a handle, this is the
+   * one place that says what it does to an object, and how small one can be.
+   */
+  fit(object: T, to: FrameChange): ObjectPatch | null;
 }
 
 /**
- * Where an object is and how big, as numbers a person can type. `height` is
- * `null` for a kind whose height follows from something else, as a text box's
- * does from its words.
+ * Where an object is and how big, as numbers a person can type. For a
+ * rectangle or an ellipse they are its box. For a line they are its two ends:
+ * where it starts, and how far across and down its end is from there, which
+ * can be less than nothing. `height` is `null` for a kind whose height
+ * follows from something else, as a text box's does from its words.
  */
 export interface Frame {
   x: number;
@@ -47,8 +54,27 @@ export interface Frame {
 
 export type FrameField = keyof Frame;
 
-/** The narrowest a text box can be made by typing a width, in points. */
+/** New values for some of the numbers that place and size an object. */
+export type FrameChange = { readonly [F in FrameField]?: number };
+
+/** The narrowest a text box can be made, in points. */
 const NARROWEST_TEXT_BOX = 10;
+
+/**
+ * The least a rectangle or an ellipse can be made across or down, in points.
+ * One with no size at all cannot be seen or picked up again.
+ */
+const SMALLEST_SHAPE_SIDE = 1;
+
+/** A change with only the numbers that were given, each as `limit` leaves it. */
+function given(to: FrameChange, limit: (field: FrameField, value: number) => number = (_field, value) => value): Partial<Record<FrameField, number>> {
+  const numbers: Partial<Record<FrameField, number>> = {};
+  for (const field of ['x', 'y', 'width', 'height'] as const) {
+    const value = to[field];
+    if (value !== undefined) numbers[field] = limit(field, value);
+  }
+  return numbers;
+}
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
 
@@ -69,11 +95,11 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     movesInClass: true,
     bounds: (object, page, measureText) => ({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }),
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: null }),
-    setFrame(_object, field, value) {
-      if (field === 'height') return null;
-      // A width that was typed is one the box wraps at from then on.
-      if (field === 'width') return { width: Math.max(NARROWEST_TEXT_BOX, value), autoWidth: false };
-      return { [field]: value };
+    fit(_object, to) {
+      if (to.height !== undefined) return null;
+      const patch: ObjectPatch = given(to, (field, value) => (field === 'width' ? Math.max(NARROWEST_TEXT_BOX, value) : value));
+      // A width it was given is one the box wraps at from then on.
+      return to.width === undefined ? patch : { ...patch, autoWidth: false };
     },
   },
   shape: {
@@ -85,7 +111,11 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // Where the shape is, without the half of its outline that lies outside that.
     bounds: (object) => shapeBounds(object),
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
-    setFrame: (_object, field, value) => ({ [field]: value }),
+    fit(object, to) {
+      // A line's two ends can be anywhere, and as close as they like.
+      if (object.shape === 'line') return given(to);
+      return given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_SHAPE_SIDE, value) : value));
+    },
   },
   ink: {
     name: () => 'Ink',
@@ -101,7 +131,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     bounds: (object) => inkBounds(object.points, object.width),
     // A stroke is where it was drawn. It is moved by dragging, and has no size to set.
     frame: () => null,
-    setFrame: () => null,
+    fit: () => null,
   },
 };
 
@@ -178,7 +208,14 @@ export function frameOf(object: LessonObject): Frame | null {
   return isKnownObject(object) ? kindOf(object).frame(object) : null;
 }
 
-/** The change that sets one of an object's typed numbers, or `null` if it does not have that one. */
-export function framePatch(object: LessonObject, field: FrameField, value: number): ObjectPatch | null {
-  return isKnownObject(object) ? kindOf(object).setFrame(object, field, value) : null;
+/**
+ * The change that fits an object to a box: to new values for the numbers
+ * `frameOf` gives, all of them or only some. A rectangle or an ellipse takes
+ * the box, and is never less than a point across or down. A line takes its
+ * two ends. A text box takes its place and its width, never less than ten
+ * points, and from then on wraps at that width. `null` for a number the
+ * object does not have, as a text box has no height and ink has none at all.
+ */
+export function fitPatch(object: LessonObject, to: FrameChange): ObjectPatch | null {
+  return isKnownObject(object) ? kindOf(object).fit(object, to) : null;
 }
