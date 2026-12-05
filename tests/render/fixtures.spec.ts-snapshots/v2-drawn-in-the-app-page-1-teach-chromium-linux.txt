@@ -1,0 +1,17 @@
+page p1, 612 x 792 points, teach
+o5  order 0  opacity 1  box 52.45 288.5 123.09 0
+    line  box 52.45 288.5 123.1 0  fill none  stroke rgb(192, 57, 43)  1.5px
+    line  box 52.45 288.5 123.1 0  fill none  stroke rgba(0, 0, 0, 0)  8.52537px
+o4  order 1  opacity 1  box 207.2 226.44 96.16 61.19
+    ellipse  box 207.2 226.44 96.17 61.2  fill none  stroke rgb(192, 57, 43)  1.5px
+o1  order 2  opacity 1  box 52.45 32.45 206.73 37.5
+    words "Kinetic energy"  box 52.45 32.45 206.73 37.5  rgb(192, 57, 43)  30px 700 italic left
+o2  order 3  not shown
+o3  order 4  opacity 1  box 69.94 188.84 96.16 36.72
+    rect  box 69.94 188.84 96.17 36.72  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Reveal"  box 69.94 188.84 96.16 36.72  rgb(28, 37, 48)  14px 500 normal center
+o6  order 5  opacity 1  box 50.95 348.2 212.83 29.22
+    path  box 50.97 351.36 212.8 22.41  fill rgb(28, 37, 48)  stroke none  1px  outline 1843 characters, dc36fce9
+o7  order 6  opacity 1  box 43.7 52.44 181.86 15.75
+    path  box 43.76 52.45 181.72 15.52  fill rgba(255, 214, 10, 0.5)  stroke none  1px  outline 1453 characters, 5f82f248
+class ink k3  box 165.32 58.22 56.94 18.69  fill rgb(192, 57, 43)  outline 1553 characters, 30e63973
