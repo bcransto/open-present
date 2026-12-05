@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import type { Lesson } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
-import { counter, dragOnPage, openLessonFile, pointOnScreen, selectRows, selectedIds, teach, undoButton } from './helpers/page';
+import { counter, dragOnPage, openLessonFile, pointOnScreen, scrolledTo, selectRows, selectedIds, teach, undoButton, viewport } from './helpers/page';
 import { drawnBoxes } from './helpers/seen';
 
 /**
@@ -220,5 +220,217 @@ test.describe('the handles of the one selected object', () => {
     await page.keyboard.up('ArrowRight');
     await page.keyboard.up('Shift');
     await expect.poll(async () => (await handlePlaces(page))['top-left']).toEqual([120, 100]);
+  });
+});
+
+/** The box an object is drawn in on the page, in points to one decimal place. */
+async function boxOf(page: Page, id: string): Promise<{ left: number; top: number; width: number; height: number }> {
+  const box = (await drawnBoxes(page))[id]!;
+  const tenth = (value: number): number => Math.round(value * 10) / 10;
+  return { left: tenth(box.left), top: tenth(box.top), width: tenth(box.width), height: tenth(box.height) };
+}
+
+const arrangeField = (page: Page, name: 'X' | 'Y' | 'W' | 'H'): Locator =>
+  page.getByRole('region', { name: 'Arrange' }).getByLabel(name, { exact: true });
+
+test.describe('dragging a handle', () => {
+  test('by a corner resizes a rectangle, shown as it goes and saved once when it is let go', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    await dragOnPage(page, [[300, 200], [360, 260]], { release: false });
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 260, height: 160 });
+    // The handles go with it, and nothing is in the lesson yet.
+    expect((await handlePlaces(page))['bottom-right']).toEqual([360, 260]);
+    expect((await handlePlaces(page)).top).toEqual([230, 100]);
+    await expect(undoButton(page)).toBeDisabled();
+
+    await page.mouse.up();
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Resize/);
+    expect(await boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 260, height: 160 });
+    expect((await handlePlaces(page))['bottom-right']).toEqual([360, 260]);
+    await expect(arrangeField(page, 'W')).toHaveValue('260');
+    await expect(arrangeField(page, 'H')).toHaveValue('160');
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+
+    await undoButton(page).click();
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 200, height: 100 });
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('by the corner opposite moves the place too, and the far corner stays', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    await dragOnPage(page, [[100, 100], [60, 70]]);
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 60, top: 70, width: 240, height: 130 });
+  });
+
+  test('by a side moves that side alone, wherever the pointer goes up or down', async ({ page }) => {
+    await clickAt(page, 440, 130);
+    await dragOnPage(page, [[380, 130], [340, 190]]);
+    await expect.poll(() => boxOf(page, 'o6')).toEqual({ left: 340, top: 100, width: 160, height: 60 });
+    await dragOnPage(page, [[420, 160], [470, 200]]);
+    await expect.poll(() => boxOf(page, 'o6')).toEqual({ left: 340, top: 100, width: 160, height: 100 });
+  });
+
+  test('by an end moves that end of a line and leaves the other', async ({ page }) => {
+    await clickAt(page, 200, 290);
+    await expect.poll(() => selectedIds(page)).toEqual(['o2']);
+    await dragOnPage(page, [[300, 250], [340, 300]]);
+    await expect.poll(() => handlePlaces(page)).toEqual({ start: [100, 330], end: [340, 300] });
+    await dragOnPage(page, [[100, 330], [60, 240]]);
+    await expect.poll(() => handlePlaces(page)).toEqual({ start: [60, 240], end: [340, 300] });
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Resize/);
+  });
+
+  test('keeps the handle as far from the pointer as it was when pressed', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    // Pressed four points inside the corner, which is still on the handle.
+    await dragOnPage(page, [[296, 196], [356, 256]]);
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 260, height: 160 });
+  });
+
+  test('with Shift held keeps a rectangle’s proportions by a corner, and a line’s direction', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    // Half as wide again is asked for, and a tenth as tall again: the more decides.
+    await dragOnPage(page, [[300, 200], [400, 210]], { shift: true });
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 300, height: 150 });
+
+    await clickAt(page, 200, 290);
+    await expect.poll(() => selectedIds(page)).toEqual(['o2']);
+    // Five across for every two up, to the place on that line nearest the pointer.
+    await dragOnPage(page, [[300, 250], [350, 260]], { shift: true });
+    const { start, end } = await handlePlaces(page);
+    expect(start).toEqual([100, 330]);
+    expect(end![0]).toBeCloseTo(339.7, 0);
+    expect((end![1] - 330) / (end![0] - 100)).toBeCloseTo(-0.4, 2);
+  });
+
+  test('by a side gives a text box a width to wrap at, and its height follows its words', async ({ page }) => {
+    await clickAt(page, 120, 390);
+    await expect.poll(() => selectedIds(page)).toEqual(['o3']);
+    const before = await boxOf(page, 'o3');
+    const { right } = await handlePlaces(page);
+    await dragOnPage(page, [right!, [400, right![1]]]);
+    await expect.poll(async () => (await boxOf(page, 'o3')).width).toBe(300);
+    const after = await boxOf(page, 'o3');
+    expect(after.left).toBe(100);
+    expect(after.top).toBe(before.top);
+    expect(after.height).toBeLessThan(before.height);
+    expect(Object.keys(await handlePlaces(page))).toEqual(['left', 'right']);
+  });
+
+  test('by a side stops a text box hugging its words, as typing a width does', async ({ page }) => {
+    await clickAt(page, 360, 390);
+    await expect.poll(() => selectedIds(page)).toEqual(['o7']);
+    const fits = page.getByRole('region', { name: 'Arrange' }).getByLabel('Fit width to text');
+    await expect(fits).toBeChecked();
+    const { left } = await handlePlaces(page);
+    const right = (await handlePlaces(page)).right![0];
+    await dragOnPage(page, [left!, [300, left![1]]]);
+    await expect(fits).not.toBeChecked();
+    const box = await boxOf(page, 'o7');
+    expect(box.left).toBe(300);
+    expect(box.left + box.width).toBeCloseTo(right, 0);
+  });
+
+  test('stops a point short of the side opposite, and at the page’s edge', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    await dragOnPage(page, [[300, 150], [20, 150]]);
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 1, height: 100 });
+    await undoButton(page).click();
+
+    await dragOnPage(page, [[300, 200], [700, 150]]);
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 512, height: 50 });
+  });
+
+  test('is not started by a press that barely moves, which changes nothing', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    const [x, y] = await pointOnScreen(page, 300, 200);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 2, y + 1);
+    await page.mouse.up();
+    expect(await boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 200, height: 100 });
+    await expect(undoButton(page)).toBeDisabled();
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+    await expect(page.locator('.op-selection-box')).toHaveCount(0);
+  });
+
+  test('resizes a locked object while locks are ignored', async ({ page }) => {
+    await ignoreLocks(page).click();
+    await clickAt(page, 410, 505);
+    await expect.poll(() => selectedIds(page)).toEqual(['o5']);
+    await dragOnPage(page, [[470, 530], [500, 560]]);
+    await expect.poll(() => boxOf(page, 'o5')).toEqual({ left: 350, top: 480, width: 150, height: 80 });
+  });
+
+  test('does not scroll the page when held at the bottom of the page area', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    const area = (await viewport(page).boundingBox())!;
+    const [x, y] = await pointOnScreen(page, 200, 200);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, area.y + area.height - 4, { steps: 4 });
+    await page.waitForTimeout(400);
+    expect(await scrolledTo(page)).toBe(0);
+    await page.mouse.up();
+    expect((await boxOf(page, 'o1')).height).toBeGreaterThan(200);
+    expect(await scrolledTo(page)).toBe(0);
+  });
+});
+
+test.describe('a handle being dragged is dropped', () => {
+  test('by Esc, which puts the object back and keeps it selected', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    await dragOnPage(page, [[300, 200], [360, 260]], { release: false });
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 260, height: 160 });
+
+    await page.keyboard.press('Escape');
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 200, height: 100 });
+    expect((await handlePlaces(page))['bottom-right']).toEqual([300, 200]);
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+
+    // Letting go afterwards does nothing, wherever the pointer has got to.
+    await page.mouse.move(...(await pointOnScreen(page, 400, 300)));
+    await page.mouse.up();
+    expect(await boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 200, height: 100 });
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('by choosing another tool, which puts the object back', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    await dragOnPage(page, [[300, 200], [360, 260]], { release: false });
+    await page.keyboard.press('b');
+    await expect(viewport(page)).toHaveAttribute('data-tool', 'pen');
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 200, height: 100 });
+    await expect(handles(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('by turning the page, which leaves both pages as they were', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    await dragOnPage(page, [[300, 200], [360, 260]], { release: false });
+    await page.keyboard.press('PageDown');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await expect(handles(page)).toHaveCount(0);
+    await page.mouse.up();
+    expect(await boxOf(page, 'o8')).toEqual({ left: 100, top: 100, width: 200, height: 100 });
+
+    await page.keyboard.press('PageUp');
+    await expect(counter(page)).toHaveText('1 / 2');
+    expect(await boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 200, height: 100 });
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('by a text box’s side too, which goes back to hugging its words as it was', async ({ page }) => {
+    await clickAt(page, 360, 390);
+    await expect.poll(() => selectedIds(page)).toEqual(['o7']);
+    const before = await boxOf(page, 'o7');
+    const { right } = await handlePlaces(page);
+    await dragOnPage(page, [right!, [550, right![1]]], { release: false });
+    await expect.poll(async () => (await boxOf(page, 'o7')).width).toBe(200);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => boxOf(page, 'o7')).toEqual(before);
+    await page.mouse.up();
+    await expect(page.getByRole('region', { name: 'Arrange' }).getByLabel('Fit width to text')).toBeChecked();
   });
 });

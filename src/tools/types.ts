@@ -87,6 +87,8 @@ export interface PagePointer {
   clientY: number;
   /** The object under it, if any. */
   objectId: string | null;
+  /** The handle under it, if any, by its name: one of those the selected object is resized by. */
+  handle: string | null;
   /** True if Shift is held, which adds to the selection instead of replacing it. */
   shiftKey: boolean;
   /** How hard a pen is pressing, from 0 to 1. A mouse or a finger gives 0.5. */

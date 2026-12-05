@@ -232,7 +232,7 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
  * The exit test for stage 1 of phase 2: the tool can do everything the app can.
  *
  * A lesson is started from a PDF and worked on with every tool and control
- * the app has: typed, drawn, restyled, dragged, lined up, reordered, undone,
+ * the app has: typed, drawn, restyled, resized, dragged, lined up, reordered, undone,
  * written on, drawn on and dragged while teaching, and what was drawn in
  * class kept. Then the tool builds it again from a list of
  * steps, one for each thing that was done by hand. Its pages are then
@@ -281,6 +281,18 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       await page.mouse.up();
     };
 
+    /** Drags one of the selected object's handles, from its middle, by an amount in screen pixels. */
+    const dragHandle = async (name: string, by: [number, number], shift = false): Promise<void> => {
+      const box = (await page.locator(`.op-handle[data-handle="${name}"]`).boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      if (shift) await page.keyboard.down('Shift');
+      await page.mouse.move(x + by[0], y + by[1], { steps: 4 });
+      await page.mouse.up();
+      if (shift) await page.keyboard.up('Shift');
+    };
+
     // ---- In the app, by hand ----
     await fakeDisk(page);
     await page.goto('./');
@@ -326,7 +338,17 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await setField(arrange.getByLabel('X', { exact: true }), '250.5');
     await setField(arrange.getByLabel('H', { exact: true }), '80');
 
-    // The button dragged by an awkward amount. Saved again, to learn how far it went.
+    // Resized by their handles, each by an awkward amount: the ellipse by a
+    // corner, the line by its end with Shift held to keep its direction, and
+    // the second text box by its side.
+    await dragHandle('bottom-right', [23, 17]);
+    await selectRows(page, 'Line');
+    await dragHandle('end', [31, 9], true);
+    await selectRows(page, 'Energy cannot');
+    await dragHandle('right', [37, 5]);
+
+    // The button dragged by an awkward amount. Saved again, to learn how far
+    // it went, and where the three handles were let go.
     await page.keyboard.press('Escape');
     await stroke(page, [100, 220], [113, 231]);
     const dragged = (await save()).lesson.pages[0]!.objects;
@@ -476,6 +498,14 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     const pen = byId<InkObject>(born, 'o6');
     const highlighter = byId<InkObject>(born, 'o7');
     const buttonDragged = byId<ShapeObject>(dragged, 'o3');
+    const ellipseResized = byId<ShapeObject>(dragged, 'o4');
+    const lineResized = byId<ShapeObject>(dragged, 'o5');
+    const lawResized = byId<TextObject>(dragged, 'o2');
+    // Each was resized, and not left as it was drawn or typed.
+    expect(ellipseResized.width).not.toBe(byId<ShapeObject>(born, 'o4').width);
+    expect(ellipseResized.height).not.toBe(80);
+    expect(lineResized.width).not.toBe(byId<ShapeObject>(born, 'o5').width);
+    expect(lawResized.width).not.toBe(150);
     const red = byId<ShapeObject>(first.objects, 'o3').stroke;
     // Where the dragged row landed among the ink: how many strokes are above it.
     const heading = byId<TextObject>(first.objects, 'o1');
@@ -516,6 +546,9 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'setTapTarget', button: 'o3', target: 'o2' },
       { do: 'setFrameField', id: 'o4', field: 'x', value: 250.5 },
       { do: 'setFrameField', id: 'o4', field: 'height', value: 80 },
+      { do: 'resizeObject', id: 'o4', handle: 'bottom-right', to: [ellipseResized.x + ellipseResized.width, ellipseResized.y + ellipseResized.height] },
+      { do: 'resizeObject', id: 'o5', handle: 'end', to: [lineResized.x + lineResized.width, lineResized.y + lineResized.height] },
+      { do: 'resizeObject', id: 'o2', handle: 'right', to: [lawResized.x + lawResized.width, lawResized.y] },
 
       { do: 'moveObjects', ids: ['o3'], by: [buttonDragged.x - button.x, buttonDragged.y - button.y] },
       { do: 'moveObjects', ids: ['o1'], by: [30, 0] },
@@ -579,7 +612,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // Each step did what the app's Undo button would have called it.
     expect(report.steps.map((step) => step.did)).toEqual([
       'Add Text', 'Add Text', 'Add Shape', 'Add Shape', 'Add Shape', 'Draw', 'Draw',
-      'Change Text', 'Change Text', 'Resize', 'Change Width', 'Change Width', 'Hide at Start', 'Change Label', 'Change Shape', 'Change Shape', 'Change Action', 'Move', 'Resize',
+      'Change Text', 'Change Text', 'Resize', 'Change Width', 'Change Width', 'Hide at Start', 'Change Label', 'Change Shape', 'Change Shape', 'Change Action', 'Move', 'Resize', 'Resize', 'Resize', 'Resize',
       'Move', 'Move', 'Move', 'Align', 'Distribute', 'Change Layer', 'Reorder', 'Reorder',
       'Change Text', 'Undo Change Text', 'Redo Change Text',
       'Add Shape', 'Change Action', 'Delete',

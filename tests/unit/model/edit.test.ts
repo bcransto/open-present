@@ -646,6 +646,60 @@ describe('moving and arranging', () => {
   });
 });
 
+describe('resizing by a handle', () => {
+  it('resizes a rectangle by a corner, as one step that can be undone', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [400.004, 200], false, measureText));
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 90, y: 110, width: 310, height: 90 });
+    expect(doc.undoLabel).toBe('Resize');
+
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'top-left', [190, 140], true, measureText));
+    // With its proportions kept: 210 of its 310 across, and so the same part of its 90 down, from the corner opposite.
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 190, y: 139.03, width: 210, height: 60.97 });
+  });
+
+  it('moves one end of a line and leaves the other', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.resizeObject(page(), byId(page(), 'o8'), 'end', [150, 450], false, measureText));
+    expect(byId<ShapeObject>(page(), 'o8')).toMatchObject({ x: 290, y: 520, width: -140, height: -70 });
+    run(doc, edit.resizeObject(page(), byId(page(), 'o8'), 'start', [300, 500], false, measureText));
+    expect(byId<ShapeObject>(page(), 'o8')).toMatchObject({ x: 300, y: 500, width: -150, height: -50 });
+  });
+
+  it('gives a text box a width to wrap at, as typing one does, whether or not it hugged its words', async () => {
+    const { doc, page } = await open();
+    // The heading hugs its words, which are drawn from 100 to 296 here.
+    run(doc, edit.resizeObject(page(), byId(page(), 'o2'), 'right', [350, 0], false, measureText));
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 100, width: 250, autoWidth: false });
+    doc.undo();
+    run(doc, edit.setFrameField(page(), byId(page(), 'o2'), 'width', 250, measureText));
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 100, width: 250, autoWidth: false });
+
+    run(doc, edit.resizeObject(page(), byId(page(), 'o3'), 'left', [80, 0], false, measureText));
+    const wrapping = byId<TextObject>(page(), 'o3');
+    expect(wrapping).toMatchObject({ x: 80, y: 200, width: 200 });
+    expect(wrapping).not.toHaveProperty('height');
+  });
+
+  it('keeps the handle on the page, and the object no smaller than it can be', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'right', [5000, 0], false, measureText));
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 90, width: 522 });
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'right', [-5000, 0], false, measureText));
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 90, width: 1 });
+    run(doc, edit.resizeObject(page(), byId(page(), 'o3'), 'right', [0, 0], false, measureText));
+    expect(byId<TextObject>(page(), 'o3')).toMatchObject({ x: 100, width: 10 });
+  });
+
+  it('has nothing to do for a handle left where it is, for ink, or for a handle the object does not have', async () => {
+    const { page } = await open();
+    expect(edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [520, 170], false, measureText)).toBeNull();
+    expect(edit.resizeObject(page(), byId(page(), 'o8'), 'end', [100, 410], false, measureText)).toBeNull();
+    expect(edit.resizeObject(page(), byId(page(), 'o10'), 'right', [300, 300], false, measureText)).toBeNull();
+    expect(edit.resizeObject(page(), byId(page(), 'o1'), 'end', [300, 300], false, measureText)).toBeNull();
+  });
+});
+
 describe('layers and order', () => {
   const order = (page: Page, layer: string): string[] =>
     page.objects
@@ -797,6 +851,14 @@ describe('locking', () => {
 
     run(doc, edit.moveObjects(page(), ['o1'], 10, 0, measureText, 'ignored'));
     expect(byId<ShapeObject>(page(), 'o1').x).toBe(100);
+  });
+
+  it('passes over a locked object when one is resized by a handle, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    lock(doc, 'o1');
+    expect(edit.resizeObject(page(), byId(page(), 'o1'), 'right', [400, 0], false, measureText)).toBeNull();
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'right', [400, 0], false, measureText, 'ignored'));
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ width: 310, locked: true });
   });
 
   it('passes over a locked object when objects are deleted, unless locks are ignored', async () => {

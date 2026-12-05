@@ -1,6 +1,6 @@
-import { isTextObject } from '../format';
-import type { LessonObject, TextObject } from '../format';
-import { boxBetween, boxSelection, findObject } from '../model';
+import { isKnownObject, isTextObject } from '../format';
+import type { KnownObject, LessonObject, TextObject } from '../format';
+import { boxBetween, boxSelection, edit, findObject, handlesOf, resizePatch } from '../model';
 import type { Size, TextMeasurer } from '../model';
 import type { PageView } from '../view/page-view';
 import { Carry } from './carry';
@@ -21,6 +21,9 @@ const DRAG_THRESHOLD = 3;
  * A drag that starts on an empty part of the page area draws a box, and
  * selects whatever the box touches. With Shift held it adds that to what was
  * selected. A locked object takes no clicks, so a box can start on one.
+ *
+ * The one selected object shows handles, and a drag that starts on one
+ * resizes it. With Shift held it keeps its proportions.
  */
 export class SelectTool implements Tool {
   readonly #workspace: Workspace;
@@ -35,6 +38,8 @@ export class SelectTool implements Tool {
 
   pointerDown(pointer: PagePointer): Gesture | void {
     const workspace = this.#workspace;
+    // A handle lies over the object it belongs to, and over anything beside it.
+    if (pointer.handle !== null) return this.#resize(pointer, pointer.handle);
     const object = this.#objectAt(pointer);
     const selected = workspace.selection;
 
@@ -104,6 +109,66 @@ export class SelectTool implements Tool {
         view.overlay.showSelectionBox(null);
         // Esc puts the selection back. A change of tool, mode or page has already settled it.
         if (why === 'let-go') workspace.select(before);
+      },
+    };
+  }
+
+  /**
+   * A possible drag of one of the selected object's handles, to resize it.
+   * Nothing reaches the lesson until the pointer lifts: until then the object
+   * is only shown resized, with its handles where they would be. What a drag
+   * does to each kind of object, and where it has to stop, is the model's to
+   * say: `resizePatch` says it for showing, and the editing function for saving.
+   *
+   * The page does not scroll under it when it is held near the edge.
+   *
+   * @param name which handle was pressed
+   */
+  #resize(pointer: PagePointer, name: string): Gesture | void {
+    const workspace = this.#workspace;
+    const view = this.#view;
+    const page = workspace.page;
+    // Handles show for the one selected object, and only for a kind this build knows.
+    const object = findObject(page, workspace.selection[0] ?? null);
+    if (!object || !isKnownObject(object)) return;
+    const held = handlesOf(object, page, view.measureText).find(({ handle }) => handle === name);
+    if (!held) return;
+
+    // A press seldom lands on the very middle of a handle. The handle stays as
+    // far from the pointer as it was when pressed, so it does not jump there.
+    const offset = [pointer.point[0] - held.at[0], pointer.point[1] - held.at[1]] as const;
+    const handleAt = (event: PointerEvent): [x: number, y: number] => {
+      const [x, y] = view.pagePoint(event.clientX, event.clientY);
+      return [x - offset[0], y - offset[1]];
+    };
+    const show = (shown: KnownObject): void => {
+      view.objects.drawAs(shown, page);
+      view.overlay.showHandles(handlesOf(shown, page, view.measureText));
+    };
+    let dragged = false;
+
+    return {
+      move(event) {
+        if (!dragged && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) < DRAG_THRESHOLD) return;
+        dragged = true;
+        const patch = resizePatch(object, held.handle, handleAt(event), event.shiftKey, page, view.measureText);
+        if (patch) show({ ...object, ...patch } as KnownObject);
+      },
+
+      up(event) {
+        if (!dragged) return;
+        // Shown as the lesson has it again. Saving then draws it as resized.
+        show(object);
+        const command = edit.resizeObject(page, object, held.handle, handleAt(event), event.shiftKey, view.measureText, workspace.locks);
+        if (command) workspace.run(command);
+      },
+
+      cancel(why) {
+        if (!dragged) return;
+        // After Esc nothing else has changed, so the handles go back too. A
+        // change of tool, mode or page shows the handles that go with it.
+        if (why === 'let-go') show(object);
+        else view.objects.drawAs(object, page);
       },
     };
   }

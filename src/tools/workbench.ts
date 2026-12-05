@@ -180,6 +180,7 @@ export class Workbench {
       clientX: event.clientX,
       clientY: event.clientY,
       objectId: objectElement?.dataset.objectId ?? null,
+      handle: target?.closest<HTMLElement>('[data-handle]')?.dataset.handle ?? null,
       shiftKey: event.shiftKey,
       // Only a pen reports how hard it is pressing.
       pressure: pointer?.pointerType === 'pen' ? pointer.pressure : NO_PRESSURE,

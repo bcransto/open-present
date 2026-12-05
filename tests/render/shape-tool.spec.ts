@@ -254,13 +254,14 @@ test.describe('a drawn shape', () => {
     await clickPage(page, 400, 400);
     await expect(shapes(page)).not.toContainClass('is-selected');
 
+    // Just inside the corner of its bounding box, which the ellipse does not reach.
+    // Tried while it is not selected: once it is, its corner handle is there.
+    await clickPage(page, 104, 123);
+    await expect(shapes(page)).not.toContainClass('is-selected');
+
     // The middle of the ellipse.
     await clickPage(page, 180, 170);
     await expect(shapes(page)).toContainClass('is-selected');
-
-    // Just inside the corner of its bounding box, which the ellipse does not reach.
-    await clickPage(page, 104, 123);
-    await expect(shapes(page)).not.toContainClass('is-selected');
   });
 
   test('with no fill, no outline and no label, shows a faint guide so it can still be found', async ({ page }) => {

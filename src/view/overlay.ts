@@ -11,8 +11,9 @@ export interface ShownHandle {
  * What is drawn over the page while something is being done to it, and is no
  * part of the lesson: the box being dragged to select with, and the handles
  * the one selected object is resized by. It lies above every object, the
- * class ink and a text box being typed in. At rest, with nothing selected, it
- * is empty, so a page looks exactly as it did without it.
+ * class ink and a text box being typed in. Only a handle takes a press: the
+ * rest lets it through to the page. At rest, with nothing selected, it is
+ * empty, so a page looks exactly as it did without it.
  */
 export class Overlay {
   readonly #element: HTMLDivElement;

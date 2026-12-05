@@ -28,6 +28,8 @@ import type { Locks } from './locks';
 import { findObject } from './lookup';
 import { nextZ } from './order';
 import { copiesOf } from './references';
+import { resizePatch } from './resize';
+import type { Handle } from './resize';
 import type { ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
 import type { StackPatch, StackShift } from './stack';
@@ -489,6 +491,33 @@ export function setFrameField(
 ): Command | null {
   if (isLocked(object, locks)) return null;
   return fitted(page, object, { [field]: value }, field === 'x' || field === 'y' ? 'Move' : 'Resize', measureText);
+}
+
+/**
+ * Resizes an object as dragging one of its handles to a point on its page
+ * does, as one step. The handle is kept on the page and the object no smaller
+ * than its kind can be, and what the drag arrives at does to the object what
+ * a typed size does: that is all worked out in `resizePatch`, which is also
+ * what shows the object resized while the drag is under way. `null` for a
+ * handle the object does not have, for an object that is locked, and when
+ * the handle is left where it was.
+ *
+ * @param to where the handle is dragged to, in points
+ * @param keepProportions what holding Shift does: a rectangle or an ellipse
+ *   dragged by a corner stays the shape it was, and a line keeps its direction
+ */
+export function resizeObject(
+  page: Page,
+  object: LessonObject,
+  handle: Handle,
+  to: readonly [x: number, y: number],
+  keepProportions: boolean,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
+  if (isLocked(object, locks)) return null;
+  const patch = resizePatch(object, handle, to, keepProportions, page, measureText);
+  return patch && differsFrom(object, patch) ? updateObject(page.id, object.id, patch, 'Resize') : null;
 }
 
 /**

@@ -125,7 +125,8 @@
 
 /* What is shown over the page while something is being done to it, and the
    handles of the one selected object. It lies above every object, the class
-   ink and a text box being typed in, takes no clicks, and is empty at rest.
+   ink and a text box being typed in, and is empty at rest. It takes no
+   clicks itself: only a handle in it does.
    It has no size of its own: what is in it is placed in page points, like
    everything else on the surface. */
 .op-overlay {
@@ -155,12 +156,32 @@
 
 /* One handle, centred on its place on the page. It stays the same size on
    screen whatever the page's size: 20 pixels to take hold of, with a square
-   of 10 in the middle of it to see. */
+   of 10 in the middle of it to see. A drag that starts on one resizes the
+   object, even by touch, instead of scrolling. */
 .op-handle {
   position: absolute;
   width: calc(20px / var(--op-scale, 1));
   height: calc(20px / var(--op-scale, 1));
   translate: -50% -50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.op-handle:is([data-handle='top'], [data-handle='bottom']) {
+  cursor: ns-resize;
+}
+
+.op-handle:is([data-handle='left'], [data-handle='right']) {
+  cursor: ew-resize;
+}
+
+.op-handle:is([data-handle='top-left'], [data-handle='bottom-right']) {
+  cursor: nwse-resize;
+}
+
+.op-handle:is([data-handle='top-right'], [data-handle='bottom-left']) {
+  cursor: nesw-resize;
 }
 
 .op-handle::after {
@@ -171,6 +192,22 @@
   border: calc(1.5px / var(--op-scale, 1)) solid var(--accent, #0b6e8f);
   border-radius: calc(2px / var(--op-scale, 1));
   background: #fff;
+}
+
+/* The two sides of a text box, which has no handle at its top. A text box
+   has no room around its words, so a square on its side would cover the
+   first and last letters. A slim bar shows instead, just outside the box,
+   and is as easy to take hold of: the 20 pixels around the side are still
+   the handle. */
+.op-handles:not(:has([data-handle='top'])) :is([data-handle='left'], [data-handle='right'])::after {
+  inset: 15% 50% 15% 30%;
+  border: 0;
+  border-radius: calc(2px / var(--op-scale, 1));
+  background: var(--accent, #0b6e8f);
+}
+
+.op-handles:not(:has([data-handle='top'])) [data-handle='right']::after {
+  inset: 15% 30% 15% 50%;
 }
 
 /* A stroke the eraser has touched, about to go. */

@@ -358,6 +358,48 @@ describe('a step for each thing a person can do in the app', () => {
     );
   });
 
+  it('resizes an object by a handle, as dragging it does, and no further than a drag could', () => {
+    const context = built();
+    expect(
+      did(context, [
+        { do: 'resizeObject', id: 'o2', handle: 'bottom-right', to: [240, 200] },
+        { do: 'resizeObject', id: 'o2', handle: 'top-left', to: [30, 100], keepProportions: true },
+        { do: 'resizeObject', id: 'o1', handle: 'right', to: [200, 0] },
+        // Left where it is, there is nothing to do.
+        { do: 'resizeObject', id: 'o1', handle: 'right', to: [200, 0] },
+      ]),
+    ).toEqual(['Resize', 'Resize', 'Resize', null]);
+    // The button grew to 180 by 80, and then by a quarter both ways from its bottom-right corner.
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 15, y: 100, width: 225, height: 100 });
+    // A dragged width is one the box wraps at, as a typed one is.
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 60, width: 140, autoWidth: false });
+
+    // The handle stops at the page's edge, and a point short of the side opposite.
+    runSteps(context, [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [5000, 0] }]);
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 15, width: 597 });
+    runSteps(context, [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [-5000, 0] }]);
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 15, width: 1 });
+  });
+
+  it('refuses a handle the object does not have, and to resize ink at all', () => {
+    const context = built();
+    runSteps(context, [
+      { do: 'drawStroke', points: [[10, 10], [20, 20]] },
+      { do: 'addShape', shape: 'line', box: { x: 300, y: 300, width: 100, height: 50 } },
+    ]);
+    const refusals: Array<[Step, string]> = [
+      [{ do: 'resizeObject', id: 'o2', handle: 'end', to: [1, 1] }, '"o2" has no end handle. It has: top-left, top, top-right, right, bottom-right, bottom, bottom-left, left.'],
+      [{ do: 'resizeObject', id: 'o5', handle: 'top', to: [1, 1] }, '"o5" has no top handle. It has: start, end.'],
+      [{ do: 'resizeObject', id: 'o1', handle: 'bottom', to: [1, 1] }, '"o1" has no bottom handle. It has: left, right.'],
+      [{ do: 'resizeObject', id: 'o4', handle: 'right', to: [1, 1] }, '"o4" is ink, which is not resized by dragging.'],
+      [{ do: 'resizeObject', id: 'o2', handle: 'middle' as 'top', to: [1, 1] }, 'handle must be one of: top-left, top, top-right, right, bottom-right, bottom, bottom-left, left, start, end.'],
+      [{ do: 'resizeObject', id: 'o9', handle: 'top', to: [1, 1] }, 'There is no object "o9" on this page.'],
+    ];
+    const before = JSON.stringify(context.doc.lesson);
+    for (const [step, message] of refusals) expect(() => runSteps(context, [step]), message).toThrow(message);
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+  });
+
   it('reorders objects and moves them between layers', () => {
     const context = built();
     const stack = (): string[] => objects(context).map((each) => `${each.id} ${each.layer} ${each.z}`);
@@ -415,6 +457,7 @@ describe('a step for each thing a person can do in the app', () => {
       [{ do: 'distributeObjects', ids: ['o1', 'o2', 'o3'], axis: 'vertical' }, '"o2" is locked, so it cannot be moved.'],
       [{ do: 'setFrameField', id: 'o2', field: 'x', value: 5 }, '"o2" is locked, so it cannot be moved.'],
       [{ do: 'setFrameField', id: 'o2', field: 'width', value: 50 }, '"o2" is locked, so it cannot be resized.'],
+      [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [300, 0] }, '"o2" is locked, so it cannot be resized.'],
       [{ do: 'sendToLayer', ids: ['o2'], layer: 'base' }, '"o2" is locked, so it cannot be moved to another layer.'],
       [{ do: 'shiftObjects', ids: ['o1', 'o2'], shift: 'front' }, '"o2" is locked, so it cannot be reordered.'],
       [{ do: 'restackObjects', ids: ['o1', 'o2'], layer: 'base', index: 0 }, '"o2" is locked, so it cannot be reordered.'],

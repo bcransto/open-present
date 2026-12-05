@@ -14,6 +14,7 @@ import {
   cleanText,
   edit,
   frameOf,
+  handlesOf,
   hasAction,
   hugWidth,
   isBlank,
@@ -30,6 +31,7 @@ import type {
   Bounds,
   Command,
   FrameField,
+  Handle,
   LessonDocument,
   Orientation,
   PenStyle,
@@ -54,12 +56,13 @@ import type {
  * in `Step` and an entry in `STEPS`, which does not compile without it.
  *
  * A step refuses what the app gives no way to do: an object that is not on
- * the page, a text box's height, a tap on something hidden, a move of
- * something locked, a move of ink while teaching, anything moved onto the
- * class layer, and anything done to one stroke of class ink but rubbing it
- * out or keeping it. Where the app tidies what
- * it is given, so does the step: typed words lose their trailing line breaks,
- * a move stops at the page's edge, and ink is kept on the page.
+ * the page, a text box's height, a handle an object does not have, a tap on
+ * something hidden, a move of something locked, a move of ink while
+ * teaching, anything moved onto the class layer, and anything done to one
+ * stroke of class ink but rubbing it out or keeping it. Where the app tidies
+ * what it is given, so does the step: typed words lose their trailing line
+ * breaks, a move and a dragged handle stop at the page's edge, and ink is
+ * kept on the page.
  */
 export type Step =
   // ---- Pages ----
@@ -125,6 +128,14 @@ export type Step =
   | { do: 'distributeObjects'; page?: number; ids: string[]; axis: Axis }
   /** Sets one of the numbers typed to place or size an object. */
   | { do: 'setFrameField'; page?: number; id: string; field: FrameField; value: number }
+  /**
+   * Resizes an object by dragging one of its handles to a point on the page.
+   * A rectangle or an ellipse has `top-left`, `top`, `top-right`, `right`,
+   * `bottom-right`, `bottom`, `bottom-left` and `left`. A line has `start`
+   * and `end`. A text box has `left` and `right`. `keepProportions` is what
+   * holding Shift does.
+   */
+  | { do: 'resizeObject'; page?: number; id: string; handle: Handle; to: [x: number, y: number]; keepProportions?: boolean }
 
   // ---- Layers and order ----
   /**
@@ -279,6 +290,18 @@ const PREPARED_LAYERS: Record<PreparedLayer, true> = { base: true, middle: true,
 const ALIGNMENTS: Record<Alignment, true> = { left: true, center: true, right: true, top: true, middle: true, bottom: true };
 const AXES: Record<Axis, true> = { horizontal: true, vertical: true };
 const FRAME_FIELDS: Record<FrameField, true> = { x: true, y: true, width: true, height: true };
+const HANDLES: Record<Handle, true> = {
+  'top-left': true,
+  top: true,
+  'top-right': true,
+  right: true,
+  'bottom-right': true,
+  bottom: true,
+  'bottom-left': true,
+  left: true,
+  start: true,
+  end: true,
+};
 const SHIFTS: Record<StackShift, true> = { front: true, forward: true, backward: true, back: true };
 
 /** Runs a command, if there is one, and says what it was called. */
@@ -468,6 +491,20 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     if (now === null || now === undefined) throw new CommandError(`"${step.id}" has no ${field} to set.`);
     refuseLocked([object], field === 'x' || field === 'y' ? 'moved' : 'resized');
     return { did: carryOut(doc, edit.setFrameField(page, object, field, step.value, measureText)) };
+  },
+
+  resizeObject({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    const handle = oneOf(step.handle, namesIn(HANDLES), 'handle');
+    const object = objectOn(page, step.id);
+    // The app shows an object only the handles its kind is resized by, and none at all for ink.
+    const has = handlesOf(object, page, measureText).map((each) => each.handle);
+    if (has.length === 0) throw new CommandError(`"${step.id}" is ${object.type}, which is not resized by dragging.`);
+    if (!has.includes(handle)) throw new CommandError(`"${step.id}" has no ${handle} handle. It has: ${has.join(', ')}.`);
+    refuseLocked([object], 'resized');
+    // Kept on the page and no smaller than it can be, as a drag is, which the editing function does itself.
+    const command = edit.resizeObject(page, object, handle, step.to, step.keepProportions ?? false, measureText);
+    return { did: carryOut(doc, command) };
   },
 
   // ---- Layers and order ----

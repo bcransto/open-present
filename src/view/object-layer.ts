@@ -159,6 +159,21 @@ export class ObjectLayer {
     }
   }
 
+  /**
+   * Draws an object's element as if the object were this one: the object
+   * part-way through a change that is not in the lesson yet, as it is shown
+   * while a handle is dragged. Given the object as the lesson has it, it is
+   * put back. The next redraw from the lesson draws whatever the lesson then
+   * holds, either way.
+   */
+  drawAs(object: KnownObject, page: Page): void {
+    const drawn = this.#drawn.get(object.id);
+    if (!drawn) return;
+    drawerFor(object).style(drawn.element, object, page);
+    drawn.object = object;
+    drawn.pageWidth = page.size[0];
+  }
+
   /** The element drawn for an object, if it is on the page being shown. */
   elementFor(id: string): HTMLElement | undefined {
     return this.#drawn.get(id)?.element;
