@@ -28,6 +28,7 @@ export {
 } from './kinds';
 export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
 export { asPrepared, canMoveInClass, classInkOn, classOffset, isClassInk, positionInClass } from './in-class';
+export { PASTE_STEP, canBeCopied, landing } from './clipboard';
 export { handlesOf, resizePatch } from './resize';
 export type { Handle } from './resize';
 export { isLocked } from './locks';
