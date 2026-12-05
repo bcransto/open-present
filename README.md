@@ -69,6 +69,16 @@ the Mac's own clipboard, so it can be pasted on another page, or in another wind
 different lesson open. The copies are new objects, and they come in selected, with the Select tool,
 ready to be dragged. A paste or a duplicate is one step to undo, however many objects it adds.
 
+- **Option and drag.** With the Select tool, dragging what is selected with Option held leaves it
+  where it is and drags copies of it, which land where they are let go and are selected in its
+  place. Option can be pressed or let go at any time before the pointer lifts: what counts is
+  whether it is held then. Until then the page shows what letting go would leave, so with Option
+  held the originals are seen staying put with the copies under the pointer. It is one step to
+  undo, named Duplicate. A copy dragged this way lands exactly where it is dropped, even on top of
+  another object, and stops at the page's edge as a move does. A locked object selected with the
+  rest is copied too, as `⌘D` copies it, though a plain drag would leave it behind. Dragged back
+  to exactly where it started, nothing is added. In Teach, Option makes no difference: a drag moves
+  the object for the class.
 - **Where a copy lands.** In the place its original was. If that would put it exactly on top of an
   object of its own kind, which is what happens on the page it was copied from, it lands ten points
   down and to the right instead, and ten more for as long as that is so. So a paste on another page
@@ -184,7 +194,8 @@ object stay on the page. An arrow held down keeps nudging, and the whole move is
 With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page Down` always do.
 
 With the Select tool, Shift and a click adds an object to the selection or takes it out, and Shift
-and a dragged box adds whatever the box touches. With the
+and a dragged box adds whatever the box touches. In Prep, Option held while what is selected is
+dragged leaves it where it is and drags a copy. With the
 Shape tool, holding Shift draws a square, a circle, or a line at a multiple of 45 degrees.
 
 Every shortcut is defined in [`src/keymap.ts`](src/keymap.ts) and nowhere else. Tooltips and
@@ -271,7 +282,10 @@ stroke of the pen, a shape being drawn. A tool only says what its gesture does. 
 drag too. So they all behave alike: only the pointer that pressed counts, Esc drops the gesture
 with nothing changed, and so does changing the tool or the page from the keyboard part-way. A
 gesture is told which of those dropped it, because one that changes the selection puts it back
-after Esc, and must leave it alone once another tool or page has settled it.
+after Esc, and must leave it alone once another tool or page has settled it. A gesture is also told
+when Option is pressed or let go, which can happen with the pointer still. It goes by what it was
+last told, not by the events it is handed, so a move that is repeated while the page scrolls under
+it cannot bring back a key that has since been let go.
 
 `Workbench` in `src/tools/workbench.ts` starts every gesture on the page, and scrolls the page
 under one held near the top or bottom of the page area if the gesture says `scrollsAtEdge`. The
@@ -283,7 +297,8 @@ What can be selected on the page, as against by its row in the Layers panel, is 
 `canBeSelectedOnPage` in `src/model/selection.ts`. Select All and the selection box both ask it,
 and `boxSelection` beside it says what a box selects. The page view has an overlay
 (`src/view/overlay.ts`) above everything on the page, for what is shown while something is being
-done and is no part of the lesson: the selection box, and the handles of the one selected object.
+done and is no part of the lesson: the selection box, the handles of the one selected object, and
+the copies that a drag with Option held is about to leave.
 With nothing selected it is empty, which is why no saved picture of a page changed when it was
 added.
 
@@ -301,9 +316,12 @@ never changed from under whoever holds it, and undo puts back precisely what the
 tests freeze every lesson before editing it, so anything that broke this rule would throw.
 
 Copy, cut, paste and duplicate are editing functions like the rest: `copyObjects`, `cutObjects`,
-`pasteObjects` and `duplicateObjects` in `src/model/edit.ts`. Two rules they share are worked out in
-`src/model/clipboard.ts` with no screen: `canBeCopied`, and `landing`, which says where copies land
-on a page. Fresh ids and re-pointed links come from `copiesOf` in `src/model/references.ts`, which
+`pasteObjects` and `duplicateObjects` in `src/model/edit.ts`, and `dragCopies` for a drag with
+Option held. What a copy keeps of its original is written once, for all of them. Two rules they
+share are worked out in `src/model/clipboard.ts` with no screen: `canBeCopied`, and `landing`,
+which says where pasted and duplicated copies land on a page. A dragged copy does not ask
+`landing`: it lands where it was dropped. `Carry` in `src/tools/carry.ts` shows a move or a drag of
+copies while it is under way, and saves either by calling the one editing function for it. Fresh ids and re-pointed links come from `copiesOf` in `src/model/references.ts`, which
 duplicating a page uses too.
 
 What goes on the clipboard is a clip, set out in `src/format/clip.ts`. It is saved data that another
@@ -417,7 +435,7 @@ each for `undo` and `redo`:
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
-| `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects` | copy or cut objects, paste what was last copied or cut onto a page, and duplicate objects in place |
+| `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects`, `dragCopies` | copy or cut objects, paste what was last copied or cut onto a page, duplicate objects in place, and drag copies of objects as far as `"by"`, as a drag with Option held does |
 
 There is no step for selecting. A step names the objects it acts on by their ids, and selecting,
 by a click, a box or Select All, changes nothing in a lesson.
