@@ -813,6 +813,36 @@ test.describe('a polygon being drawn corner by corner is dropped, with nothing a
     await expect(swatch(page, 'Fill', 'Pale blue')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('but not by Return typed into a field of the controls, which is the field’s: the field takes its number and the drawing goes on', async ({ page }) => {
+    await partWay(page);
+    const width = page.getByRole('region', { name: 'Shape' }).getByLabel('Width');
+    await width.click();
+    await width.fill('4');
+    await width.press('Enter');
+    // The field took the number, and let go of the keyboard as it does.
+    await expect(width).toHaveValue('4');
+    await expect(width).not.toBeFocused();
+    // The polygon is still being drawn, with the corners it had.
+    await expect(guide(page).locator('circle')).toHaveCount(3);
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    // Return with no field in hand finishes it, in the look it was begun in: the new width is for the next one.
+    await page.keyboard.press('Enter');
+    expect(await polygonNow(page, NEW)).toMatchObject({ strokeWidth: 1.5 });
+    await page.keyboard.press('u');
+    await expect(width).toHaveValue('4');
+  });
+
+  test('and Esc typed into a field is not taken by the drawing: it does what Esc in a field does, which is to go back to Select', async ({ page }) => {
+    await partWay(page);
+    const width = page.getByRole('region', { name: 'Shape' }).getByLabel('Width');
+    await width.click();
+    await width.press('Escape');
+    // Going back to Select is a change of tool, and that is what drops the drawing.
+    await expectTool(page, 'Select');
+    await expectDropped(page);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
   test('by going to teach', async ({ page }) => {
     await partWay(page);
     await teach(page);

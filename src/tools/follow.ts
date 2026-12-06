@@ -1,3 +1,4 @@
+import { isTextTarget } from '../text-target';
 import type { Drawing, Dropped, Gesture } from './types';
 
 type HeldKey = 'option' | 'shift';
@@ -111,7 +112,8 @@ export function followPointer(pointerId: number, gesture: Gesture): () => void {
  *   - it ends exactly once: finished, by Return or by one of its own
  *     presses, or dropped, by Esc or by whoever started it;
  *   - Esc with nothing pressed drops it and does nothing else, and Return
- *     with nothing pressed finishes it and does nothing else;
+ *     with nothing pressed finishes it and does nothing else. Either typed
+ *     into a field is the field's, and the drawing hears nothing of it;
  *   - it is told when Shift is pressed or let go, with the pointer up or
  *     down, moving or still, and every event from the pointer is asked too;
  *   - it is told where the pointer is while nothing is pressed, and told
@@ -165,6 +167,8 @@ export function followDrawing(drawing: Omit<Drawing, 'press'>, idle: () => boole
     const ends = event.key === 'Escape' || event.key === 'Enter';
     // While a press is held, Esc is for that press, and Return waits for it to lift.
     if (!ends || !idle()) return;
+    // A key typed into a field is the field's: Return there applies what was typed, and is not for the drawing.
+    if (isTextTarget(event.target)) return;
     // The key is for the drawing alone. It must not also change the tool or reach a button.
     event.preventDefault();
     event.stopPropagation();
