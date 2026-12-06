@@ -404,3 +404,42 @@ test.describe('with a finger on a touch screen', () => {
     expect(await scrolledTo(page)).toBe(0);
   });
 });
+
+test.describe('whether the revealer is on is remembered on this Mac', () => {
+  test('left on, it is still on after a reload, with the whole page covered however far it had been pulled', async ({ page }) => {
+    await teachCovered(page);
+    await dragOnPage(page, [[300, 100], [300, 400]]);
+    await expect.poll(() => coverEdge(page)).toBeGreaterThan(100);
+
+    await page.reload();
+    await teach(page);
+
+    await expect(revealerButton(page)).toHaveAttribute('aria-pressed', 'true');
+    await expectWholePageCovered(page);
+  });
+
+  test('turned off again, it is still off after a reload', async ({ page }) => {
+    await teachCovered(page);
+    await revealerButton(page).click();
+    await expect(cover(page)).toHaveCount(0);
+
+    await page.reload();
+    await teach(page);
+
+    await expect(revealerButton(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(cover(page)).toHaveCount(0);
+  });
+
+  test('left on, it is on in a window opened afterwards, on another lesson, and shows nothing there until teaching begins', async ({ page, context }) => {
+    await teachCovered(page);
+
+    const second = await context.newPage();
+    await second.goto('./');
+    await expect(sheet(second)).toBeVisible();
+    await expect(cover(second)).toHaveCount(0);
+
+    await teach(second);
+    await expect(revealerButton(second)).toHaveAttribute('aria-pressed', 'true');
+    await expectWholePageCovered(second);
+  });
+});

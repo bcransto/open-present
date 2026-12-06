@@ -7,6 +7,7 @@
   import PageStage from './ui/PageStage.svelte';
   import ToolStrip from './ui/ToolStrip.svelte';
   import TopBar from './ui/TopBar.svelte';
+  import { rememberRevealer, revealerWasOn } from './storage/remembered';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Pictures } from './ui/pictures';
@@ -24,6 +25,8 @@
       if (!pageView) throw new Error('Text was measured before there was a page to draw it on.');
       return pageView.measureText(text, pageWidth);
     },
+    // The revealer is on or off for the whole app, as it was last left on this Mac.
+    revealer: revealerWasOn(),
   });
   const files = new Files(session);
   const pictures = new Pictures(session);
@@ -123,6 +126,9 @@
     void session.mode;
     autosaver.schedule();
   });
+
+  // Whether the revealer is on is remembered on this Mac, apart from any lesson.
+  $effect(() => rememberRevealer(session.revealer));
 
   // The window's title, which Chrome shows in the app window's title bar.
   $effect(() => {

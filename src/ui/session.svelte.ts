@@ -56,6 +56,8 @@ import type { EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 export interface SessionOptions {
   /** How big a text box is when drawn. Whatever draws the page supplies it. */
   measureText: TextMeasurer;
+  /** Whether the revealer starts on, as it was left on this Mac. Left out, it starts off. */
+  revealer?: boolean;
 }
 
 /**
@@ -90,6 +92,8 @@ export class Session implements Workspace {
    * True while the revealer is on: while teaching, a cover lies over the
    * page. It is one thing for the whole window, whatever page or lesson is
    * in view, and stays as it is through preparing, where it shows nothing.
+   * The window does not keep it from one opening to the next: whoever makes
+   * the session says how it starts, and reads `revealer` to remember it.
    */
   #revealer = $state(false);
   /**
@@ -118,6 +122,7 @@ export class Session implements Workspace {
 
   constructor(options: SessionOptions) {
     this.#measureText = options.measureText;
+    this.#revealer = options.revealer ?? false;
     this.#stopListening = this.#listen();
   }
 
