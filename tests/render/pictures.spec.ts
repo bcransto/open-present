@@ -360,3 +360,53 @@ test.describe('pasting a picture from the clipboard', () => {
     await expect(page.locator('.op-image')).toHaveCount(0);
   });
 });
+
+test.describe('a picture copied to another lesson', () => {
+  test('arrives with its file: it is drawn there, and saved in that lesson’s file', async ({ page, context }) => {
+    const assets: AssetMap = new Map();
+    const png = await addAsset(assets, quartersPng(), 'png');
+    const svg = await addAsset(assets, ringSvg(), 'svg');
+    const lesson = lessonWith([picture('o1', png, { rotation: 15 }), picture('o2', svg, { y: 300, width: 120, height: 80 })]);
+    await openLessonFile(page, 'Pictures', writeLessonFile({ lesson, assets }));
+    await picturesDrawn(page, 2);
+
+    // Both are selected and copied in the first window.
+    await page.keyboard.press('ControlOrMeta+a');
+    expect(await selectedIds(page)).toEqual(['o1', 'o2']);
+    await page.keyboard.press('ControlOrMeta+c');
+
+    // And pasted in a second window, which has another lesson open, with no files in it.
+    const second = await context.newPage();
+    await fakeDisk(second);
+    await second.goto('./');
+    await expect(second.locator('header .name')).toHaveText('Untitled Lesson');
+    await second.keyboard.press('ControlOrMeta+v');
+    await picturesDrawn(second, 2);
+    await expect(second.locator('.op-image.is-empty')).toHaveCount(0);
+    expect(await second.locator('[data-object-id="o1"] img').evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([40, 30]);
+
+    const { objects, files } = await saved(second);
+    expect(objects).toEqual(lesson.pages[0]!.objects.map((object, z) => ({ ...object, z })));
+    expect(Object.keys(files).sort()).toEqual([png, svg].sort());
+    expect(Buffer.from(files[png]!).equals(Buffer.from(quartersPng()))).toBe(true);
+    expect(Buffer.from(files[svg]!).equals(Buffer.from(ringSvg()))).toBe(true);
+
+    // The first window's lesson is as it was.
+    await expect(page.locator('.op-image')).toHaveCount(2);
+  });
+
+  test('pasted on another page of its own lesson, stores its file no second time', async ({ page }) => {
+    await addPictureFile(page, 'quarters.png', quartersPng());
+    await picturesDrawn(page, 1);
+    await page.keyboard.press('ControlOrMeta+c');
+    await page.getByRole('button', { name: 'New portrait page' }).click();
+    await page.keyboard.press('ControlOrMeta+v');
+    await picturesDrawn(page, 1);
+    await page.keyboard.press('Meta+d');
+    await picturesDrawn(page, 2);
+    await saveToDisk(page);
+    const bytes = (await readDiskFile(page, 'Untitled Lesson.op'))!;
+    expect(Object.keys(unzipSync(bytes)).filter((name) => name.startsWith('assets/'))).toHaveLength(1);
+    expect(readLessonFile(bytes).lesson.pages.map((each) => each.objects.length)).toEqual([1, 2]);
+  });
+});

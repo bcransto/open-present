@@ -2,9 +2,12 @@ import { expect, test } from '@playwright/test';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { CLIP_TYPE, clipOf, readLessonFile, serializeClip, writeLessonFile } from '../../src/format';
-import type { Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
+import type { AssetMap, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { fakeDisk, readDiskFile, writeDiskFile, setDisk } from './helpers/disk';
 import { counter, dragOnPage, lessonName, openLessonFile, pointOnScreen, selectRows, selectedIds, teach, undoButton } from './helpers/page';
+
+/** No files: none of the objects these tests copy needs one. */
+const noFiles: AssetMap = new Map();
 
 /**
  * Copy, cut, paste and duplicate, with the keys, while preparing. What is
@@ -451,7 +454,7 @@ test.describe('what is on the clipboard is checked before it reaches a page', ()
   const box = (): LessonObject => clipLesson().pages[0]!.objects[2]!;
   /** The text of a clip that holds these objects, written without checking them. */
   const clipText = (held: unknown[], versions: { clip?: number; lesson?: number } = {}): string => {
-    const clip = clipOf(clipLesson().pages[0]!, []);
+    const clip = clipOf(clipLesson().pages[0]!, [], noFiles);
     return JSON.stringify({
       ...clip,
       formatVersion: versions.clip ?? clip.formatVersion,
@@ -481,7 +484,7 @@ test.describe('what is on the clipboard is checked before it reaches a page', ()
     await putOnClipboard(context, 'text/plain', 'Just some words');
     await nothingPasted();
     // The text of a clip, but copied as plain text: it is not taken for one.
-    await putOnClipboard(context, 'text/plain', serializeClip(clipOf(clipLesson().pages[0]!, [box()])));
+    await putOnClipboard(context, 'text/plain', serializeClip(clipOf(clipLesson().pages[0]!, [box()], noFiles)));
     await nothingPasted();
     await putOnClipboard(context, CLIP_TYPE, 'not a clip at all');
     await nothingPasted();

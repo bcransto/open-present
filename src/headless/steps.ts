@@ -1,4 +1,4 @@
-import { isInkObject, isTextObject, parseClip, serializeClip } from '../format';
+import { clipAssets, isInkObject, isTextObject, parseClip, serializeClip } from '../format';
 import type { InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
@@ -702,7 +702,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   copyObjects({ doc, clipboard }, step) {
     const page = pageFor(doc, step.page);
     refuseUncopyable(objectsOn(page, step.ids));
-    const clip = edit.copyObjects(page, step.ids);
+    const clip = edit.copyObjects(page, step.ids, doc.assets);
     if (!clip) return { did: null };
     clipboard.text = serializeClip(clip);
     return { did: 'Copy' };
@@ -713,7 +713,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const objects = objectsOn(page, step.ids);
     refuseUncopyable(objects);
     refuseLocked(objects, 'cut');
-    const cut = edit.cutObjects(page, step.ids);
+    const cut = edit.cutObjects(page, step.ids, doc.assets);
     if (!cut) return { did: null };
     // As in the app: what was cut is on the clipboard only once it is off the page.
     const text = serializeClip(cut.clip);
@@ -728,6 +728,8 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // Read back from its text, as the app reads what another window copied.
     const read = parseClip(clipboard.text);
     if (!read.ok) throw new CommandError('What was copied cannot be pasted by this version.');
+    // A picture copied from another lesson brings its file with it.
+    doc.takeAssets(clipAssets(read.clip));
     const ids = newObjectIds(doc);
     return { did: carryOut(doc, edit.pasteObjects(page, read.clip, ids.next, measureText)), ids: ids.given };
   },

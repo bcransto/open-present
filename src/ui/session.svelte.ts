@@ -1,4 +1,4 @@
-import { isShapeObject, isTextObject, parseClip, serializeClip } from '../format';
+import { clipAssets, isShapeObject, isTextObject, parseClip, serializeClip } from '../format';
 import type {
   AssetMap,
   LayerName,
@@ -467,7 +467,7 @@ export class Session implements Workspace {
   /** What copying the selection puts on the clipboard, or `null` if there is nothing in it to copy. */
   copySelection(): string | null {
     if (this.#mode === 'teach') return null;
-    const clip = edit.copyObjects(this.page, this.#selection);
+    const clip = edit.copyObjects(this.page, this.#selection, this.assets);
     return clip && serializeClip(clip);
   }
 
@@ -479,7 +479,7 @@ export class Session implements Workspace {
    */
   cutSelection(): string | null {
     if (this.#mode === 'teach') return null;
-    const cut = edit.cutObjects(this.page, this.#selection, this.locks);
+    const cut = edit.cutObjects(this.page, this.#selection, this.assets, this.locks);
     if (!cut) return null;
     const text = serializeClip(cut.clip);
     return this.run(cut.command) ? text : null;
@@ -502,6 +502,8 @@ export class Session implements Workspace {
       }
       return;
     }
+    // A picture from another lesson brings its file, which this lesson then holds too.
+    this.#doc.takeAssets(clipAssets(read.clip));
     this.#addCopies((newId) => edit.pasteObjects(this.page, read.clip, newId, this.#measureText));
   }
 

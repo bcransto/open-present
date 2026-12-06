@@ -861,4 +861,18 @@ describe('a picture, from steps', () => {
       'Step 1 (addPicture) could not be done. No picture file "cells.png" was given with the steps.',
     );
   });
+
+  it('is copied in one lesson and pasted into another with its file, by the tool’s own clipboard', () => {
+    const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+    const first = withAPicture();
+    first.doc.assets.set('assets/0a1b2c.png', png);
+    runSteps(first, [{ do: 'copyObjects', ids: ['o1'] }]);
+
+    // Another lesson, and the same clipboard, as when the tool opens a second lesson on the same page.
+    const second: StepContext = { ...fresh(), clipboard: first.clipboard };
+    const results = runSteps(second, [{ do: 'pasteObjects' }]);
+    expect(results).toEqual([{ step: 'pasteObjects', did: 'Paste', ids: ['o1'] }]);
+    expect(second.doc.lesson.pages[0]!.objects).toEqual([pictureOn(first)]);
+    expect([...second.doc.assets]).toEqual([['assets/0a1b2c.png', png]]);
+  });
 });

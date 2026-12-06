@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
+import type { AssetMap, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
 import { LessonDocument, edit, footingOf, landing, limitMove, updateObject } from '../../../src/model';
 import { footingInClass } from '../../../src/model/in-class';
 import { measureText, run } from '../../helpers/editing';
+
+/** No files: none of the objects these tests copy needs one. */
+const noFiles: AssetMap = new Map();
 
 /**
  * The editing actions on objects that are turned, run on a lesson with no
@@ -120,7 +123,7 @@ describe('copies of a turned object', () => {
 
   it('are turned as it is when pasted, and a pasted button shows the pasted answer', () => {
     const { doc, page } = open();
-    const clip = edit.copyObjects(page(), ['o3', 'o4'])!;
+    const clip = edit.copyObjects(page(), ['o3', 'o4'], noFiles)!;
     run(doc, edit.pasteObjects(page(), clip, ids(), measureText));
     // On the page they came from, ten points down and to the right.
     expect(byId(page(), 'o50')).toEqual({ ...upsideDown, id: 'o50', z: 4, x: 410, y: 210 });
@@ -310,7 +313,7 @@ describe('a turned stroke of ink, carried by the other editing actions', () => {
     const { doc, page } = open([standing]);
     let next = 50;
     const newId = (): string => `o${next++}`;
-    run(doc, edit.pasteObjects(page(), edit.copyObjects(page(), ['o1'])!, newId, measureText));
+    run(doc, edit.pasteObjects(page(), edit.copyObjects(page(), ['o1'], noFiles)!, newId, measureText));
     run(doc, edit.duplicateObjects(page(), ['o1'], newId, measureText));
     run(doc, edit.dragCopies(page(), ['o1'], 40, 0, newId, measureText));
     for (const id of ['o50', 'o51', 'o52']) expect(byId<InkObject>(page(), id).rotation, id).toBe(90);

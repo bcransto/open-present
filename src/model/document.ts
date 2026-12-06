@@ -49,6 +49,19 @@ export class LessonDocument {
     this.#notify();
   }
 
+  /**
+   * Takes files into the lesson's own, each under the path given: those that
+   * come with objects pasted from another lesson. A file the lesson already
+   * holds under that path is left as it is. A read-only lesson takes none.
+   *
+   * This is no step to undo. A file that nothing in the lesson names is not
+   * written when the lesson is saved, so one whose paste is undone is not kept.
+   */
+  takeAssets(files: AssetMap): void {
+    if (this.readOnly) return;
+    for (const [path, bytes] of files) if (!this.assets.has(path)) this.assets.set(path, bytes);
+  }
+
   /** Runs a command. Throws a CommandError, with the lesson untouched, if it cannot be done. */
   execute(command: Command): void {
     if (this.readOnly) throw new CommandError('This lesson is open read-only.');

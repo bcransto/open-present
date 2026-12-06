@@ -16,6 +16,11 @@ type Report = (path: string, message: string) => void;
 const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
 const ASSET_PATH = /^assets\/[\w.-]+$/;
 
+/** True if the value is the path of a file kept inside a lesson file: straight inside `assets/`, and nowhere else. */
+export function isAssetPath(value: unknown): value is string {
+  return typeof value === 'string' && ASSET_PATH.test(value);
+}
+
 /** `pages[0].objects[2].fontSize must be more than 0` */
 export function describeIssue(issue: Issue): string {
   return `${issue.path || 'lesson'} ${issue.message}`;
@@ -179,8 +184,7 @@ const CHECKS: Record<ObjectType, KindCheck> = {
 
 /** The path of a file kept inside the lesson file: straight inside `assets/`, and nowhere else. */
 function wantAsset(o: Fields, key: string, path: string, report: Report): void {
-  const value = o[key];
-  if (typeof value !== 'string' || !ASSET_PATH.test(value)) report(at(path, key), 'must be a file inside assets/');
+  if (!isAssetPath(o[key])) report(at(path, key), 'must be a file inside assets/');
 }
 
 function checkBackground(value: unknown, path: string, report: Report): void {

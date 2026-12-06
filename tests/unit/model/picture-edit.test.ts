@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { ImageObject, LessonObject, Page, ShapeObject } from '../../../src/format';
+import type { AssetMap, ImageObject, LessonObject, Page, ShapeObject } from '../../../src/format';
+import { clipAssets, parseClip, serializeClip } from '../../../src/format';
 import { LessonDocument, blankLesson, edit, hiddenOn, selectableOn } from '../../../src/model';
 import { measureText, run } from '../../helpers/editing';
+
+/** A lesson's files with none in them: the picture's own file is not there, and a clip is made without it. */
+const noFiles: AssetMap = new Map();
 
 /**
  * A picture, carried by the editing actions that carry a rectangle. None of
@@ -73,7 +77,7 @@ describe('a picture, carried by the editing actions', () => {
 
   it('is copied and pasted, duplicated and dragged as a copy, each copy showing the same file', () => {
     const { doc, page } = open();
-    const clip = edit.copyObjects(page(), ['o1'])!;
+    const clip = edit.copyObjects(page(), ['o1'], noFiles)!;
     run(doc, edit.pasteObjects(page(), clip, ids(doc), measureText));
     // On the page it came from, a copy lands ten points down and to the right.
     expect(byId(page(), 'o3')).toEqual({ ...picture, id: 'o3', z: 2, x: 50, y: 70 });
@@ -88,7 +92,7 @@ describe('a picture, carried by the editing actions', () => {
   it('is cut and deleted, and taken off the button that showed it', () => {
     const { doc, page } = open();
     run(doc, edit.setTapTarget(page(), byId(page(), 'o2'), 'o1', true));
-    const cut = edit.cutObjects(page(), ['o1'])!;
+    const cut = edit.cutObjects(page(), ['o1'], noFiles)!;
     run(doc, cut.command);
     expect(page().objects.map((object) => object.id)).toEqual(['o2']);
     expect(byId<ShapeObject>(page(), 'o2').onTap).toEqual({ toggle: [] });
@@ -172,5 +176,54 @@ describe('adding a picture', () => {
       'The new object is not valid: asset must be a file inside assets/.',
     );
     expect(JSON.stringify(doc.lesson)).toBe(before);
+  });
+});
+
+describe('copying a picture to another lesson', () => {
+  const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+  const other = new Uint8Array([9, 9, 9]);
+
+  /** The lesson with the picture's file in its files, beside one that nothing on the page shows. */
+  function withItsFile(): { doc: LessonDocument; page: () => Page } {
+    const opened = open();
+    opened.doc.assets.set(picture.asset, png);
+    opened.doc.assets.set('assets/ffffff.pdf', other);
+    return opened;
+  }
+
+  it('puts the picture’s file on the clipboard with it, and no other file of the lesson’s', () => {
+    const { doc, page } = withItsFile();
+    const clip = edit.copyObjects(page(), ['o1', 'o2'], doc.assets)!;
+    expect([...clipAssets(clip)]).toEqual([[picture.asset, png]]);
+    // A copy of what needs no file brings none.
+    expect(edit.copyObjects(page(), ['o2'], doc.assets)).not.toHaveProperty('assets');
+  });
+
+  it('brings the file to the lesson it is pasted into, where the picture then shows it', () => {
+    const { doc, page } = withItsFile();
+    // As it crosses to another window: as text.
+    const text = serializeClip(edit.cutObjects(page(), ['o1'], doc.assets)!.clip);
+
+    const second = new LessonDocument(blankLesson());
+    const read = parseClip(text);
+    if (!read.ok) throw new Error(read.why);
+    second.takeAssets(clipAssets(read.clip));
+    run(second, edit.pasteObjects(second.lesson.pages[0]!, read.clip, () => second.newId('o'), measureText));
+
+    expect(second.lesson.pages[0]!.objects).toEqual([{ ...picture, z: 0 }]);
+    expect([...second.assets]).toEqual([[picture.asset, png]]);
+  });
+
+  it('leaves a file the lesson already holds as it is, and gives a read-only lesson none', () => {
+    const mine = new Uint8Array([1]);
+    const second = new LessonDocument(blankLesson());
+    second.assets.set(picture.asset, mine);
+    second.takeAssets(new Map([[picture.asset, png], ['assets/000000.svg', other]]));
+    expect(second.assets.get(picture.asset)).toBe(mine);
+    expect(second.assets.get('assets/000000.svg')).toBe(other);
+
+    const readOnly = new LessonDocument(blankLesson(), { readOnly: true });
+    readOnly.takeAssets(new Map([[picture.asset, png]]));
+    expect(readOnly.assets.size).toBe(0);
   });
 });

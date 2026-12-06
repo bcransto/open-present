@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CLIP_FORMAT, CLIP_VERSION, FORMAT_VERSION, LessonFormatError, clipOf, parseClip, serializeClip } from '../../../src/format';
-import type { Clip, LessonObject, Page } from '../../../src/format';
+import { CLIP_FORMAT, CLIP_VERSION, FORMAT_VERSION, LessonFormatError, clipAssets, clipOf, parseClip, serializeClip } from '../../../src/format';
+import type { AssetMap, Clip, LessonObject, Page } from '../../../src/format';
 import { sampleLesson } from '../../helpers/sample';
+
+/** No files: none of the objects these tests copy needs one. */
+const noFiles: AssetMap = new Map();
 
 /** Makes everything inside a value impossible to alter, so that any attempt to throws. */
 function deepFreeze<T>(value: T): T {
@@ -17,7 +20,7 @@ const page = (): Page => deepFreeze(sampleLesson().pages[0]!);
 /** The text of a clip of the sample page's text box and button, parsed again so that a test can damage it. */
 function raw(): { format: unknown; formatVersion: unknown; lesson: { formatVersion: number; pages: Array<Record<string, unknown> & { objects: Array<Record<string, unknown>> }> } } {
   const from = page();
-  return JSON.parse(serializeClip(clipOf(from, from.objects.slice(0, 2))));
+  return JSON.parse(serializeClip(clipOf(from, from.objects.slice(0, 2), noFiles)));
 }
 
 /** What reading a damaged clip says is wrong with it. */
@@ -29,7 +32,7 @@ const whyNot = (value: unknown): string => {
 describe('a clip', () => {
   it('has a name and a version of its own, and holds a lesson of one page in the format of the day', () => {
     const from = page();
-    const clip = clipOf(from, from.objects.slice(0, 2));
+    const clip = clipOf(from, from.objects.slice(0, 2), noFiles);
 
     expect(clip.format).toBe('openpresent-clip');
     expect(clip.format).toBe(CLIP_FORMAT);
@@ -41,7 +44,7 @@ describe('a clip', () => {
 
   it('holds the objects as they are, on a page the size of the one they came from, and not what was behind them', () => {
     const from = page();
-    const [held] = clipOf(from, from.objects.slice(0, 2)).lesson.pages;
+    const [held] = clipOf(from, from.objects.slice(0, 2), noFiles).lesson.pages;
 
     expect(held!.objects).toEqual(from.objects.slice(0, 2));
     expect(held!.size).toEqual([612, 792]);
@@ -52,7 +55,7 @@ describe('a clip', () => {
 
   it('comes back from its text as it went in', () => {
     const from = page();
-    const clip = clipOf(from, from.objects);
+    const clip = clipOf(from, from.objects, noFiles);
     const read = parseClip(serializeClip(clip));
 
     expect(read).toEqual({ ok: true, clip });
@@ -60,7 +63,7 @@ describe('a clip', () => {
 
   it('is written as one line of JSON that starts with its name and version', () => {
     const from = page();
-    const text = serializeClip(clipOf(from, from.objects.slice(0, 1)));
+    const text = serializeClip(clipOf(from, from.objects.slice(0, 1), noFiles));
     expect(text.startsWith('{"format":"openpresent-clip","formatVersion":1,"lesson":{"format":"openpresent",')).toBe(true);
     expect(text).not.toContain('\n');
   });
@@ -68,9 +71,9 @@ describe('a clip', () => {
   it('is not written if what it holds would not open as a lesson', () => {
     const from = page();
     const broken = { ...from.objects[0]!, fontSize: 0 } as LessonObject;
-    expect(() => serializeClip(clipOf(from, [broken]))).toThrow(LessonFormatError);
+    expect(() => serializeClip(clipOf(from, [broken], noFiles))).toThrow(LessonFormatError);
     // The same id twice, which no lesson may hold.
-    expect(() => serializeClip(clipOf(from, [from.objects[0]!, from.objects[0]!]))).toThrow(LessonFormatError);
+    expect(() => serializeClip(clipOf(from, [from.objects[0]!, from.objects[0]!], noFiles))).toThrow(LessonFormatError);
   });
 });
 
@@ -159,5 +162,71 @@ describe('reading a clip', () => {
     const clip = (read as { clip: Clip }).clip;
     expect(clip.lesson.pages[0]!.objects[2]).toEqual({ id: 'o7', type: 'sticker', layer: 'upper', z: 4, glitter: true });
     expect(clip).not.toHaveProperty('wrapping');
+  });
+});
+
+describe('the files a clip carries', () => {
+  const png = new Uint8Array([137, 80, 78, 71, 0, 255, 254, 7]);
+  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+  const picture = (id: string, asset: string): LessonObject => ({ id, type: 'image', layer: 'middle', z: 9, x: 10, y: 10, width: 40, height: 40, asset }) as LessonObject;
+  /** A lesson's files: two pictures' and the PDF behind the page. */
+  const files = (): AssetMap => new Map([['assets/0a1b2c.png', png], ['assets/4d5e6f.svg', svg], ['assets/3f9a0c.pdf', new Uint8Array([37, 80, 68, 70])]]);
+
+  it('are the files its pictures show, each once, and nothing else of the lesson’s', () => {
+    const from = page();
+    const clip = clipOf(from, [from.objects[0]!, picture('o7', 'assets/0a1b2c.png'), picture('o8', 'assets/0a1b2c.png')], files());
+    expect(Object.keys(clip.assets!)).toEqual(['assets/0a1b2c.png']);
+    expect([...clipAssets(clip)]).toEqual([['assets/0a1b2c.png', png]]);
+  });
+
+  it('come back from its text byte for byte', () => {
+    const from = page();
+    const clip = clipOf(from, [picture('o7', 'assets/0a1b2c.png'), picture('o8', 'assets/4d5e6f.svg')], files());
+    const text = serializeClip(clip);
+    expect(text).not.toContain('\n');
+    const read = parseClip(text);
+    expect(read).toEqual({ ok: true, clip });
+    expect([...clipAssets((read as { clip: Clip }).clip)]).toEqual([['assets/0a1b2c.png', png], ['assets/4d5e6f.svg', svg]]);
+  });
+
+  it('are not there at all when nothing copied needs a file, so such a clip is written as it always was', () => {
+    const from = page();
+    const clip = clipOf(from, from.objects.slice(0, 2), files());
+    expect(clip).not.toHaveProperty('assets');
+    expect(serializeClip(clip)).toBe(serializeClip(clipOf(from, from.objects.slice(0, 2), noFiles)));
+    expect(serializeClip(clip).endsWith(']}]}}')).toBe(true);
+    expect(clipAssets(clip).size).toBe(0);
+  });
+
+  it('leave out a file that is missing from the lesson: the picture goes without it', () => {
+    const from = page();
+    const clip = clipOf(from, [picture('o7', 'assets/aaaaaa.png')], files());
+    expect(clip).not.toHaveProperty('assets');
+    expect(parseClip(serializeClip(clip))).toEqual({ ok: true, clip });
+  });
+
+  it('are given only where an object in the clip names them, whatever else a clip was made to carry', () => {
+    const from = page();
+    const made = JSON.parse(serializeClip(clipOf(from, [picture('o7', 'assets/0a1b2c.png')], files())));
+    made.assets['assets/eeeeee.png'] = 'AAAA';
+    const read = parseClip(JSON.stringify(made));
+    expect(read.ok).toBe(true);
+    expect([...clipAssets((read as { clip: Clip }).clip).keys()]).toEqual(['assets/0a1b2c.png']);
+  });
+
+  it('are refused, and the clip with them, when they are not set out as files inside assets/ in base64', () => {
+    const from = page();
+    const made = (): { assets: unknown } => JSON.parse(serializeClip(clipOf(from, [picture('o7', 'assets/0a1b2c.png')], files())));
+    const damaged: Array<[what: string, assets: unknown]> = [
+      ['a list', ['AAAA']],
+      ['text', 'AAAA'],
+      ['nothing', null],
+      ['a file outside assets/', { '../secrets.png': 'AAAA' }],
+      ['a file in a folder inside assets/', { 'assets/more/0a1b2c.png': 'AAAA' }],
+      ['bytes that are not text', { 'assets/0a1b2c.png': [137, 80] }],
+      ['text that is not base64', { 'assets/0a1b2c.png': 'not base64!' }],
+      ['base64 cut short', { 'assets/0a1b2c.png': 'AAA' }],
+    ];
+    for (const [what, assets] of damaged) expect(whyNot({ ...made(), assets }), what).toBe('invalid');
   });
 });

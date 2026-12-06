@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clipObjects, clipOf, parseClip, serializeClip } from '../../../src/format';
-import type { Clip, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
+import type { AssetMap, Clip, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
 import {
   CommandError,
   DEFAULT_SHAPE_STYLE,
@@ -15,6 +15,9 @@ import {
 } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { measureText, run } from '../../helpers/editing';
+
+/** No files: none of the objects these tests copy needs one. */
+const noFiles: AssetMap = new Map();
 
 /**
  * Every editing action, run on a lesson with no screen. Each test opens the
@@ -1093,7 +1096,7 @@ describe('what is hidden while teaching', () => {
 describe('copying objects', () => {
   it('holds the objects asked for, as they are, in the order they sit on the page', async () => {
     const { page } = await open();
-    const clip = edit.copyObjects(page(), ['o6', 'o5']);
+    const clip = edit.copyObjects(page(), ['o6', 'o5'], noFiles);
     expect(clipObjects(clip!)).toEqual([byId(page(), 'o5'), byId(page(), 'o6')]);
     expect(clipObjects(clip!)[0]).toBe(byId(page(), 'o5'));
     // It is what goes on the clipboard, and comes back from there as it went.
@@ -1103,23 +1106,23 @@ describe('copying objects', () => {
   it('copies a locked object, which copying leaves where it is', async () => {
     const { doc, page } = await open();
     doc.execute(edit.setLocked(page(), ['o5'], true)!);
-    expect(clipObjects(edit.copyObjects(page(), ['o5'])!)).toEqual([byId(page(), 'o5')]);
+    expect(clipObjects(edit.copyObjects(page(), ['o5'], noFiles)!)).toEqual([byId(page(), 'o5')]);
   });
 
   it('leaves out class ink and a kind of object from a newer version, and has nothing to copy without the rest', async () => {
     const { doc, page } = await open();
     doc.execute(addObject('p1', { id: 'o30', type: 'sticker', layer: 'middle', z: 9 }));
-    expect(clipObjects(edit.copyObjects(page(), ['k1', 'o30', 'o7', 'k2'])!).map((object) => object.id)).toEqual(['o7']);
-    expect(edit.copyObjects(page(), ['k1', 'o30'])).toBeNull();
-    expect(edit.copyObjects(page(), ['o99'])).toBeNull();
-    expect(edit.copyObjects(page(), [])).toBeNull();
+    expect(clipObjects(edit.copyObjects(page(), ['k1', 'o30', 'o7', 'k2'], noFiles)!).map((object) => object.id)).toEqual(['o7']);
+    expect(edit.copyObjects(page(), ['k1', 'o30'], noFiles)).toBeNull();
+    expect(edit.copyObjects(page(), ['o99'], noFiles)).toBeNull();
+    expect(edit.copyObjects(page(), [], noFiles)).toBeNull();
   });
 });
 
 describe('pasting objects', () => {
   /** What copying these objects on a page puts on the clipboard, read back from its text as another window would read it. */
   function copied(page: Page, ...ids: string[]): Clip {
-    const read = parseClip(serializeClip(edit.copyObjects(page, ids)!));
+    const read = parseClip(serializeClip(edit.copyObjects(page, ids, noFiles)!));
     if (!read.ok) throw new Error(`The clip did not come back: ${read.why}.`);
     return read.clip;
   }
@@ -1256,7 +1259,7 @@ describe('pasting objects', () => {
     const sticker: LessonObject = { id: 'o30', type: 'sticker', layer: 'middle', z: 9 };
     const button: LessonObject = { ...byId(page(), 'o9'), onTap: { toggle: ['o30', 'k1', 'o7'] } };
     // No copy in the app makes a clip like this one. Another build, or anything else, could.
-    const clip = clipOf(page(), [byId(page(), 'k1'), sticker, byId(page(), 'o7'), button]);
+    const clip = clipOf(page(), [byId(page(), 'k1'), sticker, byId(page(), 'o7'), button], noFiles);
 
     paste(doc, second(), clip);
     const added = second().objects.slice(6);
@@ -1266,8 +1269,8 @@ describe('pasting objects', () => {
     ]);
     expect(byId(second(), 'o21').onTap).toEqual({ toggle: ['o20'] });
 
-    expect(edit.pasteObjects(second(), clipOf(page(), [byId(page(), 'k1'), sticker]), () => doc.newId('o'), measureText)).toBeNull();
-    expect(edit.pasteObjects(second(), clipOf(page(), []), () => doc.newId('o'), measureText)).toBeNull();
+    expect(edit.pasteObjects(second(), clipOf(page(), [byId(page(), 'k1'), sticker], noFiles), () => doc.newId('o'), measureText)).toBeNull();
+    expect(edit.pasteObjects(second(), clipOf(page(), [], noFiles), () => doc.newId('o'), measureText)).toBeNull();
   });
 
   it('brings a copy that would land off a smaller page back onto it, so that it can be found', async () => {
@@ -1342,7 +1345,7 @@ describe('cutting objects', () => {
   it('holds what it removes, as one step that undo puts back', async () => {
     const { doc, page } = await open();
     const [button, answer] = [byId(page(), 'o5'), byId(page(), 'o6')];
-    const cut = edit.cutObjects(page(), ['o6', 'o5']);
+    const cut = edit.cutObjects(page(), ['o6', 'o5'], noFiles);
     expect(clipObjects(cut!.clip)).toEqual([button, answer]);
 
     run(doc, cut!.command);
@@ -1353,7 +1356,7 @@ describe('cutting objects', () => {
 
   it('pastes back in the very place it was cut from, on the same page', async () => {
     const { doc, page } = await open();
-    const cut = edit.cutObjects(page(), ['o7'])!;
+    const cut = edit.cutObjects(page(), ['o7'], noFiles)!;
     doc.execute(cut.command);
     run(doc, edit.pasteObjects(page(), cut.clip, () => doc.newId('o'), measureText));
     expect(byId<ShapeObject>(page(), 'o20')).toMatchObject({ x: 320, y: 400 });
@@ -1363,14 +1366,14 @@ describe('cutting objects', () => {
     const { doc, page } = await open();
     doc.execute(edit.setLocked(page(), ['o5', 'o7'], true)!);
 
-    const cut = edit.cutObjects(page(), ['o5', 'o6', 'o7']);
+    const cut = edit.cutObjects(page(), ['o5', 'o6', 'o7'], noFiles);
     expect(clipObjects(cut!.clip).map((object) => object.id)).toEqual(['o6']);
     run(doc, cut!.command);
     expect(page().objects.map((object) => object.id)).toEqual(expect.arrayContaining(['o5', 'o7']));
     expect(page().objects.map((object) => object.id)).not.toContain('o6');
 
-    expect(edit.cutObjects(page(), ['o5', 'o7'])).toBeNull();
-    const ignoring = edit.cutObjects(page(), ['o5', 'o7'], 'ignored');
+    expect(edit.cutObjects(page(), ['o5', 'o7'], noFiles)).toBeNull();
+    const ignoring = edit.cutObjects(page(), ['o5', 'o7'], noFiles, 'ignored');
     expect(clipObjects(ignoring!.clip).map((object) => object.id)).toEqual(['o5', 'o7']);
     run(doc, ignoring!.command);
     expect(page().objects.map((object) => object.id)).not.toContain('o5');
@@ -1380,18 +1383,18 @@ describe('cutting objects', () => {
     const { doc, page } = await open();
     doc.execute(addObject('p1', { id: 'o30', type: 'sticker', layer: 'middle', z: 9 }));
 
-    const cut = edit.cutObjects(page(), ['k1', 'o30', 'o7']);
+    const cut = edit.cutObjects(page(), ['k1', 'o30', 'o7'], noFiles);
     expect(clipObjects(cut!.clip).map((object) => object.id)).toEqual(['o7']);
     run(doc, cut!.command);
     expect(page().objects.map((object) => object.id)).toEqual(expect.arrayContaining(['k1', 'o30']));
 
-    expect(edit.cutObjects(page(), ['k1', 'o30'])).toBeNull();
-    expect(edit.cutObjects(page(), ['o99'])).toBeNull();
+    expect(edit.cutObjects(page(), ['k1', 'o30'], noFiles)).toBeNull();
+    expect(edit.cutObjects(page(), ['o99'], noFiles)).toBeNull();
   });
 
   it('takes what it removes off any button that showed it, as deleting does', async () => {
     const { doc, page } = await open();
-    run(doc, edit.cutObjects(page(), ['o7'])!.command);
+    run(doc, edit.cutObjects(page(), ['o7'], noFiles)!.command);
     expect(byId(page(), 'o9').onTap).toEqual({ toggle: ['o8'] });
   });
 });

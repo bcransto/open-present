@@ -1,5 +1,5 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
-import type { Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
+import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
 import { alignMoves, distributeMoves, limitMove, measure, moveOntoPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
@@ -756,12 +756,15 @@ function isClassInkOn(page: Page, id: string): boolean {
 
 /**
  * What copying these objects puts on the clipboard: the ones that can be
- * copied, as they are, in the order they sit on the page. A locked object is
- * copied like any other. `null` if none of them can be copied.
+ * copied, as they are, in the order they sit on the page, with the files
+ * they need, which is a picture's file. A locked object is copied like any
+ * other. `null` if none of them can be copied.
+ *
+ * @param assets the lesson's files, which the copied pictures' files are taken from
  */
-export function copyObjects(page: Page, ids: readonly string[]): Clip | null {
+export function copyObjects(page: Page, ids: readonly string[], assets: AssetMap): Clip | null {
   const objects = objectsOn(page, ids).filter(canBeCopied);
-  return objects.length > 0 ? clipOf(page, objects) : null;
+  return objects.length > 0 ? clipOf(page, objects, assets) : null;
 }
 
 /**
@@ -769,17 +772,23 @@ export function copyObjects(page: Page, ids: readonly string[]): Clip | null {
  * the page. A cut holds exactly what it removes. So a locked object, which
  * is not removed, is not copied either, and neither is anything that cannot
  * be copied, which stays on the page. `null` if that leaves nothing.
+ *
+ * @param assets the lesson's files, which the cut pictures' files are taken from
  */
-export function cutObjects(page: Page, ids: readonly string[], locks: Locks = 'kept'): { clip: Clip; command: Command } | null {
+export function cutObjects(page: Page, ids: readonly string[], assets: AssetMap, locks: Locks = 'kept'): { clip: Clip; command: Command } | null {
   const objects = unlockedOn(page, ids, locks).filter(canBeCopied);
   if (objects.length === 0) return null;
-  return { clip: clipOf(page, objects), command: removeObjects(page.id, idsOf(objects), 'Cut') };
+  return { clip: clipOf(page, objects, assets), command: removeObjects(page.id, idsOf(objects), 'Cut') };
 }
 
 /**
  * Adds copies of what a clip holds to a page, as one step. See `copiesOnto`
  * for what a copy is and where it lands. `null` if the clip holds nothing
  * that can be pasted.
+ *
+ * The files the clip brings are not added here, since a lesson's files are
+ * no part of what a step changes or undoes: whoever pastes hands them to the
+ * lesson first, with `LessonDocument.takeAssets`.
  *
  * @param newId gives an id no object in the lesson has. It is asked once for each object pasted, from the bottom one up.
  */
