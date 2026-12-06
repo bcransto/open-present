@@ -1,5 +1,5 @@
 import { isKnownObject } from '../format';
-import type { KnownObject, LessonObject, ObjectType, Page, ShapeKind } from '../format';
+import type { KnownObject, LessonObject, ObjectType, Page, ShapeKind, Turned } from '../format';
 import type { Axis } from './arrange';
 import type { ObjectPatch } from './commands';
 import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
@@ -134,7 +134,7 @@ function fullTurn(degrees: number): number {
  * the point, and the amount is added to its angle. One that ends upright
  * carries no angle at all, as it did before it was ever turned.
  */
-function turnedByAngle(object: { x: number; y: number; rotation?: number }, degrees: number, about: Point): ObjectPatch {
+function turnedByAngle(object: { x: number; y: number } & Turned, degrees: number, about: Point): ObjectPatch {
   const [x, y] = turnedAbout([object.x, object.y], about, degrees);
   const rotation = fullTurn((object.rotation ?? 0) + degrees);
   return { x: saved(x), y: saved(y), rotation: rotation === 0 ? undefined : rotation };

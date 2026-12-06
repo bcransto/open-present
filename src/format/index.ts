@@ -31,6 +31,7 @@ export type {
   TapAction,
   TextAlign,
   TextObject,
+  Turned,
   UnknownObject,
 } from './types';
 export { describeIssue, validateLesson, validateObject, validatePage } from './validate';
