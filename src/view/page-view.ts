@@ -66,6 +66,8 @@ export class PageView {
   readonly #resizeObserver: ResizeObserver;
   #stopWatchingPixelRatio = (): void => {};
   #page: Page | null = null;
+  /** The object whose handles are showing, as it was last given, if any are. */
+  #withHandles: LessonObject | null = null;
   #assets: AssetMap = new Map();
   #scale = 1;
 
@@ -91,7 +93,11 @@ export class PageView {
     this.ink = new InkLayer(this.surface);
     this.overlay = new Overlay(this.surface);
     this.#background = new PdfBackground(this.sheet);
-    this.#resizeObserver = new ResizeObserver(() => this.#layout());
+    this.#resizeObserver = new ResizeObserver(() => {
+      this.#layout();
+      // The handles are sized and placed in screen pixels, which the page's new size has changed.
+      if (this.#page) this.showHandlesOf(this.#withHandles, this.#page);
+    });
     this.#resizeObserver.observe(this.viewport);
     this.#watchPixelRatio();
   }
@@ -146,6 +152,7 @@ export class PageView {
    * handle is given, to keep its handles on it.
    */
   showHandlesOf(object: LessonObject | null, page: Page): void {
+    this.#withHandles = object;
     this.overlay.showHandles(object && this.#handlesOf(object, page));
   }
 
@@ -153,7 +160,8 @@ export class PageView {
     const turn = turnHandleOf(object, page, this.measureText, TURN_HANDLE_REACH / this.#scale);
     if (!turn) return null;
     const resize = handlesOf(object, page, this.measureText);
-    return { resize, hold: handleHold(resize, this.#scale), turn, turned: rotationOf(object) };
+    const turned = rotationOf(object);
+    return { resize, hold: handleHold(resize, this.#scale, turned), turn, turned };
   }
 
   /**

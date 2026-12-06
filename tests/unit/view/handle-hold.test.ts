@@ -13,14 +13,27 @@ describe('how wide the hold of a handle is on screen', () => {
     expect(handleHold(box(0, 0, 40, 40), 1)).toBe(20);
   });
 
-  it('is no wider than the nearest handle is from the middle of them all, so the middle half of the object is its own', () => {
+  it('is no wider than the nearest handle is from the middle of them all, across or down, so the middle half of the object is its own', () => {
     // 16 pixels square: its side handles are 8 from the middle, and reach 4 in from each edge.
     expect(handleHold(box(100, 100, 16, 16), 1)).toBe(8);
     // The shorter side decides.
     expect(handleHold(box(100, 100, 300, 24), 1)).toBe(12);
     // A text box has a handle at each side, and a line one at each end.
     expect(handleHold([{ at: [100, 50] }, { at: [130, 50] }], 1)).toBe(15);
-    expect(handleHold([{ at: [100, 100] }, { at: [106, 108] }], 1)).toBe(6);
+    expect(handleHold([{ at: [100, 100] }, { at: [110, 124] }], 1)).toBe(12);
+  });
+
+  it('leaves the middle half to a picture, which has handles at its corners alone', () => {
+    const corners = (size: number): Array<{ at: [number, number] }> => [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => ({ at: [100 + size * x!, 100 + size * y!] }));
+    // 16 pixels square: a corner's hold of 8 reaches 4 in from each edge, as a side's does.
+    expect(handleHold(corners(16), 1)).toBe(8);
+    // A wide one has room along its length, and its corners are as far apart as they need be.
+    expect(handleHold([{ at: [0, 0] }, { at: [100, 0] }, { at: [100, 10] }, { at: [0, 10] }], 1)).toBe(20);
+  });
+
+  it('leaves the middle half of a slanting line to the line', () => {
+    // 20 across and 20 down: each hold is a square, and reaches 5 across and 5 down from its end.
+    expect(handleHold([{ at: [100, 100] }, { at: [120, 120] }], 1)).toBe(10);
   });
 
   it('goes by the size on screen, not on the page', () => {
@@ -29,8 +42,11 @@ describe('how wide the hold of a handle is on screen', () => {
   });
 
   it('is the same however the object is turned', () => {
+    // Turned 45 degrees about its corner. Its handles are drawn turned with it, so it is its own across and down that count.
     const turned = box(0, 0, 16, 16).map(({ at: [x, y] }) => ({ at: [100 + (x - y) * Math.SQRT1_2, 100 + (x + y) * Math.SQRT1_2] as [number, number] }));
-    expect(handleHold(turned, 1)).toBeCloseTo(8, 10);
+    expect(handleHold(turned, 1, 45)).toBeCloseTo(8, 10);
+    const corners = [turned[0]!, turned[2]!, turned[4]!, turned[6]!];
+    expect(handleHold(corners, 1, 45)).toBeCloseTo(8, 10);
   });
 
   it('is never less than 6 pixels, which is as small as can be taken hold of', () => {

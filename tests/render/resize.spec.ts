@@ -260,6 +260,20 @@ test.describe('a small object, whose handles would cover it', () => {
     expect(pressed).toBe('o1');
   });
 
+  test('has its handles sized again when the window is made bigger, and the page with it', async ({ page }) => {
+    await clickAt(page, 106, 106);
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+    const widths = async (): Promise<[hold: number, square: number]> => [
+      (await handle(page, 'top-left').boundingBox())!.width,
+      (await page.locator('.op-object[data-object-id="o1"]').boundingBox())!.width,
+    ];
+    const [, before] = await widths();
+    await page.setViewportSize({ width: 1900, height: 720 });
+    await expect.poll(async () => (await widths())[1]).toBeGreaterThan(before * 1.3);
+    // Half as wide as the square is now, as before, and not left the size they were.
+    await expect.poll(async () => { const [hold, square] = await widths(); return Math.abs(hold - square / 2); }).toBeLessThan(0.5);
+  });
+
   test('is moved by a drag from its middle once it is selected, and not resized', async ({ page }) => {
     await clickAt(page, 106, 106);
     await expect.poll(() => selectedIds(page)).toEqual(['o1']);
