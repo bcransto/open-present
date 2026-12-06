@@ -888,8 +888,13 @@ test.describe('a polygon being drawn corner by corner is dropped, with nothing a
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toHaveText('1 / 2');
     await expectDropped(page);
+    // Back on the page it was begun on, nothing of it is kept: the next press is a first corner, not a fourth.
     await page.keyboard.press('ArrowRight');
-    await expectDropped(page);
+    await expect(counter(page)).toHaveText('2 / 2');
+    await clickAt(page, [400, 200]);
+    await expect(guide(page).locator('circle')).toHaveCount(1);
+    await page.keyboard.press('Enter');
+    await expect(polygonsOnPage(page)).toHaveCount(0);
   });
 
   test('by a key that changes the page, which then does what it does', async ({ page }) => {
@@ -924,6 +929,28 @@ test.describe('a polygon being drawn corner by corner is dropped, with nothing a
       [clientX, clientY] as const,
     );
     await expect(guide(page).locator('circle')).toHaveCount(3);
+  });
+
+  test('and a second finger pressing and lifting while a corner is held puts down nothing, and does not let go of the corner', async ({ page }) => {
+    await partWay(page);
+    // The fourth corner is held by the mouse.
+    await dragOnPage(page, [[200, 300], [220, 330]], { release: false });
+    const [clientX, clientY] = await pointOnScreen(page, 400, 400);
+    await page.evaluate(
+      ([x, y]) => {
+        const target = document.elementFromPoint(x, y) ?? document.body;
+        for (const kind of ['pointerdown', 'pointermove', 'pointerup']) target.dispatchEvent(new PointerEvent(kind, { pointerId: 99, pointerType: 'touch', isPrimary: false, button: 0, bubbles: true, clientX: x, clientY: y }));
+      },
+      [clientX, clientY] as const,
+    );
+    // Still three corners down, and the one that is held is still the mouse's to place.
+    await expect(guide(page).locator('circle')).toHaveCount(3);
+    expect(await guideRunsTo(page)).toEqual([220, 330]);
+    await page.mouse.move(...(await pointOnScreen(page, 240, 350)), { steps: 2 });
+    await page.mouse.up();
+    await expect(guide(page).locator('circle')).toHaveCount(4);
+    await page.keyboard.press('Enter');
+    expect(rounded((await polygonNow(page, NEW)).points)).toEqual([[100, 100], [300, 180], [100, 260], [240, 350]]);
   });
 });
 
