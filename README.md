@@ -121,7 +121,12 @@ does. Selecting changes nothing in the lesson, so there is nothing to undo.
 dragging one resizes it. A rectangle or an ellipse has eight, at its corners and sides, and can be
 made no less than a point across or down. A polygon has the same eight, on the box around its
 corners, and dragging one scales its corners with the box: its outline stays as wide as it was. A polygon whose
-corners are all in one line has no size the other way to scale, so it has two handles only, at the ends of that line. A line has one at each end, which can go anywhere. A text
+corners are all in one line has no size the other way to scale, so it has two handles only, at the ends of that line.
+Only a polygon's corners are saved, each to a hundredth of a point, and nothing remembers the shape it was. So resizing
+wears it a little: made bigger and back, or as small as half its size and back, each corner is within two hundredths of
+a point of where it was. Made much smaller and back it is worse, by about as many times as it was made smaller: a
+polygon 200 points across squeezed to one point across and back can have a corner most of a point out. Undo puts it
+back exactly. Turning and flipping do not wear it at all. A line has one at each end, which can go anywhere. A text
 box has one at each side: only its width is set, no less than ten points, its height follows its
 words, and from then on it wraps at that width instead of hugging them. Ink has none. With Shift
 held, a rectangle, an ellipse or a polygon dragged by a corner keeps its proportions, and a line keeps its

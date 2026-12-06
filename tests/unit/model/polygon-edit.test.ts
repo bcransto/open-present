@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
 import { parseClip, serializeClip } from '../../../src/format';
-import { LessonDocument, blankLesson, boxSelection, edit, paintOf, handlesOf, hiddenOn, keepsProportions, selectableOn } from '../../../src/model';
+import { LessonDocument, blankLesson, boxSelection, edit, paintOf, regularPolygon, handlesOf, hiddenOn, keepsProportions, selectableOn } from '../../../src/model';
 import type { Handle } from '../../../src/model';
 import { outlineOf } from '../../../src/model/kinds';
 import { measureText, run } from '../../helpers/editing';
@@ -257,7 +257,7 @@ describe('a polygon, sized as a rectangle is', () => {
     }
   });
 
-  it('that is turned keeps its size when it is resized to the same size: its corners are not worn by it', () => {
+  it('that is turned is left exactly as it is, and nothing is saved, when a handle is let go where it was', () => {
     const { page } = open();
     const turned: PolygonObject = { ...triangle, rotation: 30 };
     const from = handlesOf(turned, page(), measureText).find((each) => each.handle === 'right')!.at;
@@ -367,6 +367,35 @@ describe('adding a polygon', () => {
     run(doc, edit.addPolygon(page(), 'o3', paint, handed));
     expect(handed).toEqual([[300.004, 100], [400, 100], [350, 180]]);
     expect(byId(page(), 'o3').points).not.toBe(handed);
+  });
+});
+
+describe('the wear of resizing a polygon, which is saved as its corners alone, each to a hundredth of a point', () => {
+  /** Seven equal sides in a box 200 points by 150 with its corner at 40, 60. */
+  const heptagon: PolygonObject = { ...triangle, points: regularPolygon(7, { left: 40, top: 60, width: 200, height: 150 }) };
+
+  /** The polygon after its bottom-right corner is dragged to a size and then back to the size it was, and how far its worst corner is from where it began, in points, across or down. */
+  function thereAndBack(start: PolygonObject, width: number, height: number): number {
+    const doc = new LessonDocument({ lesson: { ...blankLesson().lesson, pages: [{ id: 'p1', size: [612, 792], background: null, objects: [start] }] }, assets: new Map() });
+    const page = (): Page => doc.lesson.pages[0]!;
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [40 + width, 60 + height], false, measureText));
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [240, 210], false, measureText));
+    const now = byId(page(), 'o1').points;
+    return Math.max(...now.flatMap(([x, y], index) => [Math.abs(x - start.points[index]![0]), Math.abs(y - start.points[index]![1])]));
+  }
+
+  it('is no more than two hundredths of a point for a polygon made bigger and back, or as small as half its size and back', () => {
+    for (const [width, height] of [[300, 225], [333.33, 170.5], [500, 700], [100, 75], [140.4, 99.9]] as const) {
+      expect(thereAndBack(heptagon, width, height), `${width} by ${height}`).toBeLessThanOrEqual(0.02);
+    }
+    // The box around its corners is exactly the box it had.
+    expect(thereAndBack({ ...heptagon, points: [[40, 60], [240, 60], [240, 210], [40, 210]] }, 100, 75)).toBe(0);
+  });
+
+  it('grows with how small it was made: squeezed to a point across and back, a corner can be most of a point out, and never more than a whole one', () => {
+    const worn = thereAndBack(heptagon, 1, 1);
+    expect(worn).toBeGreaterThan(0.02);
+    expect(worn).toBeLessThanOrEqual(1);
   });
 });
 
