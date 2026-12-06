@@ -410,3 +410,141 @@ test.describe('a picture copied to another lesson', () => {
     expect(readLessonFile(bytes).lesson.pages.map((each) => each.objects.length)).toEqual([1, 2]);
   });
 });
+
+test.describe('a picture, worked on as a rectangle is', () => {
+  /** Opens a lesson with one picture on it, 200 points by 150 with its corner at 60, 80, and selects it. */
+  async function openWithOne(page: Page, fields: Partial<ImageObject> = {}): Promise<void> {
+    const assets: AssetMap = new Map();
+    const png = await addAsset(assets, quartersPng(), 'png');
+    await openLessonFile(page, 'Pictures', writeLessonFile({ lesson: lessonWith([picture('o1', png, fields)]), assets }));
+    await picturesDrawn(page, 1);
+  }
+
+  /** The picture as the lesson in the window has it, read from a saved copy. */
+  async function pictureNow(page: Page): Promise<ImageObject> {
+    await saveToDisk(page);
+    return readLessonFile((await readDiskFile(page, 'Pictures.op'))!).lesson.pages[0]!.objects[0] as ImageObject;
+  }
+
+  /** Drags one of the selected object's handles to a point on the page, in points. */
+  async function dragHandleTo(page: Page, name: string, to: [number, number], shift = false): Promise<void> {
+    const box = (await page.locator(`.op-handle[data-handle="${name}"]`).boundingBox())!;
+    const [x, y] = await pointOnScreen(page, ...to);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.move((box.x + box.width / 2 + x) / 2, (box.y + box.height / 2 + y) / 2, { steps: 3 });
+    await page.mouse.move(x, y, { steps: 3 });
+    await page.mouse.up();
+    if (shift) await page.keyboard.up('Shift');
+  }
+
+  test('is selected by a click, dragged, nudged, and deleted', async ({ page }) => {
+    await openWithOne(page);
+    await drawn(page, 'o1').click();
+    expect(await selectedIds(page)).toEqual(['o1']);
+    const from = await pointOnScreen(page, 160, 155);
+    const to = await pointOnScreen(page, 260, 255);
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 3 });
+    await page.mouse.move(...to, { steps: 3 });
+    await page.mouse.up();
+    await page.keyboard.press('Shift+ArrowRight');
+    const moved = await pictureNow(page);
+    expect(Math.abs(moved.x - 170)).toBeLessThan(1);
+    expect(Math.abs(moved.y - 180)).toBeLessThan(1);
+
+    await drawn(page, 'o1').click();
+    await page.keyboard.press('Backspace');
+    await expect(page.locator('.op-image')).toHaveCount(0);
+  });
+
+  test('has a handle at each corner and none on its sides, and its turning handle', async ({ page }) => {
+    await openWithOne(page);
+    await drawn(page, 'o1').click();
+    const names = await page.locator('.op-handle').evaluateAll((handles) => handles.map((handle) => (handle as HTMLElement).dataset.handle));
+    expect(names.sort()).toEqual(['bottom-left', 'bottom-right', 'top-left', 'top-right']);
+    await expect(page.locator('.op-turn-handle')).toHaveCount(1);
+  });
+
+  test('keeps its proportions when a corner is dragged, and is shown that way while it is', async ({ page }) => {
+    await openWithOne(page);
+    await drawn(page, 'o1').click();
+    // Dragged well across and a little down: the further way decides, and the height follows.
+    const corner = (await page.locator('.op-handle[data-handle="bottom-right"]').boundingBox())!;
+    const [x, y] = await pointOnScreen(page, 360, 240);
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 5 });
+    const shown = await drawn(page, 'o1').evaluate((element: HTMLElement) => parseFloat(element.style.width) / parseFloat(element.style.height));
+    expect(shown).toBeCloseTo(200 / 150, 2);
+    await page.mouse.up();
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Resize/);
+
+    const resized = await pictureNow(page);
+    expect(resized.width / resized.height).toBeCloseTo(200 / 150, 2);
+    expect(Math.abs(resized.width - 300)).toBeLessThan(2);
+    expect([resized.x, resized.y]).toEqual([60, 80]);
+  });
+
+  test('is squashed or stretched when Shift is held while a corner is dragged', async ({ page }) => {
+    await openWithOne(page);
+    await drawn(page, 'o1').click();
+    await dragHandleTo(page, 'bottom-right', [360, 240], true);
+    const resized = await pictureNow(page);
+    expect(Math.abs(resized.width - 300)).toBeLessThan(2);
+    expect(Math.abs(resized.height - 160)).toBeLessThan(2);
+  });
+
+  test('takes its height with it when its width is typed, and turns to a typed angle', async ({ page }) => {
+    await openWithOne(page);
+    await drawn(page, 'o1').click();
+    const arrange = page.getByRole('region', { name: 'Arrange' });
+    await arrange.getByLabel('W', { exact: true }).fill('100');
+    await arrange.getByLabel('W', { exact: true }).press('Enter');
+    await expect(arrange.getByLabel('H', { exact: true })).toHaveValue('75');
+    await arrange.getByLabel('Angle').fill('90');
+    await arrange.getByLabel('Angle').press('Enter');
+    // It is not flipped: there are no flip buttons for it.
+    await expect(arrange.getByRole('button', { name: 'Flip left to right' })).toHaveCount(0);
+    expect(await pictureNow(page)).toMatchObject({ width: 100, height: 75, rotation: 90 });
+  });
+
+  test('is dragged while teaching, which keeps where it was prepared, unless it is locked', async ({ page }) => {
+    await openWithOne(page);
+    await teach(page);
+    const from = await pointOnScreen(page, 160, 155);
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(from[0] + 30, from[1] + 20, { steps: 4 });
+    await page.mouse.move(from[0] + 60, from[1] + 40, { steps: 4 });
+    await page.mouse.up();
+    const moved = await pictureNow(page);
+    expect(moved).toMatchObject({ x: 60, y: 80 });
+    expect(moved.movedInClass![0]).toBeGreaterThan(20);
+
+    // Locked, it stays where it is.
+    await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Prep' }).click();
+    await page.getByRole('complementary', { name: 'Layers' }).getByRole('button', { name: 'Locked', exact: true }).click();
+    await teach(page);
+    const again = await pointOnScreen(page, 160 + moved.movedInClass![0], 155 + moved.movedInClass![1]);
+    await page.mouse.move(...again);
+    await page.mouse.down();
+    await page.mouse.move(again[0] + 60, again[1] + 40, { steps: 6 });
+    await page.mouse.up();
+    expect((await pictureNow(page)).movedInClass).toEqual(moved.movedInClass);
+  });
+
+  test('can be a button: tapped while teaching, it shows what it is set to show', async ({ page }) => {
+    const assets: AssetMap = new Map();
+    const png = await addAsset(assets, quartersPng(), 'png');
+    const lesson = lessonWith([picture('o1', png, { onTap: { toggle: ['o2'] }, locked: true }), picture('o2', png, { y: 300, hidden: true })]);
+    await openLessonFile(page, 'Pictures', writeLessonFile({ lesson, assets }));
+    await picturesDrawn(page, 2);
+    await teach(page);
+    await expect(drawn(page, 'o2')).toBeHidden();
+    await drawn(page, 'o1').click();
+    await expect(drawn(page, 'o2')).toBeVisible();
+  });
+});
