@@ -1,0 +1,26 @@
+page p1, 612 x 792 points, teach
+o6  order 0  opacity 1  box 240 330 100 50
+    line  box 240 330 100 50  fill none  stroke rgb(107, 63, 160)  2px
+    line  box 240 330 100 50  fill none  stroke rgba(0, 0, 0, 0)  8.52537px
+o1  order 1  opacity 1  box 60 40 99.56 35
+    words "Groups"  box 60 40 99.56 35  rgb(28, 37, 48)  28px 700 normal left
+o2  order 2  opacity 1  box 100 120 160 80
+    rect  box 100 120 160 80  fill rgb(253, 240, 196)  stroke rgb(192, 57, 43)  2px
+o3  order 3  opacity 1  box 120 140 54.05 22.5
+    words "A label"  box 120 140 54.05 22.5  rgb(28, 37, 48)  18px 400 normal left
+o5  order 4  opacity 1  box 100 320 120 70
+    ellipse  box 100 320 120 70  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  3px
+o7  order 5  opacity 1  box 360 320 120 70
+    rect  box 360 320 120 70  fill rgb(233, 226, 245)  stroke rgb(107, 63, 160)  1px
+    words "Locked"  box 360 320 120 70  rgb(28, 37, 48)  14px 500 normal center
+o8  order 6  opacity 1  box 384 138 160 80
+    rect  box 384 138 160 80  fill rgb(253, 240, 196)  stroke rgb(192, 57, 43)  2px
+o9  order 7  opacity 1  box 404 158 54.05 22.5
+    words "A label"  box 404 158 54.05 22.5  rgb(28, 37, 48)  18px 400 normal left
+o11  order 8  opacity 1  box 100 460 120 60
+    rect  box 100 460 120 60  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Left over"  box 100 460 120 60  rgb(28, 37, 48)  14px 500 normal center
+o4  order 9  opacity 1  box 108 213 144 9
+    path  box 108.25 213.25 143.49 6.93  fill rgb(28, 37, 48)  stroke none  1px  outline 1458 characters, dd3ed075
+o10  order 10  opacity 1  box 368 213 144 9
+    path  box 368.25 213.25 143.49 6.93  fill rgb(28, 37, 48)  stroke none  1px  outline 1458 characters, 82b84c10
