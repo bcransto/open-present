@@ -255,7 +255,8 @@ async function main(): Promise<void> {
         throw new UsageError(`${file} is not JSON.`);
       }
       if (!Array.isArray(steps)) throw new UsageError(`${file} must hold a list of steps.`);
-      if (!values.out) throw new UsageError('Say where to save the lesson, with --out.');
+      const out = values.out;
+      if (!out) throw new UsageError('Say where to save the lesson, with --out.');
       if (values.lesson && values.pdf) throw new UsageError('Give --lesson or --pdf to start from, not both.');
       // The picture files the steps add, read from beside the list of steps, each once.
       const pictureFiles: Record<string, string> = {};
@@ -278,17 +279,23 @@ async function main(): Promise<void> {
         else await call('create', values.title);
         const results = await call('run', steps, pictureFiles);
         const saved = await call('save');
+        // The lesson is on disk before a page of it is drawn, so that nothing
+        // that goes wrong with a picture can cost the lesson.
+        writeFileSync(out, Buffer.from(saved, 'base64'));
 
         let pictures: string[] | undefined;
         if (folder) {
-          const drawer = await open(how.density);
-          await drawer.call('open', saved);
-          pictures = await drawEveryPage(drawer, folder, how);
+          try {
+            const drawer = await open(how.density);
+            await drawer.call('open', saved);
+            pictures = await drawEveryPage(drawer, folder, how);
+          } catch (error) {
+            throw new UsageError(`${pageMessage(error)}\nThe lesson was built and is saved at ${out}. Its pages were not all drawn.`);
+          }
         }
-        return { results, lesson: await call('describe'), saved, pictures };
+        return { results, lesson: await call('describe'), pictures };
       });
-      writeFileSync(values.out, Buffer.from(outcome.saved, 'base64'));
-      return print({ steps: outcome.results, lesson: outcome.lesson, savedTo: values.out, ...(outcome.pictures ? { pictures: outcome.pictures } : {}) });
+      return print({ steps: outcome.results, lesson: outcome.lesson, savedTo: out, ...(outcome.pictures ? { pictures: outcome.pictures } : {}) });
     }
 
     default:

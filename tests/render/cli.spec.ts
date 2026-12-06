@@ -383,6 +383,39 @@ test.describe('the tool draws a page under the revealer as the app shows it', ()
   });
 });
 
+test.describe('a lesson the tool has built is saved before its pages are drawn', () => {
+  const failure = (run: Promise<string>): Promise<{ stderr: string; code: number } | null> =>
+    run.then(
+      () => null,
+      (error: { stderr: string; code: number }) => error,
+    );
+  // Two pages. The second is on its side, so it is not as deep as the first.
+  const steps: Step[] = [
+    { do: 'addText', at: [72, 60], words: 'Kept' },
+    { do: 'addBlankPage', orientation: 'landscape' },
+  ];
+
+  for (const [what, how, says] of [
+    ['a cover pulled further than a later page lets it go', ['--cover', '600'], 'The cover cannot be pulled 600 points down page 2'],
+    ['a tap on a button that is not there', ['--tap', 'o9'], 'There is no object "o9" in this lesson.'],
+  ] as const) {
+    test(`so ${what} stops the drawing and not the lesson`, async ({}, testInfo) => {
+      const stepsFile = testInfo.outputPath('steps.json');
+      const lessonFile = testInfo.outputPath('built.op');
+      writeFileSync(stepsFile, JSON.stringify(steps));
+
+      const failed = await failure(op('run', stepsFile, '--out', lessonFile, '--draw', testInfo.outputPath('pictures'), '--mode', 'teach', ...how));
+
+      expect(failed?.code).toBe(1);
+      expect(failed?.stderr).toContain(says);
+      expect(failed?.stderr).toContain(`The lesson was built and is saved at ${lessonFile}. Its pages were not all drawn.`);
+      const built = readLessonFile(new Uint8Array(readFileSync(lessonFile))).lesson;
+      expect(built.pages).toHaveLength(2);
+      expect((built.pages[0]!.objects[0] as TextObject).text).toBe('Kept');
+    });
+  }
+});
+
 /**
  * The exit test for stage 1 of phase 2: the tool can do everything the app can.
  *
