@@ -2,9 +2,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
-import { readLessonFile } from '../../src/format';
+import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { STEP_NAMES } from '../../src/headless/steps';
+import { rotationOf } from '../../src/model';
 import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile } from './helpers/disk';
@@ -52,12 +53,32 @@ const { threshold, maxDiffPixels } = PICTURE;
  * beside this file that is not kept, so that a difference is reported the
  * usual way, with both pictures and what differs between them.
  */
-function expectSamePicture(testInfo: TestInfo, fromTheTool: Buffer, fromTheApp: Buffer, name: string): void {
+function expectSamePicture(testInfo: TestInfo, fromTheTool: Buffer, fromTheApp: Buffer, name: string, allowed: number = maxDiffPixels): void {
   const path = testInfo.snapshotPath(`${name}.png`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, fromTheApp);
-  expect(fromTheTool, name).toMatchSnapshot(`${name}.png`, { threshold, maxDiffPixels });
+  expect(fromTheTool, name).toMatchSnapshot(`${name}.png`, { threshold, maxDiffPixels: allowed });
 }
+
+/**
+ * How many pixels may differ between the tool's picture and the app's on a
+ * page that holds something turned to a slant.
+ *
+ * Chrome smooths the slanted edge of a turned element a little differently
+ * depending on where the sheet is on the screen, even a whole pixel over. The
+ * app has its sheet beside its panels and the tool has it in the corner of a
+ * bare page. Measured on the Mac: with the tool's sheet put where the app's
+ * is, the two pictures of the fixture of turned objects are the same in every
+ * pixel. Where each normally is, they differ faintly along the slanted edges,
+ * and the comparison takes all but six of those pixels for the smoothing they are.
+ *
+ * So such a page is allowed this many, which is still a small part of the
+ * smallest thing on it. The test after the fixtures checks that this has not
+ * made the comparison blind: an object turned five degrees further fails it.
+ */
+const ALLOWED_ON_A_SLANT = 16;
+
+const hasASlant = (objects: readonly LessonObject[]): boolean => objects.some((object) => rotationOf(object) % 90 !== 0);
 
 test.describe('the tool draws a page as the app does', () => {
   /** The app's own picture of a fixture page: the one fixtures.spec.ts checks the app against. */
@@ -82,11 +103,30 @@ test.describe('the tool draws a page as the app does', () => {
 
           await op('draw', fixture.path, '--page', String(index + 1), '--mode', mode, '--width', String(width), '--out', out);
 
-          expectSamePicture(testInfo, readFileSync(out), fromTheApp, name);
+          expectSamePicture(testInfo, readFileSync(out), fromTheApp, name, hasASlant(lessonPage.objects) ? ALLOWED_ON_A_SLANT : maxDiffPixels);
         });
       }
     }
   }
+
+  test('a page of turned objects with one turned five degrees further is not taken for the same picture', async ({}, testInfo) => {
+    const fixture = fixtures.find((each) => each.name === 'turned')!;
+    const name = pictureName(fixture, 1, 'prep');
+    const fromTheApp = appsPicture(name);
+    const file = readLessonFile(new Uint8Array(readFileSync(fixture.path)));
+    // The smallest turned shape on the page.
+    Object.assign(file.lesson.pages[0]!.objects.find((object) => object.id === 'o6')!, { rotation: 17 });
+    const damaged = testInfo.outputPath('damaged.op');
+    writeFileSync(damaged, writeLessonFile(file));
+    const out = testInfo.outputPath('damaged.png');
+
+    await op('draw', damaged, '--page', '1', '--mode', 'prep', '--width', String(pngWidth(fromTheApp) / 2), '--out', out);
+
+    const path = testInfo.snapshotPath('damaged.png');
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, fromTheApp);
+    expect(readFileSync(out)).not.toMatchSnapshot('damaged.png', { threshold, maxDiffPixels: ALLOWED_ON_A_SLANT });
+  });
 });
 
 test.describe('the tool says what is in a lesson', () => {
