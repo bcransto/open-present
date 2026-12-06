@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
-import { fakeDisk, readDiskFile } from './helpers/disk';
+import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
 import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectRows, selectedIds, setField, teach, undoButton } from './helpers/page';
 
 /**
@@ -80,8 +80,7 @@ const drawnTurned = (page: Page, id: string): Promise<number> =>
 
 /** Saves the lesson in the window, to the file it was opened from, and reads back what was written. */
 async function saved(page: Page): Promise<Lesson> {
-  await page.keyboard.press('Meta+s');
-  await expect(page.locator('header .state')).toHaveCount(0);
+  await saveToDisk(page);
   return readLessonFile((await readDiskFile(page, 'Turning.op'))!).lesson;
 }
 

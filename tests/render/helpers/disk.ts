@@ -1,10 +1,13 @@
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 /**
  * Chrome's Open and Save windows cannot be driven from a test, so they are
  * replaced with stand-ins that choose a file in the browser's private file
  * system. Everything after the choice is the app's real code on real file
- * handles: reading, asking permission, writing.
+ * handles: reading, asking permission, writing. The one thing added to those
+ * is a count of the writes that have finished, so that a test can wait for a
+ * save to be over before it reads the file: see `saveToDisk`.
  *
  * Call before the page is loaded. The stand-ins are put back on every reload.
  */
@@ -18,6 +21,19 @@ export async function fakeDisk(page: Page): Promise<void> {
       /** True makes either window close without a choice. */
       cancel: false,
       calls: [] as Array<{ window: 'open' | 'save'; suggestedName?: string }>,
+      /** How many times a file has been written and closed since the page loaded. */
+      writesFinished: 0,
+    };
+    // A write is finished when its stream has closed, which is when Chrome has swapped the new file in.
+    const createWritable = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...options) {
+      const stream = await createWritable.apply(this, options);
+      const close = stream.close.bind(stream);
+      stream.close = async () => {
+        await close();
+        disk.writesFinished += 1;
+      };
+      return stream;
     };
     const root = (): Promise<FileSystemDirectoryHandle> => navigator.storage.getDirectory();
     const closed = (): DOMException => new DOMException('The user aborted a request.', 'AbortError');
@@ -44,10 +60,11 @@ interface DiskState {
   open: string | null;
   cancel: boolean;
   calls: Array<{ window: 'open' | 'save'; suggestedName?: string }>;
+  writesFinished: number;
 }
 
 /** Says what the next Open or Save window should "choose". */
-export async function setDisk(page: Page, change: Partial<Omit<DiskState, 'calls'>>): Promise<void> {
+export async function setDisk(page: Page, change: Partial<Omit<DiskState, 'calls' | 'writesFinished'>>): Promise<void> {
   await page.evaluate((next) => {
     Object.assign((window as unknown as { __disk: DiskState }).__disk, next);
   }, change);
@@ -58,7 +75,30 @@ export async function diskCalls(page: Page): Promise<DiskState['calls']> {
   return page.evaluate(() => (window as unknown as { __disk: DiskState }).__disk.calls);
 }
 
-/** The bytes of a file on the stand-in disk, or `null` if there is no such file. */
+/**
+ * Saves the lesson in the window with ⌘S, to the file it already has, and
+ * resolves once that save is over: the file has been written and closed, and
+ * the app shows the lesson as saved.
+ *
+ * It waits for the write itself, not only for the top bar to stop saying
+ * "Edited". A lesson with no changes does not say "Edited" to begin with, yet
+ * ⌘S still writes its file again. Chrome swaps the new file in when the write
+ * closes, and for that moment the file cannot be read: it is not there, or a
+ * reading of it already begun is refused. A test that read it then got no
+ * file at all. So a file is read only after the write that ⌘S started has closed.
+ */
+export async function saveToDisk(page: Page): Promise<void> {
+  const finished = (): Promise<number> => page.evaluate(() => (window as unknown as { __disk: DiskState }).__disk.writesFinished);
+  const before = await finished();
+  await page.keyboard.press('Meta+s');
+  await expect.poll(finished, 'the save has been written and closed').toBeGreaterThan(before);
+  await expect(page.locator('header .state')).toHaveCount(0);
+}
+
+/**
+ * The bytes of a file on the stand-in disk, or `null` if there is no such
+ * file, or it cannot be read at this moment because a save is swapping it in.
+ */
 export async function readDiskFile(page: Page, name: string): Promise<Uint8Array | null> {
   const bytes = await page.evaluate(async (fileName) => {
     try {
