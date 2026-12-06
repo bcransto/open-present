@@ -41,6 +41,31 @@ describe('the cover of the revealer', () => {
     expect(coverEdgeWithin(Number.POSITIVE_INFINITY, HEIGHT, STRIP)).toBe(0);
   });
 
+  it('covers the whole page when the strip or the page\u2019s height is no number, or the strip is less than nothing', () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(coverEdgeWithin(300, HEIGHT, bad), `strip ${bad}`).toBe(0);
+      expect(coverEdgeWithin(300, bad, STRIP), `height ${bad}`).toBe(0);
+      expect(furthestCoverEdge(HEIGHT, bad), `strip ${bad}`).toBe(0);
+      expect(furthestCoverEdge(bad, STRIP), `height ${bad}`).toBe(0);
+      expect(coverPulled(300, 50, HEIGHT, bad), `strip ${bad}`).toBe(0);
+      expect(coverPulled(300, 50, bad, STRIP), `height ${bad}`).toBe(0);
+    }
+    // A strip of less than nothing would let the edge off the bottom of the page.
+    expect(furthestCoverEdge(HEIGHT, -100)).toBe(0);
+    expect(coverEdgeWithin(850, HEIGHT, -100)).toBe(0);
+    expect(coverPulled(700, 150, HEIGHT, -100)).toBe(0);
+    // A page of no height, or less, has nothing to show.
+    expect(coverEdgeWithin(300, -792, STRIP)).toBe(0);
+    // No strip at all is a strip: the edge then stops at the bottom of the page and no further.
+    expect(furthestCoverEdge(HEIGHT, 0)).toBe(HEIGHT);
+    expect(coverEdgeWithin(850, HEIGHT, 0)).toBe(HEIGHT);
+  });
+
+  it('covers the whole page when the drag has gone no distance that is a number', () => {
+    expect(coverPulled(300, Number.NaN, HEIGHT, STRIP)).toBe(0);
+    expect(coverPulled(300, Number.POSITIVE_INFINITY, HEIGHT, STRIP)).toBe(0);
+  });
+
   it('is pulled as far as the pointer has gone down the page, from wherever it was', () => {
     expect(coverPulled(0, 250, HEIGHT, STRIP)).toBe(250);
     expect(coverPulled(250, 100.5, HEIGHT, STRIP)).toBe(350.5);

@@ -26,14 +26,21 @@ export const COVER_STRIP = 48;
  *   points: `COVER_STRIP` over the screen pixels the page is drawn at to the point
  */
 export function furthestCoverEdge(pageHeight: number, strip: number): number {
+  // With no page height or strip to go by, the cover is not pulled at all. A
+  // strip of less than nothing is none to go by: it would let the edge off the page.
+  if (!Number.isFinite(pageHeight) || !Number.isFinite(strip) || strip < 0) return COVERS_ALL;
   return Math.max(COVERS_ALL, pageHeight - strip);
 }
 
 /**
  * Where a cover's edge is shown: where it was left, unless that is off the
  * top of the page or into the strip that is always left, as it can be once
- * the page is drawn smaller than it was. An edge that is no number covers
- * the whole page, which shows nothing that was not meant to be shown.
+ * the page is drawn smaller than it was.
+ *
+ * Whatever is wrong with what it is given, it errs towards covering: an edge,
+ * a page height or a strip that is no number, or a strip of less than
+ * nothing, covers the whole page, which shows nothing that was not meant to
+ * be shown.
  */
 export function coverEdgeWithin(edge: number, pageHeight: number, strip: number): number {
   if (!Number.isFinite(edge)) return COVERS_ALL;
