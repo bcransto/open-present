@@ -111,6 +111,17 @@ function checkTap(value: unknown, path: string, report: Report): void {
   }
 }
 
+/**
+ * The group an object is in: the id its members share. Class ink is drawn
+ * all together and never picked up, so it is never in one.
+ */
+function checkGroup(o: Fields, path: string, report: Report): void {
+  if (o.type === 'ink' && o.layer === 'class') {
+    return report(at(path, 'group'), 'must not be given for ink on the class layer, which is never grouped');
+  }
+  wantString(o, 'group', path, report, false);
+}
+
 function checkObject(value: unknown, path: string, report: Report): void {
   if (!isFields(value)) return report(path, 'must be an object');
   wantString(value, 'id', path, report, false);
@@ -119,6 +130,7 @@ function checkObject(value: unknown, path: string, report: Report): void {
   wantNumber(value, 'z', path, report);
   if (value.hidden !== undefined) wantBoolean(value, 'hidden', path, report);
   if (value.locked !== undefined) wantBoolean(value, 'locked', path, report);
+  if (value.group !== undefined) checkGroup(value, path, report);
   if (value.movedInClass !== undefined) checkOffset(value.movedInClass, at(path, 'movedInClass'), report);
   if (value.onTap !== undefined) checkTap(value.onTap, at(path, 'onTap'), report);
 

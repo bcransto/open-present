@@ -53,6 +53,23 @@ describe('validateLesson', () => {
     expect(validateLesson(lesson)).toMatchObject({ ok: true });
   });
 
+  it('accepts objects that share a group, on any layers, and one that is the only one with its group', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[0].group = 'g1';
+    lesson.pages[0].objects[2].group = 'g1';
+    lesson.pages[0].objects[1].group = 'left-over';
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
+  it('refuses a group on class ink, which is never picked up to be grouped', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[3].group = 'g1';
+    const result = validateLesson(lesson);
+    expect(!result.ok && result.issues.map(describeIssue)).toEqual([
+      'pages[0].objects[3].group must not be given for ink on the class layer, which is never grouped',
+    ]);
+  });
+
   it('accepts an object moved in class, by any amount either way, in points', () => {
     const lesson: Loose = sampleLesson();
     lesson.pages[0].objects[0].movedInClass = [120.5, -40];
@@ -123,6 +140,9 @@ describe('validateLesson', () => {
     ['z as text', (l) => (l.pages[0].objects[0].z = '0'), 'pages[0].objects[0].z'],
     ['hidden as text', (l) => (l.pages[0].objects[0].hidden = 'yes'), 'pages[0].objects[0].hidden'],
     ['locked as text', (l) => (l.pages[0].objects[0].locked = 'yes'), 'pages[0].objects[0].locked'],
+    ['group as a number', (l) => (l.pages[0].objects[0].group = 1), 'pages[0].objects[0].group'],
+    ['group as nothing', (l) => (l.pages[0].objects[0].group = null), 'pages[0].objects[0].group'],
+    ['group with no id in it', (l) => (l.pages[0].objects[0].group = ''), 'pages[0].objects[0].group'],
     ['movedInClass as one number', (l) => (l.pages[0].objects[0].movedInClass = 12), 'pages[0].objects[0].movedInClass'],
     ['movedInClass with three numbers', (l) => (l.pages[0].objects[0].movedInClass = [1, 2, 3]), 'pages[0].objects[0].movedInClass'],
     ['movedInClass with text in it', (l) => (l.pages[0].objects[0].movedInClass = [1, '2']), 'pages[0].objects[0].movedInClass'],

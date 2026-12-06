@@ -55,6 +55,21 @@ export interface ObjectBase {
    * was never prepared anywhere, so a drag moves it, and it has none of this.
    */
   movedInClass?: [dx: number, dy: number];
+  /**
+   * The group it is in: an id that the members of a group share, and nothing
+   * else has. Absent means it is in no group. The members are ordinary
+   * objects in the page's one list, each in its own layer and place in it:
+   * nothing is inside a group. A click on one of them on the page selects
+   * them all, so they are moved, copied and deleted together.
+   *
+   * A group is of objects on one page. An object that is the only one on its
+   * page with its group is in no group, and is treated as if it had none.
+   * Never on class ink, which is not picked up one stroke at a time.
+   *
+   * A build from before this field keeps it and takes no notice of it, so
+   * there the members are selected one at a time.
+   */
+  group?: string;
   onTap?: TapAction;
 }
 
