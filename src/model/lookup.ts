@@ -22,3 +22,8 @@ export function idsOnPage(page: Page): string[] {
 export function allIds(lesson: Lesson): Set<string> {
   return new Set(lesson.pages.flatMap(idsOnPage));
 }
+
+/** The id of every group in the lesson: whatever any object on any page gives as its group. */
+export function groupIds(lesson: Lesson): Set<string> {
+  return new Set(lesson.pages.flatMap((page) => page.objects.flatMap((object) => object.group ?? [])));
+}

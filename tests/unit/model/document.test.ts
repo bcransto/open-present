@@ -186,6 +186,20 @@ describe('newId', () => {
     expect(doc.newId('k')).toBe('k2');
   });
 
+  it('gives an id for a group that no group in the lesson has, counting the groups on every page', () => {
+    const lesson = sampleLesson();
+    expect(new LessonDocument({ lesson: sampleLesson(), assets: new Map() }).newId('g')).toBe('g1');
+
+    Object.assign(lesson.pages[0]!.objects[0]!, { group: 'g4' });
+    Object.assign(lesson.pages[0]!.objects[1]!, { group: 'g4' });
+    lesson.pages.push({ id: 'p2', size: [612, 792], background: null, objects: [{ ...lesson.pages[0]!.objects[2]!, id: 'o9', group: 'g7' }] });
+    const doc = new LessonDocument({ lesson, assets: new Map() });
+    expect(doc.newId('g')).toBe('g8');
+    expect(doc.newId('g')).toBe('g9');
+    // A group's id is not an object's: each kind counts on from its own.
+    expect(doc.newId('o')).toBe('o10');
+  });
+
   it('never gives the same id twice, even if the first was not used', () => {
     const doc = openSample();
     expect(doc.newId('o')).toBe('o4');

@@ -2,10 +2,10 @@ import type { AssetMap, Lesson, LessonFile } from '../format';
 import { CommandError } from './command';
 import type { Command } from './command';
 import { History } from './history';
-import { allIds } from './lookup';
+import { allIds, groupIds } from './lookup';
 
-/** `p` for pages, `o` for objects, `k` for class ink strokes. */
-export type IdPrefix = 'p' | 'o' | 'k';
+/** `p` for pages, `o` for objects, `k` for class ink strokes, `g` for groups. */
+export type IdPrefix = 'p' | 'o' | 'k' | 'g';
 
 export interface DocumentOptions {
   /** A lesson saved by a newer build: it can be shown but not changed. */
@@ -120,11 +120,15 @@ export class LessonDocument {
    * A new id such as `o7`, not used anywhere in the lesson. An id is never
    * given out twice while the lesson is open, so undoing a delete cannot bring
    * back an object whose id has since gone to another.
+   *
+   * A group's id, such as `g2`, is one no group in the lesson has. It names
+   * no object, so it is looked for among the groups and not among the ids of
+   * pages and objects.
    */
   newId(prefix: IdPrefix): string {
     const pattern = new RegExp(`^${prefix}(\\d+)$`);
     let highest = this.#lastIssued.get(prefix) ?? 0;
-    for (const id of allIds(this.lesson)) {
+    for (const id of prefix === 'g' ? groupIds(this.lesson) : allIds(this.lesson)) {
       const match = pattern.exec(id);
       if (match) highest = Math.max(highest, Number(match[1]));
     }
