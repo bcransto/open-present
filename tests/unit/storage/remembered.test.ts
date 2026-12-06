@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
+import type { KeptOnThisMac } from '../../../src/storage/remembered';
+
+/** A stand-in for the browser's local storage, which shows what is in it. */
+function storage(held: Record<string, string> = {}): KeptOnThisMac & { held: Record<string, string> } {
+  return {
+    held,
+    getItem: (key) => held[key] ?? null,
+    setItem: (key, value) => {
+      held[key] = value;
+    },
+    removeItem: (key) => {
+      delete held[key];
+    },
+  };
+}
+
+/** What the browser does when a page may not use its storage at all: even reaching for it throws. */
+const refused = (): KeptOnThisMac => {
+  throw new Error('The operation is insecure.');
+};
+
+describe('whether the revealer is on, as remembered on this Mac', () => {
+  it('is off when nothing has been remembered', () => {
+    expect(revealerWasOn(() => storage())).toBe(false);
+  });
+
+  it('is on once it has been turned on, and off again once it has been turned off', () => {
+    const kept = storage();
+    rememberRevealer(true, () => kept);
+    expect(revealerWasOn(() => kept)).toBe(true);
+    expect(kept.held).toEqual({ 'openpresent.revealer': 'on' });
+
+    rememberRevealer(false, () => kept);
+    expect(revealerWasOn(() => kept)).toBe(false);
+    // Off leaves nothing behind.
+    expect(kept.held).toEqual({});
+  });
+
+  it('leaves whatever else is kept there alone', () => {
+    const kept = storage({ 'openpresent.window': 'w1' });
+    rememberRevealer(true, () => kept);
+    rememberRevealer(false, () => kept);
+    expect(kept.held).toEqual({ 'openpresent.window': 'w1' });
+  });
+
+  it('is off for anything remembered that is not what this app writes', () => {
+    for (const value of ['', 'ON', 'true', '1', 'off', '{"on":true}', ' on']) {
+      expect(revealerWasOn(() => storage({ 'openpresent.revealer': value })), JSON.stringify(value)).toBe(false);
+    }
+  });
+
+  it('is off, and says nothing, when the browser will not let its storage be used', () => {
+    expect(revealerWasOn(refused)).toBe(false);
+    expect(() => rememberRevealer(true, refused)).not.toThrow();
+    expect(() => rememberRevealer(false, refused)).not.toThrow();
+  });
+
+  it('is off, and says nothing, when the storage is there and reading or writing it fails', () => {
+    const broken: KeptOnThisMac = {
+      getItem: () => {
+        throw new Error('The storage could not be read.');
+      },
+      setItem: () => {
+        throw new Error('The quota has been exceeded.');
+      },
+      removeItem: () => {
+        throw new Error('The storage could not be written.');
+      },
+    };
+    expect(revealerWasOn(() => broken)).toBe(false);
+    expect(() => rememberRevealer(true, () => broken)).not.toThrow();
+    expect(() => rememberRevealer(false, () => broken)).not.toThrow();
+  });
+});

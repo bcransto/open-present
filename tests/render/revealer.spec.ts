@@ -221,6 +221,27 @@ test.describe('the cover is pulled down', () => {
     await expect.poll(() => coverEdge(page)).toBeCloseTo(furthest - 300, 0);
   });
 
+  test('the strip is still 48 pixels deep when the window is made smaller with the cover pulled all the way, and the cover is not forgotten', async ({ page }) => {
+    await teachCovered(page);
+    await dragOnPage(page, [[300, 4], [300, 790]]);
+    const before = await coverEdge(page);
+    expect(before).toBeCloseTo(792 - (await stripInPoints(page)), 1);
+    const depth = async (): Promise<number> => (await cover(page).boundingBox())!.height;
+    expect(await depth()).toBeCloseTo(48, 0);
+
+    // A narrower window draws the page smaller, so the same edge would leave a thinner strip.
+    await page.setViewportSize({ width: 640, height: 1400 });
+    await expect.poll(async () => (await sheet(page).boundingBox())!.width).toBeLessThan(600);
+    await expect.poll(depth).toBeCloseTo(48, 0);
+    expect(await coverEdge(page)).toBeLessThan(before - 10);
+    expect(await coverEdge(page)).toBeCloseTo(792 - (await stripInPoints(page)), 1);
+
+    // Made as wide as it was, the cover is where it was left.
+    await page.setViewportSize({ width: 1100, height: 1400 });
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(before, 1);
+    await expect.poll(depth).toBeCloseTo(48, 0);
+  });
+
   test('Esc puts it back where it was when it was taken hold of', async ({ page }) => {
     await teachCovered(page);
     await pullCoverTo(page, 200);

@@ -26,7 +26,7 @@
       return pageView.measureText(text, pageWidth);
     },
     // The revealer is on or off for the whole app, as it was last left on this Mac.
-    revealer: revealerWasOn(),
+    revealer: revealerWasOn(() => localStorage),
   });
   const files = new Files(session);
   const pictures = new Pictures(session);
@@ -128,7 +128,7 @@
   });
 
   // Whether the revealer is on is remembered on this Mac, apart from any lesson.
-  $effect(() => rememberRevealer(session.revealer));
+  $effect(() => rememberRevealer(session.revealer, () => localStorage));
 
   // The window's title, which Chrome shows in the app window's title bar.
   $effect(() => {

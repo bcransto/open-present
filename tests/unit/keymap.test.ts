@@ -230,6 +230,35 @@ describe('the keymap', () => {
     );
   });
 
+  it('does nothing for the key of any other shortcut pressed with Option, in any mode', () => {
+    // Option used to rule a key press out before the keymap was looked at. Now that one shortcut needs it, each of the rest has to say no for itself.
+    const contexts = [PREP, SELECTED, TEACH, TYPING, { ...TEACH, typing: true }];
+    for (const shortcut of KEYMAP.filter((each) => !each.option)) {
+      for (const context of contexts) {
+        for (const shiftKey of [false, true]) {
+          for (const metaKey of [false, true]) {
+            for (const repeat of [false, true]) {
+              const pressed = press(shortcut.key, { altKey: true, shiftKey, metaKey, repeat });
+              // The one thing Option and a key may do is what a shortcut that needs Option says.
+              const withOption = KEYMAP.some((each) => each.option && each.key.toLowerCase() === shortcut.key.toLowerCase());
+              if (!withOption) expect(actionFor(pressed, context), `Option and ${describeShortcut(shortcut)}`).toBeNull();
+            }
+          }
+        }
+      }
+    }
+    // Among them, the ones a slip of the hand would cost most.
+    expect(actionFor(press('c', { altKey: true }), PREP)).toBeNull();
+    expect(actionFor(press('Backspace', { altKey: true }), SELECTED)).toBeNull();
+    expect(actionFor(press('Delete', { altKey: true }), SELECTED)).toBeNull();
+    for (const key of ARROWS) {
+      expect(actionFor(press(key, { altKey: true }), SELECTED), key).toBeNull();
+      expect(actionFor(press(key, { altKey: true }), TEACH), key).toBeNull();
+    }
+    expect(actionFor(press('z', { altKey: true, metaKey: true }), PREP)).toBeNull();
+    expect(actionFor(press('s', { altKey: true, metaKey: true }), PREP)).toBeNull();
+  });
+
   it('ignores keys that are not bound', () => {
     expect(actionFor(press('q'), PREP)).toBeNull();
     expect(actionFor(press('Home'), SELECTED)).toBeNull();
