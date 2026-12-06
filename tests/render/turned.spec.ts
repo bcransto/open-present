@@ -3,14 +3,15 @@ import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectRows, selectedIds, setField, teach, undoButton } from './helpers/page';
+import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectRows, selectedIds, setField, teach, toolButton, undoButton } from './helpers/page';
 
 /**
  * Turning and flipping, in the app. The one selected object shows a round
  * handle off the middle of its top edge, and a drag of it turns the object
  * about its middle: freely, or with Shift to steps of 15 degrees. An angle
  * can be typed in the Arrange controls, where a line or a stroke of ink is
- * also offered a flip. A turned object is picked up, boxed, resized, dragged
+ * also offered a flip. A stroke of ink saves its angle and keeps its points.
+ * A line saves nothing: its ends are moved. A turned object is picked up, boxed, resized, dragged
  * and copied where it is drawn.
  */
 
@@ -191,6 +192,59 @@ test.describe('a turned object on the page', () => {
   });
 });
 
+test.describe('a turned stroke of ink on the page', () => {
+  // The V, a quarter turn about its middle, (380, 320): it lies on its side, from (400, 260) to its point at (360, 320) and on to (400, 380).
+  test.beforeEach(async ({ page }) => {
+    await selectRows(page, 'Ink');
+    await setField(angleField(page), '90');
+    await clickAt(page, 300, 450);
+    expect(await selectedIds(page)).toEqual([]);
+  });
+
+  test('is picked up by a press where it is drawn, and not where it was drawn before it was turned', async ({ page }) => {
+    // Half-way along what was its right-hand arm, where there is nothing now.
+    await clickAt(page, 425, 310);
+    expect(await selectedIds(page)).toEqual([]);
+    // Half-way along its upper arm as it is drawn.
+    await clickAt(page, 380, 290);
+    expect(await selectedIds(page)).toEqual(['o5']);
+  });
+
+  test('is rubbed out by the eraser where it is drawn, and not where it was', async ({ page }) => {
+    await toolButton(page, 'Eraser').click();
+    // Across where its right-hand arm was.
+    await dragOnPage(page, [[415, 300], [435, 322]]);
+    await expect(objects(page)).toHaveCount(6);
+    // Across its upper arm as it is drawn.
+    await dragOnPage(page, [[368, 282], [392, 298]]);
+    await expect(objects(page)).toHaveCount(5);
+    await expect(element(page, 'o5')).toHaveCount(0);
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Erase (⌘Z)');
+  });
+
+  test('is dragged, duplicated and flipped turned', async ({ page }) => {
+    await dragOnPage(page, [[380, 290], [390, 310]]);
+    const moved = await object<InkObject>(page, 'o5');
+    expect(moved.rotation).toBe(90);
+    expect(moved.points).toEqual([[330, 320, 0.5], [390, 360, 0.5], [450, 320, 0.5]]);
+
+    await clickAt(page, 390, 310);
+    await page.keyboard.press('Meta+d');
+    await expect(objects(page)).toHaveCount(7);
+    expect((await object<InkObject>(page, 'o7')).rotation).toBe(90);
+
+    // Flipped left to right as it is seen: its point, which was on the left, is on the right.
+    await flipButton(page, 'Flip left to right').click();
+    const flipped = await object<InkObject>(page, 'o7');
+    expect(flipped.rotation).toBe(270);
+    const drawn = await middleOf(page, element(page, 'o7'));
+    const before = await middleOf(page, element(page, 'o5'));
+    // Its middle has not moved from where the duplicate was put, ten points down and across from the original.
+    expect(drawn[0] - before[0]).toBeCloseTo(10, 0);
+    expect(drawn[1] - before[1]).toBeCloseTo(10, 0);
+  });
+});
+
 test.describe('the turning handle', () => {
   test('turns the object about its middle as it is dragged, and saves it as one step when let go', async ({ page }) => {
     await clickAt(page, 180, 140);
@@ -237,20 +291,71 @@ test.describe('the turning handle', () => {
     expect(await selectedIds(page)).toEqual(['o1']);
   });
 
-  test('turns a line and a stroke of ink by moving their ends and points', async ({ page }) => {
+  test('turns a line by moving its ends, and goes round with it, staying where it is left', async ({ page }) => {
     await clickAt(page, 180, 300);
-    await dragOnPage(page, [await middleOf(page, turnHandle(page)), [240, 300]], { shift: true });
-    // A level line stood on end through its middle, (180, 300).
+    const scale = (await pointOnScreen(page, 1, 0))[0] - (await pointOnScreen(page, 0, 0))[0];
+    // Off the middle of a level line, straight above it.
+    const above = await middleOf(page, turnHandle(page));
+    expect(above[0]).toBeCloseTo(180, 0);
+    expect((300 - above[1]) * scale).toBeCloseTo(28, 0);
+
+    // Part-way round, with the button still down, the handle is under the pointer's direction, not back at the top.
+    await dragOnPage(page, [above, [240, 300]], { shift: true, release: false });
+    const during = await middleOf(page, turnHandle(page));
+    expect(during[1]).toBeCloseTo(300, 0);
+    expect((during[0] - 180) * scale).toBeCloseTo(28, 0);
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+
+    // A level line stood on end through its middle, (180, 300). Nothing but its two ends is saved.
     expect(await object<ShapeObject>(page, 'o4')).toMatchObject({ x: 180, y: 220, width: 0, height: 160 });
     expect(await object<ShapeObject>(page, 'o4')).not.toHaveProperty('rotation');
+    // Let go, the handle stays out to the right of the line, where it was left.
+    await clickAt(page, 180, 300);
+    const after = await middleOf(page, turnHandle(page));
+    expect(after[1]).toBeCloseTo(300, 0);
+    expect((after[0] - 180) * scale).toBeCloseTo(28, 0);
+  });
 
+  test('a selected line has its two ends and a band along it, and no box round it', async ({ page }) => {
+    await clickAt(page, 180, 300);
+    await expect(page.locator('.op-overlay .op-handle')).toHaveCount(2);
+    const line = element(page, 'o4');
+    expect(await line.evaluate((drawn) => getComputedStyle(drawn).outlineStyle)).toBe('none');
+    expect(await line.locator('.op-shape-hit').evaluate((band) => getComputedStyle(band).stroke)).toBe('rgba(11, 110, 143, 0.22)');
+    // A rectangle keeps its box.
+    await clickAt(page, 180, 140);
+    expect(await element(page, 'o1').evaluate((drawn) => getComputedStyle(drawn).outlineStyle)).toBe('solid');
+  });
+
+  test('turns a stroke of ink as it turns a rectangle: its box turns with it and stays turned, and its points are not touched', async ({ page }) => {
     await selectRows(page, 'Ink');
+    const scale = (await pointOnScreen(page, 1, 0))[0] - (await pointOnScreen(page, 0, 0))[0];
     const before = (await object<InkObject>(page, 'o5')).points;
-    await dragOnPage(page, [await middleOf(page, turnHandle(page)), [380, 400]], { shift: true });
-    const after = await object<InkObject>(page, 'o5');
-    expect(after).not.toHaveProperty('rotation');
-    // Half a turn: the V is the other way up, about the average of its points, (380, 313.33), put on the hundredths.
-    expect(after.points.map(([x, y]) => [x, y])).toEqual(before.map(([x, y]) => [760 - x, Math.round((626.66 - y) * 100) / 100]));
+    await selectRows(page, 'Ink');
+    // The box round its points is 120 by 40 about (380, 320), and it is drawn 4 wide.
+    const box = (await element(page, 'o5').boundingBox())!;
+    expect(box.width).toBeGreaterThan(box.height);
+
+    // From straight above its middle to straight right of it, with Shift: a quarter turn.
+    await dragOnPage(page, [await middleOf(page, turnHandle(page)), [460, 320]], { shift: true });
+    const turned = await object<InkObject>(page, 'o5');
+    expect(turned.rotation).toBe(90);
+    expect(turned.points).toEqual(before);
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Turn (⌘Z)');
+
+    // Its box is drawn turned, about the same middle, and the handle has gone round to its right and stayed there.
+    await selectRows(page, 'Ink');
+    expect(await drawnTurned(page, 'o5')).toBe(90);
+    const standing = (await element(page, 'o5').boundingBox())!;
+    expect(standing.height).toBeGreaterThan(standing.width);
+    const middle = await middleOf(page, element(page, 'o5'));
+    expect(middle[0]).toBeCloseTo(380, 0);
+    expect(middle[1]).toBeCloseTo(320, 0);
+    const handleNow = await middleOf(page, turnHandle(page));
+    expect(handleNow[1]).toBeCloseTo(320, 0);
+    // Its box is 44 across now, so its edge is 22 from its middle.
+    expect((handleNow[0] - 402) * scale).toBeCloseTo(28, 0);
   });
 
   test('shows for one selected object while preparing, and not for several, a locked one, or while teaching', async ({ page }) => {
@@ -303,15 +408,23 @@ test.describe('an angle typed in the Arrange controls', () => {
     expect(await drawnTurned(page, 'o6')).toBe(270);
   });
 
-  test('turns a line to run that way, and is not offered for ink', async ({ page }) => {
+  test('turns a line to run that way', async ({ page }) => {
     await clickAt(page, 180, 300);
     await expect(angleField(page)).toHaveValue('0');
     await setField(angleField(page), '90');
     expect(await object<ShapeObject>(page, 'o4')).toMatchObject({ x: 180, y: 220, width: 0, height: 160 });
     await expect(angleField(page)).toHaveValue('90');
+  });
 
+  test('turns a stroke of ink to it, and shows the angle the stroke has', async ({ page }) => {
     await selectRows(page, 'Ink');
-    await expect(angleField(page)).toHaveCount(0);
+    await expect(angleField(page)).toHaveValue('0');
+    await setField(angleField(page), '90');
+    await expect(angleField(page)).toHaveValue('90');
+    expect(await object<InkObject>(page, 'o5')).toEqual({ ...lesson().pages[0]!.objects[4], rotation: 90 });
+    await selectRows(page, 'Ink');
+    await setField(angleField(page), '0');
+    expect(await object<InkObject>(page, 'o5')).toEqual(lesson().pages[0]!.objects[4]);
   });
 
   test('a typed width on a turned shape keeps its turned corner where it is', async ({ page }) => {
