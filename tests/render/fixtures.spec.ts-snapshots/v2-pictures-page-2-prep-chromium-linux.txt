@@ -1,0 +1,9 @@
+page p2, 792 x 612 points, prep
+o14  order 0  opacity 1  box 60 40 325.19 35
+    words "Stretched and squashed"  box 60 40 325.19 35  rgb(28, 37, 48)  28px 700 normal left
+o15  order 1  opacity 1  box 60 120 400 90
+    picture assets/d9517114a492145eb093b3597f810ac581254f9a29d17c5826bd1412c04ae472.png  box 60 120 400 90  40 x 30 pixels
+o16  order 2  opacity 1  box 540 120 90 400
+    picture assets/33cf7ccb3b5383456ebf2f7765a1b5b227b377343dfbe8cc349e718c5aa401ce.svg  box 540 120 90 400  120 x 80 pixels
+o17  order 3  opacity 1  box 120 227.91 330.17 249.06  turned 350
+    picture assets/33cf7ccb3b5383456ebf2f7765a1b5b227b377343dfbe8cc349e718c5aa401ce.svg  box 120 227.91 330.17 249.06  120 x 80 pixels
