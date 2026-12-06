@@ -231,3 +231,34 @@ describe('describeIssue', () => {
     expect(describeIssue({ path: '', message: 'must be an object' })).toBe('lesson must be an object');
   });
 });
+
+describe('a turned object', () => {
+  const turned = (fields: Record<string, unknown>): unknown => ({
+    id: 'o1', type: 'shape', shape: 'rect', layer: 'middle', z: 0, x: 10, y: 10, width: 40, height: 20, fill: null, stroke: '#1c2530', strokeWidth: 1, ...fields,
+  });
+  const words = (fields: Record<string, unknown>): unknown => ({
+    id: 'o2', type: 'text', layer: 'middle', z: 1, x: 10, y: 10, width: 40, text: 'Hi', fontSize: 12, bold: false, italic: false, align: 'left', color: '#1c2530', ...fields,
+  });
+
+  it('may carry an angle from 0 up to but not including 360, on a text box, a rectangle or an ellipse', () => {
+    for (const rotation of [0, 0.01, 90, 359.99]) {
+      expect(validateObject(turned({ rotation })), String(rotation)).toMatchObject({ ok: true });
+      expect(validateObject(turned({ shape: 'ellipse', rotation })), String(rotation)).toMatchObject({ ok: true });
+      expect(validateObject(words({ rotation })), String(rotation)).toMatchObject({ ok: true });
+    }
+  });
+
+  it('is refused with an angle that is not such a number', () => {
+    for (const rotation of [-1, 360, 720, '30', null, Number.NaN]) {
+      for (const object of [turned({ rotation }), words({ rotation })]) {
+        const result = validateObject(object);
+        expect(!result.ok && result.issues.map((issue) => issue.path), String(rotation)).toEqual(['rotation']);
+      }
+    }
+  });
+
+  it('is refused if it is a line, which is turned by its ends', () => {
+    const result = validateObject(turned({ shape: 'line', rotation: 30 }));
+    expect(!result.ok && result.issues.map(describeIssue)).toEqual(['rotation must not be given for a line, which is turned by moving its ends']);
+  });
+});

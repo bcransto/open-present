@@ -58,6 +58,21 @@ export interface ObjectBase {
   onTap?: TapAction;
 }
 
+/**
+ * How an object with a box is turned: `rotation`, in degrees clockwise as the
+ * page is seen, from 0 up to but not including 360. Absent means 0.
+ *
+ * It turns about its own top-left corner, the point `x` and `y` name. Its
+ * `x`, `y`, `width` and `height` are its box before it is turned. The corner
+ * and not the middle, because a text box's height is not in the file: it is
+ * measured from its words. Turned about the corner, a box whose words or font
+ * change grows along its own edges and stays where it is.
+ *
+ * A build from before this field draws the object upright and keeps the
+ * field, as it keeps any it does not know.
+ */
+export type Turned = { rotation?: number };
+
 /** The ways a text box's lines can be set. */
 export const TEXT_ALIGNMENTS = ['left', 'center', 'right'] as const;
 export type TextAlign = (typeof TEXT_ALIGNMENTS)[number];
@@ -80,6 +95,8 @@ export interface TextObject extends ObjectBase {
   italic: boolean;
   align: TextAlign;
   color: string;
+  /** How far the box is turned. See `Turned`. */
+  rotation?: number;
 }
 
 /** The shapes a shape object can be. */
@@ -104,6 +121,11 @@ export interface ShapeObject extends ObjectBase {
   stroke: string | null;
   strokeWidth: number;
   label?: string;
+  /**
+   * How far a rectangle or an ellipse is turned. See `Turned`. Never on a
+   * line: a line is turned by moving its two ends, and saves nothing for it.
+   */
+  rotation?: number;
 }
 
 /**

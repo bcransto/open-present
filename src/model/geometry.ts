@@ -23,6 +23,78 @@ export function overlaps(a: Bounds, b: Bounds): boolean {
   return a.left <= b.left + b.width && b.left <= a.left + a.width && a.top <= b.top + b.height && b.top <= a.top + a.height;
 }
 
+export type Point = readonly [x: number, y: number];
+
+/**
+ * The cosine and sine of an angle in degrees. A quarter turn and its
+ * multiples come out as exactly 0 and 1, where the sums would leave them a
+ * hair off, so that something turned by a quarter turn keeps whole numbers whole.
+ */
+function cosAndSin(degrees: number): [cos: number, sin: number] {
+  const within = ((degrees % 360) + 360) % 360;
+  if (within % 90 === 0) return [[1, 0, -1, 0][within / 90]!, [0, 1, 0, -1][within / 90]!];
+  const radians = (within * Math.PI) / 180;
+  return [Math.cos(radians), Math.sin(radians)];
+}
+
+/**
+ * Where a point is once it is turned about another, by an angle in degrees.
+ * More is clockwise as the page is seen, with y running down it.
+ */
+export function turnedAbout(point: Point, about: Point, degrees: number): [x: number, y: number] {
+  const [cos, sin] = cosAndSin(degrees);
+  const dx = point[0] - about[0];
+  const dy = point[1] - about[1];
+  // Adding 0 makes minus nothing nothing.
+  return [about[0] + (dx * cos - dy * sin) + 0, about[1] + (dx * sin + dy * cos) + 0];
+}
+
+/** The four corners of a rectangle turned about its own top-left corner: that one first, then the way the clock goes. */
+export function turnedCorners(box: Bounds, degrees: number): [Point, Point, Point, Point] {
+  const corner: Point = [box.left, box.top];
+  const at = (across: number, down: number): Point => turnedAbout([box.left + across, box.top + down], corner, degrees);
+  return [corner, at(box.width, 0), at(box.width, box.height), at(0, box.height)];
+}
+
+/** The upright rectangle around some points. */
+export function boundsAround(points: readonly Point[]): Bounds {
+  const xs = points.map((point) => point[0]);
+  const ys = points.map((point) => point[1]);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+}
+
+/**
+ * True if a turned rectangle, given by its four corners in order, shares any
+ * point with an upright one. Meeting at an edge or a corner counts. Two such
+ * shapes are apart only if they are apart along one of their own edges'
+ * directions, so those are the four directions looked along.
+ */
+export function cornersTouch(corners: readonly [Point, Point, Point, Point], box: Bounds): boolean {
+  const boxCorners: Point[] = [
+    [box.left, box.top],
+    [box.left + box.width, box.top],
+    [box.left + box.width, box.top + box.height],
+    [box.left, box.top + box.height],
+  ];
+  const along: Point[] = [
+    [1, 0],
+    [0, 1],
+    [corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]],
+    [corners[3][0] - corners[0][0], corners[3][1] - corners[0][1]],
+  ];
+  return along.every(([x, y]) => {
+    const reach = (points: readonly Point[]): [number, number] => {
+      const far = points.map((point) => point[0] * x + point[1] * y);
+      return [Math.min(...far), Math.max(...far)];
+    };
+    const [fromA, toA] = reach(corners);
+    const [fromB, toB] = reach(boxCorners);
+    return fromA <= toB && fromB <= toA;
+  });
+}
+
 export interface Size {
   width: number;
   height: number;

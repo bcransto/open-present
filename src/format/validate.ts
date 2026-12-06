@@ -70,6 +70,12 @@ function wantColor(o: Fields, key: string, path: string, report: Report, nullabl
   }
 }
 
+/** An angle an object is turned to: from 0 up to but not including 360 degrees. */
+function checkRotation(value: unknown, path: string, report: Report): void {
+  const ok = typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 360;
+  if (!ok) report(path, 'must be a number of degrees from 0 up to but not including 360');
+}
+
 function checkPoints(value: unknown, path: string, report: Report): void {
   if (!Array.isArray(value) || value.length === 0) {
     return report(path, 'must be a list with at least one point');
@@ -131,6 +137,7 @@ const CHECKS: Record<ObjectType, KindCheck> = {
     wantBoolean(value, 'italic', path, report);
     wantOneOf(value, 'align', path, report, TEXT_ALIGNMENTS);
     wantColor(value, 'color', path, report);
+    if (value.rotation !== undefined) checkRotation(value.rotation, at(path, 'rotation'), report);
   },
   shape(value, path, report) {
     wantOneOf(value, 'shape', path, report, SHAPE_KINDS);
@@ -144,6 +151,10 @@ const CHECKS: Record<ObjectType, KindCheck> = {
     wantColor(value, 'stroke', path, report, true);
     wantNumber(value, 'strokeWidth', path, report, { min: 0 });
     if (value.label !== undefined) wantString(value, 'label', path, report);
+    if (value.rotation !== undefined) {
+      if (value.shape === 'line') report(at(path, 'rotation'), 'must not be given for a line, which is turned by moving its ends');
+      else checkRotation(value.rotation, at(path, 'rotation'), report);
+    }
   },
   ink(value, path, report) {
     wantColor(value, 'color', path, report);
