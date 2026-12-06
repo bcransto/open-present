@@ -24,9 +24,9 @@ const CORNER_REACH = 10;
  * goes on Middle and is left selected with the Select tool active. While
  * teaching it goes on the class layer and the Shape tool stays in hand.
  *
- * @param finished called when one of its own presses has finished it, before the lesson is changed
+ * @param over called when one of its own presses has ended it, before the lesson is changed
  */
-export function drawFreeform(workspace: Workspace, view: PageView, finished: () => void): Drawing {
+export function drawFreeform(workspace: Workspace, view: PageView, over: () => void): Drawing {
   const page = workspace.page;
   const paint = workspace.paint;
   const teaching = workspace.mode === 'teach';
@@ -85,7 +85,7 @@ export function drawFreeform(workspace: Workspace, view: PageView, finished: () 
   /** Puts down a corner where the pointer is, or finishes the polygon if that is what a press there does. */
   const put = (): void => {
     if (finishesOn() !== null) {
-      finished();
+      over();
       add();
       return;
     }
@@ -103,8 +103,14 @@ export function drawFreeform(workspace: Workspace, view: PageView, finished: () 
           pointTo(event.clientX, event.clientY);
           put();
         },
-        // The corner that was held is not put down. The rest stay.
-        cancel: show,
+        // The corner that was held is not put down. The rest stay. With none put down, that
+        // corner was all there was of the drawing, which is over: nothing is left to show for
+        // it, and it must not go on taking keys and presses unseen.
+        cancel() {
+          if (corners.length > 0) return show();
+          over();
+          clear();
+        },
       };
     },
 

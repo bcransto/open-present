@@ -55,15 +55,15 @@ export class Workbench {
   /**
    * The drawing under way over several presses, if there is one: what its
    * presses go to, how to drop it, and what to do when one of its own presses
-   * has finished it.
+   * has ended it.
    */
-  #drawing: { drawing: Drawing; drop: () => void; finished: () => void } | null = null;
+  #drawing: { drawing: Drawing; drop: () => void; ended: () => void } | null = null;
   /**
-   * True from when a press finishes a drawing until the next press. If that
+   * True from when a press ends a drawing until the next press. If that
    * press was the second of a double-click, the double-click was the
    * drawing's, and is no tool's to act on.
    */
-  #finishedByPress = false;
+  #endedByPress = false;
   readonly #edge: EdgeScroller;
   /** The selection being moved with the arrow keys, until the key is let go. */
   #nudging: Carry | null = null;
@@ -134,7 +134,7 @@ export class Workbench {
 
   #onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || this.#isOnScrollbar(event)) return;
-    this.#finishedByPress = false;
+    this.#endedByPress = false;
 
     if (this.#gesture) {
       // A second pointer, such as another finger, starts nothing while the first is at work.
@@ -176,7 +176,7 @@ export class Workbench {
     }
 
     const tool = this.#tool;
-    const drawing = tool.begin?.(pointer, () => this.#drawing?.finished());
+    const drawing = tool.begin?.(pointer, () => this.#drawing?.ended());
     if (!drawing) return tool.pointerDown(pointer);
     this.#followDrawing(drawing);
     // The press that started it is its first.
@@ -210,10 +210,10 @@ export class Workbench {
     this.#drawing = {
       drawing,
       drop: following.drop,
-      finished: () => {
+      ended: () => {
         following.end();
         over();
-        this.#finishedByPress = true;
+        this.#endedByPress = true;
       },
     };
   }
@@ -256,7 +256,7 @@ export class Workbench {
 
   #onDoubleClick = (event: MouseEvent): void => {
     // The double-click that finished a drawing did that and nothing else, whatever tool finishing left in hand.
-    if (this.#finishedByPress) return;
+    if (this.#endedByPress) return;
     if (this.#editing.element || this.#view.overlay.isCover(event.target)) return;
     this.#tool.doubleClick?.(this.#pointer(event));
   };

@@ -800,6 +800,20 @@ test.describe('a polygon being drawn corner by corner is dropped, with nothing a
     expect(rounded((await polygonNow(page, NEW)).points)).toEqual([[100, 100], [300, 180], [100, 260]]);
   });
 
+  test('by Esc while its first corner is held, since that corner was all there was of it', async ({ page }) => {
+    await freeform(page);
+    await page.mouse.move(...(await pointOnScreen(page, 200, 200)));
+    await page.mouse.down();
+    await expect(guide(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expectDropped(page);
+    await expectTool(page, 'Shape');
+    // Nothing is being drawn, so the next Esc is the app's, and goes back to Select.
+    await page.keyboard.press('Escape');
+    await expectTool(page, 'Select');
+  });
+
   test('by choosing another tool', async ({ page }) => {
     await partWay(page);
     await page.keyboard.press('b');

@@ -192,7 +192,8 @@ export interface Gesture {
  * place, as a gesture is followed: see `followDrawing`.
  *
  * It keeps the rules a gesture keeps. It ends exactly once: finished, by
- * Return or by one of its own presses, or dropped with `cancel`. Esc drops it
+ * Return or by one of its own presses, or dropped, with `cancel` or by
+ * itself when its only press is dropped. Esc drops it
  * with nothing changed, and so does a change of tool, mode or page under it.
  * It learns of Shift through `shift`, at any time, and never from a pointer
  * event. What it shows is what finishing it would save.
@@ -231,9 +232,10 @@ export interface Tool {
    * over several presses. The press itself is then handed to the drawing as
    * its first, and `pointerDown` is not asked.
    *
-   * @param finished for the drawing to call when one of its own presses has
-   *   finished it, before it changes the lesson: it is then no longer under way
+   * @param over for the drawing to call when one of its own presses has ended
+   *   it, before it changes the lesson: a press that finished it, or its only
+   *   press being dropped, which leaves nothing of it. It is then no longer under way
    */
-  begin?(pointer: PagePointer, finished: () => void): Drawing | void;
+  begin?(pointer: PagePointer, over: () => void): Drawing | void;
   doubleClick?(pointer: PagePointer): void;
 }

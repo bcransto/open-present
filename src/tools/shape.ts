@@ -58,11 +58,11 @@ export class ShapeTool implements Tool {
   }
 
   /** A press on the page with a polygon to be drawn corner by corner starts one. Each press after that is its own. */
-  begin(pointer: PagePointer, finished: () => void): Drawing | void {
+  begin(pointer: PagePointer, over: () => void): Drawing | void {
     if (!pointer.onPage || this.#workspace.shapeToDraw !== 'freeform') return;
     // With nothing selected, the look in force is the one for new shapes.
     this.#workspace.select([]);
-    return drawFreeform(this.#workspace, this.#view, finished);
+    return drawFreeform(this.#workspace, this.#view, over);
   }
 
   pointerDown(pointer: PagePointer): Gesture | void {
