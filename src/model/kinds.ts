@@ -55,6 +55,13 @@ interface Kind<T extends KnownObject> {
   /** How one is resized by dragging, or `null` if it is not. */
   resizing(object: T): Resizing | null;
   /**
+   * For a kind that is a line between two points and has no box to speak of,
+   * those two points, start first: the handle it is turned by stands off the
+   * line itself. `null` for a kind with a box, whose handle stands off the
+   * top edge of that.
+   */
+  spine(object: T): [Point, Point] | null;
+  /**
    * The angle one shows, as a number a person can type, in degrees clockwise:
    * its saved angle, or the way a line runs. `null` for a kind that has no
    * angle to show, because nothing about how it was turned is kept.
@@ -194,6 +201,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       return to.width === undefined ? patch : { ...patch, autoWidth: false };
     },
     resizing: () => ({ by: 'width', smallest: NARROWEST_TEXT_BOX }),
+    spine: () => null,
     angle: (object) => object.rotation ?? 0,
     turn: turnedByAngle,
     // Mirrored writing is rarely wanted.
@@ -217,6 +225,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       return given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_SHAPE_SIDE, value) : value));
     },
     resizing: (object) => (object.shape === 'line' ? { by: 'ends' } : { by: 'box', smallest: SMALLEST_SHAPE_SIDE }),
+    spine: (object) => (object.shape === 'line' ? [[object.x, object.y], [object.x + object.width, object.y + object.height]] : null),
     angle(object) {
       if (object.shape !== 'line') return object.rotation ?? 0;
       // The way it runs from its start to its end. Ends that are together point nowhere.
@@ -260,6 +269,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     fit: () => null,
     // A stroke made bigger would have to be made thicker too, or look thinner than it was drawn.
     resizing: () => null,
+    spine: () => null,
     angle: (object) => object.rotation ?? 0,
     // About its own middle, which is the point its angle is about, so nothing but the angle changes.
     turn(object, degrees) {
@@ -503,4 +513,13 @@ export function flipPatch(object: LessonObject, across: Axis): ObjectPatch | nul
 /** True if the object can be flipped: a line or a stroke of ink. */
 export function canBeFlipped(object: LessonObject): boolean {
   return flipPatch(object, 'horizontal') !== null;
+}
+
+/**
+ * The two points an object runs between, start first, for one that is a line
+ * and has no box to speak of. `null` for anything with a box, and for a kind
+ * of object from a newer build.
+ */
+export function spineOf(object: LessonObject): [Point, Point] | null {
+  return isKnownObject(object) ? kindOf(object).spine(object) : null;
 }

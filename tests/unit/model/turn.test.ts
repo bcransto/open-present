@@ -279,6 +279,28 @@ describe('the handle an object is turned by', () => {
     expect(handle(ink)).toEqual([150, 674]);
   });
 
+  it('stands off the middle of a line at right angles to it, and goes round as the line is turned', () => {
+    // Level, running right: straight above its middle, (200, 500).
+    expect(handle(line)).toEqual([200, 476]);
+    // Turned a quarter turn, it runs down the page, and the handle has gone round to its right.
+    expect(handle(turned(line, 90))).toEqual([224, 500]);
+    // Half a turn: it runs left, and the handle is below it. It stays where it is left.
+    expect(handle(turned(line, 180))).toEqual([200, 524]);
+    expect(handle(turned(line, 270))).toEqual([176, 500]);
+    // On a slant of 3 across to 4 down, it is 24 points off along 4 across and 3 up.
+    expect(handle({ ...line, width: 120, height: 160 })).toEqual([179.2, 565.6]);
+  });
+
+  it('is on the other side of a line when the first side is off the page, and above one with no length', () => {
+    expect(handle({ ...line, y: 10 })).toEqual([200, 34]);
+    expect(handle({ ...line, width: 0, height: 0 })).toEqual([100, 476]);
+  });
+
+  it('turns with a turned stroke of ink, off the top of its box about its middle', () => {
+    // Its box is 104 by 44 about (150, 720). A quarter turn puts its top edge down its right side.
+    expect(handle({ ...ink, rotation: 90 })).toEqual([196, 720]);
+  });
+
   it('turns with a turned object, staying off the same edge of its own box', () => {
     // A quarter turn about its corner at (200, 300): its top edge now runs down from there, and above it is to the right.
     expect(handle({ ...rect, rotation: 90 })).toEqual([224, 400]);

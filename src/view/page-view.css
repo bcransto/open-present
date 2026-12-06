@@ -337,6 +337,18 @@ line.op-shape-outline {
   touch-action: auto;
 }
 
+/* A selected line has no box drawn round it. A box round a line tells nothing
+   about it, and only grows and shrinks as the line is turned. The line itself
+   is shown selected instead, by a pale band along it: the unseen stroke it is
+   grabbed by, made visible. */
+.op-shape.is-selected:has(svg[data-kind='line']) {
+  outline: none;
+}
+
+.op-shape.is-selected svg[data-kind='line'] .op-shape-hit {
+  stroke: rgb(11 110 143 / 22%);
+}
+
 /* An object with a tap action is a button while teaching with the Select tool. */
 .op-viewport[data-mode='teach'][data-tool='select'] .op-text.has-action,
 .op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-shape-outline,
