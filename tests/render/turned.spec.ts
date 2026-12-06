@@ -183,8 +183,8 @@ test.describe('a turned object on the page', () => {
     // The box typed in stands where the saved one does: tall and narrow, reading down the page.
     const box = (await editor.boundingBox())!;
     expect(box.height).toBeGreaterThan(box.width);
-    // To the end of the words, as the Mac's keys go.
-    await page.keyboard.press('Meta+ArrowDown');
+    // To the end of all the words, whichever line the click landed on. The keys for that differ: the Mac's, and Linux's.
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
     await page.keyboard.type(' here');
     await page.keyboard.press('Escape');
     expect(await object<TextObject>(page, 'o3')).toMatchObject({ text: 'Answer here', x: 590, y: 100, rotation: 90 });
