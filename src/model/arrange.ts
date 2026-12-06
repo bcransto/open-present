@@ -1,7 +1,7 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import type { Bounds, TextMeasurer } from './geometry';
-import { boundsOf, footingOf, movePatch } from './kinds';
+import { boundsOf, movePatch } from './kinds';
 
 /** An object and the space it takes up. */
 export interface Measured {
@@ -132,16 +132,28 @@ export function moveOntoPage(position: readonly [number, number], pageSize: read
 /**
  * A change to an object that may leave it where it could not be found, with
  * the move that brings it back added: the least that puts ten points of it
- * on the page again, as `moveOntoPage` says. The change as it is, for an
- * object it leaves on the page. This is for a change that is not a move and
- * can still carry an object over the edge: a turn or a flip of one whose
- * middle is already beyond it.
+ * on the page again. The change as it is, for an object it leaves on the
+ * page. This is for a change that is not a move and can still carry an
+ * object over the edge: a turn or a flip of one whose middle is already
+ * beyond it.
+ *
+ * It goes by the rectangle the object covers once changed, and not by the
+ * point of it a drag keeps on the page. A line's is its start, and a flip or
+ * half a turn can put that beyond the edge and leave the line covering just
+ * what it did. So nothing is moved that still reaches the page: only what
+ * begins more than ten points short of the right or the bottom edge, or
+ * ends before the left or the top one.
  */
 export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page, measureText: TextMeasurer): ObjectPatch {
   const changed = { ...object, ...patch } as LessonObject;
-  const footing = footingOf(changed, page, measureText);
-  if (!footing) return patch;
-  const [dx, dy] = moveOntoPage(footing, page.size);
+  const covered = boundsOf(changed, page, measureText);
+  if (!covered) return patch;
+  const back = (from: number, extent: number, size: number): number => {
+    if (from > size - KEEP_ON_PAGE) return size - KEEP_ON_PAGE - from;
+    return from + extent < 0 ? KEEP_ON_PAGE - (from + extent) : 0;
+  };
+  const dx = back(covered.left, covered.width, page.size[0]);
+  const dy = back(covered.top, covered.height, page.size[1]);
   return dx === 0 && dy === 0 ? patch : { ...patch, ...movePatch(changed, dx, dy) };
 }
 

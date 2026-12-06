@@ -331,14 +331,36 @@ describe('turning or flipping an object whose middle is beyond the edge of the p
     expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([602, 210]);
   });
 
-  it('brings back a line whose start a turn or a flip would put off the page', () => {
+  it('goes by what a line covers, not where it starts: one that covers the same after a flip or half a turn is not moved', () => {
     const { doc, page } = open([hanging, reaching]);
-    // Flipped left to right it would start at 800 and run back to 300.
+    // Flipped left to right it starts at 800 and runs back to 300: the same line to look at.
     run(doc, edit.flipObject(page(), byId(page(), 'o2'), 'horizontal', measureText));
-    expect(byId(page(), 'o2')).toEqual({ ...reaching, x: 602, width: -500 });
-    doc.undo();
+    expect(byId(page(), 'o2')).toEqual({ ...reaching, x: 800, width: -500 });
+    // And twice is exactly back.
+    run(doc, edit.flipObject(page(), byId(page(), 'o2'), 'horizontal', measureText));
+    expect(byId(page(), 'o2')).toEqual(reaching);
     run(doc, edit.turnObject(page(), byId(page(), 'o2'), 180, measureText));
-    expect(byId(page(), 'o2')).toEqual({ ...reaching, x: 602, width: -500 });
+    expect(byId(page(), 'o2')).toEqual({ ...reaching, x: 800, width: -500 });
+  });
+
+  it('brings back a line that a turn would leave wholly beyond the left or the top of the page', () => {
+    /** From the left edge, level, to 500 points beyond it. A drag can leave one so. */
+    const offLeft: ShapeObject = { ...reaching, id: 'o3', x: 0, y: 300, width: -500, height: 0 };
+    /** From 5 points down, straight up, to 495 points above the page. */
+    const offTop: ShapeObject = { ...reaching, id: 'o4', x: 300, y: 5, width: 0, height: -500 };
+    const { doc, page } = open([offLeft, offTop]);
+    // Stood on end about its middle, 250 points beyond the edge, it would be nowhere on the page.
+    run(doc, edit.setAngle(page(), byId(page(), 'o3'), 90, measureText));
+    expect(byId(page(), 'o3')).toEqual({ ...offLeft, x: 10, y: 50, width: 0, height: 500 });
+    run(doc, edit.setAngle(page(), byId(page(), 'o4'), 0, measureText));
+    expect(byId(page(), 'o4')).toEqual({ ...offTop, x: 50, y: 10, width: 500, height: 0 });
+  });
+
+  it('leaves a line where it is that still reaches the page after a flip, even at its very edge', () => {
+    const offLeft: ShapeObject = { ...reaching, id: 'o3', x: 0, y: 300, width: -500, height: 0 };
+    const { doc, page } = open([offLeft]);
+    run(doc, edit.flipObject(page(), byId(page(), 'o3'), 'horizontal', measureText));
+    expect(byId(page(), 'o3')).toEqual({ ...offLeft, x: -500, width: 500 });
   });
 
   it('leaves one that stays on the page with its middle where it was', () => {
