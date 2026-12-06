@@ -41,8 +41,13 @@ export interface Headless {
    * @param options.tapped while teaching, the ids of buttons that have been
    *   tapped since the lesson started, in order, wherever in the lesson they
    *   are. The page is drawn as those taps leave it.
+   * @param options.cover while teaching, where the edge of the revealer's
+   *   cover is, in points down the page: everything below it is covered, and
+   *   0 covers the whole page. Left out, the revealer is off. The cover is no
+   *   part of a lesson, so it is said here and by no step. One pulled
+   *   further than the app lets it go is refused.
    */
-  show(options: { page: number; mode: 'prep' | 'teach'; width: number; tapped?: string[] }): Promise<{ width: number; height: number }>;
+  show(options: { page: number; mode: 'prep' | 'teach'; width: number; tapped?: string[]; cover?: number }): Promise<{ width: number; height: number }>;
 }
 
 /** Bytes as text, which is how they cross between the page and whatever drives it. */

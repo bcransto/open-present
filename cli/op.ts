@@ -5,6 +5,7 @@
  *   npm run op -- check lesson.op
  *   npm run op -- describe lesson.op
  *   npm run op -- draw lesson.op --page 1 --mode teach --tap o2 --out page-1.png
+ *   npm run op -- draw lesson.op --page 1 --mode teach --cover 300 --out page-1.png
  *   npm run op -- draw lesson.op --all --out pictures/
  *   npm run op -- run steps.json --pdf worksheet.pdf --out lesson.op --draw pictures/
  *
@@ -47,6 +48,8 @@ How to draw:
   --mode prep|teach   as the page is while preparing (the default) or while teaching
   --tap <id>          while teaching, a button that has been tapped. Give it once
                       for each tap, in order. The page is drawn as the taps leave it.
+  --cover <points>    while teaching, with the revealer on: how far down the page
+                      its cover has been pulled. 0 covers the whole page.
   --width 612         how wide the page is drawn, in CSS pixels
   --density 2         screen pixels to the CSS pixel`;
 
@@ -138,23 +141,28 @@ function wholeNumber(text: string | undefined, fallback: number, what: string): 
 interface HowToDraw {
   mode: 'prep' | 'teach';
   tapped: string[];
+  /** Where the edge of the revealer's cover is, in points down the page, or `null` with the revealer off. */
+  cover: number | null;
   width: number;
   density: number;
 }
 
-function howToDraw(values: { mode?: string; tap?: string[]; width?: string; density?: string }): HowToDraw {
+function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; width?: string; density?: string }): HowToDraw {
   const mode = values.mode ?? 'prep';
   if (mode !== 'prep' && mode !== 'teach') throw new UsageError('--mode must be prep or teach.');
   const tapped = values.tap ?? [];
   if (mode === 'prep' && tapped.length > 0) throw new UsageError('--tap is for --mode teach: a button can only be tapped while teaching.');
-  return { mode, tapped, width: wholeNumber(values.width, 612, '--width'), density: wholeNumber(values.density, 2, '--density') };
+  const cover = values.cover === undefined ? null : Number(values.cover);
+  if (cover !== null && mode === 'prep') throw new UsageError('--cover is for --mode teach: the revealer covers a page only while teaching.');
+  if (cover !== null && !(Number.isFinite(cover) && cover >= 0)) throw new UsageError('--cover must be a number of points down the page, 0 or more.');
+  return { mode, tapped, cover, width: wholeNumber(values.width, 612, '--width'), density: wholeNumber(values.density, 2, '--density') };
 }
 
 const whileWhat = (how: HowToDraw): string => (how.mode === 'teach' ? 'teaching' : 'preparing');
 
 /** A picture of one page of the lesson the bare page has open. */
 async function pictureOf({ call, page }: BarePage, number: number, how: HowToDraw): Promise<Buffer> {
-  await call('show', { page: number, mode: how.mode, width: how.width, tapped: how.tapped });
+  await call('show', { page: number, mode: how.mode, width: how.width, tapped: how.tapped, ...(how.cover === null ? {} : { cover: how.cover }) });
   return page.locator('.op-page').screenshot();
 }
 
@@ -183,6 +191,7 @@ async function main(): Promise<void> {
       all: { type: 'boolean' },
       mode: { type: 'string' },
       tap: { type: 'string', multiple: true },
+      cover: { type: 'string' },
       width: { type: 'string' },
       density: { type: 'string' },
       lesson: { type: 'string' },

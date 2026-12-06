@@ -1,5 +1,5 @@
 import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
-import { CommandError, LessonDocument, blankLesson, hiddenOn } from '../model';
+import { COVER_STRIP, CommandError, LessonDocument, blankLesson, furthestCoverEdge, hiddenOn } from '../model';
 import type { StoredPicture } from '../model';
 import { PAGE_GUTTER } from '../view/fit';
 import { PageView } from '../view/page-view';
@@ -78,11 +78,13 @@ const headless: Headless = {
     return toBase64(writeLessonFile({ lesson: doc.lesson, assets: doc.assets }));
   },
 
-  async show({ page: number, mode, width, tapped = [] }) {
+  async show({ page: number, mode, width, tapped = [], cover = null }) {
     const page = doc.lesson.pages[number - 1];
     if (!page) throw new Error(`There is no page ${number}. The lesson has ${doc.lesson.pages.length}.`);
     const teaching = mode === 'teach';
     if (!teaching && tapped.length > 0) throw new CommandError('A button can only be tapped while teaching.');
+    if (!teaching && cover !== null) throw new CommandError('The revealer covers a page only while teaching.');
+    if (cover !== null && !(cover >= 0)) throw new CommandError('The cover\u2019s edge is a number of points down the page, 0 or more.');
     // As when teaching starts: whatever starts hidden is not there, until a tap shows it.
     const hidden = teaching ? hiddenOn(page, shownAfterTaps(doc.lesson, tapped)) : new Set<string>();
     const draw = (): void =>
@@ -94,7 +96,7 @@ const headless: Headless = {
         hidden,
         highlightId: null,
         locks: 'kept',
-        cover: null,
+        cover,
       });
 
     // The view fits the page to the space it is given. Give it the space that
@@ -107,6 +109,18 @@ const headless: Headless = {
     if (Math.abs(short) > 0.01) {
       stage.style.width = `${width + 2 * PAGE_GUTTER + short}px`;
       draw();
+    }
+    if (cover !== null) {
+      // The app always leaves a strip of the cover to take hold of, so many
+      // screen pixels deep. How far that lets the cover go depends on how big
+      // the page is drawn, which is only now known. A hundredth of a point is
+      // allowed for an edge the app itself left at the very end.
+      const furthest = furthestCoverEdge(page.size[1], COVER_STRIP / view.scale);
+      if (cover > furthest + 0.01) {
+        throw new CommandError(
+          `The cover cannot be pulled ${cover} points down page ${number}: drawn this size it stops at ${Math.round(furthest * 100) / 100}, so that a strip of it is left to take hold of.`,
+        );
+      }
     }
     await view.ready();
     const sheet = view.sheet.getBoundingClientRect();

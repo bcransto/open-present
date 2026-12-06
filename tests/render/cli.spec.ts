@@ -9,17 +9,21 @@ import { rotationOf } from '../../src/model';
 import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { quartersPng } from '../helpers/picture-files';
+import { revealerLesson } from '../helpers/revealer';
 import { fakeDisk, readDiskFile } from './helpers/disk';
 import {
   addPictureFile,
   addText,
   counter,
+  dragOnPage,
   dragRow,
   expectSharpBackground,
   importPdf,
   layerGroup,
   layerRow,
+  openLessonFile,
   picturesDrawn,
+  pointOnScreen,
   prep,
   rowsIn,
   selectRows,
@@ -289,6 +293,93 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
       await op('draw', lessonFile, '--mode', mode, '--width', String(fromTheApp.width), '--out', out);
       expectSamePicture(testInfo, readFileSync(out), fromTheApp.png, `built-lesson-${mode}`);
     }
+  });
+});
+
+/**
+ * The revealer's cover is no part of a lesson, so no step puts it anywhere.
+ * The tool is told where it is when it draws: `--cover`, in points down the
+ * page. Its picture of a covered page must be the app's, with the cover
+ * where a drag left it.
+ */
+test.describe('the tool draws a page under the revealer as the app shows it', () => {
+  // Tall enough that the whole page is in view, so the app's picture is of all of it.
+  test.use({ viewport: { width: 1100, height: 1400 }, deviceScaleFactor: 2 });
+
+  const failure = (run: Promise<string>): Promise<{ stderr: string; code: number } | null> =>
+    run.then(
+      () => null,
+      (error: { stderr: string; code: number }) => error,
+    );
+
+  test('wholly covered, and part covered with a button tapped on the part that shows', async ({ page }, testInfo) => {
+    const lessonFile = testInfo.outputPath('covered.op');
+    const bytes = writeLessonFile({ lesson: revealerLesson(), assets: new Map() });
+    writeFileSync(lessonFile, bytes);
+    await fakeDisk(page);
+    await page.goto('./');
+    await openLessonFile(page, 'Covered', bytes);
+    await teach(page);
+    await page.getByRole('button', { name: 'Revealer' }).click();
+    const cover = page.locator('.op-cover');
+    /** Where the app has drawn the cover's edge, in points down the page. */
+    const edge = (): Promise<number> => cover.evaluate((element: HTMLElement) => parseFloat(element.style.top));
+    const pictureOfTheApp = async (): Promise<{ width: number; png: Buffer }> => {
+      await page.mouse.move(2, 2);
+      const box = (await sheet(page).boundingBox())!;
+      expect(box.y + box.height, 'the whole page is in view').toBeLessThanOrEqual(1400);
+      return { width: box.width, png: await sheet(page).screenshot({ scale: 'device' }) };
+    };
+    const draw = async (name: string, width: number, ...how: string[]): Promise<Buffer> => {
+      const out = testInfo.outputPath(`${name}.png`);
+      await op('draw', lessonFile, '--mode', 'teach', '--width', String(width), '--out', out, ...how);
+      return readFileSync(out);
+    };
+
+    // The whole page covered, as it is when the revealer is turned on.
+    await expect(cover).toBeVisible();
+    expect(await edge()).toBe(0);
+    const whole = await pictureOfTheApp();
+    expectSamePicture(testInfo, await draw('tool-covered', whole.width, '--cover', '0'), whole.png, 'covered');
+
+    // Pulled part of the way down, by hand, and the button that now shows tapped.
+    await dragOnPage(page, [[300, 40], [300, 463.5]]);
+    await page.mouse.click(...(await pointOnScreen(page, 140, 325)));
+    await expect(page.locator('[data-object-id="o3"]')).toBeVisible();
+    const pulledTo = await edge();
+    expect(pulledTo).toBeGreaterThan(400);
+    expect(pulledTo).toBeLessThan(450);
+    const part = await pictureOfTheApp();
+    expectSamePicture(testInfo, await draw('tool-part-covered', part.width, '--tap', 'o2', '--cover', String(pulledTo)), part.png, 'part-covered');
+
+    // The comparison is not blind to where the cover is: three points further down is another picture.
+    const further = await draw('tool-further', part.width, '--tap', 'o2', '--cover', String(pulledTo + 3));
+    expect(further).not.toMatchSnapshot('part-covered.png', { threshold, maxDiffPixels });
+    // Nor to whether there is one.
+    const uncovered = await draw('tool-uncovered', part.width, '--tap', 'o2');
+    expect(uncovered).not.toMatchSnapshot('part-covered.png', { threshold, maxDiffPixels });
+  });
+
+  test('refuses a cover while preparing, one that is no place on the page, and one pulled further than the app lets it go', async ({}, testInfo) => {
+    const lessonFile = testInfo.outputPath('covered.op');
+    writeFileSync(lessonFile, writeLessonFile({ lesson: revealerLesson(), assets: new Map() }));
+    const out = testInfo.outputPath('never.png');
+
+    const preparing = await failure(op('draw', lessonFile, '--cover', '100', '--out', out));
+    expect(preparing?.code).toBe(1);
+    expect(preparing?.stderr).toContain('--cover is for --mode teach: the revealer covers a page only while teaching.');
+
+    for (const place of ['-5', 'half']) {
+      const nowhere = await failure(op('draw', lessonFile, '--mode', 'teach', `--cover=${place}`, '--out', out));
+      expect(nowhere?.code, place).toBe(1);
+      expect(nowhere?.stderr, place).toContain('--cover must be a number of points down the page, 0 or more.');
+    }
+
+    // At 612 pixels wide a point is a pixel, so the strip that is always left is 48 points of a page 792 deep.
+    const tooFar = await failure(op('draw', lessonFile, '--mode', 'teach', '--cover', '750', '--out', out));
+    expect(tooFar?.code).toBe(1);
+    expect(tooFar?.stderr).toContain('The cover cannot be pulled 750 points down page 1: drawn this size it stops at 744, so that a strip of it is left to take hold of.');
+    expect(await op('draw', lessonFile, '--mode', 'teach', '--cover', '744', '--out', out)).toContain('Drew page 1');
   });
 });
 
