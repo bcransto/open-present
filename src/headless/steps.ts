@@ -639,14 +639,14 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, edit.setAngle(page, object, degrees(step.angle, 'angle'), measureText)) };
   },
 
-  flipObject({ doc }, step) {
+  flipObject({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     const across = oneOf(step.across, namesIn(AXES), 'across');
     const object = objectOn(page, step.id);
     // The app offers a flip only where it shows: for a line or a stroke of ink.
     if (!canBeFlipped(object)) throw new CommandError(`"${step.id}" is a kind of object that is not flipped.`);
     refuseLocked([object], 'flipped');
-    return { did: carryOut(doc, edit.flipObject(page, object, across)) };
+    return { did: carryOut(doc, edit.flipObject(page, object, across, measureText)) };
   },
 
   // ---- Layers and order ----

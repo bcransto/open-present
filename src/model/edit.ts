@@ -1,7 +1,7 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, distributeMoves, limitMove, measure, moveOntoPage } from './arrange';
+import { alignMoves, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -650,11 +650,14 @@ export function setAngle(
  * right (`horizontal`) or top to bottom (`vertical`), as one step. `null`
  * for a kind of object that is not flipped, for one that is locked, and when
  * flipping leaves it as it was, as a level line flipped top to bottom is.
+ * One that the flip would leave off the page is brought back onto it.
  */
-export function flipObject(page: Page, object: LessonObject, across: Axis, locks: Locks = 'kept'): Command | null {
+export function flipObject(page: Page, object: LessonObject, across: Axis, measureText: TextMeasurer, locks: Locks = 'kept'): Command | null {
   if (isLocked(object, locks) || isClassInk(object)) return null;
-  const patch = flipPatch(object, across);
-  return patch && differsFrom(object, patch) ? updateObject(page.id, object.id, patch, 'Flip') : null;
+  const flipped = flipPatch(object, across);
+  if (!flipped || !differsFrom(object, flipped)) return null;
+  // A line's start can be flipped to beyond the edge of the page.
+  return updateObject(page.id, object.id, keptOnPage(object, flipped, page, measureText), 'Flip');
 }
 
 // ---- Layers and order ----

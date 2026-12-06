@@ -117,7 +117,7 @@ describe('a picture, carried by the editing actions', () => {
     expect(byId(page(), 'o1')).toMatchObject({ x: 215, y: 35, rotation: 90 });
     run(doc, edit.setAngle(page(), byId(page(), 'o1'), 0, measureText));
     expect(byId(page(), 'o1')).toEqual(picture);
-    expect(edit.flipObject(page(), byId(page(), 'o1'), 'horizontal')).toBeNull();
+    expect(edit.flipObject(page(), byId(page(), 'o1'), 'horizontal', measureText)).toBeNull();
   });
 
   it('is placed by typed numbers, and a typed width or height takes the other with it', () => {

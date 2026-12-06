@@ -1,4 +1,5 @@
 import type { LessonObject, Page } from '../format';
+import { keptOnPage } from './arrange';
 import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { Point, TextMeasurer } from './geometry';
@@ -23,7 +24,10 @@ function shortestWay(degrees: number): number {
 /**
  * The change that turns an object by an amount about its middle, in degrees
  * clockwise. `null` for no turn at all, and for a kind of object from a newer
- * build. Its size is never changed, and its middle stays where it is.
+ * build. Its size is never changed, and its middle stays where it is, unless
+ * the turn would leave it where it could not be found: an object whose
+ * middle is beyond the edge of the page can be turned right off it. One
+ * like that is brought back onto the page, as `keptOnPage` says.
  *
  * The amount is taken to a hundredth of a degree, which is what an angle is
  * saved to. So the angle a turn leaves is exactly the angle before it and the
@@ -31,7 +35,8 @@ function shortestWay(degrees: number): number {
  */
 export function turnPatch(object: LessonObject, degrees: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
   const amount = toHundredths(degrees);
-  return amount % 360 === 0 ? null : turnPatchOf(object, amount, page, measureText);
+  const patch = amount % 360 === 0 ? null : turnPatchOf(object, amount, page, measureText);
+  return patch && keptOnPage(object, patch, page, measureText);
 }
 
 /**
@@ -44,9 +49,13 @@ export function turnPatch(object: LessonObject, degrees: number, page: Page, mea
  * line shows the way its ends run to a hundredth of a degree, which is not
  * exactly the way they run, so a turn by the difference would leave it a
  * hair off. Its ends are put on the angle instead.
+ *
+ * As with a turn by an amount, an object this would leave off the page is
+ * brought back onto it.
  */
 export function facePatch(object: LessonObject, angle: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
-  return facePatchOf(object, toHundredths(angle), page, measureText);
+  const patch = facePatchOf(object, toHundredths(angle), page, measureText);
+  return patch && keptOnPage(object, patch, page, measureText);
 }
 
 /**

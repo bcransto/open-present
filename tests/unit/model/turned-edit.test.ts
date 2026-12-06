@@ -245,25 +245,25 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
 
   it('flips a line or a stroke as one step, named Flip, and nothing else', () => {
     const { doc, page } = open(all);
-    run(doc, edit.flipObject(page(), get(page(), 'o4'), 'horizontal'));
+    run(doc, edit.flipObject(page(), get(page(), 'o4'), 'horizontal', measureText));
     expect(doc.undoLabel).toBe('Flip');
     expect(byId<InkObject>(page(), 'o4').points).toEqual([[200, 700, 0.3], [100, 700, 0.9], [200, 740, 0.5], [100, 740, 0.5]]);
-    run(doc, edit.flipObject(page(), get(page(), 'o2'), 'horizontal'));
+    run(doc, edit.flipObject(page(), get(page(), 'o2'), 'horizontal', measureText));
     expect(byId(page(), 'o2')).toEqual({ ...line, x: 300, width: -200 });
     // A level line flipped top to bottom is where it was.
-    expect(edit.flipObject(page(), get(page(), 'o2'), 'vertical')).toBeNull();
-    expect(edit.flipObject(page(), get(page(), 'o1'), 'horizontal')).toBeNull();
-    expect(edit.flipObject(page(), get(page(), 'o3'), 'vertical')).toBeNull();
+    expect(edit.flipObject(page(), get(page(), 'o2'), 'vertical', measureText)).toBeNull();
+    expect(edit.flipObject(page(), get(page(), 'o1'), 'horizontal', measureText)).toBeNull();
+    expect(edit.flipObject(page(), get(page(), 'o3'), 'vertical', measureText)).toBeNull();
   });
 
   it('passes over a locked object, unless locks are being ignored', () => {
     const { doc, page } = open([{ ...rect, locked: true }, { ...line, locked: true }]);
     expect(edit.turnObject(page(), get(page(), 'o1'), 30, measureText)).toBeNull();
     expect(edit.setAngle(page(), get(page(), 'o1'), 30, measureText)).toBeNull();
-    expect(edit.flipObject(page(), get(page(), 'o2'), 'horizontal')).toBeNull();
+    expect(edit.flipObject(page(), get(page(), 'o2'), 'horizontal', measureText)).toBeNull();
     run(doc, edit.turnObject(page(), get(page(), 'o1'), 30, measureText, 'ignored'));
     run(doc, edit.setAngle(page(), get(page(), 'o1'), 60, measureText, 'ignored'));
-    run(doc, edit.flipObject(page(), get(page(), 'o2'), 'horizontal', 'ignored'));
+    run(doc, edit.flipObject(page(), get(page(), 'o2'), 'horizontal', measureText, 'ignored'));
     expect(byId(page(), 'o1')).toMatchObject({ rotation: 60, locked: true });
   });
 
@@ -271,13 +271,54 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
     const { page } = open(all);
     expect(edit.turnObject(page(), get(page(), 'k1'), 30, measureText)).toBeNull();
     expect(edit.setAngle(page(), get(page(), 'k1'), 30, measureText)).toBeNull();
-    expect(edit.flipObject(page(), get(page(), 'k1'), 'horizontal')).toBeNull();
+    expect(edit.flipObject(page(), get(page(), 'k1'), 'horizontal', measureText)).toBeNull();
   });
 
   it('keeps everything else an object has: its links, its lock, where it was dragged in class', () => {
     const { doc, page } = open([{ ...rect, hidden: true, movedInClass: [5, 5], onTap: { toggle: ['o2'] } }, line]);
     run(doc, edit.turnObject(page(), get(page(), 'o1'), 90, measureText));
     expect(byId(page(), 'o1')).toMatchObject({ hidden: true, movedInClass: [5, 5], onTap: { toggle: ['o2'] }, rotation: 90, width: 200, height: 100 });
+  });
+});
+
+describe('turning or flipping an object whose middle is beyond the edge of the page', () => {
+  /** 200 by 20 from (600, 300) on a page 612 wide: twelve points of it are on the page, and its middle, (700, 310), is not. */
+  const hanging: ShapeObject = { id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x: 600, y: 300, width: 200, height: 20 };
+  /** From (300, 300) level to (800, 300): its start is on the page and its end is not. */
+  const reaching: ShapeObject = { id: 'o2', type: 'shape', shape: 'line', ...look, z: 1, x: 300, y: 300, width: 500, height: 0 };
+
+  it('brings it back until ten points of the rectangle it covers are on the page, as a drag would leave it', () => {
+    const { doc, page } = open([hanging, reaching]);
+    // Stood on end about (700, 310) it would cover 690 to 710 across: none of it on the page.
+    run(doc, edit.turnObject(page(), byId(page(), 'o1'), 90, measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ rotation: 90, width: 200, height: 20 });
+    expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([602, 210]);
+    expect(doc.undoLabel).toBe('Turn');
+    doc.undo();
+    expect(byId(page(), 'o1')).toEqual(hanging);
+  });
+
+  it('does the same for an angle that is typed', () => {
+    const { doc, page } = open([hanging, reaching]);
+    run(doc, edit.setAngle(page(), byId(page(), 'o1'), 90, measureText));
+    expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([602, 210]);
+  });
+
+  it('brings back a line whose start a turn or a flip would put off the page', () => {
+    const { doc, page } = open([hanging, reaching]);
+    // Flipped left to right it would start at 800 and run back to 300.
+    run(doc, edit.flipObject(page(), byId(page(), 'o2'), 'horizontal', measureText));
+    expect(byId(page(), 'o2')).toEqual({ ...reaching, x: 602, width: -500 });
+    doc.undo();
+    run(doc, edit.turnObject(page(), byId(page(), 'o2'), 180, measureText));
+    expect(byId(page(), 'o2')).toEqual({ ...reaching, x: 602, width: -500 });
+  });
+
+  it('leaves one that stays on the page with its middle where it was', () => {
+    const { doc, page } = open();
+    run(doc, edit.turnObject(page(), byId(page(), 'o2'), 90, measureText));
+    // 200 by 100 from (300, 600): its middle, (400, 650), has not moved.
+    expect(byId(page(), 'o2')).toEqual({ ...upright, x: 450, y: 550, rotation: 90 });
   });
 });
 
@@ -344,9 +385,9 @@ describe('a turned stroke of ink, carried by the other editing actions', () => {
 
   it('flips left to right as it is seen, as one step, and twice is exactly back', () => {
     const { doc, page } = open([{ ...standing, rotation: 30 }]);
-    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal'));
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal', measureText));
     expect(byId(page(), 'o1')).toEqual({ ...standing, points: [[300, 200, 0.5], [100, 200, 0.5]], rotation: 330 });
-    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal'));
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal', measureText));
     expect(byId(page(), 'o1')).toEqual({ ...standing, rotation: 30 });
   });
 });

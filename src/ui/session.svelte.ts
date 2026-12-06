@@ -559,7 +559,7 @@ export class Session implements Workspace {
   /** Flips the selected line or stroke of ink left to right or top to bottom, when exactly one is selected. */
   flipSelection(across: Axis): void {
     const object = this.onlySelected;
-    if (object) this.#do(edit.flipObject(this.page, object, across, this.locks));
+    if (object) this.#do(edit.flipObject(this.page, object, across, this.#measureText, this.locks));
   }
 
   /** Sets whether the selected text box hugs its words, when exactly one is selected. */

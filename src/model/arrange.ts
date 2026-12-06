@@ -1,6 +1,7 @@
 import type { LessonObject, Page } from '../format';
+import type { ObjectPatch } from './commands';
 import type { Bounds, TextMeasurer } from './geometry';
-import { boundsOf } from './kinds';
+import { boundsOf, footingOf, movePatch } from './kinds';
 
 /** An object and the space it takes up. */
 export interface Measured {
@@ -126,6 +127,22 @@ export function distributeMoves(items: readonly Measured[], axis: Axis): Move[] 
 export function moveOntoPage(position: readonly [number, number], pageSize: readonly [number, number]): [dx: number, dy: number] {
   const back = (axis: 0 | 1): number => Math.min(0, pageSize[axis] - KEEP_ON_PAGE - position[axis]);
   return [back(0), back(1)];
+}
+
+/**
+ * A change to an object that may leave it where it could not be found, with
+ * the move that brings it back added: the least that puts ten points of it
+ * on the page again, as `moveOntoPage` says. The change as it is, for an
+ * object it leaves on the page. This is for a change that is not a move and
+ * can still carry an object over the edge: a turn or a flip of one whose
+ * middle is already beyond it.
+ */
+export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page, measureText: TextMeasurer): ObjectPatch {
+  const changed = { ...object, ...patch } as LessonObject;
+  const footing = footingOf(changed, page, measureText);
+  if (!footing) return patch;
+  const [dx, dy] = moveOntoPage(footing, page.size);
+  return dx === 0 && dy === 0 ? patch : { ...patch, ...movePatch(changed, dx, dy) };
 }
 
 /**
