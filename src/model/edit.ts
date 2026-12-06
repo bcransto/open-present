@@ -32,6 +32,7 @@ import { drawOrder, nextZ } from './order';
 import { pictureBox } from './picture';
 import type { StoredPicture } from './picture';
 import { copiesOf } from './references';
+import type { NewCopyId } from './references';
 import { resizePatch } from './resize';
 import type { Handle } from './resize';
 import { shapeBounds } from './shape';
@@ -109,18 +110,19 @@ export function deletePage(page: Page): Command {
 
 /**
  * Adds a copy of a page straight after it, as the page was prepared.
- * Everything on its prepared layers is copied, with ids of its own, and a
- * copied button shows the copied answer. Nothing on the class layer comes
+ * Everything on its prepared layers is copied, with ids of its own, a copied
+ * button shows the copied answer, and the copy of a group is a group of its own. Nothing on the class layer comes
  * with it, and nothing on the copy has been moved in class: that happened on
  * the original.
  *
- * @param newId gives an id nothing in the lesson has, for a page (`p`) or an
- *   object (`o`). It is asked for the page's first, then once for each object copied, in order.
+ * @param newId gives an id nothing in the lesson has, for a page (`p`), an
+ *   object (`o`) or a group (`g`). It is asked for the page's first, then once
+ *   for each object copied, in order, then once for each group on the page.
  */
-export function duplicatePage(lesson: Lesson, page: Page, newId: (prefix: 'p' | 'o') => string): Command {
+export function duplicatePage(lesson: Lesson, page: Page, newId: (prefix: 'p' | 'o' | 'g') => string): Command {
   const id = newId('p');
   const prepared = page.objects.filter((object) => object.layer !== 'class');
-  const objects = copiesOf(prepared, () => newId('o')).map(asPrepared);
+  const objects = copiesOf(prepared, newId).map(asPrepared);
   const copy: Page = { ...page, id, objects };
   return addPage(copy, lesson.pages.indexOf(page) + 1, 'Duplicate Page');
 }
@@ -813,9 +815,10 @@ export function cutObjects(page: Page, ids: readonly string[], assets: AssetMap,
  * no part of what a step changes or undoes: whoever pastes hands them to the
  * lesson first, with `LessonDocument.takeAssets`.
  *
- * @param newId gives an id no object in the lesson has. It is asked once for each object pasted, from the bottom one up.
+ * @param newId gives an id nothing in the lesson has, for an object (`o`) or a group (`g`). It is asked once
+ *   for each object pasted, from the bottom one up, and then once for each group among them.
  */
-export function pasteObjects(page: Page, clip: Clip, newId: () => string, measureText: TextMeasurer): Command | null {
+export function pasteObjects(page: Page, clip: Clip, newId: NewCopyId, measureText: TextMeasurer): Command | null {
   return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, (copies) => landing(page, copies, measureText)), 'Paste');
 }
 
@@ -825,9 +828,10 @@ export function pasteObjects(page: Page, clip: Clip, newId: () => string, measur
  * copy is ten points down and to the right of its original. `null` if none
  * of them can be copied.
  *
- * @param newId gives an id no object in the lesson has. It is asked once for each object copied, from the bottom one up.
+ * @param newId gives an id nothing in the lesson has, for an object (`o`) or a group (`g`). It is asked once
+ *   for each object copied, from the bottom one up, and then once for each group among them.
  */
-export function duplicateObjects(page: Page, ids: readonly string[], newId: () => string, measureText: TextMeasurer): Command | null {
+export function duplicateObjects(page: Page, ids: readonly string[], newId: NewCopyId, measureText: TextMeasurer): Command | null {
   return added(page, copiesOnto(page, objectsOn(page, ids), newId, measureText, (copies) => landing(page, copies, measureText)), 'Duplicate');
 }
 
@@ -846,14 +850,15 @@ export function duplicateObjects(page: Page, ids: readonly string[], newId: () =
  * `null` if none of them can be copied, and for no distance at all: a copy
  * left exactly on its original could not be seen to be there.
  *
- * @param newId gives an id no object in the lesson has. It is asked once for each object copied, from the bottom one up.
+ * @param newId gives an id nothing in the lesson has, for an object (`o`) or a group (`g`). It is asked once
+ *   for each object copied, from the bottom one up, and then once for each group among them.
  */
 export function dragCopies(
   page: Page,
   ids: readonly string[],
   dx: number,
   dy: number,
-  newId: () => string,
+  newId: NewCopyId,
   measureText: TextMeasurer,
 ): Command | null {
   const originals = objectsOn(page, ids).filter(canBeCopied);
@@ -884,6 +889,9 @@ function added(page: Page, objects: readonly LessonObject[], label: string): Com
  *
  *   - Each has a new id, and a link from one of them to another points at the
  *     other's copy. A link to anything else is left out.
+ *   - The copies of objects that were grouped together are a group of their
+ *     own, and no part of the group they were copied from. A member copied
+ *     without any other of its group is in no group.
  *   - Each is as its original was prepared: whether it starts hidden is kept,
  *     and how far it was dragged in class is not. It is not locked, even if
  *     its original is, so that it can be put where it is wanted.
@@ -899,7 +907,7 @@ function added(page: Page, objects: readonly LessonObject[], label: string): Com
 function copiesOnto(
   page: Page,
   objects: readonly LessonObject[],
-  newId: () => string,
+  newId: NewCopyId,
   measureText: TextMeasurer,
   landingOf: (copies: readonly LessonObject[]) => ReadonlyArray<readonly [dx: number, dy: number]>,
 ): LessonObject[] {

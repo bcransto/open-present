@@ -38,6 +38,7 @@ import type {
   FrameField,
   Handle,
   LessonDocument,
+  NewCopyId,
   Orientation,
   PenStyle,
   ShapeBox,
@@ -339,14 +340,18 @@ function refuseUncopyable(objects: readonly LessonObject[]): void {
   if (left) throw new CommandError(`"${left.id}" is ${left.type}, a kind of object this version cannot copy.`);
 }
 
-/** A way to give out new ids for objects, and the ids it has given out so far, in order. */
-function newObjectIds(doc: LessonDocument): { next: () => string; given: string[] } {
+/**
+ * A way to give out new ids for the copies a step makes, and the ids it has
+ * given to objects so far, in order. The copies of a group are given a group
+ * of their own, whose id is not an object's and is not among them.
+ */
+function newCopyIds(doc: LessonDocument): { next: NewCopyId; given: string[] } {
   const given: string[] = [];
   return {
     given,
-    next() {
-      const id = doc.newId('o');
-      given.push(id);
+    next(kind) {
+      const id = doc.newId(kind);
+      if (kind === 'o') given.push(id);
       return id;
     },
   };
@@ -730,21 +735,21 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     if (!read.ok) throw new CommandError('What was copied cannot be pasted by this version.');
     // A picture copied from another lesson brings its file with it.
     doc.takeAssets(clipAssets(read.clip));
-    const ids = newObjectIds(doc);
+    const ids = newCopyIds(doc);
     return { did: carryOut(doc, edit.pasteObjects(page, read.clip, ids.next, measureText)), ids: ids.given };
   },
 
   duplicateObjects({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     refuseUncopyable(objectsOn(page, step.ids));
-    const ids = newObjectIds(doc);
+    const ids = newCopyIds(doc);
     return { did: carryOut(doc, edit.duplicateObjects(page, step.ids, ids.next, measureText)), ids: ids.given };
   },
 
   dragCopies({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     refuseUncopyable(objectsOn(page, step.ids));
-    const ids = newObjectIds(doc);
+    const ids = newCopyIds(doc);
     // Cut short at the page's edge as a drag is, which the editing function does itself.
     return { did: carryOut(doc, edit.dragCopies(page, step.ids, step.by[0], step.by[1], ids.next, measureText)), ids: ids.given };
   },

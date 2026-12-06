@@ -1,11 +1,17 @@
 import type { LessonObject, Page } from '../format';
 
 /**
- * The links one object holds to others, by id. Today there is one kind of
- * link: a tap action lists the objects it shows or hides. Whatever has to keep
- * links whole when objects come, go or are copied does it through here, so
- * that a new kind of link is added in this one place.
+ * The links one object holds to others, by id. There are two kinds: a tap
+ * action lists the objects it shows or hides, and a group is an id that its
+ * members share. Whatever has to keep links whole when objects are copied
+ * does it through here, so that a new kind of link is added in this one place.
  */
+
+/**
+ * Gives an id nothing in the lesson has yet: for an object (`o`), or for a
+ * group (`g`), which is one no group in the lesson has.
+ */
+export type NewCopyId = (kind: 'o' | 'g') => string;
 
 /**
  * Copies of these objects, in the same order, each with a fresh id and
@@ -17,14 +23,32 @@ import type { LessonObject, Page } from '../format';
  * outside the set it was made with. An action left with nothing to show or
  * hide is not kept.
  *
+ * A group is a link of the same sort. The copies of objects that were grouped
+ * together are a group of their own, with a fresh id, so that they are no
+ * part of the group they were copied from. A member copied without any other
+ * of its group is in no group: a group of one is no group.
+ *
  * The originals are not altered. This is what duplicating a page is made of.
  *
- * @param newId gives an id no object in the lesson has. It is asked once for each object, in order.
+ * @param newId is asked once for each object, in order, and then once for
+ *   each group that two or more of them share, in the order the groups are
+ *   first met.
  */
-export function copiesOf(objects: readonly LessonObject[], newId: () => string): LessonObject[] {
-  const copyOf = new Map(objects.map((object) => [object.id, newId()]));
+export function copiesOf(objects: readonly LessonObject[], newId: NewCopyId): LessonObject[] {
+  const copyOf = new Map(objects.map((object) => [object.id, newId('o')]));
+
+  const members = new Map<string, number>();
+  for (const { group } of objects) if (group !== undefined) members.set(group, (members.get(group) ?? 0) + 1);
+  const groupOfCopies = new Map<string, string>();
+  for (const [group, count] of members) if (count > 1) groupOfCopies.set(group, newId('g'));
+
   return objects.map((object) => {
     const copy: LessonObject = { ...object, id: copyOf.get(object.id)! };
+    if (object.group !== undefined) {
+      const group = groupOfCopies.get(object.group);
+      if (group !== undefined) copy.group = group;
+      else delete copy.group;
+    }
     const action = object.onTap;
     if (!action) return copy;
 

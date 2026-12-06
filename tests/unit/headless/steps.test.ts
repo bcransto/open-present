@@ -3,7 +3,7 @@ import { parseClip, validateLesson } from '../../../src/format';
 import type { InkObject, LessonObject, ShapeObject, TextObject } from '../../../src/format';
 import { describeLesson, runSteps, shownAfterTaps } from '../../../src/headless/steps';
 import type { Step, StepContext } from '../../../src/headless/steps';
-import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn } from '../../../src/model';
+import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn, updateObject } from '../../../src/model';
 import type { TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
@@ -523,6 +523,24 @@ describe('a step for each thing a person can do in the app', () => {
     runSteps(context, [{ do: 'dragCopies', ids: ['o1', 'o2'], by: [-500, -100] }]);
     expect(object<TextObject>(context, 'o6')).toMatchObject({ x: 0, y: 0 });
     expect(object<ShapeObject>(context, 'o7')).toMatchObject({ x: 0, y: 70 });
+  });
+
+  it('says which objects a copy of a group made, and not the id of the group they were given', () => {
+    const context = fresh();
+    runSteps(context, REVEAL);
+    for (const id of ['o2', 'o3']) context.doc.execute(updateObject('p1', id, { group: 'g1' }));
+
+    const results = runSteps(context, [
+      { do: 'duplicateObjects', ids: ['o2', 'o3'] },
+      { do: 'copyObjects', ids: ['o2', 'o3'] },
+      { do: 'pasteObjects' },
+      { do: 'dragCopies', ids: ['o2', 'o3'], by: [0, 200] },
+    ]);
+    expect(results.map((result) => result.ids)).toEqual([['o4', 'o5'], undefined, ['o6', 'o7'], ['o8', 'o9']]);
+    const groups = context.doc.lesson.pages[0]!.objects.map((object) => [object.id, object.group]);
+    expect(groups).toEqual([
+      ['o1', undefined], ['o2', 'g1'], ['o3', 'g1'], ['o4', 'g2'], ['o5', 'g2'], ['o6', 'g3'], ['o7', 'g3'], ['o8', 'g4'], ['o9', 'g4'],
+    ]);
   });
 
   it('refuses to paste before anything is copied, to copy what cannot be copied, and to cut what is locked', () => {

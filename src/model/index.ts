@@ -49,6 +49,7 @@ export type { StackPatch, StackShift } from './stack';
 export { LARGEST_PAGE_SIDE, LETTER, PAGE_SIZES, SMALLEST_PAGE_SIDE, WIDESCREEN, blankLesson, blankPage } from './blank';
 export { pageInViewAfter } from './pages';
 export { copiesOf } from './references';
+export type { NewCopyId } from './references';
 export type { Orientation } from './blank';
 export { lessonFromPdf, titleFromFileName } from './from-pdf';
 export { LESSON_EXTENSION, fileNameFor } from './file-name';

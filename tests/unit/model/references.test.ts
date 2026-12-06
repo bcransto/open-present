@@ -21,6 +21,12 @@ function counter(): () => string {
   return () => `c${++last}`;
 }
 
+/** Gives out `c1`, `c2` and so on for objects, and `n1`, `n2` and so on for groups. */
+function counters(): (kind: 'o' | 'g') => string {
+  const last = { o: 0, g: 0 };
+  return (kind) => `${kind === 'o' ? 'c' : 'n'}${++last[kind]}`;
+}
+
 describe('copiesOf', () => {
   it('gives each copy a fresh id, in the order given, and is otherwise the same object', () => {
     const originals = objects();
@@ -59,5 +65,54 @@ describe('copiesOf', () => {
     const [, copy] = copiesOf([text, newer], counter());
     expect(copy).toMatchObject({ sparkle: 3, onTap: { toggle: ['c1'], after: 'fade' } });
     expect(Object.keys(copy!)).toEqual(Object.keys(newer));
+  });
+
+  it('gives the copies of a group a group of their own, and leaves the originals in theirs', () => {
+    const [text, button, stroke] = objects() as [LessonObject, LessonObject, LessonObject];
+    const grouped = deepFreeze([{ ...text, group: 'g1' }, button, { ...stroke, group: 'g1' }]);
+    const copies = copiesOf(grouped, counters());
+
+    expect(copies.map((copy) => [copy.id, copy.group])).toEqual([['c1', 'n1'], ['c2', undefined], ['c3', 'n1']]);
+    expect(copies[1]).not.toHaveProperty('group');
+    expect(grouped.map((original) => original.group)).toEqual(['g1', undefined, 'g1']);
+    for (const copy of copies) expect(validateObject(copy)).toMatchObject({ ok: true });
+  });
+
+  it('gives each group among the copies its own, in the order the groups are first met', () => {
+    const [text, button, stroke] = objects() as [LessonObject, LessonObject, LessonObject];
+    const grouped = deepFreeze([
+      { ...text, group: 'b' },
+      { ...button, group: 'a' },
+      { ...stroke, group: 'b' },
+      { ...button, id: 'o8', group: 'a' },
+    ]);
+    expect(copiesOf(grouped, counters()).map((copy) => copy.group)).toEqual(['n1', 'n2', 'n1', 'n2']);
+  });
+
+  it('puts a member copied without the rest of its group in no group, and asks for no id for one', () => {
+    const [text, button] = objects() as [LessonObject, LessonObject];
+    const asked: string[] = [];
+    const next = counters();
+    const copies = copiesOf(deepFreeze([{ ...text, group: 'g1' }, button]), (kind) => {
+      asked.push(kind);
+      return next(kind);
+    });
+    expect(copies[0]).not.toHaveProperty('group');
+    expect(asked).toEqual(['o', 'o']);
+  });
+
+  it('asks for every object’s id before any group’s, and keeps the group where it was among a copy’s fields', () => {
+    const [text, , stroke] = objects() as [LessonObject, LessonObject, LessonObject];
+    const { id, ...rest } = text;
+    // The group is the second of its fields, as it would be in an object that had it from the start.
+    const first = { id, group: 'g1', ...rest } as LessonObject;
+    const asked: string[] = [];
+    const next = counters();
+    const copies = copiesOf(deepFreeze([first, { ...stroke, group: 'g1' }]), (kind) => {
+      asked.push(kind);
+      return next(kind);
+    });
+    expect(asked).toEqual(['o', 'o', 'g']);
+    expect(Object.keys(copies[0]!)).toEqual(Object.keys(first));
   });
 });
