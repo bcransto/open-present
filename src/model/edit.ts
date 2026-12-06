@@ -23,7 +23,7 @@ import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
 import { inkTouched, toHundredths } from './ink';
 import type { PenStyle } from './ink';
-import { angleOf, fitPatch, flipPatch, footingOf, movePatch, rotationOf } from './kinds';
+import { fitPatch, flipPatch, footingOf, movePatch, rotationOf } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
@@ -36,7 +36,7 @@ import { resizePatch } from './resize';
 import type { Handle } from './resize';
 import type { ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
-import { turnPatch } from './turn';
+import { facePatch, turnPatch } from './turn';
 import type { StackPatch, StackShift } from './stack';
 import { hugWidth, isBlank } from './text';
 import type { TextStyle } from './text';
@@ -628,10 +628,10 @@ export function turnObject(
 }
 
 /**
- * Turns an object to an angle, in degrees clockwise, as typing one does: by
- * however far that is from the angle it shows now. Any number will do: 400
- * is 40, and -30 is 330. `null` for the angle it has already, for an object
- * that is locked, and for one that shows no angle to set, as ink does not.
+ * Turns an object to an angle, in degrees clockwise, as typing one does, as
+ * one step. Any number will do: 400 is 40, and -30 is 330. A line typed
+ * level or upright is exactly that. `null` if that leaves it as it is, for
+ * an object that is locked, and for a kind from a newer build.
  */
 export function setAngle(
   page: Page,
@@ -640,9 +640,9 @@ export function setAngle(
   measureText: TextMeasurer,
   locks: Locks = 'kept',
 ): Command | null {
-  const now = angleOf(object);
-  // To a hundredth of a degree, as an angle is saved: nearer than that is the angle it has.
-  return now === null ? null : turnObject(page, object, toHundredths(angle - now), measureText, locks);
+  if (isLocked(object, locks) || isClassInk(object)) return null;
+  const patch = facePatch(object, angle, page, measureText);
+  return patch && differsFrom(object, patch) ? updateObject(page.id, object.id, patch, 'Turn') : null;
 }
 
 /**

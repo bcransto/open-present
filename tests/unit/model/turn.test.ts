@@ -136,6 +136,19 @@ describe('turning a line', () => {
     expect(angleOf(turned(line, 30))).toBeCloseTo(30, 1);
   });
 
+  it('is left at the angle it showed and the amount, so a line turned back by the angle it shows is exactly level', () => {
+    // It runs a point down in 200 across, and shows 0.29 degrees.
+    const nearlyLevel: ShapeObject = { ...line, height: 1 };
+    expect(angleOf(nearlyLevel)).toBe(0.29);
+    expect(turned(nearlyLevel, -0.29)).toMatchObject({ height: 0 });
+    expect(angleOf(turned(nearlyLevel, -0.29))).toBe(0);
+    // And turned on to a quarter turn, it stands exactly upright.
+    expect(turned(nearlyLevel, 89.71)).toMatchObject({ width: 0 });
+    // Its middle is half-way between two hundredths down the page, where one end could round up and the other down.
+    const between: ShapeObject = { ...line, y: 500, height: 0.33 };
+    expect(turned(between, -angleOf(between)!)).toMatchObject({ height: 0 });
+  });
+
   it('is exact through quarter turns: four of them put it back where it began', () => {
     const odd: ShapeObject = { ...line, x: 100.03, y: 499.97, width: 199.99, height: -33.31 };
     let now = odd;
@@ -255,6 +268,16 @@ describe('how far a drag of the turning handle turns an object', () => {
     expect(drag(rect, [300, 250], to, true)).toBeCloseTo(45, 8);
     // One already at 10 degrees ends at 45 too, so it turns by 35.
     expect(drag({ ...rect, rotation: 10 }, [300, 250], to, true)).toBeCloseTo(35, 8);
+  });
+
+  it('leaves a line exactly on the step with Shift: one nearly level ends level', () => {
+    const nearlyLevel: ShapeObject = { ...line, height: 1 };
+    // Its middle is (200, 500.5). The pointer goes a degree or so round it, and the nearest step is level.
+    const amount = drag(nearlyLevel, [200, 480], [200.5, 480], true);
+    expect(amount).toBeCloseTo(-0.29, 8);
+    expect(turned(nearlyLevel, amount)).toMatchObject({ height: 0 });
+    // Nearly a quarter of the way round, the nearest step is upright.
+    expect(turned(nearlyLevel, drag(nearlyLevel, [200, 480], [221, 500], true))).toMatchObject({ width: 0 });
   });
 
   it('is to a multiple of 15 degrees with Shift for ink too, which has an angle of its own', () => {

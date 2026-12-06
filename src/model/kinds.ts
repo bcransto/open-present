@@ -71,9 +71,19 @@ interface Kind<T extends KnownObject> {
    * The change that turns one by an amount, in degrees clockwise, about its
    * own middle, which is given. A kind with a saved angle adds to it, and if
    * it is turned about its corner, moves that corner round its middle. A kind
-   * with no saved angle moves its points round its middle.
+   * with no saved angle moves its points round its middle, and is left at
+   * the angle it showed and the amount.
    */
   turn(object: T, degrees: number, middle: Point): ObjectPatch;
+  /**
+   * The change that leaves one showing an angle, in degrees clockwise, turned
+   * about its own middle, which is given. A kind with a saved angle is turned
+   * by however far that is from the angle it has. A kind with none has its
+   * points put on that angle, whatever angle it showed: so a line that is
+   * told to be level is exactly level, and not as near as the angle it showed
+   * could say.
+   */
+  face(object: T, angle: number, middle: Point): ObjectPatch;
   /**
    * The change that flips one as it is seen on the page, about its middle:
    * `horizontal` for left to right, `vertical` for top to bottom. `null` for
@@ -156,6 +166,34 @@ function turnedByAngle(object: { x: number; y: number } & Turned, degrees: numbe
   return { x: saved(x), y: saved(y), rotation: rotation === 0 ? undefined : rotation };
 }
 
+/** The change that leaves something with a saved angle at an angle: a turn by however far that is from the angle it has. */
+function facedByAngle(object: { x: number; y: number } & Turned, angle: number, about: Point): ObjectPatch {
+  return turnedByAngle(object, toHundredths(angle - (object.rotation ?? 0)), about);
+}
+
+/** The way a line at an angle runs, as a step of length one. A level or an upright one runs exactly along the page's own lines. */
+function wayAt(angle: number): Point {
+  const within = fullTurn(angle);
+  const QUARTERS: readonly Point[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  if (within % 90 === 0) return QUARTERS[within / 90]!;
+  const radians = (within * Math.PI) / 180;
+  return [Math.cos(radians), Math.sin(radians)];
+}
+
+/**
+ * The change that puts a line's two ends on an angle, each as far from the
+ * point as half its length. Its ends that are together stay together.
+ */
+function lineAt(line: { width: number; height: number }, angle: number, about: Point): ObjectPatch {
+  const half = Math.hypot(line.width, line.height) / 2;
+  const [alongX, alongY] = wayAt(angle);
+  const [x, y] = [saved(about[0] - alongX * half), saved(about[1] - alongY * half)];
+  return { x, y, width: saved(about[0] + alongX * half - x), height: saved(about[1] + alongY * half - y) };
+}
+
+/** The way a line runs from its start to its end, as the angle it shows. Ends that are together point nowhere, which shows as 0. */
+const lineAngle = (line: { width: number; height: number }): number => fullTurn((Math.atan2(line.height, line.width) * 180) / Math.PI);
+
 /**
  * A number put on the hundredths, with one exactly half-way between two of
  * them going to the even one. For the point a line is turned about, which is
@@ -168,16 +206,13 @@ function toEvenHundredth(value: number): number {
 }
 
 /**
- * The point to turn a line's ends about. For a quarter turn, or several, it
- * is put on the hundredths the ends are saved to: then both ends land
+ * The point to take a line's ends round in a quarter turn, or several: its
+ * middle, put on the hundredths the ends are saved to. Then both ends land
  * exactly on the hundredths, and the line is exactly as long as it was.
- * Half-way goes to the even hundredth, and not always up: the line's middle
- * can then only ever be put on the one point, however many quarter turns are
- * made, so four of them bring the line back exactly where it began. For any
- * other turn the ends are rounded wherever they land, and the point is used
- * as it is.
+ * Half-way goes to the even hundredth, and not always up, so that a quarter
+ * turn back is about the same point as the quarter turn there.
  */
-const pivotFor = (degrees: number, about: Point): Point => (degrees % 90 === 0 ? [toEvenHundredth(about[0]), toEvenHundredth(about[1])] : about);
+const quarterPivot = (about: Point): Point => [toEvenHundredth(about[0]), toEvenHundredth(about[1])];
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
 
@@ -211,6 +246,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     spine: () => null,
     angle: (object) => object.rotation ?? 0,
     turn: turnedByAngle,
+    face: facedByAngle,
     // Mirrored writing is rarely wanted.
     flip: () => null,
   },
@@ -233,19 +269,18 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     },
     resizing: (object) => (object.shape === 'line' ? { by: 'ends' } : { by: 'box', smallest: SMALLEST_SHAPE_SIDE }),
     spine: (object) => (object.shape === 'line' ? [[object.x, object.y], [object.x + object.width, object.y + object.height]] : null),
-    angle(object) {
-      if (object.shape !== 'line') return object.rotation ?? 0;
-      // The way it runs from its start to its end. Ends that are together point nowhere.
-      return fullTurn((Math.atan2(object.height, object.width) * 180) / Math.PI);
-    },
+    angle: (object) => (object.shape === 'line' ? lineAngle(object) : (object.rotation ?? 0)),
     turn(object, degrees, about) {
       if (object.shape !== 'line') return turnedByAngle(object, degrees, about);
-      // A line keeps no angle: its two ends go round the point.
-      const centre = pivotFor(degrees, about);
+      // A line keeps no angle. Any turn but a quarter turn puts its ends on the angle it showed and the amount.
+      if (degrees % 90 !== 0) return lineAt(object, lineAngle(object) + degrees, about);
+      // A quarter turn, or several, takes its two ends round the point, where across and down only change places.
+      const centre = quarterPivot(about);
       const [x, y] = turnedAbout([object.x, object.y], centre, degrees).map(saved) as [number, number];
       const [endX, endY] = turnedAbout([object.x + object.width, object.y + object.height], centre, degrees).map(saved) as [number, number];
       return { x, y, width: saved(endX - x), height: saved(endY - y) };
     },
+    face: (object, angle, about) => (object.shape === 'line' ? lineAt(object, angle, about) : facedByAngle(object, angle, about)),
     flip(object, across) {
       // A rectangle or an ellipse is its own mirror image.
       if (object.shape !== 'line') return null;
@@ -281,6 +316,10 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // About its own middle, which is the point its angle is about, so nothing but the angle changes.
     turn(object, degrees) {
       const rotation = fullTurn((object.rotation ?? 0) + degrees);
+      return { rotation: rotation === 0 ? undefined : rotation };
+    },
+    face(_object, angle) {
+      const rotation = fullTurn(angle);
       return { rotation: rotation === 0 ? undefined : rotation };
     },
     /*
@@ -321,6 +360,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     spine: () => null,
     angle: (object) => object.rotation ?? 0,
     turn: turnedByAngle,
+    face: facedByAngle,
     // A mirror image would have to be saved with the picture, and the format has no field for it.
     flip: () => null,
   },
@@ -532,6 +572,18 @@ export function middleOf(object: LessonObject, page: Page, measureText: TextMeas
 export function turnPatchOf(object: LessonObject, degrees: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
   const middle = middleOf(object, page, measureText);
   return middle && isKnownObject(object) ? kindOf(object).turn(object, degrees, middle) : null;
+}
+
+/**
+ * The change that leaves an object showing an angle, in degrees clockwise,
+ * turned about its own middle, or `null` for a kind of object from a newer
+ * build. What has a saved angle is turned by however far that is from the
+ * angle it has. A line has its two ends put on the angle, so that one told
+ * to be level is exactly level.
+ */
+export function facePatchOf(object: LessonObject, angle: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
+  const middle = middleOf(object, page, measureText);
+  return middle && isKnownObject(object) ? kindOf(object).face(object, angle, middle) : null;
 }
 
 /**

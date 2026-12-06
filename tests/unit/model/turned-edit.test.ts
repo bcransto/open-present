@@ -208,6 +208,23 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
     expect(byId(page(), 'o4')).toEqual({ ...ink, rotation: 33 });
   });
 
+  it('sets a line exactly level or upright when that is typed, even one that already shows that angle', () => {
+    // A point down in 200 across shows 0.29 degrees. A hundredth of a point down shows 0, and is still not level.
+    for (const height of [1, 0.01, -0.02]) {
+      const { doc, page } = open([{ ...line, height }]);
+      run(doc, edit.setAngle(page(), get(page(), 'o2'), 0, measureText));
+      expect(byId(page(), 'o2'), String(height)).toMatchObject({ height: 0 });
+      expect(byId<ShapeObject>(page(), 'o2').width, String(height)).toBeCloseTo(200, 1);
+      run(doc, edit.setAngle(page(), get(page(), 'o2'), 90, measureText));
+      expect(byId(page(), 'o2'), String(height)).toMatchObject({ width: 0 });
+      run(doc, edit.setAngle(page(), get(page(), 'o2'), 180, measureText));
+      expect(byId(page(), 'o2'), String(height)).toMatchObject({ height: 0 });
+    }
+    // One that is exactly level already has nothing to do.
+    const { page } = open(all);
+    expect(edit.setAngle(page(), get(page(), 'o2'), 0, measureText)).toBeNull();
+  });
+
   it('takes any number of degrees for an angle, and keeps what it saves from 0 up to 360', () => {
     const { doc, page } = open(all);
     run(doc, edit.setAngle(page(), get(page(), 'o1'), -30, measureText));

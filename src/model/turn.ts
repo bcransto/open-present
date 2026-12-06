@@ -3,7 +3,7 @@ import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { Point, TextMeasurer } from './geometry';
 import { toHundredths } from './ink';
-import { angleOf, middleOf, outlineOf, rotationOf, spineOf, turnPatchOf } from './kinds';
+import { angleOf, facePatchOf, middleOf, outlineOf, rotationOf, spineOf, turnPatchOf } from './kinds';
 
 /**
  * Turning an object by its handle: the change a turn about its middle makes, how far a drag of the handle turns it, and where the handle
@@ -32,6 +32,21 @@ function shortestWay(degrees: number): number {
 export function turnPatch(object: LessonObject, degrees: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
   const amount = toHundredths(degrees);
   return amount % 360 === 0 ? null : turnPatchOf(object, amount, page, measureText);
+}
+
+/**
+ * The change that leaves an object showing an angle, in degrees clockwise, as
+ * typing one does: turned about its middle to there. Any number will do: 400
+ * is 40, and -30 is 330, and it is taken to a hundredth of a degree. `null`
+ * for a kind of object from a newer build.
+ *
+ * This is not a turn by however far the angle is from the one it shows. A
+ * line shows the way its ends run to a hundredth of a degree, which is not
+ * exactly the way they run, so a turn by the difference would leave it a
+ * hair off. Its ends are put on the angle instead.
+ */
+export function facePatch(object: LessonObject, angle: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
+  return facePatchOf(object, toHundredths(angle), page, measureText);
 }
 
 /**
