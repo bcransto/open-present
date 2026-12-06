@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { groupsLessonFile } from '../helpers/groups';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
+import { fixtures } from './helpers/pictures';
 import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
 
 /**
@@ -422,4 +424,64 @@ test('while teaching, a member that is not showing is moved with its group, to b
   await dragOnPage(page, [[240, 190], [270, 230]]);
   const after = await saved(page);
   expect([byId(after, 'o2').movedInClass, byId(after, 'o3').movedInClass]).toEqual([[30, 40], [30, 40]]);
+});
+
+/**
+ * A group draws nothing, so neither the picture of a page nor the list of
+ * what is on it can tell that a saved group has been lost or changed. These
+ * are the damage tests for the fixture of groups: each opens the saved file
+ * with one thing wrong and requires a click to select something different.
+ */
+test.describe('the saved fixture of groups', () => {
+  const fixture = fixtures.find((each) => each.name === 'groups')!;
+
+  /** Opens the fixture as it was saved, with a change made to the objects on its page. */
+  async function openDamaged(page: Page, change: (all: LessonObject[]) => void): Promise<void> {
+    const file = readLessonFile(new Uint8Array(readFileSync(fixture.path)));
+    change(file.lesson.pages[0]!.objects);
+    await openLessonFile(page, 'Groups', writeLessonFile(file));
+    await expect(objects(page)).toHaveCount(11);
+  }
+
+  test('opens with its groups: a click on a member selects the group it was saved in', async ({ page }) => {
+    await openDamaged(page, () => {});
+    await clickAt(page, 240, 190);
+    await expectSelected(page, 'o2', 'o3', 'o4');
+    await clickAt(page, 500, 190);
+    await expectSelected(page, 'o8', 'o9', 'o10');
+  });
+
+  test('with one member’s group taken off, a click on the group leaves that member out', async ({ page }) => {
+    await openDamaged(page, (all) => {
+      delete byId(all, 'o3').group;
+    });
+    await clickAt(page, 240, 190);
+    await expectSelected(page, 'o2', 'o4');
+  });
+
+  test('with one member put in another group, a click on either group selects it there', async ({ page }) => {
+    await openDamaged(page, (all) => {
+      byId(all, 'o4').group = 'g3';
+    });
+    await clickAt(page, 240, 190);
+    await expectSelected(page, 'o2', 'o3');
+    await clickAt(page, 500, 190);
+    await expectSelected(page, 'o4', 'o8', 'o9', 'o10');
+  });
+
+  test('with a copy given the group it was copied from, the two are one group', async ({ page }) => {
+    await openDamaged(page, (all) => {
+      for (const id of ['o8', 'o9', 'o10']) byId(all, id).group = 'g1';
+    });
+    await clickAt(page, 240, 190);
+    await expectSelected(page, 'o2', 'o3', 'o4', 'o8', 'o9', 'o10');
+  });
+
+  test('with the lock taken off a member, a click on its group selects it too', async ({ page }) => {
+    await openDamaged(page, (all) => {
+      delete byId(all, 'o7').locked;
+    });
+    await clickAt(page, 160, 355);
+    await expectSelected(page, 'o5', 'o6', 'o7');
+  });
 });

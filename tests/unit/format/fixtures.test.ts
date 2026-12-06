@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { FORMAT_VERSION, assetsOf, pictureTypeOf, readLessonFile, validateLesson, writeLessonFile } from '../../../src/format';
 import type { LessonFile } from '../../../src/format';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
+import { groupsLessonFile } from '../../helpers/groups';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { picturesLessonFile } from '../../helpers/pictures-lesson';
 import { sampleLessonFile } from '../../helpers/sample';
@@ -27,6 +28,8 @@ import { turnedLessonFile } from '../../helpers/turned';
  *                                                    field added to version 2
  *   tests/fixtures/v2/pictures.op                    pictures, a kind of object added to
  *                                                    version 2, with their files inside
+ *   tests/fixtures/v2/groups.op                      objects in groups, an optional field
+ *                                                    added to version 2
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -45,6 +48,7 @@ const builders: Record<string, () => Promise<LessonFile>> = {
   'all-objects': allObjectsLessonFile,
   turned: turnedLessonFile,
   pictures: picturesLessonFile,
+  groups: groupsLessonFile,
 };
 
 /**
@@ -137,6 +141,18 @@ describe('fixture lessons', () => {
     expect([...opened.assets.keys()].sort()).toEqual([...new Set(placed)].sort());
     const counts = [...new Set(placed)].map((path) => placed.filter((each) => each === path).length).sort();
     expect(counts).toEqual([2, 5, 6]);
+  });
+
+  it('the fixture of groups holds three groups, one with a locked member and one a copy of another, and a group of one', () => {
+    const fixture = fixturesOnDisk().find((candidate) => candidate.name === 'groups')!;
+    const { objects } = readLessonFile(new Uint8Array(readFileSync(fixture.op))).lesson.pages[0]!;
+    const members = (group: string): string[] => objects.filter((object) => object.group === group).map((object) => object.id);
+    expect([members('g1'), members('g2'), members('g3'), members('g4')]).toEqual([['o2', 'o3', 'o4'], ['o5', 'o6', 'o7'], ['o8', 'o9', 'o10'], ['o11']]);
+    expect(objects.filter((object) => object.locked).map((object) => object.id)).toEqual(['o7']);
+    // The copy is the first group again, somewhere else: the same kinds of object, in the same layers.
+    const kinds = (group: string): string[] => objects.filter((object) => object.group === group).map((object) => `${object.type} on ${object.layer}`);
+    expect(kinds('g3')).toEqual(kinds('g1'));
+    expect(objects.find((object) => object.id === 'o1')).not.toHaveProperty('group');
   });
 
   it('the brief’s sample still holds the PDF it was saved with, byte for byte', () => {
