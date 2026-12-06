@@ -65,24 +65,33 @@ has none either, unless Ignore Locks is on.
 
 **Turning and flipping.** In Prep, with the Select tool, the one object that is selected also shows
 a round handle off the middle of its top edge. Dragging it turns the object about its middle, to
-any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. If the handle would be
-off the top of the page it is below the object instead. An angle can also be typed in the Arrange
-controls, in degrees clockwise: any number is taken, so -30 is 330. Text boxes, rectangles, ellipses,
-lines and permanent ink can all be turned. A line's angle is the way it runs from its start to its
-end. Ink shows no angle to type, because nothing about how a stroke was turned is kept: it is
-turned by its handle only, and Shift turns it by steps of 15 degrees from where it is.
+any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. The handle goes round
+with the object and stays where it is left. If it would be off the page it is on the other side of
+the object instead. An angle can also be typed in the Arrange controls, in degrees clockwise: any
+number is taken, so -30 is 330. Text boxes, rectangles, ellipses, lines and permanent ink can all
+be turned.
+
+A text box, a rectangle, an ellipse and a stroke of ink each keep the angle they are turned to, and
+their box is drawn turned with them. Turning a stroke of ink changes nothing but that angle: its
+points stay exactly as they were drawn, so no amount of turning can wear it.
+
+A line keeps no angle. It is turned by moving its two ends about the point half-way between them,
+and its angle is the way it runs from its start to its end. Its handle stands off the middle of
+the line at right angles to it: above a line that runs from left to right. A selected line has no
+box round it. It shows its two ends and a pale band along it.
 
 A line or a stroke of ink can also be flipped, left to right or top to bottom, with two buttons in
-the Arrange controls. A text box is not flipped, and a rectangle or an ellipse is its own mirror
-image, so those are not offered it.
+the Arrange controls. It is flipped as it is seen on the page, about its middle, and twice puts it
+back exactly. A text box is not flipped, and a rectangle or an ellipse is its own mirror image, so
+those are not offered it.
 
-A turned object is picked up, boxed, dragged, copied and typed in where it is drawn. Its resize
-handles are on its turned corners and sides, and the side opposite the one dragged stays where it
-is. A typed width or height keeps its turned top-left corner where it is, and X and Y are that
-corner. Lining up and spacing out go by the upright rectangle around a turned object, and that
-rectangle is what a drag keeps on the page. A turn itself is not stopped at the page's edge: it
-keeps the object's middle where it is. One object is turned at a time, and nothing is turned or
-flipped in Teach.
+A turned object is picked up, boxed, dragged, copied, rubbed out and typed in where it is drawn.
+Its resize handles are on its turned corners and sides, and the side opposite the one dragged
+stays where it is. A typed width or height keeps its turned top-left corner where it is, and X and
+Y are that corner. Lining up and spacing out go by the upright rectangle around a turned object,
+and that rectangle is what a drag keeps on the page. A turn itself is not stopped at the page's
+edge: it keeps the object's middle where it is. One object is turned at a time, and nothing is
+turned or flipped in Teach. Class ink is never turned.
 
 **Copy, cut, paste and duplicate.** In Prep, `⌘C` copies what is selected, `⌘X` cuts it, `⌘V`
 pastes, and `⌘D` duplicates what is selected without touching the clipboard. What is copied goes on
@@ -238,16 +247,25 @@ is described, field by field, in [`src/format/types.ts`](src/format/types.ts). I
 number, now 2. When the format changes shape, older files are upgraded as they open and written in
 the new shape when next saved. A file from a newer version of OpenPresent opens read-only.
 
-A text box, a rectangle or an ellipse that is turned carries `rotation`: degrees clockwise, from 0
-up to but not including 360, about its own top-left corner, which is the point its `x` and `y`
-name. Its `x`, `y`, `width` and `height` are its box before it is turned. The corner and not the
-middle, because a text box's height is measured from its words and is not in the file: turned about
-its corner, a box whose words change stays where it is. The field was added to version 2 without
-moving the version, as any optional field is. An object that is not turned has no such field, so a
-lesson with nothing turned is saved exactly as before. A copy of the app from before the field
-draws a turned object upright and keeps the field when it saves. A line or a stroke of ink that is
-turned or flipped has its ends or its points moved, and saves nothing else. A `rotation` on a line
-is refused.
+A text box, a rectangle, an ellipse or a stroke of ink that is turned carries `rotation`: degrees
+clockwise, from 0 up to but not including 360. The field was added to version 2 without moving the
+version, as any optional field is. An object that is not turned has no such field, so a lesson
+with nothing turned is saved exactly as before. A copy of the app from before the field draws a
+turned object upright and keeps the field when it saves.
+
+A text box, a rectangle and an ellipse turn about their own top-left corner, which is the point
+their `x` and `y` name. Their `x`, `y`, `width` and `height` are their box before it is turned.
+The corner and not the middle, because a text box's height is measured from its words and is not
+in the file: turned about its corner, a box whose words change stays where it is.
+
+A stroke of ink turns about the middle of the box around its points. Its points are where it was
+drawn, and turning does not change them. The middle and not a corner, because a stroke has no
+corner of its own, and the box around its points is known exactly from them: so a turn changes
+that one number and nothing else. A `rotation` on class ink is refused, since class ink is drawn
+all together and never picked up.
+
+A line that is turned or flipped has its two ends moved, and saves nothing else. A `rotation` on a
+line is refused.
 
 Version 2 added the class layer. Version 1 kept class ink in a list of its own on each page,
 `classInk`, of strokes that were not objects. A version 1 file, or a copy stored in the browser by
@@ -344,26 +362,32 @@ the editing function `resizeObject` when the pointer lifts, as a move is shown a
 A turned object has three things worked out in `src/model/kinds.ts`, each once: its own box
 (`boxOf`), which is the box before it is turned; its outline (`outlineOf`), the four corners of
 that box as drawn; and the rectangle it covers (`boundsOf`), the upright rectangle around the
-outline. A selection box goes by the outline. Lining up, spacing out, the tool's listing and
+outline. All three come from `turnedBoxOf`, which gives an object's box with how far it is turned
+and the point of the box it is turned about. That point is its kind's to say, in the table of
+kinds: the top-left corner for a text box, a rectangle or an ellipse, the middle for a stroke of
+ink. A selection box goes by the outline. Lining up, spacing out, the tool's listing and
 `footingOf` go by the rectangle: `footingOf` is the point of an object that a move keeps on the
 page, and everything that keeps objects on the page asks it. Handles and resizing go by the
-object's own box, in the frame it is upright in. The page draws a saved angle in one place,
-`ObjectLayer` in `src/view/object-layer.ts`, for every kind that has one, so that the text drawer
-is left alone and text is always measured upright.
+object's own box, in the frame it is upright in. The eraser meets a turned stroke by turning its
+own path back into the frame the stroke's points are in: `inkTouched` in `src/model/ink.ts`. The
+page draws a saved angle in one place, `ObjectLayer` in `src/view/object-layer.ts`, for every kind
+that has one, so that the text drawer is left alone and text is always measured upright.
 
-What a turn does to each kind is in the table of kinds: the point it turns about, the angle it
-shows, the change that turns it and the change that flips it. `src/model/turn.ts` works out, with
-no screen, how far a drag of the turning handle turns an object and where that handle is. The
-Select tool shows the turn from that and calls the editing function `turnObject` when the pointer
-lifts. A typed angle calls `setAngle` and a flip button `flipObject`.
+What a turn does to each kind is in the table of kinds: the angle it shows, the change that turns
+it, the change that flips it, and for a line the two points it runs between, which its turning
+handle stands off. `src/model/turn.ts` works out, with no screen, how far a drag of the turning
+handle turns an object and where that handle is. The Select tool shows the turn from that and
+calls the editing function `turnObject` when the pointer lifts. A typed angle calls `setAngle` and
+a flip button `flipObject`.
 
-A flip is exact, and so is a quarter turn: done twice, or four times, a line or a stroke is where
-it began. Any other turn of a line or a stroke rounds each point to a hundredth of a point once. A
-drag of the handle is one turn however far it goes, worked out from the object as it was when the
-handle was pressed. Turns made one after another add up: no stroke shrinks or drifts, but each
-point wanders: by about 0.04 of a point after 120 turns of 30 degrees and up to 0.4 after 360
-turns of one degree, as measured on test strokes. `tests/unit/model/turn.test.ts` holds a stroke to
-a tenth of a point for the first and half a point for the second, and to not shrinking or moving.
+A turn of anything that saves an angle is exact, because nothing but the angle changes: ink among
+them. A flip is exact for a line and for ink. A line is the one thing whose points a turn moves. A
+quarter turn of a line is exact: four of them, or one there and back, leave it exactly where it
+began, and exactly as long. Any other turn rounds each end to a hundredth of a point once. A drag
+of the handle is one turn however far it goes, worked out from the line as it was when the handle
+was pressed. Turns made one after another add up: `tests/unit/model/turn.test.ts` holds a line to
+three hundredths of a point after a turn there and back, and to half a point, and its own length
+to a twentieth, after 360 separate turns of one degree.
 
 Nothing inside an open lesson is ever altered once it is there. A command puts a changed copy in
 place of each page and object it changes, and leaves the rest exactly as they were. So whether
@@ -415,7 +439,7 @@ and the compiler stops at every one of them until the new kind is there too:
 | --- | --- |
 | `KNOWN_TYPES` in `src/format/types.ts` | that this build knows it |
 | `CHECKS` in `src/format/validate.ts` | which fields it must have, checked on opening |
-| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button, how far its box is turned, the point it is turned about, the angle it shows, the change that turns it, and the change that flips it or that it is not flipped |
+| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button, how far its box is turned and about which point of it, the angle it shows, the change that turns it, the change that flips it or that it is not flipped, and whether it is a line between two points |
 | `DRAWERS` in `src/view/object-layer.ts` | how it is drawn |
 | `MARKS` in `src/ui/KindIcon.svelte` | its small picture in the panels |
 
@@ -489,7 +513,7 @@ each for `undo` and `redo`:
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change its kind and look, and label it |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
-| `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape or a line to an `"angle"`, and flip a line or a stroke `"across"` `horizontal` (left to right) or `vertical` |
+| `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a stroke of ink or a line to an `"angle"`, and flip a line or a stroke `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
 | `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects`, `dragCopies` | copy or cut objects, paste what was last copied or cut onto a page, duplicate objects in place, and drag copies of objects as far as `"by"`, as a drag with Option held does |
@@ -511,7 +535,7 @@ height for a text box, a handle an object does not have, a tap on a button that 
 a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
-before anything has been copied, an angle for ink, a flip of anything but a line or ink, and a turn
+before anything has been copied, a flip of anything but a line or ink, and a turn
 or a flip of an object that is locked. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink is kept on the page.
 
