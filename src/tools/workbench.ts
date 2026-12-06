@@ -4,7 +4,7 @@ import { Carry } from './carry';
 import { CoverDrag } from './cover';
 import { EdgeScroller } from './edge-scroller';
 import { EraserTool } from './eraser';
-import { followPointer } from './follow';
+import { followDrawing, followPointer } from './follow';
 import { HandTool } from './hand';
 import { PenTool } from './pen';
 import { SelectTool } from './select';
@@ -12,7 +12,7 @@ import { ShapeTool } from './shape';
 import { TapTool } from './tap';
 import { TextTool } from './text';
 import { TextEditing } from './text-editing';
-import type { Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
+import type { Drawing, Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
 
 /**
  * Connects the page to the tools: it listens for the pointer on the page area
@@ -21,6 +21,11 @@ import type { Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
  * If the press starts a gesture, such as a drag or a stroke, this follows it
  * to its end. There is one gesture at a time, and it belongs to the pointer
  * that started it: another pointer pressing meanwhile starts nothing.
+ *
+ * A tool can also start a drawing that is made over several presses, as a
+ * polygon is drawn corner by corner. While one is under way every press on
+ * the page is the drawing's, and each is followed to its lift as a gesture.
+ * The drawing is followed between them too, until it is finished or dropped.
  *
  * It also holds the two rules that apply whatever the tool. One: while a text box
  * is being typed in, a press outside it saves the box and returns to Select,
@@ -47,6 +52,12 @@ export class Workbench {
   readonly #cover: Tool;
   /** The gesture under way, if there is one: whose it is, and how to drop it. */
   #gesture: { pointerId: number; drop: () => void } | null = null;
+  /**
+   * The drawing under way over several presses, if there is one: what its
+   * presses go to, how to drop it, and what to do when one of its own presses
+   * has finished it.
+   */
+  #drawing: { drawing: Drawing; drop: () => void; finished: () => void } | null = null;
   readonly #edge: EdgeScroller;
   /** The selection being moved with the arrow keys, until the key is let go. */
   #nudging: Carry | null = null;
@@ -80,12 +91,15 @@ export class Workbench {
   }
 
   /**
-   * Drops the gesture under way, if there is one, with nothing changed. Called
-   * when the tool, the mode or the page changes under it, or the page is
-   * changed by anything but the gesture itself.
+   * Drops the gesture under way, if there is one, and the drawing under way
+   * over several presses, if there is one, with nothing changed. Called when
+   * the tool, the mode or the page changes under them, or the page is changed
+   * by anything but what was being done itself.
    */
   cancelGesture(): void {
+    // The press that is held first: it is the drawing's, and must not put down a corner in a drawing that has gone.
     this.#gesture?.drop();
+    this.#drawing?.drop();
   }
 
   /**
@@ -118,8 +132,9 @@ export class Workbench {
     if (this.#gesture) {
       // A second pointer, such as another finger, starts nothing while the first is at work.
       if (event.pointerId !== this.#gesture.pointerId) return;
-      // The same pointer pressing again never lifted as far as this page knows. Start afresh.
-      this.cancelGesture();
+      // The same pointer pressing again never lifted as far as this page knows. Start afresh:
+      // the press that was held is dropped, and a drawing it was part of goes on.
+      this.#gesture.drop();
     }
 
     const box = this.#editing.element;
@@ -136,12 +151,64 @@ export class Workbench {
 
     // Stops the press from starting a text selection or moving keyboard focus.
     event.preventDefault();
-    // A press on the revealer's cover is for the cover, whatever tool is in
-    // hand. Nothing under it is written on, tapped or picked up.
-    const tool = this.#view.overlay.isCover(event.target) ? this.#cover : this.#tool;
-    const gesture = tool.pointerDown(this.#pointer(event));
+    const gesture = this.#press(event);
     if (gesture) this.#follow(event, gesture);
   };
+
+  /** What a press on the page area is for, and the gesture it starts, if it starts one. */
+  #press(event: PointerEvent): Gesture | void {
+    const pointer = this.#pointer(event);
+    // A press on the revealer's cover is for the cover, whatever tool is in
+    // hand. Nothing under it is written on, tapped or picked up.
+    if (this.#view.overlay.isCover(event.target)) return this.#cover.pointerDown(pointer);
+
+    if (this.#drawing) {
+      // While something is being drawn over several presses, a press is its next one. Only the
+      // first pointer down counts: a second finger on a touch screen puts nothing down.
+      return event.isPrimary ? this.#drawing.drawing.press(pointer) : undefined;
+    }
+
+    const tool = this.#tool;
+    const drawing = tool.begin?.(pointer, () => this.#drawing?.finished());
+    if (!drawing) return tool.pointerDown(pointer);
+    this.#followDrawing(drawing);
+    // The press that started it is its first.
+    return drawing.press(pointer);
+  }
+
+  /**
+   * Follows a drawing made over several presses until it is finished or
+   * dropped, and forgets it the moment it is over, before it changes the
+   * lesson: a drawing's own change never drops it.
+   */
+  #followDrawing(drawing: Drawing): void {
+    const over = (): void => {
+      this.#drawing = null;
+    };
+    const following = followDrawing(
+      {
+        hover: (event) => drawing.hover?.(event),
+        shift: (held) => drawing.shift?.(held),
+        finish: () => {
+          over();
+          drawing.finish();
+        },
+        cancel: (why) => {
+          over();
+          drawing.cancel(why);
+        },
+      },
+      () => this.#gesture === null,
+    );
+    this.#drawing = {
+      drawing,
+      drop: following.drop,
+      finished: () => {
+        following.end();
+        over();
+      },
+    };
+  }
 
   /**
    * Follows a gesture to its end, and forgets it the moment it is over.

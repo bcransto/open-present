@@ -16,7 +16,12 @@
   const shown = $derived(session.shapeKindShown);
   const drawing = $derived(session.tool === 'shape');
   const shapes: Array<{ value: ShapeToDraw; name: string }> = SHAPE_KINDS.map((value) => ({ value, name: shapeKindName(value) }));
-  const kinds = $derived(drawing ? [...shapes, { value: 'polygon' as const, name: 'Polygon' }] : shapes);
+  // The two ways to draw a polygon: with equal sides, by a drag, or corner by corner.
+  const polygons: Array<{ value: ShapeToDraw; name: string }> = [
+    { value: 'polygon', name: 'Polygon' },
+    { value: 'freeform', name: 'Freeform' },
+  ];
+  const kinds = $derived(drawing ? [...shapes, ...polygons] : shapes);
 </script>
 
 <div class="kinds" class:compact role="group" aria-label="Shape kind">
@@ -25,7 +30,7 @@
       type="button"
       aria-label={kind.name}
       aria-pressed={shown === kind.value}
-      title={kind.name}
+      title={kind.value === 'polygon' ? 'Polygon with equal sides' : kind.value === 'freeform' ? 'Polygon drawn corner by corner' : kind.name}
       onclick={() => session.setShapeToDraw(kind.value)}
     >
       <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -35,8 +40,10 @@
           <ellipse cx="10" cy="10" rx="6.5" ry="5.5" />
         {:else if kind.value === 'line'}
           <path d="M4.5 15.5 15.5 4.5" />
-        {:else}
+        {:else if kind.value === 'polygon'}
           <path d="M10 3.5 16.5 8.2 14 15.8H6L3.5 8.2z" />
+        {:else}
+          <path d="M4 5.5 16 4l-3.5 6 4 6H5l2.5-5z" />
         {/if}
       </svg>
     </button>

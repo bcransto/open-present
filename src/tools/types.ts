@@ -183,8 +183,56 @@ export interface Gesture {
   cancel?(why: Dropped): void;
 }
 
+/**
+ * Something drawn over several presses: a polygon, corner by corner. It is
+ * under way from the press that starts it until it is finished or dropped,
+ * with the pointer up or down, and nothing reaches the lesson before it is
+ * finished. The tool only says what happens. Following it is done in one
+ * place, as a gesture is followed: see `followDrawing`.
+ *
+ * It keeps the rules a gesture keeps. It ends exactly once: finished, by
+ * Return or by one of its own presses, or dropped with `cancel`. Esc drops it
+ * with nothing changed, and so does a change of tool, mode or page under it.
+ * It learns of Shift through `shift`, at any time, and never from a pointer
+ * event. What it shows is what finishing it would save.
+ *
+ * Each press while it is under way is its own, the first included, and is
+ * followed to its lift as any press is. Esc while a press is held drops that
+ * press alone, as it drops any gesture. With the pointer up it drops the drawing.
+ */
+export interface Drawing {
+  /**
+   * A press on the page area while the drawing is under way. Gives back the
+   * gesture that follows it until it lifts, if the press is for the drawing.
+   * That gesture is not told of Shift: the drawing is, here.
+   */
+  press(pointer: PagePointer): Gesture | void;
+  /** The pointer moved with nothing pressed, or the page was scrolled under it. */
+  hover?(event: PointerEvent): void;
+  /** Shift was pressed or let go, whether or not a press is held. It starts as not held. */
+  shift?(held: boolean): void;
+  /** Return was pressed with nothing held: finish with what there is so far. */
+  finish(): void;
+  /**
+   * The drawing was dropped. Take away whatever was shown, and change nothing in the lesson.
+   *
+   * @param why as for a gesture
+   */
+  cancel(why: Dropped): void;
+}
+
 export interface Tool {
   /** A press on the page area. Gives back a gesture if the press starts one. */
   pointerDown(pointer: PagePointer): Gesture | void;
+  /**
+   * A press on the page area with no drawing under way, asked before
+   * `pointerDown`. Gives back a drawing if the press starts one that is made
+   * over several presses. The press itself is then handed to the drawing as
+   * its first, and `pointerDown` is not asked.
+   *
+   * @param finished for the drawing to call when one of its own presses has
+   *   finished it, before it changes the lesson: it is then no longer under way
+   */
+  begin?(pointer: PagePointer, finished: () => void): Drawing | void;
   doubleClick?(pointer: PagePointer): void;
 }

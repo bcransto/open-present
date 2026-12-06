@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEWEST_SIDES, MOST_SIDES, cornersFrom, isSideCount, polygonBoxFromDrag, regularPolygon } from '../../../src/model';
+import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBoxFromDrag, regularPolygon } from '../../../src/model';
 
 /** How long each side of a polygon is, in order. */
 const sides = (points: ReadonlyArray<readonly [number, number]>): number[] =>
@@ -136,5 +136,60 @@ describe('the corners a polygon is made from', () => {
   it('can be fewer than three, which is no polygon', () => {
     expect(cornersFrom([[10, 10], [50, 10], [10, 10]], LETTER)).toEqual([[10, 10], [50, 10]]);
     expect(cornersFrom([], LETTER)).toEqual([]);
+  });
+});
+
+describe('where the next corner of a polygon drawn corner by corner goes', () => {
+  const drawn: Array<[number, number]> = [[100, 100], [200, 100]];
+
+  it('is where the pointer is, kept on the page and put on the hundredths', () => {
+    expect(nextCorner(drawn, [250.004, 180.006], false, LETTER)).toEqual([250, 180.01]);
+    expect(nextCorner(drawn, [700, -20], false, LETTER)).toEqual([612, 0]);
+    expect(nextCorner([], [33.333, 44.444], false, LETTER)).toEqual([33.33, 44.44]);
+  });
+
+  it('with Shift held is as far from the last corner as the pointer is, at the nearest multiple of 45 degrees', () => {
+    // Nearly level: level. Its height is exactly the last corner's.
+    expect(nextCorner(drawn, [300, 110], true, LETTER)).toEqual([300.5, 100]);
+    // Nearly straight down.
+    expect(nextCorner(drawn, [205, 300], true, LETTER)).toEqual([200, 300.06]);
+    // Up and to the left, as far across as up.
+    const [x, y] = nextCorner(drawn, [150, 45], true, LETTER);
+    expect(200 - x).toBeCloseTo(100 - y, 2);
+    expect(x).toBeLessThan(200);
+  });
+
+  it('with Shift held and no corner yet is where the pointer is: there is nothing to hold it to', () => {
+    expect(nextCorner([], [300, 110], true, LETTER)).toEqual([300, 110]);
+  });
+
+  it('with Shift held stops at the page’s edge on the line it is held to, and does not leave that line', () => {
+    // Down and to the right from 600, 700: twelve points of room across, so twelve down.
+    expect(nextCorner([[500, 600], [600, 700]], [700, 800], true, LETTER)).toEqual([612, 712]);
+    // Level, to the left, past the edge.
+    expect(nextCorner(drawn, [-300, 104], true, LETTER)).toEqual([0, 100]);
+  });
+});
+
+describe('the corner a press finishes a polygon on', () => {
+  const drawn: Array<[number, number]> = [[100, 100], [200, 100], [150, 180]];
+
+  it('is its first, which closes it, or its last, as the second press of a double-click is, when the press is within reach of one', () => {
+    expect(cornerFinishedOn(drawn, [103, 104], 6)).toBe(0);
+    expect(cornerFinishedOn(drawn, [150, 185.9], 6)).toBe(2);
+    expect(cornerFinishedOn(drawn, [150, 186.1], 6)).toBeNull();
+    // A corner in the middle is only a place like any other.
+    expect(cornerFinishedOn(drawn, [200, 100], 6)).toBeNull();
+    expect(cornerFinishedOn(drawn, [400, 400], 6)).toBeNull();
+  });
+
+  it('is the first when the press is within reach of both', () => {
+    expect(cornerFinishedOn([[100, 100], [200, 100], [104, 100]], [102, 100], 6)).toBe(0);
+  });
+
+  it('is none while there are fewer than three corners: there is no polygon to finish', () => {
+    expect(cornerFinishedOn([[100, 100], [200, 100]], [100, 100], 6)).toBeNull();
+    expect(cornerFinishedOn([[100, 100], [200, 100]], [200, 100], 6)).toBeNull();
+    expect(cornerFinishedOn([], [0, 0], 6)).toBeNull();
   });
 });

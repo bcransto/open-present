@@ -4,7 +4,8 @@ import type { Page } from '../format';
 import type { PageView } from '../view/page-view';
 import { createPolygonElement, stylePolygon } from '../view/polygon-element';
 import { createShapeElement, styleShape } from '../view/shape-element';
-import type { Gesture, PagePointer, Tool, Workspace } from './types';
+import { drawFreeform } from './freeform';
+import type { Drawing, Gesture, PagePointer, Tool, Workspace } from './types';
 
 type Point = readonly [x: number, y: number];
 
@@ -38,6 +39,9 @@ interface Sketch {
  * dragged. Holding Shift keeps a rectangle square, an ellipse round, a line
  * at a multiple of 45 degrees, and a polygon's sides all the same length.
  *
+ * A polygon can also be drawn corner by corner, a press for each: see
+ * `drawFreeform`. That is not a drag but a drawing made over several presses.
+ *
  * What is drawn joins the lesson when the drag ends. While preparing it goes
  * on Middle, and is left selected with the Select tool active, the same way
  * the Text tool finishes, so it can be moved or restyled at once. While
@@ -53,8 +57,18 @@ export class ShapeTool implements Tool {
     this.#view = view;
   }
 
+  /** A press on the page with a polygon to be drawn corner by corner starts one. Each press after that is its own. */
+  begin(pointer: PagePointer, finished: () => void): Drawing | void {
+    if (!pointer.onPage || this.#workspace.shapeToDraw !== 'freeform') return;
+    // With nothing selected, the look in force is the one for new shapes.
+    this.#workspace.select([]);
+    return drawFreeform(this.#workspace, this.#view, finished);
+  }
+
   pointerDown(pointer: PagePointer): Gesture | void {
-    if (!pointer.onPage) return;
+    const what = this.#workspace.shapeToDraw;
+    // A polygon drawn corner by corner is begun above, and is not drawn by a drag.
+    if (!pointer.onPage || what === 'freeform') return;
 
     const workspace = this.#workspace;
     const view = this.#view;
@@ -65,7 +79,7 @@ export class ShapeTool implements Tool {
     const start = clampToPage(pointer.point, page.size);
 
     // What is drawn so far. It is not part of the lesson until the pointer lifts.
-    const sketch = sketchOf(workspace.shapeToDraw, workspace.paint, workspace.polygonSides, start, page);
+    const sketch = sketchOf(what, workspace.paint, workspace.polygonSides, start, page);
     const { preview } = sketch;
     preview.classList.add('op-shape-preview');
     view.surface.append(preview);
@@ -107,7 +121,7 @@ export class ShapeTool implements Tool {
 }
 
 /** The sketch for what is being drawn: a polygon's own, or a shape's. */
-function sketchOf(what: ShapeToDraw, paint: Paint, sides: number, start: Point, page: Page): Sketch {
+function sketchOf(what: Exclude<ShapeToDraw, 'freeform'>, paint: Paint, sides: number, start: Point, page: Page): Sketch {
   if (what === 'polygon') {
     const preview = createPolygonElement();
     let box = polygonBoxFromDrag(sides, start, start, false, page.size);

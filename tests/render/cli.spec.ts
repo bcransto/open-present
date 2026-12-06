@@ -722,6 +722,12 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await page.getByRole('group', { name: 'Polygon sides' }).getByRole('button', { name: 'More sides' }).click();
     await drawShape([330, 520], [450, 612]);
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Add Polygon/);
+    // A polygon drawn corner by corner, a press for each, and closed by a press on the first: o26.
+    await page.keyboard.press('u');
+    await shapeKindButton(page, 'Freeform').click();
+    for (const corner of [[80, 520], [210, 545], [150, 610], [95, 590], [80, 520]] as Array<[number, number]>) await stroke(page, corner);
+    await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
+    await expect(page.locator('.op-polygon')).toHaveCount(2);
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -796,13 +802,16 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The shape drawn in class, kept on Middle, and how many rows are above it there.
     const kept = byId<ShapeObject>(first.objects, 'o17');
     expect(kept.layer).toBe('middle');
-    // The text box pasted on top of Middle afterwards, o22, the copy dragged from it, o23, the picture, o24, and the polygon, o25, were not there yet.
-    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23', 'o24', 'o25'].includes(object.id)).length;
+    // The text box pasted on top of Middle afterwards, o22, the copy dragged from it, o23, the picture, o24, and the polygons, o25 and o26, were not there yet.
+    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23', 'o24', 'o25', 'o26'].includes(object.id)).length;
     // The polygon drawn by a drag: six corners, which fill the box around them, as the box the drag made.
     const hexagon = byId<PolygonObject>(first.objects, 'o25');
     expect(hexagon.points).toHaveLength(6);
     const around = boundsAround(hexagon.points);
     const hexagonBox = { x: around.left, y: around.top, width: toHundredths(around.width), height: toHundredths(around.height) };
+    // The polygon drawn corner by corner: the four corners that were pressed, and not the press that closed it.
+    const quadrilateral = byId<PolygonObject>(first.objects, 'o26');
+    expect(quadrilateral.points).toHaveLength(4);
     // Where these three were drawn makes no difference to the file: the app rubbed all of them out again.
     const anywhere = { x: 400, y: 300, width: 50, height: 40 };
     const anyStroke: Array<[number, number]> = [[10, 10], [20, 20]];
@@ -897,6 +906,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
 
       // In the look the controls were last left at, as the app draws it.
       { do: 'addPolygon', sides: 6, box: hexagonBox, style: { fill: hexagon.fill, stroke: hexagon.stroke, strokeWidth: hexagon.strokeWidth } },
+      { do: 'addPolygon', points: quadrilateral.points, style: { fill: quadrilateral.fill, stroke: quadrilateral.stroke, strokeWidth: quadrilateral.strokeWidth } },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -929,7 +939,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Turn', 'Turn', 'Flip',
       'Add Picture',
       'Group', 'Group', 'Ungroup', 'Group',
-      'Add Polygon',
+      'Add Polygon', 'Add Polygon',
     ]);
 
     // The same file, to the byte.

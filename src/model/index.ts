@@ -85,7 +85,19 @@ export {
 } from './shape';
 export type { Paint, ShapeBox, ShapeStyle } from './shape';
 export type { ShapeToDraw } from './polygon';
-export { DEFAULT_SIDES, FEWEST_SIDES, MOST_SIDES, cornersFrom, isInvisiblePolygon, isSideCount, polygonBounds, polygonBoxFromDrag, regularPolygon } from './polygon';
+export {
+  DEFAULT_SIDES,
+  FEWEST_SIDES,
+  MOST_SIDES,
+  cornerFinishedOn,
+  cornersFrom,
+  isInvisiblePolygon,
+  isSideCount,
+  nextCorner,
+  polygonBounds,
+  polygonBoxFromDrag,
+  regularPolygon,
+} from './polygon';
 export {
   DEFAULT_TEXT_STYLE,
   TEXT_LINE_HEIGHT,

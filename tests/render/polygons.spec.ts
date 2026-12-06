@@ -4,7 +4,7 @@ import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, LessonObject, PolygonObject } from '../../src/format';
 import { regularPolygon } from '../../src/model';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { dragOnPage, expectTool, layerGroup, openLessonFile, placeOf, pointOnScreen, prep, rowsIn, selectRows, selectedIds, setField, swatch, teach, undoButton } from './helpers/page';
+import { counter, dragOnPage, expectTool, layerGroup, openLessonFile, placeOf, pointOnScreen, prep, rowsIn, scrolledTo, selectRows, selectedIds, setField, swatch, teach, undoButton } from './helpers/page';
 
 /**
  * Polygons on a page: how one is drawn and picked up, how it is worked on as
@@ -555,5 +555,368 @@ test.describe('while teaching, the Shape tool draws a polygon with equal sides',
     await teach(page);
     await page.getByRole('button', { name: 'Reset page for the next class' }).click();
     await expect(polygonsOnPage(page)).toHaveCount(0);
+  });
+});
+
+/** What is shown over the page while a polygon is drawn corner by corner: the corners put down, and a line to where the next would go. */
+const guide = (page: Page) => page.locator('.op-polygon-guide');
+
+/** Where the guide's line runs to, in page points to the nearest point, or `null` if it shows none. */
+async function guideRunsTo(page: Page): Promise<number[] | null> {
+  return guide(page).evaluate((drawn) => {
+    const line = drawn.querySelector('line');
+    return line ? [Math.round(Number(line.getAttribute('x2'))), Math.round(Number(line.getAttribute('y2')))] : null;
+  });
+}
+
+/** Presses and lets go at places on the page, in points, one after another. */
+async function clickAt(page: Page, ...places: Array<[number, number]>): Promise<void> {
+  for (const place of places) await page.mouse.click(...(await pointOnScreen(page, ...place)));
+}
+
+/** Picks the Shape tool and Freeform among what it draws. */
+async function freeform(page: Page): Promise<void> {
+  await page.keyboard.press('u');
+  await kindButton(page, 'Freeform').click();
+  await expect(kindButton(page, 'Freeform')).toHaveAttribute('aria-pressed', 'true');
+}
+
+/** A shape like an arrowhead, with a corner that points inward. */
+const ARROW: Array<[number, number]> = [[100, 100], [300, 180], [100, 260], [160, 180]];
+
+test.describe('the Shape tool draws a polygon corner by corner', () => {
+  test('a press puts down each corner, and a press on the first one closes it, leaving it selected with Select active', async ({ page }) => {
+    await freeform(page);
+    await expect(sides(page)).toHaveCount(0);
+    await clickAt(page, ...ARROW);
+    // Nothing is in the lesson yet.
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+    await expectTool(page, 'Shape');
+
+    await clickAt(page, [100, 100]);
+    await expectTool(page, 'Select');
+    await expect(preview(page)).toHaveCount(0);
+    await expect(guide(page)).toHaveCount(0);
+    await expect(polygonsOnPage(page)).toHaveCount(1);
+    expect(await selectedIds(page)).toEqual(['o1']);
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Add Polygon/);
+
+    const saved = await polygonNow(page, NEW);
+    expect(saved).toMatchObject({ type: 'polygon', layer: 'middle', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 });
+    expect(rounded(saved.points)).toEqual(ARROW);
+    for (const number of saved.points.flat()) expect(Math.round(number * 100) / 100).toBe(number);
+
+    // It is one step: one undo takes all of it away.
+    await page.keyboard.press('Meta+z');
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('shows the corners put down as the polygon they make so far, and a line from the last to the pointer', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, ARROW[0]!);
+    await expect(preview(page)).toHaveCount(1);
+    await expect(guide(page).locator('circle')).toHaveCount(1);
+    await page.mouse.move(...(await pointOnScreen(page, 240, 150)), { steps: 2 });
+    expect(await guideRunsTo(page)).toEqual([240, 150]);
+
+    await clickAt(page, ARROW[1]!, ARROW[2]!);
+    await expect(guide(page).locator('circle')).toHaveCount(3);
+    // The three corners, closed and filled, as finishing now would save them.
+    expect(await cornersOf(preview(page))).toEqual(ARROW.slice(0, 3));
+    await expect(preview(page).locator('polygon')).toHaveAttribute('fill', '#d6ecf3');
+
+    await page.keyboard.press('Enter');
+    expect(await drawnCorners(page, 'o1')).toEqual(ARROW.slice(0, 3));
+  });
+
+  test('Return finishes it with the corners put down, and so does a double-click on the last of them', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, ...ARROW);
+    await page.keyboard.press('Enter');
+    await expectTool(page, 'Select');
+    expect(rounded((await polygonNow(page, NEW)).points)).toEqual(ARROW);
+
+    await freeform(page);
+    await clickAt(page, [350, 300], [450, 300]);
+    await page.mouse.dblclick(...(await pointOnScreen(page, 400, 380)));
+    await expectTool(page, 'Select');
+    const second = (await objectsNow(page, NEW))[1] as PolygonObject;
+    expect(rounded(second.points)).toEqual([[350, 300], [450, 300], [400, 380]]);
+  });
+
+  test('shows where a press would finish it: on the first corner, to which the line then runs, or on the last', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, ...ARROW);
+    await expect(guide(page).locator('circle.finishes')).toHaveCount(1);
+    // The pointer is still on the last corner: a press there finishes it, and there is no side to show.
+    expect(await guideRunsTo(page)).toBeNull();
+    await page.mouse.move(...(await pointOnScreen(page, 250, 250)), { steps: 2 });
+    await expect(guide(page).locator('circle.finishes')).toHaveCount(0);
+    // A few pixels off the first corner is on it.
+    const [x, y] = await pointOnScreen(page, 100, 100);
+    await page.mouse.move(x + 5, y - 4, { steps: 2 });
+    await expect(guide(page).locator('circle.finishes')).toHaveCount(1);
+    expect(await guideRunsTo(page)).toEqual([100, 100]);
+    await page.mouse.down();
+    await page.mouse.up();
+    expect(rounded((await polygonNow(page, NEW)).points)).toEqual(ARROW);
+  });
+
+  test('fewer than three corners draw nothing', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, [100, 100], [300, 180]);
+    // A press on the first of two corners closes nothing: it is where a corner already is.
+    await clickAt(page, [100, 100]);
+    await expect(guide(page).locator('circle')).toHaveCount(2);
+    await page.keyboard.press('Enter');
+    await expect(preview(page)).toHaveCount(0);
+    await expect(guide(page)).toHaveCount(0);
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+    await expectTool(page, 'Shape');
+    // And the next press starts another, from nothing.
+    await clickAt(page, [200, 200]);
+    await expect(guide(page).locator('circle')).toHaveCount(1);
+  });
+
+  test('a corner follows the pointer while the button is held, and is put down where it is let go', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, [100, 100], [300, 100]);
+    await dragOnPage(page, [[200, 150], [220, 240]], { release: false });
+    await expect(guide(page).locator('circle')).toHaveCount(2);
+    expect(await guideRunsTo(page)).toEqual([220, 240]);
+    await page.mouse.up();
+    await expect(guide(page).locator('circle')).toHaveCount(3);
+    await page.keyboard.press('Enter');
+    expect(rounded((await polygonNow(page, NEW)).points)).toEqual([[100, 100], [300, 100], [220, 240]]);
+  });
+
+  test('holding Shift holds the next side to a multiple of 45 degrees, and Shift can be pressed or let go with the pointer still', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, [100, 100], [300, 100]);
+    await page.mouse.move(...(await pointOnScreen(page, 310, 250)), { steps: 2 });
+    expect(await guideRunsTo(page)).toEqual([310, 250]);
+    await page.keyboard.down('Shift');
+    // Straight down from the last corner, as far as the pointer is from it.
+    await expect.poll(() => guideRunsTo(page)).toEqual([300, 250]);
+    await page.keyboard.up('Shift');
+    await expect.poll(() => guideRunsTo(page)).toEqual([310, 250]);
+    await page.keyboard.down('Shift');
+    await expect.poll(() => guideRunsTo(page)).toEqual([300, 250]);
+    // Put down with Shift held: where the line showed, not where the pointer is.
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await page.keyboard.press('Enter');
+    const saved = await polygonNow(page, NEW);
+    expect(saved.points[2]![0]).toBe(saved.points[1]![0]);
+    expect(rounded(saved.points)).toEqual([[100, 100], [300, 100], [300, 250]]);
+  });
+
+  test('keeps every corner on the page, when one is let go beyond its edge', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, [500, 100], [560, 200]);
+    // Held, dragged off the side of the page, and let go there.
+    await dragOnPage(page, [[590, 150], [700, 150]]);
+    await page.keyboard.press('Enter');
+    const saved = await polygonNow(page, NEW);
+    expect(rounded(saved.points)).toEqual([[500, 100], [560, 200], [612, 150]]);
+    expect(Math.max(...saved.points.map(([x]) => x))).toBe(612);
+  });
+
+  test('is drawn in the look chosen, which the next one keeps', async ({ page }) => {
+    await freeform(page);
+    await swatch(page, 'Fill', 'None').click();
+    await swatch(page, 'Outline', 'Red').click();
+    await clickAt(page, ...ARROW);
+    await expect(preview(page).locator('polygon')).toHaveAttribute('fill', 'none');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('u');
+    await expect(kindButton(page, 'Freeform')).toHaveAttribute('aria-pressed', 'true');
+    await clickAt(page, [350, 300], [450, 300], [400, 380]);
+    await page.keyboard.press('Enter');
+    expect((await objectsNow(page, NEW)).map((object) => [(object as PolygonObject).fill, (object as PolygonObject).stroke])).toEqual([[null, '#c0392b'], [null, '#c0392b']]);
+  });
+});
+
+test.describe('a polygon being drawn corner by corner is dropped, with nothing added', () => {
+  /** Starts one and puts down three corners. */
+  async function partWay(page: Page): Promise<void> {
+    await freeform(page);
+    await clickAt(page, [100, 100], [300, 180], [100, 260]);
+    await expect(preview(page)).toHaveCount(1);
+    await expect(guide(page)).toHaveCount(1);
+  }
+
+  /** Nothing of the drawing is left, on the page or in the lesson. */
+  async function expectDropped(page: Page): Promise<void> {
+    await expect(preview(page)).toHaveCount(0);
+    await expect(guide(page)).toHaveCount(0);
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+  }
+
+  test('by Esc, which is for the drawing alone: the Shape tool stays in hand', async ({ page }) => {
+    await partWay(page);
+    await page.keyboard.press('Escape');
+    await expectDropped(page);
+    await expect(undoButton(page)).toBeDisabled();
+    await expectTool(page, 'Shape');
+    // The next press starts afresh: one corner, not a fourth.
+    await clickAt(page, [400, 400]);
+    await expect(guide(page).locator('circle')).toHaveCount(1);
+    // A second Esc, with nothing being drawn... there is one corner: it drops that drawing too.
+    await page.keyboard.press('Escape');
+    await expectDropped(page);
+    // With no drawing under way, Esc is the app's again, and goes back to Select.
+    await page.keyboard.press('Escape');
+    await expectTool(page, 'Select');
+  });
+
+  test('by Esc while a corner is held, which drops only that corner', async ({ page }) => {
+    await partWay(page);
+    await dragOnPage(page, [[200, 300], [220, 340]], { release: false });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(guide(page).locator('circle')).toHaveCount(3);
+    await page.keyboard.press('Enter');
+    expect(rounded((await polygonNow(page, NEW)).points)).toEqual([[100, 100], [300, 180], [100, 260]]);
+  });
+
+  test('by choosing another tool', async ({ page }) => {
+    await partWay(page);
+    await page.keyboard.press('b');
+    await expectTool(page, 'Pen');
+    await expectDropped(page);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('by going to teach', async ({ page }) => {
+    await partWay(page);
+    await teach(page);
+    await expectDropped(page);
+    await prep(page);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('by turning the page', async ({ page }) => {
+    await page.getByRole('button', { name: 'New portrait page' }).click();
+    await expect(counter(page)).toHaveText('2 / 2');
+    await partWay(page);
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await expectDropped(page);
+    await page.keyboard.press('ArrowRight');
+    await expectDropped(page);
+  });
+
+  test('by a key that changes the page, which then does what it does', async ({ page }) => {
+    // A rectangle, to be undone.
+    await page.keyboard.press('u');
+    await dragOnPage(page, [[400, 400], [500, 460]]);
+    await expect(page.locator('.op-shape')).toHaveCount(1);
+    await partWay(page);
+    await page.keyboard.press('Meta+z');
+    await expect(page.locator('.op-shape')).toHaveCount(0);
+    await expectDropped(page);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('but not by saving the lesson, which leaves the page as it is', async ({ page }) => {
+    await partWay(page);
+    await saveToDisk(page);
+    await expect(guide(page).locator('circle')).toHaveCount(3);
+    await clickAt(page, [160, 180]);
+    await page.keyboard.press('Enter');
+    expect(rounded((await polygonNow(page, NEW)).points)).toEqual(ARROW);
+  });
+
+  test('and a second pointer pressing meanwhile puts down no corner', async ({ page }) => {
+    await partWay(page);
+    const [clientX, clientY] = await pointOnScreen(page, 400, 400);
+    await page.evaluate(
+      ([x, y]) => {
+        const target = document.elementFromPoint(x, y) ?? document.body;
+        for (const kind of ['pointerdown', 'pointerup']) target.dispatchEvent(new PointerEvent(kind, { pointerId: 99, pointerType: 'touch', isPrimary: false, button: 0, bubbles: true, clientX: x, clientY: y }));
+      },
+      [clientX, clientY] as const,
+    );
+    await expect(guide(page).locator('circle')).toHaveCount(3);
+  });
+});
+
+test.describe('a polygon being drawn corner by corner, when the page moves under the pointer', () => {
+  test('shows its line running to where the pointer now is on the page, though the pointer has not moved', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, [100, 100], [300, 180]);
+    await page.mouse.move(...(await pointOnScreen(page, 200, 300)), { steps: 2 });
+    expect(await guideRunsTo(page)).toEqual([200, 300]);
+    const scale = (await placeOf(page, page.locator('.op-surface'))).width / 612;
+    // The page is scrolled up under the pointer, by the wheel or by two fingers.
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => scrolledTo(page)).toBe(120);
+    await expect.poll(() => guideRunsTo(page)).toEqual([200, Math.round(300 + 120 / scale)]);
+    // And a press puts the corner there.
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.keyboard.press('Enter');
+    expect(rounded((await polygonNow(page, NEW)).points)).toEqual([[100, 100], [300, 180], [200, Math.round(300 + 120 / scale)]]);
+  });
+});
+
+test.describe('a polygon being drawn corner by corner under the revealer', () => {
+  test('is left as it is by a drag of the cover, and goes on afterwards', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('Alt+r');
+    const cover = page.locator('.op-cover');
+    await expect(cover).toHaveCount(1);
+    const edge = (): Promise<number> => cover.evaluate((element: HTMLElement) => parseFloat(element.style.top));
+    await dragOnPage(page, [[300, 20], [300, 200]]);
+    await expect.poll(edge).toBeCloseTo(180, 0);
+
+    await page.keyboard.press('u');
+    await kindButton(page, 'Freeform').click();
+    await clickAt(page, [100, 40], [300, 40]);
+    await expect(guide(page).locator('circle')).toHaveCount(2);
+    // A press on the cover takes hold of the cover, and puts down no corner.
+    await dragOnPage(page, [[300, 220], [300, 320]]);
+    await expect.poll(edge).toBeCloseTo(280, 0);
+    await expect(guide(page).locator('circle')).toHaveCount(2);
+    // Esc while the cover is held is for the cover, and leaves the drawing.
+    await dragOnPage(page, [[300, 300], [300, 200]], { release: false });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect.poll(edge).toBeCloseTo(280, 0);
+    await expect(guide(page).locator('circle')).toHaveCount(2);
+
+    await clickAt(page, [200, 150]);
+    await page.keyboard.press('Enter');
+    expect(rounded(((await objectsNow(page, NEW))[0] as PolygonObject).points)).toEqual([[100, 40], [300, 40], [200, 150]]);
+    // Turning the revealer off part-way drops a drawing, as it drops any gesture.
+    await clickAt(page, [100, 60], [300, 60]);
+    await expect(guide(page)).toHaveCount(1);
+    await page.keyboard.press('Alt+r');
+    await expect(guide(page)).toHaveCount(0);
+    await expect(preview(page)).toHaveCount(0);
+  });
+});
+
+test.describe('while teaching, the Shape tool draws a polygon corner by corner', () => {
+  test('onto the class layer, with the tool left in hand for the next one', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('u');
+    await kindButton(page, 'Freeform').click();
+    await clickAt(page, ...ARROW, ARROW[0]!);
+    await expectTool(page, 'Shape');
+    await expect(polygonsOnPage(page)).toHaveCount(1);
+    await expect(guide(page)).toHaveCount(0);
+    // Straight on to another, higher up: while teaching the page is bigger, and less of it is in view.
+    await clickAt(page, [350, 60], [450, 60], [400, 140]);
+    await page.keyboard.press('Enter');
+    await expect(polygonsOnPage(page)).toHaveCount(2);
+    const objects = (await objectsNow(page, NEW)) as PolygonObject[];
+    expect(objects.map((object) => object.layer)).toEqual(['class', 'class']);
+    expect(rounded(objects[0]!.points)).toEqual(ARROW);
   });
 });

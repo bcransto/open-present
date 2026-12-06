@@ -2,7 +2,7 @@ import type { Corner, ShapeKind } from '../format';
 import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
 import { toHundredths } from './ink';
-import { clampToPage, isOutlined } from './shape';
+import { clampToPage, isOutlined, shapeFromDrag } from './shape';
 import type { Paint } from './shape';
 
 /** A corner as it is saved: to a hundredth of a point, and never minus nothing. */
@@ -100,11 +100,12 @@ export function fittedCorners(
 }
 
 /**
- * What the Shape tool can draw: one of the three kinds of shape, or a polygon
- * with a chosen number of equal sides. Both sorts of polygon are saved as the
- * one kind of object: how one was drawn is not kept.
+ * What the Shape tool can draw: one of the three kinds of shape, a polygon
+ * with a chosen number of equal sides (`polygon`), or a polygon drawn corner
+ * by corner (`freeform`). Both sorts of polygon are saved as the one kind of
+ * object: how one was drawn is not kept.
  */
-export type ShapeToDraw = ShapeKind | 'polygon';
+export type ShapeToDraw = ShapeKind | 'polygon' | 'freeform';
 
 /** The number of sides a polygon is drawn with until another is chosen. */
 export const DEFAULT_SIDES = 5;
@@ -211,4 +212,47 @@ export function cornersFrom(places: ReadonlyArray<readonly [number, number]>, pa
   }
   while (corners.length > 1 && same(corners.at(-1)!, corners[0])) corners.pop();
   return corners;
+}
+
+/**
+ * Where the next corner of a polygon being drawn corner by corner goes, for
+ * a pointer at a place: there, kept on the page and put on the hundredths.
+ *
+ * @param corners the corners put down so far
+ * @param constrain what holding Shift does: the side from the last corner is
+ *   held to the nearest multiple of 45 degrees, as a line is while it is
+ *   drawn, and is as long as the pointer is far. It stops at the page's edge
+ *   without leaving that line. With no corner yet there is nothing to hold it to.
+ */
+export function nextCorner(corners: readonly Corner[], at: readonly [number, number], constrain: boolean, pageSize: readonly [number, number]): Corner {
+  const last = corners.at(-1);
+  if (!constrain || !last) return corner(...clampToPage(at, pageSize));
+
+  const { width, height } = shapeFromDrag('line', last, at, true);
+  // How much of that side is on the page: all of it, or as far as the first edge it meets.
+  let onPage = 1;
+  for (const [from, by, edge] of [[last[0], width, pageSize[0]], [last[1], height, pageSize[1]]] as const) {
+    if (from + by > edge) onPage = Math.min(onPage, (edge - from) / by);
+    if (from + by < 0) onPage = Math.min(onPage, from / -by);
+  }
+  return corner(...clampToPage([last[0] + width * onPage, last[1] + height * onPage], pageSize));
+}
+
+/**
+ * Which corner a press at a place finishes a polygon on, while it is being
+ * drawn corner by corner, or `null` if the press is only the next corner. A
+ * press on the first corner closes it. A press on the last one finishes it
+ * too: that is what the second press of a double-click is. The first wins if
+ * both are within reach. With fewer than three corners there is no polygon
+ * to finish.
+ *
+ * @param corners the corners put down so far
+ * @param reach how near a corner counts as on it, in points
+ * @returns the corner's place among them, counting from 0
+ */
+export function cornerFinishedOn(corners: readonly Corner[], at: readonly [number, number], reach: number): number | null {
+  if (corners.length < 3) return null;
+  const near = (index: number): boolean => Math.hypot(at[0] - corners[index]![0], at[1] - corners[index]![1]) <= reach;
+  if (near(0)) return 0;
+  return near(corners.length - 1) ? corners.length - 1 : null;
 }

@@ -19,6 +19,22 @@ export interface ShownHandles {
   turned: number;
 }
 
+/** What is shown of a polygon while it is drawn corner by corner, beside the polygon its corners make so far. */
+export interface PolygonGuide {
+  /** The corners put down so far, on the page, in points. */
+  corners: ReadonlyArray<readonly [x: number, y: number]>;
+  /**
+   * Where the next corner would go if the pointer pressed now, to which a
+   * line runs from the last corner. `null` for no line: the pointer has not
+   * been heard from, or a press now would put down no corner.
+   */
+  next: readonly [x: number, y: number] | null;
+  /** The corner a press now would finish the polygon on, by its place among them, or `null` if it would not finish it. */
+  finishesOn: number | null;
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+
 /** The name the turning handle goes by, where a resize handle has the name of its corner, side or end. */
 export const TURN_HANDLE = 'turn';
 
@@ -56,7 +72,7 @@ function cursorFor(handle: string, turned: number): string {
  * What is drawn over the page while something is being done to it, and is no
  * part of the lesson: the box being dragged to select with, the handles the
  * one selected object is resized and turned by, the copies a drag is about to
- * leave, and the revealer's cover while teaching. It lies above every object,
+ * leave, the corners of a polygon being drawn, and the revealer's cover while teaching. It lies above every object,
  * the class ink and a text box being typed in. Only a handle and the cover
  * take a press: the rest lets it through to the page. At rest, with nothing
  * selected and the revealer off, it is empty, so a page looks exactly as it
@@ -74,6 +90,8 @@ export class Overlay {
   #copies: HTMLDivElement | null = null;
   /** The revealer's cover, while there is one. */
   #cover: HTMLDivElement | null = null;
+  /** The corners of a polygon being drawn, and the line to the next, while there are any. */
+  #guide: SVGSVGElement | null = null;
 
   constructor(surface: HTMLElement) {
     this.#element = document.createElement('div');
@@ -200,6 +218,44 @@ export class Overlay {
   }
 
   /**
+   * Shows the corners of a polygon that is being drawn corner by corner, each
+   * as a small ring, with a line from the last to where the next would go, or
+   * takes them away when given `null`. The corner a press would finish the
+   * polygon on is marked. None of it takes a press.
+   */
+  showPolygonGuide(guide: PolygonGuide | null): void {
+    if (!guide) {
+      this.#guide?.remove();
+      this.#guide = null;
+      return;
+    }
+    if (!this.#guide) {
+      // The drawing overflows this one-point svg, as a shape's does.
+      this.#guide = document.createElementNS(SVG, 'svg');
+      this.#guide.setAttribute('class', 'op-polygon-guide');
+      this.#guide.setAttribute('width', '1');
+      this.#guide.setAttribute('height', '1');
+      this.#guide.setAttribute('aria-hidden', 'true');
+      this.#element.append(this.#guide);
+    }
+    const parts: SVGElement[] = [];
+    const last = guide.corners.at(-1);
+    if (last && guide.next) {
+      const line = document.createElementNS(SVG, 'line');
+      for (const [name, value] of [['x1', last[0]], ['y1', last[1]], ['x2', guide.next[0]], ['y2', guide.next[1]]] as const) line.setAttribute(name, String(value));
+      parts.push(line);
+    }
+    guide.corners.forEach(([x, y], index) => {
+      const ring = document.createElementNS(SVG, 'circle');
+      ring.setAttribute('cx', String(x));
+      ring.setAttribute('cy', String(y));
+      if (index === guide.finishesOn) ring.setAttribute('class', 'finishes');
+      parts.push(ring);
+    });
+    this.#guide.replaceChildren(...parts);
+  }
+
+  /**
    * Shows the revealer's cover over a part of the page, or takes it away
    * when given `null`. Unlike the rest of what is here, the cover takes a
    * press anywhere on it, so that nothing under it does.
@@ -234,6 +290,7 @@ export class Overlay {
     this.showSelectionBox(null);
     this.showHandles(null);
     this.showCopies(null);
+    this.showPolygonGuide(null);
     this.showCover(null);
   }
 }

@@ -871,11 +871,11 @@ export class Session implements Workspace {
 
   /**
    * Chooses what the Shape tool draws next. A kind of shape is also what the
-   * selected shapes become. A polygon is only drawn: nothing becomes one.
+   * selected shapes become. A polygon, of either sort, is only drawn: nothing becomes one.
    */
   setShapeToDraw(what: ShapeToDraw): void {
     this.#shapeToDraw = what;
-    if (what !== 'polygon') this.#do(edit.restyleShapes(this.page, this.#selection, { shape: what }));
+    if (what !== 'polygon' && what !== 'freeform') this.#do(edit.restyleShapes(this.page, this.#selection, { shape: what }));
   }
 
   /**

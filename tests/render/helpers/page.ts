@@ -150,7 +150,7 @@ export async function placeOf(page: Page, locator: Locator) {
 }
 
 /** One of the kinds of thing the Shape tool draws, in the Shape controls. */
-export const shapeKindButton = (page: Page, name: 'Rectangle' | 'Ellipse' | 'Line' | 'Polygon'): Locator =>
+export const shapeKindButton = (page: Page, name: 'Rectangle' | 'Ellipse' | 'Line' | 'Polygon' | 'Freeform'): Locator =>
   page.getByRole('region', { name: 'Shape' }).getByRole('button', { name });
 
 /** A colour or a width to pick, by the name of the group it is in and its own. */
