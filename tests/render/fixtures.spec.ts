@@ -124,7 +124,7 @@ for (const fixture of fixtures) {
  *
  * Every object on every fixture page, every stroke of class ink among them,
  * is taken away in turn, so nothing on those pages is too small to be seen. More tests
- * change an object without removing it.
+ * change an object without removing it: a look, an angle, a picture's file, a polygon's corners.
  *
  * The list of objects must notice every one of them. The picture must notice
  * all but the finest: an edge that moves by less than a screen pixel or so is
@@ -260,6 +260,35 @@ test.describe('a damaged lesson is noticed:', () => {
   for (const change of altered) {
     test(change.name, async ({ page }) => {
       await expectToBeNoticed(page, pictures, 'p1', withObjectChanged('p1', change.id, change.fields), change.tooFineForAPicture);
+    });
+  }
+
+  // Changes to a polygon that leave it in place, on the fixture of polygons.
+  const polygons = fixtures.find((fixture) => fixture.name === 'polygons')!;
+  const reshaped: Array<{ name: string; id: string; fields: Record<string, unknown>; tooFineForAPicture?: true }> = [
+    // The corner that points inward is moved within the box around the others, which stays the box it was.
+    { name: 'a polygon with a corner moved inside its own box', id: 'o4', fields: { points: [[400, 100], [560.5, 150.25], [400, 200.5], [470.75, 150.25]] } },
+    { name: 'a polygon with a corner taken away', id: 'o4', fields: { points: [[400, 100], [560.5, 150.25], [400, 200.5]] } },
+    { name: 'a hexagon made a square in the same box', id: 'o3', fields: { points: [[220, 100], [360, 100], [360, 200], [220, 200]] } },
+    { name: 'a polygon with its corners in another order, so that its sides cross', id: 'o16', fields: { points: [[350, 570], [450, 640], [430, 560], [370, 660]] } },
+    { name: 'a flipped polygon flipped back', id: 'o7', fields: { points: [[360, 250], [460, 370], [360, 370]] } },
+    { name: 'a turned polygon turned five degrees further', id: 'o5', fields: { rotation: 35 } },
+    { name: 'a turned polygon set upright', id: 'o5', fields: { rotation: undefined } },
+    { name: 'a polygon turned and flipped, turned the way it was before the flip', id: 'o12', fields: { rotation: 30 } },
+    { name: 'a polygon with no fill given one', id: 'o8', fields: { fill: '#fde2de' } },
+    { name: 'a polygon with no outline given one', id: 'o9', fields: { stroke: '#1c2530', strokeWidth: 2 } },
+    { name: 'a polygon with nothing to see given an outline', id: 'o13', fields: { stroke: '#1c2530', strokeWidth: 1 } },
+    { name: 'a polygon’s outline two points thinner', id: 'o14', fields: { strokeWidth: 4 } },
+    { name: 'a polygon’s fill a shade lighter', id: 'o3', fields: { fill: '#fdf4d4' } },
+    { name: 'a polygon no longer hidden at the start', id: 'o10', fields: { hidden: undefined } },
+    { name: 'a polygon brought from under another to over it', id: 'o16', fields: { layer: 'upper' } },
+    { name: 'a polygon moved three points', id: 'o2', fields: { points: [[123, 100], [183, 200], [63, 200]] } },
+    { name: 'a polygon with a corner moved a tenth of a point', id: 'o4', fields: { points: [[400, 100], [560.5, 150.25], [400, 200.5], [450.85, 150.25]] }, tooFineForAPicture: true },
+    { name: 'a turned polygon turned a tenth of a degree', id: 'o5', fields: { rotation: 30.1 }, tooFineForAPicture: true },
+  ];
+  for (const change of reshaped) {
+    test(change.name, async ({ page }) => {
+      await expectToBeNoticed(page, polygons, 'p1', withObjectChanged('p1', change.id, change.fields), change.tooFineForAPicture);
     });
   }
 });

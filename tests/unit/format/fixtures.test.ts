@@ -8,6 +8,7 @@ import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { groupsLessonFile } from '../../helpers/groups';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { picturesLessonFile } from '../../helpers/pictures-lesson';
+import { polygonsLessonFile } from '../../helpers/polygons';
 import { sampleLessonFile } from '../../helpers/sample';
 import { turnedLessonFile } from '../../helpers/turned';
 
@@ -30,6 +31,8 @@ import { turnedLessonFile } from '../../helpers/turned';
  *                                                    version 2, with their files inside
  *   tests/fixtures/v2/groups.op                      objects in groups, an optional field
  *                                                    added to version 2
+ *   tests/fixtures/v2/polygons.op                    polygons, a kind of object added to
+ *                                                    version 2
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -49,6 +52,7 @@ const builders: Record<string, () => Promise<LessonFile>> = {
   turned: turnedLessonFile,
   pictures: picturesLessonFile,
   groups: groupsLessonFile,
+  polygons: polygonsLessonFile,
 };
 
 /**

@@ -1,0 +1,642 @@
+{
+  "format": "openpresent",
+  "formatVersion": 2,
+  "title": "Polygons",
+  "pages": [
+    {
+      "id": "p1",
+      "size": [
+        612,
+        792
+      ],
+      "background": null,
+      "objects": [
+        {
+          "id": "o1",
+          "type": "text",
+          "layer": "middle",
+          "z": 0,
+          "x": 60,
+          "y": 40,
+          "width": 200,
+          "autoWidth": true,
+          "text": "Polygons",
+          "fontSize": 28,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530"
+        },
+        {
+          "id": "o2",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 1,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "points": [
+            [
+              120,
+              100
+            ],
+            [
+              180,
+              200
+            ],
+            [
+              60,
+              200
+            ]
+          ]
+        },
+        {
+          "id": "o3",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 2,
+          "fill": "#fdf0c4",
+          "stroke": "#c0392b",
+          "strokeWidth": 2,
+          "points": [
+            [
+              255,
+              100
+            ],
+            [
+              325,
+              100
+            ],
+            [
+              360,
+              150
+            ],
+            [
+              325,
+              200
+            ],
+            [
+              255,
+              200
+            ],
+            [
+              220,
+              150
+            ]
+          ]
+        },
+        {
+          "id": "o4",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 3,
+          "fill": "#e9e2f5",
+          "stroke": "#6b3fa0",
+          "strokeWidth": 1,
+          "points": [
+            [
+              400,
+              100
+            ],
+            [
+              560.5,
+              150.25
+            ],
+            [
+              400,
+              200.5
+            ],
+            [
+              450.75,
+              150.25
+            ]
+          ]
+        },
+        {
+          "id": "o5",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 4,
+          "fill": "#dff2e1",
+          "stroke": "#1e7b34",
+          "strokeWidth": 3,
+          "points": [
+            [
+              125,
+              255
+            ],
+            [
+              180,
+              295.11
+            ],
+            [
+              158.99,
+              360
+            ],
+            [
+              91.01,
+              360
+            ],
+            [
+              70,
+              295.11
+            ]
+          ],
+          "rotation": 30
+        },
+        {
+          "id": "o6",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 5,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "points": [
+            [
+              230,
+              250
+            ],
+            [
+              330,
+              370
+            ],
+            [
+              230,
+              370
+            ]
+          ]
+        },
+        {
+          "id": "o7",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 6,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "points": [
+            [
+              460,
+              250
+            ],
+            [
+              360,
+              370
+            ],
+            [
+              460,
+              370
+            ]
+          ]
+        },
+        {
+          "id": "o8",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 7,
+          "fill": null,
+          "stroke": "#c0392b",
+          "strokeWidth": 3,
+          "points": [
+            [
+              540,
+              255
+            ],
+            [
+              580.1,
+              275.8
+            ],
+            [
+              590,
+              322.53
+            ],
+            [
+              562.25,
+              360
+            ],
+            [
+              517.75,
+              360
+            ],
+            [
+              490,
+              322.53
+            ],
+            [
+              499.9,
+              275.8
+            ]
+          ]
+        },
+        {
+          "id": "o9",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 8,
+          "fill": "#0b6e8f",
+          "stroke": null,
+          "strokeWidth": 0,
+          "points": [
+            [
+              60,
+              430
+            ],
+            [
+              170,
+              430
+            ],
+            [
+              170,
+              474
+            ],
+            [
+              60,
+              474
+            ]
+          ],
+          "onTap": {
+            "toggle": [
+              "o10"
+            ]
+          }
+        },
+        {
+          "id": "o10",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 9,
+          "fill": "#fdf0c4",
+          "stroke": "#c0392b",
+          "strokeWidth": 2,
+          "points": [
+            [
+              220.5,
+              420
+            ],
+            [
+              249.5,
+              420
+            ],
+            [
+              270,
+              440.5
+            ],
+            [
+              270,
+              469.5
+            ],
+            [
+              249.5,
+              490
+            ],
+            [
+              220.5,
+              490
+            ],
+            [
+              200,
+              469.5
+            ],
+            [
+              200,
+              440.5
+            ]
+          ],
+          "hidden": true
+        },
+        {
+          "id": "o11",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 10,
+          "fill": "#e9e2f5",
+          "stroke": "#6b3fa0",
+          "strokeWidth": 1,
+          "points": [
+            [
+              310,
+              430
+            ],
+            [
+              400,
+              440
+            ],
+            [
+              380,
+              500
+            ],
+            [
+              300,
+              480
+            ]
+          ],
+          "rotation": 200,
+          "movedInClass": [
+            40,
+            -15
+          ]
+        },
+        {
+          "id": "o12",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 11,
+          "fill": "#dff2e1",
+          "stroke": "#1e7b34",
+          "strokeWidth": 3,
+          "points": [
+            [
+              580,
+              440
+            ],
+            [
+              450,
+              480
+            ],
+            [
+              580,
+              520
+            ],
+            [
+              540,
+              480
+            ]
+          ],
+          "rotation": 330
+        },
+        {
+          "id": "o13",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 12,
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "points": [
+            [
+              100,
+              570
+            ],
+            [
+              140,
+              599.03
+            ],
+            [
+              124.72,
+              646
+            ],
+            [
+              75.28,
+              646
+            ],
+            [
+              60,
+              599.03
+            ]
+          ]
+        },
+        {
+          "id": "o14",
+          "type": "polygon",
+          "layer": "upper",
+          "z": 0,
+          "fill": "#ffd60a80",
+          "stroke": "#1c2530",
+          "strokeWidth": 6,
+          "points": [
+            [
+              206.6,
+              560
+            ],
+            [
+              233.4,
+              560
+            ],
+            [
+              256.6,
+              573.4
+            ],
+            [
+              270,
+              596.6
+            ],
+            [
+              270,
+              623.4
+            ],
+            [
+              256.6,
+              646.6
+            ],
+            [
+              233.4,
+              660
+            ],
+            [
+              206.6,
+              660
+            ],
+            [
+              183.4,
+              646.6
+            ],
+            [
+              170,
+              623.4
+            ],
+            [
+              170,
+              596.6
+            ],
+            [
+              183.4,
+              573.4
+            ]
+          ]
+        },
+        {
+          "id": "o15",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 13,
+          "fill": "#fdf0c4",
+          "stroke": "#c0392b",
+          "strokeWidth": 2,
+          "points": [
+            [
+              340,
+              560
+            ],
+            [
+              375,
+              660
+            ],
+            [
+              290,
+              598
+            ],
+            [
+              390,
+              598
+            ],
+            [
+              305,
+              660
+            ]
+          ]
+        },
+        {
+          "id": "o16",
+          "type": "polygon",
+          "layer": "base",
+          "z": 0,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "points": [
+            [
+              350,
+              570
+            ],
+            [
+              430,
+              560
+            ],
+            [
+              450,
+              640
+            ],
+            [
+              370,
+              660
+            ]
+          ],
+          "locked": true
+        },
+        {
+          "id": "o17",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 14,
+          "fill": "#dff2e1",
+          "stroke": "#1e7b34",
+          "strokeWidth": 3,
+          "points": [
+            [
+              95,
+              690
+            ],
+            [
+              130,
+              750
+            ],
+            [
+              60,
+              750
+            ]
+          ],
+          "group": "g1"
+        },
+        {
+          "id": "o18",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "z": 15,
+          "x": 150,
+          "y": 700,
+          "width": 90,
+          "height": 40,
+          "fill": "#fde2de",
+          "stroke": "#c0392b",
+          "strokeWidth": 1.5,
+          "group": "g1"
+        },
+        {
+          "id": "o19",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 16,
+          "fill": "#dff2e1",
+          "stroke": "#1e7b34",
+          "strokeWidth": 3,
+          "points": [
+            [
+              277.5,
+              690
+            ],
+            [
+              312.5,
+              690
+            ],
+            [
+              330,
+              720
+            ],
+            [
+              312.5,
+              750
+            ],
+            [
+              277.5,
+              750
+            ],
+            [
+              260,
+              720
+            ]
+          ],
+          "group": "g1"
+        },
+        {
+          "id": "o20",
+          "type": "polygon",
+          "layer": "class",
+          "z": 0,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 2,
+          "points": [
+            [
+              510,
+              690
+            ],
+            [
+              536.11,
+              699.17
+            ],
+            [
+              550,
+              722.38
+            ],
+            [
+              545.18,
+              748.77
+            ],
+            [
+              523.89,
+              766
+            ],
+            [
+              496.11,
+              766
+            ],
+            [
+              474.82,
+              748.77
+            ],
+            [
+              470,
+              722.38
+            ],
+            [
+              483.89,
+              699.17
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

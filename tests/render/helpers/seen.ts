@@ -16,6 +16,8 @@ import type { Page } from '@playwright/test';
  *       words "Kinetic energy"  box …  rgb(192, 57, 43)  28px 700 normal left
  *   o4  order 3  opacity 1  box 60 260 180 120
  *       picture assets/5c1e….svg  box 60 260 180 120  120 x 80 pixels
+ *   o5  order 4  opacity 1  box 60 400 120 100
+ *       polygon  box 60 400 120 100  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px  corners 60,0 120,100 0,100
  *   class ink k1  box …  fill rgb(11, 110, 143)  outline 412 characters, 5f0c9a11
  */
 export async function whatIsOnThePage(page: Page): Promise<string> {
@@ -62,7 +64,9 @@ export async function whatIsOnThePage(page: Page): Promise<string> {
         const tag = element.tagName.toLowerCase();
         if (element instanceof SVGElement && DRAWN.has(tag)) {
           const outline = tag === 'path' ? `  outline ${fingerprint(element.getAttribute('d') ?? '')}` : '';
-          parts.push(`${tag}  ${boxOf(element)}  fill ${style.fill}  stroke ${style.stroke}  ${style.strokeWidth}${outline}`);
+          // A polygon's corners, from the corner of its own box: two polygons can fill the same box.
+          const corners = tag === 'polygon' ? `  corners ${element.getAttribute('points') ?? ''}` : '';
+          parts.push(`${tag}  ${boxOf(element)}  fill ${style.fill}  stroke ${style.stroke}  ${style.strokeWidth}${outline}${corners}`);
         } else if (element instanceof HTMLImageElement) {
           // A picture: which file of the lesson's it shows, and how big the picture in that file is.
           const file = element.closest<HTMLElement>('[data-asset]')?.dataset.asset;

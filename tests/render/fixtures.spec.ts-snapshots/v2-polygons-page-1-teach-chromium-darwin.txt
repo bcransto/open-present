@@ -1,0 +1,40 @@
+page p1, 612 x 792 points, teach
+o16  order 0  opacity 1  box 350 560 100 100
+    polygon  box 350 560 100 100  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px  corners 0,10 80,0 100,80 20,100
+o1  order 1  opacity 1  box 60 40 120.48 35
+    words "Polygons"  box 60 40 120.48 35  rgb(28, 37, 48)  28px 700 normal left
+o2  order 2  opacity 1  box 60 100 120 100
+    polygon  box 60 100 120 100  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px  corners 60,0 120,100 0,100
+o3  order 3  opacity 1  box 220 100 140 100
+    polygon  box 220 100 140 100  fill rgb(253, 240, 196)  stroke rgb(192, 57, 43)  2px  corners 35,0 105,0 140,50 105,100 35,100 0,50
+o4  order 4  opacity 1  box 400 100 160.5 100.5
+    polygon  box 400 100 160.5 100.5  fill rgb(233, 226, 245)  stroke rgb(107, 63, 160)  1px  corners 0,0 160.5,50.25 0,100.5 50.75,50.25
+o5  order 5  opacity 1  box 51.12 234.53 147.76 145.93  turned 30
+    polygon  box 51.12 234.53 147.76 145.93  fill rgb(223, 242, 225)  stroke rgb(30, 123, 52)  3px  corners 55,0 110,40.11 88.99,105 21.01,105 0,40.11
+o6  order 6  opacity 1  box 230 250 100 120
+    polygon  box 230 250 100 120  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px  corners 0,0 100,120 0,120
+o7  order 7  opacity 1  box 360 250 100 120
+    polygon  box 360 250 100 120  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px  corners 100,0 0,120 100,120
+o8  order 8  opacity 1  box 490 255 100 105
+    polygon  box 490 255 100 105  fill none  stroke rgb(192, 57, 43)  3px  corners 50,0 90.1,20.8 100,67.53 72.25,105 27.75,105 0,67.53 9.9,20.8
+o9  order 9  opacity 1  box 60 430 110 44
+    polygon  box 60 430 110 44  fill rgb(11, 110, 143)  stroke none  0px  corners 0,0 110,0 110,44 0,44
+o10  order 10  not shown
+o11  order 11  opacity 1  box 331.04 400.01 117.91 99.98  turned 200
+    polygon  box 331.04 400.01 117.91 99.98  fill rgb(233, 226, 245)  stroke rgb(107, 63, 160)  1px  corners 10,0 100,10 80,70 0,50
+o12  order 12  opacity 1  box 438.71 412.86 152.58 134.28  turned 330
+    polygon  box 438.71 412.86 152.58 134.28  fill rgb(223, 242, 225)  stroke rgb(30, 123, 52)  3px  corners 130,0 0,40 130,80 90,40
+o13  order 13  opacity 1  box 60 570 80 76
+    polygon  box 60 570 80 76  fill none  stroke none  0px  corners 40,0 80,29.03 64.72,76 15.28,76 0,29.03
+o15  order 14  opacity 1  box 290 560 100 100
+    polygon  box 290 560 100 100  fill rgb(253, 240, 196)  stroke rgb(192, 57, 43)  2px  corners 50,0 85,100 0,38 100,38 15,100
+o17  order 15  opacity 1  box 60 690 70 60
+    polygon  box 60 690 70 60  fill rgb(223, 242, 225)  stroke rgb(30, 123, 52)  3px  corners 35,0 70,60 0,60
+o18  order 16  opacity 1  box 150 700 90 40
+    rect  box 150 700 90 40  fill rgb(253, 226, 222)  stroke rgb(192, 57, 43)  1.5px
+o19  order 17  opacity 1  box 260 690 70 60
+    polygon  box 260 690 70 60  fill rgb(223, 242, 225)  stroke rgb(30, 123, 52)  3px  corners 17.5,0 52.5,0 70,30 52.5,60 17.5,60 0,30
+o14  order 18  opacity 1  box 170 560 100 100
+    polygon  box 170 560 100 100  fill rgba(255, 214, 10, 0.5)  stroke rgb(28, 37, 48)  6px  corners 36.6,0 63.4,0 86.6,13.4 100,36.6 100,63.4 86.6,86.6 63.4,100 36.6,100 13.4,86.6 0,63.4 0,36.6 13.4,13.4
+o20  order 19  opacity 1  box 470 690 80 76
+    polygon  box 470 690 80 76  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  2px  corners 40,0 66.11,9.17 80,32.38 75.18,58.77 53.89,76 26.11,76 4.82,58.77 0,32.38 13.89,9.17
