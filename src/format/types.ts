@@ -192,11 +192,39 @@ export interface ImageObject extends ObjectBase {
   rotation?: number;
 }
 
+/** A corner of a polygon: a point on the page. */
+export type Corner = [x: number, y: number];
+
+/**
+ * A polygon: a closed shape with straight sides, from each of its corners to
+ * the next and from the last back to the first. It is saved as its corners
+ * and nothing else, so one drawn with equal sides and one drawn corner by
+ * corner are the same kind of object, and a flip only mirrors its corners.
+ */
+export interface PolygonObject extends ObjectBase {
+  type: 'polygon';
+  /** Its corners, in the order its sides join them: three or more. */
+  points: Corner[];
+  /** `null` for no fill. */
+  fill: string | null;
+  /** `null` for no outline. */
+  stroke: string | null;
+  strokeWidth: number;
+  /**
+   * How far the polygon is turned, in degrees clockwise from 0 up to but not
+   * including 360. Absent means 0. Its corners are where they were before it
+   * was turned, and turning does not change them: it is drawn turned about
+   * the middle of the box around them, as a stroke of ink is, and for the
+   * same reason. So a turn changes this one number and nothing else.
+   */
+  rotation?: number;
+}
+
 /**
  * Every kind of object this build knows. A new kind is added here first: the
  * compiler then points at each place that has to say what to do with it.
  */
-export type KnownObject = TextObject | ShapeObject | InkObject | ImageObject;
+export type KnownObject = TextObject | ShapeObject | InkObject | ImageObject | PolygonObject;
 
 /** The `type` of each kind of object this build knows. */
 export type ObjectType = KnownObject['type'];
@@ -237,7 +265,7 @@ export interface Lesson {
 }
 
 /** Has to name every known type, or it does not compile. */
-const KNOWN_TYPES: Record<ObjectType, true> = { text: true, shape: true, ink: true, image: true };
+const KNOWN_TYPES: Record<ObjectType, true> = { text: true, shape: true, ink: true, image: true, polygon: true };
 
 /** True if this is the `type` of a kind of object this build knows. */
 export function isObjectType(type: unknown): type is ObjectType {

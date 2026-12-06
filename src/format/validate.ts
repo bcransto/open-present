@@ -98,6 +98,19 @@ function checkPoints(value: unknown, path: string, report: Report): void {
   }
 }
 
+/** The corners of a polygon: three or more places on the page. */
+function checkCorners(value: unknown, path: string, report: Report): void {
+  if (!Array.isArray(value) || value.length < 3) {
+    return report(path, 'must be a list with at least three corners');
+  }
+  for (let i = 0; i < value.length; i++) {
+    const corner: unknown = value[i];
+    const ok = Array.isArray(corner) && corner.length === 2 && corner.every((n) => typeof n === 'number' && Number.isFinite(n));
+    // As with a stroke's points: stop at the first bad one.
+    if (!ok) return report(at(path, i), 'must be [x, y]');
+  }
+}
+
 function checkOffset(value: unknown, path: string, report: Report): void {
   const ok = Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
   if (!ok) report(path, 'must be [dx, dy] in points');
@@ -190,6 +203,13 @@ const CHECKS: Record<ObjectType, KindCheck> = {
     wantNumber(value, 'width', path, report, { above: 0 });
     wantNumber(value, 'height', path, report, { above: 0 });
     wantAsset(value, 'asset', path, report);
+    if (value.rotation !== undefined) checkRotation(value.rotation, at(path, 'rotation'), report);
+  },
+  polygon(value, path, report) {
+    checkCorners(value.points, at(path, 'points'), report);
+    wantColor(value, 'fill', path, report, true);
+    wantColor(value, 'stroke', path, report, true);
+    wantNumber(value, 'strokeWidth', path, report, { min: 0 });
     if (value.rotation !== undefined) checkRotation(value.rotation, at(path, 'rotation'), report);
   },
 };

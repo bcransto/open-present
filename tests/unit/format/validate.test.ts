@@ -359,3 +359,74 @@ describe('a picture', () => {
     expect(newer.flipped).toBe('horizontal');
   });
 });
+
+describe('a polygon', () => {
+  const polygon = (fields: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id: 'o1', type: 'polygon', layer: 'middle', z: 0, points: [[100, 60], [160, 180.25], [40, 180.25]], fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5, ...fields,
+  });
+  const whatIsWrong = (object: unknown): string[] => {
+    const result = validateObject(object);
+    return result.ok ? [] : result.issues.map(describeIssue);
+  };
+
+  it('is its corners, three or more, a fill, an outline and how wide the outline is', () => {
+    expect(validateObject(polygon())).toMatchObject({ ok: true });
+    const twelve = Array.from({ length: 12 }, (_, index) => [index * 10, index % 2 === 0 ? 0 : 50]);
+    expect(validateObject(polygon({ points: twelve }))).toMatchObject({ ok: true });
+  });
+
+  it('may have no fill, no outline, or neither, as a rectangle may', () => {
+    expect(validateObject(polygon({ fill: null }))).toMatchObject({ ok: true });
+    expect(validateObject(polygon({ stroke: null, strokeWidth: 0 }))).toMatchObject({ ok: true });
+    expect(validateObject(polygon({ fill: null, stroke: null }))).toMatchObject({ ok: true });
+  });
+
+  it('may be anywhere, on any layer, hidden, locked, grouped, moved in class and a button, as a rectangle may', () => {
+    const anywhere = polygon({ points: [[-30.5, 900], [20, 950], [-40, 990]], layer: 'class', hidden: true, locked: true, group: 'g1', movedInClass: [4, -2], onTap: { toggle: ['o2'] } });
+    expect(validateObject(anywhere)).toMatchObject({ ok: true });
+  });
+
+  it('may be turned, by an angle from 0 up to but not including 360', () => {
+    for (const rotation of [0, 0.01, 90, 359.99]) expect(validateObject(polygon({ rotation })), String(rotation)).toMatchObject({ ok: true });
+    for (const rotation of [-1, 360, '30', null, Number.NaN]) {
+      expect(whatIsWrong(polygon({ rotation })), String(rotation)).toEqual(['rotation must be a number of degrees from 0 up to but not including 360']);
+    }
+  });
+
+  const damaged: Array<[name: string, fields: Record<string, unknown>, wrong: string]> = [
+    ['no corners', { points: undefined }, 'points must be a list with at least three corners'],
+    ['corners that are not a list', { points: '100,60 160,180 40,180' }, 'points must be a list with at least three corners'],
+    ['an empty list of corners', { points: [] }, 'points must be a list with at least three corners'],
+    ['two corners', { points: [[100, 60], [160, 180]] }, 'points must be a list with at least three corners'],
+    ['a corner with one number', { points: [[100, 60], [160], [40, 180]] }, 'points[1] must be [x, y]'],
+    ['a corner with a pressure, as ink has', { points: [[100, 60, 0.5], [160, 180], [40, 180]] }, 'points[0] must be [x, y]'],
+    ['a corner that is not finite', { points: [[100, 60], [160, 180], [40, Infinity]] }, 'points[2] must be [x, y]'],
+    ['a corner as text', { points: [[100, 60], ['160', 180], [40, 180]] }, 'points[1] must be [x, y]'],
+    ['a corner that is no list', { points: [[100, 60], [160, 180], { x: 40, y: 180 }] }, 'points[2] must be [x, y]'],
+    ['no fill said', { fill: undefined }, 'fill must be a hex colour such as #1c2530, or null'],
+    ['a fill that is no colour', { fill: 'blue' }, 'fill must be a hex colour such as #1c2530, or null'],
+    ['no outline said', { stroke: undefined }, 'stroke must be a hex colour such as #1c2530, or null'],
+    ['no width of outline', { strokeWidth: undefined }, 'strokeWidth must be a number'],
+    ['an outline less than nothing wide', { strokeWidth: -1 }, 'strokeWidth must be 0 or more'],
+  ];
+
+  it.each(damaged)('is refused with %s', (_name, fields, wrong) => {
+    expect(whatIsWrong(polygon(fields))).toEqual([wrong]);
+  });
+
+  it('is told of one bad corner only, the first, however many there are', () => {
+    expect(whatIsWrong(polygon({ points: [[1], [2], [3], [4]] }))).toEqual(['points[0] must be [x, y]']);
+  });
+
+  it('is refused in a lesson, with where it is', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects.push(polygon({ id: 'o9', points: [[1, 2]], fill: 7 }));
+    expect(issuePaths(lesson)).toEqual(['pages[0].objects[4].points', 'pages[0].objects[4].fill']);
+  });
+
+  it('keeps a field it does not know, as every object does', () => {
+    const newer = polygon({ corners: 'rounded' });
+    expect(validateObject(newer)).toMatchObject({ ok: true });
+    expect(newer.corners).toBe('rounded');
+  });
+});

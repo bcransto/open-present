@@ -5,6 +5,7 @@ import type { Locks } from '../model';
 import { createImageElement, findImageFile, styleImage } from './image-element';
 import { createInkElement, styleInk } from './ink-element';
 import { PictureSources } from './picture-sources';
+import { createPolygonElement, stylePolygon } from './polygon-element';
 import { createShapeElement, styleShape } from './shape-element';
 import { stackingNumbers } from './stacking';
 import { createTextElement, drawTextObject } from './text-box';
@@ -47,6 +48,7 @@ const DRAWERS: { [T in ObjectType]: Drawer<Extract<KnownObject, { type: T }>> } 
   shape: { create: createShapeElement, style: (element, object) => styleShape(element, object) },
   ink: { create: createInkElement, style: (element, object) => styleInk(element, object) },
   image: { create: createImageElement, style: (element, object, _page, pictures) => styleImage(element, object, pictures), refresh: findImageFile },
+  polygon: { create: createPolygonElement, style: (element, object) => stylePolygon(element, object) },
 };
 
 function drawerFor<T extends KnownObject>(object: T): Drawer<T> {
@@ -199,8 +201,8 @@ export class ObjectLayer {
    * What happened in class is shown only while teaching. The object is moved
    * that far across the page first, and then turned about the point its kind
    * is turned about: its own top-left corner, which is the corner of its
-   * element, or for a stroke of ink the middle of its element, which the
-   * page's stylesheet says. This is the one place a saved angle is drawn, for
+   * element, or for a stroke of ink or a polygon the middle of its element,
+   * which the page's stylesheet says. This is the one place a saved angle is drawn, for
    * every kind that has one.
    *
    * A drag under way, in either mode, is shown with the separate `translate`

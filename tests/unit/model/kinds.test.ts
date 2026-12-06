@@ -9,6 +9,7 @@ import {
   canHaveTapAction,
   canMoveInClass,
   fitPatch,
+  flipPatch,
   frameOf,
   middleOf,
   movePatch,
@@ -30,13 +31,16 @@ async function oneOfEach(): Promise<{ text: LessonObject; shape: LessonObject; l
   return { text: find('text'), shape: find('shape'), line, ink: find('ink') };
 }
 
+/** A triangle with a right angle at its bottom-left, in a box 200 points by 150 with its corner at 40, 60. */
+const triangle = { id: 'o51', type: 'polygon', layer: 'middle', z: 10, points: [[40, 60], [240, 210], [40, 210]], fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 4 } as LessonObject;
+
 /** A picture 200 points by 150, with its corner at 40, 60. */
 const picture = { id: 'o50', type: 'image', layer: 'middle', z: 9, x: 40, y: 60, width: 200, height: 150, asset: 'assets/0a1b2c.png' } as LessonObject;
 
 describe('known and unknown kinds of object', () => {
-  it('knows text, shapes, ink and pictures, and nothing else', async () => {
+  it('knows text, shapes, ink, pictures and polygons, and nothing else', async () => {
     const { text, shape, ink } = await oneOfEach();
-    for (const object of [text, shape, ink, picture]) expect(isKnownObject(object), object.type).toBe(true);
+    for (const object of [text, shape, ink, picture, triangle]) expect(isKnownObject(object), object.type).toBe(true);
     expect(isKnownObject(star)).toBe(false);
   });
 
@@ -238,5 +242,86 @@ describe('a picture', () => {
 
   it('is not flipped: a mirror image of a picture would have to be saved, and nothing in the file says it', () => {
     expect(canBeFlipped(picture)).toBe(false);
+  });
+});
+
+describe('a polygon', () => {
+  const page = { id: 'p1', size: [612, 792] as [number, number], background: null, objects: [triangle] };
+  const noText = (): never => {
+    throw new Error('A polygon has no text to measure.');
+  };
+  const pointsOf = (object: LessonObject): number[][] => (object as unknown as { points: number[][] }).points;
+
+  it('is called a polygon, and has a kind of its own for its icon', () => {
+    expect(objectName(triangle)).toBe('Polygon');
+    expect(objectKind(triangle)).toBe('polygon');
+  });
+
+  it('is where the top-left of the box around its corners is, and is moved corner by corner, to a hundredth of a point', () => {
+    expect(positionOf(triangle)).toEqual([40, 60]);
+    expect(movePatch(triangle, 1.234, -2.345)).toEqual({ points: [[41.23, 57.66], [241.23, 207.66], [41.23, 207.66]] });
+  });
+
+  it('covers the box around its corners, without the half of its outline that lies outside that, as a rectangle does', () => {
+    expect(boundsOf(triangle, page, noText)).toEqual({ left: 40, top: 60, width: 200, height: 150 });
+  });
+
+  it('can be a button, is dragged while teaching unless it is locked, and can be copied', () => {
+    expect(canHaveTapAction(triangle)).toBe(true);
+    expect(canMoveInClass(triangle)).toBe(true);
+    expect(canMoveInClass({ ...triangle, locked: true })).toBe(false);
+    expect(canBeCopied(triangle)).toBe(true);
+  });
+
+  it('is turned about the middle of the box around its corners, by a saved angle and nothing else, as ink is', () => {
+    expect(rotationOf(triangle)).toBe(0);
+    expect(angleOf(triangle)).toBe(0);
+    expect(spineOf(triangle)).toBeNull();
+    expect(middleOf(triangle, page, noText)).toEqual([140, 135]);
+
+    const patch = turnPatchOf(triangle, 90, page, noText)!;
+    expect(patch).toEqual({ rotation: 90 });
+    const turned = { ...triangle, ...patch } as LessonObject;
+    expect(angleOf(turned)).toBe(90);
+    expect(middleOf(turned, page, noText)).toEqual([140, 135]);
+    // On its side, it covers a box as tall as it was wide.
+    expect(boundsOf(turned, page, noText)).toEqual({ left: 65, top: 35, width: 150, height: 200 });
+    // Turned back, it carries no angle at all.
+    expect(turnPatchOf(turned, -90, page, noText)).toEqual({ rotation: undefined });
+  });
+
+  it('is never worn by turning: a hundred turns of 3.7 degrees and back leave every corner where it was', () => {
+    let turned = triangle;
+    for (let turn = 0; turn < 100; turn++) turned = { ...turned, ...turnPatchOf(turned, 3.7, page, noText)! } as LessonObject;
+    expect(rotationOf(turned)).toBe(10);
+    for (let turn = 0; turn < 100; turn++) turned = { ...turned, ...turnPatchOf(turned, -3.7, page, noText)! } as LessonObject;
+    expect(turned).toEqual({ ...triangle, rotation: undefined });
+  });
+
+  it('is flipped by mirroring its corners in the box around them, and twice is exactly back', () => {
+    expect(canBeFlipped(triangle)).toBe(true);
+    const across = flipPatch(triangle, 'horizontal')!;
+    expect(across).toEqual({ points: [[240, 60], [40, 210], [240, 210]] });
+    expect(flipPatch({ ...triangle, ...across } as LessonObject, 'horizontal')).toEqual({ points: pointsOf(triangle) });
+    const down = flipPatch(triangle, 'vertical')!;
+    expect(down).toEqual({ points: [[40, 210], [240, 60], [40, 60]] });
+    expect(flipPatch({ ...triangle, ...down } as LessonObject, 'vertical')).toEqual({ points: pointsOf(triangle) });
+  });
+
+  it('is exactly back after two flips whatever hundredths its corners are on', () => {
+    const odd = { ...triangle, points: [[40.01, 60.37], [240.02, 210.98], [39.99, 107.55], [77.77, 150.05]] } as LessonObject;
+    for (const way of ['horizontal', 'vertical'] as const) {
+      const once = { ...odd, ...flipPatch(odd, way)! } as LessonObject;
+      expect(pointsOf(once)).not.toEqual(pointsOf(odd));
+      expect(flipPatch(once, way)).toEqual({ points: pointsOf(odd) });
+    }
+  });
+
+  it('is flipped as it is seen when it is turned: mirrored in its own box and turned the other way by as much', () => {
+    const turned = { ...triangle, rotation: 30 } as LessonObject;
+    const flipped = { ...turned, ...flipPatch(turned, 'horizontal')! } as LessonObject;
+    expect(flipped).toMatchObject({ points: [[240, 60], [40, 210], [240, 210]], rotation: 330 });
+    expect(middleOf(flipped, page, noText)).toEqual([140, 135]);
+    expect({ ...flipped, ...flipPatch(flipped, 'horizontal')! }).toEqual(turned);
   });
 });

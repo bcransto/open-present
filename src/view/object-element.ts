@@ -4,7 +4,7 @@
  * typed or drawn. Each carries the class `op-object` and its own kind's class
  * beside it, so a style that is the same for every kind is written once.
  */
-export function createObjectElement(kindClass: 'op-text' | 'op-shape' | 'op-ink' | 'op-image'): HTMLDivElement {
+export function createObjectElement(kindClass: 'op-text' | 'op-shape' | 'op-ink' | 'op-image' | 'op-polygon'): HTMLDivElement {
   const element = document.createElement('div');
   element.className = `op-object ${kindClass}`;
   return element;

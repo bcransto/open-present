@@ -12,6 +12,7 @@ const FILES: { [T in ObjectType]: (object: Extract<KnownObject, { type: T }>) =>
   shape: () => [],
   ink: () => [],
   image: (object) => [object.asset],
+  polygon: () => [],
 };
 
 /**

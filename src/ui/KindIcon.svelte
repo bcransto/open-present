@@ -22,6 +22,8 @@
     ink: { tag: 'path', d: 'M3 13c2-6 4 4 6-2s3 3 4-1 2 1 4-2' },
     // A framed view: hills, and the sun over them.
     image: { tag: 'path', d: 'M3.5 4.5h13v11h-13zM3.5 13l3.5-3.5 3 3 2.5-2.5 4 4M12.5 7.5h.01' },
+    // Five sides.
+    polygon: { tag: 'path', d: 'M10 3.5 16.5 8.2 14 15.8H6L3.5 8.2z' },
     // A kind from a newer build.
     other: { tag: 'circle', cx: 10, cy: 10, r: 5.5 },
   };

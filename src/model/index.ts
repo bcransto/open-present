@@ -75,13 +75,15 @@ export {
   SHAPE_LABEL_FONT_SIZE,
   clampToPage,
   isInvisibleShape,
+  isOutlined,
   isTooSmallToDraw,
   labelColourOn,
   shapeBounds,
   shapeFromDrag,
   shapeStyleOf,
 } from './shape';
-export type { ShapeBox, ShapeStyle } from './shape';
+export type { Paint, ShapeBox, ShapeStyle } from './shape';
+export { isInvisiblePolygon, polygonBounds } from './polygon';
 export {
   DEFAULT_TEXT_STYLE,
   TEXT_LINE_HEIGHT,

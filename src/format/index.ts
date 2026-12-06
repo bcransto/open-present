@@ -15,6 +15,7 @@ export {
   isTextObject,
 } from './types';
 export type {
+  Corner,
   ImageObject,
   InkObject,
   InkPoint,
@@ -26,6 +27,7 @@ export type {
   ObjectType,
   Page,
   PageBackground,
+  PolygonObject,
   PreparedLayer,
   ShapeKind,
   ShapeObject,

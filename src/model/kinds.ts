@@ -5,6 +5,7 @@ import type { ObjectPatch } from './commands';
 import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
 import type { Bounds, Point, TextMeasurer } from './geometry';
 import { inkBounds, inkPoint, toHundredths } from './ink';
+import { corner, polygonBounds } from './polygon';
 import { shapeBounds } from './shape';
 
 /**
@@ -171,6 +172,26 @@ function facedByAngle(object: { x: number; y: number } & Turned, angle: number, 
   return turnedByAngle(object, toHundredths(angle - (object.rotation ?? 0)), about);
 }
 
+/**
+ * The change that leaves something turned about its own middle at an angle:
+ * the angle and nothing else, since its middle is the point the angle is
+ * about. One that ends upright carries no angle at all.
+ */
+function atAngle(angle: number): ObjectPatch {
+  const rotation = fullTurn(angle);
+  return { rotation: rotation === 0 ? undefined : rotation };
+}
+
+/**
+ * Where a point goes when what it belongs to is mirrored within a box, left
+ * to right (`horizontal`) or top to bottom. A point on the hundredths in a
+ * box whose edges are goes to a place that is a whole number of hundredths,
+ * so once it is saved a second mirroring puts it exactly back.
+ */
+function mirroredIn(box: Bounds, across: Axis): (x: number, y: number) => [x: number, y: number] {
+  return across === 'horizontal' ? (x, y) => [2 * box.left + box.width - x, y] : (x, y) => [x, 2 * box.top + box.height - y];
+}
+
 /** The way a line at an angle runs, as a step of length one. A level or an upright one runs exactly along the page's own lines. */
 function wayAt(angle: number): Point {
   const within = fullTurn(angle);
@@ -327,14 +348,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     spine: () => null,
     angle: (object) => object.rotation ?? 0,
     // About its own middle, which is the point its angle is about, so nothing but the angle changes.
-    turn(object, degrees) {
-      const rotation = fullTurn((object.rotation ?? 0) + degrees);
-      return { rotation: rotation === 0 ? undefined : rotation };
-    },
-    face(_object, angle) {
-      const rotation = fullTurn(angle);
-      return { rotation: rotation === 0 ? undefined : rotation };
-    },
+    turn: (object, degrees) => atAngle((object.rotation ?? 0) + degrees),
+    face: (_object, angle) => atAngle(angle),
     /*
      * Seen on the page, a mirror image of a turned stroke is the stroke
      * mirrored in its own frame and turned the other way by as much. The
@@ -343,10 +358,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
      * and the angle the other way twice is the angle. The middle stays put.
      */
     flip(object, across) {
-      const bounds = inkBounds(object.points, 0);
-      const mirrored = ([x, y, pressure]: readonly [number, number, number]) =>
-        across === 'horizontal' ? inkPoint(2 * bounds.left + bounds.width - x, y, pressure) : inkPoint(x, 2 * bounds.top + bounds.height - y, pressure);
-      const points = object.points.map(mirrored);
+      const mirrored = mirroredIn(inkBounds(object.points, 0), across);
+      const points = object.points.map(([x, y, pressure]) => inkPoint(...mirrored(x, y), pressure));
       const rotation = object.rotation ?? 0;
       return rotation === 0 ? { points } : { points, rotation: fullTurn(-rotation) };
     },
@@ -376,6 +389,36 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     face: facedByAngle,
     // A mirror image would have to be saved with the picture, and the format has no field for it.
     flip: () => null,
+  },
+  polygon: {
+    name: () => 'Polygon',
+    // It has no corner that is its own place, so it is the top-left of the box around its corners.
+    position(object) {
+      const bounds = polygonBounds(object.points);
+      return [bounds.left, bounds.top];
+    },
+    move: (object, dx, dy) => ({ points: object.points.map(([x, y]) => corner(x + dx, y + dy)) }),
+    canHaveTapAction: true,
+    movesInClass: true,
+    // Where the polygon is, without the half of its outline that lies outside that.
+    box: (object) => polygonBounds(object.points),
+    rotation: (object) => object.rotation ?? 0,
+    // The box around its corners is known exactly from them, so about its middle a turn changes the angle and nothing else.
+    pivot: 'middle',
+    frame: () => null,
+    fit: () => null,
+    resizing: () => null,
+    spine: () => null,
+    angle: (object) => object.rotation ?? 0,
+    turn: (object, degrees) => atAngle((object.rotation ?? 0) + degrees),
+    face: (_object, angle) => atAngle(angle),
+    // As a stroke of ink is: mirrored in the box around its corners, and turned the other way by as much.
+    flip(object, across) {
+      const mirrored = mirroredIn(polygonBounds(object.points), across);
+      const points = object.points.map(([x, y]) => corner(...mirrored(x, y)));
+      const rotation = object.rotation ?? 0;
+      return rotation === 0 ? { points } : { points, rotation: fullTurn(-rotation) };
+    },
   },
 };
 

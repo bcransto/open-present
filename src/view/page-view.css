@@ -91,8 +91,10 @@
 
 /* But for a stroke of ink, which is turned about the middle of the box
    around its points. Its element is that box with half the stroke's width
-   all round, so its middle is the same point. */
-.op-object.op-ink {
+   all round, so its middle is the same point. And for a polygon, whose
+   element is the box around its corners. */
+.op-object.op-ink,
+.op-object.op-polygon {
   transform-origin: 50% 50%;
 }
 
@@ -316,14 +318,19 @@
    touch-action is set on the box, not on the drawing inside it: the browser
    only honours it on an ordinary element, and looks up from whatever was
    touched. So a finger's drag that starts on the shape moves the shape, and
-   one that starts on an empty corner still scrolls the page. */
-.op-shape {
+   one that starts on an empty corner still scrolls the page.
+
+   A polygon is drawn in polygon-element.ts and takes clicks the same way: on
+   what is drawn, its inside included, and not on the rest of its box. */
+.op-shape,
+.op-polygon {
   position: absolute;
   pointer-events: none;
   touch-action: none;
 }
 
-.op-shape svg {
+.op-shape svg,
+.op-polygon svg {
   position: absolute;
   top: 0;
   left: 0;
@@ -332,7 +339,8 @@
 
 /* The inside of a shape takes a click even with no fill, so an outline can be
    picked up without having to hit its edge. */
-.op-shape-outline {
+.op-shape-outline,
+.op-polygon-outline {
   pointer-events: all;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -355,7 +363,8 @@ line.op-shape-outline {
 }
 
 .op-viewport[data-mode='prep'][data-tool='select'] .op-shape-outline,
-.op-viewport[data-mode='prep'][data-tool='select'] .op-shape-hit {
+.op-viewport[data-mode='prep'][data-tool='select'] .op-shape-hit,
+.op-viewport[data-mode='prep'][data-tool='select'] .op-polygon-outline {
   cursor: move;
 }
 
@@ -414,7 +423,8 @@ line.op-shape-outline {
 .op-viewport[data-mode='teach'][data-tool='select'] .op-text.has-action,
 .op-viewport[data-mode='teach'][data-tool='select'] .op-image.has-action,
 .op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-shape-outline,
-.op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-shape-hit {
+.op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-shape-hit,
+.op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-polygon-outline {
   cursor: pointer;
 }
 
@@ -438,12 +448,12 @@ line.op-shape-outline {
   overflow-wrap: anywhere;
 }
 
-/* A shape with nothing to see is still worth having: it can be a tap target
+/* A shape or a polygon with nothing to see is still worth having: it can be a tap target
    over part of the page. While preparing, a faint outline shows where it is.
    While teaching it shows nothing, so the class cannot see where to tap.
    `:where` keeps this rule no stronger than it was, so the outline of a
    selected shape still wins over it. */
-:where(.op-viewport[data-mode='prep']) .op-shape.is-invisible {
+:where(.op-viewport[data-mode='prep']) :is(.op-shape, .op-polygon).is-invisible {
   outline: calc(1px / var(--op-scale, 1)) dashed rgb(28 37 48 / 45%);
 }
 
@@ -468,12 +478,12 @@ line.op-shape-outline {
 }
 
 /* A locked object takes no clicks while preparing: a press on it lands on
-   whatever is underneath, or on the page. A shape and a stroke of ink take
+   whatever is underneath, or on the page. A shape, a polygon and a stroke of ink take
    clicks on what is drawn inside them, so the rule reaches those too, and it
    comes after the rule that lets the Select tool pick up ink. While teaching
    it does not apply: a locked button still fires when tapped. */
 .op-viewport[data-mode='prep'] .op-object.is-locked,
-.op-viewport[data-mode='prep'] .op-object.is-locked :is(path, .op-shape-outline, .op-shape-hit) {
+.op-viewport[data-mode='prep'] .op-object.is-locked :is(path, .op-shape-outline, .op-shape-hit, .op-polygon-outline) {
   pointer-events: none;
 }
 

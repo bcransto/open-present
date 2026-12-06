@@ -1,14 +1,18 @@
 import type { ShapeKind, ShapeObject } from '../format';
 import type { Bounds } from './geometry';
 
-/** What a shape looks like, apart from where it is and its label. */
-export interface ShapeStyle {
-  shape: ShapeKind;
+/** A fill and an outline: what a shape and a polygon are painted with. */
+export interface Paint {
   /** `null` for no fill. */
   fill: string | null;
   /** `null` for no outline. */
   stroke: string | null;
   strokeWidth: number;
+}
+
+/** What a shape looks like, apart from where it is and its label. */
+export interface ShapeStyle extends Paint {
+  shape: ShapeKind;
 }
 
 export const DEFAULT_SHAPE_STYLE: Readonly<ShapeStyle> = {
@@ -93,9 +97,14 @@ export function shapeBounds(box: ShapeBox): Bounds {
   };
 }
 
+/** True if an outline can be seen: it has a colour and some width. */
+export function isOutlined(paint: Pick<Paint, 'stroke' | 'strokeWidth'>): boolean {
+  return paint.stroke !== null && paint.strokeWidth > 0;
+}
+
 /** True for a shape with nothing to see: no fill, no outline and no label. It can still be a tap target. */
 export function isInvisibleShape(shape: Pick<ShapeObject, 'fill' | 'stroke' | 'strokeWidth' | 'label' | 'shape'>): boolean {
-  const outlined = shape.stroke !== null && shape.strokeWidth > 0;
+  const outlined = isOutlined(shape);
   const filled = shape.fill !== null && shape.shape !== 'line';
   const labelled = (shape.label ?? '') !== '' && shape.shape !== 'line';
   return !outlined && !filled && !labelled;
