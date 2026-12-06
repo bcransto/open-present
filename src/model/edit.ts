@@ -23,6 +23,7 @@ import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
 import { inkTouched, toHundredths } from './ink';
 import type { PenStyle } from './ink';
+import { groupedWith, toBeGrouped } from './groups';
 import { fitPatch, flipPatch, footingOf, movePatch } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
@@ -770,6 +771,39 @@ export function setTapTarget(page: Page, button: LessonObject, targetId: string,
 function isClassInkOn(page: Page, id: string): boolean {
   const object = findObject(page, id);
   return object !== undefined && isClassInk(object);
+}
+
+// ---- Groups ----
+
+/*
+ * A group is an id its members share, and nothing more: see `groups`, which
+ * says what is grouped with what. Grouping moves nothing, so a lock does not
+ * stop it. Class ink is never in a group.
+ */
+
+/**
+ * Makes one group of these objects, as one step. They stay ordinary objects,
+ * each in its own layer and place. Whatever one of them was grouped with
+ * comes too, so that grouping things already in groups makes one group.
+ * `null` for fewer than two objects that can be grouped, and for objects
+ * that are one group already.
+ *
+ * @param newId gives an id no group in the lesson has. It is asked only if there is something to do.
+ */
+export function groupObjects(page: Page, ids: readonly string[], newId: () => string): Command | null {
+  const members = toBeGrouped(page, ids);
+  if (members.length === 0) return null;
+  return restyle(page, members, { group: newId() }, 'Group');
+}
+
+/**
+ * Takes these objects out of their groups, and every other member of those
+ * groups with them, as one step: the groups are no more. `null` if none of
+ * them is in a group.
+ */
+export function ungroupObjects(page: Page, ids: readonly string[]): Command | null {
+  // Absent means in no group, so an object in none carries no field at all.
+  return restyle(page, groupedWith(page, ids), { group: undefined }, 'Ungroup');
 }
 
 // ---- Copy, cut, paste and duplicate ----

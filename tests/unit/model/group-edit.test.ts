@@ -40,6 +40,94 @@ const byId = <T extends LessonObject = LessonObject>(page: Page, id: string): T 
 /** Which group each of these objects is in, in the order asked: `undefined` for none. */
 const groupsOf = (page: Page, ...ids: string[]): Array<string | undefined> => ids.map((id) => byId(page, id).group);
 
+describe('grouping', () => {
+  it('gives two or more objects one group, as one step that undo takes back', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.groupObjects(page(), ['o2', 'o3', 'o4'], () => doc.newId('g')));
+
+    expect(doc.undoLabel).toBe('Group');
+    expect(groupsOf(page(), 'o2', 'o3', 'o4')).toEqual(['g3', 'g3', 'g3']);
+    // Nothing else about them changes, and nothing else on the page does.
+    expect(byId(page(), 'o2')).toMatchObject({ layer: 'middle', z: 0, x: 100, y: 122 });
+    expect(groupsOf(page(), 'o1', 'o5', 'o7')).toEqual([undefined, 'g1', 'g2']);
+    doc.undo();
+    expect(byId(page(), 'o2')).not.toHaveProperty('group');
+    expect(doc.canUndo).toBe(false);
+  });
+
+  it('groups objects on different layers, each staying in its own', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.groupObjects(page(), ['o1', 'o2', 'o12'], () => doc.newId('g')));
+    expect(['o1', 'o2', 'o12'].map((id) => [byId(page(), id).layer, byId(page(), id).group])).toEqual([
+      ['base', 'g3'],
+      ['middle', 'g3'],
+      ['upper', 'g3'],
+    ]);
+  });
+
+  it('makes one group of things already in groups, with every member of each', async () => {
+    const { doc, page } = await open();
+    // One member of each group is named, and an object in neither.
+    run(doc, edit.groupObjects(page(), ['o5', 'o8', 'o2'], () => doc.newId('g')));
+    expect(groupsOf(page(), 'o2', 'o5', 'o6', 'o10', 'o7', 'o8')).toEqual(['g3', 'g3', 'g3', 'g3', 'g3', 'g3']);
+  });
+
+  it('takes a locked object into a group, which moves nothing', async () => {
+    const { doc, page } = await open();
+    doc.execute(updateObject('p1', 'o3', { locked: true }));
+    run(doc, edit.groupObjects(page(), ['o2', 'o3'], () => doc.newId('g')));
+    expect(byId(page(), 'o3')).toMatchObject({ locked: true, group: 'g3' });
+  });
+
+  it('has nothing to do for one object, for what is one group already, or for class ink, and takes no id', async () => {
+    const { doc, page } = await open();
+    const newId = (): string => {
+      throw new Error('No id should have been asked for.');
+    };
+    expect(edit.groupObjects(page(), ['o2'], newId)).toBeNull();
+    expect(edit.groupObjects(page(), [], newId)).toBeNull();
+    expect(edit.groupObjects(page(), ['o5', 'o6', 'o10'], newId)).toBeNull();
+    expect(edit.groupObjects(page(), ['o5'], newId)).toBeNull();
+    expect(edit.groupObjects(page(), ['o2', 'k1', 'k2', 'o99'], newId)).toBeNull();
+    expect(doc.newId('g')).toBe('g3');
+  });
+});
+
+describe('ungrouping', () => {
+  it('takes every member out of the group of any object named, as one step that undo takes back', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.ungroupObjects(page(), ['o6']));
+
+    expect(doc.undoLabel).toBe('Ungroup');
+    for (const id of ['o5', 'o6', 'o10']) expect(byId(page(), id)).not.toHaveProperty('group');
+    expect(groupsOf(page(), 'o7', 'o8')).toEqual(['g2', 'g2']);
+    doc.undo();
+    expect(groupsOf(page(), 'o5', 'o6', 'o10')).toEqual(['g1', 'g1', 'g1']);
+  });
+
+  it('ungroups every group named at once, and leaves alone what is in none', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.ungroupObjects(page(), ['o5', 'o7', 'o2']));
+    expect(page().objects.some((object) => 'group' in object)).toBe(false);
+    doc.undo();
+    expect(doc.canUndo).toBe(false);
+  });
+
+  it('puts an object back exactly as it was before it was grouped, field for field', async () => {
+    const { doc, page } = await open();
+    const before = JSON.stringify(byId(page(), 'o2'));
+    doc.execute(edit.groupObjects(page(), ['o2', 'o3'], () => doc.newId('g'))!);
+    doc.execute(edit.ungroupObjects(page(), ['o2'])!);
+    expect(JSON.stringify(byId(page(), 'o2'))).toBe(before);
+  });
+
+  it('has nothing to do for objects in no group, or not on the page', async () => {
+    const { page } = await open();
+    expect(edit.ungroupObjects(page(), ['o2', 'o3', 'k1', 'o99'])).toBeNull();
+    expect(edit.ungroupObjects(page(), [])).toBeNull();
+  });
+});
+
 describe('copies of a group', () => {
   it('are a new group when pasted, on the page they came from or another, and the original is left in its own', async () => {
     const { doc, page, second, newId, asked } = await open();

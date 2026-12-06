@@ -576,6 +576,20 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await addPictureFile(page, 'quarters.png', quartersPng());
     await picturesDrawn(page, 1);
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Add Picture/);
+    // Groups. The ellipse and the line are grouped: g1. The heading is grouped
+    // with the ellipse, which makes one group of all three, g2, and then
+    // ungrouped by itself, which ungroups them all. The two are grouped again: g3.
+    await selectRows(page, 'Ellipse', 'Line');
+    await page.keyboard.press('Meta+g');
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Group/);
+    await selectRows(page, 'Kinetic energy', 'Ellipse');
+    await page.keyboard.press('Meta+g');
+    await selectRows(page, 'Kinetic energy');
+    await page.keyboard.press('Shift+Meta+g');
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Ungroup/);
+    await selectRows(page, 'Ellipse', 'Line');
+    await page.keyboard.press('Meta+g');
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Group/);
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -638,6 +652,9 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     expect(buttonCopies.map((object) => object.onTap?.toggle)).toEqual(answerCopies.map((object) => [object.id]));
     expect(answerCopies.every((object) => object.hidden === true)).toBe(true);
     expect(buttonCopies.some((object) => 'locked' in object)).toBe(false);
+    // The ellipse and the line are in the third group made, and the heading, which was in the second, is in none.
+    expect(first.objects.filter((object) => object.group !== undefined).map((object) => [object.id, object.group])).toEqual([['o4', 'g3'], ['o5', 'g3']]);
+    expect(byId(first.objects, 'o1')).not.toHaveProperty('group');
     const classInkOn = (objects: readonly LessonObject[]): InkObject[] =>
       objects.filter((object): object is InkObject => object.type === 'ink' && object.layer === 'class');
     const [onTheSecond] = classInkOn(second.objects);
@@ -735,6 +752,11 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'flipObject', id: 'o5', across: 'horizontal' },
       // Read from beside the list of steps.
       { do: 'addPicture', file: 'quarters.png' },
+
+      { do: 'groupObjects', ids: ['o4', 'o5'] },
+      { do: 'groupObjects', ids: ['o1', 'o4'] },
+      { do: 'ungroupObjects', ids: ['o1'] },
+      { do: 'groupObjects', ids: ['o4', 'o5'] },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -766,6 +788,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Copy', 'Paste', 'Duplicate', 'Cut', 'Paste', 'Duplicate',
       'Turn', 'Turn', 'Flip',
       'Add Picture',
+      'Group', 'Group', 'Ungroup', 'Group',
     ]);
 
     // The same file, to the byte.

@@ -25,6 +25,7 @@ import {
   selectableOn,
   shapeStyleOf,
   textStyleOf,
+  wholeGroups,
 } from '../model';
 import type {
   Alignment,
@@ -524,6 +525,32 @@ export class Session implements Workspace {
     if (!command || !this.run(command)) return;
     this.#tool = 'select';
     this.#selection = added;
+  }
+
+  // ---- Groups ----
+
+  /*
+   * For preparing a lesson. What is grouped with what is the model's to say:
+   * see `groups`. A click on the page selects a whole group, and a row in the
+   * layers panel one member of it.
+   */
+
+  /**
+   * Makes one group of the selection, with whatever any of it was grouped
+   * with. The whole group is then selected, as a click on it would select it.
+   */
+  groupSelection(): void {
+    if (this.#mode === 'teach') return;
+    this.finishEditing();
+    const command = edit.groupObjects(this.page, this.#selection, () => this.#doc.newId('g'));
+    if (command && this.run(command)) this.#selection = wholeGroups(this.page, this.#selection, this.locks);
+  }
+
+  /** Takes the selection out of its groups, and the rest of those groups with it. What was selected stays selected. */
+  ungroupSelection(): void {
+    if (this.#mode === 'teach') return;
+    this.finishEditing();
+    this.#do(edit.ungroupObjects(this.page, this.#selection));
   }
 
   /**

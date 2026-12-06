@@ -79,6 +79,19 @@ describe('the keymap', () => {
     expect(clipboardActionFor('paste', { ...PREP, typing: true })).toBeNull();
   });
 
+  it('groups what is selected with Cmd+G and ungroups it with Shift+Cmd+G, while preparing, and not while typing', () => {
+    expect(actionFor(press('g', { metaKey: true }), SELECTED)).toBe('selection.group');
+    expect(actionFor(press('g', { metaKey: true, shiftKey: true }), SELECTED)).toBe('selection.ungroup');
+    // Chrome gives the letter as a capital while Shift is held.
+    expect(actionFor(press('G', { metaKey: true, shiftKey: true }), SELECTED)).toBe('selection.ungroup');
+    for (const shiftKey of [false, true]) {
+      expect(actionFor(press('g', { metaKey: true, shiftKey }), PREP)).toBeNull();
+      expect(actionFor(press('g', { metaKey: true, shiftKey }), TYPING)).toBeNull();
+      expect(actionFor(press('g', { metaKey: true, shiftKey }), { ...TEACH, selected: true })).toBeNull();
+    }
+    expect(actionFor(press('g'), SELECTED)).toBeNull();
+  });
+
   it('duplicates what is selected with Cmd+D while preparing, and not while typing', () => {
     expect(actionFor(press('d', { metaKey: true }), SELECTED)).toBe('selection.duplicate');
     expect(actionFor(press('d', { metaKey: true }), PREP)).toBeNull();
@@ -272,6 +285,8 @@ describe('shortcuts as shown to a person', () => {
       'selection.all': true,
       'selection.delete': true,
       'selection.duplicate': true,
+      'selection.group': true,
+      'selection.ungroup': true,
       'clipboard.copy': true,
       'clipboard.cut': true,
       'clipboard.paste': true,

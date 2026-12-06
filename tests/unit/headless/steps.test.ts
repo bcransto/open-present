@@ -525,6 +525,48 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object<ShapeObject>(context, 'o7')).toMatchObject({ x: 0, y: 70 });
   });
 
+  it('groups objects and ungroups them, each as one step, and says which group each object is in', () => {
+    const context = fresh();
+    runSteps(context, REVEAL);
+    const results = runSteps(context, [
+      { do: 'groupObjects', ids: ['o2', 'o3'] },
+      // Naming one member of a group and another object makes one group of all three.
+      { do: 'groupObjects', ids: ['o1', 'o3'] },
+      { do: 'undo' },
+      { do: 'groupObjects', ids: ['o2', 'o3'] },
+      { do: 'groupObjects', ids: ['o1'] },
+    ]);
+    expect(results).toEqual([
+      { step: 'groupObjects', did: 'Group' },
+      { step: 'groupObjects', did: 'Group' },
+      { step: 'undo', did: 'Undo Group' },
+      { step: 'groupObjects', did: null },
+      { step: 'groupObjects', did: null },
+    ]);
+    const groups = (): Array<string | null> => describeLesson(context.doc.lesson, measureText).pages[0]!.objects.map((object) => object.group);
+    expect(groups()).toEqual([null, 'g1', 'g1']);
+
+    expect(runSteps(context, [{ do: 'ungroupObjects', ids: ['o3'] }, { do: 'ungroupObjects', ids: ['o3'] }])).toEqual([
+      { step: 'ungroupObjects', did: 'Ungroup' },
+      { step: 'ungroupObjects', did: null },
+    ]);
+    expect(groups()).toEqual([null, null, null]);
+    expect(context.doc.lesson.pages[0]!.objects.some((object) => 'group' in object)).toBe(false);
+  });
+
+  it('refuses to group what is not on the page, class ink, or a kind of object from a newer version', () => {
+    const context = fresh();
+    runSteps(context, [...REVEAL, { do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] }]);
+    context.doc.execute(addObject('p1', { id: 'o9', type: 'star', layer: 'middle', z: 9 }));
+    const refusals: Array<[Step, string]> = [
+      [{ do: 'groupObjects', ids: ['o1', 'o7'] }, 'There is no object "o7" on this page.'],
+      [{ do: 'groupObjects', ids: ['o1', 'k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'groupObjects', ids: ['o1', 'o9'] }, '"o9" is star, a kind of object this version cannot group.'],
+      [{ do: 'ungroupObjects', ids: ['o7'] }, 'There is no object "o7" on this page.'],
+    ];
+    for (const [step, why] of refusals) expect(() => runSteps(context, [step]), step.do).toThrow(why);
+  });
+
   it('says which objects a copy of a group made, and not the id of the group they were given', () => {
     const context = fresh();
     runSteps(context, REVEAL);
@@ -809,6 +851,7 @@ describe('saying what is in a lesson', () => {
       startsHidden: false,
       locked: false,
       movedInClass: [0, 0],
+      group: null,
       showsOrHides: ['o6'],
       turned: 0,
       box: { left: 100, top: 320, width: 110, height: 34 },

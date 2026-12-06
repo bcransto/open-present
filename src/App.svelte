@@ -62,6 +62,8 @@
         'selection.all': () => session.selectAll(),
         'selection.delete': () => session.deleteSelection(),
         'selection.duplicate': () => session.duplicateSelection(),
+        'selection.group': () => session.groupSelection(),
+        'selection.ungroup': () => session.ungroupSelection(),
         // What is copied goes on the Mac's clipboard under a type of the app's
         // own, so that it reaches another window and nothing else mistakes it.
         'clipboard.copy': (clipboard) => putOn(clipboard, session.copySelection()),

@@ -256,6 +256,8 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⌘X`                 | Cut what is selected (Prep only)                           |
 | `⌘V`                 | Paste what was copied or cut, or a picture (Prep only)     |
 | `⌘D`                 | Duplicate what is selected (Prep only)                     |
+| `⌘G`                 | Group what is selected (Prep only)                         |
+| `⇧⌘G`                | Ungroup what is selected (Prep only)                       |
 | `⌘Z`                 | Undo                                                       |
 | `⇧⌘Z`                | Redo                                                       |
 | `⌘O`                 | Open a lesson                                              |

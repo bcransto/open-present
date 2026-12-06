@@ -22,6 +22,8 @@ export type ShortcutAction =
   | 'selection.all'
   | 'selection.delete'
   | 'selection.duplicate'
+  | 'selection.group'
+  | 'selection.ungroup'
   | ClipboardAction
   | 'edit.undo'
   | 'edit.redo'
@@ -118,6 +120,10 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'selection.delete', key: 'Backspace' },
   // Adds a copy of what is selected, ten points down and to the right.
   { action: 'selection.duplicate', key: 'd', cmd: true, whileTyping: false, selected: true },
+  // Makes one group of what is selected, or takes it out of its groups. Chrome's
+  // own use of these keys, to find the next match on the page, is not offered.
+  { action: 'selection.group', key: 'g', cmd: true, whileTyping: false, selected: true },
+  { action: 'selection.ungroup', key: 'g', cmd: true, shift: true, whileTyping: false, selected: true },
   // Copy, cut and paste objects, while preparing. The browser raises these:
   // see ClipboardAction. While a text box is being typed in, they are left to
   // the box, for its words. With nothing selected there is nothing to copy.

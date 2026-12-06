@@ -12,6 +12,7 @@ import {
   boundsOf,
   canBeCopied,
   canBeFlipped,
+  canBeGrouped,
   canMoveInClass,
   classOffset,
   cleanText,
@@ -67,8 +68,8 @@ import type {
  * something hidden, a move of something locked, a move of ink while
  * teaching, anything moved onto the class layer, and anything done to one
  * stroke of class ink but rubbing it out or keeping it, a copy of what cannot
- * be copied, a cut of something locked, and a flip of anything but a line
- * or ink. Where the app tidies
+ * be copied, a cut of something locked, a flip of anything but a line
+ * or ink, and a group with a kind of object from a newer version in it. Where the app tidies
  * what it is given, so does the step: typed words lose their trailing line
  * breaks, a move and a dragged handle stop at the page's edge, and ink is
  * kept on the page.
@@ -194,6 +195,15 @@ export type Step =
   | { do: 'setStartsHidden'; page?: number; id: string; hidden: boolean }
   /** Makes one object show or hide another when tapped, or stops it doing so. */
   | { do: 'setTapTarget'; page?: number; button: string; target: string; included?: boolean }
+
+  // ---- Groups ----
+  /**
+   * Makes one group of two or more objects, as ⌘G does. Whatever one of them
+   * is already grouped with comes too.
+   */
+  | { do: 'groupObjects'; page?: number; ids: string[] }
+  /** Takes objects out of their groups, as ⇧⌘G does, and every other member of those groups with them. */
+  | { do: 'ungroupObjects'; page?: number; ids: string[] }
 
   // ---- Copy, cut, paste and duplicate ----
   /**
@@ -702,6 +712,22 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, edit.setTapTarget(page, button, step.target, step.included ?? true)) };
   },
 
+  // ---- Groups ----
+
+  groupObjects({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    // The app leaves out of a group what it cannot show. A step that named one would otherwise do less than it was asked.
+    const left = objectsOn(page, step.ids).find((object) => !canBeGrouped(object));
+    if (left) throw new CommandError(`"${left.id}" is ${left.type}, a kind of object this version cannot group.`);
+    return { did: carryOut(doc, edit.groupObjects(page, step.ids, () => doc.newId('g'))) };
+  },
+
+  ungroupObjects({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    objectsOn(page, step.ids);
+    return { did: carryOut(doc, edit.ungroupObjects(page, step.ids)) };
+  },
+
   // ---- Copy, cut, paste and duplicate ----
 
   copyObjects({ doc, clipboard }, step) {
@@ -813,6 +839,8 @@ export interface LessonDescription {
       locked: boolean;
       /** How far it has been dragged while teaching, as `[dx, dy]` in points: `[0, 0]` if it has not been. */
       movedInClass: [dx: number, dy: number];
+      /** The id of the group it is in, which its other members share, or `null` if it is in none. */
+      group: string | null;
       /** The ids of the objects it shows or hides when tapped. */
       showsOrHides: string[];
       /** How far it is turned, in degrees clockwise: 0 if it is not, and for a line, which keeps no angle. */
@@ -844,6 +872,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         startsHidden: object.hidden === true,
         locked: object.locked === true,
         movedInClass: classOffset(object),
+        group: object.group ?? null,
         showsOrHides: [...tapTargets(object)],
         turned: rotationOf(object),
         box: boundsOf(object, page, measureText),
