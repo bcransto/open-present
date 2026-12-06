@@ -66,7 +66,8 @@
 
   // What a drag on the page is for: the tool, the mode, and the page as it
   // was when the drag began. A gesture works everything out from that page,
-  // and changes the lesson only once, when it ends.
+  // and changes the lesson only once, when it ends. The same goes for a
+  // drawing made over several presses, which is dropped along with it.
   //
   // If any of those changes while something is being dragged or drawn, by a
   // key pressed part-way, such as Delete or Undo, or by a second finger on a
@@ -85,11 +86,17 @@
   // Turning the revealer on or off counts too: a cover has come down over
   // whatever was being done, or the cover being dragged has gone.
   const revealer = $derived(session.revealer);
+  // And so does choosing another kind of thing for the Shape tool to draw. A
+  // polygon drawn corner by corner is under way between its presses, when a
+  // button can be pressed, and its next press must not go on with it once the
+  // tool is set to draw something else.
+  const drawn = $derived(session.shapeToDraw);
   $effect(() => {
     void tool;
     void mode;
     void page;
     void revealer;
+    void drawn;
     return () => workbench?.cancelGesture();
   });
 

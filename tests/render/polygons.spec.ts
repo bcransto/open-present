@@ -792,6 +792,27 @@ test.describe('a polygon being drawn corner by corner is dropped, with nothing a
     await expect(undoButton(page)).toBeDisabled();
   });
 
+  test('by choosing another kind of thing for the Shape tool to draw', async ({ page }) => {
+    await partWay(page);
+    await kindButton(page, 'Rectangle').click();
+    await expectDropped(page);
+    await expect(undoButton(page)).toBeDisabled();
+    // The next drag draws a rectangle, and no corner.
+    await dragOnPage(page, [[350, 300], [450, 360]]);
+    await expect(page.locator('.op-shape')).toHaveCount(1);
+    await expect(guide(page)).toHaveCount(0);
+  });
+
+  test('but not by choosing a colour, which is for the next one: this one keeps the look it was begun in', async ({ page }) => {
+    await partWay(page);
+    await swatch(page, 'Fill', 'Pale yellow').click();
+    await expect(preview(page).locator('polygon')).toHaveAttribute('fill', '#d6ecf3');
+    await page.keyboard.press('Enter');
+    expect((await polygonNow(page, NEW)).fill).toBe('#d6ecf3');
+    // The polygon is now selected, and the controls show its own fill.
+    await expect(swatch(page, 'Fill', 'Pale blue')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('by going to teach', async ({ page }) => {
     await partWay(page);
     await teach(page);
