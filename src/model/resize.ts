@@ -98,7 +98,7 @@ export function keepsProportions(object: LessonObject, shiftHeld: boolean): bool
 
 /**
  * The handles an object is resized by, each with where it is on the page, in
- * points. A rectangle or an ellipse has the four corners and four sides of
+ * points. A rectangle, an ellipse or a polygon has the four corners and four sides of
  * its box, a picture the four corners of its, a line its two ends, and a text
  * box its left and right sides, where its words are drawn. Those of a turned object are turned with it.
  * None for ink, or for a kind of object from a newer build.
@@ -220,9 +220,11 @@ function boxDragged(
   };
   if (across !== -1 && down !== -1) return size;
 
-  // The box's top-left corner has moved in its own frame. Every kind that is
-  // resized by its box is turned about that corner, so where the corner now
-  // is on the page is the object's new place: for a turned object, both numbers of it.
+  // The box's top-left corner has moved in its own frame. Where it now is on
+  // the page is where the object is to be fitted: for a turned object, both
+  // numbers of it. A kind turned about that corner takes it as its place. A
+  // kind turned about its middle, as a polygon is, puts its box where the
+  // corner is then drawn there: its kind's fit says how.
   const [cornerX, cornerY] = frame.onPage([left, top]);
   return {
     ...((frame.turned || across === -1) && { x: saved(cornerX) }),

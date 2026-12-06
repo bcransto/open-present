@@ -324,4 +324,56 @@ describe('a polygon', () => {
     expect(middleOf(flipped, page, noText)).toEqual([140, 135]);
     expect({ ...flipped, ...flipPatch(flipped, 'horizontal')! }).toEqual(turned);
   });
+
+  it('is placed and sized by the box around its corners, as a rectangle is by its own', () => {
+    expect(frameOf(triangle)).toEqual({ x: 40, y: 60, width: 200, height: 150 });
+    expect(resizingOf(triangle)).toEqual({ by: 'box', smallest: 1 });
+  });
+
+  it('is fitted to a box by having its corners spread through it, each as far along as it was', () => {
+    expect(fitPatch(triangle, { x: 10, y: 20, width: 400, height: 75 })).toEqual({ points: [[10, 20], [410, 95], [10, 95]] });
+    expect(fitPatch(triangle, { width: 100 })).toEqual({ points: [[40, 60], [140, 210], [40, 210]] });
+    expect(fitPatch(triangle, { height: 33.33 })).toEqual({ points: [[40, 60], [240, 93.33], [40, 93.33]] });
+    const inside = { ...triangle, points: [[40, 60], [240, 210], [40, 210], [90, 172.5]] } as LessonObject;
+    expect(fitPatch(inside, { width: 20, height: 300 })).toEqual({ points: [[40, 60], [60, 360], [40, 360], [45, 285]] });
+  });
+
+  it('is moved, corner for corner, when only its place is given', () => {
+    expect(fitPatch(triangle, { x: 50.5 })).toEqual({ points: [[50.5, 60], [250.5, 210], [50.5, 210]] });
+    expect(fitPatch(triangle, { x: 0, y: 0 })).toEqual({ points: [[0, 0], [200, 150], [0, 150]] });
+  });
+
+  it('is never less than a point across or down', () => {
+    expect(fitPatch(triangle, { width: 0.2, height: -4 })).toEqual({ points: [[40, 60], [41, 61], [40, 61]] });
+  });
+
+  it('is left as it is, with the very corners it had, by a box it already fills', () => {
+    expect(fitPatch(triangle, { x: 40, y: 60, width: 200, height: 150 })).toEqual({});
+    expect(fitPatch(triangle, { width: 200 })).toEqual({});
+  });
+
+  it('with every corner in one line across or down has no width or height to be given, and keeps the other', () => {
+    const upright = { ...triangle, points: [[40, 60], [40, 100], [40, 200]] } as LessonObject;
+    expect(fitPatch(upright, { width: 50 })).toEqual({});
+    expect(fitPatch(upright, { width: 50, height: 70 })).toEqual({ points: [[40, 60], [40, 80], [40, 130]] });
+  });
+
+  it('that is turned is placed by the top-left corner of its box as that is drawn, which a new size leaves where it is', () => {
+    const turned = { ...triangle, rotation: 90 } as LessonObject;
+    // On its side about 140, 135, the corner that was top-left is at the top-right.
+    expect(frameOf(turned)).toEqual({ x: 215, y: 35, width: 200, height: 150 });
+    const narrower = { ...turned, ...fitPatch(turned, { width: 100 })! } as LessonObject;
+    expect(pointsOf(narrower)).toEqual([[90, 10], [190, 160], [90, 160]]);
+    expect(frameOf(narrower)).toEqual({ x: 215, y: 35, width: 100, height: 150 });
+    // Typing the place it shows changes nothing, and another place moves it there.
+    expect(fitPatch(turned, { x: 215, y: 35 })).toEqual({});
+    expect(frameOf({ ...turned, ...fitPatch(turned, { x: 300 })! } as LessonObject)).toEqual({ x: 300, y: 35, width: 200, height: 150 });
+  });
+
+  it('that is turned to a slant shows its place to a hundredth of a point', () => {
+    const slanted = { ...triangle, rotation: 30 } as LessonObject;
+    const frame = frameOf(slanted)!;
+    expect(frame).toEqual({ x: 90.9, y: 20.05, width: 200, height: 150 });
+    expect(fitPatch(slanted, { x: frame.x, y: frame.y })).toEqual({});
+  });
 });

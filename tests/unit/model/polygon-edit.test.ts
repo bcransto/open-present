@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, LessonObject, Page, PolygonObject, ShapeObject } from '../../../src/format';
 import { parseClip, serializeClip } from '../../../src/format';
-import { LessonDocument, blankLesson, boxSelection, edit, hiddenOn, selectableOn } from '../../../src/model';
+import { LessonDocument, blankLesson, boxSelection, edit, handlesOf, hiddenOn, keepsProportions, selectableOn } from '../../../src/model';
+import type { Handle } from '../../../src/model';
+import { outlineOf } from '../../../src/model/kinds';
 import { measureText, run } from '../../helpers/editing';
 
 const noFiles: AssetMap = new Map();
@@ -174,5 +176,91 @@ describe('a polygon, carried by the editing actions', () => {
     expect(turned.rotation).toBe(180);
     const right = Math.max(...turned.points.map(([x]) => x));
     expect(right).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('a polygon, sized as a rectangle is', () => {
+  it('is placed and sized by typed numbers, which spread its corners through the new box', () => {
+    const { doc, page } = open();
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'x', 72.5, measureText));
+    expect(byId(page(), 'o1').points).toEqual(movedBy(32.5, 0));
+    expect(doc.undoLabel).toBe('Move');
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'width', 100, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[72.5, 60], [172.5, 210], [72.5, 210]]);
+    expect(doc.undoLabel).toBe('Resize');
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'height', 75, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[72.5, 60], [172.5, 135], [72.5, 135]]);
+    // The number it has already is nothing to do.
+    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'height', 75, measureText)).toBeNull();
+  });
+
+  it('has the eight handles of its box, and its corners are scaled as one is dragged', () => {
+    const { doc, page } = open();
+    expect(handlesOf(triangle, page(), measureText).map(({ handle }) => handle)).toEqual(['top-left', 'top', 'top-right', 'right', 'bottom-right', 'bottom', 'bottom-left', 'left']);
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [140, 135], false, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[40, 60], [140, 135], [40, 135]]);
+    expect(doc.undoLabel).toBe('Resize');
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'top-left', [20.25, 35], false, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[20.25, 35], [140, 135], [20.25, 135]]);
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'right', [340, 500], false, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[20.25, 35], [340, 135], [20.25, 135]]);
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'top', [0, 85], false, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[20.25, 85], [340, 135], [20.25, 135]]);
+  });
+
+  it('keeps its proportions when a corner is dragged with Shift held, and not otherwise, as a rectangle does', () => {
+    const { doc, page } = open();
+    expect(keepsProportions(triangle, true)).toBe(true);
+    expect(keepsProportions(triangle, false)).toBe(false);
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [340, 100], true, measureText));
+    // Half as wide again, so half as tall again, whatever the pointer's height.
+    expect(byId(page(), 'o1').points).toEqual([[40, 60], [340, 285], [40, 285]]);
+  });
+
+  it('is nothing to do when a handle is left where it was, or it is locked', () => {
+    const { doc, page } = open();
+    expect(edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [240, 210], false, measureText)).toBeNull();
+    run(doc, edit.setLocked(page(), ['o1'], true));
+    expect(edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [300, 300], false, measureText)).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'width', 50, measureText)).toBeNull();
+  });
+
+  it('stops at the page’s edge, and is made no less than a point across or down', () => {
+    const { doc, page } = open();
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [5000, 5000], false, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[40, 60], [612, 792], [40, 792]]);
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [0, 0], false, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[40, 60], [41, 61], [40, 61]]);
+  });
+
+  it('that is turned has its handles on its turned box, and the side or corner opposite the one dragged stays where it is', () => {
+    const { page } = open();
+    const opposite: Record<string, number[]> = { 'top-left': [2], top: [2, 3], 'top-right': [3], right: [0, 3], 'bottom-right': [0], bottom: [0, 1], 'bottom-left': [1], left: [1, 2] };
+    for (const rotation of [30, 90, 137.5, 200, 315]) {
+      const turned: PolygonObject = { ...triangle, rotation };
+      const before = outlineOf(turned, page(), measureText)!;
+      for (const [handle, corners] of Object.entries(opposite)) {
+        const from = handlesOf(turned, page(), measureText).find((each) => each.handle === handle)!.at;
+        const command = edit.resizeObject(page(), turned, handle as Handle, [from[0] + 23, from[1] - 17], false, measureText)!;
+        expect(command, `${rotation} ${handle}`).not.toBeNull();
+        const doc = new LessonDocument({ lesson: { ...blankLesson().lesson, pages: [{ ...page(), objects: [turned] }] }, assets: new Map() });
+        doc.execute(command);
+        const resized = doc.lesson.pages[0]!.objects[0] as PolygonObject;
+        expect(resized.rotation).toBe(rotation);
+        const after = outlineOf(resized, page(), measureText)!;
+        for (const corner of corners) {
+          const apart = Math.hypot(after[corner]![0] - before[corner]![0], after[corner]![1] - before[corner]![1]);
+          // Each corner is saved to a hundredth of a point, so the box around them can be that far out.
+          expect(apart, `${rotation} ${handle} corner ${corner}`).toBeLessThan(0.015);
+        }
+      }
+    }
+  });
+
+  it('that is turned keeps its size when it is resized to the same size: its corners are not worn by it', () => {
+    const { page } = open();
+    const turned: PolygonObject = { ...triangle, rotation: 30 };
+    const from = handlesOf(turned, page(), measureText).find((each) => each.handle === 'right')!.at;
+    expect(edit.resizeObject(page(), turned, 'right', from, false, measureText)).toBeNull();
   });
 });

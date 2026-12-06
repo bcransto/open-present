@@ -5,7 +5,7 @@ import type { ObjectPatch } from './commands';
 import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
 import type { Bounds, Point, TextMeasurer } from './geometry';
 import { inkBounds, inkPoint, toHundredths } from './ink';
-import { corner, polygonBounds } from './polygon';
+import { corner, fittedCorners, polygonBounds, polygonFrame } from './polygon';
 import { shapeBounds } from './shape';
 
 /**
@@ -51,6 +51,11 @@ interface Kind<T extends KnownObject> {
    * ones given. `null` if this kind does not have one of them. However the
    * box was arrived at, by typing a number or dragging a handle, this is the
    * one place that says what it does to an object, and how small one can be.
+   *
+   * The place given is where the top-left corner of the box is to be drawn.
+   * For a kind turned about that corner it is the corner. A kind turned
+   * about its middle works out where its box has to be for the corner to be
+   * drawn there.
    */
   fit(object: T, to: FrameChange): ObjectPatch | null;
   /** How one is resized by dragging, or `null` if it is not. */
@@ -109,7 +114,9 @@ export type Resizing = { by: 'box' | 'corners' | 'width'; smallest: number } | {
 
 /**
  * Where an object is and how big, as numbers a person can type. For a
- * rectangle or an ellipse they are its box. For a line they are its two ends:
+ * rectangle or an ellipse they are its box. For a polygon they are the box
+ * around its corners. The place of a turned object is where the top-left
+ * corner of its box is drawn. For a line they are its two ends:
  * where it starts, and how far across and down its end is from there, which
  * can be less than nothing. `height` is `null` for a kind whose height
  * follows from something else, as a text box's does from its words.
@@ -137,6 +144,9 @@ const SMALLEST_SHAPE_SIDE = 1;
 
 /** The least a picture can be made across or down, in points, for the same reason. */
 const SMALLEST_PICTURE_SIDE = 1;
+
+/** The least the box around a polygon's corners can be made across or down, in points, for the same reason. */
+const SMALLEST_POLYGON_SIDE = 1;
 
 /** A change with only the numbers that were given, each as `limit` leaves it. */
 function given(to: FrameChange, limit: (field: FrameField, value: number) => number = (_field, value) => value): Partial<Record<FrameField, number>> {
@@ -405,9 +415,14 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     rotation: (object) => object.rotation ?? 0,
     // The box around its corners is known exactly from them, so about its middle a turn changes the angle and nothing else.
     pivot: 'middle',
-    frame: () => null,
-    fit: () => null,
-    resizing: () => null,
+    frame: (object) => polygonFrame(object.points, object.rotation ?? 0),
+    fit(object, to) {
+      const points = fittedCorners(object.points, object.rotation ?? 0, to, SMALLEST_POLYGON_SIDE);
+      // The corners it had mean there is nothing to change.
+      return points === object.points ? {} : { points };
+    },
+    // Its corners are scaled with its box. Its outline is as wide as it was: that is a look, set in the controls.
+    resizing: () => ({ by: 'box', smallest: SMALLEST_POLYGON_SIDE }),
     spine: () => null,
     angle: (object) => object.rotation ?? 0,
     turn: (object, degrees) => atAngle((object.rotation ?? 0) + degrees),
@@ -578,7 +593,7 @@ export function frameOf(object: LessonObject): Frame | null {
  * two ends. A text box takes its place and its width, never less than ten
  * points, and from then on wraps at that width. A picture takes the box, and
  * given only a width or only a height keeps its proportions: the other
- * follows. `null` for a number the object does not have, as a text box has no
+ * follows. A polygon has its corners spread through the box. `null` for a number the object does not have, as a text box has no
  * height and ink has none at all.
  */
 export function fitPatch(object: LessonObject, to: FrameChange): ObjectPatch | null {
