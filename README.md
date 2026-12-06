@@ -82,7 +82,7 @@ and the line, in Prep and in Teach.
   It stands on a side: a triangle or a pentagon has its point at the top, and four sides make a
   square and not a diamond. With Shift held its sides are all the same length, and it is as big as
   the further way the drag went. Shift can be pressed or let go at any time before the pointer
-  lifts.
+  lifts. A drag straight across or straight down draws nothing: there is no room for a polygon in it.
 - **Freeform** draws one corner by corner. Each press puts down a corner, where the pointer is let
   go, so a corner can be dragged into place before that. A press on the first corner closes the
   polygon and finishes it. So does a double-click, which is a second press on the last corner, and
@@ -570,7 +570,8 @@ line, is only a shape's to change.
 
 A polygon's corners are worked out in `src/model/polygon.ts` with no screen: those of one with
 equal sides fitted to a box (`regularPolygon`), the box a drag makes for it
-(`polygonBoxFromDrag`), the tidying every polygon's corners get on the way in (`cornersFrom`), and
+(`polygonBoxFromDrag`), the polygon a drag draws or that it draws none (`polygonFromDrag`, which the
+Shape tool and the step both ask), the tidying every polygon's corners get on the way in (`cornersFrom`), and
 the corners of one fitted to a new box (`fittedCorners`), which is what resizing and a typed size
 come to. The editing function is `addPolygon`, whichever way the polygon was drawn.
 
@@ -777,7 +778,7 @@ each for `undo` and `redo`:
 | `addBlankPage`, `duplicatePage`, `deletePage`, `movePage`, `setPageSize` | add a page, copy one, delete one, move one, and give a blank one a size |
 | `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting, and whether it hugs them |
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change the fill and outline of shapes and polygons and the kind of shapes, and label a shape |
-| `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag draws one; with `"inClass": true` while teaching |
+| `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag from one corner of the box to the other draws one; with `"inClass": true` while teaching |
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
@@ -811,7 +812,7 @@ a resize or a deletion of an object that is locked, a move of ink while teaching
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
 before anything has been copied, a group with a kind of object from a newer version in it, a flip of anything but a line, ink or a polygon, a turn
-or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
+or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12 or in a box a drag would draw nothing in, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink and a polygon's corners are kept on the page. A polygon given fewer than three corners is not drawn, and the
 step says it did nothing, as the app draws nothing.
 

@@ -969,6 +969,28 @@ describe('a polygon, from steps', () => {
     expect(polygons(context)[0]).toMatchObject({ layer: 'class', points: [[200, 200], [300, 300], [100, 300]] });
   });
 
+  it('with a number of sides is drawn as a drag from one corner of the box to the other draws it: in the part of the box that is on the page', () => {
+    const context = fresh();
+    runSteps(context, [
+      { do: 'addPolygon', sides: 3, box: { x: 560, y: 100, width: 100, height: 100 } },
+      // A box given from its far corner is the same drag the other way.
+      { do: 'addPolygon', sides: 3, box: { x: 300, y: 170, width: -200, height: -120 } },
+    ]);
+    // Fitted to what is left of the box, not squashed corner by corner against the edge.
+    expect(polygons(context)[0]!.points).toEqual([[586, 100], [612, 200], [560, 200]]);
+    expect(polygons(context)[1]!.points).toEqual([[200, 50], [300, 170], [100, 170]]);
+  });
+
+  it('with a number of sides is refused in a box a drag would draw nothing in: one with no width or no height, or too small to be meant', () => {
+    const attempt = (box: object) => () => runSteps(fresh(), [{ do: 'addPolygon', sides: 6, box } as Step]);
+    const refusal = 'Step 1 (addPolygon) could not be done. A drag draws no polygon in that box: it has no width or no height on the page, or is under 3 points both ways.';
+    expect(attempt({ x: 100, y: 100, width: 0, height: 100 })).toThrow(refusal);
+    expect(attempt({ x: 100, y: 100, width: 100, height: 0 })).toThrow(refusal);
+    expect(attempt({ x: 100, y: 100, width: 2, height: 2 })).toThrow(refusal);
+    // Wholly off the side of the page, nothing of it is left.
+    expect(attempt({ x: 700, y: 100, width: 100, height: 100 })).toThrow(refusal);
+  });
+
   it('has its corners kept on the page and tidied as the app tidies them', () => {
     const context = fresh();
     runSteps(context, [{ do: 'addPolygon', points: [[100.004, 100], [100, 100], [900, 100], [150, 180]] }]);

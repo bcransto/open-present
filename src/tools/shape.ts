@@ -1,4 +1,4 @@
-import { clampToPage, cornersFrom, edit, isTooSmallToDraw, polygonBoxFromDrag, regularPolygon, shapeFromDrag } from '../model';
+import { clampToPage, edit, isTooSmallToDraw, polygonBoxFromDrag, polygonFromDrag, regularPolygon, shapeFromDrag } from '../model';
 import type { Command, Paint, ShapeToDraw } from '../model';
 import type { Page } from '../format';
 import type { PageView } from '../view/page-view';
@@ -26,7 +26,7 @@ interface Sketch {
   /**
    * The step that adds what was last shown, with the id it was given, or
    * `null` if there is nothing to add: a drag so short it was a click that
-   * slipped, or a polygon with no width or no height. An id is asked for only
+   * slipped, or one that leaves a polygon no width or no height. An id is asked for only
    * when there is something to add, so that a click uses none up.
    */
   add(newId: () => string, inClass: boolean): { id: string; command: Command } | null;
@@ -124,18 +124,18 @@ export class ShapeTool implements Tool {
 function sketchOf(what: Exclude<ShapeToDraw, 'freeform'>, paint: Paint, sides: number, start: Point, page: Page): Sketch {
   if (what === 'polygon') {
     const preview = createPolygonElement();
-    let box = polygonBoxFromDrag(sides, start, start, false, page.size);
+    let end = start;
+    let shift = false;
     return {
       preview,
-      draw(end, shift) {
-        box = polygonBoxFromDrag(sides, start, end, shift, page.size);
-        stylePolygon(preview, { ...paint, points: regularPolygon(sides, box) });
+      draw(to, held) {
+        [end, shift] = [to, held];
+        stylePolygon(preview, { ...paint, points: regularPolygon(sides, polygonBoxFromDrag(sides, start, end, shift, page.size)) });
       },
       add(newId, inClass) {
-        if (isTooSmallToDraw({ x: box.left, y: box.top, width: box.width, height: box.height })) return null;
-        const corners = regularPolygon(sides, box);
-        // Dragged straight across or straight down, its corners are in one line, and too few are left.
-        if (cornersFrom(corners, page.size).length < 3) return null;
+        // What a drag draws, and whether it draws anything, is the model's to say.
+        const corners = polygonFromDrag(sides, start, end, shift, page.size);
+        if (!corners) return null;
         const id = newId();
         const command = edit.addPolygon(page, id, paint, corners, inClass);
         return command && { id, command };

@@ -3,7 +3,7 @@ import { CommandError } from './command';
 import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
 import { toHundredths } from './ink';
-import { clampToPage, isOutlined, shapeFromDrag } from './shape';
+import { clampToPage, isOutlined, isTooSmallToDraw, shapeFromDrag } from './shape';
 import type { Paint } from './shape';
 
 /** A corner as it is saved: to a hundredth of a point, and never minus nothing. */
@@ -205,6 +205,33 @@ export function polygonBoxFromDrag(
   const right = toHundredths(Math.max(from[0], from[0] + dx));
   const bottom = toHundredths(Math.max(from[1], from[1] + dy));
   return { left, top, width: toHundredths(right - left) + 0, height: toHundredths(bottom - top) + 0 };
+}
+
+/**
+ * The polygon a drag draws, from where it started to where it ended: the
+ * regular polygon fitted to the box the drag makes on the page. Whatever
+ * draws one from a drag asks here, the Shape tool and the step alike, so
+ * that both draw the same polygon and both draw nothing for the same drags.
+ *
+ * `null` for a drag that draws nothing: one so short it was a click that
+ * slipped, as for a shape, and one whose box has no width or no height on
+ * the page, which leaves no room for a polygon: its corners would all be in
+ * one line, and some of them at one place.
+ *
+ * @param sides how many, a whole number from 3 to 12: any other is refused
+ * @param constrain what holding Shift does: see `polygonBoxFromDrag`
+ */
+export function polygonFromDrag(
+  sides: number,
+  start: readonly [number, number],
+  end: readonly [number, number],
+  constrain: boolean,
+  pageSize: readonly [number, number],
+): Corner[] | null {
+  const box = polygonBoxFromDrag(sides, start, end, constrain, pageSize);
+  const flat = box.width === 0 || box.height === 0;
+  if (flat || isTooSmallToDraw({ x: box.left, y: box.top, width: box.width, height: box.height })) return null;
+  return regularPolygon(sides, box);
 }
 
 /**

@@ -29,9 +29,8 @@ import {
   isShown,
   keepsProportions,
   objectName,
-  regularPolygon,
+  polygonFromDrag,
   rotationOf,
-  shapeBounds,
   tapTargets,
   textStyleOf,
 } from '../model';
@@ -119,7 +118,9 @@ export type Step =
    * Draws a polygon, as the Shape tool does. `points` are its corners, in the
    * order its sides join them, as when it is drawn corner by corner. Or
    * `sides`, from 3 to 12, and `box`: a polygon of that many equal sides
-   * fitted to the box, as a drag draws one. It goes on Middle, or with
+   * fitted to the box, as a drag from one corner of it to the other draws
+   * one: in the part of the box that is on the page, and not at all in a box
+   * a drag would draw nothing in. It goes on Middle, or with
    * `inClass` on the class layer. Fewer than three corners draw nothing.
    */
   | { do: 'addPolygon'; page?: number; points: Array<[x: number, y: number]>; style?: Partial<Paint>; inClass?: boolean }
@@ -392,11 +393,11 @@ function textOn(page: Page, id: string): TextObject {
 
 /**
  * The places a step gives a polygon's corners: as they are, or those of a
- * polygon of equal sides fitted to a box, which is what a drag of the Shape
- * tool draws. Anything else would be saved into the lesson as corners that
+ * polygon of equal sides fitted to a box, as a drag of the Shape tool from
+ * one corner of that box to the other draws it. Anything else would be saved into the lesson as corners that
  * are no places.
  */
-function cornersGiven(step: StepOf<'addPolygon'>): Array<[x: number, y: number]> {
+function cornersGiven(step: StepOf<'addPolygon'>, pageSize: readonly [number, number]): Array<[x: number, y: number]> {
   const given = step as { points?: unknown; sides?: unknown; box?: Partial<ShapeBox> };
   if (given.points !== undefined) {
     const isPlace = (place: unknown): place is [number, number] =>
@@ -411,9 +412,12 @@ function cornersGiven(step: StepOf<'addPolygon'>): Array<[x: number, y: number]>
   if (!numbers?.every((n) => typeof n === 'number' && Number.isFinite(n))) {
     throw new CommandError('A polygon with a number of sides needs the box it is fitted to, as "box".');
   }
-  const { left, top, width, height } = shapeBounds(box as ShapeBox);
-  // A number of sides the app does not offer is refused by the function that works the corners out.
-  return regularPolygon(given.sides as number, { left, top, width, height });
+  // As a drag from one corner of the box to the other draws it, with no key held: by the function the
+  // Shape tool asks, which also refuses a number of sides the app does not offer.
+  const { x, y, width, height } = box as ShapeBox;
+  const corners = polygonFromDrag(given.sides as number, [x, y], [x + width, y + height], false, pageSize);
+  if (!corners) throw new CommandError('A drag draws no polygon in that box: it has no width or no height on the page, or is under 3 points both ways.');
+  return corners;
 }
 
 /** The names in one of the tables below, in the order they are set out. */
@@ -582,7 +586,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   addPolygon({ doc }, step) {
     const page = pageFor(doc, step.page);
     const paint: Paint = { ...DEFAULT_PAINT, ...lookFrom(step.style, PAINT_LOOK, 'style') };
-    const places = cornersGiven(step);
+    const places = cornersGiven(step, page.size);
     // As when drawing in the app: fewer than three corners is no polygon, and takes no id.
     if (cornersFrom(places, page.size).length < 3) return { did: null };
     const id = doc.newId('o');

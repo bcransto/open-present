@@ -96,6 +96,7 @@ export {
   nextCorner,
   polygonBounds,
   polygonBoxFromDrag,
+  polygonFromDrag,
   regularPolygon,
 } from './polygon';
 export {

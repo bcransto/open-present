@@ -483,6 +483,17 @@ test.describe('the Shape tool draws a polygon with equal sides', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
+  test('a drag straight down draws nothing: there is no room for a polygon in a box with no width', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await sides(page).getByRole('button', { name: 'More sides' }).click();
+    await dragOnPage(page, [[200, 100], [200, 300]]);
+    await expect(preview(page)).toHaveCount(0);
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    await expectTool(page, 'Shape');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
   test('Esc part-way draws nothing, and so does another tool chosen part-way', async ({ page }) => {
     await page.keyboard.press('u');
     await kindButton(page, 'Polygon').click();

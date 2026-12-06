@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBoxFromDrag, regularPolygon } from '../../../src/model';
+import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBoxFromDrag, polygonFromDrag, regularPolygon } from '../../../src/model';
 
 /** How long each side of a polygon is, in order. */
 const sides = (points: ReadonlyArray<readonly [number, number]>): number[] =>
@@ -78,6 +78,40 @@ describe('the corners of a regular polygon', () => {
       expect(() => regularPolygon(count as number, box), String(count)).toThrow(refusal);
       expect(() => polygonBoxFromDrag(count as number, [0, 0], [50, 50], true, LETTER), String(count)).toThrow(refusal);
       expect(() => polygonBoxFromDrag(count as number, [0, 0], [50, 50], false, LETTER), String(count)).toThrow(refusal);
+      expect(() => polygonFromDrag(count as number, [0, 0], [50, 50], false, LETTER), String(count)).toThrow(refusal);
+    }
+  });
+});
+
+describe('the polygon a drag draws', () => {
+  it('is the regular polygon fitted to the box the drag makes, which is on the page', () => {
+    expect(polygonFromDrag(3, [100, 50], [300, 170], false, LETTER)).toEqual([[200, 50], [300, 170], [100, 170]]);
+    // Dragged off the side of the page, it is the box that is cut short, and the polygon is fitted to what is left.
+    expect(polygonFromDrag(3, [560, 100], [660, 200], false, LETTER)).toEqual([[586, 100], [612, 200], [560, 200]]);
+    expect(polygonFromDrag(6, [500, 700], [900, 900], true, LETTER)).toEqual(regularPolygon(6, polygonBoxFromDrag(6, [500, 700], [900, 900], true, LETTER)));
+  });
+
+  it('is none for a drag so short it was a click that slipped', () => {
+    expect(polygonFromDrag(5, [100, 100], [102, 102.9], false, LETTER)).toBeNull();
+    expect(polygonFromDrag(5, [100, 100], [100, 100], false, LETTER)).toBeNull();
+    expect(polygonFromDrag(5, [100, 100], [103, 101], false, LETTER)).not.toBeNull();
+  });
+
+  it('is none for a drag straight across or straight down, which leaves no room for a polygon: its corners would be in one line, some of them at one place', () => {
+    for (let count = FEWEST_SIDES; count <= MOST_SIDES; count++) {
+      expect(polygonFromDrag(count, [200, 100], [200, 300], false, LETTER), String(count)).toBeNull();
+      expect(polygonFromDrag(count, [100, 200], [300, 200], false, LETTER), String(count)).toBeNull();
+    }
+    // Against the edge of the page, where the box has nowhere to go.
+    expect(polygonFromDrag(4, [612, 100], [700, 300], false, LETTER)).toBeNull();
+  });
+
+  it('has no corner twice, for any number of sides, even in the thinnest box it is drawn in', () => {
+    for (let count = FEWEST_SIDES; count <= MOST_SIDES; count++) {
+      for (const end of [[103, 100.01], [100.01, 103], [400, 100.01]] as const) {
+        const corners = polygonFromDrag(count, [100, 100], end, false, LETTER)!;
+        expect(new Set(corners.map(String)).size, `${count} sides to ${end}`).toBe(count);
+      }
     }
   });
 });
