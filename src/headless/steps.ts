@@ -27,7 +27,6 @@ import {
   isClassInk,
   isLocked,
   isShown,
-  isSideCount,
   keepsProportions,
   objectName,
   regularPolygon,
@@ -407,14 +406,14 @@ function cornersGiven(step: StepOf<'addPolygon'>): Array<[x: number, y: number]>
     return given.points;
   }
   if (given.sides === undefined) throw new CommandError('Give a polygon its corners, as "points", or a number of "sides" and a "box".');
-  if (!isSideCount(given.sides)) throw new CommandError('A polygon is drawn with a whole number of sides from 3 to 12.');
   const box = given.box;
   const numbers = box && [box.x, box.y, box.width, box.height];
   if (!numbers?.every((n) => typeof n === 'number' && Number.isFinite(n))) {
     throw new CommandError('A polygon with a number of sides needs the box it is fitted to, as "box".');
   }
   const { left, top, width, height } = shapeBounds(box as ShapeBox);
-  return regularPolygon(given.sides, { left, top, width, height });
+  // A number of sides the app does not offer is refused by the function that works the corners out.
+  return regularPolygon(given.sides as number, { left, top, width, height });
 }
 
 /** The names in one of the tables below, in the order they are set out. */

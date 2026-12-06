@@ -65,9 +65,20 @@ describe('the corners of a regular polygon', () => {
     }
   });
 
-  it('are no polygon’s for a number of sides it cannot have', () => {
-    for (const count of [3, 7, 12]) expect(isSideCount(count), String(count)).toBe(true);
-    for (const count of [2, 13, 0, -4, 4.5, Number.NaN, Infinity, '5', null, undefined]) expect(isSideCount(count), String(count)).toBe(false);
+  it('are no polygon’s for a number of sides it cannot have: a whole number from 3 to 12 is asked for, and anything else is refused', () => {
+    const box = { left: 0, top: 0, width: 100, height: 100 };
+    const refusal = 'A polygon is drawn with a whole number of sides from 3 to 12.';
+    for (const count of [3, 7, 12]) {
+      expect(isSideCount(count), String(count)).toBe(true);
+      expect(regularPolygon(count, box), String(count)).toHaveLength(count);
+    }
+    for (const count of [2, 1, 13, 0, -3, 2.5, 4.5, Number.NaN, Infinity, '5', null, undefined]) {
+      expect(isSideCount(count), String(count)).toBe(false);
+      // Each of these would otherwise give corners that are no numbers, or no polygon.
+      expect(() => regularPolygon(count as number, box), String(count)).toThrow(refusal);
+      expect(() => polygonBoxFromDrag(count as number, [0, 0], [50, 50], true, LETTER), String(count)).toThrow(refusal);
+      expect(() => polygonBoxFromDrag(count as number, [0, 0], [50, 50], false, LETTER), String(count)).toThrow(refusal);
+    }
   });
 });
 

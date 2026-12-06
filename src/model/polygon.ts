@@ -1,4 +1,5 @@
 import type { Corner, ShapeKind } from '../format';
+import { CommandError } from './command';
 import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
 import { toHundredths } from './ink';
@@ -120,6 +121,17 @@ export function isSideCount(value: unknown): value is number {
 }
 
 /**
+ * A number of sides, held to what a regular polygon can be drawn with. Any
+ * other would give corners that are no numbers, or no polygon at all, so
+ * whatever works corners out from a number of sides asks here first, and is
+ * refused in the words whoever asked can be shown.
+ */
+function sideCount(sides: unknown): number {
+  if (!isSideCount(sides)) throw new CommandError(`A polygon is drawn with a whole number of sides from ${FEWEST_SIDES} to ${MOST_SIDES}.`);
+  return sides;
+}
+
+/**
  * The corners of a polygon whose sides and angles are all the same, on a
  * circle of radius one about (0, 0), going the way the clock does.
  *
@@ -129,6 +141,7 @@ export function isSideCount(value: unknown): value is number {
  * four sides make a square and not a diamond.
  */
 function unitCorners(sides: number): Point[] {
+  sideCount(sides);
   const step = 360 / sides;
   const first = sides % 2 === 0 ? -step / 2 : 0;
   return Array.from({ length: sides }, (_, index) => turnedAbout([0, -1], [0, 0], first + index * step));
@@ -145,7 +158,7 @@ function unitBox(sides: number): Bounds {
  * a circle stretched to its box. So its sides are all the same length only in
  * a box of its own proportions, which a drag with Shift held makes.
  *
- * @param sides how many, from 3 to 12
+ * @param sides how many, a whole number from 3 to 12: any other is refused
  */
 export function regularPolygon(sides: number, box: Bounds): Corner[] {
   const own = unitBox(sides);
@@ -158,6 +171,7 @@ export function regularPolygon(sides: number, box: Bounds): Corner[] {
  * Its edges are on the hundredths, so the polygon drawn in it has them as the
  * box around its corners.
  *
+ * @param sides how many, a whole number from 3 to 12: any other is refused
  * @param constrain what holding Shift does: the box has the polygon's own
  *   proportions, so that its sides are all the same length. It is as big as
  *   the further way the drag went, as a square is, and no bigger than the
@@ -170,13 +184,14 @@ export function polygonBoxFromDrag(
   constrain: boolean,
   pageSize: readonly [number, number],
 ): Bounds {
+  // Asked whether or not Shift is held, so that a number of sides that is no number is never let by.
+  const own = unitBox(sideCount(sides));
   const from = clampToPage(start, pageSize);
   const to = clampToPage(end, pageSize);
   let dx = to[0] - from[0];
   let dy = to[1] - from[1];
 
   if (constrain) {
-    const own = unitBox(sides);
     const roomAcross = dx < 0 ? from[0] : pageSize[0] - from[0];
     const roomDown = dy < 0 ? from[1] : pageSize[1] - from[1];
     const wanted = Math.max(Math.abs(dx) / own.width, Math.abs(dy) / own.height);
