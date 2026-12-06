@@ -168,7 +168,8 @@ export type Step =
   /**
    * Resizes an object by dragging one of its handles to a point on the page.
    * A rectangle, an ellipse or a polygon has `top-left`, `top`, `top-right`,
-   * `right`, `bottom-right`, `bottom`, `bottom-left` and `left`. A line has `start`
+   * `right`, `bottom-right`, `bottom`, `bottom-left` and `left`. A polygon
+   * with every corner in one line has only the two at the ends of that line. A line has `start`
    * and `end`. A text box has `left` and `right`. A picture has the four
    * corners. `keepProportions` says whether a corner keeps the object's
    * proportions, or an end a line's direction. Left out, it is as a drag with

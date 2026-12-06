@@ -369,3 +369,71 @@ describe('adding a polygon', () => {
     expect(byId(page(), 'o3').points).not.toBe(handed);
   });
 });
+
+describe('a polygon with every corner in one line', () => {
+  /** Level: no height at all. */
+  const level: PolygonObject = { ...triangle, id: 'o1', points: [[100, 300], [200, 300], [150, 300]] };
+  /** Upright: no width at all. */
+  const upright: PolygonObject = { ...triangle, id: 'o1', points: [[300, 100], [300, 200], [300, 150]] };
+  const pageWith = (object: PolygonObject): Page => ({ id: 'p1', size: [612, 792], background: null, objects: [object] });
+  const handles = (object: PolygonObject) => handlesOf(object, pageWith(object), measureText);
+
+  it('has no size the other way to change, so it has handles only on the two sides that there is a size between', () => {
+    expect(handles(level)).toEqual([
+      { handle: 'left', at: [100, 300] },
+      { handle: 'right', at: [200, 300] },
+    ]);
+    expect(handles(upright)).toEqual([
+      { handle: 'top', at: [300, 100] },
+      { handle: 'bottom', at: [300, 200] },
+    ]);
+  });
+
+  it('is left as it is by a handle that is pressed and let go where it is', () => {
+    for (const object of [level, upright]) {
+      for (const { handle, at } of handles(object)) {
+        expect(edit.resizeObject(pageWith(object), object, handle, at, false, measureText), `${handle}`).toBeNull();
+        expect(edit.resizeObject(pageWith(object), object, handle, at, true, measureText), `${handle} with Shift`).toBeNull();
+      }
+    }
+  });
+
+  it('has no handle that pulls the way it has no size, so nothing moves it that way', () => {
+    for (const handle of ['top', 'top-left', 'top-right', 'bottom', 'bottom-left', 'bottom-right'] as const) {
+      expect(edit.resizeObject(pageWith(level), level, handle, [150, 300], false, measureText), handle).toBeNull();
+      expect(edit.resizeObject(pageWith(level), level, handle, [150, 250], false, measureText), handle).toBeNull();
+    }
+    for (const handle of ['left', 'top-left', 'bottom-left', 'right', 'top-right', 'bottom-right'] as const) {
+      expect(edit.resizeObject(pageWith(upright), upright, handle, [300, 150], false, measureText), handle).toBeNull();
+      expect(edit.resizeObject(pageWith(upright), upright, handle, [350, 150], false, measureText), handle).toBeNull();
+    }
+  });
+
+  it('is made longer or shorter by a side that is dragged, and stays in its line', () => {
+    const doc = new LessonDocument({ lesson: { ...blankLesson().lesson, pages: [pageWith(level)] }, assets: new Map() });
+    const page = (): Page => doc.lesson.pages[0]!;
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'right', [300, 360], false, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[100, 300], [300, 300], [200, 300]]);
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'left', [50, 10], false, measureText));
+    expect(byId(page(), 'o1').points).toEqual([[50, 300], [300, 300], [175, 300]]);
+
+    const other = new LessonDocument({ lesson: { ...blankLesson().lesson, pages: [pageWith(upright)] }, assets: new Map() });
+    const first = (): Page => other.lesson.pages[0]!;
+    run(other, edit.resizeObject(first(), byId(first(), 'o1'), 'bottom', [10, 400], false, measureText));
+    expect(byId(first(), 'o1').points).toEqual([[300, 100], [300, 400], [300, 250]]);
+  });
+
+  it('that is turned still has its two handles, on its line as that is drawn', () => {
+    const turned: PolygonObject = { ...level, rotation: 90 };
+    expect(handles(turned)).toEqual([
+      { handle: 'left', at: [150, 250] },
+      { handle: 'right', at: [150, 350] },
+    ]);
+    for (const { handle, at } of handles(turned)) expect(edit.resizeObject(pageWith(turned), turned, handle, at, false, measureText), handle).toBeNull();
+  });
+
+  it('with every corner at one place has no handles at all', () => {
+    const dot: PolygonObject = { ...triangle, points: [[100, 100], [100, 100], [100, 100]] };
+    expect(handles(dot)).toEqual([]);
+  });
+});

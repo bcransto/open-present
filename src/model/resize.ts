@@ -78,6 +78,7 @@ const HANDLES: Record<Resizing['by'], readonly Handle[]> = {
   box: Object.keys(PULLS) as BoxHandle[],
   corners: ['top-left', 'top-right', 'bottom-right', 'bottom-left'],
   width: ['left', 'right'],
+  height: ['top', 'bottom'],
   ends: ['start', 'end'],
 };
 
@@ -99,7 +100,7 @@ export function keepsProportions(object: LessonObject, shiftHeld: boolean): bool
 /**
  * The handles an object is resized by, each with where it is on the page, in
  * points. A rectangle, an ellipse or a polygon has the four corners and four sides of
- * its box, a picture the four corners of its, a line its two ends, and a text
+ * its box (a polygon whose corners are all in one line, only the two ends of that line), a picture the four corners of its, a line its two ends, and a text
  * box its left and right sides, where its words are drawn. Those of a turned object are turned with it.
  * None for ink, or for a kind of object from a newer build.
  */

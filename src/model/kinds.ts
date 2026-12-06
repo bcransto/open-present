@@ -111,12 +111,13 @@ interface Kind<T extends KnownObject> {
  * opposite than `smallest` points. `corners`: by the corners of its box
  * alone, as a picture is, which a side could only squash. `width`: by its
  * left and right sides alone, as a text box is, whose height follows from its
- * words. `ends`: by its two ends, as a line is, which can go anywhere.
+ * words. `height`: by its top and bottom sides alone, as a polygon with no
+ * width is. `ends`: by its two ends, as a line is, which can go anywhere.
  *
  * What is resized by its corners keeps its proportions unless Shift is held.
  * Anything else keeps them only while it is: see `keepsProportions`.
  */
-export type Resizing = { by: 'box' | 'corners' | 'width'; smallest: number } | { by: 'ends' };
+export type Resizing = { by: 'box' | 'corners' | 'width' | 'height'; smallest: number } | { by: 'ends' };
 
 /**
  * Where an object is and how big, as numbers a person can type. For a
@@ -438,7 +439,14 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       return points === object.points ? {} : { points };
     },
     // Its corners are scaled with its box. Its outline is as wide as it was: that is a look, set in the controls.
-    resizing: () => ({ by: 'box', smallest: SMALLEST_POLYGON_SIDE }),
+    // One with every corner in a line has no size the other way to scale, so it has only the two sides
+    // there is a size between: a handle that pulled the other way could change nothing, or only move it.
+    resizing(object) {
+      const { width, height } = polygonBounds(object.points);
+      if (width === 0 && height === 0) return null;
+      const by = height === 0 ? 'width' : width === 0 ? 'height' : 'box';
+      return { by, smallest: SMALLEST_POLYGON_SIDE };
+    },
     spine: () => null,
     angle: (object) => object.rotation ?? 0,
     turn: (object, degrees) => atAngle((object.rotation ?? 0) + degrees),
@@ -627,7 +635,8 @@ export function fitPatch(object: LessonObject, to: FrameChange): ObjectPatch | n
 
 /**
  * How an object is resized by dragging, or `null` if it is not: ink, and a
- * kind of object from a newer build. A polygon is resized as a rectangle is. Where its handles are, and what dragging
+ * kind of object from a newer build. A polygon is resized as a rectangle is,
+ * unless its corners are all in one line: then by the two ends of that line alone. Where its handles are, and what dragging
  * one does, is worked out from this in `resize`.
  */
 export function resizingOf(object: LessonObject): Resizing | null {
