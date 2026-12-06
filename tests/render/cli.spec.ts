@@ -531,6 +531,23 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await page.mouse.up();
     await page.keyboard.up('Alt');
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Duplicate/);
+    // Turn and flip. The dragged copy, which is selected, is turned by its
+    // handle, by whatever angle the drag comes to. Saved here, to learn what
+    // that was. Then it is typed an angle, and the line is flipped.
+    // Read from the page, not by saving: saving lets go of what is selected.
+    const selected = page.locator('.op-object.is-selected');
+    const draggedCopy = await selected.evaluate((drawn: HTMLElement) => ({ x: parseFloat(drawn.style.left), y: parseFloat(drawn.style.top) }));
+    const turnHandle = (await page.locator('.op-turn-handle').boundingBox())!;
+    await page.mouse.move(turnHandle.x + turnHandle.width / 2, turnHandle.y + turnHandle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(turnHandle.x + turnHandle.width / 2 + 37, turnHandle.y + turnHandle.height / 2 + 21, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Turn/);
+    const turnedByHand = await selected.evaluate((drawn: HTMLElement) => ({ rotation: Number(/rotate\(([\d.]+)deg\)/.exec(drawn.style.transform)![1]) }));
+    await setField(page.getByRole('region', { name: 'Arrange' }).getByLabel('Angle'), '200');
+    await selectRows(page, 'Line');
+    await page.getByRole('region', { name: 'Arrange' }).getByRole('button', { name: 'Flip left to right' }).click();
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Flip/);
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -582,8 +599,10 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The text box typed on the second page was cut from there and pasted on the first, where it is o22.
     const { x, y, fontSize, bold, italic, align, color } = byId<TextObject>(first.objects, 'o22');
     // The copy dragged with Option held, and so how far the drag went.
-    const draggedCopy = byId<TextObject>(first.objects, 'o23');
     expect([draggedCopy.x - x, draggedCopy.y - y]).not.toEqual([0, 0]);
+    // It was turned by hand, to an angle that is no round number.
+    expect(turnedByHand.rotation).toBeGreaterThan(0);
+    expect(turnedByHand.rotation % 15).not.toBe(0);
     expect(second.objects.filter((object) => object.layer !== 'class').map((object) => object.id).sort()).toEqual(['o18', 'o19', 'o20', 'o21']);
     // Each copy of the button shows the copy of the answer made with it, and is not locked as the original is.
     const buttonCopies = second.objects.filter((object): object is ShapeObject => object.type === 'shape');
@@ -682,6 +701,10 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'cutObjects', page: 2, ids: ['o9'] },
       { do: 'pasteObjects' },
       { do: 'dragCopies', ids: ['o22'], by: [draggedCopy.x - x, draggedCopy.y - y] },
+
+      { do: 'turnObject', id: 'o23', by: turnedByHand.rotation },
+      { do: 'setAngle', id: 'o23', angle: 200 },
+      { do: 'flipObject', id: 'o5', across: 'horizontal' },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -710,6 +733,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Lock', 'Lock',
       'Add Shape', 'Reorder',
       'Copy', 'Paste', 'Duplicate', 'Cut', 'Paste', 'Duplicate',
+      'Turn', 'Turn', 'Flip',
     ]);
 
     // The same file, to the byte.

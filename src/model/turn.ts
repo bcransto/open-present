@@ -2,6 +2,7 @@ import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { Point, TextMeasurer } from './geometry';
+import { toHundredths } from './ink';
 import { angleOf, middleOf, outlineOf, rotationOf, turnAboutPatch } from './kinds';
 
 /**
@@ -23,11 +24,16 @@ function shortestWay(degrees: number): number {
  * The change that turns an object by an amount about its middle, in degrees
  * clockwise. `null` for no turn at all, and for a kind of object from a newer
  * build. Its size is never changed, and its middle stays where it is.
+ *
+ * The amount is taken to a hundredth of a degree, which is what an angle is
+ * saved to. So the angle a turn leaves is exactly the angle before it and the
+ * amount, and the same turn can be made again from what was saved.
  */
 export function turnPatch(object: LessonObject, degrees: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
-  if (degrees % 360 === 0) return null;
+  const amount = toHundredths(degrees);
+  if (amount % 360 === 0) return null;
   const centre = middleOf(object, page, measureText);
-  return centre && turnAboutPatch(object, degrees, centre);
+  return centre && turnAboutPatch(object, amount, centre);
 }
 
 /**

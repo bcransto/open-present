@@ -88,8 +88,12 @@ describe('turning a text box, a rectangle or an ellipse', () => {
     expect(turn(rect, 725)!).toMatchObject({ rotation: 5 });
   });
 
-  it('saves the angle to a hundredth of a degree and the corner to a hundredth of a point', () => {
-    expect(turn(rect, 12.3456)).toEqual({ x: 213, y: 279.78, rotation: 12.35 });
+  it('takes the amount to a hundredth of a degree, and saves the corner to a hundredth of a point', () => {
+    expect(turn(rect, 12.3456)).toEqual({ x: 213.01, y: 279.77, rotation: 12.35 });
+    // So the turn can be made again from the angle that was saved.
+    expect(turn(rect, 12.35)).toEqual(turn(rect, 12.3456));
+    expect(turn(ink, 12.35)).toEqual(turn(ink, 12.3456));
+    expect(turn(rect, 0.004)).toBeNull();
   });
 
   it('carries no angle at all once it is upright again', () => {
