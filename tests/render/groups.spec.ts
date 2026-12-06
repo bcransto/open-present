@@ -89,6 +89,18 @@ test.describe('a click on one member of a group', () => {
     await expect(handles(page)).not.toHaveCount(0);
   });
 
+  test('twice on a text box in a group types in that box, and the group is as it was afterwards', async ({ page }) => {
+    await page.mouse.dblclick(...(await pointOnScreen(page, 150, 152)));
+    await expect(page.locator('.op-text-editor')).toHaveCount(1);
+    await page.keyboard.press('End');
+    await page.keyboard.type(' here');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.op-text-editor')).toHaveCount(0);
+    const after = await saved(page);
+    expect(byId<TextObject>(after, 'o3').text).toBe('A label here');
+    expect(groupsOf(after, 'o2', 'o3', 'o4')).toEqual(['g1', 'g1', 'g1']);
+  });
+
   test('with Shift adds the whole group to what is selected, and again takes the whole group out', async ({ page }) => {
     await clickAt(page, 100, 60);
     await expectSelected(page, 'o1');
