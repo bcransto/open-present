@@ -706,6 +706,71 @@ describe('what is showing while teaching, after buttons are tapped', () => {
   });
 });
 
+describe('turning and flipping from steps', () => {
+  const shapes = (): StepContext => {
+    const context = fresh();
+    runSteps(context, [
+      { do: 'addShape', box: { x: 200, y: 300, width: 200, height: 100 } },
+      { do: 'addShape', shape: 'line', box: { x: 100, y: 500, width: 200, height: 0 } },
+      { do: 'drawStroke', points: [[100, 700], [200, 700], [100, 740], [200, 740]] },
+      { do: 'addText', at: [100, 600], words: 'Ten digits' },
+    ]);
+    return context;
+  };
+  const objects = (context: StepContext) => Object.fromEntries(context.doc.lesson.pages[0]!.objects.map((object) => [object.id, object]));
+
+  it('turns an object, sets its angle and flips it, as the app does', () => {
+    const context = shapes();
+    const results = runSteps(context, [
+      { do: 'turnObject', id: 'o1', by: 90 },
+      { do: 'setAngle', id: 'o1', angle: 45 },
+      { do: 'setAngle', id: 'o2', angle: 90 },
+      { do: 'turnObject', id: 'o3', by: 180 },
+      { do: 'flipObject', id: 'o3', across: 'horizontal' },
+      { do: 'flipObject', id: 'o2', across: 'vertical' },
+      { do: 'setAngle', id: 'o4', angle: 270 },
+      { do: 'setAngle', id: 'o4', angle: 270 },
+    ]);
+    expect(results.map((result) => result.did)).toEqual(['Turn', 'Turn', 'Turn', 'Turn', 'Flip', 'Flip', 'Turn', null]);
+    const now = objects(context);
+    expect(now.o1).toMatchObject({ rotation: 45, width: 200, height: 100 });
+    expect(now.o2).toMatchObject({ x: 200, y: 600, width: 0, height: -200 });
+    expect((now.o3 as InkObject).points.map(([x, y]) => [x, y])).toEqual([[100, 740], [200, 740], [100, 700], [200, 700]]);
+    expect(now.o4).toMatchObject({ rotation: 270 });
+    expect(validateLesson(context.doc.lesson)).toMatchObject({ ok: true });
+  });
+
+  it('refuses what the app gives no way to do, and says why', () => {
+    const context = shapes();
+    runSteps(context, [{ do: 'setLocked', ids: ['o2'], locked: true }, { do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] }]);
+    const refusals: Array<[Step, string]> = [
+      [{ do: 'setAngle', id: 'o3', angle: 30 }, '"o3" is ink, which has no angle to set. It is turned by an amount.'],
+      [{ do: 'flipObject', id: 'o1', across: 'horizontal' }, '"o1" is a kind of object that is not flipped.'],
+      [{ do: 'flipObject', id: 'o4', across: 'vertical' }, '"o4" is a kind of object that is not flipped.'],
+      [{ do: 'flipObject', id: 'o3', across: 'sideways' as 'vertical' }, 'across must be one of: horizontal, vertical.'],
+      [{ do: 'turnObject', id: 'o2', by: 30 }, '"o2" is locked, so it cannot be turned.'],
+      [{ do: 'setAngle', id: 'o2', angle: 30 }, '"o2" is locked, so it cannot be turned.'],
+      [{ do: 'flipObject', id: 'o2', across: 'horizontal' }, '"o2" is locked, so it cannot be flipped.'],
+      [{ do: 'turnObject', id: 'k1', by: 30 }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'turnObject', id: 'o9', by: 30 }, 'There is no object "o9" on this page.'],
+      [{ do: 'turnObject', id: 'o1', by: Number.NaN }, 'by must be a number of degrees.'],
+      [{ do: 'setAngle', id: 'o1', angle: '30' as unknown as number }, 'angle must be a number of degrees.'],
+    ];
+    const before = JSON.stringify(context.doc.lesson);
+    for (const [step, message] of refusals) expect(() => runSteps(context, [step]), message).toThrow(message);
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+  });
+
+  it('lists how far each object is turned, and the rectangle it covers as turned', () => {
+    const context = shapes();
+    runSteps(context, [{ do: 'turnObject', id: 'o1', by: 90 }]);
+    const [first, second] = describeLesson(context.doc.lesson, measureText).pages[0]!.objects;
+    expect(first).toMatchObject({ id: 'o1', turned: 90, box: { left: 250, top: 250, width: 100, height: 200 } });
+    // A line keeps no angle: it is where its ends are.
+    expect(second).toMatchObject({ id: 'o2', turned: 0 });
+  });
+});
+
 describe('saying what is in a lesson', () => {
   it('lists every page and object, with the box each covers', async () => {
     const { lesson } = await allObjectsLessonFile();
@@ -726,6 +791,7 @@ describe('saying what is in a lesson', () => {
       locked: false,
       movedInClass: [0, 0],
       showsOrHides: ['o6'],
+      turned: 0,
       box: { left: 100, top: 320, width: 110, height: 34 },
     });
     expect(first.o6).toMatchObject({ name: 'The answer is 42 joules', startsHidden: true });

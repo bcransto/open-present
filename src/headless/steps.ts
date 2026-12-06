@@ -8,8 +8,10 @@ import {
   NO_PRESSURE,
   addPenPoint,
   afterTap,
+  angleOf,
   boundsOf,
   canBeCopied,
+  canBeFlipped,
   canMoveInClass,
   classOffset,
   cleanText,
@@ -23,6 +25,7 @@ import {
   isLocked,
   isShown,
   objectName,
+  rotationOf,
   tapTargets,
   textStyleOf,
 } from '../model';
@@ -61,7 +64,8 @@ import type {
  * something hidden, a move of something locked, a move of ink while
  * teaching, anything moved onto the class layer, and anything done to one
  * stroke of class ink but rubbing it out or keeping it, a copy of what cannot
- * be copied, and a cut of something locked. Where the app tidies
+ * be copied, a cut of something locked, an angle for ink, and a flip of
+ * anything but a line or ink. Where the app tidies
  * what it is given, so does the step: typed words lose their trailing line
  * breaks, a move and a dragged handle stop at the page's edge, and ink is
  * kept on the page.
@@ -138,6 +142,21 @@ export type Step =
    * holding Shift does.
    */
   | { do: 'resizeObject'; page?: number; id: string; handle: Handle; to: [x: number, y: number]; keepProportions?: boolean }
+
+  // ---- Turning and flipping ----
+  /**
+   * Turns an object about its middle by an amount, in degrees clockwise, as
+   * dragging its turning handle does. Anything but class ink can be turned.
+   */
+  | { do: 'turnObject'; page?: number; id: string; by: number }
+  /**
+   * Turns a text box, a rectangle, an ellipse or a line to an angle, in
+   * degrees clockwise, as typing one does. A line's angle is the way it runs
+   * from its start to its end. Ink has none: turn it by an amount.
+   */
+  | { do: 'setAngle'; page?: number; id: string; angle: number }
+  /** Flips a line or a stroke of ink left to right (`horizontal`) or top to bottom (`vertical`). */
+  | { do: 'flipObject'; page?: number; id: string; across: Axis }
 
   // ---- Layers and order ----
   /**
@@ -326,6 +345,12 @@ const namesIn = <T extends string>(table: Record<T, true>): T[] => Object.keys(t
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], what: string): T {
   if (!allowed.includes(value as T)) throw new CommandError(`${what} must be one of: ${allowed.join(', ')}.`);
   return value as T;
+}
+
+/** A number of degrees a step gave. Anything else would be saved into the lesson as a place that is no number. */
+function degrees(value: unknown, what: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new CommandError(`${what} must be a number of degrees.`);
+  return value;
 }
 
 /**
@@ -566,6 +591,34 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, command) };
   },
 
+  // ---- Turning and flipping ----
+
+  turnObject({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    const object = objectOn(page, step.id);
+    refuseLocked([object], 'turned');
+    return { did: carryOut(doc, edit.turnObject(page, object, degrees(step.by, 'by'), measureText)) };
+  },
+
+  setAngle({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    const object = objectOn(page, step.id);
+    // The app shows an angle to type only for an object that has one.
+    if (angleOf(object) === null) throw new CommandError(`"${step.id}" is ${object.type}, which has no angle to set. It is turned by an amount.`);
+    refuseLocked([object], 'turned');
+    return { did: carryOut(doc, edit.setAngle(page, object, degrees(step.angle, 'angle'), measureText)) };
+  },
+
+  flipObject({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    const across = oneOf(step.across, namesIn(AXES), 'across');
+    const object = objectOn(page, step.id);
+    // The app offers a flip only where it shows: for a line or a stroke of ink.
+    if (!canBeFlipped(object)) throw new CommandError(`"${step.id}" is a kind of object that is not flipped.`);
+    refuseLocked([object], 'flipped');
+    return { did: carryOut(doc, edit.flipObject(page, object, across)) };
+  },
+
   // ---- Layers and order ----
 
   restackObjects({ doc }, step) {
@@ -725,7 +778,12 @@ export interface LessonDescription {
       movedInClass: [dx: number, dy: number];
       /** The ids of the objects it shows or hides when tapped. */
       showsOrHides: string[];
-      /** The rectangle it covers where it was prepared, in points, or `null` for a kind from a newer version. */
+      /** How far it is turned about its top-left corner, in degrees clockwise: 0 if it is not, and for a line or ink, which keep no angle. */
+      turned: number;
+      /**
+       * The rectangle it covers where it was prepared, in points: the upright
+       * rectangle around it as it is drawn, turned if it is. `null` for a kind from a newer version.
+       */
       box: Bounds | null;
     }>;
   }>;
@@ -750,6 +808,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         locked: object.locked === true,
         movedInClass: classOffset(object),
         showsOrHides: [...tapTargets(object)],
+        turned: rotationOf(object),
         box: boundsOf(object, page, measureText),
       })),
     })),

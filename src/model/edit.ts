@@ -22,7 +22,7 @@ import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
 import { strokeTouches, toHundredths } from './ink';
 import type { PenStyle } from './ink';
-import { fitPatch, footingOf, movePatch } from './kinds';
+import { angleOf, fitPatch, flipPatch, footingOf, movePatch } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
@@ -33,6 +33,7 @@ import { resizePatch } from './resize';
 import type { Handle } from './resize';
 import type { ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
+import { turnPatch } from './turn';
 import type { StackPatch, StackShift } from './stack';
 import { hugWidth, isBlank } from './text';
 import type { TextStyle } from './text';
@@ -539,6 +540,64 @@ function fitted(page: Page, object: LessonObject, to: FrameChange, label: string
   // Only a move across can change how far a box is from the page's right edge.
   const patch = to.x === undefined ? fit : measuredAgain(object, fit, page.size[0], measureText);
   return differsFrom(object, patch) ? updateObject(page.id, object.id, patch, label) : null;
+}
+
+// ---- Turning and flipping ----
+
+/*
+ * One object at a time, as one is resized. What a turn or a flip does to each
+ * kind of object is its kind's to say, in the table of kinds. A stroke of
+ * class ink is never turned or flipped: it is not picked up one at a time.
+ */
+
+/**
+ * Turns an object about its middle by an amount, in degrees clockwise, as
+ * dragging its turning handle does, as one step. Its size is not changed and
+ * its middle stays where it is. A text box, a rectangle or an ellipse saves
+ * the angle it ends at. A line or a stroke of ink has its ends or points
+ * moved. `null` for no turn, for an object that is locked, and for a kind
+ * from a newer build.
+ */
+export function turnObject(
+  page: Page,
+  object: LessonObject,
+  degrees: number,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
+  if (isLocked(object, locks) || isClassInk(object)) return null;
+  const patch = turnPatch(object, degrees, page, measureText);
+  return patch && differsFrom(object, patch) ? updateObject(page.id, object.id, patch, 'Turn') : null;
+}
+
+/**
+ * Turns an object to an angle, in degrees clockwise, as typing one does: by
+ * however far that is from the angle it shows now. Any number will do: 400
+ * is 40, and -30 is 330. `null` for the angle it has already, for an object
+ * that is locked, and for one that shows no angle to set, as ink does not.
+ */
+export function setAngle(
+  page: Page,
+  object: LessonObject,
+  angle: number,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
+  const now = angleOf(object);
+  // To a hundredth of a degree, as an angle is saved: nearer than that is the angle it has.
+  return now === null ? null : turnObject(page, object, toHundredths(angle - now), measureText, locks);
+}
+
+/**
+ * Flips a line or a stroke of ink within the rectangle it covers, left to
+ * right (`horizontal`) or top to bottom (`vertical`), as one step. `null`
+ * for a kind of object that is not flipped, for one that is locked, and when
+ * flipping leaves it as it was, as a level line flipped top to bottom is.
+ */
+export function flipObject(page: Page, object: LessonObject, across: Axis, locks: Locks = 'kept'): Command | null {
+  if (isLocked(object, locks) || isClassInk(object)) return null;
+  const patch = flipPatch(object, across);
+  return patch && differsFrom(object, patch) ? updateObject(page.id, object.id, patch, 'Flip') : null;
 }
 
 // ---- Layers and order ----
