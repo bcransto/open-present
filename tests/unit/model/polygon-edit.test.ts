@@ -437,3 +437,36 @@ describe('a polygon with every corner in one line', () => {
     expect(handles(dot)).toEqual([]);
   });
 });
+
+describe('a flip that leaves what it flips exactly as it was', () => {
+  const level: PolygonObject = { ...triangle, points: [[100, 300], [200, 300], [150, 300]] };
+  const upright: PolygonObject = { ...triangle, points: [[300, 100], [300, 200], [300, 150]] };
+  const on = (object: LessonObject): Page => ({ id: 'p1', size: [612, 792], background: null, objects: [object] });
+
+  it('is nothing to do for a polygon with every corner in one line, flipped across that line', () => {
+    expect(edit.flipObject(on(level), level, 'vertical', measureText)).toBeNull();
+    expect(edit.flipObject(on(upright), upright, 'horizontal', measureText)).toBeNull();
+    // Flipped end for end it does change: its corners change places along the line.
+    expect(edit.flipObject(on(level), level, 'horizontal', measureText)).not.toBeNull();
+    expect(edit.flipObject(on(upright), upright, 'vertical', measureText)).not.toBeNull();
+  });
+
+  it('is nothing to do for a stroke of ink drawn dead level, flipped top to bottom, or dead upright, flipped left to right', () => {
+    const stroke = (points: Array<[number, number, number]>): LessonObject => ({ id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 3, points }) as LessonObject;
+    const across = stroke([[100, 300, 0.5], [150, 300, 0.7], [200, 300, 0.5]]);
+    const down = stroke([[300, 100, 0.5], [300, 200, 0.5]]);
+    expect(edit.flipObject(on(across), across, 'vertical', measureText)).toBeNull();
+    expect(edit.flipObject(on(down), down, 'horizontal', measureText)).toBeNull();
+    expect(edit.flipObject(on(across), across, 'horizontal', measureText)).not.toBeNull();
+  });
+
+  it('is still a flip for one that is turned to a slant: it is then turned the other way, though its corners stay', () => {
+    const slanted: PolygonObject = { ...level, rotation: 30 };
+    const doc = new LessonDocument({ lesson: { ...blankLesson().lesson, pages: [on(slanted)] }, assets: new Map() });
+    run(doc, edit.flipObject(doc.lesson.pages[0]!, slanted, 'vertical', measureText));
+    expect(doc.lesson.pages[0]!.objects[0]).toEqual({ ...level, rotation: 330 });
+    // Turned half-way round, the other way is the same way, and there is nothing to do.
+    const halfWay: PolygonObject = { ...level, rotation: 180 };
+    expect(edit.flipObject(on(halfWay), halfWay, 'vertical', measureText)).toBeNull();
+  });
+});

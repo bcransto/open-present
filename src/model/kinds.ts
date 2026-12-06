@@ -209,6 +209,20 @@ function mirroredIn(box: Bounds, across: Axis): (x: number, y: number) => [x: nu
   return across === 'horizontal' ? (x, y) => [2 * box.left + box.width - x, y] : (x, y) => [x, 2 * box.top + box.height - y];
 }
 
+/**
+ * The change a flip makes to something that is its points and an angle about
+ * their middle, given its points mirrored: those points, and the angle the
+ * other way round. Whatever the flip leaves exactly as it was is left out, so
+ * that a flip which changes nothing can be told to be nothing to do: one
+ * whose points are all in a line, flipped across that line.
+ */
+function flippedTo<P extends readonly number[]>(object: { points: P[]; rotation?: number }, mirrored: P[]): ObjectPatch {
+  const moved = mirrored.some((point, index) => point.some((number, part) => number !== object.points[index]![part]));
+  const rotation = object.rotation ?? 0;
+  const turned = fullTurn(-rotation);
+  return { ...(moved && { points: mirrored }), ...(turned !== rotation && { rotation: turned === 0 ? undefined : turned }) };
+}
+
 /** The way a line at an angle runs, as a step of length one. A level or an upright one runs exactly along the page's own lines. */
 function wayAt(angle: number): Point {
   const within = fullTurn(angle);
@@ -384,9 +398,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
      */
     flip(object, across) {
       const mirrored = mirroredIn(inkBounds(object.points, 0), across);
-      const points = object.points.map(([x, y, pressure]) => inkPoint(...mirrored(x, y), pressure));
-      const rotation = object.rotation ?? 0;
-      return rotation === 0 ? { points } : { points, rotation: fullTurn(-rotation) };
+      return flippedTo(object, object.points.map(([x, y, pressure]) => inkPoint(...mirrored(x, y), pressure)));
     },
   },
   image: {
@@ -454,9 +466,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // As a stroke of ink is: mirrored in the box around its corners, and turned the other way by as much.
     flip(object, across) {
       const mirrored = mirroredIn(polygonBounds(object.points), across);
-      const points = object.points.map(([x, y]) => corner(...mirrored(x, y)));
-      const rotation = object.rotation ?? 0;
-      return rotation === 0 ? { points } : { points, rotation: fullTurn(-rotation) };
+      return flippedTo(object, object.points.map(([x, y]) => corner(...mirrored(x, y))));
     },
   },
 };
