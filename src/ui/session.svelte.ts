@@ -879,14 +879,15 @@ export class Session implements Workspace {
   }
 
   /**
-   * The kind to show as chosen in the shape controls: the first selected
-   * shape's, else what the Shape tool draws next. `null` when what is
-   * selected is painted but is no shape, as a polygon is, and has no kind.
+   * The kind to show as chosen in the shape controls. With the Shape tool in
+   * hand it is what a drag would draw, whatever is selected: a drag lets go
+   * of the selection and draws that. Otherwise it is the first selected
+   * shape's kind, which is what the buttons would change, or `null` when
+   * nothing selected has one, as a polygon has none.
    */
   get shapeKindShown(): ShapeToDraw | null {
-    const [shape] = this.selectedShapes;
-    if (shape) return shape.shape;
-    return this.selectedPainted.length > 0 ? null : this.#shapeToDraw;
+    if (this.#tool === 'shape') return this.#shapeToDraw;
+    return this.selectedShapes[0]?.shape ?? null;
   }
 
   /** How many equal sides the next polygon drawn by a drag has. */
