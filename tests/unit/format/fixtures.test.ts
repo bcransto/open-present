@@ -7,6 +7,7 @@ import type { LessonFile } from '../../../src/format';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { sampleLessonFile } from '../../helpers/sample';
+import { turnedLessonFile } from '../../helpers/turned';
 
 /**
  * Saved `.op` files for every format version, kept forever, so every version
@@ -21,6 +22,8 @@ import { sampleLessonFile } from '../../helpers/sample';
  *   tests/fixtures/v1/drawn-in-the-app.expected.json
  *   tests/fixtures/v2/…                              the same three, saved by version 2,
  *                                                    which has the class layer
+ *   tests/fixtures/v2/turned.op                      objects with a saved angle, an optional
+ *                                                    field added to version 2
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -37,6 +40,7 @@ const fixturesDir = fileURLToPath(new URL('../../fixtures/', import.meta.url));
 const builders: Record<string, () => Promise<LessonFile>> = {
   'energy-transfer': sampleLessonFile,
   'all-objects': allObjectsLessonFile,
+  turned: turnedLessonFile,
 };
 
 /**

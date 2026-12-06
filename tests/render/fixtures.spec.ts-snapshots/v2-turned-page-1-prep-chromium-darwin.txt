@@ -1,0 +1,24 @@
+page p1, 612 x 792 points, prep
+o1  order 0  opacity 1  box 60 40 195.25 35
+    words "Turned objects"  box 60 40 195.25 35  rgb(28, 37, 48)  28px 700 normal left
+o2  order 1  opacity 1  box 90 120 168.56 131.96  turned 30
+    rect  box 90 120 168.56 131.96  fill rgb(253, 240, 196)  stroke rgb(192, 57, 43)  2px
+    words "Thirty"  box 90 120 168.56 131.96  rgb(28, 37, 48)  14px 500 normal center
+o3  order 2  opacity 1  box 330 129.79 176.78 176.78  turned 315
+    ellipse  box 330 129.79 176.78 176.78  fill none  stroke rgb(11, 110, 143)  3px
+o4  order 3  opacity 1  box 500 300 60 180  turned 90
+    words "A quarter turn, wrapped at one hundred and eighty points."  box 500 300 60 180  rgb(28, 37, 48)  16px 400 normal center
+o5  order 4  opacity 1  box 163.12 400 136.88 30  turned 180
+    words "Upside down"  box 163.12 400 136.88 30  rgb(107, 63, 160)  24px 400 italic left
+o6  order 5  opacity 1  box 72.93 470 114.67 56.13  turned 12
+    rect  box 72.93 470 114.67 56.13  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Reveal"  box 72.93 470 114.67 56.13  rgb(28, 37, 48)  14px 500 normal center
+o7  order 6  opacity 0.4  box 220 491.83 131.93 50.13  turned 347.5
+    words "Forty-two joules"  box 220 491.83 131.93 50.13  rgb(30, 123, 52)  18px 400 normal left
+o8  order 7  opacity 1  box 104.64 600 120.21 120.21  turned 45
+    rect  box 104.64 600 120.21 120.21  fill rgb(233, 226, 245)  stroke rgb(107, 63, 160)  1px
+o9  order 8  opacity 1  box 357.42 452.79 136.81 107.21  turned 200.25
+    ellipse  box 357.42 452.79 136.81 107.21  fill rgb(28, 37, 48)  stroke none  0px
+    words "Round"  box 357.42 452.79 136.81 107.21  rgb(255, 255, 255)  14px 500 normal center
+o10  order 9  opacity 1  box 420 640 40 100  turned 270
+    rect  box 420 640 40 100  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  2px

@@ -34,6 +34,17 @@ export async function whatIsOnThePage(page: Page): Promise<string> {
       for (let index = 0; index < text.length; index++) hash = ((hash << 5) + hash + text.charCodeAt(index)) >>> 0;
       return `${text.length} characters, ${hash.toString(16).padStart(8, '0')}`;
     };
+    /**
+     * How far an element is turned, for one that is: `  turned 30`, in degrees
+     * clockwise. Nothing for one that is upright, so its line reads as it did
+     * before anything could be turned. The box beside it is the upright
+     * rectangle around the element as turned.
+     */
+    const turnOf = (style: CSSStyleDeclaration): string => {
+      const matrix = new DOMMatrixReadOnly(style.transform);
+      if (matrix.b === 0 && matrix.a > 0) return '';
+      return `  turned ${round((((Math.atan2(matrix.b, matrix.a) * 180) / Math.PI) + 360) % 360)}`;
+    };
     const DRAWN = new Set(['rect', 'ellipse', 'circle', 'line', 'polygon', 'polyline', 'path']);
     const ownWords = (element: Element): string =>
       [...element.childNodes]
@@ -73,7 +84,7 @@ export async function whatIsOnThePage(page: Page): Promise<string> {
         out.push(`${id}  order ${style.zIndex}  not shown`);
         continue;
       }
-      out.push(`${id}  order ${style.zIndex}  opacity ${style.opacity}  ${boxOf(element)}`);
+      out.push(`${id}  order ${style.zIndex}  opacity ${style.opacity}  ${boxOf(element)}${turnOf(style)}`);
       for (const part of partsOf(element)) out.push(`    ${part}`);
     }
 
@@ -93,23 +104,32 @@ export interface DrawnBox {
   top: number;
   width: number;
   height: number;
+  /** How big the object's own box is, before it is turned. The same as `width` and `height` for one that is not turned. */
+  own: { width: number; height: number };
 }
 
 /**
  * The box each object on the page in view is drawn in, by its id, read from
- * the screen. An object that is not showing is left out.
+ * the screen: the upright rectangle around it as it is drawn, turned if it
+ * is. An object that is not showing is left out.
  */
 export async function drawnBoxes(page: Page): Promise<Record<string, DrawnBox>> {
   return page.evaluate(() => {
     const surface = document.querySelector<HTMLElement>('.op-surface')!;
     const frame = surface.getBoundingClientRect();
     const scale = frame.width / surface.offsetWidth;
-    const boxes: Record<string, { left: number; top: number; width: number; height: number }> = {};
+    const boxes: Record<string, { left: number; top: number; width: number; height: number; own: { width: number; height: number } }> = {};
     for (const element of surface.querySelectorAll<HTMLElement>('[data-object-id]')) {
       const style = getComputedStyle(element);
       if (style.display === 'none') continue;
       const box = element.getBoundingClientRect();
+      // Its own size is read with the turn taken off for a moment, before anything is painted.
+      const transform = element.style.transform;
+      element.style.transform = '';
+      const upright = element.getBoundingClientRect();
+      element.style.transform = transform;
       boxes[element.dataset.objectId!] = {
+        own: { width: upright.width / scale, height: upright.height / scale },
         left: (box.left - frame.left) / scale,
         top: (box.top - frame.top) / scale,
         width: box.width / scale,

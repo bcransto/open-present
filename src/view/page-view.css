@@ -83,6 +83,12 @@
   cursor: grabbing;
 }
 
+/* An object that is turned is turned about its own top-left corner, which is
+   the corner of its element: see object-layer.ts. */
+.op-object {
+  transform-origin: 0 0;
+}
+
 /* A stroke of permanent ink. Its place and outline are set in ink-element.ts.
    Like a shape, the box takes no clicks, and carries touch-action for the
    stroke inside it. */

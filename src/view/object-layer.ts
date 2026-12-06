@@ -1,6 +1,6 @@
 import { isKnownObject } from '../format';
 import type { KnownObject, ObjectType, Page } from '../format';
-import { classOffset, drawOrder, hasAction, isClassInk, isLocked } from '../model';
+import { classOffset, drawOrder, hasAction, isClassInk, isLocked, rotationOf } from '../model';
 import type { Locks } from '../model';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
@@ -55,8 +55,11 @@ interface Drawn {
   order: number;
   /** How it is marked: selected, hidden and so on, as one number. */
   marks: number;
-  /** How far it is shifted from its own place, as its `transform`: empty unless it has been moved in class and this is Teach. */
-  shift: string;
+  /**
+   * How it is shifted and turned from where its drawer put it, as its
+   * `transform`: empty unless it is turned, or it has been moved in class and this is Teach.
+   */
+  placing: string;
 }
 
 /**
@@ -74,6 +77,8 @@ interface Drawn {
 export class ObjectLayer {
   readonly #surface: HTMLElement;
   readonly #drawn = new Map<string, Drawn>();
+  /** Whether the page was last drawn as it is while teaching. */
+  #teaching = false;
 
   constructor(surface: HTMLElement) {
     this.#surface = surface;
@@ -83,6 +88,7 @@ export class ObjectLayer {
     const seen = new Set<string>();
     const selected = new Set(state.selection);
     const pageWidth = page.size[0];
+    this.#teaching = state.teaching;
 
     const objects = drawOrder(page.objects.filter((object) => !isClassInk(object)));
     // Stacking is set with z-index, not by moving elements around. An object
@@ -103,17 +109,7 @@ export class ObjectLayer {
         drawn.pageWidth = pageWidth;
       }
 
-      // What happened in class is shown only while teaching. It is a transform,
-      // on top of the place the drawer set, so that the object's own drawing
-      // is left alone when only the mode changes. A drag under way, in either
-      // mode, is shown with the separate `translate` property, which adds to
-      // this and is cleared when the drag ends, so neither undoes the other.
-      const [dx, dy] = state.teaching ? classOffset(object) : [0, 0];
-      const shift = dx === 0 && dy === 0 ? '' : `translate(${dx}px, ${dy}px)`;
-      if (drawn.shift !== shift) {
-        element.style.transform = shift;
-        drawn.shift = shift;
-      }
+      this.#place(drawn, object);
 
       const order = orders[index]!;
       if (drawn.order !== order) {
@@ -172,6 +168,34 @@ export class ObjectLayer {
     drawerFor(object).style(drawn.element, object, page);
     drawn.object = object;
     drawn.pageWidth = page.size[0];
+    this.#place(drawn, object);
+  }
+
+  /**
+   * Shifts and turns an object's element from where its drawer put it, which
+   * is where the object's box is before it is turned and before it was moved
+   * in class. It is a transform, so the object's own drawing is left alone
+   * when only the mode changes, and so that a text box is measured as it is
+   * laid out, upright, whatever its angle.
+   *
+   * What happened in class is shown only while teaching. The object is moved
+   * that far across the page first, and then turned about its own top-left
+   * corner, which is the corner of its element. This is the one place a saved
+   * angle is drawn, for every kind that has one.
+   *
+   * A drag under way, in either mode, is shown with the separate `translate`
+   * property, which adds to this and is cleared when the drag ends, so neither
+   * undoes the other.
+   */
+  #place(drawn: Drawn, object: KnownObject): void {
+    const [dx, dy] = this.#teaching ? classOffset(object) : [0, 0];
+    const rotation = rotationOf(object);
+    const shift = dx === 0 && dy === 0 ? '' : `translate(${dx}px, ${dy}px)`;
+    const turn = rotation === 0 ? '' : `rotate(${rotation}deg)`;
+    const placing = shift && turn ? `${shift} ${turn}` : shift || turn;
+    if (drawn.placing === placing) return;
+    drawn.element.style.transform = placing;
+    drawn.placing = placing;
   }
 
   /** The element drawn for an object, if it is on the page being shown. */
@@ -191,7 +215,7 @@ export class ObjectLayer {
       const element = create();
       element.dataset.objectId = id;
       // No marks and no stacking number yet, so the first redraw sets them all.
-      drawn = { element, object: null, pageWidth: 0, order: -1, marks: -1, shift: '' };
+      drawn = { element, object: null, pageWidth: 0, order: -1, marks: -1, placing: '' };
       this.#drawn.set(id, drawn);
       this.#surface.append(element);
     }

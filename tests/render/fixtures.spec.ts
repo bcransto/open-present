@@ -103,7 +103,7 @@ for (const fixture of fixtures) {
           const onScreen = drawn[object.id]!;
           // The size of text is the one thing the model has to be told, so it is
           // told what the screen shows. Everything else it works out for itself.
-          const box = boundsOf(object, lessonPage, () => ({ width: onScreen.width, height: onScreen.height }))!;
+          const box = boundsOf(object, lessonPage, () => onScreen.own)!;
           for (const side of ['left', 'top', 'width', 'height'] as const) {
             const apart = Math.abs(onScreen[side] - box[side]);
             expect(apart, `${object.id} ${side}: drawn at ${onScreen[side]}, worked out as ${box[side]}`).toBeLessThan(SNAP);
@@ -212,6 +212,21 @@ test.describe('a damaged lesson is noticed:', () => {
     test(change.name, async ({ page }) => {
       const altered = withObjectChanged('p1', change.id, change.fields);
       await expectToBeNoticed(page, fixtures.find((fixture) => fixture.name === 'all-objects')!, 'p1', altered, change.tooFineForAPicture);
+    });
+  }
+
+  // Changes to an angle alone, on the fixture of turned objects.
+  const turns: Array<{ name: string; id: string; fields: Record<string, unknown>; tooFineForAPicture?: true }> = [
+    { name: 'a turned rectangle turned five degrees further', id: 'o2', fields: { rotation: 35 } },
+    { name: 'a turned ellipse set upright', id: 'o3', fields: { rotation: undefined } },
+    { name: 'turned text turned the other way up', id: 'o4', fields: { rotation: 270 } },
+    { name: 'text that is upside down set upright', id: 'o5', fields: { rotation: undefined } },
+    { name: 'a turned button turned a tenth of a degree', id: 'o6', fields: { rotation: 12.1 }, tooFineForAPicture: true },
+  ];
+  for (const turn of turns) {
+    test(turn.name, async ({ page }) => {
+      const altered = withObjectChanged('p1', turn.id, turn.fields);
+      await expectToBeNoticed(page, fixtures.find((fixture) => fixture.name === 'turned')!, 'p1', altered, turn.tooFineForAPicture);
     });
   }
 });

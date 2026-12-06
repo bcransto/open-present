@@ -23,6 +23,7 @@ export {
   objectKind,
   objectName,
   positionOf,
+  rotationOf,
   shapeKindName,
   touchesBox,
 } from './kinds';
