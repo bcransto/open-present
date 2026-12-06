@@ -735,7 +735,9 @@ describe('turning and flipping from steps', () => {
     const now = objects(context);
     expect(now.o1).toMatchObject({ rotation: 45, width: 200, height: 100 });
     expect(now.o2).toMatchObject({ x: 200, y: 600, width: 0, height: -200 });
-    expect((now.o3 as InkObject).points.map(([x, y]) => [x, y])).toEqual([[100, 740], [200, 740], [100, 700], [200, 700]]);
+    // Half a turn is saved as an angle. The flip mirrors the points and turns the angle the other way, which for half a turn is the same.
+    expect((now.o3 as InkObject).points.map(([x, y]) => [x, y])).toEqual([[200, 700], [100, 700], [200, 740], [100, 740]]);
+    expect(now.o3).toMatchObject({ rotation: 180 });
     expect(now.o4).toMatchObject({ rotation: 270 });
     expect(validateLesson(context.doc.lesson)).toMatchObject({ ok: true });
   });
@@ -744,7 +746,6 @@ describe('turning and flipping from steps', () => {
     const context = shapes();
     runSteps(context, [{ do: 'setLocked', ids: ['o2'], locked: true }, { do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] }]);
     const refusals: Array<[Step, string]> = [
-      [{ do: 'setAngle', id: 'o3', angle: 30 }, '"o3" is ink, which has no angle to set. It is turned by an amount.'],
       [{ do: 'flipObject', id: 'o1', across: 'horizontal' }, '"o1" is a kind of object that is not flipped.'],
       [{ do: 'flipObject', id: 'o4', across: 'vertical' }, '"o4" is a kind of object that is not flipped.'],
       [{ do: 'flipObject', id: 'o3', across: 'sideways' as 'vertical' }, 'across must be one of: horizontal, vertical.'],

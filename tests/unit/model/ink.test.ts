@@ -12,6 +12,8 @@ import {
   inkPoint,
   movePatch,
   positionOf,
+  inkMiddle,
+  inkTouched,
   strokeTouches,
 } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
@@ -237,5 +239,29 @@ describe('addPenPoint', () => {
       [0, 400, 0.5],
       [612, 792, 0.5],
     ]);
+  });
+});
+
+describe('rubbing out a turned stroke', () => {
+  /** Level from (100, 200) to (300, 200), then turned a quarter turn about its middle, (200, 200): it stands from (200, 100) to (200, 300). */
+  const stroke: InkObject = { id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 4, points: [[100, 200, 0.5], [300, 200, 0.5]], rotation: 90 };
+
+  it('goes by where the stroke is drawn, not where its points were put down', () => {
+    // Across where it now stands.
+    expect(inkTouched(stroke, [190, 120], [210, 120], 1)).toBe(true);
+    // Across where it lay before it was turned.
+    expect(inkTouched(stroke, [120, 190], [120, 210], 1)).toBe(false);
+    // An eraser held still on its top end.
+    expect(inkTouched(stroke, [200, 101], [200, 101], 1)).toBe(true);
+  });
+
+  it('is as it always was for a stroke that is not turned', () => {
+    const level: InkObject = { ...stroke, rotation: undefined };
+    expect(inkTouched(level, [120, 190], [120, 210], 1)).toBe(true);
+    expect(inkTouched(level, [190, 120], [210, 120], 1)).toBe(false);
+  });
+
+  it('is in the middle of the box round its points that it turns', () => {
+    expect(inkMiddle([[100, 200, 0.5], [300, 260, 0.5], [120, 180, 0.5]])).toEqual([200, 220]);
   });
 });

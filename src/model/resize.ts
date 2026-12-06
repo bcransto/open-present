@@ -1,9 +1,10 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
-import type { Bounds, TextMeasurer } from './geometry';
+import type { TextMeasurer } from './geometry';
 import { toHundredths } from './ink';
-import { boxOf, fitPatch, frameOf, resizingOf, rotationOf } from './kinds';
+import { fitPatch, frameOf, resizingOf, turnedBoxOf } from './kinds';
+import type { TurnedBox } from './kinds';
 import type { FrameChange, Resizing } from './kinds';
 import { clampToPage } from './shape';
 
@@ -24,15 +25,14 @@ import { clampToPage } from './shape';
  * An object's own box and how it is turned, with the two ways between the
  * page and the box's own frame, in which the box is upright.
  */
-function frameAround(box: Bounds, rotation: number) {
-  const corner: Point = [box.left, box.top];
+function frameAround({ box, rotation, about }: TurnedBox) {
   return {
     box,
     turned: rotation !== 0,
     /** Where a point of the upright box is on the page. */
-    onPage: (point: Point): Point => (rotation === 0 ? point : turnedAbout(point, corner, rotation)),
+    onPage: (point: Point): Point => (rotation === 0 ? point : turnedAbout(point, about, rotation)),
     /** Where a point on the page is in the frame the box is upright in. */
-    inFrame: (point: Point): Point => (rotation === 0 ? point : turnedAbout(point, corner, -rotation)),
+    inFrame: (point: Point): Point => (rotation === 0 ? point : turnedAbout(point, about, -rotation)),
   };
 }
 
@@ -43,8 +43,8 @@ type TurnedFrame = ReturnType<typeof frameAround>;
  * of object from a newer build.
  */
 function frameFor(object: LessonObject, page: Page, measureText: TextMeasurer): TurnedFrame | null {
-  const box = boxOf(object, page, measureText);
-  return box && frameAround(box, rotationOf(object));
+  const turned = turnedBoxOf(object, page, measureText);
+  return turned && frameAround(turned);
 }
 
 /** A corner or a side of the box around an object. */
@@ -206,8 +206,9 @@ function boxDragged(
   };
   if (across !== -1 && down !== -1) return size;
 
-  // The box's top-left corner has moved in its own frame. Where that is on
-  // the page is the object's new place: for a turned object, both numbers of it.
+  // The box's top-left corner has moved in its own frame. Every kind that is
+  // resized by its box is turned about that corner, so where the corner now
+  // is on the page is the object's new place: for a turned object, both numbers of it.
   const [cornerX, cornerY] = frame.onPage([left, top]);
   return {
     ...((frame.turned || across === -1) && { x: saved(cornerX) }),

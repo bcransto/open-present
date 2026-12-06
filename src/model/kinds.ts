@@ -32,11 +32,17 @@ interface Kind<T extends KnownObject> {
    */
   box(object: T, page: Page, measureText: TextMeasurer): Bounds;
   /**
-   * How far one's box is turned about its top-left corner, in degrees
-   * clockwise: its saved angle. 0 for a kind that keeps none, because it is
-   * turned by moving its points, which then say where it is.
+   * How far one's box is turned, in degrees clockwise: its saved angle. 0 for
+   * a kind that keeps none, because it is turned by moving its points, which
+   * then say where it is.
    */
   rotation(object: T): number;
+  /**
+   * The point of its own box that one is turned about, and so the one point
+   * of it that a turn never moves: `corner` for the box's top-left, which is
+   * where the object is said to be, or `middle` for the middle of the box.
+   */
+  pivot: 'corner' | 'middle';
   /** The numbers that place and size one, or `null` if it has none. */
   frame(object: T): Frame | null;
   /**
@@ -49,26 +55,22 @@ interface Kind<T extends KnownObject> {
   /** How one is resized by dragging, or `null` if it is not. */
   resizing(object: T): Resizing | null;
   /**
-   * The point one is turned about by hand: one that stays where it is
-   * however far round it goes, so that a turn there and back ends where it began.
-   */
-  middle(object: T, page: Page, measureText: TextMeasurer): Point;
-  /**
    * The angle one shows, as a number a person can type, in degrees clockwise:
    * its saved angle, or the way a line runs. `null` for a kind that has no
    * angle to show, because nothing about how it was turned is kept.
    */
   angle(object: T): number | null;
   /**
-   * The change that turns one by an amount, in degrees clockwise, about a
-   * point on its page. A kind with a saved angle adds to it and moves its
-   * corner round the point. A kind with none moves its points round it.
+   * The change that turns one by an amount, in degrees clockwise, about its
+   * own middle, which is given. A kind with a saved angle adds to it, and if
+   * it is turned about its corner, moves that corner round its middle. A kind
+   * with no saved angle moves its points round its middle.
    */
-  turn(object: T, degrees: number, about: Point): ObjectPatch;
+  turn(object: T, degrees: number, middle: Point): ObjectPatch;
   /**
-   * The change that flips one within the rectangle it covers: `horizontal`
-   * for left to right, `vertical` for top to bottom. `null` for a kind that
-   * is not flipped: one whose mirror image is itself, or is not wanted.
+   * The change that flips one as it is seen on the page, about its middle:
+   * `horizontal` for left to right, `vertical` for top to bottom. `null` for
+   * a kind that is not flipped: one whose mirror image is itself, or is not wanted.
    */
   flip(object: T, across: Axis): ObjectPatch | null;
 }
@@ -141,18 +143,27 @@ function turnedByAngle(object: { x: number; y: number } & Turned, degrees: numbe
 }
 
 /**
- * The point to turn saved points about. For a quarter turn, or several, it
- * is put on the hundredths the points are saved to: then every point lands
- * exactly on the hundredths, and the shape they make is exactly what it was.
- * For any other turn the points are rounded wherever they land, and the
- * point is used as it is.
+ * A number put on the hundredths, with one exactly half-way between two of
+ * them going to the even one. For the point a line is turned about, which is
+ * half-way between its ends and so can be half-way between two hundredths.
  */
-const pivotFor = (degrees: number, about: Point): Point => (degrees % 90 === 0 ? [saved(about[0]), saved(about[1])] : about);
-
-/** The middle of a box that is turned about its top-left corner. */
-function middleOfTurned(box: Bounds, rotation: number): Point {
-  return turnedAbout([box.left + box.width / 2, box.top + box.height / 2], [box.left, box.top], rotation);
+function toEvenHundredth(value: number): number {
+  const hundredths = value * 100;
+  const tied = Math.abs(hundredths - Math.floor(hundredths) - 0.5) < 1e-6;
+  return (tied ? 2 * Math.round(hundredths / 2) : Math.round(hundredths)) / 100 + 0;
 }
+
+/**
+ * The point to turn a line's ends about. For a quarter turn, or several, it
+ * is put on the hundredths the ends are saved to: then both ends land
+ * exactly on the hundredths, and the line is exactly as long as it was.
+ * Half-way goes to the even hundredth, and not always up: the line's middle
+ * can then only ever be put on the one point, however many quarter turns are
+ * made, so four of them bring the line back exactly where it began. For any
+ * other turn the ends are rounded wherever they land, and the point is used
+ * as it is.
+ */
+const pivotFor = (degrees: number, about: Point): Point => (degrees % 90 === 0 ? [toEvenHundredth(about[0]), toEvenHundredth(about[1])] : about);
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
 
@@ -173,6 +184,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     movesInClass: true,
     box: (object, page, measureText) => ({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }),
     rotation: (object) => object.rotation ?? 0,
+    // Its height is measured, not saved. About its corner, a box whose words change stays where it is.
+    pivot: 'corner',
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: null }),
     fit(_object, to) {
       if (to.height !== undefined) return null;
@@ -181,9 +194,6 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       return to.width === undefined ? patch : { ...patch, autoWidth: false };
     },
     resizing: () => ({ by: 'width', smallest: NARROWEST_TEXT_BOX }),
-    middle(object, page, measureText) {
-      return middleOfTurned({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }, object.rotation ?? 0);
-    },
     angle: (object) => object.rotation ?? 0,
     turn: turnedByAngle,
     // Mirrored writing is rarely wanted.
@@ -199,6 +209,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     box: (object) => shapeBounds(object),
     // Never on a line, which the format refuses.
     rotation: (object) => object.rotation ?? 0,
+    pivot: 'corner',
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
     fit(object, to) {
       // A line's two ends can be anywhere, and as close as they like.
@@ -206,8 +217,6 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       return given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_SHAPE_SIDE, value) : value));
     },
     resizing: (object) => (object.shape === 'line' ? { by: 'ends' } : { by: 'box', smallest: SMALLEST_SHAPE_SIDE }),
-    // For a line this is half-way between its ends.
-    middle: (object) => middleOfTurned(shapeBounds(object), object.rotation ?? 0),
     angle(object) {
       if (object.shape !== 'line') return object.rotation ?? 0;
       // The way it runs from its start to its end. Ends that are together point nowhere.
@@ -242,31 +251,35 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // A drag over ink while teaching goes to what is underneath it.
     movesInClass: false,
     box: (object) => inkBounds(object.points, object.width),
-    rotation: () => 0,
+    // Never on class ink, which the format refuses.
+    rotation: (object) => object.rotation ?? 0,
+    // A stroke has no corner of its own, and its box is known exactly from its points.
+    pivot: 'middle',
     // A stroke is where it was drawn. It is moved by dragging, and has no size to set.
     frame: () => null,
     fit: () => null,
     // A stroke made bigger would have to be made thicker too, or look thinner than it was drawn.
     resizing: () => null,
-    // Nothing about how a stroke was turned is kept: its points are where it is.
-    angle: () => null,
-    // The average of its points. The middle of the box around them would not
-    // do: that box changes shape as a stroke turns, and its middle moves.
-    middle(object) {
-      let [x, y] = [0, 0];
-      for (const point of object.points) [x, y] = [x + point[0], y + point[1]];
-      return [x / object.points.length, y / object.points.length];
+    angle: (object) => object.rotation ?? 0,
+    // About its own middle, which is the point its angle is about, so nothing but the angle changes.
+    turn(object, degrees) {
+      const rotation = fullTurn((object.rotation ?? 0) + degrees);
+      return { rotation: rotation === 0 ? undefined : rotation };
     },
-    turn(object, degrees, about) {
-      const centre = pivotFor(degrees, about);
-      return { points: object.points.map(([x, y, pressure]) => inkPoint(...turnedAbout([x, y], centre, degrees), pressure)) };
-    },
+    /*
+     * Seen on the page, a mirror image of a turned stroke is the stroke
+     * mirrored in its own frame and turned the other way by as much. The
+     * points are mirrored across the middle of the box around them, where two
+     * edges add up to a number on the hundredths, so twice is exactly back,
+     * and the angle the other way twice is the angle. The middle stays put.
+     */
     flip(object, across) {
-      // Across the middle of its points. The two edges add up to a number on the hundredths, so twice is exactly back.
       const bounds = inkBounds(object.points, 0);
       const mirrored = ([x, y, pressure]: readonly [number, number, number]) =>
         across === 'horizontal' ? inkPoint(2 * bounds.left + bounds.width - x, y, pressure) : inkPoint(x, 2 * bounds.top + bounds.height - y, pressure);
-      return { points: object.points.map(mirrored) };
+      const points = object.points.map(mirrored);
+      const rotation = object.rotation ?? 0;
+      return rotation === 0 ? { points } : { points, rotation: fullTurn(-rotation) };
     },
   },
 };
@@ -346,22 +359,45 @@ export function boxOf(object: LessonObject, page: Page, measureText: TextMeasure
 }
 
 /**
- * How far an object's box is turned about its top-left corner, in degrees
- * clockwise. 0 for one that is not turned, for a line or ink, which are
- * turned by moving their points, and for a kind from a newer build.
+ * How far an object's box is turned, in degrees clockwise. 0 for one that is
+ * not turned, for a line, which is turned by moving its ends, and for a kind
+ * from a newer build.
  */
 export function rotationOf(object: LessonObject): number {
   return isKnownObject(object) ? kindOf(object).rotation(object) : 0;
 }
 
+/** An object's own box, how far it is turned, and the point it is turned about. */
+export interface TurnedBox {
+  box: Bounds;
+  /** In degrees clockwise. */
+  rotation: number;
+  /** The point of the box that turning it does not move. */
+  about: Point;
+}
+
 /**
- * The four corners of an object's box as it is drawn, turned: the top-left
- * one first, which is the one it turns about, then top-right, bottom-right
- * and bottom-left. `null` for a kind of object from a newer build.
+ * An object's own box with how it is turned: by how much, and about which
+ * point of the box, which its kind says. Everything that needs to know where
+ * a turned object is drawn works from this. `null` for a kind of object from
+ * a newer build.
+ */
+export function turnedBoxOf(object: LessonObject, page: Page, measureText: TextMeasurer): TurnedBox | null {
+  if (!isKnownObject(object)) return null;
+  const kind = kindOf(object);
+  const box = kind.box(object, page, measureText);
+  const about: Point = kind.pivot === 'corner' ? [box.left, box.top] : [box.left + box.width / 2, box.top + box.height / 2];
+  return { box, rotation: kind.rotation(object), about };
+}
+
+/**
+ * The four corners of an object's box as it is drawn, turned: top-left
+ * first, then top-right, bottom-right and bottom-left. `null` for a kind of
+ * object from a newer build.
  */
 export function outlineOf(object: LessonObject, page: Page, measureText: TextMeasurer): [Point, Point, Point, Point] | null {
-  const box = boxOf(object, page, measureText);
-  return box && turnedCorners(box, rotationOf(object));
+  const turned = turnedBoxOf(object, page, measureText);
+  return turned && turnedCorners(turned.box, turned.rotation, turned.about);
 }
 
 /**
@@ -370,10 +406,9 @@ export function outlineOf(object: LessonObject, page: Page, measureText: TextMea
  * turned that is its box. `null` for a kind of object from a newer build.
  */
 export function boundsOf(object: LessonObject, page: Page, measureText: TextMeasurer): Bounds | null {
-  const box = boxOf(object, page, measureText);
-  if (!box) return null;
-  const rotation = rotationOf(object);
-  return rotation === 0 ? box : boundsAround(turnedCorners(box, rotation));
+  const turned = turnedBoxOf(object, page, measureText);
+  if (!turned) return null;
+  return turned.rotation === 0 ? turned.box : boundsAround(turnedCorners(turned.box, turned.rotation, turned.about));
 }
 
 /**
@@ -385,10 +420,9 @@ export function boundsOf(object: LessonObject, page: Page, measureText: TextMeas
  * kind of object from a newer build, which has no place this one knows.
  */
 export function touchesBox(object: LessonObject, box: Bounds, page: Page, measureText: TextMeasurer): boolean {
-  const own = boxOf(object, page, measureText);
-  if (!own) return false;
-  const rotation = rotationOf(object);
-  return rotation === 0 ? overlaps(own, box) : cornersTouch(turnedCorners(own, rotation), box);
+  const turned = turnedBoxOf(object, page, measureText);
+  if (!turned) return false;
+  return turned.rotation === 0 ? overlaps(turned.box, box) : cornersTouch(turnedCorners(turned.box, turned.rotation, turned.about), box);
 }
 
 /**
@@ -422,41 +456,45 @@ export function resizingOf(object: LessonObject): Resizing | null {
 
 /**
  * The angle an object shows, as a number a person can type, in degrees
- * clockwise from 0 up to 360: the saved angle of a text box, a rectangle or
- * an ellipse, or the way a line runs from its start to its end. `null` for
- * ink, which keeps no angle, and for a kind of object from a newer build.
+ * clockwise from 0 up to 360: the saved angle of a text box, a rectangle, an
+ * ellipse or a stroke of ink, or the way a line runs from its start to its
+ * end. `null` for a kind of object from a newer build.
  */
 export function angleOf(object: LessonObject): number | null {
   return isKnownObject(object) ? kindOf(object).angle(object) : null;
 }
 
 /**
- * The point an object is turned about by hand, which stays where it is
- * however far round the object goes: the middle of a text box, a rectangle or
- * an ellipse, half-way along a line, and the average of a stroke's points.
- * `null` for a kind of object from a newer build.
+ * The middle of an object as it is drawn: the middle of its own box, turned
+ * if it is. It is the point an object is turned about by hand, and it stays
+ * where it is however far round the object goes: the middle of a text box, a
+ * rectangle, an ellipse or the box around a stroke's points, and half-way
+ * along a line. `null` for a kind of object from a newer build.
  */
 export function middleOf(object: LessonObject, page: Page, measureText: TextMeasurer): [x: number, y: number] | null {
-  if (!isKnownObject(object)) return null;
-  const [x, y] = kindOf(object).middle(object, page, measureText);
-  return [x, y];
+  const turned = turnedBoxOf(object, page, measureText);
+  if (!turned) return null;
+  const { box, rotation, about } = turned;
+  return turnedAbout([box.left + box.width / 2, box.top + box.height / 2], about, rotation);
 }
 
 /**
  * The change that turns an object by an amount, in degrees clockwise, about
- * a point on its page, or `null` for a kind of object from a newer build. A
- * text box, a rectangle or an ellipse saves the angle it ends at and the
- * corner that puts it there. A line or a stroke of ink has its ends or its
- * points moved, and saves nothing else.
+ * its own middle, or `null` for a kind of object from a newer build. A text
+ * box, a rectangle or an ellipse saves the angle it ends at and the corner
+ * that puts it there. A stroke of ink saves the angle alone: its points are
+ * left as they were drawn. A line has its two ends moved, and saves no angle.
  */
-export function turnAboutPatch(object: LessonObject, degrees: number, about: Point): ObjectPatch | null {
-  return isKnownObject(object) ? kindOf(object).turn(object, degrees, about) : null;
+export function turnPatchOf(object: LessonObject, degrees: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
+  const middle = middleOf(object, page, measureText);
+  return middle && isKnownObject(object) ? kindOf(object).turn(object, degrees, middle) : null;
 }
 
 /**
- * The change that flips an object within the rectangle it covers, left to
- * right (`horizontal`) or top to bottom (`vertical`), or `null` if it is not
- * flipped: a text box, a rectangle, an ellipse, and a kind from a newer build.
+ * The change that flips an object as it is seen on the page, about its
+ * middle: left to right (`horizontal`) or top to bottom (`vertical`). `null`
+ * if it is not flipped: a text box, a rectangle, an ellipse, and a kind from
+ * a newer build.
  */
 export function flipPatch(object: LessonObject, across: Axis): ObjectPatch | null {
   return isKnownObject(object) ? kindOf(object).flip(object, across) : null;

@@ -89,6 +89,13 @@
   transform-origin: 0 0;
 }
 
+/* But for a stroke of ink, which is turned about the middle of the box
+   around its points. Its element is that box with half the stroke's width
+   all round, so its middle is the same point. */
+.op-object.op-ink {
+  transform-origin: 50% 50%;
+}
+
 /* A stroke of permanent ink. Its place and outline are set in ink-element.ts.
    Like a shape, the box takes no clicks, and carries touch-action for the
    stroke inside it. */

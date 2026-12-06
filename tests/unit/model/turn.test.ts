@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { InkObject, InkPoint, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
+import type { InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
 import { angleOf, canBeFlipped, middleOf, flipPatch, turnDragged, turnHandleOf, turnPatch } from '../../../src/model';
+import { turnedAbout } from '../../../src/model/geometry';
 import { measureText } from '../../helpers/editing';
 
 /**
  * Turning and flipping, worked out with no screen: the angle an object shows,
  * the change that turns it about its middle, the change that flips it, and
- * where the handle it is turned by is.
+ * where the handle it is turned by is. A stroke of ink saves an angle and
+ * keeps its points. A line saves nothing and has its two ends moved.
  */
 
 const look = { layer: 'middle', z: 0, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
@@ -43,29 +45,32 @@ describe('the angle an object shows', () => {
     expect(angleOf({ ...line, width: 0, height: 0 })).toBe(0);
   });
 
-  it('is nothing for ink, which keeps no angle, and for a kind from a newer build', () => {
-    expect(angleOf(ink)).toBeNull();
+  it('is the saved angle of a stroke of ink too, and nothing for a kind from a newer build', () => {
+    expect(angleOf(ink)).toBe(0);
+    expect(angleOf({ ...ink, rotation: 212.5 })).toBe(212.5);
     expect(angleOf(star)).toBeNull();
   });
 });
 
 describe('the middle an object turns about', () => {
-  it('is the middle of a box, half-way along a line, and the average of a stroke’s points', () => {
+  it('is the middle of its box, and half-way along a line', () => {
     expect(middle(rect)).toEqual([300, 350]);
     expect(middle(line)).toEqual([200, 500]);
     expect(middle(text)).toEqual([150, 612.5]);
+    // The middle of the box around a stroke's points, wherever most of them are.
     expect(middle(ink)).toEqual([150, 720]);
-    // Not the middle of the box round its points, which moves as a stroke turns.
-    expect(middle({ ...ink, points: [[100, 700, 0.5], [100, 740, 0.5], [200, 740, 0.5]] })[1]).toBeCloseTo(726.67, 2);
+    expect(middle({ ...ink, points: [[100, 700, 0.5], [100, 740, 0.5], [200, 740, 0.5]] })).toEqual([150, 720]);
     expect(middleOf(star, page, measureText)).toBeNull();
   });
 
   it('stays where it is when the object is turned', () => {
-    for (const object of [rect, ellipse, text, line, ink]) {
+    for (const object of [rect, ellipse, text, line]) {
       const [x, y] = middle(turned(object, 37));
       expect(Math.abs(x - middle(object)[0]), object.id).toBeLessThanOrEqual(0.01);
       expect(Math.abs(y - middle(object)[1]), object.id).toBeLessThanOrEqual(0.01);
     }
+    // A stroke's middle is where its points say, which a turn does not touch: it does not move at all.
+    for (const degrees of [37, 90, 201.25]) expect(middle(turned(ink, degrees))).toEqual(middle(ink));
   });
 });
 
@@ -130,75 +135,61 @@ describe('turning a line', () => {
     expect(angleOf(turned(line, 90))).toBe(90);
     expect(angleOf(turned(line, 30))).toBeCloseTo(30, 1);
   });
-});
 
-describe('turning a stroke of ink', () => {
-  it('moves every point about the middle of its box, and leaves the pressure alone', () => {
-    expect(turn(ink, 90)).toEqual({ points: [[170, 670, 0.3], [170, 770, 0.9], [130, 670, 0.5], [130, 770, 0.5]] });
-    expect(turn(ink, 180)).toEqual({ points: [[200, 740, 0.3], [100, 740, 0.9], [200, 700, 0.5], [100, 700, 0.5]] });
-  });
-
-  /** A wobbly stroke of forty points on the hundredths, as a pen leaves. */
-  const wobbly: InkObject = {
-    ...ink,
-    points: Array.from({ length: 40 }, (_, index): InkPoint => [
-      Math.round((120 + index * 7.137 + Math.sin(index) * 9.31) * 100) / 100,
-      Math.round((300 + Math.cos(index * 0.7) * 41.77 + index * 1.913) * 100) / 100,
-      0.5,
-    ]),
-  };
-  const furthest = (a: InkObject, b: InkObject): number =>
-    Math.max(...a.points.map((point, index) => Math.hypot(point[0] - b.points[index]![0], point[1] - b.points[index]![1])));
-  /** How far apart each pair of neighbouring points is, which is the stroke's shape whatever way up it is. */
-  const steps = (stroke: InkObject): number[] =>
-    stroke.points.slice(1).map((point, index) => Math.round(Math.hypot(point[0] - stroke.points[index]![0], point[1] - stroke.points[index]![1]) * 1e6) / 1e6);
-
-  it('keeps its shape exactly through quarter turns, and comes round to where it began', () => {
-    let stroke = wobbly;
-    for (let quarter = 1; quarter <= 4; quarter++) {
-      stroke = turned(stroke, 90);
-      expect(steps(stroke), `after ${quarter}`).toEqual(steps(wobbly));
-    }
-    // Its middle is put on the hundredths before each turn, which can step it a hundredth.
-    expect(furthest(stroke, wobbly)).toBeLessThanOrEqual(0.0142);
-  });
-
-  it('is within three hundredths of a point after a turn there and back', () => {
-    for (const degrees of [1, 17.3, 45, 123.45, 271]) {
-      const apart = furthest(turned(turned(wobbly, degrees), -degrees), wobbly);
-      // Each point is rounded twice, and the middle it turns back about is the average of rounded points.
-      // Measured on this stroke, it is a hundredth at most.
-      expect(apart, String(degrees)).toBeLessThanOrEqual(0.03);
-    }
-  });
-
-  it('gathers only a small jitter over 120 separate turns of 30 degrees', () => {
-    let stroke = wobbly;
-    for (let step = 0; step < 120; step++) stroke = turned(stroke, 30);
-    // Ten times round. Measured on this stroke, the furthest any point ends from where it began is about 0.04.
-    expect(furthest(stroke, wobbly)).toBeLessThan(0.1);
+  it('is exact through quarter turns: four of them put it back where it began', () => {
+    const odd: ShapeObject = { ...line, x: 100.03, y: 499.97, width: 199.99, height: -33.31 };
+    let now = odd;
+    for (let quarter = 0; quarter < 4; quarter++) now = turned(now, 90);
+    // Its middle is half-way between two hundredths both ways, which is the hardest case.
+    expect(now).toEqual(odd);
+    expect(turned(turned(odd, 90), -90)).toEqual(odd);
+    expect(turned(turned(odd, 180), 180)).toEqual(odd);
+    // A quarter turn leaves it exactly as long as it was: across and down change places.
+    expect(turned(odd, 90)).toMatchObject({ width: 33.31, height: 199.99 });
   });
 
   /*
-   * Every turn that is not a quarter turn rounds each point to a hundredth
-   * once, so turns one after another add up. This is the measure of it: 360
-   * separate turns, of the smallest sort, each from the stroke the last left.
-   * A drag of the handle is one turn however far it goes.
+   * Any other turn rounds each end to a hundredth of a point once. A drag of
+   * the handle is one turn however far it goes, but turns made one after
+   * another add up. This is the measure of it, for the smallest sort of turn.
    */
-  it('does not wear away: after 360 turns of one degree every point is within half a point, and it is the size it was', () => {
-    let stroke = wobbly;
-    for (let step = 0; step < 360; step++) stroke = turned(stroke, 1);
-    expect(furthest(stroke, wobbly)).toBeLessThan(0.5);
-    // It has not shrunk or grown: the points are no nearer its middle, taken together, than they were.
-    const fromMiddle = (each: InkObject): number => {
-      const [x, y] = middle(each);
-      return each.points.reduce((sum, point) => sum + Math.hypot(point[0] - x, point[1] - y), 0) / each.points.length;
-    };
-    expect(Math.abs(fromMiddle(stroke) - fromMiddle(wobbly))).toBeLessThan(0.02);
-    // And its middle has not moved.
-    expect(Math.hypot(middle(stroke)[0] - middle(wobbly)[0], middle(stroke)[1] - middle(wobbly)[1])).toBeLessThan(0.02);
+  it('is within three hundredths of a point after a turn there and back, and half a point after 360 turns of one degree', () => {
+    const ends = (each: ShapeObject): number[] => [each.x, each.y, each.x + each.width, each.y + each.height];
+    const furthest = (a: ShapeObject, b: ShapeObject): number => Math.max(...ends(a).map((value, index) => Math.abs(value - ends(b)[index]!)));
+    for (const degrees of [1, 17.3, 45, 123.45, 271]) {
+      expect(furthest(turned(turned(line, degrees), -degrees), line), String(degrees)).toBeLessThanOrEqual(0.03);
+    }
+    let now = line;
+    for (let step = 0; step < 360; step++) now = turned(now, 1);
+    expect(furthest(now, line)).toBeLessThan(0.5);
+    // It is as long as it was, to a twentieth of a point.
+    expect(Math.abs(Math.hypot(now.width, now.height) - 200)).toBeLessThan(0.05);
   });
 });
+
+describe('turning a stroke of ink', () => {
+  it('saves the angle and nothing else: its points are left exactly as they were drawn', () => {
+    expect(turn(ink, 90)).toEqual({ rotation: 90 });
+    expect(turn(ink, 12.3456)).toEqual({ rotation: 12.35 });
+    expect(turn({ ...ink, rotation: 350 }, 20)).toEqual({ rotation: 10 });
+    expect(turn(ink, 30)).not.toHaveProperty('points');
+  });
+
+  it('carries no angle at all once it is upright again', () => {
+    const patch = turn({ ...ink, rotation: 90 }, -90)!;
+    expect(patch).toEqual({ rotation: undefined });
+    expect(Object.keys(patch)).toEqual(['rotation']);
+  });
+
+  it('cannot wear: however many times it is turned, its points are the very ones it began with', () => {
+    let stroke = ink;
+    for (let step = 0; step < 360; step++) stroke = turned(stroke, 7.31);
+    expect(stroke.points).toBe(ink.points);
+    // 360 turns of 7.31 degrees is 2631.6, which is 111.6 past seven times round.
+    expect(stroke.rotation).toBe(111.6);
+  });
+});
+
 
 describe('flipping', () => {
   it('is for lines and ink, and not for a text box, a rectangle or an ellipse', () => {
@@ -215,15 +206,29 @@ describe('flipping', () => {
     expect(flipPatch(slanted, 'vertical')).toEqual({ y: 400, height: 100 });
   });
 
-  it('mirrors every point of a stroke, and leaves the pressure alone', () => {
+  it('mirrors every point of a stroke that is not turned, and leaves the pressure alone', () => {
     expect(flipPatch(ink, 'horizontal')).toEqual({ points: [[200, 700, 0.3], [100, 700, 0.9], [200, 740, 0.5], [100, 740, 0.5]] });
     expect(flipPatch(ink, 'vertical')).toEqual({ points: [[100, 740, 0.3], [200, 740, 0.9], [100, 700, 0.5], [200, 700, 0.5]] });
+  });
+
+  it('flips a turned stroke as it is seen on the page: its points are mirrored and its angle is turned the other way', () => {
+    const tilted: InkObject = { ...ink, rotation: 30 };
+    expect(flipPatch(tilted, 'horizontal')).toEqual({ points: [[200, 700, 0.3], [100, 700, 0.9], [200, 740, 0.5], [100, 740, 0.5]], rotation: 330 });
+    expect(flipPatch(tilted, 'vertical')).toEqual({ points: [[100, 740, 0.3], [200, 740, 0.9], [100, 700, 0.5], [200, 700, 0.5]], rotation: 330 });
+
+    // Where each point is drawn afterwards is the mirror image, across the stroke's middle, of where it was drawn before.
+    const drawn = (each: InkObject): number[][] =>
+      each.points.map(([x, y]) => turnedAbout([x, y], middle(each), each.rotation ?? 0).map((value) => Math.round(value * 1000) / 1000 + 0));
+    const flipped = { ...tilted, ...flipPatch(tilted, 'horizontal') } as InkObject;
+    expect(drawn(flipped)).toEqual(drawn(tilted).map(([x, y]) => [Math.round((300 - x!) * 1000) / 1000, y]));
+    // And its middle has not moved.
+    expect(middle(flipped)).toEqual(middle(tilted));
   });
 
   it('gives back the very same line or stroke when done twice', () => {
     const odd: InkObject = { ...ink, points: [[100.01, 700.07, 0.3], [133.33, 741.19, 0.9], [200.02, 739.99, 0.5]] };
     for (const across of ['horizontal', 'vertical'] as const) {
-      for (const object of [slanted, odd, { ...slanted, x: 100.03, width: 199.99 }]) {
+      for (const object of [slanted, odd, { ...odd, rotation: 123.45 }, { ...slanted, x: 100.03, width: 199.99 }]) {
         const once = { ...object, ...flipPatch(object, across) } as LessonObject;
         expect({ ...once, ...flipPatch(once, across) }).toEqual(object);
       }
@@ -252,9 +257,10 @@ describe('how far a drag of the turning handle turns an object', () => {
     expect(drag({ ...rect, rotation: 10 }, [300, 250], to, true)).toBeCloseTo(35, 8);
   });
 
-  it('is by a multiple of 15 degrees with Shift, for ink, which shows none', () => {
+  it('is to a multiple of 15 degrees with Shift for ink too, which has an angle of its own', () => {
     const to: [number, number] = [150 + 50 * Math.sin((40 * Math.PI) / 180), 720 - 50 * Math.cos((40 * Math.PI) / 180)];
     expect(drag(ink, [150, 670], to, true)).toBeCloseTo(45, 8);
+    expect(drag({ ...ink, rotation: 10 }, [150, 670], to, true)).toBeCloseTo(35, 8);
   });
 
   it('is nothing with the pointer on the very middle, where there is no direction', () => {

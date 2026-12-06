@@ -257,6 +257,24 @@ describe('a turned object', () => {
     }
   });
 
+  const stroke = (fields: Record<string, unknown>): unknown => ({
+    id: 'o3', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 3, points: [[10, 10, 0.5], [40, 20, 0.5]], ...fields,
+  });
+
+  it('may be a stroke of ink, with the same angles', () => {
+    for (const rotation of [0, 0.01, 90, 359.99]) expect(validateObject(stroke({ rotation })), String(rotation)).toMatchObject({ ok: true });
+    for (const rotation of [-1, 360, '30', null]) {
+      const result = validateObject(stroke({ rotation }));
+      expect(!result.ok && result.issues.map((issue) => issue.path), String(rotation)).toEqual(['rotation']);
+    }
+  });
+
+  it('is refused if it is class ink, which is never turned', () => {
+    const result = validateObject(stroke({ layer: 'class', rotation: 30 }));
+    expect(!result.ok && result.issues.map(describeIssue)).toEqual(['rotation must not be given for ink on the class layer, which is never turned']);
+    expect(validateObject(stroke({ layer: 'class' }))).toMatchObject({ ok: true });
+  });
+
   it('is refused if it is a line, which is turned by its ends', () => {
     const result = validateObject(turned({ shape: 'line', rotation: 30 }));
     expect(!result.ok && result.issues.map(describeIssue)).toEqual(['rotation must not be given for a line, which is turned by moving its ends']);

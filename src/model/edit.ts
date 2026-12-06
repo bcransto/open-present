@@ -21,7 +21,7 @@ import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
-import { strokeTouches, toHundredths } from './ink';
+import { inkTouched, toHundredths } from './ink';
 import type { PenStyle } from './ink';
 import { angleOf, fitPatch, flipPatch, footingOf, movePatch, rotationOf } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
@@ -330,7 +330,7 @@ export function drawStroke(page: Page, id: string, kind: 'permanent' | 'class', 
 /**
  * The ids of the strokes an eraser touches as it moves from one point to
  * another: class ink always, and permanent ink too when asked. A locked
- * stroke is passed over.
+ * stroke is passed over. A turned stroke is touched where it is drawn.
  *
  * @param radius how far the eraser reaches, in points
  */
@@ -348,7 +348,7 @@ export function strokesTouched(
         isInkObject(object) &&
         (permanentToo || isClassInk(object)) &&
         !isLocked(object, locks) &&
-        strokeTouches(object.points, object.width, from, to, radius),
+        inkTouched(object, from, to, radius),
     )
     .map((object) => object.id);
 }

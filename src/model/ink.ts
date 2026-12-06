@@ -1,5 +1,6 @@
 import { getStroke } from 'perfect-freehand';
-import type { InkPoint } from '../format';
+import type { InkObject, InkPoint } from '../format';
+import { turnedAbout } from './geometry';
 import type { Bounds } from './geometry';
 import { clampToPage } from './shape';
 
@@ -99,6 +100,16 @@ export function inkBounds(points: readonly InkPoint[], width: number): Bounds {
   return { left, top, width: Math.max(...xs) + width / 2 - left, height: Math.max(...ys) + width / 2 - top };
 }
 
+/**
+ * The middle of the box around a stroke's points, which is the point a
+ * turned stroke is turned about. It depends only on the points, which turning
+ * never changes, so it stays where it is however far round the stroke goes.
+ */
+export function inkMiddle(points: readonly InkPoint[]): [x: number, y: number] {
+  const bounds = inkBounds(points, 0);
+  return [bounds.left + bounds.width / 2, bounds.top + bounds.height / 2];
+}
+
 /** How far a point is from the line between two others. */
 function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax;
@@ -152,4 +163,18 @@ export function strokeTouches(
     if (distanceBetweenSegments(from, to, points[i - 1]!, points[i]!) <= reach) return true;
   }
   return false;
+}
+
+/**
+ * True if a circle touches a stroke of ink as it is drawn, anywhere along
+ * the straight line the circle travelled: see `strokeTouches`. A stroke that
+ * is turned keeps its points where they were put down, so the circle's path
+ * is turned back the same amount about the stroke's middle, and met with the
+ * points there.
+ */
+export function inkTouched(stroke: InkObject, from: readonly [number, number], to: readonly [number, number], radius: number): boolean {
+  const rotation = stroke.rotation ?? 0;
+  if (rotation === 0) return strokeTouches(stroke.points, stroke.width, from, to, radius);
+  const middle = inkMiddle(stroke.points);
+  return strokeTouches(stroke.points, stroke.width, turnedAbout(from, middle, -rotation), turnedAbout(to, middle, -rotation), radius);
 }

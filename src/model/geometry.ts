@@ -49,11 +49,13 @@ export function turnedAbout(point: Point, about: Point, degrees: number): [x: nu
   return [about[0] + (dx * cos - dy * sin) + 0, about[1] + (dx * sin + dy * cos) + 0];
 }
 
-/** The four corners of a rectangle turned about its own top-left corner: that one first, then the way the clock goes. */
-export function turnedCorners(box: Bounds, degrees: number): [Point, Point, Point, Point] {
-  const corner: Point = [box.left, box.top];
-  const at = (across: number, down: number): Point => turnedAbout([box.left + across, box.top + down], corner, degrees);
-  return [corner, at(box.width, 0), at(box.width, box.height), at(0, box.height)];
+/**
+ * The four corners of a rectangle turned about a point: its top-left corner
+ * first, then the way the clock goes.
+ */
+export function turnedCorners(box: Bounds, degrees: number, about: Point): [Point, Point, Point, Point] {
+  const at = (across: number, down: number): Point => turnedAbout([box.left + across, box.top + down], about, degrees);
+  return [at(0, 0), at(box.width, 0), at(box.width, box.height), at(0, box.height)];
 }
 
 /** The upright rectangle around some points. */

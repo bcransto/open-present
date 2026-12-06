@@ -27,6 +27,8 @@ const words = { type: 'text', layer: 'middle', z: 1, fontSize: 20, bold: false, 
 const upsideDown: TextObject = { ...words, id: 'o4', x: 300, y: 600, width: 100, text: 'Ten digits', rotation: 180 };
 const line: ShapeObject = { id: 'o5', type: 'shape', shape: 'line', ...look, x: 100, y: 500, width: 200, height: -100 };
 const ink: InkObject = { id: 'o6', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 4, points: [[100, 700, 0.5], [200, 720, 0.5]] };
+/** The same stroke, a quarter turn about the middle of its points, (150, 710): it runs down the page from (160, 660) to (140, 760). */
+const turnedInk: InkObject = { ...ink, id: 'o7', rotation: 90 };
 const star = { id: 'o99', type: 'star', layer: 'middle', z: 9, rotation: 45 } as LessonObject;
 
 const page: Page = { id: 'p1', size: [612, 792], background: null, objects: [upright, quarter, slanted, upsideDown, line, ink, star] };
@@ -55,8 +57,12 @@ describe('how far an object is turned', () => {
     expect([upright, quarter, slanted, upsideDown].map(rotationOf)).toEqual([0, 90, 30, 180]);
   });
 
-  it('is nothing for a line or ink, which are turned by their points, and for a kind from a newer build', () => {
-    expect([line, ink, star].map(rotationOf)).toEqual([0, 0, 0]);
+  it('is the saved angle of a stroke of ink too', () => {
+    expect([ink, turnedInk].map(rotationOf)).toEqual([0, 90]);
+  });
+
+  it('is nothing for a line, which is turned by its ends, and for a kind from a newer build', () => {
+    expect([line, star].map(rotationOf)).toEqual([0, 0]);
   });
 });
 
@@ -87,6 +93,25 @@ describe('the box, the outline and the rectangle a turned object covers', () => 
     expect(boundsOf(upright, page, measureText)).toEqual({ left: 300, top: 200, width: 200, height: 100 });
     expect(boundsOf(line, page, measureText)).toEqual({ left: 100, top: 400, width: 200, height: 100 });
     expect(boundsOf(ink, page, measureText)).toEqual({ left: 98, top: 698, width: 104, height: 24 });
+  });
+});
+
+describe('a turned stroke of ink', () => {
+  it('keeps its points as they were drawn, and its own box round them', () => {
+    expect(boxOf(turnedInk, page, measureText)).toEqual({ left: 98, top: 698, width: 104, height: 24 });
+  });
+
+  it('is turned about the middle of its points, not a corner', () => {
+    // Its box is 104 by 24 about (150, 710). A quarter turn stands it on end about that same middle.
+    expect(outlineOf(turnedInk, page, measureText)).toEqual([[162, 658], [162, 762], [138, 762], [138, 658]]);
+    expect(boundsOf(turnedInk, page, measureText)).toEqual({ left: 138, top: 658, width: 24, height: 104 });
+  });
+
+  it('is touched by a selection box where it is drawn', () => {
+    const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
+    // Where it was before it was turned, out to the right of where it is now.
+    expect(touchesBox(turnedInk, box(180, 700, 20, 20), page, measureText)).toBe(false);
+    expect(touchesBox(turnedInk, box(145, 740, 10, 10), page, measureText)).toBe(true);
   });
 });
 

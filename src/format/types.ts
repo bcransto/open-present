@@ -62,6 +62,9 @@ export interface ObjectBase {
  * How an object with a box is turned: `rotation`, in degrees clockwise as the
  * page is seen, from 0 up to but not including 360. Absent means 0.
  *
+ * This is for a text box, a rectangle and an ellipse. A stroke of ink has an
+ * angle too, about its middle: see `InkObject`.
+ *
  * It turns about its own top-left corner, the point `x` and `y` name. Its
  * `x`, `y`, `width` and `height` are its box before it is turned. The corner
  * and not the middle, because a text box's height is not in the file: it is
@@ -137,6 +140,15 @@ export interface InkObject extends ObjectBase {
   color: string;
   width: number;
   points: InkPoint[];
+  /**
+   * How far the stroke is turned, in degrees clockwise from 0 up to but not
+   * including 360. Absent means 0. Its points are where it was drawn and are
+   * not changed by turning it: it is drawn turned about the middle of the box
+   * around them. The middle and not a corner, because a stroke has no corner
+   * of its own, and the box around its points is known exactly from them, so
+   * a turn changes this one number and nothing else. Never on class ink.
+   */
+  rotation?: number;
 }
 
 /**

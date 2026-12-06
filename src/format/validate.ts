@@ -160,6 +160,11 @@ const CHECKS: Record<ObjectType, KindCheck> = {
     wantColor(value, 'color', path, report);
     wantNumber(value, 'width', path, report, { above: 0 });
     checkPoints(value.points, at(path, 'points'), report);
+    if (value.rotation !== undefined) {
+      // Class ink is drawn all together and never picked up, so it is never turned.
+      if (value.layer === 'class') report(at(path, 'rotation'), 'must not be given for ink on the class layer, which is never turned');
+      else checkRotation(value.rotation, at(path, 'rotation'), report);
+    }
   },
 };
 

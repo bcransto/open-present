@@ -3,12 +3,12 @@ import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { Point, TextMeasurer } from './geometry';
 import { toHundredths } from './ink';
-import { angleOf, middleOf, outlineOf, rotationOf, turnAboutPatch } from './kinds';
+import { angleOf, middleOf, outlineOf, rotationOf, turnPatchOf } from './kinds';
 
 /**
  * Turning an object by its handle: the change a turn about its middle makes, how far a drag of the handle turns it, and where the handle
  * is. Nothing here knows about the screen. What a turn does to each kind of
- * object is in the table of kinds: see `turnAboutPatch` and `angleOf`.
+ * object is in the table of kinds: see `turnPatchOf` and `angleOf`.
  */
 
 /** The step a turn locks to with Shift held, in degrees. */
@@ -31,9 +31,7 @@ function shortestWay(degrees: number): number {
  */
 export function turnPatch(object: LessonObject, degrees: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
   const amount = toHundredths(degrees);
-  if (amount % 360 === 0) return null;
-  const centre = middleOf(object, page, measureText);
-  return centre && turnAboutPatch(object, amount, centre);
+  return amount % 360 === 0 ? null : turnPatchOf(object, amount, page, measureText);
 }
 
 /**

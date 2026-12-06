@@ -56,8 +56,10 @@ export {
   PEN_WIDTHS,
   addPenPoint,
   inkBounds,
+  inkMiddle,
   inkPath,
   inkPoint,
+  inkTouched,
   strokeTouches,
   toHundredths,
 } from './ink';

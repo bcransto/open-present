@@ -64,8 +64,8 @@ import type {
  * something hidden, a move of something locked, a move of ink while
  * teaching, anything moved onto the class layer, and anything done to one
  * stroke of class ink but rubbing it out or keeping it, a copy of what cannot
- * be copied, a cut of something locked, an angle for ink, and a flip of
- * anything but a line or ink. Where the app tidies
+ * be copied, a cut of something locked, and a flip of anything but a line
+ * or ink. Where the app tidies
  * what it is given, so does the step: typed words lose their trailing line
  * breaks, a move and a dragged handle stop at the page's edge, and ink is
  * kept on the page.
@@ -150,9 +150,9 @@ export type Step =
    */
   | { do: 'turnObject'; page?: number; id: string; by: number }
   /**
-   * Turns a text box, a rectangle, an ellipse or a line to an angle, in
-   * degrees clockwise, as typing one does. A line's angle is the way it runs
-   * from its start to its end. Ink has none: turn it by an amount.
+   * Turns a text box, a rectangle, an ellipse, a stroke of ink or a line to
+   * an angle, in degrees clockwise, as typing one does. A line's angle is the
+   * way it runs from its start to its end.
    */
   | { do: 'setAngle'; page?: number; id: string; angle: number }
   /** Flips a line or a stroke of ink left to right (`horizontal`) or top to bottom (`vertical`). */
@@ -604,7 +604,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const object = objectOn(page, step.id);
     // The app shows an angle to type only for an object that has one.
-    if (angleOf(object) === null) throw new CommandError(`"${step.id}" is ${object.type}, which has no angle to set. It is turned by an amount.`);
+    if (angleOf(object) === null) throw new CommandError(`"${step.id}" is ${object.type}, which has no angle to set.`);
     refuseLocked([object], 'turned');
     return { did: carryOut(doc, edit.setAngle(page, object, degrees(step.angle, 'angle'), measureText)) };
   },
@@ -778,7 +778,7 @@ export interface LessonDescription {
       movedInClass: [dx: number, dy: number];
       /** The ids of the objects it shows or hides when tapped. */
       showsOrHides: string[];
-      /** How far it is turned about its top-left corner, in degrees clockwise: 0 if it is not, and for a line or ink, which keep no angle. */
+      /** How far it is turned, in degrees clockwise: 0 if it is not, and for a line, which keeps no angle. */
       turned: number;
       /**
        * The rectangle it covers where it was prepared, in points: the upright

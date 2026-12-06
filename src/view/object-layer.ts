@@ -179,9 +179,11 @@ export class ObjectLayer {
    * laid out, upright, whatever its angle.
    *
    * What happened in class is shown only while teaching. The object is moved
-   * that far across the page first, and then turned about its own top-left
-   * corner, which is the corner of its element. This is the one place a saved
-   * angle is drawn, for every kind that has one.
+   * that far across the page first, and then turned about the point its kind
+   * is turned about: its own top-left corner, which is the corner of its
+   * element, or for a stroke of ink the middle of its element, which the
+   * page's stylesheet says. This is the one place a saved angle is drawn, for
+   * every kind that has one.
    *
    * A drag under way, in either mode, is shown with the separate `translate`
    * property, which adds to this and is cleared when the drag ends, so neither

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
-import { LessonDocument, edit, footingOf, landing, limitMove } from '../../../src/model';
+import { LessonDocument, edit, footingOf, landing, limitMove, updateObject } from '../../../src/model';
 import { footingInClass } from '../../../src/model/in-class';
 import { measureText, run } from '../../helpers/editing';
 
@@ -175,8 +175,11 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
     expect(byId(page(), 'o1')).toEqual({ ...rect, x: 350, y: 250, rotation: 90 });
     run(doc, edit.turnObject(page(), get(page(), 'o2'), 90, measureText));
     expect(byId(page(), 'o2')).toEqual({ ...line, x: 200, y: 400, width: 0, height: 200 });
+    // A stroke saves the angle, after the fields it had, and its points are the very ones it had.
+    const drawn = byId<InkObject>(page(), 'o4').points;
     run(doc, edit.turnObject(page(), get(page(), 'o4'), 180, measureText));
-    expect(byId<InkObject>(page(), 'o4').points).toEqual([[200, 740, 0.3], [100, 740, 0.9], [200, 700, 0.5], [100, 700, 0.5]]);
+    expect(byId(page(), 'o4')).toEqual({ ...ink, rotation: 180 });
+    expect(byId<InkObject>(page(), 'o4').points).toBe(drawn);
   });
 
   it('saves a turned object with its angle after the fields it had, and takes the angle out again when it is upright', () => {
@@ -187,7 +190,7 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
     expect(byId(page(), 'o1')).not.toHaveProperty('rotation');
   });
 
-  it('sets the angle typed for a text box, a shape or a line, whatever it was', () => {
+  it('sets the angle typed for a text box, a shape, a line or a stroke of ink, whatever it was', () => {
     const { doc, page } = open(all);
     run(doc, edit.setAngle(page(), get(page(), 'o1'), 45, measureText));
     expect(byId<ShapeObject>(page(), 'o1').rotation).toBe(45);
@@ -198,6 +201,8 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
     expect(byId<TextObject>(page(), 'o3').rotation).toBe(270);
     run(doc, edit.setAngle(page(), get(page(), 'o2'), 90, measureText));
     expect(byId(page(), 'o2')).toEqual({ ...line, x: 200, y: 400, width: 0, height: 200 });
+    run(doc, edit.setAngle(page(), get(page(), 'o4'), 33, measureText));
+    expect(byId(page(), 'o4')).toEqual({ ...ink, rotation: 33 });
   });
 
   it('takes any number of degrees for an angle, and keeps what it saves from 0 up to 360', () => {
@@ -210,12 +215,12 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
     expect(byId(page(), 'o1')).not.toHaveProperty('rotation');
   });
 
-  it('has nothing to do for the angle it has already, for no turn, and for ink, which has no angle to set', () => {
+  it('has nothing to do for the angle it has already, and for no turn', () => {
     const { page } = open(all);
     expect(edit.setAngle(page(), get(page(), 'o1'), 0, measureText)).toBeNull();
     expect(edit.setAngle(page(), get(page(), 'o1'), 720, measureText)).toBeNull();
     expect(edit.turnObject(page(), get(page(), 'o1'), 0, measureText)).toBeNull();
-    expect(edit.setAngle(page(), get(page(), 'o4'), 30, measureText)).toBeNull();
+    expect(edit.setAngle(page(), get(page(), 'o4'), 360, measureText)).toBeNull();
   });
 
   it('flips a line or a stroke as one step, named Flip, and nothing else', () => {
@@ -245,6 +250,7 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
   it('never turns or flips one stroke of class ink', () => {
     const { page } = open(all);
     expect(edit.turnObject(page(), get(page(), 'k1'), 30, measureText)).toBeNull();
+    expect(edit.setAngle(page(), get(page(), 'k1'), 30, measureText)).toBeNull();
     expect(edit.flipObject(page(), get(page(), 'k1'), 'horizontal')).toBeNull();
   });
 
@@ -274,5 +280,53 @@ describe('changing a turned rectangle into a line', () => {
     const { doc, page } = open([upright]);
     run(doc, edit.restyleShapes(page(), ['o2'], { shape: 'line' }));
     expect(byId(page(), 'o2')).toEqual({ ...upright, shape: 'line' });
+  });
+});
+
+describe('a turned stroke of ink, carried by the other editing actions', () => {
+  /** Level from (100, 200) to (300, 200), turned a quarter turn about (200, 200): it stands from (200, 100) to (200, 300), 4 wide. */
+  const standing: InkObject = { id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 4, points: [[100, 200, 0.5], [300, 200, 0.5]], rotation: 90 };
+
+  it('is moved by moving its points, and keeps its angle', () => {
+    const { doc, page } = open([standing]);
+    run(doc, edit.moveObjects(page(), ['o1'], 10, -20, measureText));
+    expect(byId(page(), 'o1')).toEqual({ ...standing, points: [[110, 180, 0.5], [310, 180, 0.5]] });
+  });
+
+  it('is kept on the page by the rectangle it covers as drawn', () => {
+    const { doc, page } = open([standing]);
+    // It covers from 198 across and 98 down, though its points start at 100 across.
+    run(doc, edit.moveObjects(page(), ['o1'], -1000, -1000, measureText));
+    expect(byId<InkObject>(page(), 'o1').points[0]).toEqual([-98, 102, 0.5]);
+  });
+
+  it('is rubbed out where it is drawn, and not where it lay before it was turned', () => {
+    const { page } = open([standing]);
+    expect(edit.strokesTouched(page(), [190, 120], [210, 120], 2, true)).toEqual(['o1']);
+    expect(edit.strokesTouched(page(), [120, 190], [120, 210], 2, true)).toEqual([]);
+  });
+
+  it('is copied turned, by a paste, a duplicate and a drag with Option', () => {
+    const { doc, page } = open([standing]);
+    let next = 50;
+    const newId = (): string => `o${next++}`;
+    run(doc, edit.pasteObjects(page(), edit.copyObjects(page(), ['o1'])!, newId, measureText));
+    run(doc, edit.duplicateObjects(page(), ['o1'], newId, measureText));
+    run(doc, edit.dragCopies(page(), ['o1'], 40, 0, newId, measureText));
+    for (const id of ['o50', 'o51', 'o52']) expect(byId<InkObject>(page(), id).rotation, id).toBe(90);
+    expect(byId<InkObject>(page(), 'o52').points).toEqual([[140, 200, 0.5], [340, 200, 0.5]]);
+  });
+
+  it('cannot be given an angle while it is class ink: the lesson refuses the change', () => {
+    const { doc, page } = open([{ ...standing, id: 'k1', layer: 'class', rotation: undefined } as InkObject]);
+    expect(() => doc.execute(updateObject(page().id, 'k1', { rotation: 30 }))).toThrow(/class layer/);
+  });
+
+  it('flips left to right as it is seen, as one step, and twice is exactly back', () => {
+    const { doc, page } = open([{ ...standing, rotation: 30 }]);
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal'));
+    expect(byId(page(), 'o1')).toEqual({ ...standing, points: [[300, 200, 0.5], [100, 200, 0.5]], rotation: 330 });
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal'));
+    expect(byId(page(), 'o1')).toEqual({ ...standing, rotation: 30 });
   });
 });
