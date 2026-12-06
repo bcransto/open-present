@@ -537,6 +537,17 @@ test.describe('a lesson holding a kind of object from a newer version', () => {
     await openLessonFile(page, 'Stars', writeLessonFile({ lesson, assets: new Map() }));
   }
 
+  test('says so when it opens, since nothing is drawn for that object', async ({ page }) => {
+    await openWithAStar(page);
+    await expect(notice(page)).toContainText(
+      'This lesson holds 1 object of a kind this version of OpenPresent cannot show (star). It is kept, and saved with the lesson.',
+    );
+    // It is not a change, and the lesson can be worked on as usual.
+    await expect(lessonState(page)).toHaveCount(0);
+    await notice(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(notice(page)).toHaveCount(0);
+  });
+
   test('keeps that object when everything is selected and deleted', async ({ page }) => {
     await openWithAStar(page);
     const drawn = page.locator('.op-surface [data-object-id]');
