@@ -86,9 +86,9 @@ const saved = (value: number): number => toHundredths(value) + 0;
 
 /**
  * Whether a drag of one of an object's handles keeps its proportions, given
- * whether Shift is held. A rectangle or an ellipse is pulled into any shape
- * and keeps its proportions only while Shift is held, as a line keeps its
- * direction. A picture is the other way about: squashed, it is spoilt, so it
+ * whether Shift is held. A rectangle, an ellipse or a polygon is pulled into
+ * any shape and keeps its proportions only while Shift is held, as a line
+ * keeps its direction. A picture is the other way about: squashed, it is spoilt, so it
  * keeps its proportions unless Shift is held. Whatever drags a handle asks
  * here, and hands the answer to `resizePatch`.
  */
@@ -137,7 +137,7 @@ export function handlesOf(object: LessonObject, page: Page, measureText: TextMea
  * a point, as a move is.
  *
  * @param to where the handle is dragged to, in points
- * @param keepProportions true if a rectangle, an ellipse or a picture dragged
+ * @param keepProportions true if a rectangle, an ellipse, a polygon or a picture dragged
  *   by a corner is to stay the shape it was, and a line to keep its
  *   direction. Which of those Shift asks for is `keepsProportions` to say.
  */

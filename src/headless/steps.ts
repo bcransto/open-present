@@ -74,8 +74,8 @@ import type {
  * something hidden, a move of something locked, a move of ink while
  * teaching, anything moved onto the class layer, and anything done to one
  * stroke of class ink but rubbing it out or keeping it, a copy of what cannot
- * be copied, a cut of something locked, a flip of anything but a line
- * or ink, and a group with a kind of object from a newer version in it. Where the app tidies
+ * be copied, a cut of something locked, a flip of anything but a line,
+ * ink or a polygon, a polygon with a number of sides the app does not offer, and a group with a kind of object from a newer version in it. Where the app tidies
  * what it is given, so does the step: typed words lose their trailing line
  * breaks, a move and a dragged handle stop at the page's edge, and ink is
  * kept on the page.
@@ -110,7 +110,7 @@ export type Step =
    * layer, as drawn while teaching.
    */
   | { do: 'addShape'; page?: number; box: ShapeBox; shape?: ShapeKind; style?: Partial<Omit<ShapeStyle, 'shape'>>; inClass?: boolean }
-  /** Changes the kind or look of the shapes among these objects. */
+  /** Changes the fill and outline of the shapes and polygons among these objects, and the kind of the shapes. */
   | { do: 'restyleShapes'; page?: number; ids: string[]; style: Partial<ShapeStyle> }
   /** Sets the label of shapes. An empty label takes it off. */
   | { do: 'labelShapes'; page?: number; ids: string[]; label: string }
@@ -154,8 +154,8 @@ export type Step =
   /** Moves objects together by one amount, as dragging them does. */
   | { do: 'moveObjects'; page?: number; ids: string[]; by: [dx: number, dy: number] }
   /**
-   * Moves text boxes and shapes together by one amount while teaching, as
-   * dragging them then does. Where they were prepared is left as it is. One
+   * Moves text boxes, shapes, pictures and polygons together by one amount
+   * while teaching, as dragging them then does. Where they were prepared is left as it is. One
    * drawn in class was not prepared anywhere, and is simply moved.
    */
   | { do: 'moveInClass'; page?: number; ids: string[]; by: [dx: number, dy: number] }
@@ -167,8 +167,8 @@ export type Step =
   | { do: 'setFrameField'; page?: number; id: string; field: FrameField; value: number }
   /**
    * Resizes an object by dragging one of its handles to a point on the page.
-   * A rectangle or an ellipse has `top-left`, `top`, `top-right`, `right`,
-   * `bottom-right`, `bottom`, `bottom-left` and `left`. A line has `start`
+   * A rectangle, an ellipse or a polygon has `top-left`, `top`, `top-right`,
+   * `right`, `bottom-right`, `bottom`, `bottom-left` and `left`. A line has `start`
    * and `end`. A text box has `left` and `right`. A picture has the four
    * corners. `keepProportions` says whether a corner keeps the object's
    * proportions, or an end a line's direction. Left out, it is as a drag with
@@ -183,12 +183,12 @@ export type Step =
    */
   | { do: 'turnObject'; page?: number; id: string; by: number }
   /**
-   * Turns a text box, a rectangle, an ellipse, a stroke of ink or a line to
-   * an angle, in degrees clockwise, as typing one does. A line's angle is the
+   * Turns a text box, a rectangle, an ellipse, a picture, a polygon, a stroke
+   * of ink or a line to an angle, in degrees clockwise, as typing one does. A line's angle is the
    * way it runs from its start to its end.
    */
   | { do: 'setAngle'; page?: number; id: string; angle: number }
-  /** Flips a line or a stroke of ink left to right (`horizontal`) or top to bottom (`vertical`). */
+  /** Flips a line, a stroke of ink or a polygon left to right (`horizontal`) or top to bottom (`vertical`). */
   | { do: 'flipObject'; page?: number; id: string; across: Axis }
 
   // ---- Layers and order ----
@@ -713,7 +713,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const across = oneOf(step.across, namesIn(AXES), 'across');
     const object = objectOn(page, step.id);
-    // The app offers a flip only where it shows: for a line or a stroke of ink.
+    // The app offers a flip only where it shows: for a line, a stroke of ink or a polygon.
     if (!canBeFlipped(object)) throw new CommandError(`"${step.id}" is a kind of object that is not flipped.`);
     refuseLocked([object], 'flipped');
     return { did: carryOut(doc, edit.flipObject(page, object, across, measureText)) };

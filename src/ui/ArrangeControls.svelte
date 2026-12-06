@@ -23,7 +23,7 @@
   /**
    * How the one selected object is turned and flipped from here. Its angle
    * can be typed if it shows one: ink does not. It is offered a flip only if
-   * flipping it shows: a line or a stroke of ink. A locked object, selected
+   * flipping it shows: a line, a stroke of ink or a polygon. A locked object, selected
    * by its row, is not turned or flipped.
    */
   const turning = $derived.by(() => {

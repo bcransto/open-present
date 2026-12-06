@@ -1,7 +1,7 @@
 # OpenPresent
 
 A lesson presenter for a teacher's Mac and classroom panel, in the browser. It opens a PDF as page
-backgrounds, lets you add text boxes, shapes, pictures and show/hide buttons on top, draw ink over the page,
+backgrounds, lets you add text boxes, shapes, polygons, pictures and show/hide buttons on top, draw ink over the page,
 and saves everything in one `.op` lesson file.
 
 It is a static web app for Chrome on macOS. There is no server and no account: lessons are files
@@ -23,8 +23,8 @@ an ordinary Chrome tab at <https://bcransto.github.io/open-present/>.
 - In **Prep** you build the lesson. Objects can be selected, moved and edited, and the pen draws
   permanent ink. Objects set to start hidden show faintly, so you can still work on them.
 - In **Teach** you give it. The top bar goes dark, both side panels hide, and the page fills the
-  window. The pen draws class ink and the Shape tool draws shapes, both on the class layer, a text
-  box, shape or picture that is not locked can be dragged, and a tap on a button shows or hides what it is
+  window. The pen draws class ink and the Shape tool draws shapes and polygons, all on the class layer, a text
+  box, shape, polygon or picture that is not locked can be dragged, and a tap on a button shows or hides what it is
   set to. What the pen and the Shape tool need, its colours and widths or the kind of shape, sits
   in the tool strip under the tools. A button that is not locked can be both: a
   press that moves is a drag, and one that does not is a tap.
@@ -73,6 +73,42 @@ empty box of its size, crossed corner to corner, which can still be picked up, m
 An SVG that says what its own proportions are keeps them when its box is pulled out of proportion:
 it is drawn in the middle of the box, where a PNG or a JPEG would be stretched to fill it.
 
+**Polygons.** The Shape tool draws a polygon in two ways, chosen beside the rectangle, the ellipse
+and the line, in Prep and in Teach.
+
+- **Polygon** draws one with equal sides, by a drag, as a rectangle is drawn. The number of sides,
+  from 3 to 12, is set with the two buttons beside it, and starts at 5. The polygon is fitted to the
+  box that is dragged, so it can be made wide or tall, as an ellipse is a circle made wide or tall.
+  It stands on a side: a triangle or a pentagon has its point at the top, and four sides make a
+  square and not a diamond. With Shift held its sides are all the same length, and it is as big as
+  the further way the drag went. Shift can be pressed or let go at any time before the pointer
+  lifts.
+- **Freeform** draws one corner by corner. Each press puts down a corner, where the pointer is let
+  go, so a corner can be dragged into place before that. A press on the first corner closes the
+  polygon and finishes it. So does a double-click, which is a second press on the last corner, and
+  so does `Return`. The corners put down so far are shown as the polygon they make, in its
+  colours: that is exactly what finishing would save. A ring marks each corner, a dashed line runs
+  from the last one to the pointer, and the ring that a press would finish on is filled in. With
+  Shift held the side being drawn is held to a multiple of 45 degrees. Fewer than three corners
+  draw nothing. `Esc` drops the whole polygon with nothing added, and so does choosing another
+  tool or another kind to draw, turning the page, or going to Teach or back. `Esc` while a corner
+  is held drops only that corner. A colour chosen part-way is for the next polygon: the one being
+  drawn keeps the look it was begun in.
+
+Either way a polygon is saved as its corners and nothing else, so the two sorts are the same kind
+of object afterwards, and its corners are kept on the page. It is one step to undo. In Prep it is
+left selected with the Select tool, as a new shape is. In Teach it goes on the class layer and the
+Shape tool stays in hand.
+
+After that a polygon is an object like a rectangle: it is selected, dragged, nudged, locked, hidden
+at the start, put on any layer, lined up, grouped, copied, duplicated, dragged as a copy with
+Option, turned and deleted the same way, it can be a button, and unless it is locked it can be
+dragged while teaching. A click picks it up where it is drawn: on its outline or anywhere inside
+it, even with no fill, and not on the empty parts of the box around it. A selection box goes by
+that box, as it does for every object. The Shape controls set its fill, its outline and how wide
+the outline is. It has no label, and it cannot be made into a rectangle or an ellipse, nor they
+into it. One corner of a finished polygon cannot be dragged by itself to reshape it.
+
 **Selecting.** In Prep, with the Select tool, a click selects one object, and a drag that starts on
 an empty part of the page draws a box that selects whatever it touches: it need not hold an object
 whole. What is selected shows as the box moves, and `Esc` drops the box and puts the selection back
@@ -83,10 +119,11 @@ does. Selecting changes nothing in the lesson, so there is nothing to undo.
 
 **Resizing.** In Prep, with the Select tool, the one object that is selected shows handles, and
 dragging one resizes it. A rectangle or an ellipse has eight, at its corners and sides, and can be
-made no less than a point across or down. A line has one at each end, which can go anywhere. A text
+made no less than a point across or down. A polygon has the same eight, on the box around its
+corners, and dragging one scales its corners with the box: its outline stays as wide as it was. A line has one at each end, which can go anywhere. A text
 box has one at each side: only its width is set, no less than ten points, its height follows its
 words, and from then on it wraps at that width instead of hugging them. Ink has none. With Shift
-held, a rectangle or an ellipse dragged by a corner keeps its proportions, and a line keeps its
+held, a rectangle, an ellipse or a polygon dragged by a corner keeps its proportions, and a line keeps its
 direction. A picture has four, at its corners, and none on its sides, which could only squash it.
 It is the other way about with Shift: a picture keeps its proportions as it is dragged, and holding
 Shift lets it be squashed or stretched. It can be made no less than a point across or down.
@@ -109,12 +146,12 @@ with the object and stays where it is left. If it would be off the page it is on
 the object instead. An angle can also be typed in the Arrange controls, in degrees clockwise: any
 number is taken, so -30 is 330. An object that hangs over the edge of the page, and would be turned
 or flipped right off it, is brought back until ten points of it are on the page, as a drag would
-leave it. Text boxes, rectangles, ellipses, lines, pictures and permanent ink can all
+leave it. Text boxes, rectangles, ellipses, lines, polygons, pictures and permanent ink can all
 be turned.
 
-A text box, a rectangle, an ellipse, a picture and a stroke of ink each keep the angle they are turned to, and
-their box is drawn turned with them. Turning a stroke of ink changes nothing but that angle: its
-points stay exactly as they were drawn, so no amount of turning can wear it.
+A text box, a rectangle, an ellipse, a picture, a polygon and a stroke of ink each keep the angle they are turned to, and
+their box is drawn turned with them. Turning a stroke of ink or a polygon changes nothing but that angle: its
+points or corners stay exactly as they were, so no amount of turning can wear it.
 
 A line keeps no angle. It is turned by moving its two ends about the point half-way between them,
 and its angle is the way it runs from its start to its end. An angle typed for a line puts its ends
@@ -122,15 +159,15 @@ on that angle, so a line typed 0 or 90 is exactly level or upright. Its handle s
 the line at right angles to it: above a line that runs from left to right. A selected line has no
 box round it. It shows its two ends and a pale band along it.
 
-A line or a stroke of ink can also be flipped, left to right or top to bottom, with two buttons in
+A line, a stroke of ink or a polygon can also be flipped, left to right or top to bottom, with two buttons in
 the Arrange controls. It is flipped as it is seen on the page, about its middle, and twice puts it
-back exactly. A text box is not flipped, and a rectangle or an ellipse is its own mirror image, so
+back exactly. A polygon is flipped by mirroring its corners, so nothing in the file says that it was. A text box is not flipped, and a rectangle or an ellipse is its own mirror image, so
 those are not offered it. Nor is a picture: the lesson file has nowhere to say that one is a mirror image.
 
 A turned object is picked up, boxed, dragged, copied, rubbed out and typed in where it is drawn.
 Its resize handles are on its turned corners and sides, and the side opposite the one dragged
-stays where it is. A typed width or height keeps its turned top-left corner where it is, and X and
-Y are that corner. Lining up and spacing out go by the upright rectangle around a turned object,
+stays where it is, to within the hundredth of a point that a polygon's corners are saved to. A typed width or height keeps its turned top-left corner where it is, and X and
+Y are that corner: for a polygon, the top-left corner of the box around its corners, as that box is drawn. Lining up and spacing out go by the upright rectangle around a turned object,
 and that rectangle is what a drag keeps on the page. A turn itself is not stopped at the page's
 edge: it keeps the object's middle where it is. One object is turned at a time, and nothing is
 turned or flipped in Teach. Class ink is never turned.
@@ -216,12 +253,12 @@ The pen, the eraser, the Shape tool and a resize handle do not scroll the page: 
 a held pen stretches the handwriting. To write further down, scroll with two fingers or the Hand tool.
 
 **Layers.** Each page has five, bottom to top: Background (the PDF page), Base, Middle, Upper, and
-Class. New text and shapes go on Middle, and ink drawn in Prep goes on Upper. Drag a row in the
+Class. New text, shapes, polygons and pictures go on Middle, and ink drawn in Prep goes on Upper. Drag a row in the
 Layers panel to reorder it or move it to another layer.
 
-The class layer holds what was made while teaching: class ink, and shapes drawn in Teach. It is
+The class layer holds what was made while teaching: class ink, and shapes and polygons drawn in Teach. It is
 filled only in class, and nothing is moved onto it. In Prep it is a group at the top of the Layers
-panel. A shape on it has a row of its own and is an ordinary object: it can be selected, moved,
+panel. A shape or a polygon on it has a row of its own and is an ordinary object: it can be selected, moved,
 restyled, locked and deleted. All its class ink is one row, which says how many strokes there are
 and has a Clear button. To keep something made in class, drag its row down into Upper, Middle or
 Base: dragging the class ink row keeps every stroke, as permanent ink, in one step. Class ink is
@@ -252,7 +289,7 @@ preparing. A shape drawn in class was never prepared anywhere, so dragging it ju
 dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is in the tool strip while teaching, and in the Page menu while
 preparing. A copy of a page is of the page as it was prepared.
 
-**Buttons.** Any text box or shape can show or hide other objects when tapped. Select it in Prep
+**Buttons.** Any text box, shape, polygon or picture can show or hide other objects when tapped. Select it in Prep
 and tick its targets under Action. What a tap shows or hides lasts for the teaching session and
 is never saved: switching to Teach always starts from each object's own starting state.
 
@@ -332,7 +369,13 @@ With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page
 With the Select tool, Shift and a click adds an object to the selection or takes it out, and Shift
 and a dragged box adds whatever the box touches. In Prep, Option held while what is selected is
 dragged leaves it where it is and drags a copy. With the
-Shape tool, holding Shift draws a square, a circle, or a line at a multiple of 45 degrees.
+Shape tool, holding Shift draws a square, a circle, a line at a multiple of 45 degrees, or a
+polygon whose sides are all the same length.
+
+While a polygon is being drawn corner by corner, `Return` finishes it and `Esc` drops it, and
+neither does anything else: `Esc` leaves the Shape tool in hand. Those two keys are not in the
+table, or in the keymap, because they belong to the drawing while it lasts, as `Esc` belongs to a
+drag while it lasts.
 
 Option changes what a letter types: on a Mac, Option and R types ®. So `⌥R` is told by where the
 key is on the keyboard, the place a US keyboard has its R, and not by what it typed.
@@ -366,7 +409,16 @@ kept as it came under the SHA-256 of its contents, with `png`, `jpg`, `webp`, `g
 it. Saving keeps a file only while something in the lesson names it, so the file of a picture that
 has been deleted does not stay. A lesson that names a file it does not hold opens with a warning.
 
-A text box, a rectangle, an ellipse, a picture or a stroke of ink that is turned carries `rotation`: degrees
+A polygon is an object of type `polygon`: `points`, its corners, each `[x, y]`, three or more, in
+the order its sides join them, with the last joined to the first; and `fill`, `stroke` and
+`strokeWidth`, as a rectangle has them, where `null` is no fill or no outline. That is all: it has
+no place or size beside its corners, and no label. Nothing says whether it was drawn with equal
+sides or corner by corner, or whether it has been flipped. Its corners are saved to a hundredth of
+a point. The kind was added to version 2 without moving the version. A copy of the app from before
+it keeps a polygon and saves it back, as it does any kind it does not know, and draws nothing for
+it.
+
+A text box, a rectangle, an ellipse, a picture, a polygon or a stroke of ink that is turned carries `rotation`: degrees
 clockwise, from 0 up to but not including 360. The field was added to version 2 without moving the
 version, as any optional field is. An object that is not turned has no such field, so a lesson
 with nothing turned is saved exactly as before. A copy of the app from before the field draws a
@@ -380,7 +432,8 @@ in the file: turned about its corner, a box whose words change stays where it is
 A stroke of ink turns about the middle of the box around its points. Its points are where it was
 drawn, and turning does not change them. The middle and not a corner, because a stroke has no
 corner of its own, and the box around its points is known exactly from them: so a turn changes
-that one number and nothing else. A `rotation` on class ink is refused, since class ink is drawn
+that one number and nothing else. A polygon turns the same way and for the same reason, about the
+middle of the box around its corners, which are where they were before it was turned. A `rotation` on class ink is refused, since class ink is drawn
 all together and never picked up.
 
 A line that is turned or flipped has its two ends moved, and saves nothing else. A `rotation` on a
@@ -465,6 +518,18 @@ when Option is pressed or let go, which can happen with the pointer still. It go
 last told, not by the events it is handed, so a move that is repeated while the page scrolls under
 it cannot bring back a key that has since been let go.
 
+A polygon drawn corner by corner is not one press but several, so it is not a gesture. It is a
+drawing made over several presses, `Drawing` in `src/tools/types.ts`, and the same file that follows
+a gesture follows it, by the same rules: `followDrawing` in `src/tools/follow.ts`. It ends exactly
+once, finished or dropped. `Esc` drops it with nothing changed, and so does a change of tool, mode
+or page under it, or of what the Shape tool is set to draw. It is told of Shift at any time, with the pointer up or down, and never reads it from a
+pointer's event. Each of its presses is a gesture like any other, followed by `followPointer`, so
+only the pointer that pressed counts, and `Esc` while a press is held drops that press alone. A
+tool starts one from `begin`, which `Workbench` asks before `pointerDown`. From then until it ends,
+every press on the page goes to the drawing. `drawFreeform` in `src/tools/freeform.ts` is the one
+there is. Where the next corner goes, and which press finishes a polygon, are worked out in
+`src/model/polygon.ts` with no screen.
+
 `Workbench` in `src/tools/workbench.ts` starts every gesture on the page, and scrolls the page
 under one held near the top or bottom of the page area if the gesture says `scrollsAtEdge`. The
 pointer is still while the page moves, so such a gesture works from where the pointer is on the
@@ -476,7 +541,7 @@ What can be selected on the page, as against by its row in the Layers panel, is 
 and `boxSelection` beside it says what a box selects. The page view has an overlay
 (`src/view/overlay.ts`) above everything on the page, for what is shown while something is being
 done and is no part of the lesson: the selection box, the handles of the one selected object, the
-copies that a drag with Option held is about to leave, and the revealer's cover.
+copies that a drag with Option held is about to leave, the corners of a polygon being drawn, and the revealer's cover.
 With nothing selected and the revealer off it is empty, which is why no saved picture of a page
 changed when it was added.
 
@@ -497,8 +562,22 @@ does. Whether it is on is remembered by `src/storage/remembered.ts`, in the brow
 storage: one value for every window of the app, read when a window starts and written when its
 switch is turned. A window that is already open is not told when another turns it.
 
+What is painted with a fill and an outline is one question, which each kind answers in the table
+of kinds: `paintOf` in `src/model/kinds.ts`. A shape and a polygon say yes. The Shape controls show
+for whatever answers, and `restyleShapes` changes it. The kind of shape, rectangle, ellipse or
+line, is only a shape's to change.
+
+A polygon's corners are worked out in `src/model/polygon.ts` with no screen: those of one with
+equal sides fitted to a box (`regularPolygon`), the box a drag makes for it
+(`polygonBoxFromDrag`), the tidying every polygon's corners get on the way in (`cornersFrom`), and
+the corners of one fitted to a new box (`fittedCorners`), which is what resizing and a typed size
+come to. The editing function is `addPolygon`, whichever way the polygon was drawn.
+
 How an object is sized has one answer, in the table of kinds: `fitPatch` in `src/model/kinds.ts`
-gives the change that fits an object to a box, and says how small each kind can be. A number typed
+gives the change that fits an object to a box, and says how small each kind can be. The place it
+is given is where the top-left corner of the box is to be drawn, which for a kind turned about
+its middle, as a polygon is, is not the corner of the box before it is turned: such a kind works
+out where its box has to be. A number typed
 in the Arrange controls and a dragged handle both end there. Where an object's handles are, and
 the box that dragging one to a point arrives at, are worked out in `src/model/resize.ts` with no
 screen. The Select tool shows the object resized from that while the handle is dragged, and calls
@@ -510,7 +589,7 @@ that box as drawn; and the rectangle it covers (`boundsOf`), the upright rectang
 outline. All three come from `turnedBoxOf`, which gives an object's box with how far it is turned
 and the point of the box it is turned about. That point is its kind's to say, in the table of
 kinds: the top-left corner for a text box, a rectangle, an ellipse or a picture, the middle for a stroke of
-ink. A selection box goes by the outline. Lining up, spacing out, the tool's listing and
+ink or a polygon. A selection box goes by the outline. Lining up, spacing out, the tool's listing and
 `footingOf` go by the rectangle: `footingOf` is the point of an object that a move keeps on the
 page, and everything that keeps objects on the page asks it. Handles and resizing go by the
 object's own box, in the frame it is upright in. Whether a dragged corner keeps an object's
@@ -527,8 +606,8 @@ handle turns an object and where that handle is. The Select tool shows the turn 
 calls the editing function `turnObject` when the pointer lifts. A typed angle calls `setAngle` and
 a flip button `flipObject`.
 
-A turn of anything that saves an angle is exact, because nothing but the angle changes: ink among
-them. A flip is exact for a line and for ink. A line is the one thing whose points a turn moves. A
+A turn of anything that saves an angle is exact, because nothing but the angle changes: ink and
+polygons among them. A flip is exact for a line, for ink and for a polygon. A line is the one thing whose points a turn moves. A
 quarter turn of a line leaves it exactly as long, and four of them, or one there and back, leave it
 within a hundredth of a point of where it began: it is turned about its middle put on the
 hundredths, and a middle half-way between two can be put on either. Any other turn puts its ends on
@@ -607,7 +686,7 @@ way to measure it (`TextMeasurer` in `src/model/geometry.ts`).
 
 ### Adding a kind of object
 
-Text, shapes, ink and pictures are the kinds of object a page can hold. Each is set out once in each part of
+Text, shapes, ink, pictures and polygons are the kinds of object a page can hold. Each is set out once in each part of
 the code that needs to know about it. Add a new kind to `KnownObject` in `src/format/types.ts`,
 and the compiler stops at every one of them until the new kind is there too:
 
@@ -616,13 +695,15 @@ and the compiler stops at every one of them until the new kind is there too:
 | `KNOWN_TYPES` in `src/format/types.ts` | that this build knows it |
 | `CHECKS` in `src/format/validate.ts` | which fields it must have, checked on opening |
 | `FILES` in `src/format/assets.ts` | which files inside the lesson it needs, so that a missing one is warned of and a copy takes them along |
-| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button, how far its box is turned and about which point of it, the angle it shows, the change that turns it, the change that flips it or that it is not flipped, and whether it is a line between two points |
+| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the fill and outline it is painted with or that it has none, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button, how far its box is turned and about which point of it, the angle it shows, the change that turns it, the change that flips it or that it is not flipped, and whether it is a line between two points |
 | `DRAWERS` in `src/view/object-layer.ts` | how it is drawn |
 | `MARKS` in `src/ui/KindIcon.svelte` | its small picture in the panels |
 
 The compiler does not ask for three things, which have to be remembered: the kind's own styles in
 `src/view/page-view.css`, a fixture that holds one, and whichever tools and controls should act on
 it. An object of a kind this build does not know is kept, saved back and never drawn.
+
+The polygon, in stage 13, is the latest worked example: `git log --grep=olygon` lists its commits.
 
 ### The command line tool
 
@@ -694,11 +775,12 @@ each for `undo` and `redo`:
 | --- | --- |
 | `addBlankPage`, `duplicatePage`, `deletePage`, `movePage`, `setPageSize` | add a page, copy one, delete one, move one, and give a blank one a size |
 | `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting, and whether it hugs them |
-| `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change its kind and look, and label it |
+| `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change the fill and outline of shapes and polygons and the kind of shapes, and label a shape |
+| `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag draws one; with `"inClass": true` while teaching |
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
-| `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a stroke of ink or a line to an `"angle"`, and flip a line or a stroke `"across"` `horizontal` (left to right) or `vertical` |
+| `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a picture, a polygon, a stroke of ink or a line to an `"angle"`, and flip a line, a stroke or a polygon `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
 | `groupObjects`, `ungroupObjects` | make one group of two or more objects, with whatever any of them was grouped with, and take objects and the rest of their groups out of them |
@@ -727,9 +809,10 @@ height for a text box, a handle an object does not have, a tap on a button that 
 a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
-before anything has been copied, a group with a kind of object from a newer version in it, a flip of anything but a line or ink, a turn
-or a flip of an object that is locked, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
-the page's edge, and ink is kept on the page.
+before anything has been copied, a group with a kind of object from a newer version in it, a flip of anything but a line, ink or a polygon, a turn
+or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
+the page's edge, and ink and a polygon's corners are kept on the page. A polygon given fewer than three corners is not drawn, and the
+step says it did nothing, as the app draws nothing.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
 very pictures the app is checked against. And a lesson that uses every kind of step, built once in
@@ -767,6 +850,14 @@ A check beside it holds that an object turned five degrees further still fails.
   line in the list names the file it shows and how big the picture in that file is. A group draws
   nothing, so for the fixture of groups, `tests/fixtures/v2/groups.op`, the damage tests are in
   `groups.spec.ts`: a group lost or changed in the saved file must change what a click selects.
+  For the fixture of polygons, `tests/fixtures/v2/polygons.op`, a polygon's corners, angle, fill
+  and outline are changed. A polygon's line in the list gives its corners, since a corner can move
+  inside the box around the rest and leave the box as it was.
+- **Polygon tests**, in `polygons.spec.ts`, draw polygons both ways with the mouse, and work on one
+  as on a rectangle. They hold a polygon being drawn corner by corner to the rules a gesture
+  keeps: what is shown is what is saved, `Esc` drops it, so does a change of tool, mode, page or
+  of what is to be drawn, and Shift counts whenever it is pressed or let go. No test draws one
+  with a finger: they use the mouse, which is what the classroom panel sends.
 - **Picture tests**, in `pictures.spec.ts`, add pictures the three ways, and check what is stored:
   once however many times a picture is placed, made smaller when it is too big, refused when it
   is not a picture. A drop is a made-up one, since a test cannot drag a file in from Finder. It
@@ -852,8 +943,11 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: objects that appear one after another, polygons, and a library
+Being built now, a stage at a time: objects that appear one after another, and a library
 of saved objects.
+
+Not built: dragging one corner of a finished polygon to reshape it. A polygon is resized whole, by
+the box around it.
 
 Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
 read and edit lessons (the command line tool is how Claude builds lessons for now), importing

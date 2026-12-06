@@ -78,7 +78,8 @@ export interface ObjectBase {
  * page is seen, from 0 up to but not including 360. Absent means 0.
  *
  * This is for a text box, a rectangle, an ellipse and a picture. A stroke of
- * ink has an angle too, about its middle: see `InkObject`.
+ * ink and a polygon have an angle too, about their middle: see `InkObject`
+ * and `PolygonObject`.
  *
  * It turns about its own top-left corner, the point `x` and `y` name. Its
  * `x`, `y`, `width` and `height` are its box before it is turned. The corner

@@ -6,9 +6,10 @@ export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'eraser' | 'hand';
 /**
  * `prep` is for building a lesson: objects can be selected, moved and edited,
  * and the pen draws permanent ink. `teach` is for giving it: the pen draws
- * class ink and the Shape tool draws shapes, both on the class layer, and a
- * text box or shape that is not locked can be dragged, which keeps where a
- * prepared one was prepared and saves how far it was moved in class.
+ * class ink and the Shape tool draws shapes and polygons, all on the class
+ * layer, and a text box, shape, picture or polygon that is not locked can be
+ * dragged, which keeps where a prepared one was prepared and saves how far
+ * it was moved in class.
  */
 export type Mode = 'prep' | 'teach';
 

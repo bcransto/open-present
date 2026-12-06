@@ -31,7 +31,7 @@ const DRAG_THRESHOLD = 3;
  * panel, and is then dragged by itself.
  *
  * The one selected object shows handles, and a drag that starts on one
- * resizes it. With Shift held a shape keeps its proportions, and a picture,
+ * resizes it. With Shift held a shape or a polygon keeps its proportions, and a picture,
  * which keeps them otherwise, lets go of them. A drag that starts on
  * the round handle off its top edge turns it, freely, or with Shift held to
  * steps of 15 degrees. Shift can be pressed or let go at any time before the

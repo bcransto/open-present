@@ -639,7 +639,7 @@ export function setFrameField(
  * the handle is left where it was.
  *
  * @param to where the handle is dragged to, in points
- * @param keepProportions true if a rectangle, an ellipse or a picture dragged
+ * @param keepProportions true if a rectangle, an ellipse, a polygon or a picture dragged
  *   by a corner is to stay the shape it was, and a line to keep its
  *   direction. Which of those Shift asks for is `keepsProportions` to say.
  */
@@ -683,9 +683,9 @@ function fitted(page: Page, object: LessonObject, to: FrameChange, label: string
 /**
  * Turns an object about its middle by an amount, in degrees clockwise, as
  * dragging its turning handle does, as one step. Its size is not changed and
- * its middle stays where it is. A text box, a rectangle or an ellipse saves
- * the angle it ends at. A line or a stroke of ink has its ends or points
- * moved. `null` for no turn, for an object that is locked, and for a kind
+ * its middle stays where it is. A text box, a rectangle, an ellipse, a
+ * picture, a stroke of ink or a polygon saves the angle it ends at. A line
+ * has its ends moved. `null` for no turn, for an object that is locked, and for a kind
  * from a newer build.
  */
 export function turnObject(
@@ -719,8 +719,8 @@ export function setAngle(
 }
 
 /**
- * Flips a line or a stroke of ink within the rectangle it covers, left to
- * right (`horizontal`) or top to bottom (`vertical`), as one step. `null`
+ * Flips a line, a stroke of ink or a polygon within the box around it, left
+ * to right (`horizontal`) or top to bottom (`vertical`), as one step. `null`
  * for a kind of object that is not flipped, for one that is locked, and when
  * flipping leaves it as it was, as a level line flipped top to bottom is.
  * One that the flip would leave off the page is brought back onto it.

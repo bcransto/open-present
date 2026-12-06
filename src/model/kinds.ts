@@ -627,7 +627,7 @@ export function fitPatch(object: LessonObject, to: FrameChange): ObjectPatch | n
 
 /**
  * How an object is resized by dragging, or `null` if it is not: ink, and a
- * kind of object from a newer build. Where its handles are, and what dragging
+ * kind of object from a newer build. A polygon is resized as a rectangle is. Where its handles are, and what dragging
  * one does, is worked out from this in `resize`.
  */
 export function resizingOf(object: LessonObject): Resizing | null {
@@ -637,8 +637,8 @@ export function resizingOf(object: LessonObject): Resizing | null {
 /**
  * The angle an object shows, as a number a person can type, in degrees
  * clockwise from 0 up to 360: the saved angle of a text box, a rectangle, an
- * ellipse or a stroke of ink, or the way a line runs from its start to its
- * end. `null` for a kind of object from a newer build.
+ * ellipse, a picture, a polygon or a stroke of ink, or the way a line runs
+ * from its start to its end. `null` for a kind of object from a newer build.
  */
 export function angleOf(object: LessonObject): number | null {
   return isKnownObject(object) ? kindOf(object).angle(object) : null;
@@ -648,8 +648,8 @@ export function angleOf(object: LessonObject): number | null {
  * The middle of an object as it is drawn: the middle of its own box, turned
  * if it is. It is the point an object is turned about by hand, and it stays
  * where it is however far round the object goes: the middle of a text box, a
- * rectangle, an ellipse or the box around a stroke's points, and half-way
- * along a line. `null` for a kind of object from a newer build.
+ * rectangle, an ellipse, a picture, or the box around a stroke's points or a
+ * polygon's corners, and half-way along a line. `null` for a kind of object from a newer build.
  */
 export function middleOf(object: LessonObject, page: Page, measureText: TextMeasurer): [x: number, y: number] | null {
   const turned = turnedBoxOf(object, page, measureText);
@@ -661,9 +661,10 @@ export function middleOf(object: LessonObject, page: Page, measureText: TextMeas
 /**
  * The change that turns an object by an amount, in degrees clockwise, about
  * its own middle, or `null` for a kind of object from a newer build. A text
- * box, a rectangle or an ellipse saves the angle it ends at and the corner
- * that puts it there. A stroke of ink saves the angle alone: its points are
- * left as they were drawn. A line has its two ends moved, and saves no angle.
+ * box, a rectangle, an ellipse or a picture saves the angle it ends at and
+ * the corner that puts it there. A stroke of ink or a polygon saves the angle
+ * alone: its points are left as they were. A line has its two ends moved,
+ * and saves no angle.
  */
 export function turnPatchOf(object: LessonObject, degrees: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
   const middle = middleOf(object, page, measureText);
@@ -685,14 +686,14 @@ export function facePatchOf(object: LessonObject, angle: number, page: Page, mea
 /**
  * The change that flips an object as it is seen on the page, about its
  * middle: left to right (`horizontal`) or top to bottom (`vertical`). `null`
- * if it is not flipped: a text box, a rectangle, an ellipse, and a kind from
- * a newer build.
+ * if it is not flipped: a text box, a rectangle, an ellipse, a picture, and
+ * a kind from a newer build.
  */
 export function flipPatch(object: LessonObject, across: Axis): ObjectPatch | null {
   return isKnownObject(object) ? kindOf(object).flip(object, across) : null;
 }
 
-/** True if the object can be flipped: a line or a stroke of ink. */
+/** True if the object can be flipped: a line, a stroke of ink or a polygon. */
 export function canBeFlipped(object: LessonObject): boolean {
   return flipPatch(object, 'horizontal') !== null;
 }
