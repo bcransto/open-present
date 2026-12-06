@@ -28,6 +28,7 @@ export {
   movePatch,
   objectKind,
   objectName,
+  paintOf,
   positionOf,
   rotationOf,
   shapeKindName,
@@ -80,7 +81,6 @@ export {
   labelColourOn,
   shapeBounds,
   shapeFromDrag,
-  shapeStyleOf,
 } from './shape';
 export type { Paint, ShapeBox, ShapeStyle } from './shape';
 export { isInvisiblePolygon, polygonBounds } from './polygon';

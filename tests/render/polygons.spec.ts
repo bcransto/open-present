@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, LessonObject, PolygonObject } from '../../src/format';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { dragOnPage, openLessonFile, placeOf, pointOnScreen, selectedIds, setField, teach, prep, undoButton } from './helpers/page';
+import { dragOnPage, openLessonFile, placeOf, pointOnScreen, prep, selectRows, selectedIds, setField, swatch, teach, undoButton } from './helpers/page';
 
 /**
  * Polygons on a page: how one is drawn and picked up, how it is worked on as
@@ -277,5 +277,57 @@ test.describe('a polygon copied to another lesson', () => {
     await second.keyboard.press('ControlOrMeta+v');
     await expect(second.locator('.op-polygon')).toHaveCount(2);
     expect(await objectsNow(second, 'Untitled Lesson')).toEqual(objects.map((object, z) => ({ ...object, z })));
+  });
+});
+
+test.describe('the Shape controls, with a polygon selected', () => {
+  const BOX: LessonObject = { id: 'o2', type: 'shape', shape: 'rect', layer: 'middle', z: 2, x: 400, y: 300, width: 100, height: 50, fill: '#fdf0c4', stroke: null, strokeWidth: 0 } as LessonObject;
+
+  test('show its fill, its outline and how wide that is, and set them', async ({ page }) => {
+    await open(page, [polygon('o1', TRIANGLE)]);
+    const shape = page.getByRole('region', { name: 'Shape' });
+    await expect(shape).toHaveCount(0);
+    await page.mouse.click(...(await pointOnScreen(page, 100, 200)));
+    await expect(swatch(page, 'Fill', 'Pale blue')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Outline', 'Blue')).toHaveAttribute('aria-pressed', 'true');
+    await expect(shape.getByLabel('Width')).toHaveValue('2');
+
+    await swatch(page, 'Fill', 'Pale yellow').click();
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Change Shape/);
+    await swatch(page, 'Outline', 'None').click();
+    await setField(shape.getByLabel('Width'), '4.5');
+    expect(await polygonNow(page)).toEqual(polygon('o1', TRIANGLE, { fill: '#fdf0c4', stroke: null, strokeWidth: 4.5 }));
+    await expect(drawn(page, 'o1').locator('polygon')).toHaveAttribute('fill', '#fdf0c4');
+  });
+
+  test('offer no kind of shape for it to become, and no label', async ({ page }) => {
+    await open(page, [polygon('o1', TRIANGLE), BOX]);
+    await selectRows(page, 'Polygon');
+    const shape = page.getByRole('region', { name: 'Shape' });
+    await expect(shape.getByText('Fill')).toBeVisible();
+    await expect(shape.getByRole('group', { name: 'Shape kind' })).toHaveCount(0);
+    await expect(shape.getByLabel('Label')).toHaveCount(0);
+    // A rectangle has both.
+    await selectRows(page, 'Rectangle');
+    await expect(shape.getByRole('group', { name: 'Shape kind' })).toBeVisible();
+    await expect(shape.getByLabel('Label')).toBeVisible();
+  });
+
+  test('set the fill of a polygon and a rectangle selected together, as one step to undo', async ({ page }) => {
+    await open(page, [polygon('o1', TRIANGLE), BOX]);
+    await selectRows(page, 'Polygon', 'Rectangle');
+    await swatch(page, 'Fill', 'Pale purple').click();
+    expect((await objectsNow(page)).map((object) => (object as PolygonObject).fill)).toEqual(['#e9e2f5', '#e9e2f5']);
+    await page.keyboard.press('Meta+z');
+    expect((await objectsNow(page)).map((object) => (object as PolygonObject).fill)).toEqual(['#d6ecf3', '#fdf0c4']);
+  });
+
+  test('make a rectangle selected with a polygon into an ellipse, and leave the polygon a polygon', async ({ page }) => {
+    await open(page, [polygon('o1', TRIANGLE), BOX]);
+    await selectRows(page, 'Polygon', 'Rectangle');
+    await page.getByRole('region', { name: 'Shape' }).getByRole('button', { name: 'Ellipse' }).click();
+    const [first, second] = await objectsNow(page);
+    expect(first).toEqual(polygon('o1', TRIANGLE));
+    expect(second).toMatchObject({ type: 'shape', shape: 'ellipse' });
   });
 });

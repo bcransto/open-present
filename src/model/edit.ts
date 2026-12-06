@@ -24,7 +24,7 @@ import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } f
 import { inkTouched, toHundredths } from './ink';
 import type { PenStyle } from './ink';
 import { groupedWith, leftAlone, toBeGrouped } from './groups';
-import { fitPatch, flipPatch, footingOf, movePatch } from './kinds';
+import { fitPatch, flipPatch, footingOf, movePatch, paintOf } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
@@ -285,8 +285,10 @@ export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBo
 }
 
 /**
- * Changes the kind or look of the shapes among these objects, leaving any
- * that already have it.
+ * Changes the look of whatever among these objects is painted with a fill
+ * and an outline, which its kind says, and the kind of the shapes among them.
+ * Any that already has what is asked is left. A polygon takes a fill and an
+ * outline as a shape does, and has no kind of shape to change.
  *
  * A line is saved differently from a rectangle or an ellipse: it keeps no
  * angle, and its width and height say where its far end is, so they can be
@@ -295,13 +297,19 @@ export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBo
  */
 export function restyleShapes(page: Page, ids: readonly string[], change: Partial<ShapeStyle>): Command | null {
   const label = 'Change Shape';
+  const { shape: _kind, ...paint } = change;
   const commands: Command[] = [];
-  for (const shape of objectsOn(page, ids).filter(isShapeObject)) {
-    if (!differsFrom(shape, change)) continue;
-    const wasLine = shape.shape === 'line';
-    const isLine = (change.shape ?? shape.shape) === 'line';
-    const placed = wasLine === isLine ? {} : isLine ? asLine(shape) : asBox(shape);
-    commands.push(updateObject(page.id, shape.id, { ...change, ...placed }, label));
+  for (const object of objectsOn(page, ids)) {
+    if (paintOf(object) === null) continue;
+    if (!isShapeObject(object)) {
+      if (differsFrom(object, paint)) commands.push(updateObject(page.id, object.id, paint, label));
+      continue;
+    }
+    if (!differsFrom(object, change)) continue;
+    const wasLine = object.shape === 'line';
+    const isLine = (change.shape ?? object.shape) === 'line';
+    const placed = wasLine === isLine ? {} : isLine ? asLine(object) : asBox(object);
+    commands.push(updateObject(page.id, object.id, { ...change, ...placed }, label));
   }
   return asOne(label, commands);
 }

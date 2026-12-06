@@ -24,8 +24,8 @@ import {
   hasAction,
   hiddenOn,
   pageInViewAfter,
+  paintOf,
   selectableOn,
-  shapeStyleOf,
   textStyleOf,
   toBeGrouped,
   wholeGroups,
@@ -40,6 +40,7 @@ import type {
   Locks,
   NewCopyId,
   Orientation,
+  Paint,
   PenStyle,
   ShapeStyle,
   Shown,
@@ -828,19 +829,39 @@ export class Session implements Workspace {
 
   /** True when the shape controls have something to act on. */
   get showsShapeControls(): boolean {
-    return this.#tool === 'shape' || this.selectedShapes.length > 0;
+    return this.#tool === 'shape' || this.selectedPainted.length > 0;
   }
 
   get selectedShapes(): ShapeObject[] {
     return this.selectedObjects.filter(isShapeObject);
   }
 
-  get shapeStyle(): ShapeStyle {
-    const [first] = this.selectedShapes;
-    return first ? shapeStyleOf(first) : this.#shapeDefaults;
+  /**
+   * The selected objects that are painted with a fill and an outline, which
+   * the shape controls set: shapes and polygons. Which kinds those are is the
+   * model's to say.
+   */
+  get selectedPainted(): LessonObject[] {
+    return this.selectedObjects.filter((object) => paintOf(object) !== null);
   }
 
-  /** Changes the kind or look of the selected shapes. It also becomes what the next new shape gets. */
+  /** The fill and outline in force: the first selected shape's or polygon's, else what the next one drawn gets. */
+  get paint(): Paint {
+    const [first] = this.selectedPainted;
+    const { fill, stroke, strokeWidth } = this.#shapeDefaults;
+    return (first && paintOf(first)) ?? { fill, stroke, strokeWidth };
+  }
+
+  /** The kind and look in force for shapes: the selected shape's kind, else the kind the next one drawn is, with the fill and outline in force. */
+  get shapeStyle(): ShapeStyle {
+    const [first] = this.selectedShapes;
+    return { shape: first?.shape ?? this.#shapeDefaults.shape, ...this.paint };
+  }
+
+  /**
+   * Changes the look of the selected shapes and polygons, and the kind of the
+   * selected shapes. It also becomes what the next new one gets.
+   */
   setShapeStyle(change: Partial<ShapeStyle>): void {
     this.#shapeDefaults = { ...this.#shapeDefaults, ...change };
     this.#do(edit.restyleShapes(this.page, this.#selection, change));

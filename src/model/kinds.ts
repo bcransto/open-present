@@ -7,6 +7,7 @@ import type { Bounds, Point, TextMeasurer } from './geometry';
 import { inkBounds, inkPoint, toHundredths } from './ink';
 import { corner, fittedCorners, polygonBounds, polygonFrame } from './polygon';
 import { shapeBounds } from './shape';
+import type { Paint } from './shape';
 
 /**
  * What the editor has to be told about a kind of object. Each kind is set out
@@ -27,6 +28,11 @@ interface Kind<T extends KnownObject> {
   canHaveTapAction: boolean;
   /** Whether a drag while teaching picks one up, to move it for the class. */
   movesInClass: boolean;
+  /**
+   * The fill and outline one is painted with, for a kind that has them, which
+   * the Shape controls then set. `null` for a kind that is not painted so.
+   */
+  paint(object: T): Paint | null;
   /**
    * One's own box on its page: the rectangle it covers before it is turned.
    * Only text needs anything measured.
@@ -258,6 +264,9 @@ function toEvenHundredth(value: number): number {
  */
 const quarterPivot = (about: Point): Point => [toEvenHundredth(about[0]), toEvenHundredth(about[1])];
 
+/** The fill and outline that something saved with them has. */
+const paintIn = ({ fill, stroke, strokeWidth }: Paint): Paint => ({ fill, stroke, strokeWidth });
+
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
 
 /** What to call each shape a shape object can be. */
@@ -275,6 +284,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
     movesInClass: true,
+    // Its words have a colour of their own, set with its formatting.
+    paint: () => null,
     box: (object, page, measureText) => ({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }),
     rotation: (object) => object.rotation ?? 0,
     // Its height is measured, not saved. About its corner, a box whose words change stays where it is.
@@ -300,6 +311,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
     movesInClass: true,
+    paint: paintIn,
     // Where the shape is, without the half of its outline that lies outside that.
     box: (object) => shapeBounds(object),
     // Never on a line, which the format refuses.
@@ -345,6 +357,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     canHaveTapAction: false,
     // A drag over ink while teaching goes to what is underneath it.
     movesInClass: false,
+    // A stroke has the pen's colour and width, which are what it was drawn with.
+    paint: () => null,
     box: (object) => inkBounds(object.points, object.width),
     // Never on class ink, which the format refuses.
     rotation: (object) => object.rotation ?? 0,
@@ -380,6 +394,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
     movesInClass: true,
+    paint: () => null,
     box: (object) => ({ left: object.x, top: object.y, width: object.width, height: object.height }),
     rotation: (object) => object.rotation ?? 0,
     pivot: 'corner',
@@ -410,6 +425,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     move: (object, dx, dy) => ({ points: object.points.map(([x, y]) => corner(x + dx, y + dy)) }),
     canHaveTapAction: true,
     movesInClass: true,
+    paint: paintIn,
     // Where the polygon is, without the half of its outline that lies outside that.
     box: (object) => polygonBounds(object.points),
     rotation: (object) => object.rotation ?? 0,
@@ -499,6 +515,15 @@ export function canHaveTapAction(object: LessonObject): boolean {
 /** True if a drag while teaching picks up this kind of object. Not ink, and not a kind from a newer build. */
 export function movesInClass(object: LessonObject): boolean {
   return isKnownObject(object) && kindOf(object).movesInClass;
+}
+
+/**
+ * The fill and outline an object is painted with, or `null` for a kind that
+ * has none to set: text, ink, a picture, and a kind from a newer build. This
+ * is the one place that says what the Shape controls act on.
+ */
+export function paintOf(object: LessonObject): Paint | null {
+  return isKnownObject(object) ? kindOf(object).paint(object) : null;
 }
 
 /**

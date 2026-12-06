@@ -9,9 +9,7 @@ import {
   labelColourOn,
   shapeBounds,
   shapeFromDrag,
-  shapeStyleOf,
 } from '../../../src/model';
-import { sampleLesson } from '../../helpers/sample';
 
 describe('shapeFromDrag', () => {
   it('makes a rectangle the box between the two corners, whichever way it was dragged', () => {
@@ -99,13 +97,6 @@ describe('clampToPage', () => {
     expect(clampToPage([300, 400], [612, 792])).toEqual([300, 400]);
     expect(clampToPage([-5, 900], [612, 792])).toEqual([0, 792]);
     expect(clampToPage([700, -1], [612, 792])).toEqual([612, 0]);
-  });
-});
-
-describe('shape style', () => {
-  it('is read from a shape, and nothing else is', () => {
-    const shape = sampleLesson().pages[0]!.objects[1] as ShapeObject;
-    expect(shapeStyleOf(shape)).toEqual({ shape: 'rect', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1 });
   });
 });
 

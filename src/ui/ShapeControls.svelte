@@ -1,13 +1,20 @@
 <script lang="ts">
+  import { isShapeObject } from '../format';
   import ColourPicker, { FILL_COLOURS } from './ColourPicker.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
 
-  const style = $derived(session.shapeStyle);
-  const isLine = $derived(style.shape === 'line');
-  const hasSelection = $derived(session.selectedShapes.length > 0);
+  // The fill and outline are those of whatever is selected that has them, a
+  // shape or a polygon, else of the next one drawn.
+  const paint = $derived(session.paint);
+  // A kind of shape is chosen for the next shape drawn, or for a selected shape to become.
+  const showsKind = $derived(session.tool === 'shape' || session.selectedShapes.length > 0);
+  const firstPainted = $derived(session.selectedPainted[0]);
+  // A line has nothing to fill. With nothing selected, it is the kind about to be drawn that counts.
+  const isLine = $derived(firstPainted ? isShapeObject(firstPainted) && firstPainted.shape === 'line' : session.shapeStyle.shape === 'line');
+  const hasShape = $derived(session.selectedShapes.length > 0);
 
   const MAX_WIDTH = 40;
 
@@ -18,7 +25,7 @@
       session.setShapeStyle({ strokeWidth: Math.min(MAX_WIDTH, Math.max(0, Math.round(width * 2) / 2)) });
     }
     // Show what was applied, whatever was typed.
-    input.value = String(session.shapeStyle.strokeWidth);
+    input.value = String(session.paint.strokeWidth);
   }
 
   function labelChanged(event: Event): void {
@@ -35,16 +42,18 @@
 <section aria-label="Shape">
   <h2>Shape</h2>
 
-  <div class="row">
-    <span class="label">Kind</span>
-    <ShapeKinds {session} />
-  </div>
+  {#if showsKind}
+    <div class="row">
+      <span class="label">Kind</span>
+      <ShapeKinds {session} />
+    </div>
+  {/if}
 
   {#if !isLine}
     <div class="row top">
       <span class="label" id="shape-fill-label">Fill</span>
       <ColourPicker
-        value={style.fill}
+        value={paint.fill}
         colours={FILL_COLOURS}
         allowNone
         labelledby="shape-fill-label"
@@ -56,7 +65,7 @@
   <div class="row top">
     <span class="label" id="shape-outline-label">Outline</span>
     <ColourPicker
-      value={style.stroke}
+      value={paint.stroke}
       allowNone
       labelledby="shape-outline-label"
       onpick={(stroke) => session.setShapeStyle({ stroke })}
@@ -72,13 +81,13 @@
       min="0"
       max={MAX_WIDTH}
       step="0.5"
-      value={style.strokeWidth}
+      value={paint.strokeWidth}
       onchange={widthChanged}
       onkeydown={leaveOnEnter}
     />
   </div>
 
-  {#if hasSelection && !isLine}
+  {#if hasShape && !isLine}
     <div class="row">
       <label for="shape-label">Label</label>
       <input

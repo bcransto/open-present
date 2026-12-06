@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AssetMap, LessonObject, Page, PolygonObject, ShapeObject } from '../../../src/format';
+import type { AssetMap, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
 import { parseClip, serializeClip } from '../../../src/format';
-import { LessonDocument, blankLesson, boxSelection, edit, handlesOf, hiddenOn, keepsProportions, selectableOn } from '../../../src/model';
+import { LessonDocument, blankLesson, boxSelection, edit, paintOf, handlesOf, hiddenOn, keepsProportions, selectableOn } from '../../../src/model';
 import type { Handle } from '../../../src/model';
 import { outlineOf } from '../../../src/model/kinds';
 import { measureText, run } from '../../helpers/editing';
@@ -262,5 +262,56 @@ describe('a polygon, sized as a rectangle is', () => {
     const turned: PolygonObject = { ...triangle, rotation: 30 };
     const from = handlesOf(turned, page(), measureText).find((each) => each.handle === 'right')!.at;
     expect(edit.resizeObject(page(), turned, 'right', from, false, measureText)).toBeNull();
+  });
+});
+
+describe('a fill and an outline', () => {
+  const words: TextObject = { id: 'o3', type: 'text', layer: 'middle', z: 2, x: 50, y: 500, width: 100, text: 'Words', fontSize: 16, bold: false, italic: false, align: 'left', color: '#1c2530' };
+  const stroke: LessonObject = { id: 'o4', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 3, points: [[10, 10, 0.5], [60, 20, 0.5]] } as LessonObject;
+  const picture: LessonObject = { id: 'o5', type: 'image', layer: 'middle', z: 3, x: 300, y: 100, width: 40, height: 30, asset: 'assets/0a1b2c.png' } as LessonObject;
+  const star = { id: 'o6', type: 'star', layer: 'middle', z: 4, fill: '#ffffff', stroke: '#000000', strokeWidth: 1 } as LessonObject;
+
+  it('are what a shape and a polygon are painted with, and no other kind is', () => {
+    expect(paintOf(triangle)).toEqual({ fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 2 });
+    expect(paintOf(box)).toEqual({ fill: null, stroke: '#1c2530', strokeWidth: 1 });
+    for (const object of [words, stroke, picture]) expect(paintOf(object), object.type).toBeNull();
+    // A kind from a newer build is not painted here, whatever fields it has.
+    expect(paintOf(star)).toBeNull();
+  });
+
+  it('are changed on the shapes and polygons among the objects given, as one step, and on nothing else', () => {
+    const file = blankLesson();
+    file.lesson.pages[0]!.objects = [triangle, box, words, stroke, picture, star];
+    const all = new LessonDocument(file);
+    const first = (): Page => all.lesson.pages[0]!;
+    run(all, edit.restyleShapes(first(), ['o1', 'o2', 'o3', 'o4', 'o5', 'o6'], { fill: '#fdf0c4', strokeWidth: 3 }));
+    expect(byId(first(), 'o1')).toEqual({ ...triangle, fill: '#fdf0c4', strokeWidth: 3 });
+    expect(byId(first(), 'o2')).toEqual({ ...box, fill: '#fdf0c4', strokeWidth: 3 });
+    for (const untouched of [words, stroke, picture, star]) expect(byId(first(), untouched.id)).toBe(untouched);
+    expect(all.undoLabel).toBe('Change Shape');
+    all.undo();
+    expect(first().objects).toEqual([triangle, box, words, stroke, picture, star]);
+  });
+
+  it('are left alone on one that already has them', () => {
+    const { page } = open();
+    expect(edit.restyleShapes(page(), ['o1'], { fill: '#d6ecf3', stroke: '#0b6e8f' })).toBeNull();
+  });
+
+  it('are still changed on a polygon that is locked, as on a shape', () => {
+    const { doc, page } = open();
+    run(doc, edit.setLocked(page(), ['o1'], true));
+    run(doc, edit.restyleShapes(page(), ['o1'], { stroke: null }));
+    expect(byId(page(), 'o1').stroke).toBeNull();
+  });
+
+  it('go to a polygon along with a new kind of shape, which only a shape takes', () => {
+    const { doc, page } = open();
+    run(doc, edit.restyleShapes(page(), ['o1', 'o2'], { shape: 'ellipse', fill: '#e9e2f5' }));
+    expect(byId<ShapeObject>(page(), 'o2')).toMatchObject({ shape: 'ellipse', fill: '#e9e2f5' });
+    expect(byId(page(), 'o1')).toEqual({ ...triangle, fill: '#e9e2f5' });
+    // A kind of shape alone is nothing to do to a polygon.
+    expect(edit.restyleShapes(page(), ['o1'], { shape: 'line' })).toBeNull();
+    expect(byId(page(), 'o1')).not.toHaveProperty('shape');
   });
 });

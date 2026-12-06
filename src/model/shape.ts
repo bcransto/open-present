@@ -36,11 +36,6 @@ export interface ShapeBox {
   height: number;
 }
 
-export function shapeStyleOf(object: ShapeObject): ShapeStyle {
-  const { shape, fill, stroke, strokeWidth } = object;
-  return { shape, fill, stroke, strokeWidth };
-}
-
 /** Keeps a point within the page. */
 export function clampToPage(
   point: readonly [number, number],
