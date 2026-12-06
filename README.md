@@ -439,8 +439,13 @@ a flip button `flipObject`.
 
 A turn of anything that saves an angle is exact, because nothing but the angle changes: ink among
 them. A flip is exact for a line and for ink. A line is the one thing whose points a turn moves. A
-quarter turn of a line is exact: four of them, or one there and back, leave it exactly where it
-began, and exactly as long. Any other turn rounds each end to a hundredth of a point once. A drag
+quarter turn of a line leaves it exactly as long, and four of them, or one there and back, leave it
+within a hundredth of a point of where it began: it is turned about its middle put on the
+hundredths, and a middle half-way between two can be put on either. Any other turn puts its ends on
+the angle it showed and the amount, each rounded to a hundredth of a point once. So a line set to 0,
+90, 180 or 270 is exactly level or upright, whatever it was. At any other angle a short line shows
+the nearest angle its ends can make, which for one under about 80 points long can be a hundredth of
+a degree from the one asked for. A drag
 of the handle is one turn however far it goes, worked out from the line as it was when the handle
 was pressed. Turns made one after another add up: `tests/unit/model/turn.test.ts` holds a line to
 three hundredths of a point after a turn there and back, and to half a point, and its own length

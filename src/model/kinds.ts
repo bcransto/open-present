@@ -220,8 +220,10 @@ function toEvenHundredth(value: number): number {
  * The point to take a line's ends round in a quarter turn, or several: its
  * middle, put on the hundredths the ends are saved to. Then both ends land
  * exactly on the hundredths, and the line is exactly as long as it was.
- * Half-way goes to the even hundredth, and not always up, so that a quarter
- * turn back is about the same point as the quarter turn there.
+ * Half-way goes to the even hundredth, and not always up. The turned line's
+ * middle can still be half-way the other way about, so a quarter turn back
+ * may be about a point a hundredth off, and leave the line that far from
+ * where it began: never more, which `tests/unit/model/turn.test.ts` holds it to.
  */
 const quarterPivot = (about: Point): Point => [toEvenHundredth(about[0]), toEvenHundredth(about[1])];
 

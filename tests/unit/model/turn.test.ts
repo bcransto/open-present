@@ -149,16 +149,36 @@ describe('turning a line', () => {
     expect(turned(between, -angleOf(between)!)).toMatchObject({ height: 0 });
   });
 
-  it('is exact through quarter turns: four of them put it back where it began', () => {
+  it('is exactly as long after a quarter turn, where across and down only change places', () => {
     const odd: ShapeObject = { ...line, x: 100.03, y: 499.97, width: 199.99, height: -33.31 };
-    let now = odd;
-    for (let quarter = 0; quarter < 4; quarter++) now = turned(now, 90);
-    // Its middle is half-way between two hundredths both ways, which is the hardest case.
-    expect(now).toEqual(odd);
-    expect(turned(turned(odd, 90), -90)).toEqual(odd);
-    expect(turned(turned(odd, 180), 180)).toEqual(odd);
-    // A quarter turn leaves it exactly as long as it was: across and down change places.
     expect(turned(odd, 90)).toMatchObject({ width: 33.31, height: 199.99 });
+    expect(turned(odd, -90)).toMatchObject({ width: -33.31, height: -199.99 });
+    expect(turned(odd, 180)).toMatchObject({ width: -199.99, height: 33.31 });
+  });
+
+  /*
+   * A quarter turn is about the line's middle put on the hundredths, and a
+   * middle half-way between two of them can be put on either. So the turn
+   * back, or the fourth of four, may be about a point a hundredth off the
+   * first: the line is as long as it was, and may be a hundredth from where
+   * it began. This holds it to that, over a few thousand lines.
+   */
+  it('is within a hundredth of a point of where it began after four quarter turns, or one there and back', () => {
+    let seed = 2468;
+    const random = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const hundredth = (from: number, to: number): number => Math.round((from + random() * (to - from)) * 100) / 100;
+    const ends = (each: ShapeObject): number[] => [each.x, each.y, each.x + each.width, each.y + each.height];
+    const furthest = (a: ShapeObject, b: ShapeObject): number => Math.max(...ends(a).map((value, index) => Math.abs(value - ends(b)[index]!)));
+    for (let each = 0; each < 3000; each++) {
+      const odd: ShapeObject = { ...line, x: hundredth(150, 450), y: hundredth(200, 550), width: hundredth(-150, 150), height: hundredth(-150, 150) };
+      let round = odd;
+      for (let quarter = 0; quarter < 4; quarter++) round = turned(round, 90);
+      const what = JSON.stringify([odd.x, odd.y, odd.width, odd.height]);
+      expect(furthest(round, odd), what).toBeLessThan(0.0101);
+      expect(furthest(turned(turned(odd, 90), -90), odd), what).toBeLessThan(0.0101);
+      // Exactly as long, to the last hundredth across and down.
+      expect([Math.abs(round.width), Math.abs(round.height)], what).toEqual([Math.abs(odd.width), Math.abs(odd.height)]);
+    }
   });
 
   /*
