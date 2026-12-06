@@ -20,5 +20,9 @@ o8  order 7  opacity 1  box 104.64 600 120.21 120.21  turned 45
 o9  order 8  opacity 1  box 357.42 452.79 136.81 107.21  turned 200.25
     ellipse  box 357.42 452.79 136.81 107.21  fill rgb(28, 37, 48)  stroke none  0px
     words "Round"  box 357.42 452.79 136.81 107.21  rgb(255, 255, 255)  14px 500 normal center
-o10  order 9  opacity 1  box 420 640 40 100  turned 270
+o11  order 9  opacity 1  box 255.96 647.74 118.08 104.52  turned 40
+    path  box 256.51 648.41 116.85 103.32  fill rgb(28, 37, 48)  stroke rgba(0, 0, 0, 0)  9.69505px  outline 2111 characters, dbfc6932
+o12  order 10  opacity 1  box 82 234 16 134  turned 270
+    path  box 82 234.09 16 133.86  fill rgba(255, 214, 10, 0.5)  stroke rgba(0, 0, 0, 0)  9.69505px  outline 1232 characters, 9ae90d2d
+o10  order 11  opacity 1  box 420 640 40 100  turned 270
     rect  box 420 640 40 100  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  2px
