@@ -280,6 +280,32 @@ test.describe('the turning handle', () => {
     expect(turned.rotation! % 15).toBe(0);
   });
 
+  test('saves what it shows when Shift is pressed or let go with the pointer still', async ({ page }) => {
+    await clickAt(page, 180, 140);
+    const from = await middleOf(page, turnHandle(page));
+    // About 40 degrees round with Shift held: shown on the step, at 45.
+    await page.keyboard.down('Shift');
+    await dragOnPage(page, [from, [180 + 64, 140 - 77]], { release: false });
+    expect(await drawnTurned(page, 'o1')).toBe(45);
+    // Shift let go with the pointer where it was: it is shown as it would now be saved.
+    await page.keyboard.up('Shift');
+    const free = await drawnTurned(page, 'o1');
+    expect(Math.abs(free - 40)).toBeLessThan(2);
+    expect(free).not.toBe(45);
+    await page.mouse.up();
+    expect((await object<ShapeObject>(page, 'o1')).rotation).toBe(free);
+
+    // And the other way: Shift pressed with the pointer still puts it on the step, and that is what is saved.
+    await page.keyboard.press('Meta+z');
+    await dragOnPage(page, [await middleOf(page, turnHandle(page)), [180 + 64, 140 - 77]], { release: false });
+    expect(await drawnTurned(page, 'o1')).toBe(free);
+    await page.keyboard.down('Shift');
+    expect(await drawnTurned(page, 'o1')).toBe(45);
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    expect((await object<ShapeObject>(page, 'o1')).rotation).toBe(45);
+  });
+
   test('is put back by Esc, with nothing changed', async ({ page }) => {
     await clickAt(page, 180, 140);
     const from = await middleOf(page, turnHandle(page));

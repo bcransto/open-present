@@ -287,6 +287,26 @@ test.describe('dragging a handle', () => {
     await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 260, height: 160 });
   });
 
+  test('saves what it shows when Shift is pressed or let go with the pointer still', async ({ page }) => {
+    await clickAt(page, 200, 150);
+    // Dragged free, then Shift pressed with the pointer where it is: shown in proportion, and saved so.
+    await dragOnPage(page, [[300, 200], [400, 210]], { release: false });
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 300, height: 110 });
+    await page.keyboard.down('Shift');
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 300, height: 150 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Resize/);
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 300, height: 150 });
+
+    // And the other way: Shift let go with the pointer still, which dragOnPage does before it returns.
+    await page.keyboard.press('Meta+z');
+    await dragOnPage(page, [[300, 200], [400, 210]], { shift: true, release: false });
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 300, height: 110 });
+    await page.mouse.up();
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 300, height: 110 });
+  });
+
   test('with Shift held keeps a rectangle’s proportions by a corner, and a line’s direction', async ({ page }) => {
     await clickAt(page, 200, 150);
     // Half as wide again is asked for, and a tenth as tall again: the more decides.

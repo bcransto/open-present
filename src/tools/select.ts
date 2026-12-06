@@ -28,7 +28,9 @@ const DRAG_THRESHOLD = 3;
  * resizes it. With Shift held a shape keeps its proportions, and a picture,
  * which keeps them otherwise, lets go of them. A drag that starts on
  * the round handle off its top edge turns it, freely, or with Shift held to
- * steps of 15 degrees.
+ * steps of 15 degrees. Shift can be pressed or let go at any time before the
+ * pointer lifts: what counts is whether it is held then, and what is shown
+ * changes with it.
  */
 export class SelectTool implements Tool {
   readonly #workspace: Workspace;
@@ -152,21 +154,34 @@ export class SelectTool implements Tool {
       view.showHandlesOf(shown, page);
     };
     let dragged = false;
+    /** Where the handle has been dragged to, and whether Shift is held: what letting go now would save. */
+    let to = held.at;
+    let shift = false;
+    const showResized = (): void => {
+      const patch = resizePatch(object, held.handle, to, keepsProportions(object, shift), page, view.measureText);
+      show(patch ? ({ ...object, ...patch } as KnownObject) : object);
+    };
 
     return {
       move(event) {
         if (!dragged && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) < DRAG_THRESHOLD) return;
         dragged = true;
-        const patch = resizePatch(object, held.handle, handleAt(event), keepsProportions(object, event.shiftKey), page, view.measureText);
-        if (patch) show({ ...object, ...patch } as KnownObject);
+        to = handleAt(event);
+        showResized();
+      },
+
+      shift(now) {
+        shift = now;
+        // Nothing shows until the press has become a drag.
+        if (dragged) showResized();
       },
 
       up(event) {
         if (!dragged) return;
+        to = handleAt(event);
         // Shown as the lesson has it again. Saving then draws it as resized.
         show(object);
-        const keeping = keepsProportions(object, event.shiftKey);
-        const command = edit.resizeObject(page, object, held.handle, handleAt(event), keeping, view.measureText, workspace.locks);
+        const command = edit.resizeObject(page, object, held.handle, to, keepsProportions(object, shift), view.measureText, workspace.locks);
         if (command) workspace.run(command);
       },
 
@@ -201,11 +216,17 @@ export class SelectTool implements Tool {
     if (!object || !isKnownObject(object)) return;
 
     const measureText = measuringOnce(view.measureText);
-    const turnedBy = (event: PointerEvent): number =>
-      turnDragged(object, pointer.point, view.pagePoint(event.clientX, event.clientY), event.shiftKey, page, measureText);
+    /** Where the pointer has got to on the page, and whether Shift is held: what letting go now would save. */
+    let to = pointer.point;
+    let shift = false;
+    const turnedBy = (): number => turnDragged(object, pointer.point, to, shift, page, measureText);
     const show = (shown: KnownObject): void => {
       view.objects.drawAs(shown, page);
       view.showHandlesOf(shown, page);
+    };
+    const showTurned = (): void => {
+      const patch = turnPatch(object, turnedBy(), page, measureText);
+      show(patch ? ({ ...object, ...patch } as KnownObject) : object);
     };
     let dragged = false;
 
@@ -213,15 +234,22 @@ export class SelectTool implements Tool {
       move(event) {
         if (!dragged && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) < DRAG_THRESHOLD) return;
         dragged = true;
-        const patch = turnPatch(object, turnedBy(event), page, measureText);
-        show(patch ? ({ ...object, ...patch } as KnownObject) : object);
+        to = view.pagePoint(event.clientX, event.clientY);
+        showTurned();
+      },
+
+      shift(now) {
+        shift = now;
+        // Nothing shows until the press has become a drag.
+        if (dragged) showTurned();
       },
 
       up(event) {
         if (!dragged) return;
+        to = view.pagePoint(event.clientX, event.clientY);
         // Shown as the lesson has it again. Saving then draws it as turned.
         show(object);
-        const command = edit.turnObject(page, object, turnedBy(event), view.measureText, workspace.locks);
+        const command = edit.turnObject(page, object, turnedBy(), view.measureText, workspace.locks);
         if (command) workspace.run(command);
       },
 

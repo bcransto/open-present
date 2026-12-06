@@ -155,6 +155,7 @@ export class Workbench {
         edge.pointerAt(event.clientY, gesture.scrollsAtEdge === true);
       },
       option: (held) => gesture.option?.(held),
+      shift: (held) => gesture.shift?.(held),
       up: (event) => {
         over();
         gesture.up?.(event);

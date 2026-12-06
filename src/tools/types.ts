@@ -148,6 +148,14 @@ export interface Gesture {
    * `move`, and before `up`, if that is not so.
    */
   option?(held: boolean): void;
+  /**
+   * Shift was pressed or let go while the gesture is under way, for a
+   * gesture that Shift changes: a drag of a handle, which it holds to a
+   * shape or to a step. Told as `option` is, and for the same reason: what
+   * is shown must be what letting go would save, and the pointer need not
+   * move for the key to change.
+   */
+  shift?(held: boolean): void;
   /** The pointer lifted. Finish what was started. */
   up?(event: PointerEvent): void;
   /**
