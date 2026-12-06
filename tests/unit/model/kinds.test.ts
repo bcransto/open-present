@@ -370,6 +370,17 @@ describe('a polygon', () => {
     expect(frameOf({ ...turned, ...fitPatch(turned, { x: 300 })! } as LessonObject)).toEqual({ x: 300, y: 35, width: 200, height: 150 });
   });
 
+  it('has its size on the hundredths, as its corners are, without the stray digits a subtraction leaves', () => {
+    // 40.4 less 10.1 is 30.299999999999997 as the sum is done.
+    const odd = { ...triangle, points: [[10.1, 5], [40.4, 5.7], [20, 45.4]] } as LessonObject;
+    expect(frameOf(odd)).toEqual({ x: 10.1, y: 5, width: 30.3, height: 40.4 });
+    expect(frameOf({ ...odd, rotation: 180 } as LessonObject)).toEqual({ x: 40.4, y: 45.4, width: 30.3, height: 40.4 });
+    // The size it shows, typed back, is nothing to do.
+    expect(fitPatch(odd, { width: 30.3 })).toEqual({});
+    expect(fitPatch(odd, { width: 30.3, height: 40.4 })).toEqual({});
+    expect(fitPatch(odd, { x: 20.1, width: 30.3 })).toEqual({ points: [[20.1, 5], [50.4, 5.7], [30, 45.4]] });
+  });
+
   it('that is turned to a slant shows its place to a hundredth of a point', () => {
     const slanted = { ...triangle, rotation: 30 } as LessonObject;
     const frame = frameOf(slanted)!;

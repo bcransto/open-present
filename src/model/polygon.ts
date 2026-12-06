@@ -35,13 +35,14 @@ function drawnCorner(box: Bounds, rotation: number): Point {
 
 /**
  * Where a polygon is and how big, as numbers a person can type: the box
- * around its corners. A turned polygon's place is where the top-left corner
- * of that box is drawn, to a hundredth of a point, as a turned rectangle's is.
+ * around its corners, to a hundredth of a point. A turned polygon's place is
+ * where the top-left corner of that box is drawn, as a turned rectangle's is.
  */
 export function polygonFrame(points: readonly Corner[], rotation: number): { x: number; y: number; width: number; height: number } {
   const box = polygonBounds(points);
   const [x, y] = drawnCorner(box, rotation);
-  return { ...placed(x, y), width: box.width, height: box.height };
+  // Its size too: the difference of two corners on the hundredths is on them, but for the stray digits the sum leaves.
+  return { ...placed(x, y), width: toHundredths(box.width) + 0, height: toHundredths(box.height) + 0 };
 }
 
 /** A place as it is shown and saved: to a hundredth of a point. */
@@ -80,7 +81,8 @@ export function fittedCorners(
   const width = sized(box.width, to.width);
   const height = sized(box.height, to.height);
 
-  if (width === box.width && height === box.height) {
+  // Against the size it shows, so that the numbers it shows, typed back, are nothing to do.
+  if ((width === box.width || width === shown.width) && (height === box.height || height === shown.height)) {
     // Only a place: from the place it shows, so that the number it shows moves it nowhere.
     const dx = to.x === undefined ? 0 : toHundredths(to.x - shown.x) + 0;
     const dy = to.y === undefined ? 0 : toHundredths(to.y - shown.y) + 0;
