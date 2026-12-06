@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isTextObject } from '../format';
   import type { LayerName } from '../format';
+  import { withKey } from '../keymap';
   import { angleOf, canBeFlipped, frameOf, isLocked } from '../model';
   import type { Alignment, Axis, FrameField, StackShift } from '../model';
   import type { Session } from './session.svelte';
@@ -209,6 +210,30 @@
     </div>
   </div>
 
+  <div class="row">
+    <span class="label" id="arrange-group-label">Group</span>
+    <div class="group segmented" role="group" aria-labelledby="arrange-group-label">
+      <button
+        type="button"
+        class="text-toggle"
+        title={session.canGroup ? withKey('Group', 'selection.group') : 'Select two or more objects to group them'}
+        disabled={!session.canGroup}
+        onclick={() => session.groupSelection()}
+      >
+        Group
+      </button>
+      <button
+        type="button"
+        class="text-toggle"
+        title={session.canUngroup ? withKey('Ungroup', 'selection.ungroup') : 'Select an object that is in a group to ungroup it'}
+        disabled={!session.canUngroup}
+        onclick={() => session.ungroupSelection()}
+      >
+        Ungroup
+      </button>
+    </div>
+  </div>
+
   <div class="row top">
     <span class="label" id="arrange-align-label">Align</span>
     <div class="group wrap" role="group" aria-labelledby="arrange-align-label">
@@ -371,11 +396,12 @@
   }
 
   .toggle:hover:not(:disabled),
-  .text-toggle:hover {
+  .text-toggle:hover:not(:disabled) {
     background: var(--chrome-hover);
   }
 
-  .toggle:disabled {
+  .toggle:disabled,
+  .text-toggle:disabled {
     background: none;
     color: var(--text-disabled);
     cursor: default;

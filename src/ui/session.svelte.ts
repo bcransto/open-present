@@ -19,12 +19,14 @@ import {
   blankLesson,
   edit,
   findObject,
+  groupedWith,
   hasAction,
   hiddenOn,
   pageInViewAfter,
   selectableOn,
   shapeStyleOf,
   textStyleOf,
+  toBeGrouped,
   wholeGroups,
 } from '../model';
 import type {
@@ -539,6 +541,16 @@ export class Session implements Workspace {
    * see `groups`. A click on the page selects a whole group, and a row in the
    * layers panel one member of it.
    */
+
+  /** True when the selection is two or more objects that are not one group already. */
+  get canGroup(): boolean {
+    return this.#mode === 'prep' && toBeGrouped(this.page, this.#selection).length > 0;
+  }
+
+  /** True when something selected is in a group. */
+  get canUngroup(): boolean {
+    return this.#mode === 'prep' && groupedWith(this.page, this.#selection).length > 0;
+  }
 
   /**
    * Makes one group of the selection, with whatever any of it was grouped

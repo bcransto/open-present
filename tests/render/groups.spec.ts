@@ -188,6 +188,107 @@ test.describe('a row in the layers panel', () => {
   });
 });
 
+test.describe('Group and Ungroup', () => {
+  const arrange = (page: Page): Locator => page.getByRole('region', { name: 'Arrange' });
+  const group = (page: Page): Locator => arrange(page).getByRole('button', { name: 'Group', exact: true });
+  const ungroup = (page: Page): Locator => arrange(page).getByRole('button', { name: 'Ungroup', exact: true });
+
+  test('the Group button makes one group of two objects, which a click then selects together, as one step', async ({ page }) => {
+    await clickAt(page, 100, 60);
+    await expect(group(page)).toBeDisabled();
+    await expect(group(page)).toHaveAttribute('title', 'Select two or more objects to group them');
+    await expect(ungroup(page)).toBeDisabled();
+
+    await clickAt(page, 160, 490, ['Shift']);
+    await expect(group(page)).toHaveAttribute('title', 'Group (⌘G)');
+    await group(page).click();
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Group (⌘Z)');
+    await expectSelected(page, 'o1', 'o11');
+    // They are one group now, so there is nothing more to group, and something to ungroup.
+    await expect(group(page)).toBeDisabled();
+    await expect(ungroup(page)).toBeEnabled();
+
+    await clickAt(page, 300, 600);
+    await clickAt(page, 100, 60);
+    await expectSelected(page, 'o1', 'o11');
+    expect(groupsOf(await saved(page), 'o1', 'o11')).toEqual(['g5', 'g5']);
+
+    await page.keyboard.press('Meta+z');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('the Ungroup button takes every member out of the group, and each is then selected by itself', async ({ page }) => {
+    await clickAt(page, 240, 190);
+    await expect(group(page)).toBeDisabled();
+    await expect(ungroup(page)).toHaveAttribute('title', 'Ungroup (⇧⌘G)');
+    await ungroup(page).click();
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Ungroup (⌘Z)');
+    // What was selected stays selected, and can be grouped again.
+    await expectSelected(page, 'o2', 'o3', 'o4');
+    await expect(ungroup(page)).toBeDisabled();
+    await expect(group(page)).toBeEnabled();
+
+    await clickAt(page, 240, 190);
+    await expectSelected(page, 'o2');
+    const after = await saved(page);
+    for (const id of ['o2', 'o3', 'o4']) expect(byId(after, id), id).not.toHaveProperty('group');
+    expect(groupsOf(after, 'o8', 'o9', 'o10')).toEqual(['g3', 'g3', 'g3']);
+  });
+
+  test('Command-G groups things already in groups into one, and Shift-Command-G ungroups it', async ({ page }) => {
+    await clickAt(page, 240, 190);
+    await clickAt(page, 500, 190, ['Shift']);
+    await clickAt(page, 100, 60, ['Shift']);
+    await expectSelected(page, 'o1', 'o2', 'o3', 'o4', 'o8', 'o9', 'o10');
+    await page.keyboard.press('Meta+g');
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Group (⌘Z)');
+    let after = await saved(page);
+    expect(groupsOf(after, 'o1', 'o2', 'o3', 'o4', 'o8', 'o9', 'o10')).toEqual(['g5', 'g5', 'g5', 'g5', 'g5', 'g5', 'g5']);
+
+    await clickAt(page, 300, 600);
+    await clickAt(page, 100, 60);
+    await expectSelected(page, 'o1', 'o2', 'o3', 'o4', 'o8', 'o9', 'o10');
+    await page.keyboard.press('Shift+Meta+g');
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Ungroup (⌘Z)');
+    after = await saved(page);
+    expect(after.filter((object) => object.group !== undefined).map((object) => object.id)).toEqual(['o5', 'o6', 'o7', 'o11']);
+  });
+
+  test('grouping takes in a locked member of a group one of the objects is in, and leaves it out of what is selected', async ({ page }) => {
+    await clickAt(page, 160, 355);
+    await clickAt(page, 100, 60, ['Shift']);
+    await page.keyboard.press('Meta+g');
+    await expectSelected(page, 'o1', 'o5', 'o6');
+    const after = await saved(page);
+    expect(groupsOf(after, 'o1', 'o5', 'o6', 'o7')).toEqual(['g5', 'g5', 'g5', 'g5']);
+    expect(byId(after, 'o7')).toMatchObject({ locked: true, x: 360, y: 320 });
+  });
+
+  test('one member selected by its row can be taken out of what is grouped by ungrouping, which ungroups them all', async ({ page }) => {
+    await layerRow(page, 'Ellipse').locator('.pick').click();
+    await expectSelected(page, 'o5');
+    await expect(group(page)).toBeDisabled();
+    await ungroup(page).click();
+    const after = await saved(page);
+    for (const id of ['o5', 'o6', 'o7']) expect(byId(after, id), id).not.toHaveProperty('group');
+  });
+
+  test('the keys do nothing while teaching, or while a text box is being typed in', async ({ page }) => {
+    await page.locator('.op-text').filter({ hasText: 'Groups' }).dblclick();
+    await expect(page.locator('.op-text-editor')).toHaveCount(1);
+    await page.keyboard.press('Meta+g');
+    await page.keyboard.press('Shift+Meta+g');
+    await page.keyboard.press('Escape');
+    await expect(undoButton(page)).toBeDisabled();
+
+    await clickAt(page, 240, 190);
+    await teach(page);
+    await page.keyboard.press('Shift+Meta+g');
+    await page.keyboard.press('Meta+g');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+});
+
 test.describe('copies of a group', () => {
   test('pasted, are selected and are a group of their own, apart from the one they were copied from', async ({ page }) => {
     await clickAt(page, 240, 190);
