@@ -177,12 +177,14 @@
 
 /* One handle, centred on its place on the page. It stays the same size on
    screen whatever the page's size: 20 pixels to take hold of, with a square
-   of 10 in the middle of it to see. A drag that starts on one resizes the
-   object, even by touch, instead of scrolling. */
+   of 10 in the middle of it to see. Round a small object the handles are
+   made smaller, so that they do not cover it: overlay.ts says how wide, as
+   --op-hold. A drag that starts on one resizes the object, even by touch,
+   instead of scrolling. */
 .op-handle {
   position: absolute;
-  width: calc(20px / var(--op-scale, 1));
-  height: calc(20px / var(--op-scale, 1));
+  width: calc(var(--op-hold, 20px) / var(--op-scale, 1));
+  height: calc(var(--op-hold, 20px) / var(--op-scale, 1));
   translate: -50% -50%;
   pointer-events: auto;
   touch-action: none;

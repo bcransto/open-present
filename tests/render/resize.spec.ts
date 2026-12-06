@@ -223,6 +223,72 @@ test.describe('the handles of the one selected object', () => {
   });
 });
 
+test.describe('a small object, whose handles would cover it', () => {
+  /** A square 12 points across, and a text box of one letter. */
+  const small = (): Lesson => ({
+    format: 'openpresent',
+    formatVersion: 2,
+    title: 'Small',
+    pages: [
+      {
+        id: 'p1',
+        size: [612, 792],
+        background: null,
+        objects: [
+          { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', x: 100, y: 100, width: 12, height: 12, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 },
+          { id: 'o2', type: 'text', layer: 'middle', z: 1, x: 100, y: 200, width: 10, autoWidth: true, text: 'A', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530' },
+        ],
+      },
+    ],
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await openLessonFile(page, 'Small', writeLessonFile({ lesson: small(), assets: new Map() }));
+    await expect(page.locator('.op-object[data-object-id]')).toHaveCount(2);
+  });
+
+  test('has smaller handles, which leave its middle to be pressed', async ({ page }) => {
+    await clickAt(page, 106, 106);
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+    await expect(handles(page)).toHaveCount(8);
+    const hold = (await handle(page, 'top-left').boundingBox())!;
+    expect(hold.width).toBeLessThan(12);
+    expect(hold.width).toBeGreaterThanOrEqual(6);
+    // What is under the pointer at its middle is the square itself, not a handle.
+    const [x, y] = await pointOnScreen(page, 106, 106);
+    const pressed = await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.closest('[data-handle], [data-object-id]')?.getAttribute('data-object-id') ?? null, [x, y]);
+    expect(pressed).toBe('o1');
+  });
+
+  test('is moved by a drag from its middle once it is selected, and not resized', async ({ page }) => {
+    await clickAt(page, 106, 106);
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+    await dragOnPage(page, [[106, 106], [206, 156]]);
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 200, top: 150, width: 12, height: 12 });
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Move/);
+  });
+
+  test('is still resized by a drag from its corner', async ({ page }) => {
+    await clickAt(page, 106, 106);
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+    await dragOnPage(page, [[112, 112], [160, 150]]);
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 60, height: 50 });
+  });
+
+  test('is opened for typing by a double-click when it is a text box of one letter', async ({ page }) => {
+    const middle = await page.locator('.op-object[data-object-id="o2"]').boundingBox();
+    const at: [number, number] = [middle!.x + middle!.width / 2, middle!.y + middle!.height / 2];
+    // Wide enough on screen for its two handles to leave a middle: narrower than 12 pixels, they meet.
+    expect(middle!.width).toBeGreaterThan(12);
+    expect(middle!.width).toBeLessThan(20);
+    await page.mouse.click(...at);
+    await expect.poll(() => selectedIds(page)).toEqual(['o2']);
+    await expect(handles(page)).toHaveCount(2);
+    await page.mouse.dblclick(...at);
+    await expect(page.locator('.op-text-editor')).toHaveCount(1);
+  });
+});
+
 /** The box an object is drawn in on the page, in points to one decimal place. */
 async function boxOf(page: Page, id: string): Promise<{ left: number; top: number; width: number; height: number }> {
   const box = (await drawnBoxes(page))[id]!;

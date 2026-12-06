@@ -11,6 +11,8 @@ export interface ShownHandle {
 export interface ShownHandles {
   /** What it is resized by. None for a kind that is not resized by dragging. */
   resize: readonly ShownHandle[];
+  /** How wide the hold of each of those is, in screen pixels: see `handleHold`. */
+  hold: number;
   /** Where the handle it is turned by is on the page, in points. */
   turn: readonly [x: number, y: number];
   /** How far the object is turned, in degrees clockwise, so that its handles are drawn turned with it. */
@@ -119,6 +121,8 @@ export class Overlay {
       this.#element.append(this.#handles);
     }
     const turn = shown.turned === 0 ? '' : `${shown.turned}deg`;
+    // The stylesheet sizes each resize handle from this.
+    this.#handles.style.setProperty('--op-hold', `${shown.hold}px`);
 
     const wanted = new Set(shown.resize.map(({ handle }) => handle));
     for (const [name, element] of this.#handle) {

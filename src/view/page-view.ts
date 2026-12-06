@@ -2,6 +2,7 @@ import type { AssetMap, LessonObject, Page } from '../format';
 import { classInkOn, findObject, handlesOf, isLocked, rotationOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
+import { handleHold } from './handle-hold';
 import { InkLayer } from './ink-element';
 import { ObjectLayer } from './object-layer';
 import { Overlay } from './overlay';
@@ -151,7 +152,8 @@ export class PageView {
   #handlesOf(object: LessonObject, page: Page): ShownHandles | null {
     const turn = turnHandleOf(object, page, this.measureText, TURN_HANDLE_REACH / this.#scale);
     if (!turn) return null;
-    return { resize: handlesOf(object, page, this.measureText), turn, turned: rotationOf(object) };
+    const resize = handlesOf(object, page, this.measureText);
+    return { resize, hold: handleHold(resize, this.#scale), turn, turned: rotationOf(object) };
   }
 
   /**
