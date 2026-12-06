@@ -547,6 +547,18 @@ export class Session implements Workspace {
     if (object) this.#do(edit.setFrameField(this.page, object, field, value, this.#measureText, this.locks));
   }
 
+  /** Turns the selected object to an angle typed for it, in degrees clockwise, when exactly one is selected. */
+  setAngle(angle: number): void {
+    const object = this.onlySelected;
+    if (object) this.#do(edit.setAngle(this.page, object, angle, this.#measureText, this.locks));
+  }
+
+  /** Flips the selected line or stroke of ink left to right or top to bottom, when exactly one is selected. */
+  flipSelection(across: Axis): void {
+    const object = this.onlySelected;
+    if (object) this.#do(edit.flipObject(this.page, object, across, this.locks));
+  }
+
   /** Sets whether the selected text box hugs its words, when exactly one is selected. */
   setFitsWidth(fits: boolean): void {
     const object = this.onlySelected;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTextObject } from '../format';
   import type { LayerName } from '../format';
-  import { frameOf, isLocked } from '../model';
+  import { angleOf, canBeFlipped, frameOf, isLocked } from '../model';
   import type { Alignment, Axis, FrameField, StackShift } from '../model';
   import type { Session } from './session.svelte';
 
@@ -18,6 +18,18 @@
     // Only a text box can be told to fit its width to its words. `null` for anything else.
     // A locked object can be selected by its row, but its place and size cannot be typed.
     return { ...frame, fitsWidth: isTextObject(only) ? only.autoWidth === true : null, locked: isLocked(only, session.locks) };
+  });
+  /**
+   * How the one selected object is turned and flipped from here. Its angle
+   * can be typed if it shows one: ink does not. It is offered a flip only if
+   * flipping it shows: a line or a stroke of ink. A locked object, selected
+   * by its row, is not turned or flipped.
+   */
+  const turning = $derived.by(() => {
+    if (!only) return null;
+    const angle = angleOf(only);
+    const flips = canBeFlipped(only);
+    return angle === null && !flips ? null : { angle, flips, locked: isLocked(only, session.locks) };
   });
   const layer = $derived(session.selectionLayer);
 
@@ -43,6 +55,11 @@
     { value: 'bottom', name: 'Align bottom edges', icon: 'M3 16h14M6 4h3v9H6zM11 8h3v5h-3z' },
   ];
 
+  const flips: Array<{ value: Axis; name: string; icon: string }> = [
+    { value: 'horizontal', name: 'Flip left to right', icon: 'M10 3v14M7 6 3 10l4 4zM13 6l4 4-4 4z' },
+    { value: 'vertical', name: 'Flip top to bottom', icon: 'M3 10h14M6 7l4-4 4 4zM6 13l4 4 4-4z' },
+  ];
+
   const spreads: Array<{ value: Axis; name: string; icon: string }> = [
     { value: 'horizontal', name: 'Distribute horizontally', icon: 'M3 3v14M17 3v14M6 7h2.5v6H6zM11.5 7H14v6h-2.5z' },
     { value: 'vertical', name: 'Distribute vertically', icon: 'M3 3h14M3 17h14M7 6h6v2.5H7zM7 11.5h6V14H7z' },
@@ -58,6 +75,16 @@
     if (input.value.trim() !== '' && Number.isFinite(value)) session.setFrameField(field, value);
     // Show what was applied, or put back what was there if the change was refused.
     const now = session.onlySelected && frameOf(session.onlySelected)?.[field];
+    if (typeof now === 'number') input.value = shown(now);
+  }
+
+  function angleChanged(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const value = Number(input.value);
+    // What an angle does to each kind of object, and what it is saved as, is the model's to say.
+    if (input.value.trim() !== '' && Number.isFinite(value)) session.setAngle(value);
+    // Show what was applied, or put back what was there if the change was refused.
+    const now = session.onlySelected && angleOf(session.onlySelected);
     if (typeof now === 'number') input.value = shown(now);
   }
 
@@ -115,6 +142,43 @@
         />
         Fit width to text
       </label>
+    {/if}
+  {/if}
+
+  {#if turning}
+    {#if turning.angle !== null}
+      <label class="row">
+        <span class="label">Angle</span>
+        <input
+          type="number"
+          step="15"
+          aria-label="Angle"
+          title="Degrees clockwise"
+          value={shown(turning.angle)}
+          disabled={turning.locked}
+          onchange={angleChanged}
+          onkeydown={leaveOnEnter}
+        />
+      </label>
+    {/if}
+    {#if turning.flips}
+      <div class="row">
+        <span class="label" id="arrange-flip-label">Flip</span>
+        <div class="group" role="group" aria-labelledby="arrange-flip-label">
+          {#each flips as flip (flip.value)}
+            <button
+              type="button"
+              class="toggle"
+              aria-label={flip.name}
+              title={flip.name}
+              disabled={turning.locked}
+              onclick={() => session.flipSelection(flip.value)}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d={flip.icon} /></svg>
+            </button>
+          {/each}
+        </div>
+      </div>
     {/if}
   {/if}
 
