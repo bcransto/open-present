@@ -63,6 +63,27 @@ the Arrange controls does the same thing to the object as a dragged one, with th
 With several objects selected there are no handles: they are not resized together. A locked object
 has none either, unless Ignore Locks is on.
 
+**Turning and flipping.** In Prep, with the Select tool, the one object that is selected also shows
+a round handle off the middle of its top edge. Dragging it turns the object about its middle, to
+any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. If the handle would be
+off the top of the page it is below the object instead. An angle can also be typed in the Arrange
+controls, in degrees clockwise: any number is taken, so -30 is 330. Text boxes, rectangles, ellipses,
+lines and permanent ink can all be turned. A line's angle is the way it runs from its start to its
+end. Ink shows no angle to type, because nothing about how a stroke was turned is kept: it is
+turned by its handle only, and Shift turns it by steps of 15 degrees from where it is.
+
+A line or a stroke of ink can also be flipped, left to right or top to bottom, with two buttons in
+the Arrange controls. A text box is not flipped, and a rectangle or an ellipse is its own mirror
+image, so those are not offered it.
+
+A turned object is picked up, boxed, dragged, copied and typed in where it is drawn. Its resize
+handles are on its turned corners and sides, and the side opposite the one dragged stays where it
+is. A typed width or height keeps its turned top-left corner where it is, and X and Y are that
+corner. Lining up and spacing out go by the upright rectangle around a turned object, and that
+rectangle is what a drag keeps on the page. A turn itself is not stopped at the page's edge: it
+keeps the object's middle where it is. One object is turned at a time, and nothing is turned or
+flipped in Teach.
+
 **Copy, cut, paste and duplicate.** In Prep, `⌘C` copies what is selected, `⌘X` cuts it, `⌘V`
 pastes, and `⌘D` duplicates what is selected without touching the clipboard. What is copied goes on
 the Mac's own clipboard, so it can be pasted on another page, or in another window that has a
@@ -217,6 +238,17 @@ is described, field by field, in [`src/format/types.ts`](src/format/types.ts). I
 number, now 2. When the format changes shape, older files are upgraded as they open and written in
 the new shape when next saved. A file from a newer version of OpenPresent opens read-only.
 
+A text box, a rectangle or an ellipse that is turned carries `rotation`: degrees clockwise, from 0
+up to but not including 360, about its own top-left corner, which is the point its `x` and `y`
+name. Its `x`, `y`, `width` and `height` are its box before it is turned. The corner and not the
+middle, because a text box's height is measured from its words and is not in the file: turned about
+its corner, a box whose words change stays where it is. The field was added to version 2 without
+moving the version, as any optional field is. An object that is not turned has no such field, so a
+lesson with nothing turned is saved exactly as before. A copy of the app from before the field
+draws a turned object upright and keeps the field when it saves. A line or a stroke of ink that is
+turned or flipped has its ends or its points moved, and saves nothing else. A `rotation` on a line
+is refused.
+
 Version 2 added the class layer. Version 1 kept class ink in a list of its own on each page,
 `classInk`, of strokes that were not objects. A version 1 file, or a copy stored in the browser by
 the version before, opens with each of those strokes as an ink object on the class layer, in the
@@ -309,6 +341,29 @@ the box that dragging one to a point arrives at, are worked out in `src/model/re
 screen. The Select tool shows the object resized from that while the handle is dragged, and calls
 the editing function `resizeObject` when the pointer lifts, as a move is shown and then saved.
 
+A turned object has three things worked out in `src/model/kinds.ts`, each once: its own box
+(`boxOf`), which is the box before it is turned; its outline (`outlineOf`), the four corners of
+that box as drawn; and the rectangle it covers (`boundsOf`), the upright rectangle around the
+outline. A selection box goes by the outline. Lining up, spacing out, the tool's listing and
+`footingOf` go by the rectangle: `footingOf` is the point of an object that a move keeps on the
+page, and everything that keeps objects on the page asks it. Handles and resizing go by the
+object's own box, in the frame it is upright in. The page draws a saved angle in one place,
+`ObjectLayer` in `src/view/object-layer.ts`, for every kind that has one, so that the text drawer
+is left alone and text is always measured upright.
+
+What a turn does to each kind is in the table of kinds: the point it turns about, the angle it
+shows, the change that turns it and the change that flips it. `src/model/turn.ts` works out, with
+no screen, how far a drag of the turning handle turns an object and where that handle is. The
+Select tool shows the turn from that and calls the editing function `turnObject` when the pointer
+lifts. A typed angle calls `setAngle` and a flip button `flipObject`.
+
+A flip is exact, and so is a quarter turn: done twice, or four times, a line or a stroke is where
+it began. Any other turn of a line or a stroke rounds each point to a hundredth of a point once. A
+drag of the handle is one turn however far it goes, worked out from the object as it was when the
+handle was pressed. Turns made one after another add up: no stroke shrinks or drifts, but each
+point wanders, by about 0.04 of a point after 120 turns of 30 degrees and 0.4 after 360 turns of
+one degree, measured in `tests/unit/model/turn.test.ts`.
+
 Nothing inside an open lesson is ever altered once it is there. A command puts a changed copy in
 place of each page and object it changes, and leaves the rest exactly as they were. So whether
 something changed can be told by whether it is still the same object, a page or object in hand is
@@ -359,7 +414,7 @@ and the compiler stops at every one of them until the new kind is there too:
 | --- | --- |
 | `KNOWN_TYPES` in `src/format/types.ts` | that this build knows it |
 | `CHECKS` in `src/format/validate.ts` | which fields it must have, checked on opening |
-| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button |
+| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button, how far its box is turned, the point it is turned about, the angle it shows, the change that turns it, and the change that flips it or that it is not flipped |
 | `DRAWERS` in `src/view/object-layer.ts` | how it is drawn |
 | `MARKS` in `src/ui/KindIcon.svelte` | its small picture in the panels |
 
@@ -433,6 +488,7 @@ each for `undo` and `redo`:
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change its kind and look, and label it |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
+| `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape or a line to an `"angle"`, and flip a line or a stroke `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
 | `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects`, `dragCopies` | copy or cut objects, paste what was last copied or cut onto a page, duplicate objects in place, and drag copies of objects as far as `"by"`, as a drag with Option held does |
@@ -453,8 +509,9 @@ A step refuses what the app gives no way to do, and says why: an object that is 
 height for a text box, a handle an object does not have, a tap on a button that is hidden, a move,
 a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
-it, a copy of a kind of object from a newer version, a cut of an object that is locked, and a paste
-before anything has been copied. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
+it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
+before anything has been copied, an angle for ink, a flip of anything but a line or ink, and a turn
+or a flip of an object that is locked. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink is kept on the page.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
@@ -462,6 +519,12 @@ very pictures the app is checked against. And a lesson that uses every kind of s
 the app with the mouse and once by the tool, must be the same file to the byte, with the same
 pictures while preparing, while teaching, and after a button has been tapped. That test fails if
 there is a kind of step it does not use, so a new one has to be added to it.
+
+A page that holds something turned to a slant is allowed 16 differing pixels in that comparison,
+where other pages are allowed 4. Chrome smooths a slanted edge a little differently depending on
+where the sheet is on screen, and the app and the tool put it in different places. With the tool's
+sheet put where the app's is, the two pictures of the turned fixture are the same in every pixel.
+A check beside it holds that an object turned five degrees further still fails.
 
 ### Tests
 
@@ -477,6 +540,8 @@ there is a kind of step it does not use, so a new one has to be added to it.
   colours and type. The list is compared exactly, and catches what is too fine for a picture.
 - **Damage tests**, at the end of `fixtures.spec.ts`, check those two checks. Each opens a fixture
   with one thing wrong (every object is taken away in turn) and requires the comparison to fail.
+  For the fixture of turned objects, `tests/fixtures/v2/turned.op`, an angle alone is changed too.
+  A turned object's line in the list ends with how far it is turned.
 - **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
   and compares the text of the file with a copy kept from when the format last changed, at version
   2. The app's code can be
