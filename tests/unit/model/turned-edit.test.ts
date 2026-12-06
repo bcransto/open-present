@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
-import { LessonDocument, edit, footingOf, landing, limitMove, updateObject } from '../../../src/model';
+import { LessonDocument, angleOf, edit, footingOf, landing, limitMove, updateObject } from '../../../src/model';
+import { facePatch } from '../../../src/model/turn';
 import { footingInClass } from '../../../src/model/in-class';
 import { measureText, run } from '../../helpers/editing';
 
@@ -223,6 +224,32 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
     // One that is exactly level already has nothing to do.
     const { page } = open(all);
     expect(edit.setAngle(page(), get(page(), 'o2'), 0, measureText)).toBeNull();
+  });
+
+  it('sets a line exactly level or upright wherever its ends are on the hundredths', () => {
+    // Two that were found a hundredth out: their middles are half-way between two hundredths.
+    for (const ends of [{ x: 331.03, y: 360.96, width: 39.75, height: 148.76 }, { x: 231.66, y: 363.57, width: -36.91, height: 1.35 }]) {
+      const { doc, page } = open([{ ...line, ...ends }]);
+      run(doc, edit.setAngle(page(), get(page(), 'o2'), 90, measureText));
+      expect(byId(page(), 'o2'), JSON.stringify(ends)).toMatchObject({ width: 0 });
+      expect(byId<ShapeObject>(page(), 'o2').height).toBeGreaterThan(0);
+    }
+    // And a few thousand more, every one with ends on the hundredths, set to each quarter in turn.
+    let seed = 12345;
+    const random = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const hundredth = (from: number, to: number): number => Math.round((from + random() * (to - from)) * 100) / 100;
+    const { page } = open(all);
+    for (let each = 0; each < 3000; each++) {
+      const odd: ShapeObject = { ...line, x: hundredth(150, 450), y: hundredth(200, 550), width: hundredth(-150, 150), height: hundredth(-150, 150) };
+      if (Math.hypot(odd.width, odd.height) < 1) continue;
+      for (const angle of [0, 90, 180, 270]) {
+        const faced = { ...odd, ...facePatch(odd, angle, page(), measureText) };
+        const what = `${JSON.stringify([odd.x, odd.y, odd.width, odd.height])} to ${angle}`;
+        if (angle % 180 === 0) expect(faced.height, what).toBe(0);
+        else expect(faced.width, what).toBe(0);
+        expect(angleOf(faced), what).toBe(angle);
+      }
+    }
   });
 
   it('takes any number of degrees for an angle, and keeps what it saves from 0 up to 360', () => {

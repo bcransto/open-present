@@ -183,12 +183,23 @@ function wayAt(angle: number): Point {
 /**
  * The change that puts a line's two ends on an angle, each as far from the
  * point as half its length. Its ends that are together stay together.
+ *
+ * Across and down are worked out apart. Where the line does not run at all,
+ * as a level line does not run down, both ends are at the one place and it
+ * runs exactly nothing: not the difference of two ends rounded each its own
+ * way, which is a hundredth when the point is half-way between two.
  */
 function lineAt(line: { width: number; height: number }, angle: number, about: Point): ObjectPatch {
   const half = Math.hypot(line.width, line.height) / 2;
   const [alongX, alongY] = wayAt(angle);
-  const [x, y] = [saved(about[0] - alongX * half), saved(about[1] - alongY * half)];
-  return { x, y, width: saved(about[0] + alongX * half - x), height: saved(about[1] + alongY * half - y) };
+  const run = (middle: number, along: number): [from: number, by: number] => {
+    if (along === 0) return [saved(middle), 0];
+    const from = saved(middle - along * half);
+    return [from, saved(middle + along * half - from)];
+  };
+  const [x, width] = run(about[0], alongX);
+  const [y, height] = run(about[1], alongY);
+  return { x, y, width, height };
 }
 
 /** The way a line runs from its start to its end, as the angle it shows. Ends that are together point nowhere, which shows as 0. */
