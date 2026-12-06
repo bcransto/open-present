@@ -256,6 +256,33 @@ preparing. A copy of a page is of the page as it was prepared.
 and tick its targets under Action. What a tap shows or hides lasts for the teaching session and
 is never saved: switching to Teach always starts from each object's own starting state.
 
+**The revealer.** While teaching, the revealer lays a solid black cover over the page, to be pulled
+down so that the page is shown from the top a part at a time. It is turned on and off with the
+Revealer button under the tools, or `⌥R`. It is on or off for the whole app, not for a page or a
+lesson, and that is remembered on this Mac: it is as it was left when the app is next opened,
+whatever lesson is opened. While preparing there is no button, the key does nothing and nothing is
+covered.
+
+- **What it covers.** Everything from its edge to the bottom of the page, above every object and
+  above the class ink. Nothing under it can be seen, tapped, dragged or written on.
+- **Pulling it.** A press on the black takes hold of the cover, whatever tool is in hand, and a drag
+  moves its edge as far as the pointer goes, down the page or back up it. A press on the part of the
+  page that shows goes to the tool as usual, so that part can be written on and its buttons tapped.
+  Ink drawn there is hidden again when the cover is dragged back up over it. `Esc` puts the cover
+  back where it was when it was taken hold of. It is pulled from the top only.
+- **How far.** A strip of the cover 48 pixels deep is always left at the bottom of the page, so
+  that there is something to take hold of to pull it back up. Its edge is marked by a grey line,
+  with a short bar under the middle of it.
+- **When it covers the whole page again.** When the page is turned, when the revealer is turned on,
+  and when teaching begins. How far it was pulled is kept nowhere: not for a page that is turned
+  back to, and not when the app is closed.
+- **Scrolling.** Two fingers on the cover scroll a portrait page, as anywhere else, and one finger
+  drags the cover. Held near the top or bottom of the page area, the page scrolls under it, as it
+  does under a dragged object. On a page taller than the window the strip that is left can be out
+  of sight below, and is reached by scrolling.
+- **What still reaches under it.** A stroke of the pen or the eraser, or a drag of an object, that
+  starts on the part that shows and runs on past the edge carries on under the cover.
+
 **Files.** File > Save writes a `.op` file wherever you choose, and later saves go to the same
 file. OpenPresent also keeps a copy of the open lesson in Chrome about a second after every
 change, and brings it back when the window is reopened, so a crash or a reload loses nothing.
@@ -303,6 +330,9 @@ With the Select tool, Shift and a click adds an object to the selection or takes
 and a dragged box adds whatever the box touches. In Prep, Option held while what is selected is
 dragged leaves it where it is and drags a copy. With the
 Shape tool, holding Shift draws a square, a circle, or a line at a multiple of 45 degrees.
+
+Option changes what a letter types: on a Mac, Option and R types ®. So `⌥R` is told by where the
+key is on the keyboard, the place a US keyboard has its R, and not by what it typed.
 
 Every shortcut is defined in [`src/keymap.ts`](src/keymap.ts) and nowhere else. Tooltips and
 menus read their key names from it, and a test checks that the table above matches it.
@@ -401,7 +431,7 @@ src/
 ├── model/       an open lesson: every editing action, commands with undo, geometry
 ├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink, the overlay
 ├── tools/       select, text, shape, pen, eraser, hand
-├── storage/     files on disk, and the autosaved copy in the browser
+├── storage/     files on disk, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool
 ├── keymap.ts    every shortcut
@@ -442,10 +472,25 @@ What can be selected on the page, as against by its row in the Layers panel, is 
 `canBeSelectedOnPage` in `src/model/selection.ts`. Select All and the selection box both ask it,
 and `boxSelection` beside it says what a box selects. The page view has an overlay
 (`src/view/overlay.ts`) above everything on the page, for what is shown while something is being
-done and is no part of the lesson: the selection box, the handles of the one selected object, and
-the copies that a drag with Option held is about to leave.
-With nothing selected it is empty, which is why no saved picture of a page changed when it was
-added.
+done and is no part of the lesson: the selection box, the handles of the one selected object, the
+copies that a drag with Option held is about to leave, and the revealer's cover.
+With nothing selected and the revealer off it is empty, which is why no saved picture of a page
+changed when it was added.
+
+The revealer is in four places, each with one job. Where the cover's edge can be, and where a drag
+leaves it, is worked out in `src/model/revealer.ts` with no screen: the edge is one number, points
+down the page, and `coverPulled` keeps it between the top of the page and the strip that is always
+left. The session (`src/ui/session.svelte.ts`) holds whether the revealer is on and where the edge
+is on the page in view, and puts it back to the top when the page turns, the revealer is turned on
+or teaching begins. Neither is in the lesson, and the lesson file knows nothing of the revealer.
+The cover is drawn in the overlay, by `PageView.showCover`, which asks the model where the edge may
+be at the page's size now. And a press on it is a gesture like any other, `CoverDrag` in
+`src/tools/cover.ts`, which `Workbench` sends every press on the cover to in place of the tool in
+hand: it shows the cover where letting go would leave it, and tells the session when the pointer
+lifts. Turning the revealer on or off drops whatever gesture is under way, as changing the tool
+does. Whether it is on is remembered by `src/storage/remembered.ts`, in the browser's local
+storage: one value for every window of the app, read when a window starts and written when its
+switch is turned. A window that is already open is not told when another turns it.
 
 How an object is sized has one answer, in the table of kinds: `fitPatch` in `src/model/kinds.ts`
 gives the change that fits an object to a box, and says how small each kind can be. A number typed
@@ -593,6 +638,10 @@ npm run op -- draw lesson.op --page 1 --mode teach --tap o2 --out page-1.png
 ```
 
 ```bash
+npm run op -- draw lesson.op --page 1 --mode teach --cover 300 --out page-1.png
+```
+
+```bash
 npm run op -- draw lesson.op --all --out pictures/
 ```
 
@@ -605,7 +654,10 @@ npm run op -- run steps.json --pdf worksheet.pdf --out lesson.op --draw pictures
   prepared, and how far it has been moved in class.
 - **draw** makes a picture of one page, or with `--all` of every page, as it is while preparing or
   while teaching. While teaching, whatever was moved in class is drawn where it was moved to. `--tap` names a button that has been tapped, once for each tap, so a page can be
-  drawn part-way through a lesson.
+  drawn part-way through a lesson. `--cover` draws it with the revealer on and says where the edge
+  of its cover is, in points down the page: `--cover 0` is the whole page covered. The cover is no
+  part of a lesson, so there is no step for it. One pulled further than the app lets it go, into the
+  strip that is always left, is refused.
 - **run** builds a lesson from a list of steps and saves it. It starts from an empty lesson, from
   one given with `--lesson`, or from a PDF given with `--pdf`, which makes one page for each page
   of the PDF as New from PDF does. With `--draw` it then draws every page into a folder, so a
@@ -680,6 +732,10 @@ the app with the mouse and once by the tool, must be the same file to the byte, 
 pictures while preparing, while teaching, and after a button has been tapped. That test fails if
 there is a kind of step it does not use, so a new one has to be added to it.
 
+The same file holds the tool's picture of a page under the revealer to the app's: wholly covered,
+and with the cover where a drag left it and a button tapped on the part that shows. It checks too
+that a cover three points further down is not taken for the same picture.
+
 A page that holds something turned to a slant is allowed 16 differing pixels in that comparison,
 where other pages are allowed 4. Chrome smooths a slanted edge a little differently depending on
 where the sheet is on screen, and the app and the tool put it in different places. With the tool's
@@ -719,6 +775,10 @@ A check beside it holds that an object turned five degrees further still fails.
   another page, and between two windows with different lessons. A browser run for a test keeps a
   clipboard of its own, so they do not touch what you have copied on the Mac. It also means they
   do not prove the Mac's own clipboard carries a clip from one Chrome window to another.
+- **Revealer tests**, in `revealer.spec.ts`, turn the revealer on and off, pull its cover with the
+  mouse and with an emulated finger, and reload the window to see that on or off was remembered.
+  Two fingers scrolling are stood in for by a turn of the mouse's wheel, which is how the classroom
+  panel sends them.
 - **Redraw tests**, in `redraw.spec.ts`, watch a page full of ink while one thing is done to it,
   and list what the page drawer touched. It must be only what changed: a new stroke, not every
   stroke. That is what keeps a full page as quick to write on as an empty one.
@@ -787,8 +847,8 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: objects that appear one after another, a cover to pull down over a
-page, polygons, and a library of saved objects.
+Being built now, a stage at a time: objects that appear one after another, polygons, and a library
+of saved objects.
 
 Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
 read and edit lessons (the command line tool is how Claude builds lessons for now), importing
