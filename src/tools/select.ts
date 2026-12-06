@@ -1,7 +1,8 @@
 import { isKnownObject, isTextObject } from '../format';
 import type { KnownObject, LessonObject, TextObject } from '../format';
-import { boxBetween, boxSelection, edit, findObject, handlesOf, resizePatch } from '../model';
+import { boxBetween, boxSelection, edit, findObject, handlesOf, resizePatch, turnDragged, turnPatch } from '../model';
 import type { Size, TextMeasurer } from '../model';
+import { TURN_HANDLE } from '../view/overlay';
 import type { PageView } from '../view/page-view';
 import { Carry } from './carry';
 import type { TextEditing } from './text-editing';
@@ -24,7 +25,9 @@ const DRAG_THRESHOLD = 3;
  * selected. A locked object takes no clicks, so a box can start on one.
  *
  * The one selected object shows handles, and a drag that starts on one
- * resizes it. With Shift held it keeps its proportions.
+ * resizes it. With Shift held it keeps its proportions. A drag that starts on
+ * the round handle off its top edge turns it, freely, or with Shift held to
+ * steps of 15 degrees.
  */
 export class SelectTool implements Tool {
   readonly #workspace: Workspace;
@@ -40,6 +43,7 @@ export class SelectTool implements Tool {
   pointerDown(pointer: PagePointer): Gesture | void {
     const workspace = this.#workspace;
     // A handle lies over the object it belongs to, and over anything beside it.
+    if (pointer.handle === TURN_HANDLE) return this.#turn(pointer);
     if (pointer.handle !== null) return this.#resize(pointer, pointer.handle);
     const object = this.#objectAt(pointer);
     const selected = workspace.selection;
@@ -144,7 +148,7 @@ export class SelectTool implements Tool {
     };
     const show = (shown: KnownObject): void => {
       view.objects.drawAs(shown, page);
-      view.overlay.showHandles(handlesOf(shown, page, view.measureText));
+      view.showHandlesOf(shown, page);
     };
     let dragged = false;
 
@@ -161,6 +165,61 @@ export class SelectTool implements Tool {
         // Shown as the lesson has it again. Saving then draws it as resized.
         show(object);
         const command = edit.resizeObject(page, object, held.handle, handleAt(event), event.shiftKey, view.measureText, workspace.locks);
+        if (command) workspace.run(command);
+      },
+
+      cancel(why) {
+        if (!dragged) return;
+        // After Esc nothing else has changed, so the handles go back too. A
+        // change of tool, mode or page shows the handles that go with it.
+        if (why === 'let-go') show(object);
+        else view.objects.drawAs(object, page);
+      },
+    };
+  }
+
+  /**
+   * A possible drag of the selected object's turning handle, to turn it about
+   * its middle. Nothing reaches the lesson until the pointer lifts: until then
+   * the object is only shown turned, with its handles where they would be.
+   *
+   * How far a drag turns it, with Shift or without, and what that does to
+   * each kind of object, is the model's to say: `turnDragged` and `turnPatch`
+   * say it for showing, and the editing function saves the same turn. It is
+   * always worked out from the object as it was when the handle was pressed,
+   * so however far round the handle goes, the object is turned once.
+   *
+   * The page does not scroll under it when it is held near the edge.
+   */
+  #turn(pointer: PagePointer): Gesture | void {
+    const workspace = this.#workspace;
+    const view = this.#view;
+    const page = workspace.page;
+    const object = findObject(page, workspace.selection[0] ?? null);
+    if (!object || !isKnownObject(object)) return;
+
+    const measureText = measuringOnce(view.measureText);
+    const turnedBy = (event: PointerEvent): number =>
+      turnDragged(object, pointer.point, view.pagePoint(event.clientX, event.clientY), event.shiftKey, page, measureText);
+    const show = (shown: KnownObject): void => {
+      view.objects.drawAs(shown, page);
+      view.showHandlesOf(shown, page);
+    };
+    let dragged = false;
+
+    return {
+      move(event) {
+        if (!dragged && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) < DRAG_THRESHOLD) return;
+        dragged = true;
+        const patch = turnPatch(object, turnedBy(event), page, measureText);
+        show(patch ? ({ ...object, ...patch } as KnownObject) : object);
+      },
+
+      up(event) {
+        if (!dragged) return;
+        // Shown as the lesson has it again. Saving then draws it as turned.
+        show(object);
+        const command = edit.turnObject(page, object, turnedBy(event), view.measureText, workspace.locks);
         if (command) workspace.run(command);
       },
 

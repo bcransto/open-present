@@ -1,11 +1,11 @@
-import type { AssetMap, Page } from '../format';
-import { classInkOn, findObject, handlesOf, isLocked } from '../model';
+import type { AssetMap, LessonObject, Page } from '../format';
+import { classInkOn, findObject, handlesOf, isLocked, rotationOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { InkLayer } from './ink-element';
 import { ObjectLayer } from './object-layer';
 import { Overlay } from './overlay';
-import type { ShownHandle } from './overlay';
+import type { ShownHandles } from './overlay';
 import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
 import { createTextRuler } from './text-box';
@@ -16,6 +16,9 @@ export interface PageViewState extends ObjectLayerState {
   /** The active tool's id, which sets the cursor over the page and what a touch does. */
   tool: string;
 }
+
+/** How far the turning handle is from the edge of the object it turns, in screen pixels. */
+const TURN_HANDLE_REACH = 28;
 
 const NOTHING: PageViewState = {
   tool: '',
@@ -113,25 +116,42 @@ export class PageView {
     this.#layout();
     this.objects.render(page, state);
     this.ink.render(classInkOn(page));
-    this.overlay.showHandles(this.#handles(page, state));
+    this.showHandlesOf(this.#handled(page, state), page);
     if (turned) this.viewport.scrollTop = 0;
   }
 
   /**
-   * The handles to show: those of the selected object, when there is just
-   * the one and it is there to be resized. That is while preparing with the
-   * Select tool, and not while it is being typed in. A locked object shows
-   * none unless locks are being ignored, and neither does a kind that is not
-   * resized by dragging. Several objects are not resized together, so several
-   * selected show none.
+   * The object whose handles show: the selected object, when there is just
+   * the one and it is there to be resized and turned. That is while preparing
+   * with the Select tool, and not while it is being typed in. A locked object
+   * shows none unless locks are being ignored, and neither does a kind from a
+   * newer build. Several objects are not resized or turned together, so
+   * several selected show none.
    */
-  #handles(page: Page, state: PageViewState): ShownHandle[] {
+  #handled(page: Page, state: PageViewState): LessonObject | null {
     const [id, ...others] = state.selection;
-    if (id === undefined || others.length > 0) return [];
-    if (state.teaching || state.tool !== 'select' || state.editingId !== null) return [];
+    if (id === undefined || others.length > 0) return null;
+    if (state.teaching || state.tool !== 'select' || state.editingId !== null) return null;
     const object = findObject(page, id);
-    if (!object || isLocked(object, state.locks)) return [];
-    return handlesOf(object, page, this.measureText);
+    return object && !isLocked(object, state.locks) ? object : null;
+  }
+
+  /**
+   * Shows the handles of an object: those it is resized by, on the corners
+   * and sides of its box, and the one it is turned by, which stays the same
+   * distance off its top edge on screen whatever the page's size. `null`
+   * takes them away. Where they all are is the model's to say. The object
+   * need not be as the lesson has it: one shown part-way through a drag of a
+   * handle is given, to keep its handles on it.
+   */
+  showHandlesOf(object: LessonObject | null, page: Page): void {
+    this.overlay.showHandles(object && this.#handlesOf(object, page));
+  }
+
+  #handlesOf(object: LessonObject, page: Page): ShownHandles | null {
+    const turn = turnHandleOf(object, page, this.measureText, TURN_HANDLE_REACH / this.#scale);
+    if (!turn) return null;
+    return { resize: handlesOf(object, page, this.measureText), turn, turned: rotationOf(object) };
   }
 
   /**

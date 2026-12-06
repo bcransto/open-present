@@ -1,6 +1,6 @@
 import { isTextObject } from '../format';
 import type { TextObject } from '../format';
-import { edit, findObject, isBlank, placeTextBox, textStyleOf } from '../model';
+import { edit, findObject, isBlank, placeTextBox, rotationOf, textStyleOf } from '../model';
 import type { PageView } from '../view/page-view';
 import { TextBoxEditor } from '../view/text-box-editor';
 import type { Workspace } from './types';
@@ -84,6 +84,7 @@ export class TextEditing {
       { ...style, x: object.x, y: object.y, width: object.width, autoWidth },
       object.text,
       page.size[0],
+      rotationOf(object),
     );
     this.#box = box;
     workspace.beginEditing(

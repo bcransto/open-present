@@ -7,10 +7,53 @@ export interface ShownHandle {
   at: readonly [x: number, y: number];
 }
 
+/** The handles of the one selected object: those it is resized by, and the one it is turned by. */
+export interface ShownHandles {
+  /** What it is resized by. None for a kind that is not resized by dragging. */
+  resize: readonly ShownHandle[];
+  /** Where the handle it is turned by is on the page, in points. */
+  turn: readonly [x: number, y: number];
+  /** How far the object is turned, in degrees clockwise, so that its handles are drawn turned with it. */
+  turned: number;
+}
+
+/** The name the turning handle goes by, where a resize handle has the name of its corner, side or end. */
+export const TURN_HANDLE = 'turn';
+
+/**
+ * Which way each handle of a box resizes it, as an angle in degrees from
+ * level, for the cursor shown over it. A handle of a line, which goes
+ * anywhere, has none.
+ */
+const PULLS_AT: Record<string, number> = {
+  left: 0,
+  right: 0,
+  'top-left': 45,
+  'bottom-right': 45,
+  top: 90,
+  bottom: 90,
+  'top-right': 135,
+  'bottom-left': 135,
+};
+
+/** The cursor for resizing along each direction, by its angle from level to the nearest 45 degrees. */
+const CURSORS: Record<number, string> = { 0: 'ew-resize', 45: 'nwse-resize', 90: 'ns-resize', 135: 'nesw-resize' };
+
+/**
+ * The cursor to show over a handle of a turned object: the one for the
+ * direction it now pulls in. Nothing for an object that is not turned, whose
+ * handles have the cursors the stylesheet gives them.
+ */
+function cursorFor(handle: string, turned: number): string {
+  const pull = PULLS_AT[handle];
+  if (turned === 0 || pull === undefined) return '';
+  return CURSORS[(Math.round((pull + turned) / 45) * 45) % 180]!;
+}
+
 /**
  * What is drawn over the page while something is being done to it, and is no
  * part of the lesson: the box being dragged to select with, the handles the
- * one selected object is resized by, and the copies a drag is about to leave.
+ * one selected object is resized and turned by, and the copies a drag is about to leave.
  * It lies above every object, the
  * class ink and a text box being typed in. Only a handle takes a press: the
  * rest lets it through to the page. At rest, with nothing selected, it is
@@ -22,6 +65,8 @@ export class Overlay {
   /** What holds the handles, while there are any. */
   #handles: HTMLDivElement | null = null;
   readonly #handle = new Map<string, HTMLDivElement>();
+  /** The handle the object is turned by, while it shows. */
+  #turn: HTMLDivElement | null = null;
   /** What holds the copies being dragged, while there are any. */
   #copies: HTMLDivElement | null = null;
 
@@ -55,15 +100,17 @@ export class Overlay {
   }
 
   /**
-   * Shows these handles, and no others: none takes them all away. A handle
+   * Shows these handles, and no others: `null` takes them all away. A handle
    * that is still wanted keeps its element and is only moved, so one that is
-   * being dragged stays under the pointer that holds it.
+   * being dragged stays under the pointer that holds it. The handles of a
+   * turned object are drawn turned with it.
    */
-  showHandles(handles: readonly ShownHandle[]): void {
-    if (handles.length === 0) {
+  showHandles(shown: ShownHandles | null): void {
+    if (!shown) {
       this.#handles?.remove();
       this.#handles = null;
       this.#handle.clear();
+      this.#turn = null;
       return;
     }
     if (!this.#handles) {
@@ -71,14 +118,15 @@ export class Overlay {
       this.#handles.className = 'op-handles';
       this.#element.append(this.#handles);
     }
+    const turn = shown.turned === 0 ? '' : `${shown.turned}deg`;
 
-    const wanted = new Set(handles.map(({ handle }) => handle));
+    const wanted = new Set(shown.resize.map(({ handle }) => handle));
     for (const [name, element] of this.#handle) {
       if (wanted.has(name)) continue;
       element.remove();
       this.#handle.delete(name);
     }
-    for (const { handle, at } of handles) {
+    for (const { handle, at } of shown.resize) {
       let element = this.#handle.get(handle);
       if (!element) {
         element = document.createElement('div');
@@ -89,7 +137,18 @@ export class Overlay {
       }
       element.style.left = `${at[0]}px`;
       element.style.top = `${at[1]}px`;
+      element.style.rotate = turn;
+      element.style.cursor = cursorFor(handle, shown.turned);
     }
+
+    if (!this.#turn) {
+      this.#turn = document.createElement('div');
+      this.#turn.className = 'op-turn-handle';
+      this.#turn.dataset.handle = TURN_HANDLE;
+      this.#handles.append(this.#turn);
+    }
+    this.#turn.style.left = `${shown.turn[0]}px`;
+    this.#turn.style.top = `${shown.turn[1]}px`;
   }
 
   /**
@@ -136,7 +195,7 @@ export class Overlay {
   /** Takes away whatever is showing, for when another page is shown. */
   clear(): void {
     this.showSelectionBox(null);
-    this.showHandles([]);
+    this.showHandles(null);
     this.showCopies(null);
   }
 }

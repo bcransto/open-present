@@ -208,6 +208,29 @@
   background: #fff;
 }
 
+/* The handle the one selected object is turned by: a round one, off the
+   middle of its top edge. As easy to take hold of as the others: 20 pixels
+   across, with a ring of 12 to see. */
+.op-turn-handle {
+  position: absolute;
+  width: calc(20px / var(--op-scale, 1));
+  height: calc(20px / var(--op-scale, 1));
+  translate: -50% -50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.op-turn-handle::after {
+  content: '';
+  position: absolute;
+  inset: 20%;
+  box-sizing: border-box;
+  border: calc(1.5px / var(--op-scale, 1)) solid var(--accent, #0b6e8f);
+  border-radius: 50%;
+  background: #fff;
+}
+
 /* The two sides of a text box, which has no handle at its top. A text box
    has no room around its words, so a square on its side would cover the
    first and last letters. A slim bar shows instead, just outside the box,

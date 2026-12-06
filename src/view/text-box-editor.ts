@@ -6,7 +6,7 @@ import type { TextBoxLook, TextRuler } from './text-box';
 
 /**
  * A text box that can be typed in, placed in the page surface exactly where
- * the saved box is or will be. It takes plain text only.
+ * the saved box is or will be, turned as that is. It takes plain text only.
  */
 export class TextBoxEditor {
   readonly element: HTMLDivElement;
@@ -14,7 +14,11 @@ export class TextBoxEditor {
   readonly #pageWidth: number;
   #look: TextBoxLook;
 
-  constructor(surface: HTMLElement, ruler: TextRuler, look: TextBoxLook, text: string, pageWidth: number) {
+  /**
+   * @param rotation how far the saved box is turned about its top-left corner, in degrees clockwise.
+   *   The box typed in is turned the same, with the separate `rotate` property, so that it is still measured upright.
+   */
+  constructor(surface: HTMLElement, ruler: TextRuler, look: TextBoxLook, text: string, pageWidth: number, rotation = 0) {
     this.#ruler = ruler;
     this.#pageWidth = pageWidth;
     this.#look = look;
@@ -28,6 +32,7 @@ export class TextBoxEditor {
     this.element.setAttribute('aria-label', 'Text box');
     this.element.textContent = text;
     styleTextBox(this.element, look, pageWidth);
+    if (rotation !== 0) this.element.style.rotate = `${rotation}deg`;
     surface.append(this.element);
   }
 
