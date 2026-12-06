@@ -23,7 +23,7 @@ import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
 import { inkTouched, toHundredths } from './ink';
 import type { PenStyle } from './ink';
-import { fitPatch, flipPatch, footingOf, movePatch, rotationOf } from './kinds';
+import { fitPatch, flipPatch, footingOf, movePatch } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
@@ -34,6 +34,7 @@ import type { StoredPicture } from './picture';
 import { copiesOf } from './references';
 import { resizePatch } from './resize';
 import type { Handle } from './resize';
+import { shapeBounds } from './shape';
 import type { ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
 import { facePatch, turnPatch } from './turn';
@@ -270,29 +271,48 @@ export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBo
 
 /**
  * Changes the kind or look of the shapes among these objects, leaving any
- * that already have it. A turned rectangle or ellipse that becomes a line
- * becomes the line along its diagonal as it is drawn, and its angle is taken
- * off: a line is turned by its ends, and keeps no angle.
+ * that already have it.
+ *
+ * A line is saved differently from a rectangle or an ellipse: it keeps no
+ * angle, and its width and height say where its far end is, so they can be
+ * less than nothing. So a shape that becomes a line or stops being one is
+ * changed into what the other can be: see `asLine` and `asBox`.
  */
 export function restyleShapes(page: Page, ids: readonly string[], change: Partial<ShapeStyle>): Command | null {
   const label = 'Change Shape';
   const commands: Command[] = [];
   for (const shape of objectsOn(page, ids).filter(isShapeObject)) {
     if (!differsFrom(shape, change)) continue;
-    const becomesLine = change.shape === 'line' && shape.shape !== 'line' && rotationOf(shape) !== 0;
-    commands.push(updateObject(page.id, shape.id, becomesLine ? { ...change, ...turnedDiagonal(shape) } : change, label));
+    const wasLine = shape.shape === 'line';
+    const isLine = (change.shape ?? shape.shape) === 'line';
+    const placed = wasLine === isLine ? {} : isLine ? asLine(shape) : asBox(shape);
+    commands.push(updateObject(page.id, shape.id, { ...change, ...placed }, label));
   }
   return asOne(label, commands);
 }
 
 /**
- * The line along a turned shape's diagonal: from its top-left corner, which
- * it turns about and so is where it was, to the corner opposite as that is
- * drawn. With the angle taken off, which the line does not have.
+ * Where a rectangle or an ellipse is, as a line: along its diagonal as it is
+ * drawn, from its top-left corner, which it turns about and so is where it
+ * was, to the corner opposite. Whatever angle it had is taken off, even one
+ * of 0, which a line cannot have. Nothing to change for one that has none.
  */
-function turnedDiagonal(shape: ShapeObject): ObjectPatch {
-  const [endX, endY] = turnedAbout([shape.x + shape.width, shape.y + shape.height], [shape.x, shape.y], rotationOf(shape));
+function asLine(shape: ShapeObject): ObjectPatch {
+  if (shape.rotation === undefined) return {};
+  const [endX, endY] = turnedAbout([shape.x + shape.width, shape.y + shape.height], [shape.x, shape.y], shape.rotation);
   return { width: toHundredths(endX - shape.x) + 0, height: toHundredths(endY - shape.y) + 0, rotation: undefined };
+}
+
+/**
+ * Where a line is, as a rectangle or an ellipse: the box it covers, whichever
+ * way it ran. Nothing to change for one that ran down and to the right, whose
+ * box is what it already says.
+ */
+function asBox(line: ShapeObject): ObjectPatch {
+  if (line.width >= 0 && line.height >= 0) return {};
+  const { left, top, width, height } = shapeBounds(line);
+  // An edge worked out from the other end is put back on the hundredths.
+  return { x: toHundredths(left) + 0, y: toHundredths(top) + 0, width, height };
 }
 
 /** Sets the label of the shapes among these objects. An empty label removes it. */

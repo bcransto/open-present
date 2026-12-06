@@ -344,6 +344,34 @@ describe('changing a turned rectangle into a line', () => {
   });
 });
 
+describe('changing a shape into a line, or a line into a shape, whatever the file said of it', () => {
+  it('drops an angle of 0 that a file gave a rectangle, which a line cannot have', () => {
+    // The app never writes an angle of 0, but the format allows it, and another tool may.
+    const written = { ...upright, rotation: 0 } as ShapeObject;
+    const { doc, page } = open([written]);
+    run(doc, edit.restyleShapes(page(), ['o2'], { shape: 'line' }));
+    expect(byId(page(), 'o2')).toEqual({ ...upright, shape: 'line', rotation: undefined });
+    expect(byId(page(), 'o2')).not.toHaveProperty('rotation', 0);
+  });
+
+  it('makes a line that runs up or to the left into the rectangle it covers, which has no size less than nothing', () => {
+    /** From (300, 400) up and to the left, to (200, 250). */
+    const back: ShapeObject = { id: 'o1', type: 'shape', shape: 'line', ...look, z: 0, x: 300, y: 400, width: -100, height: -150 };
+    for (const shape of ['rect', 'ellipse'] as const) {
+      const { doc, page } = open([back]);
+      run(doc, edit.restyleShapes(page(), ['o1'], { shape }));
+      expect(byId(page(), 'o1'), shape).toEqual({ ...back, shape, x: 200, y: 250, width: 100, height: 150 });
+    }
+  });
+
+  it('leaves a line that runs down and to the right where it is', () => {
+    const forward: ShapeObject = { id: 'o1', type: 'shape', shape: 'line', ...look, z: 0, x: 200, y: 250, width: 100, height: 150 };
+    const { doc, page } = open([forward]);
+    run(doc, edit.restyleShapes(page(), ['o1'], { shape: 'rect' }));
+    expect(byId(page(), 'o1')).toEqual({ ...forward, shape: 'rect' });
+  });
+});
+
 describe('a turned stroke of ink, carried by the other editing actions', () => {
   /** Level from (100, 200) to (300, 200), turned a quarter turn about (200, 200): it stands from (200, 100) to (200, 300), 4 wide. */
   const standing: InkObject = { id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 4, points: [[100, 200, 0.5], [300, 200, 0.5]], rotation: 90 };
