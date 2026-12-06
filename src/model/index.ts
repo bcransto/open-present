@@ -14,12 +14,17 @@ export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove, meas
 export type { Alignment, Axis, Measured, Move } from './arrange';
 export { boxBetween } from './geometry';
 export type { Bounds, Size, TextMeasurer } from './geometry';
+export { TURN_STEP, turnDragged, turnHandleOf, turnPatch } from './turn';
 export {
+  angleOf,
   boundsOf,
+  canBeFlipped,
   canHaveTapAction,
+  flipPatch,
   fitPatch,
   footingOf,
   frameOf,
+  middleOf,
   movePatch,
   objectKind,
   objectName,

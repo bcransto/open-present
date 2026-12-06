@@ -1,7 +1,8 @@
 import { isKnownObject } from '../format';
 import type { KnownObject, LessonObject, ObjectType, Page, ShapeKind } from '../format';
+import type { Axis } from './arrange';
 import type { ObjectPatch } from './commands';
-import { boundsAround, cornersTouch, overlaps, turnedCorners } from './geometry';
+import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
 import type { Bounds, Point, TextMeasurer } from './geometry';
 import { inkBounds, inkPoint, toHundredths } from './ink';
 import { shapeBounds } from './shape';
@@ -47,6 +48,29 @@ interface Kind<T extends KnownObject> {
   fit(object: T, to: FrameChange): ObjectPatch | null;
   /** How one is resized by dragging, or `null` if it is not. */
   resizing(object: T): Resizing | null;
+  /**
+   * The point one is turned about by hand: one that stays where it is
+   * however far round it goes, so that a turn there and back ends where it began.
+   */
+  middle(object: T, page: Page, measureText: TextMeasurer): Point;
+  /**
+   * The angle one shows, as a number a person can type, in degrees clockwise:
+   * its saved angle, or the way a line runs. `null` for a kind that has no
+   * angle to show, because nothing about how it was turned is kept.
+   */
+  angle(object: T): number | null;
+  /**
+   * The change that turns one by an amount, in degrees clockwise, about a
+   * point on its page. A kind with a saved angle adds to it and moves its
+   * corner round the point. A kind with none moves its points round it.
+   */
+  turn(object: T, degrees: number, about: Point): ObjectPatch;
+  /**
+   * The change that flips one within the rectangle it covers: `horizontal`
+   * for left to right, `vertical` for top to bottom. `null` for a kind that
+   * is not flipped: one whose mirror image is itself, or is not wanted.
+   */
+  flip(object: T, across: Axis): ObjectPatch | null;
 }
 
 /**
@@ -97,6 +121,39 @@ function given(to: FrameChange, limit: (field: FrameField, value: number) => num
   return numbers;
 }
 
+/** A length or a place as it is saved, to a hundredth of a point, and never minus nothing. */
+const saved = (value: number): number => toHundredths(value) + 0;
+
+/** An angle as it is saved: from 0 up to but not including 360, to a hundredth of a degree. */
+function fullTurn(degrees: number): number {
+  return (toHundredths(((degrees % 360) + 360) % 360) % 360) + 0;
+}
+
+/**
+ * The change that turns something with a saved angle: its corner goes round
+ * the point, and the amount is added to its angle. One that ends upright
+ * carries no angle at all, as it did before it was ever turned.
+ */
+function turnedByAngle(object: { x: number; y: number; rotation?: number }, degrees: number, about: Point): ObjectPatch {
+  const [x, y] = turnedAbout([object.x, object.y], about, degrees);
+  const rotation = fullTurn((object.rotation ?? 0) + degrees);
+  return { x: saved(x), y: saved(y), rotation: rotation === 0 ? undefined : rotation };
+}
+
+/**
+ * The point to turn saved points about. For a quarter turn, or several, it
+ * is put on the hundredths the points are saved to: then every point lands
+ * exactly on the hundredths, and the shape they make is exactly what it was.
+ * For any other turn the points are rounded wherever they land, and the
+ * point is used as it is.
+ */
+const pivotFor = (degrees: number, about: Point): Point => (degrees % 90 === 0 ? [saved(about[0]), saved(about[1])] : about);
+
+/** The middle of a box that is turned about its top-left corner. */
+function middleOfTurned(box: Bounds, rotation: number): Point {
+  return turnedAbout([box.left + box.width / 2, box.top + box.height / 2], [box.left, box.top], rotation);
+}
+
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
 
 /** What to call each shape a shape object can be. */
@@ -124,6 +181,13 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       return to.width === undefined ? patch : { ...patch, autoWidth: false };
     },
     resizing: () => ({ by: 'width', smallest: NARROWEST_TEXT_BOX }),
+    middle(object, page, measureText) {
+      return middleOfTurned({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }, object.rotation ?? 0);
+    },
+    angle: (object) => object.rotation ?? 0,
+    turn: turnedByAngle,
+    // Mirrored writing is rarely wanted.
+    flip: () => null,
   },
   shape: {
     name: (object) => object.label?.trim() || SHAPE_NAMES[object.shape],
@@ -142,6 +206,29 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       return given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_SHAPE_SIDE, value) : value));
     },
     resizing: (object) => (object.shape === 'line' ? { by: 'ends' } : { by: 'box', smallest: SMALLEST_SHAPE_SIDE }),
+    // For a line this is half-way between its ends.
+    middle: (object) => middleOfTurned(shapeBounds(object), object.rotation ?? 0),
+    angle(object) {
+      if (object.shape !== 'line') return object.rotation ?? 0;
+      // The way it runs from its start to its end. Ends that are together point nowhere.
+      return fullTurn((Math.atan2(object.height, object.width) * 180) / Math.PI);
+    },
+    turn(object, degrees, about) {
+      if (object.shape !== 'line') return turnedByAngle(object, degrees, about);
+      // A line keeps no angle: its two ends go round the point.
+      const centre = pivotFor(degrees, about);
+      const [x, y] = turnedAbout([object.x, object.y], centre, degrees).map(saved) as [number, number];
+      const [endX, endY] = turnedAbout([object.x + object.width, object.y + object.height], centre, degrees).map(saved) as [number, number];
+      return { x, y, width: saved(endX - x), height: saved(endY - y) };
+    },
+    flip(object, across) {
+      // A rectangle or an ellipse is its own mirror image.
+      if (object.shape !== 'line') return null;
+      // Its start goes to the other side of the box it covers, and it runs back from there.
+      return across === 'horizontal'
+        ? { x: saved(object.x + object.width), width: saved(-object.width) }
+        : { y: saved(object.y + object.height), height: saved(-object.height) };
+    },
   },
   ink: {
     name: () => 'Ink',
@@ -161,6 +248,26 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     fit: () => null,
     // A stroke made bigger would have to be made thicker too, or look thinner than it was drawn.
     resizing: () => null,
+    // Nothing about how a stroke was turned is kept: its points are where it is.
+    angle: () => null,
+    // The average of its points. The middle of the box around them would not
+    // do: that box changes shape as a stroke turns, and its middle moves.
+    middle(object) {
+      let [x, y] = [0, 0];
+      for (const point of object.points) [x, y] = [x + point[0], y + point[1]];
+      return [x / object.points.length, y / object.points.length];
+    },
+    turn(object, degrees, about) {
+      const centre = pivotFor(degrees, about);
+      return { points: object.points.map(([x, y, pressure]) => inkPoint(...turnedAbout([x, y], centre, degrees), pressure)) };
+    },
+    flip(object, across) {
+      // Across the middle of its points. The two edges add up to a number on the hundredths, so twice is exactly back.
+      const bounds = inkBounds(object.points, 0);
+      const mirrored = ([x, y, pressure]: readonly [number, number, number]) =>
+        across === 'horizontal' ? inkPoint(2 * bounds.left + bounds.width - x, y, pressure) : inkPoint(x, 2 * bounds.top + bounds.height - y, pressure);
+      return { points: object.points.map(mirrored) };
+    },
   },
 };
 
@@ -311,4 +418,51 @@ export function fitPatch(object: LessonObject, to: FrameChange): ObjectPatch | n
  */
 export function resizingOf(object: LessonObject): Resizing | null {
   return isKnownObject(object) ? kindOf(object).resizing(object) : null;
+}
+
+/**
+ * The angle an object shows, as a number a person can type, in degrees
+ * clockwise from 0 up to 360: the saved angle of a text box, a rectangle or
+ * an ellipse, or the way a line runs from its start to its end. `null` for
+ * ink, which keeps no angle, and for a kind of object from a newer build.
+ */
+export function angleOf(object: LessonObject): number | null {
+  return isKnownObject(object) ? kindOf(object).angle(object) : null;
+}
+
+/**
+ * The point an object is turned about by hand, which stays where it is
+ * however far round the object goes: the middle of a text box, a rectangle or
+ * an ellipse, half-way along a line, and the average of a stroke's points.
+ * `null` for a kind of object from a newer build.
+ */
+export function middleOf(object: LessonObject, page: Page, measureText: TextMeasurer): [x: number, y: number] | null {
+  if (!isKnownObject(object)) return null;
+  const [x, y] = kindOf(object).middle(object, page, measureText);
+  return [x, y];
+}
+
+/**
+ * The change that turns an object by an amount, in degrees clockwise, about
+ * a point on its page, or `null` for a kind of object from a newer build. A
+ * text box, a rectangle or an ellipse saves the angle it ends at and the
+ * corner that puts it there. A line or a stroke of ink has its ends or its
+ * points moved, and saves nothing else.
+ */
+export function turnAboutPatch(object: LessonObject, degrees: number, about: Point): ObjectPatch | null {
+  return isKnownObject(object) ? kindOf(object).turn(object, degrees, about) : null;
+}
+
+/**
+ * The change that flips an object within the rectangle it covers, left to
+ * right (`horizontal`) or top to bottom (`vertical`), or `null` if it is not
+ * flipped: a text box, a rectangle, an ellipse, and a kind from a newer build.
+ */
+export function flipPatch(object: LessonObject, across: Axis): ObjectPatch | null {
+  return isKnownObject(object) ? kindOf(object).flip(object, across) : null;
+}
+
+/** True if the object can be flipped: a line or a stroke of ink. */
+export function canBeFlipped(object: LessonObject): boolean {
+  return flipPatch(object, 'horizontal') !== null;
 }
