@@ -1,5 +1,5 @@
 import type { LessonObject } from '../format';
-import { canMoveInClass, edit, findObject, limitMove, positionInClass } from '../model';
+import { canMoveInClass, edit, findObject, footingInClass, limitMove } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
@@ -43,8 +43,8 @@ export class TapTool implements Tool {
       .map((id) => findObject(page, id))
       .find((each): each is LessonObject => each !== undefined && canMoveInClass(each));
     const element = object && view.objects.elementFor(object.id);
-    const position = object && positionInClass(object);
-    if (button === undefined && !(object && element && position)) return;
+    const footing = object && footingInClass(object, page, view.measureText);
+    if (button === undefined && !(object && element && footing)) return;
 
     let dragging = false;
     /** How far the object would move if dropped now, in points. */
@@ -60,13 +60,13 @@ export class TapTool implements Tool {
       },
 
       move(event) {
-        if (!object || !element || !position) return;
+        if (!object || !element || !footing) return;
         if (!dragging && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) <= TAP_SLOP) return;
         dragging = true;
         // How far the pointer has gone on the page, which is further than it
         // has gone on screen once the page has scrolled under it.
         const [x, y] = view.pagePoint(event.clientX, event.clientY);
-        by = limitMove([position], [x - pointer.point[0], y - pointer.point[1]], page.size);
+        by = limitMove([footing], [x - pointer.point[0], y - pointer.point[1]], page.size);
         // Shown on top of where it is drawn while teaching, without touching the lesson. It is saved on release.
         element.style.translate = `${by[0]}px ${by[1]}px`;
       },
@@ -74,7 +74,7 @@ export class TapTool implements Tool {
       up(event) {
         if (dragging && object) {
           showInPlace();
-          const command = edit.moveInClass(page, [object.id], by[0], by[1]);
+          const command = edit.moveInClass(page, [object.id], by[0], by[1], view.measureText);
           if (command) workspace.run(command);
           return;
         }

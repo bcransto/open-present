@@ -19,10 +19,10 @@ import {
 } from './commands';
 import type { ObjectPatch } from './commands';
 import type { TextMeasurer } from './geometry';
-import { asPrepared, canMoveInClass, classOffset, isClassInk, positionInClass } from './in-class';
+import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
 import { strokeTouches, toHundredths } from './ink';
 import type { PenStyle } from './ink';
-import { fitPatch, movePatch, positionOf } from './kinds';
+import { fitPatch, footingOf, movePatch } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
@@ -146,9 +146,9 @@ export function setPageSize(page: Page, size: readonly [width: number, height: n
   const label = 'Change Page Size';
   const commands: Command[] = [resizePage(page.id, size)];
   for (const object of page.objects) {
-    const position = positionOf(object);
-    if (!position) continue;
-    const [dx, dy] = moveOntoPage(position, size);
+    const footing = footingOf(object, page, measureText);
+    if (!footing) continue;
+    const [dx, dy] = moveOntoPage(footing, size);
     const moved = (dx < 0 || dy < 0 ? movePatch(object, dx, dy) : null) ?? {};
     const patch = measuredAgain(object, moved, width, measureText);
     if (Object.keys(patch).length > 0) commands.push(updateObject(page.id, object.id, patch, label));
@@ -383,7 +383,8 @@ export function moveEach(page: Page, moves: readonly Move[], label: string, meas
 /**
  * Moves these objects together by one amount, as dragging them does. The move
  * is cut short as a drag is, so that ten points of each object stay on the
- * page. `null` if nothing moves.
+ * page: of the object itself, or of the rectangle it covers if it is turned,
+ * which `footingOf` says. `null` if nothing moves.
  */
 export function moveObjects(
   page: Page,
@@ -394,11 +395,11 @@ export function moveObjects(
   locks: Locks = 'kept',
 ): Command | null {
   const moving = unlockedOn(page, ids, locks).flatMap((object) => {
-    const position = positionOf(object);
-    return position ? [{ id: object.id, position }] : [];
+    const footing = footingOf(object, page, measureText);
+    return footing ? [{ id: object.id, footing }] : [];
   });
   const [byX, byY] = limitMove(
-    moving.map(({ position }) => position),
+    moving.map(({ footing }) => footing),
     [dx, dy],
     page.size,
   );
@@ -424,13 +425,13 @@ export function moveObjects(
  * short as a drag is, so that ten points of each object stay on the page,
  * counted from where it is drawn while teaching. `null` if nothing moves.
  */
-export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number): Command | null {
+export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number, measureText: TextMeasurer): Command | null {
   const moving = objectsOn(page, ids).filter(canMoveInClass).flatMap((object) => {
-    const position = positionInClass(object);
-    return position ? [{ object, position }] : [];
+    const footing = footingInClass(object, page, measureText);
+    return footing ? [{ object, footing }] : [];
   });
   const [byX, byY] = limitMove(
-    moving.map(({ position }) => position),
+    moving.map(({ footing }) => footing),
     [dx, dy],
     page.size,
   );
@@ -667,7 +668,7 @@ export function cutObjects(page: Page, ids: readonly string[], locks: Locks = 'k
  * @param newId gives an id no object in the lesson has. It is asked once for each object pasted, from the bottom one up.
  */
 export function pasteObjects(page: Page, clip: Clip, newId: () => string, measureText: TextMeasurer): Command | null {
-  return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, (copies) => landing(page, copies)), 'Paste');
+  return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, (copies) => landing(page, copies, measureText)), 'Paste');
 }
 
 /**
@@ -679,7 +680,7 @@ export function pasteObjects(page: Page, clip: Clip, newId: () => string, measur
  * @param newId gives an id no object in the lesson has. It is asked once for each object copied, from the bottom one up.
  */
 export function duplicateObjects(page: Page, ids: readonly string[], newId: () => string, measureText: TextMeasurer): Command | null {
-  return added(page, copiesOnto(page, objectsOn(page, ids), newId, measureText, (copies) => landing(page, copies)), 'Duplicate');
+  return added(page, copiesOnto(page, objectsOn(page, ids), newId, measureText, (copies) => landing(page, copies, measureText)), 'Duplicate');
 }
 
 /**
@@ -709,7 +710,7 @@ export function dragCopies(
 ): Command | null {
   const originals = objectsOn(page, ids).filter(canBeCopied);
   const by = limitMove(
-    originals.map(positionOf).filter((position) => position !== null),
+    originals.map((object) => footingOf(object, page, measureText)).filter((footing) => footing !== null),
     [dx, dy],
     page.size,
   );

@@ -516,7 +516,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, edit.moveObjects(page, step.ids, step.by[0], step.by[1], measureText)) };
   },
 
-  moveInClass({ doc }, step) {
+  moveInClass({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     const objects = objectsOn(page, step.ids);
     refuseLocked(objects, 'moved');
@@ -524,7 +524,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const left = objects.find((object) => !canMoveInClass(object));
     if (left) throw new CommandError(`"${left.id}" is ${left.type}, which is not moved while teaching.`);
     // Cut short at the page's edge as a drag is, which the editing function does itself.
-    return { did: carryOut(doc, edit.moveInClass(page, step.ids, step.by[0], step.by[1])) };
+    return { did: carryOut(doc, edit.moveInClass(page, step.ids, step.by[0], step.by[1], measureText)) };
   },
 
   alignObjects({ doc, measureText }, step) {

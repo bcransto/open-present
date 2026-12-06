@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LessonObject, Page, ShapeObject } from '../../../src/format';
 import { PASTE_STEP, canBeCopied, landing } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
+import { measureText } from '../../helpers/editing';
 
 /** The sample page: a hidden text box `o1`, a button `o2` that shows it, a stroke of ink `o3`, and class ink `k1`. */
 const [text, button, ink, classInk] = sampleLesson().pages[0]!.objects as [LessonObject, ShapeObject, LessonObject, LessonObject];
@@ -36,49 +37,49 @@ describe('where copies land on a page', () => {
   });
 
   it('is where they were copied from, on a page with nothing of their kind there', () => {
-    expect(landing(pageOf([]), [rect('c1', 100, 100), rect('c2', 300, 200)])).toEqual([[0, 0], [0, 0]]);
+    expect(landing(pageOf([]), [rect('c1', 100, 100), rect('c2', 300, 200)], measureText)).toEqual([[0, 0], [0, 0]]);
     // Something of another kind at the very same place is not in the way.
     const words = { ...text, x: 100, y: 100 } as LessonObject;
-    expect(landing(pageOf([words]), [rect('c1', 100, 100)])).toEqual([[0, 0]]);
+    expect(landing(pageOf([words]), [rect('c1', 100, 100)], measureText)).toEqual([[0, 0]]);
   });
 
   it('is a step down and to the right of an object of their kind at the very same place, all together', () => {
     const page = pageOf([rect('o1', 100, 100), rect('o2', 300, 200)]);
-    expect(landing(page, [rect('c1', 100, 100), rect('c2', 300, 200)])).toEqual([[10, 10], [10, 10]]);
+    expect(landing(page, [rect('c1', 100, 100), rect('c2', 300, 200)], measureText)).toEqual([[10, 10], [10, 10]]);
     // One of them in the way is enough: they keep their places among themselves.
-    expect(landing(page, [rect('c1', 100, 100), rect('c2', 500, 500)])).toEqual([[10, 10], [10, 10]]);
+    expect(landing(page, [rect('c1', 100, 100), rect('c2', 500, 500)], measureText)).toEqual([[10, 10], [10, 10]]);
   });
 
   it('is a further step for each copy already there, so that pasting again and again fans them out', () => {
     const page = pageOf([rect('o1', 100, 100), rect('o2', 110, 110), rect('o3', 120, 120)]);
-    expect(landing(page, [rect('c1', 100, 100)])).toEqual([[30, 30]]);
+    expect(landing(page, [rect('c1', 100, 100)], measureText)).toEqual([[30, 30]]);
   });
 
   it('goes by where ink is, as it does for anything else', () => {
-    expect(landing(pageOf([ink]), [{ ...ink, id: 'c1' }])).toEqual([[10, 10]]);
+    expect(landing(pageOf([ink]), [{ ...ink, id: 'c1' }], measureText)).toEqual([[10, 10]]);
   });
 
   it('stops at the edge of the page as a drag does, and stays there when there is nowhere further to go', () => {
     // Ten points of an object stay on the page, so on a page 612 across its x is 602 at most.
     const nearEdge = pageOf([rect('o1', 595, 300), rect('o2', 100, 300)]);
-    expect(landing(nearEdge, [rect('c1', 595, 300), rect('c2', 100, 300)])).toEqual([[7, 10], [7, 10]]);
+    expect(landing(nearEdge, [rect('c1', 595, 300), rect('c2', 100, 300)], measureText)).toEqual([[7, 10], [7, 10]]);
 
     const inCorner = pageOf([rect('o1', 602, 782)]);
-    expect(landing(inCorner, [rect('c1', 602, 782)])).toEqual([[0, 0]]);
+    expect(landing(inCorner, [rect('c1', 602, 782)], measureText)).toEqual([[0, 0]]);
   });
 
   it('brings each copy that would be lost off a smaller page back onto it', () => {
     const small: [number, number] = [400, 300];
-    expect(landing(pageOf([], small), [rect('c1', 100, 100), rect('c2', 500, 100), rect('c3', 380, 700)])).toEqual([
+    expect(landing(pageOf([], small), [rect('c1', 100, 100), rect('c2', 500, 100), rect('c3', 380, 700)], measureText)).toEqual([
       [0, 0],
       [-110, 0],
       [0, -410],
     ]);
     // And steps on from there, if that is on top of one of its kind.
-    expect(landing(pageOf([rect('o1', 390, 100)], small), [rect('c1', 500, 100)])).toEqual([[-110, 10]]);
+    expect(landing(pageOf([rect('o1', 390, 100)], small), [rect('c1', 500, 100)], measureText)).toEqual([[-110, 10]]);
   });
 
   it('is no move for an object of a kind from a newer version, which has no place this one knows', () => {
-    expect(landing(pageOf([]), [{ id: 'c1', type: 'sticker', layer: 'middle', z: 0 }])).toEqual([[0, 0]]);
+    expect(landing(pageOf([]), [{ id: 'c1', type: 'sticker', layer: 'middle', z: 0 }], measureText)).toEqual([[0, 0]]);
   });
 });

@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import type { LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
+import { LessonDocument, edit, footingOf, landing, limitMove } from '../../../src/model';
+import { footingInClass } from '../../../src/model/in-class';
+import { measureText, run } from '../../helpers/editing';
+
+/**
+ * The editing actions on objects that are turned, run on a lesson with no
+ * screen: that each carries a turned object as it carries any other, and
+ * keeps it on the page by the rectangle it covers.
+ */
+
+const look = { layer: 'middle', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
+/** 200 by 100 from (300, 300), turned a quarter turn: it covers 200..300 across and 300..500 down. */
+const quarter: ShapeObject = { id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x: 300, y: 300, width: 200, height: 100, rotation: 90 };
+/** Not turned, for comparison. */
+const upright: ShapeObject = { id: 'o2', type: 'shape', shape: 'rect', ...look, z: 1, x: 300, y: 600, width: 200, height: 100 };
+/** Ten letters, 100 by 25, upside down about (400, 200): it covers 300..400 across and 175..200 down. */
+const upsideDown: TextObject = { id: 'o3', type: 'text', layer: 'middle', z: 2, x: 400, y: 200, width: 100, text: 'Ten digits', fontSize: 20, bold: false, italic: false, align: 'left', color: '#1c2530', rotation: 180 };
+/** A button turned 30 degrees, and its answer, which starts hidden. */
+const button: ShapeObject = { id: 'o4', type: 'shape', shape: 'ellipse', ...look, z: 3, x: 100, y: 100, width: 80, height: 40, rotation: 30, label: 'Show', onTap: { toggle: ['o3'] } };
+
+function open(objects: LessonObject[] = [quarter, upright, upsideDown, button], size: [number, number] = [612, 792]): { doc: LessonDocument; page: () => Page } {
+  const page: Page = { id: 'p1', size, background: null, objects: structuredClone(objects) };
+  const doc = new LessonDocument({ lesson: { format: 'openpresent', formatVersion: 2, title: 'Turned', pages: [page] }, assets: new Map() });
+  return { doc, page: () => doc.lesson.pages[0]! };
+}
+
+const byId = <T extends LessonObject = LessonObject>(page: Page, id: string): T => page.objects.find((object) => object.id === id) as T;
+
+describe('the point of an object that is kept on the page', () => {
+  const { page } = open();
+
+  it('is its own place for one that is not turned, as it always was', () => {
+    expect(footingOf(upright, page(), measureText)).toEqual([300, 600]);
+  });
+
+  it('is the top-left of the rectangle it covers for one that is turned', () => {
+    expect(footingOf(quarter, page(), measureText)).toEqual([200, 300]);
+    expect(footingOf(upsideDown, page(), measureText)).toEqual([300, 175]);
+  });
+
+  it('is as far from there as it was dragged, while teaching', () => {
+    expect(footingInClass({ ...quarter, movedInClass: [15, -5] }, page(), measureText)).toEqual([215, 295]);
+    expect(footingInClass(upright, page(), measureText)).toEqual([300, 600]);
+  });
+
+  it('is nothing for a kind of object from a newer build', () => {
+    expect(footingOf({ id: 'o9', type: 'star', layer: 'middle', z: 0 }, page(), measureText)).toBeNull();
+  });
+});
+
+describe('moving a turned object', () => {
+  it('moves its corner, and leaves its angle and size alone', () => {
+    const { doc, page } = open();
+    run(doc, edit.moveObjects(page(), ['o1'], 10.004, -20, measureText));
+    expect(byId(page(), 'o1')).toEqual({ ...quarter, x: 310, y: 280 });
+  });
+
+  it('stops where the rectangle it covers reaches the left or the top of the page, not where its own corner would', () => {
+    const { doc, page } = open();
+    // It covers from 200 across, so it can go 200 to the left, though its corner is at 300.
+    run(doc, edit.moveObjects(page(), ['o1'], -1000, 0, measureText));
+    expect(byId<ShapeObject>(page(), 'o1').x).toBe(100);
+    // The text covers from 175 down.
+    run(doc, edit.moveObjects(page(), ['o3'], 0, -1000, measureText));
+    expect(byId<TextObject>(page(), 'o3').y).toBe(25);
+  });
+
+  it('stops with ten points of that rectangle on the page at the right and the bottom', () => {
+    const { doc, page } = open();
+    run(doc, edit.moveObjects(page(), ['o1'], 1000, 1000, measureText));
+    // The rectangle's left is at 602 and its top at 782: the corner is 100 further right.
+    expect(byId(page(), 'o1')).toMatchObject({ x: 702, y: 782 });
+  });
+
+  it('moves several together by one amount, cut short for whichever stops first', () => {
+    const { doc, page } = open();
+    run(doc, edit.moveObjects(page(), ['o1', 'o2'], -1000, 0, measureText));
+    expect(byId<ShapeObject>(page(), 'o1').x).toBe(100);
+    expect(byId<ShapeObject>(page(), 'o2').x).toBe(100);
+  });
+
+  it('is cut short the same way before it is saved, as a drag shows it', () => {
+    const { page } = open();
+    const footings = [quarter, upright].map((object) => footingOf(object, page(), measureText)!);
+    expect(limitMove(footings, [-1000, 0], page().size)).toEqual([-200, 0]);
+  });
+});
+
+describe('dragging a turned object while teaching, and resetting the page', () => {
+  it('keeps where it was prepared and its angle, and saves how far it went', () => {
+    const { doc, page } = open();
+    run(doc, edit.moveInClass(page(), ['o1'], 25, 30, measureText));
+    expect(byId(page(), 'o1')).toEqual({ ...quarter, movedInClass: [25, 30] });
+  });
+
+  it('is cut short by the rectangle it covers where it is drawn in class', () => {
+    const { doc, page } = open();
+    run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText));
+    run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText));
+    // 200 to the left is as far as it goes: its rectangle is then at the page's edge.
+    expect(byId(page(), 'o1').movedInClass).toEqual([-200, 0]);
+  });
+
+  it('goes back to where it was prepared, still turned, when the page is reset', () => {
+    const { doc, page } = open();
+    doc.execute(edit.moveInClass(page(), ['o1', 'o4'], 25, 30, measureText)!);
+    run(doc, edit.resetPage(page()));
+    expect(byId(page(), 'o1')).toEqual(quarter);
+    expect(byId(page(), 'o4')).toEqual(button);
+  });
+});
+
+describe('copies of a turned object', () => {
+  const ids = (): (() => string) => {
+    let next = 50;
+    return () => `o${next++}`;
+  };
+
+  it('are turned as it is when pasted, and a pasted button shows the pasted answer', () => {
+    const { doc, page } = open();
+    const clip = edit.copyObjects(page(), ['o3', 'o4'])!;
+    run(doc, edit.pasteObjects(page(), clip, ids(), measureText));
+    // On the page they came from, ten points down and to the right.
+    expect(byId(page(), 'o50')).toEqual({ ...upsideDown, id: 'o50', z: 4, x: 410, y: 210 });
+    expect(byId(page(), 'o51')).toEqual({ ...button, id: 'o51', z: 5, x: 110, y: 110, onTap: { toggle: ['o50'] } });
+  });
+
+  it('are turned as it is when duplicated', () => {
+    const { doc, page } = open();
+    run(doc, edit.duplicateObjects(page(), ['o1'], ids(), measureText));
+    expect(byId(page(), 'o50')).toEqual({ ...quarter, id: 'o50', z: 4, x: 310, y: 310 });
+  });
+
+  it('are turned as it is when dragged off with Option, and stop where a move would', () => {
+    const { doc, page } = open();
+    run(doc, edit.dragCopies(page(), ['o1'], -1000, 40, ids(), measureText));
+    expect(byId(page(), 'o50')).toEqual({ ...quarter, id: 'o50', z: 4, x: 100, y: 340 });
+    expect(byId(page(), 'o1')).toEqual(quarter);
+  });
+
+  it('are brought back onto a smaller page by the rectangle they cover', () => {
+    const { page } = open([], [300, 300]);
+    // It covers from 200 across: 10 points of that must be on a page 300 wide, so it comes back 0 across, and up from 300 to 290.
+    expect(landing(page(), [quarter], measureText)).toEqual([[0, -10]]);
+    // Not turned, the same corner would have to come back 10 across as well.
+    expect(landing(page(), [{ ...quarter, rotation: undefined } as LessonObject], measureText)).toEqual([[-10, -10]]);
+  });
+});
+
+describe('making a page smaller under a turned object', () => {
+  it('brings it back by the rectangle it covers', () => {
+    const { doc, page } = open([quarter]);
+    run(doc, edit.setPageSize(page(), [150, 400], measureText));
+    // The rectangle's left edge, at 200, comes back to 140. Its top, at 300, is already on the page.
+    expect(byId(page(), 'o1')).toEqual({ ...quarter, x: 240 });
+  });
+});

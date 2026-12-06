@@ -1,13 +1,13 @@
 import type { Page } from '../format';
-import { canBeCopied, edit, isLocked, limitMove, positionOf } from '../model';
+import { canBeCopied, edit, footingOf, isLocked, limitMove } from '../model';
 import type { Locks } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Workspace } from './types';
 
-/** Some of the selected objects, as they are drawn, and where each was when picked up. */
+/** Some of the selected objects, as they are drawn, and the point of each that is kept on the page, where it was when picked up. */
 interface Held {
   elements: HTMLElement[];
-  positions: Array<[x: number, y: number]>;
+  footings: Array<[x: number, y: number]>;
 }
 
 /**
@@ -34,9 +34,9 @@ export class Carry {
   /** The ids of everything selected when they were picked up. The editing functions pass over what they leave. */
   readonly #ids: readonly string[];
   /** What a move moves. */
-  readonly #moved: Held = { elements: [], positions: [] };
+  readonly #moved: Held = { elements: [], footings: [] };
   /** What a drag that leaves copies makes copies of. */
-  readonly #copied: Held = { elements: [], positions: [] };
+  readonly #copied: Held = { elements: [], footings: [] };
   /** How far everything would move if saved now, in points. */
   #by: [dx: number, dy: number] = [0, 0];
   /** True if saving now would leave copies that far off, and move nothing. */
@@ -52,11 +52,11 @@ export class Carry {
     for (const object of this.#page.objects) {
       if (!selected.has(object.id)) continue;
       const element = view.objects.elementFor(object.id);
-      const position = positionOf(object);
-      if (!element || !position) continue;
+      const footing = footingOf(object, this.#page, view.measureText);
+      if (!element || !footing) continue;
       const hold = (held: Held): void => {
         held.elements.push(element);
-        held.positions.push(position);
+        held.footings.push(footing);
       };
       if (!isLocked(object, this.#locks)) hold(this.#moved);
       if (canBeCopied(object)) hold(this.#copied);
@@ -78,7 +78,7 @@ export class Carry {
   showMoved(wanted: readonly [dx: number, dy: number], copying = false): void {
     const held = copying ? this.#copied : this.#moved;
     this.#copying = copying;
-    this.#by = limitMove(held.positions, wanted, this.#page.size);
+    this.#by = limitMove(held.footings, wanted, this.#page.size);
     // The separate `translate` property, which the page drawer leaves alone.
     const moved = copying ? '' : `${this.#by[0]}px ${this.#by[1]}px`;
     for (const element of this.#moved.elements) element.style.translate = moved;

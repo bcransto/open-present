@@ -3,7 +3,8 @@ import type { LessonObject, Page } from '../format';
 import { limitMove, moveOntoPage } from './arrange';
 import { isClassInk } from './in-class';
 import { toHundredths } from './ink';
-import { positionOf } from './kinds';
+import type { TextMeasurer } from './geometry';
+import { footingOf, positionOf } from './kinds';
 
 /**
  * The rules of copying objects and putting the copies on a page, for copy,
@@ -45,9 +46,13 @@ export const PASTE_STEP = 10;
  * copies out. They step together, keeping their places among themselves, and
  * stop at the page's edge as a drag does.
  *
+ * Whether one sits exactly on another goes by where each is, its `x` and `y`.
+ * Keeping one on the page goes by the point a drag keeps there, which for a
+ * turned object is the corner of the rectangle it covers: see `footingOf`.
+ *
  * @returns for each object, in order, how far across and down to move it
  */
-export function landing(page: Page, objects: readonly LessonObject[]): Array<[dx: number, dy: number]> {
+export function landing(page: Page, objects: readonly LessonObject[], measureText: TextMeasurer): Array<[dx: number, dy: number]> {
   const placeOf = (kind: string, x: number, y: number): string => `${kind} ${toHundredths(x)} ${toHundredths(y)}`;
   const taken = new Set<string>();
   for (const object of page.objects) {
@@ -57,10 +62,16 @@ export function landing(page: Page, objects: readonly LessonObject[]): Array<[dx
 
   const landed = objects.map((object) => {
     const position = positionOf(object);
+    const footing = footingOf(object, page, measureText);
     // A kind from a newer build has no place this one knows how to change.
-    if (!position) return null;
-    const [backX, backY] = moveOntoPage(position, page.size);
-    return { kind: object.type, back: [backX, backY] as const, at: [position[0] + backX, position[1] + backY] as const };
+    if (!position || !footing) return null;
+    const [backX, backY] = moveOntoPage(footing, page.size);
+    return {
+      kind: object.type,
+      back: [backX, backY] as const,
+      at: [position[0] + backX, position[1] + backY] as const,
+      footing: [footing[0] + backX, footing[1] + backY] as const,
+    };
   });
   const placed = landed.filter((each) => each !== null);
   const inTheWay = (dx: number, dy: number): boolean => placed.some(({ kind, at }) => taken.has(placeOf(kind, at[0] + dx, at[1] + dy)));
@@ -68,7 +79,7 @@ export function landing(page: Page, objects: readonly LessonObject[]): Array<[dx
   let [dx, dy] = [0, 0];
   for (let steps = 1; inTheWay(dx, dy); steps++) {
     const [nextX, nextY] = limitMove(
-      placed.map(({ at }) => at),
+      placed.map(({ footing }) => footing),
       [steps * PASTE_STEP, steps * PASTE_STEP],
       page.size,
     );
