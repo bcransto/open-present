@@ -1,6 +1,6 @@
 import { isTextObject } from '../format';
 import type { TextObject } from '../format';
-import { edit, findObject, isBlank, placeTextBox, rotationOf, textStyleOf } from '../model';
+import { edit, findObject, isBlank, placeTextBox, rotationOf, textStyleOf, wholeGroups } from '../model';
 import type { PageView } from '../view/page-view';
 import { TextBoxEditor } from '../view/text-box-editor';
 import type { Workspace } from './types';
@@ -65,6 +65,11 @@ export class TextEditing {
   /**
    * Starts editing a box that is already on the page.
    *
+   * While it is typed in, the box alone is selected, whatever it is grouped
+   * with: the text controls are then about that box. When the typing is
+   * finished the selection is what a click on the box would make it, so a
+   * box in a group leaves its group selected, to be dragged or deleted whole.
+   *
    * @param at where on screen to put the caret; the end of the text if left out
    */
   startExisting(chosen: TextObject, at?: { clientX: number; clientY: number }): void {
@@ -98,7 +103,8 @@ export class TextEditing {
           const command = edit.editText(page, object, text, typed, width);
           if (command) workspace.run(command);
           // A box left empty has just been removed, so there is nothing to select.
-          if (!isBlank(text)) workspace.select([object.id]);
+          // Otherwise what a click on the box would select: the box, and its group if it is in one.
+          if (!isBlank(text)) workspace.select(wholeGroups(workspace.page, [object.id], workspace.locks));
         },
       },
       object.id,

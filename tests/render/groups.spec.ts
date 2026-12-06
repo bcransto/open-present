@@ -93,12 +93,44 @@ test.describe('a click on one member of a group', () => {
     await page.mouse.dblclick(...(await pointOnScreen(page, 150, 152)));
     await expect(page.locator('.op-text-editor')).toHaveCount(1);
     await page.keyboard.press('End');
+    // While it is typed in, the box is what is selected: the text controls are its own.
+    await expectSelected(page, 'o3');
     await page.keyboard.type(' here');
     await page.keyboard.press('Escape');
     await expect(page.locator('.op-text-editor')).toHaveCount(0);
+    // Afterwards the group is selected, as a click on the box would select it.
+    await expectSelected(page, 'o2', 'o3', 'o4');
+    await expect(handles(page)).toHaveCount(0);
     const after = await saved(page);
     expect(byId<TextObject>(after, 'o3').text).toBe('A label here');
     expect(groupsOf(after, 'o2', 'o3', 'o4')).toEqual(['g1', 'g1', 'g1']);
+  });
+
+  test('twice on a text box in a group, typed in and finished, leaves the group to be dragged or deleted whole', async ({ page }) => {
+    await page.mouse.dblclick(...(await pointOnScreen(page, 150, 152)));
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.op-text-editor')).toHaveCount(0);
+
+    await dragOnPage(page, [[130, 152], [160, 192]]);
+    let after = await saved(page);
+    expect([at(after, 'o2'), at(after, 'o3'), at(after, 'o4')]).toEqual([[130, 160], [150, 180], [140, 255]]);
+
+    await page.keyboard.press('Backspace');
+    await expect(objects(page)).toHaveCount(8);
+    after = await saved(page);
+    expect(after.map((object) => object.id)).toEqual(['o1', 'o5', 'o6', 'o7', 'o8', 'o9', 'o10', 'o11']);
+  });
+
+  test('twice on a text box that was selected by its row leaves its group selected too, once the typing is finished', async ({ page }) => {
+    // There are two boxes of these words. The last row is the one drawn underneath: o3.
+    await layerRow(page, 'A label').last().locator('.pick').click();
+    await expectSelected(page, 'o3');
+    await page.mouse.dblclick(...(await pointOnScreen(page, 150, 152)));
+    await expect(page.locator('.op-text-editor')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expectSelected(page, 'o2', 'o3', 'o4');
   });
 
   test('with Shift adds the whole group to what is selected, and again takes the whole group out', async ({ page }) => {

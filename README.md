@@ -192,7 +192,8 @@ Ungrouping takes every member out.
 - **In the Layers panel, a row is one member.** The members stay ordinary objects, each with its
   own row, in its own layer and place: nothing is inside a group. A click on a row selects that one
   object, which can then be restyled, resized, dragged or deleted by itself, or sent to another
-  layer, and it is still in its group. A double-click on a text box in a group types in it.
+  layer, and it is still in its group. A double-click on a text box in a group types in it, and
+  when the typing is finished the whole group is selected again.
 - **A group of one is no group.** When deleting, cutting or rubbing out leaves one member, it
   stops being in a group, in the same step.
 - **Copies.** A pasted, duplicated or Option-dragged group is a new group, apart from the one it
