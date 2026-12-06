@@ -180,6 +180,33 @@ is pasted as objects. Failing that, a picture on the clipboard is added to the p
 Whatever else is on the clipboard is passed over: a paste then does nothing. Something copied in
 a newer version of OpenPresent than the window it is pasted in is refused, with a notice.
 
+**Groups.** In Prep, `⌘G` makes one group of the objects that are selected, and `⇧⌘G` ungroups
+them. Both are also buttons in the Arrange controls, and each is one step to undo. A group needs
+two or more objects. Grouping things that are already in groups makes one group of them all.
+Ungrouping takes every member out.
+
+- **On the page, a group is picked up whole.** A click on any member selects them all. Shift and a
+  click adds the whole group to what is selected or takes it out, and a selection box that touches
+  one member selects the group. So a drag, the arrow keys, Delete, copy, cut and duplicate act on
+  all of it.
+- **In the Layers panel, a row is one member.** The members stay ordinary objects, each with its
+  own row, in its own layer and place: nothing is inside a group. A click on a row selects that one
+  object, which can then be restyled, resized, dragged or deleted by itself, or sent to another
+  layer, and it is still in its group. A double-click on a text box in a group types in it.
+- **A group of one is no group.** When deleting, cutting or rubbing out leaves one member, it
+  stops being in a group, in the same step.
+- **Copies.** A pasted, duplicated or Option-dragged group is a new group, apart from the one it
+  was copied from. So is each group on a copied page. One member copied by itself is in no group.
+- **Locked members.** A locked object can be in a group. A click on the group leaves it out, as a
+  click leaves any locked object out, so it stays where it is while the rest are dragged, and is
+  not deleted with them. Ignore Locks brings it in. Ungrouping takes it out with the rest.
+- **In Teach** a drag of one member moves the group for the class. A locked member stays where it
+  is, and so does ink, which is never moved while teaching. Reset Page puts it all back.
+- **What a group is not.** Its members are not resized or turned together: a whole group shows no
+  handles, as any several objects show none. Lining up and spacing out treat each member as an
+  object of its own. A button shows and hides the objects it names, not their groups. Class ink is
+  never in a group.
+
 **Scrolling under a drag.** While an object or a selection box is being dragged, in Prep or in
 Teach, holding the pointer within 48 pixels of the top or bottom of the page area scrolls a
 portrait page, faster the nearer the edge, so a drag can reach a part of the page that was out of
@@ -323,6 +350,15 @@ all together and never picked up.
 
 A line that is turned or flipped has its two ends moved, and saves nothing else. A `rotation` on a
 line is refused.
+
+An object in a group carries `group`: an id, such as `g1`, that the members of the group share
+and nothing else on the page has. The field was added to version 2 without moving the version. An
+object in no group has no such field, so a lesson with no groups is saved exactly as before. The
+members are ordinary objects in the page's one list. There is no object for the group itself. An
+object that is the only one on its page with its group is treated as being in none. A `group` on
+class ink is refused. A copy of the app from before the field keeps it and takes no notice of it:
+there the members are selected one at a time, and deleting some of them can leave one with the
+field, which this version reads as no group.
 
 Version 2 added the class layer. Version 1 kept class ink in a list of its own on each page,
 `classInk`, of strokes that were not objects. A version 1 file, or a copy stored in the browser by
@@ -468,6 +504,16 @@ which says where pasted and duplicated copies land on a page. A dragged copy doe
 copies while it is under way, and saves either by calling the one editing function for it. Fresh ids and re-pointed links come from `copiesOf` in `src/model/references.ts`, which
 duplicating a page uses too.
 
+What is grouped with what is worked out in `src/model/groups.ts`, from the page alone, since a
+group is only an id its members share. `wholeGroups` in `src/model/selection.ts` gives what a
+click, a Shift-click or a box selects along with what it landed on: the Select tool asks it, and a
+row in the Layers panel does not. Select All has no need to, since everything that can be selected
+on the page already holds every group whole. `movedTogetherInClass` says what a drag of one object
+moves while teaching. The editing functions are `groupObjects` and `ungroupObjects`. Whatever
+removes objects does it through one function in `edit.ts`, `removed`, which takes the group off a
+member left by itself. And `copiesOf` gives the copies of a group an id of their own, as it points a
+copied button at the copied answer.
+
 What goes on the clipboard is a clip, set out in `src/format/clip.ts`. It is saved data that another
 window, and one day another version, will read, so it has a name and a version of its own,
 `openpresent-clip` version 1, and goes on the clipboard under a type of its own,
@@ -596,10 +642,13 @@ each for `undo` and `redo`:
 | `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a stroke of ink or a line to an `"angle"`, and flip a line or a stroke `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
+| `groupObjects`, `ungroupObjects` | make one group of two or more objects, with whatever any of them was grouped with, and take objects and the rest of their groups out of them |
 | `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects`, `dragCopies` | copy or cut objects, paste what was last copied or cut onto a page, duplicate objects in place, and drag copies of objects as far as `"by"`, as a drag with Option held does |
 
 There is no step for selecting. A step names the objects it acts on by their ids, and selecting,
-by a click, a box or Select All, changes nothing in a lesson.
+by a click, a box or Select All, changes nothing in a lesson. So a step acts on exactly the
+objects it names: to move or delete a whole group, name every member. `describe` says which group
+each object is in.
 
 The tool has a clipboard of its own, which lasts for one run of steps: `pasteObjects` pastes what a
 `copyObjects` or `cutObjects` earlier in the same list put there. It holds the same text the app
@@ -619,7 +668,7 @@ height for a text box, a handle an object does not have, a tap on a button that 
 a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
-before anything has been copied, a flip of anything but a line or ink, a turn
+before anything has been copied, a group with a kind of object from a newer version in it, a flip of anything but a line or ink, a turn
 or a flip of an object that is locked, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink is kept on the page.
 
@@ -652,7 +701,9 @@ A check beside it holds that an object turned five degrees further still fails.
   For the fixture of turned objects, `tests/fixtures/v2/turned.op`, an angle alone is changed too.
   A turned object's line in the list ends with how far it is turned. For the fixture of pictures,
   `tests/fixtures/v2/pictures.op`, a picture's file, size, place and angle are changed. A picture's
-  line in the list names the file it shows and how big the picture in that file is.
+  line in the list names the file it shows and how big the picture in that file is. A group draws
+  nothing, so for the fixture of groups, `tests/fixtures/v2/groups.op`, the damage tests are in
+  `groups.spec.ts`: a group lost or changed in the saved file must change what a click selects.
 - **Picture tests**, in `pictures.spec.ts`, add pictures the three ways, and check what is stored:
   once however many times a picture is placed, made smaller when it is too big, refused when it
   is not a picture. A drop is a made-up one, since a test cannot drag a file in from Finder. It
@@ -734,7 +785,7 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: grouping objects, objects that appear one after another, a cover to pull down over a
+Being built now, a stage at a time: objects that appear one after another, a cover to pull down over a
 page, polygons, and a library of saved objects.
 
 Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
