@@ -15,6 +15,7 @@ export {
   isTextObject,
 } from './types';
 export type {
+  ImageObject,
   InkObject,
   InkPoint,
   KnownObject,

@@ -92,13 +92,13 @@ describe('validateLesson', () => {
 
   it('accepts an object type from a newer build', () => {
     const lesson: Loose = sampleLesson();
-    lesson.pages[0].objects.push({ id: 'o9', type: 'image', layer: 'base', z: 0, src: 'assets/a.webp' });
+    lesson.pages[0].objects.push({ id: 'o9', type: 'video', layer: 'base', z: 0, src: 'assets/a.webm' });
     expect(validateLesson(lesson)).toMatchObject({ ok: true });
   });
 
   it('still checks the common fields of an object type it does not know', () => {
     const lesson: Loose = sampleLesson();
-    lesson.pages[0].objects.push({ id: 'o9', type: 'image', layer: 'sky', z: 0 });
+    lesson.pages[0].objects.push({ id: 'o9', type: 'video', layer: 'sky', z: 0 });
     expect(issuePaths(lesson)).toEqual(['pages[0].objects[4].layer']);
   });
 
@@ -278,5 +278,64 @@ describe('a turned object', () => {
   it('is refused if it is a line, which is turned by its ends', () => {
     const result = validateObject(turned({ shape: 'line', rotation: 30 }));
     expect(!result.ok && result.issues.map(describeIssue)).toEqual(['rotation must not be given for a line, which is turned by moving its ends']);
+  });
+});
+
+describe('a picture', () => {
+  const picture = (fields: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id: 'o1', type: 'image', layer: 'middle', z: 0, x: 40, y: 60, width: 200, height: 150, asset: 'assets/0a1b2c.png', ...fields,
+  });
+  const whatIsWrong = (object: unknown): string[] => {
+    const result = validateObject(object);
+    return result.ok ? [] : result.issues.map(describeIssue);
+  };
+
+  it('is its place, its width and height, and the path of its file inside the lesson', () => {
+    expect(validateObject(picture())).toMatchObject({ ok: true });
+    for (const asset of ['assets/0a1b2c.jpg', 'assets/0a1b2c.webp', 'assets/0a1b2c.gif', 'assets/0a1b2c.svg']) {
+      expect(validateObject(picture({ asset })), asset).toMatchObject({ ok: true });
+    }
+  });
+
+  it('may be anywhere, on any layer, hidden, locked, moved in class and a button, as a rectangle may', () => {
+    const anywhere = picture({ x: -30.5, y: 900, layer: 'class', hidden: true, locked: true, movedInClass: [4, -2], onTap: { toggle: ['o2'] } });
+    expect(validateObject(anywhere)).toMatchObject({ ok: true });
+  });
+
+  it('may be turned, by an angle from 0 up to but not including 360, as a rectangle is', () => {
+    for (const rotation of [0, 0.01, 90, 359.99]) expect(validateObject(picture({ rotation })), String(rotation)).toMatchObject({ ok: true });
+    for (const rotation of [-1, 360, '30', null, Number.NaN]) {
+      expect(whatIsWrong(picture({ rotation })), String(rotation)).toEqual(['rotation must be a number of degrees from 0 up to but not including 360']);
+    }
+  });
+
+  const damaged: Array<[name: string, fields: Record<string, unknown>, wrong: string]> = [
+    ['no place across', { x: undefined }, 'x must be a number'],
+    ['a place that is not finite', { y: Infinity }, 'y must be a number'],
+    ['no width', { width: undefined }, 'width must be a number'],
+    ['no width to speak of', { width: 0 }, 'width must be more than 0'],
+    ['a height less than nothing', { height: -5 }, 'height must be more than 0'],
+    ['a height as text', { height: '150' }, 'height must be a number'],
+    ['no file', { asset: undefined }, 'asset must be a file inside assets/'],
+    ['a file that is not text', { asset: 7 }, 'asset must be a file inside assets/'],
+    ['a file outside assets/', { asset: '../secrets.png' }, 'asset must be a file inside assets/'],
+    ['a file in a folder inside assets/', { asset: 'assets/more/0a1b2c.png' }, 'asset must be a file inside assets/'],
+    ['a file on the web', { asset: 'https://example.com/cat.png' }, 'asset must be a file inside assets/'],
+  ];
+
+  it.each(damaged)('is refused with %s', (_name, fields, wrong) => {
+    expect(whatIsWrong(picture(fields))).toEqual([wrong]);
+  });
+
+  it('is refused in a lesson, with where it is', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects.push(picture({ id: 'o9', width: 0, asset: 'cat.png' }));
+    expect(issuePaths(lesson)).toEqual(['pages[0].objects[4].width', 'pages[0].objects[4].asset']);
+  });
+
+  it('keeps a field it does not know, as every object does', () => {
+    const newer = picture({ flipped: 'horizontal' });
+    expect(validateObject(newer)).toMatchObject({ ok: true });
+    expect(newer.flipped).toBe('horizontal');
   });
 });

@@ -166,14 +166,27 @@ const CHECKS: Record<ObjectType, KindCheck> = {
       else checkRotation(value.rotation, at(path, 'rotation'), report);
     }
   },
+  image(value, path, report) {
+    wantNumber(value, 'x', path, report);
+    wantNumber(value, 'y', path, report);
+    // A picture with no size could not be seen or picked up again.
+    wantNumber(value, 'width', path, report, { above: 0 });
+    wantNumber(value, 'height', path, report, { above: 0 });
+    wantAsset(value, 'asset', path, report);
+    if (value.rotation !== undefined) checkRotation(value.rotation, at(path, 'rotation'), report);
+  },
 };
+
+/** The path of a file kept inside the lesson file: straight inside `assets/`, and nowhere else. */
+function wantAsset(o: Fields, key: string, path: string, report: Report): void {
+  const value = o[key];
+  if (typeof value !== 'string' || !ASSET_PATH.test(value)) report(at(path, key), 'must be a file inside assets/');
+}
 
 function checkBackground(value: unknown, path: string, report: Report): void {
   if (value === null) return;
   if (!isFields(value)) return report(path, 'must be an object, or null for a blank page');
-  if (typeof value.asset !== 'string' || !ASSET_PATH.test(value.asset)) {
-    report(at(path, 'asset'), 'must be a file inside assets/');
-  }
+  wantAsset(value, 'asset', path, report);
   wantNumber(value, 'pdfPage', path, report, { integer: true, min: 1 });
 }
 

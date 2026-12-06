@@ -20,6 +20,8 @@
     text: { tag: 'path', d: 'M5 6.5V5h10v1.5M10 5v10M8 15h4' },
     shape: { tag: 'rect', x: 4, y: 5.5, width: 12, height: 9, rx: 1 },
     ink: { tag: 'path', d: 'M3 13c2-6 4 4 6-2s3 3 4-1 2 1 4-2' },
+    // A framed view: hills, and the sun over them.
+    image: { tag: 'path', d: 'M3.5 4.5h13v11h-13zM3.5 13l3.5-3.5 3 3 2.5-2.5 4 4M12.5 7.5h.01' },
     // A kind from a newer build.
     other: { tag: 'circle', cx: 10, cy: 10, r: 5.5 },
   };

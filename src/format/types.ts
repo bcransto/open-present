@@ -62,8 +62,8 @@ export interface ObjectBase {
  * How an object with a box is turned: `rotation`, in degrees clockwise as the
  * page is seen, from 0 up to but not including 360. Absent means 0.
  *
- * This is for a text box, a rectangle and an ellipse. A stroke of ink has an
- * angle too, about its middle: see `InkObject`.
+ * This is for a text box, a rectangle, an ellipse and a picture. A stroke of
+ * ink has an angle too, about its middle: see `InkObject`.
  *
  * It turns about its own top-left corner, the point `x` and `y` name. Its
  * `x`, `y`, `width` and `height` are its box before it is turned. The corner
@@ -152,10 +152,32 @@ export interface InkObject extends ObjectBase {
 }
 
 /**
+ * A picture: a file kept inside the lesson, drawn to fill a box on the page.
+ * The file is stored once, as it came, however many pictures show it.
+ */
+export interface ImageObject extends ObjectBase {
+  type: 'image';
+  x: number;
+  y: number;
+  /** The box the picture fills, both more than zero. It is stretched to fit, so these also say its proportions. */
+  width: number;
+  height: number;
+  /**
+   * Path of the picture's file inside the lesson file, such as
+   * `assets/<sha256>.png`: a PNG, JPEG, WebP, GIF or SVG, named by a hash of
+   * its contents. A file that is missing, or of a type this build cannot
+   * draw, is shown as an empty box of the picture's size.
+   */
+  asset: string;
+  /** How far the picture is turned, about its top-left corner. See `Turned`. */
+  rotation?: number;
+}
+
+/**
  * Every kind of object this build knows. A new kind is added here first: the
  * compiler then points at each place that has to say what to do with it.
  */
-export type KnownObject = TextObject | ShapeObject | InkObject;
+export type KnownObject = TextObject | ShapeObject | InkObject | ImageObject;
 
 /** The `type` of each kind of object this build knows. */
 export type ObjectType = KnownObject['type'];
@@ -196,7 +218,7 @@ export interface Lesson {
 }
 
 /** Has to name every known type, or it does not compile. */
-const KNOWN_TYPES: Record<ObjectType, true> = { text: true, shape: true, ink: true };
+const KNOWN_TYPES: Record<ObjectType, true> = { text: true, shape: true, ink: true, image: true };
 
 /** True if this is the `type` of a kind of object this build knows. */
 export function isObjectType(type: unknown): type is ObjectType {

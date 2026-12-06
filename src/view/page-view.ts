@@ -39,7 +39,7 @@ const NOTHING: PageViewState = {
  *       └── .op-page   the sheet, in CSS pixels
  *           ├── canvas.op-background   the PDF page, in device pixels
  *           └── .op-surface            the page's coordinate space, in PDF points
- *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape or .op-ink
+ *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape, .op-ink or .op-image
  *               ├── svg.op-class-ink                 class ink, above them all, and not among them
  *               └── .op-overlay                      a box being dragged, the selected object's handles and copies being dragged, empty at rest
  */

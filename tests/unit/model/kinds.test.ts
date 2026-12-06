@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { isKnownObject, isObjectType, isShapeObject } from '../../../src/format';
 import type { LessonObject } from '../../../src/format';
-import { canHaveTapAction, canMoveInClass, fitPatch, frameOf, movePatch, objectKind, objectName, positionOf } from '../../../src/model';
-import { resizingOf } from '../../../src/model/kinds';
+import {
+  angleOf,
+  boundsOf,
+  canBeCopied,
+  canBeFlipped,
+  canHaveTapAction,
+  canMoveInClass,
+  fitPatch,
+  frameOf,
+  middleOf,
+  movePatch,
+  objectKind,
+  objectName,
+  positionOf,
+  rotationOf,
+} from '../../../src/model';
+import { resizingOf, spineOf, turnPatchOf } from '../../../src/model/kinds';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
 /** An object of a kind this build does not know, as a newer build might write it. */
@@ -15,10 +30,13 @@ async function oneOfEach(): Promise<{ text: LessonObject; shape: LessonObject; l
   return { text: find('text'), shape: find('shape'), line, ink: find('ink') };
 }
 
+/** A picture 200 points by 150, with its corner at 40, 60. */
+const picture = { id: 'o50', type: 'image', layer: 'middle', z: 9, x: 40, y: 60, width: 200, height: 150, asset: 'assets/0a1b2c.png' } as LessonObject;
+
 describe('known and unknown kinds of object', () => {
-  it('knows text, shapes and ink, and nothing else', async () => {
+  it('knows text, shapes, ink and pictures, and nothing else', async () => {
     const { text, shape, ink } = await oneOfEach();
-    for (const object of [text, shape, ink]) expect(isKnownObject(object), object.type).toBe(true);
+    for (const object of [text, shape, ink, picture]) expect(isKnownObject(object), object.type).toBe(true);
     expect(isKnownObject(star)).toBe(false);
   });
 
@@ -151,5 +169,55 @@ describe('how an object is resized by dragging', () => {
     const { ink } = await oneOfEach();
     expect(resizingOf(ink)).toBeNull();
     expect(resizingOf(star)).toBeNull();
+  });
+});
+
+describe('a picture', () => {
+  const page = { id: 'p1', size: [612, 792] as [number, number], background: null, objects: [picture] };
+  const noText = (): never => {
+    throw new Error('A picture has no text to measure.');
+  };
+
+  it('is called a picture, and has a kind of its own for its icon', () => {
+    expect(objectName(picture)).toBe('Picture');
+    expect(objectKind(picture)).toBe('image');
+  });
+
+  it('is where its corner is, and is moved to a hundredth of a point, as a rectangle is', () => {
+    expect(positionOf(picture)).toEqual([40, 60]);
+    expect(movePatch(picture, 1.234, -2.345)).toEqual({ x: 41.23, y: 57.66 });
+  });
+
+  it('covers the box its place and size say', () => {
+    expect(boundsOf(picture, page, noText)).toEqual({ left: 40, top: 60, width: 200, height: 150 });
+    expect(frameOf(picture)).toEqual({ x: 40, y: 60, width: 200, height: 150 });
+  });
+
+  it('can be a button, is dragged while teaching unless it is locked, and can be copied', () => {
+    expect(canHaveTapAction(picture)).toBe(true);
+    expect(canMoveInClass(picture)).toBe(true);
+    expect(canMoveInClass({ ...picture, locked: true })).toBe(false);
+    expect(canBeCopied(picture)).toBe(true);
+  });
+
+  it('is turned about its top-left corner by a saved angle, as a rectangle is, with its middle left where it was', () => {
+    expect(rotationOf(picture)).toBe(0);
+    expect(angleOf(picture)).toBe(0);
+    expect(spineOf(picture)).toBeNull();
+    expect(middleOf(picture, page, noText)).toEqual([140, 135]);
+
+    const patch = turnPatchOf(picture, 90, page, noText)!;
+    expect(patch).toEqual({ x: 215, y: 35, rotation: 90 });
+    const turned = { ...picture, ...patch } as LessonObject;
+    expect(angleOf(turned)).toBe(90);
+    expect(middleOf(turned, page, noText)).toEqual([140, 135]);
+    // On its side, it covers a box as tall as it was wide.
+    expect(boundsOf(turned, page, noText)).toEqual({ left: 65, top: 35, width: 150, height: 200 });
+    // Turned back, it carries no angle at all.
+    expect(turnPatchOf(turned, -90, page, noText)).toEqual({ x: 40, y: 60, rotation: undefined });
+  });
+
+  it('is not flipped: a mirror image of a picture would have to be saved, and nothing in the file says it', () => {
+    expect(canBeFlipped(picture)).toBe(false);
   });
 });

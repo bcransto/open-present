@@ -328,7 +328,28 @@ line.op-shape-outline {
   cursor: move;
 }
 
-/* While teaching, a text box or shape that is not locked can be dragged, so
+/* A picture. Its place and size are set in image-element.ts. The whole of
+   its box takes clicks, and a drag on it moves it, even by touch. */
+.op-image {
+  position: absolute;
+  touch-action: none;
+}
+
+.op-viewport[data-mode='prep'][data-tool='select'] .op-image {
+  cursor: move;
+}
+
+/* A picture with nothing to show: a plain box of its size, crossed corner to
+   corner, so that it can still be seen, picked up and put right. */
+.op-image.is-empty {
+  box-shadow: inset 0 0 0 calc(1px / var(--op-scale, 1)) rgb(28 37 48 / 45%);
+  background:
+    linear-gradient(to top right, transparent calc(50% - 0.5px), rgb(28 37 48 / 30%) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom right, transparent calc(50% - 0.5px), rgb(28 37 48 / 30%) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    rgb(28 37 48 / 6%);
+}
+
+/* While teaching, a text box, shape or picture that is not locked can be dragged, so
    it keeps the touch-action it has while preparing and takes a finger's drag.
    One that is locked, and ink, cannot be: a finger's drag that starts on one
    scrolls the page like any other, and only a tap fires a locked button. With
@@ -351,6 +372,7 @@ line.op-shape-outline {
 
 /* An object with a tap action is a button while teaching with the Select tool. */
 .op-viewport[data-mode='teach'][data-tool='select'] .op-text.has-action,
+.op-viewport[data-mode='teach'][data-tool='select'] .op-image.has-action,
 .op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-shape-outline,
 .op-viewport[data-mode='teach'][data-tool='select'] .has-action .op-shape-hit {
   cursor: pointer;

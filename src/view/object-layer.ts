@@ -2,6 +2,7 @@ import { isKnownObject } from '../format';
 import type { KnownObject, ObjectType, Page } from '../format';
 import { classOffset, drawOrder, hasAction, isClassInk, isLocked, rotationOf } from '../model';
 import type { Locks } from '../model';
+import { createImageElement, styleImage } from './image-element';
 import { createInkElement, styleInk } from './ink-element';
 import { createShapeElement, styleShape } from './shape-element';
 import { stackingNumbers } from './stacking';
@@ -37,6 +38,7 @@ const DRAWERS: { [T in ObjectType]: Drawer<Extract<KnownObject, { type: T }>> } 
   text: { create: createTextElement, style: (element, object, page) => drawTextObject(element, object, page.size[0]) },
   shape: { create: createShapeElement, style: (element, object) => styleShape(element, object) },
   ink: { create: createInkElement, style: (element, object) => styleInk(element, object) },
+  image: { create: createImageElement, style: (element, object) => styleImage(element, object) },
 };
 
 function drawerFor<T extends KnownObject>(object: T): Drawer<T> {

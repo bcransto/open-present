@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import type { ImageObject, LessonObject, Page, ShapeObject } from '../../../src/format';
+import { LessonDocument, blankLesson, edit, hiddenOn, selectableOn } from '../../../src/model';
+import { measureText, run } from '../../helpers/editing';
+
+/**
+ * A picture, carried by the editing actions that carry a rectangle. None of
+ * them knows what a picture is: each asks the table of kinds.
+ */
+
+const picture: ImageObject = { id: 'o1', type: 'image', layer: 'middle', z: 0, x: 40, y: 60, width: 200, height: 150, asset: 'assets/0a1b2c.png' };
+const box: ShapeObject = { id: 'o2', type: 'shape', shape: 'rect', layer: 'middle', z: 1, x: 300, y: 400, width: 100, height: 50, fill: null, stroke: '#1c2530', strokeWidth: 1 };
+
+/** A blank Letter page with a picture `o1` and a rectangle `o2` on it. */
+function open(): { doc: LessonDocument; page: () => Page } {
+  const file = blankLesson();
+  file.lesson.pages[0]!.objects = [picture, box];
+  const doc = new LessonDocument(file);
+  return { doc, page: () => doc.lesson.pages[0]! };
+}
+
+const byId = <T extends LessonObject = ImageObject>(page: Page, id: string): T => page.objects.find((object) => object.id === id) as T;
+const ids = (doc: LessonDocument): (() => string) => () => doc.newId('o');
+
+describe('a picture, carried by the editing actions', () => {
+  it('is selected on the page, moved as a drag or the arrow keys move it, and kept on the page', () => {
+    const { doc, page } = open();
+    expect(selectableOn(page(), 'kept')).toEqual(['o1', 'o2']);
+    run(doc, edit.moveObjects(page(), ['o1'], 12.345, -7, measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 52.35, y: 53 });
+    // Ten points of it stay on the page.
+    run(doc, edit.moveObjects(page(), ['o1'], 5000, 0, measureText));
+    expect(byId(page(), 'o1').x).toBe(602);
+  });
+
+  it('stays where it is while it is locked, and is left out of what the page offers to select', () => {
+    const { doc, page } = open();
+    run(doc, edit.setLocked(page(), ['o1'], true));
+    expect(edit.moveObjects(page(), ['o1'], 10, 10, measureText)).toBeNull();
+    expect(edit.deleteObjects(page(), ['o1'])).toBeNull();
+    expect(edit.setFrameField(page(), byId(page(), 'o1'), 'width', 50, measureText)).toBeNull();
+    expect(selectableOn(page(), 'kept')).toEqual(['o2']);
+    run(doc, edit.moveObjects(page(), ['o1'], 10, 10, measureText, 'ignored'));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 50, y: 70 });
+  });
+
+  it('starts hidden, and is shown by a button, or is the button', () => {
+    const { doc, page } = open();
+    run(doc, edit.setStartsHidden(page(), 'o1', true));
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o2'), 'o1', true));
+    expect(hiddenOn(page(), new Map())).toEqual(new Set(['o1']));
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o1'), 'o2', true));
+    expect(byId(page(), 'o1').onTap).toEqual({ toggle: ['o2'] });
+  });
+
+  it('goes to another layer, and up and down within one', () => {
+    const { doc, page } = open();
+    run(doc, edit.sendToLayer(page(), ['o1'], 'base'));
+    expect(byId(page(), 'o1').layer).toBe('base');
+    run(doc, edit.sendToLayer(page(), ['o1'], 'middle'));
+    expect(byId(page(), 'o1').z).toBeGreaterThan(byId<ShapeObject>(page(), 'o2').z);
+    run(doc, edit.shiftObjects(page(), ['o1'], 'back'));
+    expect(byId(page(), 'o1').z).toBeLessThan(byId<ShapeObject>(page(), 'o2').z);
+  });
+
+  it('is lined up with other objects by its box', () => {
+    const { doc, page } = open();
+    run(doc, edit.alignObjects(page(), ['o1', 'o2'], 'right', measureText));
+    expect(byId(page(), 'o1').x + 200).toBe(400);
+    run(doc, edit.alignObjects(page(), ['o1', 'o2'], 'top', measureText));
+    expect(byId<ShapeObject>(page(), 'o2').y).toBe(60);
+  });
+
+  it('is copied and pasted, duplicated and dragged as a copy, each copy showing the same file', () => {
+    const { doc, page } = open();
+    const clip = edit.copyObjects(page(), ['o1'])!;
+    run(doc, edit.pasteObjects(page(), clip, ids(doc), measureText));
+    // On the page it came from, a copy lands ten points down and to the right.
+    expect(byId(page(), 'o3')).toEqual({ ...picture, id: 'o3', z: 2, x: 50, y: 70 });
+
+    run(doc, edit.duplicateObjects(page(), ['o1'], ids(doc), measureText));
+    expect(byId(page(), 'o4')).toMatchObject({ x: 60, y: 80, asset: picture.asset });
+
+    run(doc, edit.dragCopies(page(), ['o1'], 100, 200, ids(doc), measureText));
+    expect(byId(page(), 'o5')).toMatchObject({ x: 140, y: 260, width: 200, height: 150, asset: picture.asset });
+  });
+
+  it('is cut and deleted, and taken off the button that showed it', () => {
+    const { doc, page } = open();
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o2'), 'o1', true));
+    const cut = edit.cutObjects(page(), ['o1'])!;
+    run(doc, cut.command);
+    expect(page().objects.map((object) => object.id)).toEqual(['o2']);
+    expect(byId<ShapeObject>(page(), 'o2').onTap).toEqual({ toggle: [] });
+    run(doc, edit.pasteObjects(page(), cut.clip, ids(doc), measureText));
+    // Back where it was cut from.
+    expect(byId(page(), 'o3')).toMatchObject({ x: 40, y: 60 });
+    run(doc, edit.deleteObjects(page(), ['o3']));
+    expect(page().objects.map((object) => object.id)).toEqual(['o2']);
+  });
+
+  it('is dragged while teaching, which keeps where it was prepared, and goes back when the page is reset', () => {
+    const { doc, page } = open();
+    run(doc, edit.moveInClass(page(), ['o1'], 30, -10, measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 40, y: 60, movedInClass: [30, -10] });
+    run(doc, edit.resetPage(page()));
+    expect(byId(page(), 'o1')).toEqual(picture);
+  });
+
+  it('is turned by its handle or to a typed angle, about its middle, and is not flipped', () => {
+    const { doc, page } = open();
+    run(doc, edit.turnObject(page(), byId(page(), 'o1'), 90, measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 215, y: 35, rotation: 90 });
+    run(doc, edit.setAngle(page(), byId(page(), 'o1'), 0, measureText));
+    expect(byId(page(), 'o1')).toEqual(picture);
+    expect(edit.flipObject(page(), byId(page(), 'o1'), 'horizontal')).toBeNull();
+  });
+
+  it('is placed and sized by typed numbers, and is never less than a point across or down', () => {
+    const { doc, page } = open();
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'x', 72.5, measureText));
+    expect(byId(page(), 'o1').x).toBe(72.5);
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [0, 0], true, measureText));
+    expect(byId(page(), 'o1').width).toBeGreaterThanOrEqual(1);
+    expect(byId(page(), 'o1').height).toBeGreaterThanOrEqual(1);
+  });
+});

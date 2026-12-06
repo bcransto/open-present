@@ -121,12 +121,12 @@ describe('the .op file layout', () => {
 
   it('keeps an asset that only a field from a newer build refers to', async () => {
     const file = await sampleLessonFile();
-    const image = await addAsset(file.assets, new Uint8Array([1, 2, 3]), 'webp');
-    file.lesson.pages[0]!.objects.push({ id: 'o9', type: 'image', layer: 'base', z: 0, src: image } as never);
+    const film = await addAsset(file.assets, new Uint8Array([1, 2, 3]), 'webm');
+    file.lesson.pages[0]!.objects.push({ id: 'o9', type: 'video', layer: 'base', z: 0, src: film } as never);
 
     const opened = readLessonFile(writeLessonFile(file));
 
-    expect(opened.assets.get(image)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(opened.assets.get(film)).toEqual(new Uint8Array([1, 2, 3]));
   });
 });
 

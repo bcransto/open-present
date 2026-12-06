@@ -120,6 +120,9 @@ const NARROWEST_TEXT_BOX = 10;
  */
 const SMALLEST_SHAPE_SIDE = 1;
 
+/** The least a picture can be made across or down, in points, for the same reason. */
+const SMALLEST_PICTURE_SIDE = 1;
+
 /** A change with only the numbers that were given, each as `limit` leaves it. */
 function given(to: FrameChange, limit: (field: FrameField, value: number) => number = (_field, value) => value): Partial<Record<FrameField, number>> {
   const numbers: Partial<Record<FrameField, number>> = {};
@@ -291,6 +294,24 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       const rotation = object.rotation ?? 0;
       return rotation === 0 ? { points } : { points, rotation: fullTurn(-rotation) };
     },
+  },
+  image: {
+    name: () => 'Picture',
+    position: (object) => [object.x, object.y],
+    move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
+    canHaveTapAction: true,
+    movesInClass: true,
+    box: (object) => ({ left: object.x, top: object.y, width: object.width, height: object.height }),
+    rotation: (object) => object.rotation ?? 0,
+    pivot: 'corner',
+    frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
+    fit: (_object, to) => given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_PICTURE_SIDE, value) : value)),
+    resizing: () => ({ by: 'box', smallest: SMALLEST_PICTURE_SIDE }),
+    spine: () => null,
+    angle: (object) => object.rotation ?? 0,
+    turn: turnedByAngle,
+    // A mirror image would have to be saved with the picture, and the format has no field for it.
+    flip: () => null,
   },
 };
 
