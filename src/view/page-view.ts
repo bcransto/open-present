@@ -98,7 +98,7 @@ export class PageView {
   /**
    * Shows a page. Call it again after anything about it changes to redraw it.
    *
-   * @param assets the lesson's assets, which hold the PDF behind the page
+   * @param assets the lesson's assets, which hold the PDF behind the page and the pictures on it
    */
   show(page: Page, assets: AssetMap, state: PageViewState = NOTHING): void {
     const turned = this.#page?.id !== page.id || this.#assets !== assets;
@@ -114,7 +114,7 @@ export class PageView {
     this.viewport.dataset.tool = state.tool;
     this.viewport.dataset.mode = state.teaching ? 'teach' : 'prep';
     this.#layout();
-    this.objects.render(page, state);
+    this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
     this.showHandlesOf(this.#handled(page, state), page);
     if (turned) this.viewport.scrollTop = 0;
@@ -155,13 +155,15 @@ export class PageView {
   }
 
   /**
-   * Resolves once the page last shown is fully drawn: its fonts are loaded and
-   * its PDF background, if it has one, is on the sheet at the size it is now.
-   * Rejects if the background could not be drawn. Until then a picture of the
-   * page could be of a page half drawn.
+   * Resolves once the page last shown is fully drawn: its fonts are loaded,
+   * its pictures have their files drawn, and its PDF background, if it has
+   * one, is on the sheet at the size it is now. Rejects if the background
+   * could not be drawn. Until then a picture of the page could be of a page
+   * half drawn.
    */
   async ready(): Promise<void> {
     await document.fonts.ready;
+    await this.objects.picturesReady();
     await this.#background.whenDrawn();
   }
 
@@ -208,6 +210,7 @@ export class PageView {
     this.#resizeObserver.disconnect();
     this.#stopWatchingPixelRatio();
     this.#background.destroy();
+    this.objects.destroy();
     this.viewport.remove();
   }
 

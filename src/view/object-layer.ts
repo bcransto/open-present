@@ -1,9 +1,10 @@
 import { isKnownObject } from '../format';
-import type { KnownObject, ObjectType, Page } from '../format';
+import type { AssetMap, KnownObject, ObjectType, Page } from '../format';
 import { classOffset, drawOrder, hasAction, isClassInk, isLocked, rotationOf } from '../model';
 import type { Locks } from '../model';
 import { createImageElement, styleImage } from './image-element';
 import { createInkElement, styleInk } from './ink-element';
+import { PictureSources } from './picture-sources';
 import { createShapeElement, styleShape } from './shape-element';
 import { stackingNumbers } from './stacking';
 import { createTextElement, drawTextObject } from './text-box';
@@ -30,7 +31,8 @@ export interface ObjectLayerState {
 /** How one kind of object is drawn: the element made for it, and how that is kept up to date. */
 interface Drawer<T extends KnownObject> {
   create(): HTMLElement;
-  style(element: HTMLElement, object: T, page: Page): void;
+  /** @param pictures where a kind that shows a file of the lesson's finds it */
+  style(element: HTMLElement, object: T, page: Page, pictures: PictureSources): void;
 }
 
 /** Each kind of object is drawn once, here. A new kind does not compile until it is too. */
@@ -38,7 +40,7 @@ const DRAWERS: { [T in ObjectType]: Drawer<Extract<KnownObject, { type: T }>> } 
   text: { create: createTextElement, style: (element, object, page) => drawTextObject(element, object, page.size[0]) },
   shape: { create: createShapeElement, style: (element, object) => styleShape(element, object) },
   ink: { create: createInkElement, style: (element, object) => styleInk(element, object) },
-  image: { create: createImageElement, style: (element, object) => styleImage(element, object) },
+  image: { create: createImageElement, style: (element, object, _page, pictures) => styleImage(element, object, pictures) },
 };
 
 function drawerFor<T extends KnownObject>(object: T): Drawer<T> {
@@ -79,6 +81,8 @@ interface Drawn {
 export class ObjectLayer {
   readonly #surface: HTMLElement;
   readonly #drawn = new Map<string, Drawn>();
+  /** The picture files of the lesson being shown. */
+  readonly #pictures = new PictureSources();
   /** Whether the page was last drawn as it is while teaching. */
   #teaching = false;
 
@@ -86,7 +90,11 @@ export class ObjectLayer {
     this.#surface = surface;
   }
 
-  render(page: Page, state: ObjectLayerState): void {
+  /**
+   * @param assets the lesson's files, which hold the pictures on the page
+   */
+  render(page: Page, assets: AssetMap, state: ObjectLayerState): void {
+    this.#pictures.use(assets);
     const seen = new Set<string>();
     const selected = new Set(state.selection);
     const pageWidth = page.size[0];
@@ -106,7 +114,7 @@ export class ObjectLayer {
       seen.add(object.id);
 
       if (drawn.object !== object || drawn.pageWidth !== pageWidth) {
-        drawer.style(element, object, page);
+        drawer.style(element, object, page, this.#pictures);
         drawn.object = object;
         drawn.pageWidth = pageWidth;
       }
@@ -167,7 +175,7 @@ export class ObjectLayer {
   drawAs(object: KnownObject, page: Page): void {
     const drawn = this.#drawn.get(object.id);
     if (!drawn) return;
-    drawerFor(object).style(drawn.element, object, page);
+    drawerFor(object).style(drawn.element, object, page, this.#pictures);
     drawn.object = object;
     drawn.pageWidth = page.size[0];
     this.#place(drawn, object);
@@ -211,6 +219,22 @@ export class ObjectLayer {
   clear(): void {
     for (const { element } of this.#drawn.values()) element.remove();
     this.#drawn.clear();
+  }
+
+  /**
+   * Resolves once every picture on the page has its file drawn, or has turned
+   * out to have none that can be.
+   */
+  async picturesReady(): Promise<void> {
+    const pictures = [...this.#drawn.values()].flatMap(({ element }) => [...element.querySelectorAll('img')]);
+    // One that cannot be drawn says so itself, and is taken away: see `styleImage`.
+    await Promise.all(pictures.map((img) => img.decode().catch(() => undefined)));
+  }
+
+  /** Lets go of everything, for when the page view is done with. */
+  destroy(): void {
+    this.clear();
+    this.#pictures.clear();
   }
 
   #drawnFor(id: string, create: () => HTMLElement): Drawn {

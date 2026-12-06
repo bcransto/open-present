@@ -230,3 +230,13 @@ export const selectedIds = (page: Page): Promise<string[]> =>
 
 /** How far down the page area has been scrolled, in screen pixels. */
 export const scrolledTo = (page: Page): Promise<number> => viewport(page).evaluate((element) => element.scrollTop);
+
+/**
+ * Waits until this many pictures on the page in view have their files drawn.
+ * A picture's file is read and drawn a moment after the picture is placed.
+ */
+export async function picturesDrawn(page: Page, count: number): Promise<void> {
+  const loaded = (): Promise<number> =>
+    page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.op-image img')].filter((img) => img.complete && img.naturalWidth > 0).length);
+  await expect.poll(loaded, 'every picture is drawn').toBe(count);
+}

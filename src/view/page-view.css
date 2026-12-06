@@ -339,6 +339,15 @@ line.op-shape-outline {
   cursor: move;
 }
 
+/* The picture's file, stretched to the box. Clicks land on the box. */
+.op-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* A picture with nothing to show: a plain box of its size, crossed corner to
    corner, so that it can still be seen, picked up and put right. */
 .op-image.is-empty {
