@@ -4,7 +4,7 @@ import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { groupsLessonFile } from '../helpers/groups';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectedIds, undoButton } from './helpers/page';
+import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
 
 /**
  * Groups, in the app. A click on one member of a group selects them all, so
@@ -246,4 +246,79 @@ test.describe('deleting a group', () => {
     await expect(objects(page)).toHaveCount(11);
     await expect(undoButton(page)).toBeDisabled();
   });
+});
+
+test.describe('while teaching, a drag of one member', () => {
+  const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
+  const shownMoved = (page: Page, id: string): Promise<string> => element(page, id).evaluate((drawn: HTMLElement) => drawn.style.translate);
+  const movedInClass = (all: readonly LessonObject[], ...ids: string[]): Array<[number, number] | undefined> => ids.map((id) => byId(all, id).movedInClass);
+
+  test.beforeEach(async ({ page }) => {
+    await teach(page);
+  });
+
+  test('moves the group for the class, as one step, and leaves its ink, which is not moved in class', async ({ page }) => {
+    await dragOnPage(page, [[240, 190], [270, 230]], { release: false });
+    // What shows is what letting go would save: the box and its words together, and the stroke where it is.
+    expect(await shownMoved(page, 'o2')).not.toBe('');
+    expect(await shownMoved(page, 'o3')).toBe(await shownMoved(page, 'o2'));
+    expect(await shownMoved(page, 'o4')).toBe('');
+    await page.mouse.up();
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Move (⌘Z)');
+
+    const after = await saved(page);
+    expect(movedInClass(after, 'o2', 'o3', 'o4')).toEqual([[30, 40], [30, 40], undefined]);
+    // Where each was prepared is as it was.
+    expect([at(after, 'o2'), at(after, 'o3'), at(after, 'o4')]).toEqual([[100, 120], [120, 140], [110, 215]]);
+
+    await page.keyboard.press('Meta+z');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('leaves a locked member where it is, and a drag that starts on it moves nothing', async ({ page }) => {
+    await dragOnPage(page, [[160, 355], [180, 395]]);
+    let after = await saved(page);
+    expect(movedInClass(after, 'o5', 'o6', 'o7')).toEqual([[20, 40], [20, 40], undefined]);
+
+    await dragOnPage(page, [[420, 355], [440, 395]]);
+    after = await saved(page);
+    expect(movedInClass(after, 'o5', 'o6', 'o7')).toEqual([[20, 40], [20, 40], undefined]);
+  });
+
+  test('adds to how far the group was moved already, and Reset Page puts it all back', async ({ page }) => {
+    // The copy's box is drawn where it was dragged to in class: 24 across and 18 down from where it was prepared.
+    await dragOnPage(page, [[524, 208], [534, 218]]);
+    const after = await saved(page);
+    expect(movedInClass(after, 'o8', 'o9', 'o10')).toEqual([[34, 28], [34, 28], undefined]);
+
+    await page.locator('.strip').getByRole('button', { name: 'Reset page for the next class', exact: true }).click();
+    expect((await saved(page)).some((object) => 'movedInClass' in object)).toBe(false);
+  });
+
+  test('stops the whole group at the page’s edge together, so that its members stay as they were to each other', async ({ page }) => {
+    await dragOnPage(page, [[240, 190], [-200, 190]]);
+    const after = await saved(page);
+    const [box, words] = movedInClass(after, 'o2', 'o3');
+    expect(box).toEqual(words);
+    expect(box![0]).toBeLessThan(0);
+    expect(box![0]).toBeGreaterThan(-440);
+  });
+
+  test('is dropped by Esc with nothing changed', async ({ page }) => {
+    await dragOnPage(page, [[240, 190], [270, 230]], { release: false });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    expect([await shownMoved(page, 'o2'), await shownMoved(page, 'o3')]).toEqual(['', '']);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+});
+
+test('while teaching, a member that is not showing is moved with its group, to be where the group is when it is shown', async ({ page }) => {
+  const file = await groupsLessonFile();
+  Object.assign(file.lesson.pages[0]!.objects.find((object) => object.id === 'o3')!, { hidden: true });
+  await openLessonFile(page, 'Groups', writeLessonFile(file));
+  await teach(page);
+  await dragOnPage(page, [[240, 190], [270, 230]]);
+  const after = await saved(page);
+  expect([byId(after, 'o2').movedInClass, byId(after, 'o3').movedInClass]).toEqual([[30, 40], [30, 40]]);
 });

@@ -1,5 +1,5 @@
 import type { LessonObject } from '../format';
-import { canMoveInClass, edit, findObject, footingInClass, limitMove } from '../model';
+import { canMoveInClass, edit, findObject, footingInClass, limitMove, movedTogetherInClass } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
@@ -16,6 +16,10 @@ const TAP_SLOP = 10;
  * lying over a button does not get in the way, and nor does ink. The drag
  * picks up the topmost object under it that can be moved, so an unlocked
  * button can be both tapped and dragged, and a locked one only tapped.
+ *
+ * An object in a group is dragged with the rest of its group that is moved
+ * in class, which the model says: `movedTogetherInClass`. A locked member
+ * and ink stay where they are, as they would on their own.
  */
 export class TapTool implements Tool {
   readonly #workspace: Workspace;
@@ -42,15 +46,14 @@ export class TapTool implements Tool {
     const object = under
       .map((id) => findObject(page, id))
       .find((each): each is LessonObject => each !== undefined && canMoveInClass(each));
-    const element = object && view.objects.elementFor(object.id);
-    const footing = object && footingInClass(object, page, view.measureText);
-    if (button === undefined && !(object && element && footing)) return;
+    const picked = object && this.#pickUp(object);
+    if (button === undefined && !picked) return;
 
     let dragging = false;
-    /** How far the object would move if dropped now, in points. */
+    /** How far everything picked up would move if dropped now, in points. */
     let by: [dx: number, dy: number] = [0, 0];
     const showInPlace = (): void => {
-      if (element) element.style.translate = '';
+      for (const element of picked?.elements ?? []) element.style.translate = '';
     };
 
     return {
@@ -60,21 +63,21 @@ export class TapTool implements Tool {
       },
 
       move(event) {
-        if (!object || !element || !footing) return;
+        if (!picked) return;
         if (!dragging && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) <= TAP_SLOP) return;
         dragging = true;
         // How far the pointer has gone on the page, which is further than it
         // has gone on screen once the page has scrolled under it.
         const [x, y] = view.pagePoint(event.clientX, event.clientY);
-        by = limitMove([footing], [x - pointer.point[0], y - pointer.point[1]], page.size);
-        // Shown on top of where it is drawn while teaching, without touching the lesson. It is saved on release.
-        element.style.translate = `${by[0]}px ${by[1]}px`;
+        by = limitMove(picked.footings, [x - pointer.point[0], y - pointer.point[1]], page.size);
+        // Shown on top of where each is drawn while teaching, without touching the lesson. It is saved on release.
+        for (const element of picked.elements) element.style.translate = `${by[0]}px ${by[1]}px`;
       },
 
       up(event) {
-        if (dragging && object) {
+        if (dragging && picked) {
           showInPlace();
-          const command = edit.moveInClass(page, [object.id], by[0], by[1], view.measureText);
+          const command = edit.moveInClass(page, picked.ids, by[0], by[1], view.measureText);
           if (command) workspace.run(command);
           return;
         }
@@ -84,5 +87,34 @@ export class TapTool implements Tool {
 
       cancel: showInPlace,
     };
+  }
+
+  /**
+   * What a drag that starts on this object picks up: the object, and the
+   * rest of its group that is moved in class. For each, the point that is
+   * kept on the page, which is what the editing function goes by too, so
+   * that what is shown stops where saving it will. And each one's element,
+   * to show it moved: a member that is not showing has none, and is moved
+   * all the same, to be where its group is when it is shown.
+   *
+   * `null` if the object itself is not drawn, or has no place to move from.
+   */
+  #pickUp(object: LessonObject): { ids: string[]; footings: Array<[x: number, y: number]>; elements: HTMLElement[] } | null {
+    const view = this.#view;
+    const page = this.#workspace.page;
+    if (!view.objects.elementFor(object.id) || !footingInClass(object, page, view.measureText)) return null;
+
+    const ids: string[] = [];
+    const footings: Array<[x: number, y: number]> = [];
+    const elements: HTMLElement[] = [];
+    for (const each of movedTogetherInClass(page, object)) {
+      const footing = footingInClass(each, page, view.measureText);
+      if (!footing) continue;
+      ids.push(each.id);
+      footings.push(footing);
+      const element = view.objects.elementFor(each.id);
+      if (element) elements.push(element);
+    }
+    return { ids, footings, elements };
   }
 }
