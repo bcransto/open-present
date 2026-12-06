@@ -4,7 +4,7 @@ import { unzipSync } from 'fflate';
 import { addAsset, pictureTypeOf, readLessonFile, writeLessonFile } from '../../src/format';
 import type { AssetMap, ImageObject, Lesson, LessonObject } from '../../src/format';
 import { flatPng, quartersPng, ringSvg } from '../helpers/picture-files';
-import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
+import { fakeDisk, readDiskFile, saveToDisk, storedCopies } from './helpers/disk';
 import { addPictureFile, openLessonFile, picturesDrawn, placeOf, pointOnScreen, redoButton, selectedIds, teach, undoButton } from './helpers/page';
 
 /**
@@ -546,5 +546,22 @@ test.describe('a picture, worked on as a rectangle is', () => {
     await expect(drawn(page, 'o2')).toBeHidden();
     await drawn(page, 'o1').click();
     await expect(drawn(page, 'o2')).toBeVisible();
+  });
+});
+
+test.describe('a lesson with a picture, kept in the browser between visits', () => {
+  test('comes back after a reload with the picture and its file, and saves both', async ({ page }) => {
+    await addPictureFile(page, 'quarters.png', quartersPng());
+    await picturesDrawn(page, 1);
+    // The copy kept in the browser is written about a second after a change.
+    const kept = async (): Promise<number> => (await storedCopies(page)).filter((copy) => copy.lessonJson.includes('"image"') && copy.assetPaths.length === 1).length;
+    await expect.poll(kept, 'the copy in the browser holds the picture and its file').toBe(1);
+
+    await page.reload();
+    await picturesDrawn(page, 1);
+    await expect(page.locator('.op-image.is-empty')).toHaveCount(0);
+    const { objects, files } = await saved(page);
+    expect(objects).toMatchObject([{ type: 'image', x: 286, y: 381, width: 40, height: 30 }]);
+    expect(Buffer.from(Object.values(files)[0]!).equals(Buffer.from(quartersPng()))).toBe(true);
   });
 });
