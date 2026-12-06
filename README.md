@@ -94,14 +94,22 @@ A handle stops at the page's edge. `Esc` puts the object back as it was. A size 
 the Arrange controls does the same thing to the object as a dragged one, with the same least sizes.
 A width or a height typed for a picture takes the other with it, so that it keeps its proportions.
 With several objects selected there are no handles: they are not resized together. A locked object
-has none either, unless Ignore Locks is on.
+has none either, unless Ignore Locks is on. Shift can be pressed or let go at any time before the
+handle is let go: the page shows what letting go would leave. Round a small object the handles are
+smaller, so that its middle can still be dragged or double-clicked. One less than about 12 pixels
+across on screen is covered by them all the same, and is moved with the arrow keys.
+
+A key that changes the page while something is being dragged, such as `⌫` or `⌘Z`, drops the drag
+with nothing changed and then does what it does.
 
 **Turning and flipping.** In Prep, with the Select tool, the one object that is selected also shows
 a round handle off the middle of its top edge. Dragging it turns the object about its middle, to
 any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. The handle goes round
 with the object and stays where it is left. If it would be off the page it is on the other side of
 the object instead. An angle can also be typed in the Arrange controls, in degrees clockwise: any
-number is taken, so -30 is 330. Text boxes, rectangles, ellipses, lines, pictures and permanent ink can all
+number is taken, so -30 is 330. An object that hangs over the edge of the page, and would be turned
+or flipped right off it, is brought back until ten points of it are on the page, as a drag would
+leave it. Text boxes, rectangles, ellipses, lines, pictures and permanent ink can all
 be turned.
 
 A text box, a rectangle, an ellipse, a picture and a stroke of ink each keep the angle they are turned to, and
@@ -109,7 +117,8 @@ their box is drawn turned with them. Turning a stroke of ink changes nothing but
 points stay exactly as they were drawn, so no amount of turning can wear it.
 
 A line keeps no angle. It is turned by moving its two ends about the point half-way between them,
-and its angle is the way it runs from its start to its end. Its handle stands off the middle of
+and its angle is the way it runs from its start to its end. An angle typed for a line puts its ends
+on that angle, so a line typed 0 or 90 is exactly level or upright. Its handle stands off the middle of
 the line at right angles to it: above a line that runs from left to right. A selected line has no
 box round it. It shows its two ends and a pale band along it.
 
