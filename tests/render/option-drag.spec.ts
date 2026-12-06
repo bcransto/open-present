@@ -243,10 +243,15 @@ test.describe('Option and drag', () => {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, bottom - 6, { steps: 6 });
-    await expect.poll(() => page.locator('.op-viewport').evaluate((view) => view.scrollTop)).toBeGreaterThan(150);
+    // The page scrolls on to its end while the pointer is held there. Wait for
+    // that, so that it is still: read any sooner, the copy would be shown
+    // further down by the time the pointer lifted than where it was read.
+    const end = await page.locator('.op-viewport').evaluate((view) => view.scrollHeight - view.clientHeight);
+    expect(end).toBeGreaterThan(150);
+    await expect.poll(() => page.locator('.op-viewport').evaluate((view) => view.scrollTop)).toBe(end);
     // The page has scrolled under a pointer that has not moved, and it is still a copy that shows.
     await expect(shownCopies(page)).toHaveCount(1);
-    // The page is still scrolling, so these are read from how each is drawn, not from where it is on screen.
+    // These are read from how each is drawn, not from where it is on screen.
     expect(await element(page, 'o5').evaluate((drawn: HTMLElement) => drawn.style.translate)).toBe('');
     const shownY = 400 + (await page.locator('.op-copies').evaluate((copies: HTMLElement) => parseFloat(copies.style.translate.split(' ')[1]!)));
     await page.mouse.up();
