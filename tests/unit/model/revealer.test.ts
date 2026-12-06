@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge } from '../../../src/model';
+
+/** A Letter page, upright, in points. */
+const HEIGHT = 792;
+/** The strip on a page drawn at one screen pixel to the point. */
+const STRIP = COVER_STRIP;
+
+describe('the cover of the revealer', () => {
+  it('covers the whole page when its edge is at the top', () => {
+    expect(COVERS_ALL).toBe(0);
+    expect(coverEdgeWithin(COVERS_ALL, HEIGHT, STRIP)).toBe(0);
+  });
+
+  it('always leaves a strip at the bottom of the page to take hold of, 48 screen pixels deep', () => {
+    expect(COVER_STRIP).toBe(48);
+    expect(furthestCoverEdge(HEIGHT, STRIP)).toBe(744);
+    // On a page drawn twice the size, the same strip on screen is half as many points.
+    expect(furthestCoverEdge(HEIGHT, COVER_STRIP / 2)).toBe(768);
+    // And on one drawn half the size, twice as many.
+    expect(furthestCoverEdge(HEIGHT, COVER_STRIP / 0.5)).toBe(696);
+  });
+
+  it('cannot be pulled at all on a page no deeper than the strip', () => {
+    expect(furthestCoverEdge(40, STRIP)).toBe(0);
+    expect(furthestCoverEdge(48, STRIP)).toBe(0);
+    expect(coverPulled(0, 30, 40, STRIP)).toBe(0);
+  });
+
+  it('keeps an edge between the top of the page and the strip', () => {
+    expect(coverEdgeWithin(300, HEIGHT, STRIP)).toBe(300);
+    expect(coverEdgeWithin(-5, HEIGHT, STRIP)).toBe(0);
+    expect(coverEdgeWithin(744, HEIGHT, STRIP)).toBe(744);
+    expect(coverEdgeWithin(790, HEIGHT, STRIP)).toBe(744);
+    // An edge that was within the strip on a bigger page is brought back up on a smaller one.
+    expect(coverEdgeWithin(760, HEIGHT, 96)).toBe(696);
+  });
+
+  it('takes an edge that is no number at all as covering the whole page', () => {
+    expect(coverEdgeWithin(Number.NaN, HEIGHT, STRIP)).toBe(0);
+    expect(coverEdgeWithin(Number.POSITIVE_INFINITY, HEIGHT, STRIP)).toBe(0);
+  });
+
+  it('is pulled as far as the pointer has gone down the page, from wherever it was', () => {
+    expect(coverPulled(0, 250, HEIGHT, STRIP)).toBe(250);
+    expect(coverPulled(250, 100.5, HEIGHT, STRIP)).toBe(350.5);
+    // Back up again, which covers what was showing.
+    expect(coverPulled(350, -150, HEIGHT, STRIP)).toBe(200);
+    expect(coverPulled(350, 0, HEIGHT, STRIP)).toBe(350);
+  });
+
+  it('stops at the top of the page and at the strip, however far the pointer goes', () => {
+    expect(coverPulled(200, -500, HEIGHT, STRIP)).toBe(0);
+    expect(coverPulled(200, 5000, HEIGHT, STRIP)).toBe(744);
+    expect(coverPulled(744, 1, HEIGHT, STRIP)).toBe(744);
+  });
+
+  it('is pulled from where it is shown, when the page has been made smaller since it was left', () => {
+    // Left at 740 on a page then drawn smaller, so that the strip is 96 points: it shows at 696, and moves from there at once.
+    expect(coverPulled(740, -10, HEIGHT, 96)).toBe(686);
+  });
+});

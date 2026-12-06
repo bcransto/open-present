@@ -44,6 +44,7 @@ export { isLocked } from './locks';
 export type { Locks } from './locks';
 export { boxSelection, canBeSelectedOnPage, selectableOn, wholeGroups } from './selection';
 export { canBeGrouped, groupedWith, leftAlone, movedTogetherInClass, toBeGrouped } from './groups';
+export { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge } from './revealer';
 export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
 export { LARGEST_PAGE_SIDE, LETTER, PAGE_SIZES, SMALLEST_PAGE_SIDE, WIDESCREEN, blankLesson, blankPage } from './blank';

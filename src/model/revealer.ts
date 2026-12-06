@@ -1,0 +1,52 @@
+/**
+ * The revealer: a cover over the page while teaching, which is pulled down to
+ * show the page from the top.
+ *
+ * All there is to say about where the cover is is one number, its edge: how
+ * far down the page its top is, in points. Everything from there to the
+ * bottom of the page is covered, and everything above it shows. None of it is
+ * part of a lesson, and none of it is saved in one.
+ */
+
+/** The edge of a cover that covers the whole page. */
+export const COVERS_ALL = 0;
+
+/**
+ * How much of the cover is always left at the bottom of the page, in screen
+ * pixels: a strip deep enough for a finger, so that there is always some of
+ * it to take hold of and pull back up.
+ */
+export const COVER_STRIP = 48;
+
+/**
+ * The furthest down a page the cover's edge can be pulled, in points.
+ *
+ * @param pageHeight the page's height, in points
+ * @param strip how deep the strip that is always left is on this page, in
+ *   points: `COVER_STRIP` over the screen pixels the page is drawn at to the point
+ */
+export function furthestCoverEdge(pageHeight: number, strip: number): number {
+  return Math.max(COVERS_ALL, pageHeight - strip);
+}
+
+/**
+ * Where a cover's edge is shown: where it was left, unless that is off the
+ * top of the page or into the strip that is always left, as it can be once
+ * the page is drawn smaller than it was. An edge that is no number covers
+ * the whole page, which shows nothing that was not meant to be shown.
+ */
+export function coverEdgeWithin(edge: number, pageHeight: number, strip: number): number {
+  if (!Number.isFinite(edge)) return COVERS_ALL;
+  return Math.min(Math.max(edge, COVERS_ALL), furthestCoverEdge(pageHeight, strip));
+}
+
+/**
+ * Where a drag leaves the cover's edge: as far from where it was shown as the
+ * pointer has gone down the page, and no further than the cover can go.
+ *
+ * @param from where the edge was when the pointer pressed
+ * @param by how far the pointer has gone down the page since, in points: below zero for back up it
+ */
+export function coverPulled(from: number, by: number, pageHeight: number, strip: number): number {
+  return coverEdgeWithin(coverEdgeWithin(from, pageHeight, strip) + by, pageHeight, strip);
+}
