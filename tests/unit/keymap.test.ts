@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { KEYMAP, actionFor, clipboardActionFor, describeShortcut, isClipboardAction, keyFor, keysFor, withKey } from '../../src/keymap';
 import type { KeyContext, KeyPress, Shortcut, ShortcutAction } from '../../src/keymap';
 
+/** The name of the place on the keyboard that types a letter, as a browser gives it: `KeyR`. Any other key's is its own name. */
+const codeOf = (key: string): string => (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key);
+
 /** A key going down for the first time, with these modifiers held. */
 function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
-  return { key, metaKey: false, shiftKey: false, ctrlKey: false, altKey: false, repeat: false, ...modifiers };
+  return { key, code: codeOf(key), metaKey: false, shiftKey: false, ctrlKey: false, altKey: false, repeat: false, ...modifiers };
 }
 
 /** The same key again, because it is held down. */
@@ -23,7 +26,7 @@ const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const;
 
 /** The keys that must not be bound twice in the same circumstances: the same keys, the same need for a selection, and the same mode. */
 const bindingOf = (shortcut: Shortcut): string =>
-  `${shortcut.cmd ? 'cmd+' : ''}${shortcut.shift ? 'shift+' : ''}${shortcut.key.toLowerCase()}${shortcut.selected === undefined ? '' : ` selected:${shortcut.selected}`}${shortcut.teaching === undefined ? '' : ` teaching:${shortcut.teaching}`}`;
+  `${shortcut.option ? 'option+' : ''}${shortcut.cmd ? 'cmd+' : ''}${shortcut.shift ? 'shift+' : ''}${shortcut.key.toLowerCase()}${shortcut.selected === undefined ? '' : ` selected:${shortcut.selected}`}${shortcut.teaching === undefined ? '' : ` teaching:${shortcut.teaching}`}`;
 
 describe('the keymap', () => {
   it('picks tools with Pixelmator Pro’s keys', () => {
@@ -243,6 +246,9 @@ describe('shortcuts as shown to a person', () => {
     expect(describeShortcut({ action: 'page.next', key: 'PageDown' })).toBe('Page Down');
     expect(describeShortcut({ action: 'escape', key: 'Escape' })).toBe('Esc');
     expect(describeShortcut({ action: 'selection.delete', key: 'Backspace' })).toBe('Backspace');
+    // Option comes first, as in the Mac's own menus.
+    expect(describeShortcut({ action: 'tool.pen', key: 'r', option: true })).toBe('⌥R');
+    expect(describeShortcut({ action: 'file.saveAs', key: 's', option: true, cmd: true, shift: true })).toBe('⌥⇧⌘S');
   });
 
   it('gives the key for each tool, as set in the keymap', () => {
@@ -386,6 +392,46 @@ describe('actionFor', () => {
     expect(actionFor(press('n'), SELECTED, byMode)).toBe('tool.text');
     expect(actionFor(press('n'), TEACH, byMode)).toBe('page.next');
     for (const context of [PREP, TEACH]) expect(actionFor(press('b'), context, byMode)).toBe('tool.pen');
+  });
+
+  describe('with a shortcut that needs Option', () => {
+    const withOption = [
+      { action: 'page.next', key: 'r', option: true },
+      { action: 'tool.pen', key: 'r' },
+      { action: 'page.previous', key: 'PageUp', option: true },
+    ] satisfies Shortcut[];
+
+    it('goes by the key that was pressed, not by what Option makes it type', () => {
+      // On a Mac, Option and R types a registered-trademark sign.
+      expect(actionFor(press('®', { altKey: true, code: 'KeyR' }), PREP, withOption)).toBe('page.next');
+      // On Linux it is still an r.
+      expect(actionFor(press('r', { altKey: true }), PREP, withOption)).toBe('page.next');
+      // Some other key that Option makes type an r is not it.
+      expect(actionFor(press('r', { altKey: true, code: 'KeyP' }), PREP, withOption)).toBeNull();
+    });
+
+    it('goes by its name for a key that types nothing, which Option leaves as it is', () => {
+      expect(actionFor(press('PageUp', { altKey: true }), PREP, withOption)).toBe('page.previous');
+      expect(actionFor(press('PageUp'), PREP, withOption)).toBeNull();
+    });
+
+    it('tells the key with Option from the key alone', () => {
+      expect(actionFor(press('r'), PREP, withOption)).toBe('tool.pen');
+      expect(actionFor(press('®', { altKey: true, code: 'KeyR' }), PREP, [{ action: 'tool.pen', key: 'r' }])).toBeNull();
+    });
+
+    it('does not fire with another modifier held as well', () => {
+      const option = { altKey: true, code: 'KeyR' };
+      expect(actionFor(press('‰', { ...option, shiftKey: true }), PREP, withOption)).toBeNull();
+      expect(actionFor(press('®', { ...option, metaKey: true }), PREP, withOption)).toBeNull();
+      expect(actionFor(press('®', { ...option, ctrlKey: true }), PREP, withOption)).toBeNull();
+    });
+
+    it('is off while typing, where the key types its sign, unless it says otherwise', () => {
+      expect(actionFor(press('®', { altKey: true, code: 'KeyR' }), TYPING, withOption)).toBeNull();
+      const stated = [{ action: 'page.next', key: 'r', option: true, whileTyping: true }] satisfies Shortcut[];
+      expect(actionFor(press('®', { altKey: true, code: 'KeyR' }), TYPING, stated)).toBe('page.next');
+    });
   });
 
   it('asks the same of a shortcut the browser raises as of one that is a key press', () => {

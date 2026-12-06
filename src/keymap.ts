@@ -76,8 +76,15 @@ export interface Shortcut {
   /** Needs the Shift key. */
   shift?: boolean;
   /**
+   * Needs the Option key, which is Alt on other keyboards. Option changes
+   * what a letter types: on a Mac, Option and R types ®. So a letter with
+   * Option is matched by its place on the keyboard, not by what it typed.
+   */
+  option?: boolean;
+  /**
    * Whether it works while text is being typed. By default a single key does
-   * not (it would type a letter) and a Command shortcut does.
+   * not (it would type a letter), nor does one with Option (it would type a
+   * sign), and a Command shortcut does.
    */
   whileTyping?: boolean;
   /**
@@ -165,10 +172,10 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   PageDown: 'Page Down',
 };
 
-/** A shortcut as shown in a tooltip or menu, the way macOS writes them: `⇧⌘S`, `V`, `←`. */
+/** A shortcut as shown in a tooltip or menu, the way macOS writes them: `⇧⌘S`, `⌥R`, `V`, `←`. */
 export function describeShortcut(shortcut: Shortcut): string {
   const key = KEY_NAMES[shortcut.key] ?? (shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key);
-  return `${shortcut.shift ? '⇧' : ''}${shortcut.cmd ? '⌘' : ''}${key}`;
+  return `${shortcut.option ? '⌥' : ''}${shortcut.shift ? '⇧' : ''}${shortcut.cmd ? '⌘' : ''}${key}`;
 }
 
 /** Every key combination that does an action, as shown to a person, first-listed first. */
@@ -194,6 +201,8 @@ export function withKey(name: string, action: ShortcutAction, keymap: readonly S
 /** The parts of a KeyboardEvent a shortcut depends on. */
 export interface KeyPress {
   key: string;
+  /** The key's place on the keyboard, as `KeyboardEvent.code` gives it: `KeyR`, whatever the key typed. */
+  code: string;
   metaKey: boolean;
   shiftKey: boolean;
   ctrlKey: boolean;
@@ -222,16 +231,27 @@ function worksIn(shortcut: Shortcut, context: KeyContext): boolean {
 }
 
 /**
+ * True if a press is of a shortcut's key, whatever modifiers are held. A
+ * letter pressed with Option is told by its place on the keyboard, because
+ * Option makes it type something else: `KeyR`, where a US keyboard has its R.
+ * Any other key is told by its name, which Option leaves alone.
+ */
+function isKeyOf(shortcut: Shortcut, press: KeyPress): boolean {
+  if (shortcut.option && /^[a-z]$/i.test(shortcut.key)) return press.code === `Key${shortcut.key.toUpperCase()}`;
+  return shortcut.key.toLowerCase() === press.key.toLowerCase();
+}
+
+/**
  * The action a key press stands for, or `null`. Never copy, cut or paste:
  * their keys are left to the browser, which raises a clipboard event.
  */
 export function actionFor(press: KeyPress, context: KeyContext, keymap: readonly Shortcut[] = KEYMAP): KeyAction | null {
-  if (press.ctrlKey || press.altKey) return null;
-  const key = press.key.toLowerCase();
+  if (press.ctrlKey) return null;
   for (const shortcut of keymap) {
     if (!worksIn(shortcut, context)) continue;
     if (
-      shortcut.key.toLowerCase() === key &&
+      isKeyOf(shortcut, press) &&
+      (shortcut.option ?? false) === press.altKey &&
       (shortcut.cmd ?? false) === press.metaKey &&
       (shortcut.shift ?? false) === press.shiftKey
     ) {
