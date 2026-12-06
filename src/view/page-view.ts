@@ -1,5 +1,5 @@
 import type { AssetMap, LessonObject, Page } from '../format';
-import { classInkOn, findObject, handlesOf, isLocked, rotationOf, turnHandleOf } from '../model';
+import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, isLocked, rotationOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { handleHold } from './handle-hold';
@@ -16,6 +16,11 @@ import './page-view.css';
 export interface PageViewState extends ObjectLayerState {
   /** The active tool's id, which sets the cursor over the page and what a touch does. */
   tool: string;
+  /**
+   * Where the edge of the revealer's cover is, in points down the page, or
+   * `null` when there is no cover. Everything below the edge is covered.
+   */
+  cover: number | null;
 }
 
 /** How far the turning handle is from the edge of the object it turns, in screen pixels. */
@@ -29,6 +34,7 @@ const NOTHING: PageViewState = {
   hidden: new Set(),
   highlightId: null,
   locks: 'kept',
+  cover: null,
 };
 
 /**
@@ -42,7 +48,7 @@ const NOTHING: PageViewState = {
  *           └── .op-surface            the page's coordinate space, in PDF points
  *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape, .op-ink or .op-image
  *               ├── svg.op-class-ink                 class ink, above them all, and not among them
- *               └── .op-overlay                      a box being dragged, the selected object's handles and copies being dragged, empty at rest
+ *               └── .op-overlay                      a box being dragged, the selected object's handles, copies being dragged and the revealer's cover, empty at rest
  */
 export class PageView {
   /** The area the page sits in. Tools listen here for the pointer. */
@@ -68,6 +74,8 @@ export class PageView {
   #page: Page | null = null;
   /** The object whose handles are showing, as it was last given, if any are. */
   #withHandles: LessonObject | null = null;
+  /** Where the edge of the revealer's cover was last asked for, if there is a cover. */
+  #cover: number | null = null;
   #assets: AssetMap = new Map();
   #scale = 1;
 
@@ -97,6 +105,8 @@ export class PageView {
       this.#layout();
       // The handles are sized and placed in screen pixels, which the page's new size has changed.
       if (this.#page) this.showHandlesOf(this.#withHandles, this.#page);
+      // So has the strip of the cover that is always left.
+      this.#showCover();
     });
     this.#resizeObserver.observe(this.viewport);
     this.#watchPixelRatio();
@@ -124,6 +134,8 @@ export class PageView {
     this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
     this.showHandlesOf(this.#handled(page, state), page);
+    this.#cover = state.cover;
+    this.#showCover();
     if (turned) this.viewport.scrollTop = 0;
   }
 
@@ -162,6 +174,20 @@ export class PageView {
     const resize = handlesOf(object, page, this.measureText);
     const turned = rotationOf(object);
     return { resize, hold: handleHold(resize, this.#scale, turned), turn, turned };
+  }
+
+  /**
+   * Draws the revealer's cover from its edge to the bottom of the page, or
+   * takes it away if there is none. The edge is drawn where the model says
+   * it can be at the page's size now: a strip is always left to take hold
+   * of, which is so many screen pixels deep whatever the page's size.
+   */
+  #showCover(): void {
+    const page = this.#page;
+    if (!page || this.#cover === null) return this.overlay.showCover(null);
+    const [width, height] = page.size;
+    const edge = coverEdgeWithin(this.#cover, height, COVER_STRIP / this.#scale);
+    this.overlay.showCover({ left: 0, top: edge, width, height: height - edge });
   }
 
   /**

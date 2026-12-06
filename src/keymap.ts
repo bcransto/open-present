@@ -18,6 +18,7 @@ export type ShortcutAction =
   | 'tool.eraser'
   | 'tool.hand'
   | 'ink.clear'
+  | 'revealer.toggle'
   | 'escape'
   | 'selection.all'
   | 'selection.delete'
@@ -119,6 +120,8 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'tool.hand', key: 'h' },
   // Clears the class ink on the page in view.
   { action: 'ink.clear', key: 'c' },
+  // Turns the revealer on or off, while teaching: the cover that is pulled down over a page.
+  { action: 'revealer.toggle', key: 'r', option: true, teaching: true },
   // Finishes a text box and returns to Select.
   { action: 'escape', key: 'Escape', whileTyping: true },
   // In a text box, Cmd+A selects the text, as usual.

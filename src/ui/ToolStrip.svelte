@@ -89,6 +89,22 @@
 
   {#if teaching}
     <div class="extras">
+      <!-- The revealer is not a tool: it is on or off whatever tool is in
+           hand. It comes first, so that it stays where it is as the tools'
+           own controls come and go beneath it. -->
+      <button
+        type="button"
+        class="tool"
+        aria-label="Revealer"
+        aria-pressed={session.revealer}
+        title={withKey('Revealer: cover the page, and pull the cover down to show it from the top', 'revealer.toggle')}
+        onclick={() => session.toggleRevealer()}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="3.5" y="2.5" width="13" height="15" rx="1.5" />
+          <path class="solid" d="M3.5 9h13v7a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3.5 16z" />
+        </svg>
+      </button>
       {#if session.tool === 'pen'}
         <PenPresets {session} compact />
       {:else if session.tool === 'shape'}

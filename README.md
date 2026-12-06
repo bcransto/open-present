@@ -273,6 +273,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `E`                  | Eraser                                                     |
 | `H`                  | Hand, to scroll a portrait page by dragging                |
 | `C`                  | Clear the class ink on this page                           |
+| `⌥R`                 | Turn the revealer on or off (Teach only)                   |
 | `Esc`                | Finish a text box, or clear the selection; back to Select  |
 | `←` `↑` `Page Up`    | Previous page                                              |
 | `→` `↓` `Page Down`  | Next page                                                  |

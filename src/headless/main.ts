@@ -94,6 +94,7 @@ const headless: Headless = {
         hidden,
         highlightId: null,
         locks: 'kept',
+        cover: null,
       });
 
     // The view fits the page to the space it is given. Give it the space that

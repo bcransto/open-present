@@ -82,10 +82,14 @@
   const tool = $derived(session.tool);
   const mode = $derived(session.mode);
   const page = $derived(session.page);
+  // Turning the revealer on or off counts too: a cover has come down over
+  // whatever was being done, or the cover being dragged has gone.
+  const revealer = $derived(session.revealer);
   $effect(() => {
     void tool;
     void mode;
     void page;
+    void revealer;
     return () => workbench?.cancelGesture();
   });
 
@@ -100,6 +104,7 @@
       hidden: session.hiddenNow,
       highlightId: session.highlightId,
       locks: session.locks,
+      cover: session.cover,
     });
   });
 </script>

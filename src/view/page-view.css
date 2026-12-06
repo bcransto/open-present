@@ -150,6 +150,35 @@
   pointer-events: none;
 }
 
+/* The revealer's cover: solid black from its edge to the bottom of the page.
+   Nothing under it can be seen, and it takes every press on it, so nothing
+   under it can be tapped or dragged either. A drag on it pulls it, even by
+   touch, instead of scrolling. Its edge is marked by a grey line, with a
+   short bar under the middle of it to pull by, so that the edge can be found
+   on a dark page and it is plain that an all-black page is a cover. Both stay
+   the same size on screen whatever the page's size. */
+.op-cover {
+  position: absolute;
+  box-sizing: border-box;
+  border-top: calc(2px / var(--op-scale, 1)) solid #8b95a1;
+  background: #000;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ns-resize;
+}
+
+.op-cover::after {
+  content: '';
+  position: absolute;
+  top: calc(8px / var(--op-scale, 1));
+  left: 50%;
+  width: calc(56px / var(--op-scale, 1));
+  height: calc(5px / var(--op-scale, 1));
+  translate: -50% 0;
+  border-radius: calc(3px / var(--op-scale, 1));
+  background: #8b95a1;
+}
+
 /* The box being dragged to select with. Its outline stays one screen pixel
    wide whatever the page's size. */
 .op-selection-box {

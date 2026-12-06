@@ -129,6 +129,9 @@ export class Workbench {
 
     // Stops the press from starting a text selection or moving keyboard focus.
     event.preventDefault();
+    // A press on the revealer's cover is for the cover, whatever tool is in
+    // hand. Nothing under it is written on, tapped or picked up.
+    if (this.#view.overlay.isCover(event.target)) return;
     const gesture = this.#tool.pointerDown(this.#pointer(event));
     if (gesture) this.#follow(event, gesture);
   };
@@ -170,7 +173,7 @@ export class Workbench {
   }
 
   #onDoubleClick = (event: MouseEvent): void => {
-    if (this.#editing.element) return;
+    if (this.#editing.element || this.#view.overlay.isCover(event.target)) return;
     this.#tool.doubleClick?.(this.#pointer(event));
   };
 

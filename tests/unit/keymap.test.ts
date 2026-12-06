@@ -47,6 +47,20 @@ describe('the keymap', () => {
     expect(actionFor(press('c', { metaKey: true }), PREP)).toBeNull();
   });
 
+  it('turns the revealer on and off with Option and R, while teaching only', () => {
+    // On a Mac, Option makes the key type a registered-trademark sign. On Linux it types an r.
+    for (const key of ['®', 'r']) {
+      const optionR = press(key, { altKey: true, code: 'KeyR' });
+      expect(actionFor(optionR, TEACH), key).toBe('revealer.toggle');
+      expect(actionFor(optionR, PREP), key).toBeNull();
+      expect(actionFor(optionR, SELECTED), key).toBeNull();
+      expect(actionFor(optionR, { ...TEACH, typing: true }), key).toBeNull();
+    }
+    expect(actionFor(press('r'), TEACH)).toBeNull();
+    expect(actionFor(press('r', { metaKey: true }), TEACH)).toBeNull();
+    expect(keyFor('revealer.toggle')).toBe('⌥R');
+  });
+
   it('leaves the keys for copy, cut and paste to the browser, which raises a clipboard event for each', () => {
     for (const context of [PREP, SELECTED, TYPING, TEACH]) {
       for (const key of ['c', 'x', 'v']) expect(actionFor(press(key, { metaKey: true }), context), key).toBeNull();
@@ -205,8 +219,8 @@ describe('the keymap', () => {
   it('does nothing again for any other key held down', () => {
     // Copy, cut and paste are not acted on as key presses at all.
     for (const shortcut of KEYMAP.filter((each) => !each.repeats && !isClipboardAction(each.action))) {
-      const context = shortcut.selected ? SELECTED : PREP;
-      const modifiers = { metaKey: shortcut.cmd ?? false, shiftKey: shortcut.shift ?? false };
+      const context = shortcut.teaching ? TEACH : shortcut.selected ? SELECTED : PREP;
+      const modifiers = { metaKey: shortcut.cmd ?? false, shiftKey: shortcut.shift ?? false, altKey: shortcut.option ?? false };
       expect(actionFor(press(shortcut.key, modifiers), context), shortcut.key).toBe(shortcut.action);
       expect(actionFor(held(shortcut.key, modifiers), context), shortcut.key).toBeNull();
     }
@@ -287,6 +301,7 @@ describe('shortcuts as shown to a person', () => {
       'tool.eraser': true,
       'tool.hand': true,
       'ink.clear': true,
+      'revealer.toggle': true,
       escape: true,
       'selection.all': true,
       'selection.delete': true,

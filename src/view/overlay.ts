@@ -55,11 +55,12 @@ function cursorFor(handle: string, turned: number): string {
 /**
  * What is drawn over the page while something is being done to it, and is no
  * part of the lesson: the box being dragged to select with, the handles the
- * one selected object is resized and turned by, and the copies a drag is about to leave.
- * It lies above every object, the
- * class ink and a text box being typed in. Only a handle takes a press: the
- * rest lets it through to the page. At rest, with nothing selected, it is
- * empty, so a page looks exactly as it did without it.
+ * one selected object is resized and turned by, the copies a drag is about to
+ * leave, and the revealer's cover while teaching. It lies above every object,
+ * the class ink and a text box being typed in. Only a handle and the cover
+ * take a press: the rest lets it through to the page. At rest, with nothing
+ * selected and the revealer off, it is empty, so a page looks exactly as it
+ * did without it.
  */
 export class Overlay {
   readonly #element: HTMLDivElement;
@@ -71,6 +72,8 @@ export class Overlay {
   #turn: HTMLDivElement | null = null;
   /** What holds the copies being dragged, while there are any. */
   #copies: HTMLDivElement | null = null;
+  /** The revealer's cover, while there is one. */
+  #cover: HTMLDivElement | null = null;
 
   constructor(surface: HTMLElement) {
     this.#element = document.createElement('div');
@@ -196,10 +199,41 @@ export class Overlay {
     this.#copies.style.translate = `${by[0]}px ${by[1]}px`;
   }
 
+  /**
+   * Shows the revealer's cover over a part of the page, or takes it away
+   * when given `null`. Unlike the rest of what is here, the cover takes a
+   * press anywhere on it, so that nothing under it does.
+   *
+   * @param over the part of the page it covers, in points: from its edge to the bottom of the page
+   */
+  showCover(over: Bounds | null): void {
+    if (!over) {
+      this.#cover?.remove();
+      this.#cover = null;
+      return;
+    }
+    if (!this.#cover) {
+      this.#cover = document.createElement('div');
+      this.#cover.className = 'op-cover';
+      this.#element.append(this.#cover);
+    }
+    const style = this.#cover.style;
+    style.left = `${over.left}px`;
+    style.top = `${over.top}px`;
+    style.width = `${over.width}px`;
+    style.height = `${over.height}px`;
+  }
+
+  /** True if a press that landed on this is a press on the revealer's cover. */
+  isCover(target: EventTarget | null): boolean {
+    return this.#cover !== null && target === this.#cover;
+  }
+
   /** Takes away whatever is showing, for when another page is shown. */
   clear(): void {
     this.showSelectionBox(null);
     this.showHandles(null);
     this.showCopies(null);
+    this.showCover(null);
   }
 }

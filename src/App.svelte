@@ -58,6 +58,7 @@
         'tool.eraser': () => session.setTool('eraser'),
         'tool.hand': () => session.setTool('hand'),
         'ink.clear': () => session.clearClassInk(),
+        'revealer.toggle': () => session.toggleRevealer(),
         escape: () => session.escape(),
         'selection.all': () => session.selectAll(),
         'selection.delete': () => session.deleteSelection(),

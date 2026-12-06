@@ -10,6 +10,7 @@ import type {
   TextObject,
 } from '../format';
 import {
+  COVERS_ALL,
   CommandError,
   DEFAULT_PEN,
   DEFAULT_SHAPE_STYLE,
@@ -85,6 +86,12 @@ export class Session implements Workspace {
   #shown = $state.raw<Shown>(new Map());
   /** An object to point out on the page, such as a tap target hovered in the controls. */
   #highlightId = $state<string | null>(null);
+  /**
+   * True while the revealer is on: while teaching, a cover lies over the
+   * page. It is one thing for the whole window, whatever page or lesson is
+   * in view, and stays as it is through preparing, where it shows nothing.
+   */
+  #revealer = $state(false);
   /**
    * True while locks are ignored in Prep, so that locked objects can be
    * picked up and nudged. The lesson keeps which objects are locked.
@@ -345,6 +352,27 @@ export class Session implements Workspace {
     this.#shown = new Map();
     this.#mode = mode;
     if (!TOOLS_IN[mode].includes(this.#tool)) this.#tool = 'select';
+  }
+
+  // ---- The revealer ----
+
+  /** True while the revealer is on. It covers the page only while teaching. */
+  get revealer(): boolean {
+    return this.#revealer;
+  }
+
+  /** Turns the revealer on, or off. It is turned on and off while teaching, and not while preparing. */
+  toggleRevealer(): void {
+    if (this.#mode === 'teach') this.#revealer = !this.#revealer;
+  }
+
+  /**
+   * Where the cover's edge is on the page in view, in points down from its
+   * top, or `null` when there is no cover: while preparing, or with the
+   * revealer off. Everything below the edge is covered.
+   */
+  get cover(): number | null {
+    return this.#mode === 'teach' && this.#revealer ? COVERS_ALL : null;
   }
 
   // ---- Tap actions ----
