@@ -371,7 +371,7 @@ test.describe('a picture copied to another lesson', () => {
     await picturesDrawn(page, 2);
 
     // Both are selected and copied in the first window.
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Meta+a');
     expect(await selectedIds(page)).toEqual(['o1', 'o2']);
     await page.keyboard.press('ControlOrMeta+c');
 
