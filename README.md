@@ -1,7 +1,7 @@
 # OpenPresent
 
 A lesson presenter for a teacher's Mac and classroom panel, in the browser. It opens a PDF as page
-backgrounds, lets you add text boxes, shapes and show/hide buttons on top, draw ink over the page,
+backgrounds, lets you add text boxes, shapes, pictures and show/hide buttons on top, draw ink over the page,
 and saves everything in one `.op` lesson file.
 
 It is a static web app for Chrome on macOS. There is no server and no account: lessons are files
@@ -24,7 +24,7 @@ an ordinary Chrome tab at <https://bcransto.github.io/open-present/>.
   permanent ink. Objects set to start hidden show faintly, so you can still work on them.
 - In **Teach** you give it. The top bar goes dark, both side panels hide, and the page fills the
   window. The pen draws class ink and the Shape tool draws shapes, both on the class layer, a text
-  box or shape that is not locked can be dragged, and a tap on a button shows or hides what it is
+  box, shape or picture that is not locked can be dragged, and a tap on a button shows or hides what it is
   set to. What the pen and the Shape tool need, its colours and widths or the kind of shape, sits
   in the tool strip under the tools. A button that is not locked can be both: a
   press that moves is a drag, and one that does not is a tap.
@@ -44,6 +44,35 @@ answers. After any of these, the page you see is the one
 you would expect: a new or copied page, the page you moved, or the page that took the place of one
 you deleted. Undo brings a deleted page back and shows it.
 
+**Pictures.** In Prep there are three ways to put a picture on the page. The Add Picture button,
+under the tools, opens the file chooser. A picture file dragged in from Finder and dropped on the
+page lands with its middle where it was dropped. And `⌘V` pastes a picture that was copied in
+another app, or a screenshot. Each is one step to undo, and leaves the picture selected, ready to
+be dragged. One file is taken at a time: of several dropped together, the first.
+
+A picture can be a PNG, a JPEG, a WebP, a GIF or an SVG. A file is judged by what is in it, not by
+its name, and anything else is refused with a notice. The file goes into the lesson as it came,
+once, however many times the picture is placed or copied. The one exception is a picture more than
+3,840 pixels along its longer side, the width of a 4K panel: it is made that size on the way in and
+kept as WebP. An SVG is never made smaller.
+
+A new picture is its own size, a pixel of its file to a point of the page. If that would not fit
+on the page with half an inch clear all round, it is brought down in proportion until it does. It
+is never made bigger. From the button or a paste it goes in the middle of the page, and steps ten
+points down and to the right of a picture that is exactly there already, as a paste does. Dropped,
+it goes where it was dropped, and is then moved by as little as keeps the whole of it on the page.
+
+After that a picture is an object like a rectangle: it is selected, dragged, nudged, locked, hidden
+at the start, put on any layer, lined up, copied, turned and deleted the same way, it can be a
+button, and unless it is locked it can be dragged while teaching. It has no colours to set. It is
+resized by its corners: see Resizing. It is not flipped.
+
+An SVG is always drawn as a picture and never made part of the page, so nothing inside one can run
+or fetch anything. A picture whose file is missing from the lesson, or cannot be drawn, shows as an
+empty box of its size, crossed corner to corner, which can still be picked up, moved and deleted.
+An SVG that says what its own proportions are keeps them when its box is pulled out of proportion:
+it is drawn in the middle of the box, where a PNG or a JPEG would be stretched to fill it.
+
 **Selecting.** In Prep, with the Select tool, a click selects one object, and a drag that starts on
 an empty part of the page draws a box that selects whatever it touches: it need not hold an object
 whole. What is selected shows as the box moves, and `Esc` drops the box and puts the selection back
@@ -58,8 +87,12 @@ made no less than a point across or down. A line has one at each end, which can 
 box has one at each side: only its width is set, no less than ten points, its height follows its
 words, and from then on it wraps at that width instead of hugging them. Ink has none. With Shift
 held, a rectangle or an ellipse dragged by a corner keeps its proportions, and a line keeps its
-direction. A handle stops at the page's edge. `Esc` puts the object back as it was. A size typed in
+direction. A picture has four, at its corners, and none on its sides, which could only squash it.
+It is the other way about with Shift: a picture keeps its proportions as it is dragged, and holding
+Shift lets it be squashed or stretched. It can be made no less than a point across or down.
+A handle stops at the page's edge. `Esc` puts the object back as it was. A size typed in
 the Arrange controls does the same thing to the object as a dragged one, with the same least sizes.
+A width or a height typed for a picture takes the other with it, so that it keeps its proportions.
 With several objects selected there are no handles: they are not resized together. A locked object
 has none either, unless Ignore Locks is on.
 
@@ -68,10 +101,10 @@ a round handle off the middle of its top edge. Dragging it turns the object abou
 any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. The handle goes round
 with the object and stays where it is left. If it would be off the page it is on the other side of
 the object instead. An angle can also be typed in the Arrange controls, in degrees clockwise: any
-number is taken, so -30 is 330. Text boxes, rectangles, ellipses, lines and permanent ink can all
+number is taken, so -30 is 330. Text boxes, rectangles, ellipses, lines, pictures and permanent ink can all
 be turned.
 
-A text box, a rectangle, an ellipse and a stroke of ink each keep the angle they are turned to, and
+A text box, a rectangle, an ellipse, a picture and a stroke of ink each keep the angle they are turned to, and
 their box is drawn turned with them. Turning a stroke of ink changes nothing but that angle: its
 points stay exactly as they were drawn, so no amount of turning can wear it.
 
@@ -83,7 +116,7 @@ box round it. It shows its two ends and a pale band along it.
 A line or a stroke of ink can also be flipped, left to right or top to bottom, with two buttons in
 the Arrange controls. It is flipped as it is seen on the page, about its middle, and twice puts it
 back exactly. A text box is not flipped, and a rectangle or an ellipse is its own mirror image, so
-those are not offered it.
+those are not offered it. Nor is a picture: the lesson file has nowhere to say that one is a mirror image.
 
 A turned object is picked up, boxed, dragged, copied, rubbed out and typed in where it is drawn.
 Its resize handles are on its turned corners and sides, and the side opposite the one dragged
@@ -121,6 +154,8 @@ ready to be dragged. A paste or a duplicate is one step to undo, however many ob
   original was prepared, not where that was dragged to in class. And it goes on top of its layer,
   with the copies in the order their originals were in. A copy of something on the class layer goes
   on Middle. Whether it starts hidden is kept.
+- **Pictures.** A copied picture takes its file with it, so one pasted into another lesson is whole
+  there. The file is still stored once in each lesson, however many copies show it.
 - **Buttons.** A pasted button shows the answer that was pasted with it, not the original. If the
   answer was not copied with it, the copy shows nothing: a copy never reaches back to the page it
   came from.
@@ -131,8 +166,9 @@ ready to be dragged. A paste or a duplicate is one step to undo, however many ob
   same keys copy and paste words, as they do anywhere.
 - **In Teach** none of these keys does anything.
 
-Pasting needs no permission from Chrome, and nothing is ever asked. Whatever is on the clipboard
-that was not copied from OpenPresent is passed over: a paste then does nothing. Something copied in
+Pasting needs no permission from Chrome, and nothing is ever asked. What was copied in OpenPresent
+is pasted as objects. Failing that, a picture on the clipboard is added to the page: see Pictures.
+Whatever else is on the clipboard is passed over: a paste then does nothing. Something copied in
 a newer version of OpenPresent than the window it is pasted in is refused, with a notice.
 
 **Scrolling under a drag.** While an object or a selection box is being dragged, in Prep or in
@@ -209,7 +245,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⌘A`                 | Select everything on the page                              |
 | `⌘C`                 | Copy what is selected (Prep only)                          |
 | `⌘X`                 | Cut what is selected (Prep only)                           |
-| `⌘V`                 | Paste what was copied or cut (Prep only)                   |
+| `⌘V`                 | Paste what was copied or cut, or a picture (Prep only)     |
 | `⌘D`                 | Duplicate what is selected (Prep only)                     |
 | `⌘Z`                 | Undo                                                       |
 | `⇧⌘Z`                | Redo                                                       |
@@ -239,7 +275,8 @@ A `.op` file is a zip holding one JSON document and the files it refers to:
 energy-transfer.op
 ├── lesson.json
 └── assets/
-    └── <sha256>.pdf
+    ├── <sha256>.pdf
+    └── <sha256>.png
 ```
 
 Everything in `lesson.json` is measured in PDF points from the page's top-left corner. The format
@@ -247,13 +284,22 @@ is described, field by field, in [`src/format/types.ts`](src/format/types.ts). I
 number, now 2. When the format changes shape, older files are upgraded as they open and written in
 the new shape when next saved. A file from a newer version of OpenPresent opens read-only.
 
-A text box, a rectangle, an ellipse or a stroke of ink that is turned carries `rotation`: degrees
+A picture is an object of type `image`: its `x` and `y`, its `width` and `height`, and `asset`,
+the path of its file inside the lesson file. The kind was added to version 2 without moving the
+version. A copy of the app from before it keeps a picture and its file and saves both back, as it
+does any kind it does not know, and draws nothing for it. This version says so in a notice when it
+opens a lesson that holds kinds it cannot show. A picture's file is a PNG, JPEG, WebP, GIF or SVG,
+kept as it came under the SHA-256 of its contents, with `png`, `jpg`, `webp`, `gif` or `svg` after
+it. Saving keeps a file only while something in the lesson names it, so the file of a picture that
+has been deleted does not stay. A lesson that names a file it does not hold opens with a warning.
+
+A text box, a rectangle, an ellipse, a picture or a stroke of ink that is turned carries `rotation`: degrees
 clockwise, from 0 up to but not including 360. The field was added to version 2 without moving the
 version, as any optional field is. An object that is not turned has no such field, so a lesson
 with nothing turned is saved exactly as before. A copy of the app from before the field draws a
 turned object upright and keeps the field when it saves.
 
-A text box, a rectangle and an ellipse turn about their own top-left corner, which is the point
+A text box, a rectangle, an ellipse and a picture turn about their own top-left corner, which is the point
 their `x` and `y` name. Their `x`, `y`, `width` and `height` are their box before it is turned.
 The corner and not the middle, because a text box's height is measured from its words and is not
 in the file: turned about its corner, a box whose words change stays where it is.
@@ -364,11 +410,13 @@ A turned object has three things worked out in `src/model/kinds.ts`, each once: 
 that box as drawn; and the rectangle it covers (`boundsOf`), the upright rectangle around the
 outline. All three come from `turnedBoxOf`, which gives an object's box with how far it is turned
 and the point of the box it is turned about. That point is its kind's to say, in the table of
-kinds: the top-left corner for a text box, a rectangle or an ellipse, the middle for a stroke of
+kinds: the top-left corner for a text box, a rectangle, an ellipse or a picture, the middle for a stroke of
 ink. A selection box goes by the outline. Lining up, spacing out, the tool's listing and
 `footingOf` go by the rectangle: `footingOf` is the point of an object that a move keeps on the
 page, and everything that keeps objects on the page asks it. Handles and resizing go by the
-object's own box, in the frame it is upright in. The eraser meets a turned stroke by turning its
+object's own box, in the frame it is upright in. Whether a dragged corner keeps an object's
+proportions, given whether Shift is held, is one rule beside them, `keepsProportions`: the Select
+tool and the tool's `resizeObject` step both ask it. The eraser meets a turned stroke by turning its
 own path back into the frame the stroke's points are in: `inkTouched` in `src/model/ink.ts`. The
 page draws a saved angle in one place, `ObjectLayer` in `src/view/object-layer.ts`, for every kind
 that has one, so that the text drawer is left alone and text is always measured upright.
@@ -408,7 +456,10 @@ What goes on the clipboard is a clip, set out in `src/format/clip.ts`. It is sav
 window, and one day another version, will read, so it has a name and a version of its own,
 `openpresent-clip` version 1, and goes on the clipboard under a type of its own,
 `application/x-openpresent-clip`. Inside it is an ordinary lesson of one page that holds the copied
-objects. It is written by the code that writes `lesson.json` and read by the code that reads it, so
+objects, and beside that, in `assets`, the files those objects need, each as base64 under its path:
+a picture's file. `assets` is left out when nothing copied needs a file, so such a clip is written
+exactly as it was before pictures. Pasting hands the files to the lesson (`LessonDocument.takeAssets`),
+which keeps any it has not got. It is written by the code that writes `lesson.json` and read by the code that reads it, so
 a paste can put nothing on a page that opening a file would have refused, and a clip from an older
 version is upgraded as a file is. A new optional field beside the lesson does not move the clip's
 version. A change of shape does.
@@ -425,13 +476,24 @@ The page drawer leans on that. It is handed the whole page after every change, a
 whatever it drew for an object or stroke that is still the very same one. So a change costs what
 changed, not what the page holds.
 
+A picture reaches a page in two steps, each written once. `takeInPicture` in
+`src/view/picture-file.ts` takes the file into the lesson's files: it says what type the file is
+from what is in it (`pictureTypeOf` in `src/format/picture-type.ts`), has the browser draw it to
+learn its size, makes it smaller if it is too big, and stores it under a hash of its contents. It
+needs a browser, so it is not in `model/`. Then the editing function `addPicture` places it, and
+`pictureBox` in `src/model/picture.ts` says how big and where, with no screen. The button, a drop
+and a paste all go through `Pictures` in `src/ui/pictures.ts`, and the command line tool through
+the same two functions. The page draws a picture by pointing an `img` at its file
+(`src/view/image-element.ts` and `picture-sources.ts`), and a page is not counted as drawn until
+its pictures are.
+
 Where every object is, and how big, is worked out in `model/` from the lesson alone. The one
 exception is the size of text, which depends on a font: whatever draws the page hands the model a
 way to measure it (`TextMeasurer` in `src/model/geometry.ts`).
 
 ### Adding a kind of object
 
-Text, shapes and ink are the kinds of object a page can hold. Each is set out once in each part of
+Text, shapes, ink and pictures are the kinds of object a page can hold. Each is set out once in each part of
 the code that needs to know about it. Add a new kind to `KnownObject` in `src/format/types.ts`,
 and the compiler stops at every one of them until the new kind is there too:
 
@@ -439,6 +501,7 @@ and the compiler stops at every one of them until the new kind is there too:
 | --- | --- |
 | `KNOWN_TYPES` in `src/format/types.ts` | that this build knows it |
 | `CHECKS` in `src/format/validate.ts` | which fields it must have, checked on opening |
+| `FILES` in `src/format/assets.ts` | which files inside the lesson it needs, so that a missing one is warned of and a copy takes them along |
 | `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button, how far its box is turned and about which point of it, the angle it shows, the change that turns it, the change that flips it or that it is not flipped, and whether it is a line between two points |
 | `DRAWERS` in `src/view/object-layer.ts` | how it is drawn |
 | `MARKS` in `src/ui/KindIcon.svelte` | its small picture in the panels |
@@ -511,6 +574,7 @@ each for `undo` and `redo`:
 | `addBlankPage`, `duplicatePage`, `deletePage`, `movePage`, `setPageSize` | add a page, copy one, delete one, move one, and give a blank one a size |
 | `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting, and whether it hugs them |
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change its kind and look, and label it |
+| `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
 | `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a stroke of ink or a line to an `"angle"`, and flip a line or a stroke `"across"` `horizontal` (left to right) or `vertical` |
@@ -527,6 +591,10 @@ puts on the Mac's clipboard, and a paste reads it back the same way. It is not t
 so the tool cannot paste what was copied in the app, or the other way about. A paste or a duplicate
 says which objects it made, as `ids`.
 
+A picture a step adds is read from the file the step names, looked for from the folder the list
+of steps is in, and taken into the lesson as the app takes one in: a file that is not a picture
+stops the run, and one that is too big is made smaller.
+
 What each one takes is set out in `Step` in `src/headless/steps.ts`. The table of steps there is
 typed from `edit.ts`, so an editing function added without a step does not compile.
 
@@ -535,8 +603,8 @@ height for a text box, a handle an object does not have, a tap on a button that 
 a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
-before anything has been copied, a flip of anything but a line or ink, and a turn
-or a flip of an object that is locked. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
+before anything has been copied, a flip of anything but a line or ink, a turn
+or a flip of an object that is locked, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink is kept on the page.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
@@ -566,7 +634,13 @@ A check beside it holds that an object turned five degrees further still fails.
 - **Damage tests**, at the end of `fixtures.spec.ts`, check those two checks. Each opens a fixture
   with one thing wrong (every object is taken away in turn) and requires the comparison to fail.
   For the fixture of turned objects, `tests/fixtures/v2/turned.op`, an angle alone is changed too.
-  A turned object's line in the list ends with how far it is turned.
+  A turned object's line in the list ends with how far it is turned. For the fixture of pictures,
+  `tests/fixtures/v2/pictures.op`, a picture's file, size, place and angle are changed. A picture's
+  line in the list names the file it shows and how big the picture in that file is.
+- **Picture tests**, in `pictures.spec.ts`, add pictures the three ways, and check what is stored:
+  once however many times a picture is placed, made smaller when it is too big, refused when it
+  is not a picture. A drop is a made-up one, since a test cannot drag a file in from Finder. It
+  shows the app takes the file and places it, and not what the pointer looks like on the way over.
 - **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
   and compares the text of the file with a copy kept from when the format last changed, at version
   2. The app's code can be
@@ -644,7 +718,7 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: images, grouping objects, objects that appear one after another, a cover to pull down over a
+Being built now, a stage at a time: grouping objects, objects that appear one after another, a cover to pull down over a
 page, polygons, and a library of saved objects.
 
 Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
