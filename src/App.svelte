@@ -85,8 +85,20 @@
       () => stage.finishNudge(),
     );
 
+    // A file dropped anywhere but on the page area is not taken. Left to
+    // itself, Chrome would open it in place of the app.
+    const refuseDrop = (event: DragEvent): void => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'none';
+    };
+    window.addEventListener('dragover', refuseDrop);
+    window.addEventListener('drop', refuseDrop);
+
     return () => {
       stopShortcuts();
+      window.removeEventListener('dragover', refuseDrop);
+      window.removeEventListener('drop', refuseDrop);
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onVisibility);
     };
@@ -118,7 +130,7 @@
   {#if session.mode === 'prep'}
     <LayersPanel {session} />
   {/if}
-  <PageStage bind:this={stage} {session} onview={(view) => (pageView = view)} />
+  <PageStage bind:this={stage} {session} onview={(view) => (pageView = view)} ondropfile={(file, at) => void pictures.add(file, at)} />
   {#if session.mode === 'prep'}
     <ControlsPanel {session} />
   {/if}

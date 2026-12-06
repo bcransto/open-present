@@ -8,9 +8,11 @@
     session: Session;
     /** Told when the page view is made, and with `null` when it goes. */
     onview?: (view: PageView | null) => void;
+    /** Told when a file is dropped on the page area while preparing, with the point of the page it was dropped at, in points. */
+    ondropfile?: (file: File, at: [x: number, y: number]) => void;
   }
 
-  let { session, onview }: Props = $props();
+  let { session, onview, ondropfile }: Props = $props();
 
   let host: HTMLDivElement;
   let view = $state.raw<PageView>();
@@ -24,7 +26,28 @@
     view = created;
     workbench = tools;
     onview?.(created);
+
+    // A file dragged in from Finder. It is taken only while preparing: while
+    // teaching the pointer shows that it will not be. Saying so on the way
+    // over is also what lets it be dropped here at all.
+    const carriesFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') ?? false;
+    const onDragOver = (event: DragEvent): void => {
+      if (!carriesFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = session.mode === 'prep' ? 'copy' : 'none';
+    };
+    const onDrop = (event: DragEvent): void => {
+      if (!carriesFiles(event)) return;
+      event.preventDefault();
+      const file = event.dataTransfer!.files[0];
+      if (file && session.mode === 'prep') ondropfile?.(file, created.pagePoint(event.clientX, event.clientY));
+    };
+    created.viewport.addEventListener('dragover', onDragOver);
+    created.viewport.addEventListener('drop', onDrop);
+
     return () => {
+      created.viewport.removeEventListener('dragover', onDragOver);
+      created.viewport.removeEventListener('drop', onDrop);
       onview?.(null);
       tools.destroy();
       created.destroy();

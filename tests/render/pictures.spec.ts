@@ -5,7 +5,7 @@ import { addAsset, pictureTypeOf, readLessonFile, writeLessonFile } from '../../
 import type { AssetMap, ImageObject, Lesson, LessonObject } from '../../src/format';
 import { flatPng, quartersPng, ringSvg } from '../helpers/picture-files';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { addPictureFile, openLessonFile, picturesDrawn, placeOf, redoButton, selectedIds, teach, undoButton } from './helpers/page';
+import { addPictureFile, openLessonFile, picturesDrawn, placeOf, pointOnScreen, redoButton, selectedIds, teach, undoButton } from './helpers/page';
 
 /**
  * Pictures on a page: how one is drawn, the three ways one is added, and
@@ -206,6 +206,91 @@ test.describe('the Add Picture button', () => {
     // Even if a file reached the chooser, nothing would come of it.
     await addPictureFile(page, 'quarters.png', quartersPng());
     await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Prep' }).click();
+    await expect(page.locator('.op-image')).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+});
+
+/**
+ * Drops a file on the app at a point on screen, as dragging it in from Finder
+ * and letting go there does: the file is carried over the point, then dropped.
+ *
+ * A made-up drag cannot show the pointer the app asks for on the way over, so
+ * that is not checked here.
+ *
+ * @returns whether the app dealt with the drop itself. If it did not, Chrome would open the file in place of the app.
+ */
+async function dropFile(page: Page, at: [x: number, y: number], name: string, type: string, bytes: Uint8Array): Promise<boolean> {
+  return page.evaluate(
+    ([[x, y], fileName, fileType, data]) => {
+      const carried = new DataTransfer();
+      carried.items.add(new File([new Uint8Array(data)], fileName, { type: fileType }));
+      const under = document.elementFromPoint(x, y)!;
+      const event = (kind: string): DragEvent => new DragEvent(kind, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: carried });
+      const over = event('dragover');
+      under.dispatchEvent(over);
+      const drop = event('drop');
+      under.dispatchEvent(drop);
+      return over.defaultPrevented && drop.defaultPrevented;
+    },
+    [at, name, type, Array.from(bytes)] as const,
+  );
+}
+
+test.describe('dropping a picture file on the page', () => {
+  test('puts the picture with its middle where it was dropped, selected, as one step to undo', async ({ page }) => {
+    expect(await dropFile(page, await pointOnScreen(page, 200, 150), 'quarters.png', 'image/png', quartersPng())).toBe(true);
+    await picturesDrawn(page, 1);
+    expect(await selectedIds(page)).toEqual(['o1']);
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Add Picture/);
+
+    const [picture] = (await saved(page)).objects as [ImageObject];
+    // The point it was dropped at is where the mouse was, to within what a screen pixel is in points.
+    expect(Math.abs(picture.x + 20 - 200)).toBeLessThan(1);
+    expect(Math.abs(picture.y + 15 - 150)).toBeLessThan(1);
+    expect(picture).toMatchObject({ width: 40, height: 30 });
+
+    await undoButton(page).click();
+    await expect(page.locator('.op-image')).toHaveCount(0);
+  });
+
+  test('keeps the whole picture on the page when it is dropped near the edge, or on the grey beside the page', async ({ page }) => {
+    await dropFile(page, await pointOnScreen(page, 4, 3), 'quarters.png', 'image/png', quartersPng());
+    await picturesDrawn(page, 1);
+    const beside = await pointOnScreen(page, -8, 300);
+    await dropFile(page, beside, 'again.png', 'image/png', quartersPng());
+    await picturesDrawn(page, 2);
+
+    const [corner, edge] = (await saved(page)).objects as [ImageObject, ImageObject];
+    expect([corner.x, corner.y]).toEqual([0, 0]);
+    expect(edge.x).toBe(0);
+    expect(Math.abs(edge.y + 15 - 300)).toBeLessThan(1);
+  });
+
+  test('refuses a file that is not a picture, with a plain message', async ({ page }) => {
+    await dropFile(page, await pointOnScreen(page, 200, 150), 'worksheet.pdf', 'application/pdf', new TextEncoder().encode('%PDF-1.7'));
+    await expect(page.getByRole('alert')).toContainText('worksheet.pdf: This file is not a picture OpenPresent can use.');
+    await expect(page.locator('.op-image')).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('does nothing while teaching', async ({ page }) => {
+    await teach(page);
+    expect(await dropFile(page, await pointOnScreen(page, 200, 150), 'quarters.png', 'image/png', quartersPng())).toBe(true);
+    await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Prep' }).click();
+    await expect(page.locator('.op-image')).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+    // The same drop while preparing is taken.
+    await dropFile(page, await pointOnScreen(page, 200, 150), 'quarters.png', 'image/png', quartersPng());
+    await picturesDrawn(page, 1);
+  });
+
+  test('is not taken anywhere but on the page area, and does not open in place of the app', async ({ page }) => {
+    const bar = (await page.locator('header').boundingBox())!;
+    expect(await dropFile(page, [bar.x + bar.width / 2, bar.y + bar.height / 2], 'quarters.png', 'image/png', quartersPng())).toBe(true);
+    const layers = (await page.getByRole('complementary', { name: 'Layers' }).boundingBox())!;
+    expect(await dropFile(page, [layers.x + layers.width / 2, layers.y + layers.height / 2], 'quarters.png', 'image/png', quartersPng())).toBe(true);
+    await expect(page.locator('header .state')).toHaveCount(0);
     await expect(page.locator('.op-image')).toHaveCount(0);
     await expect(undoButton(page)).toBeDisabled();
   });

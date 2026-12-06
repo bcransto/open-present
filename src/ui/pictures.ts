@@ -3,7 +3,7 @@ import type { Session } from './session.svelte';
 
 /**
  * Adding pictures to the lesson in the window, from a file: one chosen with
- * the Add Picture button. Each is one step to undo. It tells the teacher, in a notice, when a file
+ * the Add Picture button, or dropped on the page. Each is one step to undo. It tells the teacher, in a notice, when a file
  * could not be used, and leaves the lesson as it was.
  *
  * Pictures are added while preparing a lesson, never while teaching it.
