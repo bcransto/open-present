@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
-import { handlesOf, resizePatch } from '../../../src/model';
+import type { ImageObject, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
+import { handlesOf, keepsProportions, resizePatch } from '../../../src/model';
 import type { Handle, TextMeasurer } from '../../../src/model';
 
 /**
@@ -26,9 +26,11 @@ const wrapping: TextObject = { ...words, id: 'o4', x: 100, y: 600, width: 150, t
 /** Hugs its ten letters, which measure 100 across here though it was saved as 96. */
 const hugging: TextObject = { ...words, id: 'o5', x: 300, y: 600, width: 96, autoWidth: true, text: 'Ten digits' };
 const ink: InkObject = { id: 'o6', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 4, points: [[100, 700, 0.5], [200, 720, 0.5]] };
+/** A picture twice as wide as it is tall, where the rectangle is. */
+const picture: ImageObject = { id: 'o7', type: 'image', layer: 'middle', z: 2, x: 100, y: 200, width: 200, height: 100, asset: 'assets/0a1b2c.png' };
 const star = { id: 'o99', type: 'star', layer: 'middle', z: 9, points: 5 } as LessonObject;
 
-const page: Page = { id: 'p1', size: [612, 792], background: null, objects: [rect, ellipse, line, wrapping, hugging, ink, star] };
+const page: Page = { id: 'p1', size: [612, 792], background: null, objects: [rect, ellipse, line, wrapping, hugging, ink, picture, star] };
 
 const drag = (object: LessonObject, handle: Handle, to: [number, number], keepProportions = false) =>
   resizePatch(object, handle, to, keepProportions, page, measureText);
@@ -202,5 +204,62 @@ describe('a handle an object does not have', () => {
     expect(drag(wrapping, 'top', [10, 10])).toBeNull();
     expect(drag(ink, 'right', [10, 10])).toBeNull();
     expect(drag(star, 'right', [10, 10])).toBeNull();
+  });
+});
+
+describe('whether a drag of a handle keeps an object’s proportions', () => {
+  it('is only with Shift held for a shape, a line or a text box', () => {
+    for (const object of [rect, ellipse, line, wrapping]) {
+      expect(keepsProportions(object, false), object.id).toBe(false);
+      expect(keepsProportions(object, true), object.id).toBe(true);
+    }
+  });
+
+  it('is the other way about for a picture: kept, unless Shift is held', () => {
+    expect(keepsProportions(picture, false)).toBe(true);
+    expect(keepsProportions(picture, true)).toBe(false);
+  });
+});
+
+describe('dragging a handle of a picture', () => {
+  it('has the four corners to drag, and no sides, which could only squash it', () => {
+    expect(handlesOf(picture, page, measureText)).toEqual([
+      { handle: 'top-left', at: [100, 200] },
+      { handle: 'top-right', at: [300, 200] },
+      { handle: 'bottom-right', at: [300, 300] },
+      { handle: 'bottom-left', at: [100, 300] },
+    ]);
+    for (const side of ['top', 'right', 'bottom', 'left', 'start', 'end'] as const) expect(drag(picture, side, [50, 50]), side).toBeNull();
+  });
+
+  it('keeps its proportions, going by whichever way the pointer has gone further, with the opposite corner where it was', () => {
+    expect(drag(picture, 'bottom-right', [400, 325], true)).toEqual({ width: 300, height: 150 });
+    expect(drag(picture, 'bottom-right', [250, 290], true)).toEqual({ width: 180, height: 90 });
+    expect(drag(picture, 'top-left', [0, 180], true)).toEqual({ x: 0, y: 150, width: 300, height: 150 });
+  });
+
+  it('is squashed or stretched when its proportions are not kept', () => {
+    expect(drag(picture, 'bottom-right', [400, 325])).toEqual({ width: 300, height: 125 });
+    expect(drag(picture, 'top-left', [60, 170])).toEqual({ x: 60, y: 170, width: 240, height: 130 });
+  });
+
+  it('is never less than a point across or down, and stops at the page’s edge still in proportion', () => {
+    expect(drag(picture, 'bottom-right', [0, 0], true)).toEqual({ width: 2, height: 1 });
+    expect(drag(picture, 'bottom-right', [0, 0])).toEqual({ width: 1, height: 1 });
+    // The page is 612 across: 512 from its left side, and so 256 down.
+    expect(drag(picture, 'bottom-right', [5000, 5000], true)).toEqual({ width: 512, height: 256 });
+  });
+
+  it('is resized in its own frame when it is turned, with the opposite corner where it was on the page', () => {
+    // A quarter turn about its corner at (300, 200): it lies from there down to (300, 400) and left to (200, 200).
+    const turned: ImageObject = { ...picture, x: 300, y: 200, rotation: 90 };
+    expect(handlesOf(turned, page, measureText)).toEqual([
+      { handle: 'top-left', at: [300, 200] },
+      { handle: 'top-right', at: [300, 400] },
+      { handle: 'bottom-right', at: [200, 400] },
+      { handle: 'bottom-left', at: [200, 200] },
+    ]);
+    // Its bottom-right corner dragged out to (150, 500): half as big again, and its own corner stays put.
+    expect(drag(turned, 'bottom-right', [150, 500], true)).toEqual({ width: 300, height: 150 });
   });
 });

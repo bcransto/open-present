@@ -217,6 +217,25 @@ describe('a picture', () => {
     expect(turnPatchOf(turned, -90, page, noText)).toEqual({ x: 40, y: 60, rotation: undefined });
   });
 
+  it('is resized by its corners', () => {
+    expect(resizingOf(picture)).toEqual({ by: 'corners', smallest: 1 });
+  });
+
+  it('takes a box as it is given, and is never less than a point across or down', () => {
+    expect(fitPatch(picture, { x: 12.5, y: 20, width: 300, height: 80 })).toEqual({ x: 12.5, y: 20, width: 300, height: 80 });
+    expect(fitPatch(picture, { x: 12.5 })).toEqual({ x: 12.5 });
+    expect(fitPatch(picture, { width: 0.2, height: -4 })).toEqual({ width: 1, height: 1 });
+  });
+
+  it('keeps its proportions when only its width or only its height is given: the other follows', () => {
+    expect(fitPatch(picture, { width: 100 })).toEqual({ width: 100, height: 75 });
+    expect(fitPatch(picture, { height: 300 })).toEqual({ width: 400, height: 300 });
+    expect(fitPatch(picture, { width: 33 })).toEqual({ width: 33, height: 24.75 });
+    // Neither side is made less than a point.
+    expect(fitPatch(picture, { width: 0 })).toEqual({ width: 1.33, height: 1 });
+    expect(fitPatch(picture, { height: 0.5 })).toEqual({ width: 1.33, height: 1 });
+  });
+
   it('is not flipped: a mirror image of a picture would have to be saved, and nothing in the file says it', () => {
     expect(canBeFlipped(picture)).toBe(false);
   });

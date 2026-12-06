@@ -24,6 +24,7 @@ import {
   isClassInk,
   isLocked,
   isShown,
+  keepsProportions,
   objectName,
   rotationOf,
   tapTargets,
@@ -138,8 +139,10 @@ export type Step =
    * Resizes an object by dragging one of its handles to a point on the page.
    * A rectangle or an ellipse has `top-left`, `top`, `top-right`, `right`,
    * `bottom-right`, `bottom`, `bottom-left` and `left`. A line has `start`
-   * and `end`. A text box has `left` and `right`. `keepProportions` is what
-   * holding Shift does.
+   * and `end`. A text box has `left` and `right`. A picture has the four
+   * corners. `keepProportions` says whether a corner keeps the object's
+   * proportions, or an end a line's direction. Left out, it is as a drag with
+   * no key held: kept for a picture, and not for anything else.
    */
   | { do: 'resizeObject'; page?: number; id: string; handle: Handle; to: [x: number, y: number]; keepProportions?: boolean }
 
@@ -587,7 +590,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     if (!has.includes(handle)) throw new CommandError(`"${step.id}" has no ${handle} handle. It has: ${has.join(', ')}.`);
     refuseLocked([object], 'resized');
     // Kept on the page and no smaller than it can be, as a drag is, which the editing function does itself.
-    const command = edit.resizeObject(page, object, handle, step.to, step.keepProportions ?? false, measureText);
+    const command = edit.resizeObject(page, object, handle, step.to, step.keepProportions ?? keepsProportions(object, false), measureText);
     return { did: carryOut(doc, command) };
   },
 

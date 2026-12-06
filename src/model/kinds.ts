@@ -86,11 +86,15 @@ interface Kind<T extends KnownObject> {
  * How an object is resized by dragging, and the least it can be made that way.
  *
  * `box`: by the corners and sides of its box, each side no nearer the one
- * opposite than `smallest` points. `width`: by its left and right sides
- * alone, as a text box is, whose height follows from its words. `ends`: by
- * its two ends, as a line is, which can go anywhere.
+ * opposite than `smallest` points. `corners`: by the corners of its box
+ * alone, as a picture is, which a side could only squash. `width`: by its
+ * left and right sides alone, as a text box is, whose height follows from its
+ * words. `ends`: by its two ends, as a line is, which can go anywhere.
+ *
+ * What is resized by its corners keeps its proportions unless Shift is held.
+ * Anything else keeps them only while it is: see `keepsProportions`.
  */
-export type Resizing = { by: 'box' | 'width'; smallest: number } | { by: 'ends' };
+export type Resizing = { by: 'box' | 'corners' | 'width'; smallest: number } | { by: 'ends' };
 
 /**
  * Where an object is and how big, as numbers a person can type. For a
@@ -305,8 +309,15 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     rotation: (object) => object.rotation ?? 0,
     pivot: 'corner',
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
-    fit: (_object, to) => given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_PICTURE_SIDE, value) : value)),
-    resizing: () => ({ by: 'box', smallest: SMALLEST_PICTURE_SIDE }),
+    fit(object, to) {
+      const sized = (to.width === undefined ? 0 : 1) + (to.height === undefined ? 0 : 1);
+      if (sized !== 1) return given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_PICTURE_SIDE, value) : value));
+      // Its width or its height alone: the other follows, so that it is not squashed, and neither is made less than the least.
+      const asked = to.width === undefined ? to.height! / object.height : to.width / object.width;
+      const scale = Math.max(asked, SMALLEST_PICTURE_SIDE / Math.min(object.width, object.height));
+      return { ...given(to), width: saved(object.width * scale), height: saved(object.height * scale) };
+    },
+    resizing: () => ({ by: 'corners', smallest: SMALLEST_PICTURE_SIDE }),
     spine: () => null,
     angle: (object) => object.rotation ?? 0,
     turn: turnedByAngle,
@@ -469,8 +480,10 @@ export function frameOf(object: LessonObject): Frame | null {
  * `frameOf` gives, all of them or only some. A rectangle or an ellipse takes
  * the box, and is never less than a point across or down. A line takes its
  * two ends. A text box takes its place and its width, never less than ten
- * points, and from then on wraps at that width. `null` for a number the
- * object does not have, as a text box has no height and ink has none at all.
+ * points, and from then on wraps at that width. A picture takes the box, and
+ * given only a width or only a height keeps its proportions: the other
+ * follows. `null` for a number the object does not have, as a text box has no
+ * height and ink has none at all.
  */
 export function fitPatch(object: LessonObject, to: FrameChange): ObjectPatch | null {
   return isKnownObject(object) ? kindOf(object).fit(object, to) : null;

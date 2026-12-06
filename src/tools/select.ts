@@ -1,6 +1,6 @@
 import { isKnownObject, isTextObject } from '../format';
 import type { KnownObject, LessonObject, TextObject } from '../format';
-import { boxBetween, boxSelection, edit, findObject, handlesOf, resizePatch, turnDragged, turnPatch } from '../model';
+import { boxBetween, boxSelection, edit, findObject, handlesOf, keepsProportions, resizePatch, turnDragged, turnPatch } from '../model';
 import type { Size, TextMeasurer } from '../model';
 import { TURN_HANDLE } from '../view/overlay';
 import type { PageView } from '../view/page-view';
@@ -25,7 +25,8 @@ const DRAG_THRESHOLD = 3;
  * selected. A locked object takes no clicks, so a box can start on one.
  *
  * The one selected object shows handles, and a drag that starts on one
- * resizes it. With Shift held it keeps its proportions. A drag that starts on
+ * resizes it. With Shift held a shape keeps its proportions, and a picture,
+ * which keeps them otherwise, lets go of them. A drag that starts on
  * the round handle off its top edge turns it, freely, or with Shift held to
  * steps of 15 degrees.
  */
@@ -156,7 +157,7 @@ export class SelectTool implements Tool {
       move(event) {
         if (!dragged && Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) < DRAG_THRESHOLD) return;
         dragged = true;
-        const patch = resizePatch(object, held.handle, handleAt(event), event.shiftKey, page, view.measureText);
+        const patch = resizePatch(object, held.handle, handleAt(event), keepsProportions(object, event.shiftKey), page, view.measureText);
         if (patch) show({ ...object, ...patch } as KnownObject);
       },
 
@@ -164,7 +165,8 @@ export class SelectTool implements Tool {
         if (!dragged) return;
         // Shown as the lesson has it again. Saving then draws it as resized.
         show(object);
-        const command = edit.resizeObject(page, object, held.handle, handleAt(event), event.shiftKey, view.measureText, workspace.locks);
+        const keeping = keepsProportions(object, event.shiftKey);
+        const command = edit.resizeObject(page, object, held.handle, handleAt(event), keeping, view.measureText, workspace.locks);
         if (command) workspace.run(command);
       },
 

@@ -36,7 +36,7 @@ export {
 export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
 export { asPrepared, canMoveInClass, classInkOn, classOffset, footingInClass, isClassInk } from './in-class';
 export { PASTE_STEP, canBeCopied, landing } from './clipboard';
-export { handlesOf, resizePatch } from './resize';
+export { handlesOf, keepsProportions, resizePatch } from './resize';
 export type { Handle } from './resize';
 export { isLocked } from './locks';
 export type { Locks } from './locks';

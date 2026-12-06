@@ -76,6 +76,7 @@ const isBoxHandle = (handle: Handle): handle is BoxHandle => handle in PULLS;
 /** The handles each way of resizing gives an object. */
 const HANDLES: Record<Resizing['by'], readonly Handle[]> = {
   box: Object.keys(PULLS) as BoxHandle[],
+  corners: ['top-left', 'top-right', 'bottom-right', 'bottom-left'],
   width: ['left', 'right'],
   ends: ['start', 'end'],
 };
@@ -84,10 +85,22 @@ const HANDLES: Record<Resizing['by'], readonly Handle[]> = {
 const saved = (value: number): number => toHundredths(value) + 0;
 
 /**
+ * Whether a drag of one of an object's handles keeps its proportions, given
+ * whether Shift is held. A rectangle or an ellipse is pulled into any shape
+ * and keeps its proportions only while Shift is held, as a line keeps its
+ * direction. A picture is the other way about: squashed, it is spoilt, so it
+ * keeps its proportions unless Shift is held. Whatever drags a handle asks
+ * here, and hands the answer to `resizePatch`.
+ */
+export function keepsProportions(object: LessonObject, shiftHeld: boolean): boolean {
+  return resizingOf(object)?.by === 'corners' ? !shiftHeld : shiftHeld;
+}
+
+/**
  * The handles an object is resized by, each with where it is on the page, in
  * points. A rectangle or an ellipse has the four corners and four sides of
- * its box, a line its two ends, and a text box its left and right sides,
- * where its words are drawn. Those of a turned object are turned with it.
+ * its box, a picture the four corners of its, a line its two ends, and a text
+ * box its left and right sides, where its words are drawn. Those of a turned object are turned with it.
  * None for ink, or for a kind of object from a newer build.
  */
 export function handlesOf(object: LessonObject, page: Page, measureText: TextMeasurer): Array<{ handle: Handle; at: [x: number, y: number] }> {
@@ -124,8 +137,9 @@ export function handlesOf(object: LessonObject, page: Page, measureText: TextMea
  * a point, as a move is.
  *
  * @param to where the handle is dragged to, in points
- * @param keepProportions what holding Shift does: a rectangle or an ellipse
- *   dragged by a corner stays the shape it was, and a line keeps its direction
+ * @param keepProportions true if a rectangle, an ellipse or a picture dragged
+ *   by a corner is to stay the shape it was, and a line to keep its
+ *   direction. Which of those Shift asks for is `keepsProportions` to say.
  */
 export function resizePatch(
   object: LessonObject,

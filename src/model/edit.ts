@@ -533,8 +533,9 @@ export function setFrameField(
  * the handle is left where it was.
  *
  * @param to where the handle is dragged to, in points
- * @param keepProportions what holding Shift does: a rectangle or an ellipse
- *   dragged by a corner stays the shape it was, and a line keeps its direction
+ * @param keepProportions true if a rectangle, an ellipse or a picture dragged
+ *   by a corner is to stay the shape it was, and a line to keep its
+ *   direction. Which of those Shift asks for is `keepsProportions` to say.
  */
 export function resizeObject(
   page: Page,

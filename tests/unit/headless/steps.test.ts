@@ -804,3 +804,35 @@ describe('saying what is in a lesson', () => {
     expect(first.o19).toMatchObject({ type: 'shape', layer: 'class', box: { left: 450, top: 650, width: 80, height: 60 } });
   });
 });
+
+describe('a picture, from steps', () => {
+  /** A blank page with a picture on it, 200 points by 150, with its corner at 40, 60. */
+  const withAPicture = (): StepContext => {
+    const context = fresh();
+    const picture: LessonObject = { id: 'o1', type: 'image', layer: 'middle', z: 0, x: 40, y: 60, width: 200, height: 150, asset: 'assets/0a1b2c.png' };
+    context.doc.execute(addObject('p1', picture));
+    return context;
+  };
+  const pictureOn = (context: StepContext): LessonObject => context.doc.lesson.pages[0]!.objects[0]!;
+
+  it('is resized by a corner in proportion, as a drag with no key held resizes it, unless the step says otherwise', () => {
+    const context = withAPicture();
+    runSteps(context, [{ do: 'resizeObject', id: 'o1', handle: 'bottom-right', to: [340, 300] }]);
+    expect(pictureOn(context)).toMatchObject({ width: 320, height: 240 });
+    runSteps(context, [{ do: 'resizeObject', id: 'o1', handle: 'bottom-right', to: [140, 300], keepProportions: false }]);
+    expect(pictureOn(context)).toMatchObject({ width: 100, height: 240 });
+  });
+
+  it('has no handle on its sides, and the step says which it has', () => {
+    const context = withAPicture();
+    expect(() => runSteps(context, [{ do: 'resizeObject', id: 'o1', handle: 'right', to: [300, 100] }])).toThrow(
+      'Step 1 (resizeObject) could not be done. "o1" has no right handle. It has: top-left, top-right, bottom-right, bottom-left.',
+    );
+  });
+
+  it('takes its height with it when only its width is set', () => {
+    const context = withAPicture();
+    runSteps(context, [{ do: 'setFrameField', id: 'o1', field: 'width', value: 100 }]);
+    expect(pictureOn(context)).toMatchObject({ width: 100, height: 75 });
+  });
+});

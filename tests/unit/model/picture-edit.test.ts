@@ -116,12 +116,23 @@ describe('a picture, carried by the editing actions', () => {
     expect(edit.flipObject(page(), byId(page(), 'o1'), 'horizontal')).toBeNull();
   });
 
-  it('is placed and sized by typed numbers, and is never less than a point across or down', () => {
+  it('is placed by typed numbers, and a typed width or height takes the other with it', () => {
     const { doc, page } = open();
     run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'x', 72.5, measureText));
     expect(byId(page(), 'o1').x).toBe(72.5);
-    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [0, 0], true, measureText));
-    expect(byId(page(), 'o1').width).toBeGreaterThanOrEqual(1);
-    expect(byId(page(), 'o1').height).toBeGreaterThanOrEqual(1);
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'width', 100, measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 72.5, y: 60, width: 100, height: 75 });
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'height', 150, measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ width: 200, height: 150 });
+  });
+
+  it('is resized by a corner, in proportion or not, as one step called Resize', () => {
+    const { doc, page } = open();
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [340, 300], true, measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 40, y: 60, width: 320, height: 240 });
+    expect(doc.undoLabel).toBe('Resize');
+    run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [140, 300], false, measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ width: 100, height: 240 });
+    expect(edit.resizeObject(page(), byId(page(), 'o1'), 'right', [300, 300], false, measureText)).toBeNull();
   });
 });
