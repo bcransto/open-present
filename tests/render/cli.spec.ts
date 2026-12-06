@@ -369,10 +369,11 @@ test.describe('the tool draws a page under the revealer as the app shows it', ()
     expect(preparing?.code).toBe(1);
     expect(preparing?.stderr).toContain('--cover is for --mode teach: the revealer covers a page only while teaching.');
 
-    for (const place of ['-5', 'half']) {
+    // Nor is anything else that is not a plain number: nothing at all and a space would both pass for 0, and cover the whole page.
+    for (const place of ['-5', 'half', '', ' ', '0x1F', '1e2', '12.', '3 00']) {
       const nowhere = await failure(op('draw', lessonFile, '--mode', 'teach', `--cover=${place}`, '--out', out));
       expect(nowhere?.code, place).toBe(1);
-      expect(nowhere?.stderr, place).toContain('--cover must be a number of points down the page, 0 or more.');
+      expect(nowhere?.stderr, place).toContain('--cover must be a number of points down the page, 0 or more, such as 300 or 412.5.');
     }
 
     // At 612 pixels wide a point is a pixel, so the strip that is always left is 48 points of a page 792 deep.

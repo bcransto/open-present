@@ -152,9 +152,14 @@ function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; widt
   if (mode !== 'prep' && mode !== 'teach') throw new UsageError('--mode must be prep or teach.');
   const tapped = values.tap ?? [];
   if (mode === 'prep' && tapped.length > 0) throw new UsageError('--tap is for --mode teach: a button can only be tapped while teaching.');
+  if (values.cover !== undefined && mode === 'prep') throw new UsageError('--cover is for --mode teach: the revealer covers a page only while teaching.');
+  // Digits, with or without a decimal part, and nothing else. Left to itself
+  // the language reads nothing at all, and a space, as 0, which would draw the
+  // whole page covered without a word, and reads 0x1F as 31.
+  if (values.cover !== undefined && !/^\d+(\.\d+)?$/.test(values.cover)) {
+    throw new UsageError('--cover must be a number of points down the page, 0 or more, such as 300 or 412.5.');
+  }
   const cover = values.cover === undefined ? null : Number(values.cover);
-  if (cover !== null && mode === 'prep') throw new UsageError('--cover is for --mode teach: the revealer covers a page only while teaching.');
-  if (cover !== null && !(Number.isFinite(cover) && cover >= 0)) throw new UsageError('--cover must be a number of points down the page, 0 or more.');
   return { mode, tapped, cover, width: wholeNumber(values.width, 612, '--width'), density: wholeNumber(values.density, 2, '--density') };
 }
 
