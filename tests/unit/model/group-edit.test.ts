@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseClip, serializeClip } from '../../../src/format';
 import type { AssetMap, LessonObject, Page, TextObject } from '../../../src/format';
-import { LessonDocument, edit, textStyleOf, updateObject } from '../../../src/model';
+import { LessonDocument, addObject, edit, textStyleOf, updateObject } from '../../../src/model';
 import type { IdPrefix } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { measureText, run } from '../../helpers/editing';
@@ -70,6 +70,27 @@ describe('grouping', () => {
     // One member of each group is named, and an object in neither.
     run(doc, edit.groupObjects(page(), ['o5', 'o8', 'o2'], () => doc.newId('g')));
     expect(groupsOf(page(), 'o2', 'o5', 'o6', 'o10', 'o7', 'o8')).toEqual(['g3', 'g3', 'g3', 'g3', 'g3', 'g3']);
+  });
+
+  it('leaves nothing behind as the only one of an old group: a member it cannot take loses that group in the same step', async () => {
+    const { doc, page } = await open();
+    // A kind of object from a newer build, in the group of the ellipse and the line, as that build might leave it.
+    doc.execute(addObject('p1', { id: 'o50', type: 'star', layer: 'middle', z: 9, group: 'g2' }));
+
+    run(doc, edit.groupObjects(page(), ['o7', 'o2'], () => doc.newId('g')));
+    expect(groupsOf(page(), 'o2', 'o7', 'o8')).toEqual(['g3', 'g3', 'g3']);
+    expect(byId(page(), 'o50')).not.toHaveProperty('group');
+    expect(doc.undoLabel).toBe('Group');
+    doc.undo();
+    expect(groupsOf(page(), 'o7', 'o8', 'o50')).toEqual(['g2', 'g2', 'g2']);
+    expect(byId(page(), 'o2')).not.toHaveProperty('group');
+  });
+
+  it('leaves two it cannot take in the group they were in', async () => {
+    const { doc, page } = await open();
+    for (const id of ['o50', 'o51']) doc.execute(addObject('p1', { id, type: 'star', layer: 'middle', z: 9, group: 'g2' }));
+    run(doc, edit.groupObjects(page(), ['o7', 'o2'], () => doc.newId('g')));
+    expect(groupsOf(page(), 'o50', 'o51')).toEqual(['g2', 'g2']);
   });
 
   it('takes a locked object into a group, which moves nothing', async () => {

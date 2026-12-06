@@ -9,8 +9,8 @@ import { canMoveInClass, isClassInk } from './in-class';
  *
  * A group is of objects on one page. An object that is the only one on its
  * page with its group is in no group that anyone could see: nothing is
- * selected or moved along with it. Whatever takes members away leaves none
- * like that behind: see `leftAlone`.
+ * selected or moved along with it. Whatever takes members away, off the page
+ * or into another group, leaves none like that behind: see `leftAlone`.
  */
 
 /**
@@ -60,8 +60,9 @@ export function toBeGrouped(page: Page, ids: readonly string[]): LessonObject[] 
 
 /**
  * The objects that taking these away would leave as the only one on the page
- * with its group. A group of one is no group, so whatever removes objects
- * takes the group off each of these in the same step.
+ * with its group: away off the page, or out of the groups they are in and
+ * into a new one. A group of one is no group, so whatever removes objects,
+ * or groups them afresh, takes the group off each of these in the same step.
  */
 export function leftAlone(page: Page, removedIds: readonly string[]): LessonObject[] {
   const removed = new Set(removedIds);

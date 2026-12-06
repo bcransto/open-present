@@ -109,7 +109,10 @@ describe('what grouping makes one group of', () => {
     expect(canBeGrouped(page.objects.find((object) => object.id === 'k1')!)).toBe(false);
     expect(canBeGrouped(star)).toBe(false);
     expect(toBeGrouped(page, ['o6', 'k1'])).toEqual([]);
-    expect(ids(toBeGrouped(page, ['o6', 'k1', 'o7', 'o9']))).toEqual(['o4', 'o5', 'o6', 'o7']);
+    // The kind from a newer build stays behind, and is then the only one left in the group the others came from.
+    const members = toBeGrouped(page, ['o6', 'k1', 'o7', 'o9']);
+    expect(ids(members)).toEqual(['o4', 'o5', 'o6', 'o7']);
+    expect(ids(leftAlone(page, ids(members)))).toEqual(['o9']);
   });
 });
 
@@ -117,6 +120,10 @@ describe('what is left the only one of its group', () => {
   it('is the last member, when the rest of a group of two or three is taken away', () => {
     expect(ids(leftAlone(page, ['o1', 'o3']))).toEqual(['o2']);
     expect(ids(leftAlone(page, ['o4', 'o9']))).toEqual(['o5']);
+  });
+
+  it('is the same when the rest are not removed but taken into another group', () => {
+    expect(ids(leftAlone(page, ['o4', 'o5']))).toEqual(['o9']);
   });
 
   it('is nobody while two members are left, or when the whole group goes', () => {

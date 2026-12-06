@@ -797,6 +797,9 @@ function isClassInkOn(page: Page, id: string): boolean {
  * Makes one group of these objects, as one step. They stay ordinary objects,
  * each in its own layer and place. Whatever one of them was grouped with
  * comes too, so that grouping things already in groups makes one group.
+ * What cannot be grouped stays out: a kind of object from a newer build. If
+ * that leaves one the only member of the group the rest came from, the
+ * group is taken off it in the same step, as when members are removed.
  * `null` for fewer than two objects that can be grouped, and for objects
  * that are one group already.
  *
@@ -805,7 +808,14 @@ function isClassInkOn(page: Page, id: string): boolean {
 export function groupObjects(page: Page, ids: readonly string[], newId: () => string): Command | null {
   const members = toBeGrouped(page, ids);
   if (members.length === 0) return null;
-  return restyle(page, members, { group: newId() }, 'Group');
+  const label = 'Group';
+  const group = newId();
+  // Whatever of an old group could not come, and is left the only one in it, is in no group.
+  const alone = leftAlone(page, idsOf(members));
+  return batch(label, [
+    ...members.map((member) => updateObject(page.id, member.id, { group }, label)),
+    ...alone.map((object) => updateObject(page.id, object.id, { group: undefined }, label)),
+  ]);
 }
 
 /**
