@@ -319,19 +319,19 @@ test.describe('Group and Ungroup', () => {
     for (const id of ['o5', 'o6', 'o7']) expect(byId(after, id), id).not.toHaveProperty('group');
   });
 
-  test('the keys do nothing while teaching, or while a text box is being typed in', async ({ page }) => {
-    await page.locator('.op-text').filter({ hasText: 'Groups' }).dblclick();
+  // That the keys do nothing while teaching is held by the keymap's own test,
+  // in tests/unit/keymap.test.ts. Nothing is selected while teaching, so there
+  // is no group here that a key let through could be seen to act on.
+  test('Shift-Command-G does not ungroup while a text box in the group is being typed in', async ({ page }) => {
+    await page.mouse.dblclick(...(await pointOnScreen(page, 150, 152)));
     await expect(page.locator('.op-text-editor')).toHaveCount(1);
-    await page.keyboard.press('Meta+g');
+    await expectSelected(page, 'o3');
     await page.keyboard.press('Shift+Meta+g');
+    // Still being typed in, and nothing has changed in the lesson.
+    await expect(page.locator('.op-text-editor')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(undoButton(page)).toBeDisabled();
-
-    await clickAt(page, 240, 190);
-    await teach(page);
-    await page.keyboard.press('Shift+Meta+g');
-    await page.keyboard.press('Meta+g');
-    await expect(undoButton(page)).toBeDisabled();
+    expect(groupsOf(await saved(page), 'o2', 'o3', 'o4')).toEqual(['g1', 'g1', 'g1']);
   });
 });
 
