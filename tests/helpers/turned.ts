@@ -1,15 +1,31 @@
-import type { Lesson, LessonFile } from '../../src/format';
+import type { InkPoint, Lesson, LessonFile } from '../../src/format';
+
+/** A wave of ink running level from a point, pressed harder in the middle, as a pen would. */
+function wave(fromX: number, y: number, length: number): InkPoint[] {
+  const points: InkPoint[] = [];
+  for (let step = 0; step <= 16; step++) {
+    const along = step / 16;
+    points.push([
+      Math.round((fromX + along * length) * 100) / 100,
+      Math.round((y + Math.sin(along * Math.PI * 2) * 10) * 100) / 100,
+      Math.round((0.3 + 0.5 * Math.sin(along * Math.PI)) * 100) / 100,
+    ]);
+  }
+  return points;
+}
 
 /**
  * A lesson of objects that are turned, for the fixture that proves a saved
  * angle still opens and draws: rectangles, ellipses and text boxes at angles
- * all round the clock, each turned about its own top-left corner. Among them
- * are a label, text that wraps and text that hugs its words, a button and the
- * answer it shows, which starts hidden, one that was dragged in class, and one
- * drawn on the class layer. The heading is not turned, to show which way is up.
+ * all round the clock, each turned about its own top-left corner, and strokes
+ * of ink, each turned about the middle of its points. Among them are a label,
+ * text that wraps and text that hugs its words, a button and the answer it
+ * shows, which starts hidden, one that was dragged in class, one drawn on the
+ * class layer, a stroke with pen pressure and a highlighter. The heading is
+ * not turned, to show which way is up.
  *
- * A line and a stroke of ink save no angle: they are turned by moving their
- * points, so one that has been turned is in every other fixture already.
+ * A line saves no angle: it is turned by moving its ends, so one that has
+ * been turned is in every other fixture already.
  */
 export function turnedLessonFile(): Promise<LessonFile> {
   const lesson: Lesson = {
@@ -40,6 +56,10 @@ export function turnedLessonFile(): Promise<LessonFile> {
           { id: 'o9', type: 'shape', shape: 'ellipse', layer: 'upper', z: 0, x: 470, y: 560, width: 120, height: 70, fill: '#1c2530', stroke: null, strokeWidth: 0, label: 'Round', rotation: 200.25 },
           // Drawn in class, three quarters of the way round.
           { id: 'o10', type: 'shape', shape: 'rect', layer: 'class', z: 0, x: 420, y: 740, width: 100, height: 40, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 2, rotation: 270 },
+          // Ink: a wave drawn level and turned to run down and to the right, with its pen pressure, and a
+          // highlighter stroke drawn level and stood on end. Their points are as they were drawn.
+          { id: 'o11', type: 'ink', layer: 'upper', z: 1, color: '#1c2530', width: 4, points: wave(250, 700, 130), rotation: 40 },
+          { id: 'o12', type: 'ink', layer: 'upper', z: 2, color: '#ffd60a80', width: 14, points: [[30, 300, 0.5], [90, 300, 0.5], [150, 302, 0.5]], rotation: 270 },
         ],
       },
     ],

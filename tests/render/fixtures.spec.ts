@@ -222,6 +222,10 @@ test.describe('a damaged lesson is noticed:', () => {
     { name: 'turned text turned the other way up', id: 'o4', fields: { rotation: 270 } },
     { name: 'text that is upside down set upright', id: 'o5', fields: { rotation: undefined } },
     { name: 'a turned button turned a tenth of a degree', id: 'o6', fields: { rotation: 12.1 }, tooFineForAPicture: true },
+    { name: 'turned ink turned five degrees further', id: 'o11', fields: { rotation: 45 } },
+    { name: 'turned ink set as it was drawn', id: 'o11', fields: { rotation: undefined } },
+    { name: 'a highlighter stood on end laid level again', id: 'o12', fields: { rotation: undefined } },
+    { name: 'turned ink turned a tenth of a degree', id: 'o11', fields: { rotation: 40.1 }, tooFineForAPicture: true },
   ];
   for (const turn of turns) {
     test(turn.name, async ({ page }) => {
