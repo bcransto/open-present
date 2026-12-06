@@ -254,3 +254,25 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
     expect(byId(page(), 'o1')).toMatchObject({ hidden: true, movedInClass: [5, 5], onTap: { toggle: ['o2'] }, rotation: 90, width: 200, height: 100 });
   });
 });
+
+describe('changing a turned rectangle into a line', () => {
+  it('makes the line along its diagonal as it is drawn, turned, and drops the angle a line cannot have', () => {
+    const { doc, page } = open([quarter]);
+    run(doc, edit.restyleShapes(page(), ['o1'], { shape: 'line' }));
+    // From its corner at (300, 300) to the corner opposite, which a quarter turn put at (200, 500).
+    expect(byId(page(), 'o1')).toEqual({ ...quarter, shape: 'line', width: -100, height: 200, rotation: undefined });
+    expect(byId(page(), 'o1')).not.toHaveProperty('rotation');
+  });
+
+  it('keeps the angle when it becomes an ellipse, or only changes colour', () => {
+    const { doc, page } = open([quarter]);
+    run(doc, edit.restyleShapes(page(), ['o1'], { shape: 'ellipse', fill: null }));
+    expect(byId(page(), 'o1')).toEqual({ ...quarter, shape: 'ellipse', fill: null });
+  });
+
+  it('changes one that is not turned as it always did', () => {
+    const { doc, page } = open([upright]);
+    run(doc, edit.restyleShapes(page(), ['o2'], { shape: 'line' }));
+    expect(byId(page(), 'o2')).toEqual({ ...upright, shape: 'line' });
+  });
+});

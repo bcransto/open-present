@@ -18,11 +18,12 @@ import {
   updateObject,
 } from './commands';
 import type { ObjectPatch } from './commands';
+import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
 import { strokeTouches, toHundredths } from './ink';
 import type { PenStyle } from './ink';
-import { angleOf, fitPatch, flipPatch, footingOf, movePatch } from './kinds';
+import { angleOf, fitPatch, flipPatch, footingOf, movePatch, rotationOf } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
@@ -265,9 +266,31 @@ export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBo
   return addObject(page.id, shape, 'Add Shape');
 }
 
-/** Changes the kind or look of the shapes among these objects, leaving any that already have it. */
+/**
+ * Changes the kind or look of the shapes among these objects, leaving any
+ * that already have it. A turned rectangle or ellipse that becomes a line
+ * becomes the line along its diagonal as it is drawn, and its angle is taken
+ * off: a line is turned by its ends, and keeps no angle.
+ */
 export function restyleShapes(page: Page, ids: readonly string[], change: Partial<ShapeStyle>): Command | null {
-  return restyle(page, objectsOn(page, ids).filter(isShapeObject), change, 'Change Shape');
+  const label = 'Change Shape';
+  const commands: Command[] = [];
+  for (const shape of objectsOn(page, ids).filter(isShapeObject)) {
+    if (!differsFrom(shape, change)) continue;
+    const becomesLine = change.shape === 'line' && shape.shape !== 'line' && rotationOf(shape) !== 0;
+    commands.push(updateObject(page.id, shape.id, becomesLine ? { ...change, ...turnedDiagonal(shape) } : change, label));
+  }
+  return asOne(label, commands);
+}
+
+/**
+ * The line along a turned shape's diagonal: from its top-left corner, which
+ * it turns about and so is where it was, to the corner opposite as that is
+ * drawn. With the angle taken off, which the line does not have.
+ */
+function turnedDiagonal(shape: ShapeObject): ObjectPatch {
+  const [endX, endY] = turnedAbout([shape.x + shape.width, shape.y + shape.height], [shape.x, shape.y], rotationOf(shape));
+  return { width: toHundredths(endX - shape.x) + 0, height: toHundredths(endY - shape.y) + 0, rotation: undefined };
 }
 
 /** Sets the label of the shapes among these objects. An empty label removes it. */
