@@ -14,6 +14,8 @@ import type { Page } from '@playwright/test';
  *       rect  box 90 110 430 60  fill rgb(253, 240, 196)  stroke none  0px
  *   o2  order 1  opacity 1  box 100 122 196.5 39.2
  *       words "Kinetic energy"  box …  rgb(192, 57, 43)  28px 700 normal left
+ *   o4  order 3  opacity 1  box 60 260 180 120
+ *       picture assets/5c1e….svg  box 60 260 180 120  120 x 80 pixels
  *   class ink k1  box …  fill rgb(11, 110, 143)  outline 412 characters, 5f0c9a11
  */
 export async function whatIsOnThePage(page: Page): Promise<string> {
@@ -61,6 +63,13 @@ export async function whatIsOnThePage(page: Page): Promise<string> {
         if (element instanceof SVGElement && DRAWN.has(tag)) {
           const outline = tag === 'path' ? `  outline ${fingerprint(element.getAttribute('d') ?? '')}` : '';
           parts.push(`${tag}  ${boxOf(element)}  fill ${style.fill}  stroke ${style.stroke}  ${style.strokeWidth}${outline}`);
+        } else if (element instanceof HTMLImageElement) {
+          // A picture: which file of the lesson's it shows, and how big the picture in that file is.
+          const file = element.closest<HTMLElement>('[data-asset]')?.dataset.asset;
+          parts.push(`picture ${file}  ${boxOf(element)}  ${element.naturalWidth} x ${element.naturalHeight} pixels`);
+        } else if (element instanceof HTMLElement && element.classList.contains('is-empty')) {
+          // A picture with no file that can be drawn, shown as an empty box.
+          parts.push(`no picture ${element.dataset.asset}  ${boxOf(element)}`);
         } else if (element instanceof HTMLElement && ownWords(element) !== '') {
           const type = `${style.fontSize} ${style.fontWeight} ${style.fontStyle} ${style.textAlign}`;
           parts.push(`words ${JSON.stringify(ownWords(element))}  ${boxOf(element)}  ${style.color}  ${type}`);

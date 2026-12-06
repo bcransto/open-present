@@ -53,6 +53,10 @@ async function showPage(page: Page, lessonPage: LessonPage, number: number, tota
   await expect(sheet(page)).toHaveAttribute('data-page-id', lessonPage.id);
   if (lessonPage.background) await expect(page.locator('canvas.op-background')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  // Every picture on the page has its file drawn. One with no file to draw has no img to wait for.
+  const pending = (): Promise<number> =>
+    page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.op-image img')].filter((img) => !img.complete || img.naturalWidth === 0).length);
+  await expect.poll(pending, 'every picture is drawn').toBe(0);
 
   // The whole page is in view, so nothing of it is left out of the picture.
   const box = (await sheet(page).boundingBox())!;
@@ -231,6 +235,31 @@ test.describe('a damaged lesson is noticed:', () => {
     test(turn.name, async ({ page }) => {
       const altered = withObjectChanged('p1', turn.id, turn.fields);
       await expectToBeNoticed(page, fixtures.find((fixture) => fixture.name === 'turned')!, 'p1', altered, turn.tooFineForAPicture);
+    });
+  }
+
+  // Changes to a picture that leave it in place, on the fixture of pictures.
+  const pictures = fixtures.find((fixture) => fixture.name === 'pictures')!;
+  const filesIn = (page: LessonPage): string[] => page.objects.flatMap((object) => ('asset' in object ? [String(object.asset)] : []));
+  // The files on its first page, each once, in the order they are first placed: the four-coloured PNG, then the SVG.
+  const [quarters, ring] = [...new Set(filesIn(readLessonFile(new Uint8Array(readFileSync(pictures.path))).lesson.pages[0]!))] as [string, string];
+  const altered: Array<{ name: string; id: string; fields: Record<string, unknown>; tooFineForAPicture?: true }> = [
+    { name: 'a picture showing another file of the lesson’s', id: 'o2', fields: { asset: ring } },
+    { name: 'a turned picture showing another file', id: 'o5', fields: { asset: quarters } },
+    { name: 'a picture whose file is not in the lesson', id: 'o7', fields: { asset: 'assets/0a1b2c.png' } },
+    { name: 'a picture of a type that is not drawn', id: 'o4', fields: { asset: ring.replace(/svg$/, 'tiff') } },
+    { name: 'a picture squashed by ten points', id: 'o2', fields: { height: 110 } },
+    { name: 'a picture moved three points', id: 'o4', fields: { x: 63 } },
+    { name: 'a turned picture turned five degrees further', id: 'o3', fields: { rotation: 25 } },
+    { name: 'a turned picture set upright', id: 'o5', fields: { rotation: undefined } },
+    { name: 'a picture no longer hidden at the start', id: 'o9', fields: { hidden: undefined } },
+    { name: 'a picture brought from under the words to over them', id: 'o11', fields: { layer: 'upper' } },
+    { name: 'a picture a tenth of a point wider', id: 'o2', fields: { width: 160.1 }, tooFineForAPicture: true },
+    { name: 'a turned picture turned a tenth of a degree', id: 'o3', fields: { rotation: 20.1 }, tooFineForAPicture: true },
+  ];
+  for (const change of altered) {
+    test(change.name, async ({ page }) => {
+      await expectToBeNoticed(page, pictures, 'p1', withObjectChanged('p1', change.id, change.fields), change.tooFineForAPicture);
     });
   }
 });

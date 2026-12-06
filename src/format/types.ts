@@ -159,7 +159,11 @@ export interface ImageObject extends ObjectBase {
   type: 'image';
   x: number;
   y: number;
-  /** The box the picture fills, both more than zero. It is stretched to fit, so these also say its proportions. */
+  /**
+   * The box the picture is drawn in, both more than zero. A PNG, JPEG, WebP
+   * or GIF is stretched to fill it, so these also say its proportions. An SVG
+   * that says its own proportions keeps them, in the middle of the box.
+   */
   width: number;
   height: number;
   /**

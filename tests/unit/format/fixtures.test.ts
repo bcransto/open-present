@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FORMAT_VERSION, readLessonFile, validateLesson, writeLessonFile } from '../../../src/format';
+import { FORMAT_VERSION, assetsOf, pictureTypeOf, readLessonFile, validateLesson, writeLessonFile } from '../../../src/format';
 import type { LessonFile } from '../../../src/format';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { minimalPdf } from '../../helpers/minimal-pdf';
+import { picturesLessonFile } from '../../helpers/pictures-lesson';
 import { sampleLessonFile } from '../../helpers/sample';
 import { turnedLessonFile } from '../../helpers/turned';
 
@@ -24,6 +25,8 @@ import { turnedLessonFile } from '../../helpers/turned';
  *                                                    which has the class layer
  *   tests/fixtures/v2/turned.op                      objects with a saved angle, an optional
  *                                                    field added to version 2
+ *   tests/fixtures/v2/pictures.op                    pictures, a kind of object added to
+ *                                                    version 2, with their files inside
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -41,6 +44,7 @@ const builders: Record<string, () => Promise<LessonFile>> = {
   'energy-transfer': sampleLessonFile,
   'all-objects': allObjectsLessonFile,
   turned: turnedLessonFile,
+  pictures: picturesLessonFile,
 };
 
 /**
@@ -112,6 +116,27 @@ describe('fixture lessons', () => {
       const hash = createHash('sha256').update(bytes!).digest('hex');
       expect(page.background.asset).toBe(`assets/${hash}.pdf`);
     }
+  });
+
+  it.each(fixturesOnDisk())('v$version $name holds the file of every picture in it, under the hash of its own contents', (fixture) => {
+    const opened = readLessonFile(new Uint8Array(readFileSync(fixture.op)));
+    for (const path of opened.lesson.pages.flatMap((page) => page.objects).flatMap(assetsOf)) {
+      const bytes = opened.assets.get(path);
+      expect(bytes, path).toBeDefined();
+      const hash = createHash('sha256').update(bytes!).digest('hex');
+      expect(path).toBe(`assets/${hash}.${pictureTypeOf(bytes!)}`);
+    }
+  });
+
+  it('the fixture of pictures holds each of its three files once, though one is placed six times', () => {
+    const fixture = fixturesOnDisk().find((candidate) => candidate.name === 'pictures')!;
+    const opened = readLessonFile(new Uint8Array(readFileSync(fixture.op)));
+    const placed = opened.lesson.pages.flatMap((page) => page.objects).flatMap(assetsOf);
+    expect(placed).toHaveLength(13);
+    expect(new Set(placed).size).toBe(3);
+    expect([...opened.assets.keys()].sort()).toEqual([...new Set(placed)].sort());
+    const counts = [...new Set(placed)].map((path) => placed.filter((each) => each === path).length).sort();
+    expect(counts).toEqual([2, 5, 6]);
   });
 
   it('the brief’s sample still holds the PDF it was saved with, byte for byte', () => {

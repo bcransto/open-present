@@ -61,3 +61,8 @@ export function ringSvg(): Uint8Array {
     '</svg>\n';
   return new TextEncoder().encode(text);
 }
+
+/** A PNG 48 pixels square: a purple disc on nothing, so that what is behind it shows round it. */
+export function discPng(): Uint8Array {
+  return pngOf(48, 48, (x, y) => (Math.hypot(x - 23.5, y - 23.5) <= 22 ? [107, 63, 160, 255] : [0, 0, 0, 0]));
+}
