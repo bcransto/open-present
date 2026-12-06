@@ -74,7 +74,8 @@ export class Workbench {
 
   /**
    * Drops the gesture under way, if there is one, with nothing changed. Called
-   * when the tool, the mode or the page changes under it.
+   * when the tool, the mode or the page changes under it, or the page is
+   * changed by anything but the gesture itself.
    */
   cancelGesture(): void {
     this.#gesture?.drop();

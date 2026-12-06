@@ -64,12 +64,19 @@
     workbench?.finishNudge();
   }
 
-  // What a drag on the page is for: the tool, the mode and the page it is on.
-  const purpose = $derived(`${session.tool} ${session.mode} ${session.page.id}`);
-  // If that changes while something is being dragged or drawn, by a key
-  // pressed part-way, the gesture is dropped: it was for something else.
+  // What a drag on the page is for: the tool, the mode, and the page as it
+  // was when the drag began. A gesture works everything out from that page,
+  // and changes the lesson only once, when it ends.
+  //
+  // If any of those changes while something is being dragged or drawn, by a
+  // key pressed part-way, such as Delete or Undo, or by a second finger on a
+  // button, the gesture is dropped: it was for something that is no longer
+  // so. The page is a new one each time anything on it changes, and a
+  // gesture's own change comes after it has ended, so it never drops itself.
   $effect(() => {
-    void purpose;
+    void session.tool;
+    void session.mode;
+    void session.page;
     return () => workbench?.cancelGesture();
   });
 

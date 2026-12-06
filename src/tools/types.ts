@@ -110,7 +110,8 @@ export interface PagePointer {
  * else has changed, so whatever the gesture showed or selected is its own to
  * put back.
  *
- * `overtaken`: the tool, the mode or the page changed under it, or its
+ * `overtaken`: the tool, the mode or the page changed under it, the page
+ * itself was changed by something else, as by Delete or Undo, or its
  * pointer pressed again without ever lifting. What is selected now was
  * decided by whatever overtook it, and is not the gesture's to put back.
  */
