@@ -274,10 +274,9 @@ test.describe('the turning handle', () => {
     // About 40 degrees round: the nearest step is 45.
     await dragOnPage(page, [from, [180 + 64, 140 - 77]], { shift: true });
     expect(await object<ShapeObject>(page, 'o1')).toMatchObject({ rotation: 45, width: 160, height: 80 });
-    // And a quarter turn exactly.
-    await dragOnPage(page, [await middleOf(page, turnHandle(page)), [180, 250]], { shift: true });
-    const turned = await object<ShapeObject>(page, 'o1');
-    expect(turned.rotation! % 15).toBe(0);
+    // And on from there, to a little way off straight below its middle: the nearest step is half a turn.
+    await dragOnPage(page, [await middleOf(page, turnHandle(page)), [172, 250]], { shift: true });
+    expect((await object<ShapeObject>(page, 'o1')).rotation).toBe(180);
   });
 
   test('saves what it shows when Shift is pressed or let go with the pointer still', async ({ page }) => {
@@ -392,9 +391,13 @@ test.describe('the turning handle', () => {
     await expect(turnHandle(page)).toHaveCount(0);
 
     await selectRows(page, 'Box');
+    await expect(turnHandle(page)).toHaveCount(1);
     await layerRow(page, 'Box').getByRole('button', { name: /lock/i }).first().click();
     await expect(turnHandle(page)).toHaveCount(0);
 
+    // One that is not locked shows its handle again, until teaching begins.
+    await selectRows(page, 'Slant');
+    await expect(turnHandle(page)).toHaveCount(1);
     await teach(page);
     await expect(turnHandle(page)).toHaveCount(0);
     await expect(arrange(page)).toHaveCount(0);
