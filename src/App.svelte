@@ -9,6 +9,7 @@
   import TopBar from './ui/TopBar.svelte';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
+  import { Pictures } from './ui/pictures';
   import { Session } from './ui/session.svelte';
   import { listenForShortcuts } from './ui/shortcuts';
   import type { PageView } from './view/page-view';
@@ -25,6 +26,7 @@
     },
   });
   const files = new Files(session);
+  const pictures = new Pictures(session);
   const autosaver = new Autosaver(session);
 
   /** Puts a clip on the clipboard. With nothing to put there, the clipboard keeps what it had. */
@@ -120,7 +122,7 @@
   {#if session.mode === 'prep'}
     <ControlsPanel {session} />
   {/if}
-  <ToolStrip {session} />
+  <ToolStrip {session} {pictures} />
   <Notice {session} />
 </div>
 

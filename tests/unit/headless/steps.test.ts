@@ -13,7 +13,7 @@ const measureText: TextMeasurer = (text) => ({
   height: text.fontSize * 1.25,
 });
 
-const fresh = (): StepContext => ({ doc: new LessonDocument(blankLesson()), measureText, clipboard: { text: null } });
+const fresh = (): StepContext => ({ doc: new LessonDocument(blankLesson()), measureText, clipboard: { text: null }, pictures: new Map() });
 
 /** A question, a button, and an answer that starts hidden and that the button shows. */
 const REVEAL: Step[] = [
@@ -834,5 +834,31 @@ describe('a picture, from steps', () => {
     const context = withAPicture();
     runSteps(context, [{ do: 'setFrameField', id: 'o1', field: 'width', value: 100 }]);
     expect(pictureOn(context)).toMatchObject({ width: 100, height: 75 });
+  });
+
+  it('is added by the name of its file, which whoever runs the steps has put in the lesson', () => {
+    const context: StepContext = { ...fresh(), pictures: new Map([['cells.png', { asset: 'assets/0a1b2c.png', width: 1080, height: 720 }]]) };
+    const results = runSteps(context, [
+      { do: 'addPicture', file: 'cells.png' },
+      { do: 'addPicture', file: 'cells.png', at: [100, 700] },
+      { do: 'undo' },
+    ]);
+    expect(results).toEqual([
+      { step: 'addPicture', did: 'Add Picture', id: 'o1' },
+      { step: 'addPicture', did: 'Add Picture', id: 'o2' },
+      { step: 'undo', did: 'Undo Add Picture' },
+    ]);
+    expect(context.doc.lesson.pages[0]!.objects).toEqual([
+      { id: 'o1', type: 'image', layer: 'middle', z: 0, x: 36, y: 216, width: 540, height: 360, asset: 'assets/0a1b2c.png' },
+    ]);
+    context.doc.redo();
+    // Its middle where it was put, and then all of it brought onto the page.
+    expect(pictureOn(context) && context.doc.lesson.pages[0]!.objects[1]).toMatchObject({ x: 0, y: 432, width: 540, height: 360 });
+  });
+
+  it('is refused if no file of that name was given', () => {
+    expect(() => runSteps(fresh(), [{ do: 'addPicture', file: 'cells.png' }])).toThrow(
+      'Step 1 (addPicture) could not be done. No picture file "cells.png" was given with the steps.',
+    );
   });
 });

@@ -8,8 +8,10 @@ import { STEP_NAMES } from '../../src/headless/steps';
 import { rotationOf } from '../../src/model';
 import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
 import { buildPdf } from '../helpers/minimal-pdf';
+import { quartersPng } from '../helpers/picture-files';
 import { fakeDisk, readDiskFile } from './helpers/disk';
 import {
+  addPictureFile,
   addText,
   counter,
   dragRow,
@@ -17,6 +19,7 @@ import {
   importPdf,
   layerGroup,
   layerRow,
+  picturesDrawn,
   prep,
   rowsIn,
   selectRows,
@@ -141,6 +144,27 @@ test.describe('the tool says what is in a lesson', () => {
     );
     expect(failure?.code).toBe(1);
     expect(failure?.stderr).toContain('This file is not an OpenPresent lesson');
+  });
+
+  test('refuses a picture file that is not a picture, or is not there, and says which', async ({}, testInfo) => {
+    const failure = (run: Promise<string>): Promise<{ stderr: string; code: number } | null> =>
+      run.then(
+        () => null,
+        (error: { stderr: string; code: number }) => error,
+      );
+    const stepsFile = testInfo.outputPath('steps.json');
+    const lessonFile = testInfo.outputPath('built.op');
+    const steps: Step[] = [{ do: 'addPicture', file: 'notes.png' }];
+    writeFileSync(stepsFile, JSON.stringify(steps));
+
+    const missing = await failure(op('run', stepsFile, '--out', lessonFile));
+    expect(missing?.code).toBe(1);
+    expect(missing?.stderr).toContain(`There is no picture at ${testInfo.outputPath('notes.png')}.`);
+
+    writeFileSync(testInfo.outputPath('notes.png'), 'These are my notes.');
+    const refused = await failure(op('run', stepsFile, '--out', lessonFile));
+    expect(refused?.code).toBe(1);
+    expect(refused?.stderr).toContain('notes.png: This file is not a picture OpenPresent can use.');
   });
 
   test('describes every page and object, with the box each object covers', async () => {
@@ -548,6 +572,10 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await selectRows(page, 'Line');
     await page.getByRole('region', { name: 'Arrange' }).getByRole('button', { name: 'Flip left to right' }).click();
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Flip/);
+    // A picture, chosen with the Add Picture button: o24, in the middle of the page.
+    await addPictureFile(page, 'quarters.png', quartersPng());
+    await picturesDrawn(page, 1);
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Add Picture/);
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -619,8 +647,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The shape drawn in class, kept on Middle, and how many rows are above it there.
     const kept = byId<ShapeObject>(first.objects, 'o17');
     expect(kept.layer).toBe('middle');
-    // The text box pasted on top of Middle afterwards, o22, and the copy dragged from it, o23, were not there yet.
-    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23'].includes(object.id)).length;
+    // The text box pasted on top of Middle afterwards, o22, the copy dragged from it, o23, and the picture, o24, were not there yet.
+    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23', 'o24'].includes(object.id)).length;
     // Where these three were drawn makes no difference to the file: the app rubbed all of them out again.
     const anywhere = { x: 400, y: 300, width: 50, height: 40 };
     const anyStroke: Array<[number, number]> = [[10, 10], [20, 20]];
@@ -705,6 +733,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'turnObject', id: 'o23', by: turnedByHand.rotation },
       { do: 'setAngle', id: 'o23', angle: 200 },
       { do: 'flipObject', id: 'o5', across: 'horizontal' },
+      // Read from beside the list of steps.
+      { do: 'addPicture', file: 'quarters.png' },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -713,6 +743,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     const lessonFile = testInfo.outputPath('built.op');
     const pictures = testInfo.outputPath('pictures');
     writeFileSync(pdfFile, PDF);
+    writeFileSync(testInfo.outputPath('quarters.png'), quartersPng());
     writeFileSync(stepsFile, JSON.stringify(steps));
     const report = JSON.parse(await op('run', stepsFile, '--pdf', pdfFile, '--out', lessonFile, '--draw', pictures, '--width', String(appInPrep.width))) as {
       steps: StepResult[];
@@ -734,6 +765,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Add Shape', 'Reorder',
       'Copy', 'Paste', 'Duplicate', 'Cut', 'Paste', 'Duplicate',
       'Turn', 'Turn', 'Flip',
+      'Add Picture',
     ]);
 
     // The same file, to the byte.

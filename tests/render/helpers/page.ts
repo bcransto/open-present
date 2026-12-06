@@ -91,7 +91,7 @@ export async function addText(page: Page, x: number, y: number, words: string): 
 
 /** Starts a new lesson from a PDF, as choosing one in the File menu does. */
 export async function importPdf(page: Page, name: string, bytes: Uint8Array): Promise<void> {
-  await page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
+  await page.locator('input[type="file"][aria-label="PDF to start a new lesson from"]').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
 }
 
 export const undoButton = (page: Page): Locator => page.getByRole('button', { name: 'Undo' });
@@ -239,4 +239,13 @@ export async function picturesDrawn(page: Page, count: number): Promise<void> {
   const loaded = (): Promise<number> =>
     page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.op-image img')].filter((img) => img.complete && img.naturalWidth > 0).length);
   await expect.poll(loaded, 'every picture is drawn').toBe(count);
+}
+
+/** What a browser calls each type of picture file the tests add, by its extension. */
+const PICTURE_MEDIA_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
+
+/** Adds a picture to the page in view, as choosing its file with the Add Picture button does. */
+export async function addPictureFile(page: Page, name: string, bytes: Uint8Array): Promise<void> {
+  const mimeType = PICTURE_MEDIA_TYPES[name.slice(name.lastIndexOf('.') + 1)] ?? 'application/octet-stream';
+  await page.locator('input[type="file"][aria-label="Picture to add to the page"]').setInputFiles({ name, mimeType, buffer: Buffer.from(bytes) });
 }

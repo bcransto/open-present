@@ -1,5 +1,5 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
-import type { Clip, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
+import type { Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
 import { alignMoves, distributeMoves, limitMove, measure, moveOntoPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
@@ -29,6 +29,8 @@ import { isLocked } from './locks';
 import type { Locks } from './locks';
 import { findObject } from './lookup';
 import { drawOrder, nextZ } from './order';
+import { pictureBox } from './picture';
+import type { StoredPicture } from './picture';
 import { copiesOf } from './references';
 import { resizePatch } from './resize';
 import type { Handle } from './resize';
@@ -310,6 +312,37 @@ function restyle(page: Page, objects: readonly LessonObject[], change: ObjectPat
     label,
     objects.filter((object) => differsFrom(object, change)).map((object) => updateObject(page.id, object.id, change, label)),
   );
+}
+
+// ---- Pictures ----
+
+/**
+ * Adds a picture, as choosing, dropping or pasting one does: on Middle, on
+ * top. Its file is in the lesson already, and this only places it, so the
+ * same file can be placed any number of times.
+ *
+ * How big it is, and how a place is turned into a box that is on the page,
+ * is `pictureBox` to say. A picture that was dropped has its middle where it
+ * was dropped, even exactly on another. One given no place goes in the middle
+ * of the page, and steps aside from a picture that is exactly there, as a
+ * paste does, so that adding the same picture twice does not hide the first.
+ *
+ * @param stored the picture's file in the lesson, and the size of the picture in it
+ * @param at where its middle goes, in points, or `null` for the middle of the page
+ */
+export function addPicture(
+  page: Page,
+  id: string,
+  stored: StoredPicture,
+  at: readonly [x: number, y: number] | null,
+  measureText: TextMeasurer,
+): Command {
+  const box = pictureBox(page.size, stored, at ?? undefined);
+  const picture: ImageObject = { id, type: 'image', layer: 'middle', z: nextZ(page, 'middle'), ...box, asset: stored.asset };
+  const label = 'Add Picture';
+  if (at) return addObject(page.id, picture, label);
+  const [[dx, dy] = [0, 0]] = landing(page, [picture], measureText);
+  return addObject(page.id, { ...picture, ...movePatch(picture, dx, dy) }, label);
 }
 
 // ---- Ink ----

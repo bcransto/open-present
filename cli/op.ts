@@ -17,7 +17,7 @@
  * nothing that needs compiling.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
@@ -38,6 +38,8 @@ const USAGE = `Usage:
   op run <steps.json> --out <lesson.op> [--lesson <start.op> | --pdf <start.pdf>] [--title <title>] [--draw <folder>] [how to draw]
       Runs a list of steps and saves the result. It starts from an empty lesson, from
       a lesson given, or from a PDF, which gives one page for each of its pages.
+      A picture that a step adds is read from the file the step names, looked
+      for from the folder the list of steps is in.
       Prints what each step did and what the lesson then holds.
       With --draw, it then draws every page into the folder, as draw --all does.
 
@@ -246,6 +248,12 @@ async function main(): Promise<void> {
       if (!Array.isArray(steps)) throw new UsageError(`${file} must hold a list of steps.`);
       if (!values.out) throw new UsageError('Say where to save the lesson, with --out.');
       if (values.lesson && values.pdf) throw new UsageError('Give --lesson or --pdf to start from, not both.');
+      // The picture files the steps add, read from beside the list of steps, each once.
+      const pictureFiles: Record<string, string> = {};
+      for (const step of steps) {
+        if (step?.do !== 'addPicture' || typeof step.file !== 'string' || step.file in pictureFiles) continue;
+        pictureFiles[step.file] = readFile(resolve(dirname(file!), step.file), 'picture').toString('base64');
+      }
       const start = values.lesson ? readFile(values.lesson, 'lesson') : null;
       const pdf = values.pdf ? readFile(values.pdf, 'PDF') : null;
       const folder = values.draw;
@@ -259,7 +267,7 @@ async function main(): Promise<void> {
         if (start) await call('open', start.toString('base64'));
         else if (pdf) await call('createFromPdf', pdf.toString('base64'), basename(values.pdf!));
         else await call('create', values.title);
-        const results = await call('run', steps);
+        const results = await call('run', steps, pictureFiles);
         const saved = await call('save');
 
         let pictures: string[] | undefined;

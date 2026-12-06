@@ -21,8 +21,14 @@ export interface Headless {
   createFromPdf(pdf: Base64, fileName: string): Promise<void>;
   /** Opens a lesson from the bytes of a `.op` file. Says anything that was wrong but not fatal. */
   open(file: Base64): { warnings: string[]; readOnly: boolean };
-  /** Runs steps on the open lesson, in order, and says what each did. */
-  run(steps: Step[]): StepResult[];
+  /**
+   * Runs steps on the open lesson, in order, and says what each did.
+   *
+   * @param pictures the picture files the steps add, by the names the steps
+   *   call them. Each is taken into the lesson's files first, as the app takes
+   *   one in: refused if it is not a picture, and made smaller if it is too big.
+   */
+  run(steps: Step[], pictures?: Record<string, Base64>): Promise<StepResult[]>;
   /** What is in the open lesson, with the box every object covers. */
   describe(): LessonDescription;
   /** The open lesson as the bytes of a `.op` file. */

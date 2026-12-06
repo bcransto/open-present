@@ -39,6 +39,7 @@ import type {
   ShapeStyle,
   Shown,
   StackShift,
+  StoredPicture,
   TextMeasurer,
   TextStyle,
 } from '../model';
@@ -172,7 +173,7 @@ export class Session implements Workspace {
     return this.#doc.lesson;
   }
 
-  /** The lesson's assets: the PDFs behind its pages. */
+  /** The lesson's assets: the PDFs behind its pages, and the files of its pictures. */
   get assets(): AssetMap {
     return this.#doc.assets;
   }
@@ -753,6 +754,29 @@ export class Session implements Workspace {
   /** Sets the label of the selected shapes. An empty label removes it. */
   setShapeLabel(label: string): void {
     this.#do(edit.labelShapes(this.page, this.#selection, label));
+  }
+
+  // ---- Pictures ----
+
+  /**
+   * Puts a picture on a page, and selects it with the Select tool, so that it
+   * can be dragged at once. Its file is in the lesson's assets already: see
+   * `Pictures`, which takes the file in. Nothing happens while teaching.
+   *
+   * @param at where its middle goes, in points, or `null` for the middle of the page
+   * @param pageId the page it is for, which was in view when its file was given. If that page has gone, so has the reason for it.
+   */
+  addPicture(stored: StoredPicture, at: readonly [x: number, y: number] | null, pageId: string): void {
+    if (this.#mode === 'teach') return;
+    this.finishEditing();
+    const page = this.lesson.pages.find((each) => each.id === pageId);
+    if (!page) return;
+    const id = this.#doc.newId('o');
+    if (!this.run(edit.addPicture(page, id, stored, at, this.#measureText))) return;
+    // It is selected only where it can be seen.
+    if (pageId !== this.#pageId) return;
+    this.#tool = 'select';
+    this.#selection = [id];
   }
 
   // ---- Notices ----

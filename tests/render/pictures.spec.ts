@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { addAsset, writeLessonFile } from '../../src/format';
-import type { AssetMap, ImageObject, Lesson } from '../../src/format';
-import { quartersPng, ringSvg } from '../helpers/picture-files';
-import { fakeDisk } from './helpers/disk';
-import { openLessonFile, picturesDrawn, placeOf } from './helpers/page';
+import { unzipSync } from 'fflate';
+import { addAsset, pictureTypeOf, readLessonFile, writeLessonFile } from '../../src/format';
+import type { AssetMap, ImageObject, Lesson, LessonObject } from '../../src/format';
+import { flatPng, quartersPng, ringSvg } from '../helpers/picture-files';
+import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
+import { addPictureFile, openLessonFile, picturesDrawn, placeOf, redoButton, selectedIds, teach, undoButton } from './helpers/page';
 
 /**
  * Pictures on a page: how one is drawn, the three ways one is added, and
@@ -92,5 +93,120 @@ test.describe('a picture on a page', () => {
     await expect(drawn(page, 'o1')).toHaveClass(/is-empty/);
     await expect(drawn(page, 'o2')).toHaveClass(/is-empty/);
     await expect(page.locator('.op-image img')).toHaveCount(0);
+  });
+});
+
+/** Saves the lesson in the window, which has not been saved before, and gives back what is in the file. */
+async function saved(page: Page): Promise<{ objects: LessonObject[]; files: Record<string, Uint8Array> }> {
+  await saveToDisk(page);
+  const bytes = (await readDiskFile(page, 'Untitled Lesson.op'))!;
+  const files = Object.fromEntries(Object.entries(unzipSync(bytes)).filter(([name]) => name.startsWith('assets/')));
+  return { objects: readLessonFile(bytes).lesson.pages[0]!.objects, files };
+}
+
+test.describe('the Add Picture button', () => {
+  test('adds the chosen picture in the middle of the page, at its own size, selected, as one step to undo', async ({ page }) => {
+    await page.getByRole('button', { name: 'Add picture' }).click({ trial: true });
+    await addPictureFile(page, 'quarters.png', quartersPng());
+    await picturesDrawn(page, 1);
+    expect(await selectedIds(page)).toEqual(['o1']);
+    await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Add Picture/);
+
+    const { objects, files } = await saved(page);
+    const [asset] = Object.keys(files);
+    // 40 pixels by 30, a pixel to a point, in the middle of a Letter page.
+    expect(objects).toEqual([{ id: 'o1', type: 'image', layer: 'middle', z: 0, x: 286, y: 381, width: 40, height: 30, asset }]);
+    // The file is kept as it came, under a name made from what is in it.
+    expect(asset).toMatch(/^assets\/[0-9a-f]{64}\.png$/);
+    expect(Buffer.from(files[asset!]!).equals(Buffer.from(quartersPng()))).toBe(true);
+
+    await undoButton(page).click();
+    await expect(page.locator('.op-image')).toHaveCount(0);
+    await redoButton(page).click();
+    await picturesDrawn(page, 1);
+  });
+
+  test('brings a big picture down to fit the page, with half an inch clear all round', async ({ page }) => {
+    await addPictureFile(page, 'wide.png', flatPng(1080, 720));
+    await picturesDrawn(page, 1);
+    expect((await saved(page)).objects[0]).toMatchObject({ x: 36, y: 216, width: 540, height: 360 });
+  });
+
+  test('stores a picture once, however many times it is placed', async ({ page }) => {
+    await addPictureFile(page, 'quarters.png', quartersPng());
+    await picturesDrawn(page, 1);
+    // The same picture under another name is still the same picture.
+    await addPictureFile(page, 'again.png', quartersPng());
+    await picturesDrawn(page, 2);
+
+    const { objects, files } = await saved(page);
+    expect(Object.keys(files)).toHaveLength(1);
+    const [first, second] = objects as [ImageObject, ImageObject];
+    expect(second.asset).toBe(first.asset);
+    // The second steps aside from the first, as a paste does, so that both can be seen.
+    expect([second.x - first.x, second.y - first.y]).toEqual([10, 10]);
+  });
+
+  test('makes a picture over 3,840 pixels on its longer side that size, and keeps it as WebP', async ({ page }) => {
+    await addPictureFile(page, 'banner.png', flatPng(4000, 20));
+    await picturesDrawn(page, 1);
+    expect(await drawn(page, 'o1').locator('img').evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([3840, 19]);
+
+    const { objects, files } = await saved(page);
+    const [asset] = Object.keys(files);
+    expect(asset).toMatch(/\.webp$/);
+    expect(pictureTypeOf(files[asset!]!)).toBe('webp');
+    expect(objects[0]).toMatchObject({ width: 540, height: 2.67, asset });
+  });
+
+  test('keeps a picture of exactly 3,840 pixels as it came', async ({ page }) => {
+    const banner = flatPng(3840, 4);
+    await addPictureFile(page, 'banner.png', banner);
+    await picturesDrawn(page, 1);
+    const { files } = await saved(page);
+    expect(Object.keys(files)[0]).toMatch(/\.png$/);
+    expect(Buffer.from(Object.values(files)[0]!).equals(Buffer.from(banner))).toBe(true);
+  });
+
+  test('never makes an SVG smaller, however big it says it is', async ({ page }) => {
+    const poster = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="6000" height="3000"><rect width="6000" height="3000" fill="#0b6e8f"/></svg>');
+    await addPictureFile(page, 'poster.svg', poster);
+    await picturesDrawn(page, 1);
+    const { objects, files } = await saved(page);
+    const [asset] = Object.keys(files);
+    expect(asset).toMatch(/\.svg$/);
+    expect(Buffer.from(files[asset!]!).equals(Buffer.from(poster))).toBe(true);
+    expect(objects[0]).toMatchObject({ width: 540, height: 270 });
+  });
+
+  test('goes by what is in a file and not by what it is called', async ({ page }) => {
+    // A picture with the wrong name is taken for what it is.
+    await addPictureFile(page, 'ring.png', ringSvg());
+    await picturesDrawn(page, 1);
+    await expect(drawn(page, 'o1')).toHaveAttribute('data-asset', /\.svg$/);
+
+    // And a file that is not a picture is refused, whatever it is called.
+    await addPictureFile(page, 'notes.png', new TextEncoder().encode('These are my notes.'));
+    await expect(page.getByRole('alert')).toContainText('notes.png: This file is not a picture OpenPresent can use. It takes PNG, JPEG, WebP, GIF and SVG pictures.');
+    await expect(page.locator('.op-image')).toHaveCount(1);
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Add Picture/);
+  });
+
+  test('refuses a file that starts like a picture and cannot be drawn', async ({ page }) => {
+    await addPictureFile(page, 'torn.png', quartersPng().slice(0, 40));
+    await expect(page.getByRole('alert')).toContainText('torn.png: This picture could not be read. The file may be damaged.');
+    await expect(page.locator('.op-image')).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('is not there while teaching, and a picture cannot be added then', async ({ page }) => {
+    await teach(page);
+    await expect(page.getByRole('button', { name: 'Add picture' })).toHaveCount(0);
+    // Even if a file reached the chooser, nothing would come of it.
+    await addPictureFile(page, 'quarters.png', quartersPng());
+    await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Prep' }).click();
+    await expect(page.locator('.op-image')).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
   });
 });

@@ -622,7 +622,7 @@ test.describe('text and pages', () => {
   });
 
   test('text goes on top of a PDF page', async ({ page }) => {
-    await page.locator('input[type="file"]').setInputFiles({
+    await page.locator('input[type="file"][aria-label="PDF to start a new lesson from"]').setInputFiles({
       name: 'Notes.pdf',
       mimeType: 'application/pdf',
       buffer: Buffer.from(buildPdf([{ width: 612, height: 792 }])),

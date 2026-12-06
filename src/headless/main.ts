@@ -1,8 +1,10 @@
 import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
 import { CommandError, LessonDocument, blankLesson, hiddenOn } from '../model';
+import type { StoredPicture } from '../model';
 import { PAGE_GUTTER } from '../view/fit';
 import { PageView } from '../view/page-view';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
+import { PictureError, takeInPicture } from '../view/picture-file';
 import { describeLesson, runSteps, shownAfterTaps } from './steps';
 import type { Base64, Headless } from './api';
 
@@ -55,8 +57,17 @@ const headless: Headless = {
     }
   },
 
-  run(steps) {
-    return runSteps({ doc, measureText: view.measureText, clipboard }, steps);
+  async run(steps, pictures = {}) {
+    const stored = new Map<string, StoredPicture>();
+    for (const [name, file] of Object.entries(pictures)) {
+      try {
+        stored.set(name, await takeInPicture(doc.assets, toBytes(file)));
+      } catch (error) {
+        if (error instanceof PictureError) throw new Error(`${name}: ${error.message}`);
+        throw error;
+      }
+    }
+    return runSteps({ doc, measureText: view.measureText, clipboard, pictures: stored }, steps);
   },
 
   describe() {

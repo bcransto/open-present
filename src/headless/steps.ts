@@ -44,6 +44,7 @@ import type {
   ShapeStyle,
   Shown,
   StackShift,
+  StoredPicture,
   TextMeasurer,
   TextStyle,
 } from '../model';
@@ -105,6 +106,16 @@ export type Step =
   | { do: 'restyleShapes'; page?: number; ids: string[]; style: Partial<ShapeStyle> }
   /** Sets the label of shapes. An empty label takes it off. */
   | { do: 'labelShapes'; page?: number; ids: string[]; label: string }
+
+  // ---- Pictures ----
+  /**
+   * Adds a picture, as the Add Picture button does: in the middle of the
+   * page, or with its middle at a point, as dropping it there does. It is its
+   * own size, brought down to fit the page. `file` names a picture file given
+   * along with the steps: the command line tool reads it from beside the list
+   * of steps.
+   */
+  | { do: 'addPicture'; page?: number; file: string; at?: [x: number, y: number] }
 
   // ---- Ink ----
   /**
@@ -232,7 +243,7 @@ export interface StepResult {
   ids?: string[];
 }
 
-/** What a step is run with: the open lesson, a way to measure text, and a clipboard. */
+/** What a step is run with: the open lesson, a way to measure text, a clipboard, and the picture files given with the steps. */
 export interface StepContext {
   doc: LessonDocument;
   measureText: TextMeasurer;
@@ -242,6 +253,12 @@ export interface StepContext {
    * lasts as long as whoever runs the steps keeps it.
    */
   clipboard: { text: string | null };
+  /**
+   * The picture files given with the steps, by the names the steps call them:
+   * each already in the lesson's files, as the app puts a picture's file
+   * there before it places the picture.
+   */
+  pictures: ReadonlyMap<string, StoredPicture>;
 }
 
 type StepOf<K extends Step['do']> = Extract<Step, { do: K }>;
@@ -500,6 +517,16 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     objectsOn(page, step.ids);
     return { did: carryOut(doc, edit.labelShapes(page, step.ids, step.label)) };
+  },
+
+  // ---- Pictures ----
+
+  addPicture({ doc, measureText, pictures }, step) {
+    const page = pageFor(doc, step.page);
+    const stored = pictures.get(step.file);
+    if (!stored) throw new CommandError(`No picture file "${step.file}" was given with the steps.`);
+    const id = doc.newId('o');
+    return { did: carryOut(doc, edit.addPicture(page, id, stored, step.at ?? null, measureText)), id };
   },
 
   // ---- Ink ----

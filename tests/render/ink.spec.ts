@@ -599,7 +599,7 @@ test.describe('the hand', () => {
 
 test.describe('ink over a PDF', () => {
   test('is drawn above the PDF page, in both modes', async ({ page }) => {
-    await page.locator('input[type="file"]').setInputFiles({
+    await page.locator('input[type="file"][aria-label="PDF to start a new lesson from"]').setInputFiles({
       name: 'Notes.pdf',
       mimeType: 'application/pdf',
       buffer: Buffer.from(buildPdf([{ width: 612, height: 792 }])),

@@ -5,9 +5,19 @@
   import type { ToolId } from '../tools/types';
   import PenPresets from './PenPresets.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
+  import type { Pictures } from './pictures';
   import type { Session } from './session.svelte';
 
-  let { session }: { session: Session } = $props();
+  let { session, pictures }: { session: Session; pictures: Pictures } = $props();
+
+  let picturePicker: HTMLInputElement;
+
+  async function picturePicked(): Promise<void> {
+    const file = picturePicker.files?.[0];
+    // Empty the picker, so choosing the same file again still counts as a change.
+    picturePicker.value = '';
+    if (file) await pictures.add(file);
+  }
 
   // Every tool has a button here as well as a key. The keys are in
   // src/keymap.ts, and the tooltips read them from there.
@@ -63,6 +73,20 @@
        tool and the eraser need sits here, under the tools. So does resetting
        the page, whatever the tool, since what it puts back was done with more
        than one. -->
+  <!-- A picture is added while preparing. It is not a tool: there is nothing
+       to do on the page with it, so the button opens the file chooser and
+       leaves the tool as it was until a picture has been added. -->
+  {#if !teaching}
+    <div class="extras">
+      <button type="button" class="tool" aria-label="Add picture" title="Add a picture to this page" onclick={() => picturePicker.click()}>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+          <path d="m2.5 13.5 4-4 3.5 3.5 2.5-2.5 5 5M13 7.5h.01" />
+        </svg>
+      </button>
+    </div>
+  {/if}
+
   {#if teaching}
     <div class="extras">
       {#if session.tool === 'pen'}
@@ -95,6 +119,15 @@
     </div>
   {/if}
 </div>
+
+<input
+  bind:this={picturePicker}
+  type="file"
+  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.svg"
+  aria-label="Picture to add to the page"
+  hidden
+  onchange={picturePicked}
+/>
 
 <style>
   .strip {

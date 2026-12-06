@@ -104,7 +104,7 @@ test.describe('the layers panel', () => {
   });
 
   test('shows the PDF page behind the page in view', async ({ page }) => {
-    await page.locator('input[type="file"]').setInputFiles({
+    await page.locator('input[type="file"][aria-label="PDF to start a new lesson from"]').setInputFiles({
       name: 'Notes.pdf',
       mimeType: 'application/pdf',
       buffer: Buffer.from(buildPdf([{ width: 612, height: 792 }, { width: 612, height: 792 }])),

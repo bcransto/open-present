@@ -136,3 +136,41 @@ describe('a picture, carried by the editing actions', () => {
     expect(edit.resizeObject(page(), byId(page(), 'o1'), 'right', [300, 300], false, measureText)).toBeNull();
   });
 });
+
+describe('adding a picture', () => {
+  const photo = { asset: 'assets/4d5e6f.jpg', width: 1080, height: 720 };
+  /** The file the picture already on the page shows, 200 pixels by 150. */
+  const small = { asset: picture.asset, width: 200, height: 150 };
+
+  it('puts it on Middle, on top, in the middle of the page, brought down to fit, as one step called Add Picture', () => {
+    const { doc, page } = open();
+    run(doc, edit.addPicture(page(), 'o3', photo, null, measureText));
+    expect(byId(page(), 'o3')).toEqual({ id: 'o3', type: 'image', layer: 'middle', z: 2, x: 36, y: 216, width: 540, height: 360, asset: 'assets/4d5e6f.jpg' });
+    expect(doc.undoLabel).toBe('Add Picture');
+    // Its fields are in the one order, so that it is saved as the same text however it was added.
+    expect(Object.keys(byId(page(), 'o3'))).toEqual(['id', 'type', 'layer', 'z', 'x', 'y', 'width', 'height', 'asset']);
+  });
+
+  it('puts it with its middle where it was dropped, even exactly on another picture', () => {
+    const { doc, page } = open();
+    run(doc, edit.addPicture(page(), 'o3', small, [140, 135], measureText));
+    expect(byId(page(), 'o3')).toMatchObject({ x: 40, y: 60, width: 200, height: 150 });
+  });
+
+  it('steps a picture given no place aside from one that is exactly there, as a paste lands, so that both can be seen', () => {
+    const { doc, page } = open();
+    run(doc, edit.addPicture(page(), 'o3', small, null, measureText));
+    run(doc, edit.addPicture(page(), 'o4', small, null, measureText));
+    run(doc, edit.addPicture(page(), 'o5', small, null, measureText));
+    expect(['o3', 'o4', 'o5'].map((id) => [byId(page(), id).x, byId(page(), id).y])).toEqual([[206, 321], [216, 331], [226, 341]]);
+  });
+
+  it('is refused by the lesson, which is left as it was, if its file is not one inside the lesson', () => {
+    const { doc, page } = open();
+    const before = JSON.stringify(doc.lesson);
+    expect(() => doc.execute(edit.addPicture(page(), 'o3', { ...photo, asset: 'https://example.com/cat.png' }, null, measureText))).toThrow(
+      'The new object is not valid: asset must be a file inside assets/.',
+    );
+    expect(JSON.stringify(doc.lesson)).toBe(before);
+  });
+});
