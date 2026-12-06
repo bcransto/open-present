@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipObjects, clipOf, parseClip, serializeClip, validateLesson } from '../../../src/format';
+import { clipObjects, clipOf, parseClip, serializeClip } from '../../../src/format';
 import type { Clip, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
 import {
   CommandError,
@@ -13,21 +13,14 @@ import {
   textStyleOf,
   updateObject,
 } from '../../../src/model';
-import type { Command, TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
+import { measureText, run } from '../../helpers/editing';
 
 /**
  * Every editing action, run on a lesson with no screen. Each test opens the
  * lesson that holds one of everything, runs the action as the app would, and
  * looks at what the lesson holds afterwards.
  */
-
-/** Stands in for the screen: every letter is half its font size wide, and a line is 1.25 times it tall. */
-const measureText: TextMeasurer = (text, pageWidth) => {
-  const longest = Math.max(...text.text.split('\n').map((line) => line.length)) * (text.fontSize / 2);
-  const width = text.autoWidth ? Math.min(longest, pageWidth - text.x) : text.width;
-  return { width, height: text.text.split('\n').length * text.fontSize * 1.25 };
-};
 
 /**
  * Opens the lesson. `page` and `second` are asked for afresh each time they
@@ -41,39 +34,6 @@ async function open(): Promise<{ doc: LessonDocument; page: () => Page; second: 
 
 const byId = <T extends LessonObject = LessonObject>(page: Page, id: string): T =>
   page.objects.find((object) => object.id === id) as T;
-
-/** Makes everything inside a value impossible to alter, so that any attempt to throws. */
-function deepFreeze(value: unknown): void {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
-  Object.freeze(value);
-  for (const inner of Object.values(value)) deepFreeze(inner);
-}
-
-/**
- * Runs an action, checks the lesson is still a valid one, then checks that
- * undo puts back exactly what was there and redo does the action again.
- *
- * Everything inside the lesson is frozen first. An action must put changed
- * copies in place of what it changes, and never alter a page, an object or a
- * stroke that is already there. If one tried, this would throw.
- */
-function run(doc: LessonDocument, command: Command | null): void {
-  expect(command, 'the action had something to do').not.toBeNull();
-  deepFreeze(doc.lesson.pages);
-  const before = structuredClone(doc.lesson);
-  const pagesBefore = doc.lesson.pages;
-  doc.execute(command!);
-  expect(validateLesson(doc.lesson)).toMatchObject({ ok: true });
-  const after = structuredClone(doc.lesson);
-
-  expect(doc.undo()).toBe(true);
-  expect(doc.lesson).toEqual(before);
-  // Undo puts back the very pages there were, so every field is in the order it was in.
-  expect(doc.lesson.pages).toBe(pagesBefore);
-  expect(JSON.stringify(doc.lesson)).toBe(JSON.stringify(before));
-  expect(doc.redo()).toBe(true);
-  expect(doc.lesson).toEqual(after);
-}
 
 describe('several changes as one step', () => {
   it('is nothing at all when there are none', () => {
