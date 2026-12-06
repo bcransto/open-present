@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isShapeObject } from '../format';
   import ColourPicker, { FILL_COLOURS } from './ColourPicker.svelte';
+  import PolygonSides from './PolygonSides.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
   import type { Session } from './session.svelte';
 
@@ -9,11 +10,14 @@
   // The fill and outline are those of whatever is selected that has them, a
   // shape or a polygon, else of the next one drawn.
   const paint = $derived(session.paint);
-  // A kind of shape is chosen for the next shape drawn, or for a selected shape to become.
+  // A kind is chosen for the next thing drawn, or for a selected shape to become.
   const showsKind = $derived(session.tool === 'shape' || session.selectedShapes.length > 0);
+  // The number of sides is for a polygon about to be drawn.
+  const showsSides = $derived(session.tool === 'shape' && session.shapeToDraw === 'polygon');
+  // A line has nothing to fill. It is the first of what is selected that counts, as it is
+  // for the colours shown, and with nothing selected, what is about to be drawn.
   const firstPainted = $derived(session.selectedPainted[0]);
-  // A line has nothing to fill. With nothing selected, it is the kind about to be drawn that counts.
-  const isLine = $derived(firstPainted ? isShapeObject(firstPainted) && firstPainted.shape === 'line' : session.shapeStyle.shape === 'line');
+  const isLine = $derived(firstPainted ? isShapeObject(firstPainted) && firstPainted.shape === 'line' : session.shapeToDraw === 'line');
   const hasShape = $derived(session.selectedShapes.length > 0);
 
   const MAX_WIDTH = 40;
@@ -22,7 +26,7 @@
     const input = event.currentTarget as HTMLInputElement;
     const width = Number(input.value);
     if (input.value.trim() !== '' && Number.isFinite(width)) {
-      session.setShapeStyle({ strokeWidth: Math.min(MAX_WIDTH, Math.max(0, Math.round(width * 2) / 2)) });
+      session.setPaint({ strokeWidth: Math.min(MAX_WIDTH, Math.max(0, Math.round(width * 2) / 2)) });
     }
     // Show what was applied, whatever was typed.
     input.value = String(session.paint.strokeWidth);
@@ -49,6 +53,13 @@
     </div>
   {/if}
 
+  {#if showsSides}
+    <div class="row">
+      <span class="label">Sides</span>
+      <PolygonSides {session} />
+    </div>
+  {/if}
+
   {#if !isLine}
     <div class="row top">
       <span class="label" id="shape-fill-label">Fill</span>
@@ -57,7 +68,7 @@
         colours={FILL_COLOURS}
         allowNone
         labelledby="shape-fill-label"
-        onpick={(fill) => session.setShapeStyle({ fill })}
+        onpick={(fill) => session.setPaint({ fill })}
       />
     </div>
   {/if}
@@ -68,7 +79,7 @@
       value={paint.stroke}
       allowNone
       labelledby="shape-outline-label"
-      onpick={(stroke) => session.setShapeStyle({ stroke })}
+      onpick={(stroke) => session.setPaint({ stroke })}
     />
   </div>
 

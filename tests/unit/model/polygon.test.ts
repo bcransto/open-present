@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { FEWEST_SIDES, MOST_SIDES, cornersFrom, isSideCount, polygonBoxFromDrag, regularPolygon } from '../../../src/model';
+
+/** How long each side of a polygon is, in order. */
+const sides = (points: ReadonlyArray<readonly [number, number]>): number[] =>
+  points.map(([x, y], index) => {
+    const [nextX, nextY] = points[(index + 1) % points.length]!;
+    return Math.hypot(nextX - x, nextY - y);
+  });
+
+const LETTER: [number, number] = [612, 792];
+
+describe('the corners of a regular polygon', () => {
+  it('are a triangle’s, standing on a side with its point at the top, fitted to the box', () => {
+    expect(regularPolygon(3, { left: 100, top: 50, width: 200, height: 120 })).toEqual([[200, 50], [300, 170], [100, 170]]);
+  });
+
+  it('are a square’s, which fills its box', () => {
+    expect(regularPolygon(4, { left: 10, top: 20, width: 30, height: 40 })).toEqual([[10, 20], [40, 20], [40, 60], [10, 60]]);
+  });
+
+  it('are a hexagon’s, flat at the top and the bottom, with a corner at each side', () => {
+    expect(regularPolygon(6, { left: 0, top: 0, width: 200, height: 100 })).toEqual([[50, 0], [150, 0], [200, 50], [150, 100], [50, 100], [0, 50]]);
+  });
+
+  it('are a pentagon’s, with its point in the middle of the top and its foot on the bottom', () => {
+    const corners = regularPolygon(5, { left: 0, top: 0, width: 100, height: 100 });
+    expect(corners[0]).toEqual([50, 0]);
+    expect(corners.map(([, y]) => y)).toEqual([0, 38.2, 100, 100, 38.2]);
+    expect(corners.map(([x]) => x)).toEqual([50, 100, 80.9, 19.1, 0]);
+  });
+
+  it('go round the way the clock does, from the top, for every number of sides from 3 to 12', () => {
+    expect([FEWEST_SIDES, MOST_SIDES]).toEqual([3, 12]);
+    for (let count = FEWEST_SIDES; count <= MOST_SIDES; count++) {
+      const box = { left: 36.25, top: 72.5, width: 240.4, height: 180.2 };
+      const corners = regularPolygon(count, box);
+      expect(corners, String(count)).toHaveLength(count);
+      // The first is on the top edge, and it stands on a side: two corners are on the bottom edge.
+      expect(corners[0]![1], String(count)).toBe(72.5);
+      expect(corners.filter(([, y]) => y === 252.7), String(count)).toHaveLength(2);
+      // It fills the box exactly: it touches all four of its sides, and nothing is outside it.
+      const xs = corners.map(([x]) => x);
+      const ys = corners.map(([, y]) => y);
+      expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], String(count)).toEqual([36.25, 276.65, 72.5, 252.7]);
+      // Clockwise: the area the shoelace sum gives is more than nothing, with y running down the page.
+      const turn = corners.reduce((sum, [x, y], index) => {
+        const [nextX, nextY] = corners[(index + 1) % count]!;
+        return sum + (x * nextY - nextX * y);
+      }, 0);
+      expect(turn, String(count)).toBeGreaterThan(0);
+      // Every number is on the hundredths.
+      for (const number of corners.flat()) expect(Math.round(number * 100) / 100, String(count)).toBe(number);
+    }
+  });
+
+  it('are the same from one side to the other: each has its mirror image across the middle of the box', () => {
+    for (let count = FEWEST_SIDES; count <= MOST_SIDES; count++) {
+      const corners = regularPolygon(count, { left: 0, top: 0, width: 300, height: 200 });
+      for (const [x, y] of corners) {
+        // 300 less a number on the hundredths is one too, once the stray digits of the sum are taken off.
+        const across = Math.round((300 - x) * 100) / 100;
+        expect(corners.some(([otherX, otherY]) => otherX === across && otherY === y), `${count}: ${x}, ${y}`).toBe(true);
+      }
+    }
+  });
+
+  it('are no polygon’s for a number of sides it cannot have', () => {
+    for (const count of [3, 7, 12]) expect(isSideCount(count), String(count)).toBe(true);
+    for (const count of [2, 13, 0, -4, 4.5, Number.NaN, Infinity, '5', null, undefined]) expect(isSideCount(count), String(count)).toBe(false);
+  });
+});
+
+describe('the box a drag makes for a regular polygon', () => {
+  it('is the box between where the drag started and where it has got to, whichever way it went', () => {
+    expect(polygonBoxFromDrag(5, [100, 200], [160, 240], false, LETTER)).toEqual({ left: 100, top: 200, width: 60, height: 40 });
+    expect(polygonBoxFromDrag(5, [160, 240], [100, 200], false, LETTER)).toEqual({ left: 100, top: 200, width: 60, height: 40 });
+    expect(polygonBoxFromDrag(5, [160, 200], [100, 240], false, LETTER)).toEqual({ left: 100, top: 200, width: 60, height: 40 });
+  });
+
+  it('is on the hundredths, so that a polygon drawn in it can be drawn again from the box around its corners', () => {
+    const box = polygonBoxFromDrag(7, [100.123456, 200.987654], [333.333333, 444.444444], false, LETTER);
+    expect(box).toEqual({ left: 100.12, top: 200.99, width: 233.21, height: 243.45 });
+    const corners = regularPolygon(7, box);
+    const xs = corners.map(([x]) => x);
+    const ys = corners.map(([, y]) => y);
+    const around = { left: Math.min(...xs), top: Math.min(...ys), width: Math.round((Math.max(...xs) - Math.min(...xs)) * 100) / 100, height: Math.round((Math.max(...ys) - Math.min(...ys)) * 100) / 100 };
+    expect(around).toEqual(box);
+    expect(regularPolygon(7, around)).toEqual(corners);
+  });
+
+  it('is kept on the page', () => {
+    expect(polygonBoxFromDrag(3, [500, 700], [900, 1000], false, LETTER)).toEqual({ left: 500, top: 700, width: 112, height: 92 });
+    expect(polygonBoxFromDrag(3, [-20, -30], [50, 60], false, LETTER)).toEqual({ left: 0, top: 0, width: 50, height: 60 });
+  });
+
+  it('with Shift held is the shape of a polygon whose sides are all the same length, as big as the further way the drag went', () => {
+    for (let count = FEWEST_SIDES; count <= MOST_SIDES; count++) {
+      const box = polygonBoxFromDrag(count, [100, 100], [300, 130], true, LETTER);
+      // Across is the further way, so it is as wide as the drag.
+      expect(box.left, String(count)).toBe(100);
+      expect(box.width, String(count)).toBe(200);
+      const lengths = sides(regularPolygon(count, box));
+      expect(Math.max(...lengths) - Math.min(...lengths), String(count)).toBeLessThan(0.03);
+    }
+  });
+
+  it('with Shift held is a square for four sides, and goes the way the drag went', () => {
+    expect(polygonBoxFromDrag(4, [300, 300], [200, 350], true, LETTER)).toEqual({ left: 200, top: 300, width: 100, height: 100 });
+    expect(polygonBoxFromDrag(4, [300, 300], [320, 150], true, LETTER)).toEqual({ left: 300, top: 150, width: 150, height: 150 });
+  });
+
+  it('with Shift held stops growing where it would leave the page, and keeps its shape', () => {
+    // 62 points of room down from 730: a square can be no bigger.
+    expect(polygonBoxFromDrag(4, [100, 730], [400, 760], true, LETTER)).toEqual({ left: 100, top: 730, width: 62, height: 62 });
+    expect(polygonBoxFromDrag(4, [50, 300], [-200, 310], true, LETTER)).toEqual({ left: 0, top: 300, width: 50, height: 50 });
+  });
+});
+
+describe('the corners a polygon is made from', () => {
+  it('are kept on the page, to a hundredth of a point', () => {
+    expect(cornersFrom([[10.004, 20.005], [700, 300.333], [-5, 900]], LETTER)).toEqual([[10, 20.01], [612, 300.33], [0, 792]]);
+  });
+
+  it('are one for each place: a corner where the one before it is, is left out, and so is a last one where the first is', () => {
+    expect(cornersFrom([[10, 10], [10, 10], [50, 10], [50.001, 10], [50, 60], [10, 10]], LETTER)).toEqual([[10, 10], [50, 10], [50, 60]]);
+    // Off the page they are brought to the same place on its edge, and are one.
+    expect(cornersFrom([[10, 10], [700, 50], [800, 50], [300, 300]], LETTER)).toEqual([[10, 10], [612, 50], [300, 300]]);
+  });
+
+  it('come out the same when what came out is put in again', () => {
+    const once = cornersFrom([[10.004, 20.005], [700, 300.333], [-5, 900], [10, 20.01]], LETTER);
+    expect(cornersFrom(once, LETTER)).toEqual(once);
+  });
+
+  it('can be fewer than three, which is no polygon', () => {
+    expect(cornersFrom([[10, 10], [50, 10], [10, 10]], LETTER)).toEqual([[10, 10], [50, 10]]);
+    expect(cornersFrom([], LETTER)).toEqual([]);
+  });
+});

@@ -2,6 +2,7 @@ import { clipAssets, isInkObject, isTextObject, parseClip, serializeClip } from 
 import type { InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
+  DEFAULT_PAINT,
   DEFAULT_PEN,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
@@ -16,6 +17,7 @@ import {
   canMoveInClass,
   classOffset,
   cleanText,
+  cornersFrom,
   edit,
   frameOf,
   handlesOf,
@@ -25,9 +27,12 @@ import {
   isClassInk,
   isLocked,
   isShown,
+  isSideCount,
   keepsProportions,
   objectName,
+  regularPolygon,
   rotationOf,
+  shapeBounds,
   tapTargets,
   textStyleOf,
 } from '../model';
@@ -41,6 +46,7 @@ import type {
   LessonDocument,
   NewCopyId,
   Orientation,
+  Paint,
   PenStyle,
   ShapeBox,
   ShapeStyle,
@@ -108,6 +114,17 @@ export type Step =
   | { do: 'restyleShapes'; page?: number; ids: string[]; style: Partial<ShapeStyle> }
   /** Sets the label of shapes. An empty label takes it off. */
   | { do: 'labelShapes'; page?: number; ids: string[]; label: string }
+
+  // ---- Polygons ----
+  /**
+   * Draws a polygon, as the Shape tool does. `points` are its corners, in the
+   * order its sides join them, as when it is drawn corner by corner. Or
+   * `sides`, from 3 to 12, and `box`: a polygon of that many equal sides
+   * fitted to the box, as a drag draws one. It goes on Middle, or with
+   * `inClass` on the class layer. Fewer than three corners draw nothing.
+   */
+  | { do: 'addPolygon'; page?: number; points: Array<[x: number, y: number]>; style?: Partial<Paint>; inClass?: boolean }
+  | { do: 'addPolygon'; page?: number; sides: number; box: ShapeBox; style?: Partial<Paint>; inClass?: boolean }
 
   // ---- Pictures ----
   /**
@@ -373,6 +390,32 @@ function textOn(page: Page, id: string): TextObject {
   return object;
 }
 
+/**
+ * The places a step gives a polygon's corners: as they are, or those of a
+ * polygon of equal sides fitted to a box, which is what a drag of the Shape
+ * tool draws. Anything else would be saved into the lesson as corners that
+ * are no places.
+ */
+function cornersGiven(step: StepOf<'addPolygon'>): Array<[x: number, y: number]> {
+  const given = step as { points?: unknown; sides?: unknown; box?: Partial<ShapeBox> };
+  if (given.points !== undefined) {
+    const isPlace = (place: unknown): place is [number, number] =>
+      Array.isArray(place) && place.length === 2 && place.every((n) => typeof n === 'number' && Number.isFinite(n));
+    if (!Array.isArray(given.points)) throw new CommandError('A polygon\'s "points" are a list of its corners, each [x, y].');
+    if (!given.points.every(isPlace)) throw new CommandError("Each of a polygon's corners is [x, y], in points.");
+    return given.points;
+  }
+  if (given.sides === undefined) throw new CommandError('Give a polygon its corners, as "points", or a number of "sides" and a "box".');
+  if (!isSideCount(given.sides)) throw new CommandError('A polygon is drawn with a whole number of sides from 3 to 12.');
+  const box = given.box;
+  const numbers = box && [box.x, box.y, box.width, box.height];
+  if (!numbers?.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+    throw new CommandError('A polygon with a number of sides needs the box it is fitted to, as "box".');
+  }
+  const { left, top, width, height } = shapeBounds(box as ShapeBox);
+  return regularPolygon(given.sides, { left, top, width, height });
+}
+
 /** The names in one of the tables below, in the order they are set out. */
 const namesIn = <T extends string>(table: Record<T, true>): T[] => Object.keys(table) as T[];
 
@@ -402,7 +445,8 @@ function lookFrom<T extends object>(given: Partial<T> | undefined, has: Record<k
 
 // Each of these has to name every one, or it does not compile.
 const TEXT_LOOK: Record<keyof TextStyle, true> = { fontSize: true, bold: true, italic: true, align: true, color: true };
-const SHAPE_LOOK: Record<keyof ShapeStyle, true> = { shape: true, fill: true, stroke: true, strokeWidth: true };
+const PAINT_LOOK: Record<keyof Paint, true> = { fill: true, stroke: true, strokeWidth: true };
+const SHAPE_LOOK: Record<keyof ShapeStyle, true> = { shape: true, ...PAINT_LOOK };
 const PEN_LOOK: Record<keyof PenStyle, true> = { color: true, width: true };
 const INK_KINDS: Record<InkKind, true> = { permanent: true, class: true };
 const PREPARED_LAYERS: Record<PreparedLayer, true> = { base: true, middle: true, upper: true };
@@ -516,8 +560,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   addShape({ doc }, step) {
     const page = pageFor(doc, step.page);
-    const { shape: _kind, ...look } = SHAPE_LOOK;
-    const style: ShapeStyle = { ...DEFAULT_SHAPE_STYLE, ...lookFrom(step.style, look, 'style'), ...(step.shape ? { shape: step.shape } : {}) };
+    const style: ShapeStyle = { ...DEFAULT_SHAPE_STYLE, ...lookFrom(step.style, PAINT_LOOK, 'style'), ...(step.shape ? { shape: step.shape } : {}) };
     const id = doc.newId('o');
     return { did: carryOut(doc, edit.addShape(page, id, style, step.box, step.inClass ?? false)), id };
   },
@@ -532,6 +575,18 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     objectsOn(page, step.ids);
     return { did: carryOut(doc, edit.labelShapes(page, step.ids, step.label)) };
+  },
+
+  // ---- Polygons ----
+
+  addPolygon({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    const paint: Paint = { ...DEFAULT_PAINT, ...lookFrom(step.style, PAINT_LOOK, 'style') };
+    const places = cornersGiven(step);
+    // As when drawing in the app: fewer than three corners is no polygon, and takes no id.
+    if (cornersFrom(places, page.size).length < 3) return { did: null };
+    const id = doc.newId('o');
+    return { did: carryOut(doc, edit.addPolygon(page, id, paint, places, step.inClass ?? false)), id };
   },
 
   // ---- Pictures ----

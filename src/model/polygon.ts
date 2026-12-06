@@ -1,8 +1,8 @@
-import type { Corner } from '../format';
+import type { Corner, ShapeKind } from '../format';
 import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
 import { toHundredths } from './ink';
-import { isOutlined } from './shape';
+import { clampToPage, isOutlined } from './shape';
 import type { Paint } from './shape';
 
 /** A corner as it is saved: to a hundredth of a point, and never minus nothing. */
@@ -97,4 +97,118 @@ export function fittedCorners(
   const down = box.height === 0 ? 0 : height / box.height;
   const fitted = points.map(([x, y]) => corner(left + (x - box.left) * across, top + (y - box.top) * down));
   return fitted.every(([x, y], index) => x === points[index]![0] && y === points[index]![1]) ? points : fitted;
+}
+
+/**
+ * What the Shape tool can draw: one of the three kinds of shape, or a polygon
+ * with a chosen number of equal sides. Both sorts of polygon are saved as the
+ * one kind of object: how one was drawn is not kept.
+ */
+export type ShapeToDraw = ShapeKind | 'polygon';
+
+/** The number of sides a polygon is drawn with until another is chosen. */
+export const DEFAULT_SIDES = 5;
+
+/** The fewest and the most sides the Shape tool draws a regular polygon with. */
+export const FEWEST_SIDES = 3;
+export const MOST_SIDES = 12;
+
+/** True if this is a number of sides a regular polygon can be drawn with: a whole number from 3 to 12. */
+export function isSideCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= FEWEST_SIDES && value <= MOST_SIDES;
+}
+
+/**
+ * The corners of a polygon whose sides and angles are all the same, on a
+ * circle of radius one about (0, 0), going the way the clock does.
+ *
+ * It stands on a side: its bottom is flat. So one with an odd number of
+ * sides has a corner at the top, which is the first. One with an even number
+ * is flat at the top too, and its first corner is the left one of that side:
+ * four sides make a square and not a diamond.
+ */
+function unitCorners(sides: number): Point[] {
+  const step = 360 / sides;
+  const first = sides % 2 === 0 ? -step / 2 : 0;
+  return Array.from({ length: sides }, (_, index) => turnedAbout([0, -1], [0, 0], first + index * step));
+}
+
+/** The box around a regular polygon on the circle of radius one. Its proportions are those of the polygon itself. */
+function unitBox(sides: number): Bounds {
+  return boundsAround(unitCorners(sides));
+}
+
+/**
+ * The corners of a regular polygon fitted to a box, to a hundredth of a
+ * point: its own box is stretched to fill this one exactly, as an ellipse is
+ * a circle stretched to its box. So its sides are all the same length only in
+ * a box of its own proportions, which a drag with Shift held makes.
+ *
+ * @param sides how many, from 3 to 12
+ */
+export function regularPolygon(sides: number, box: Bounds): Corner[] {
+  const own = unitBox(sides);
+  return unitCorners(sides).map(([x, y]) => corner(box.left + ((x - own.left) / own.width) * box.width, box.top + ((y - own.top) / own.height) * box.height));
+}
+
+/**
+ * The box a drag makes for a regular polygon, from where it started to where
+ * it has got to: the box between the two, on the page, as a rectangle's is.
+ * Its edges are on the hundredths, so the polygon drawn in it has them as the
+ * box around its corners.
+ *
+ * @param constrain what holding Shift does: the box has the polygon's own
+ *   proportions, so that its sides are all the same length. It is as big as
+ *   the further way the drag went, as a square is, and no bigger than the
+ *   page has room for from where the drag started.
+ */
+export function polygonBoxFromDrag(
+  sides: number,
+  start: readonly [number, number],
+  end: readonly [number, number],
+  constrain: boolean,
+  pageSize: readonly [number, number],
+): Bounds {
+  const from = clampToPage(start, pageSize);
+  const to = clampToPage(end, pageSize);
+  let dx = to[0] - from[0];
+  let dy = to[1] - from[1];
+
+  if (constrain) {
+    const own = unitBox(sides);
+    const roomAcross = dx < 0 ? from[0] : pageSize[0] - from[0];
+    const roomDown = dy < 0 ? from[1] : pageSize[1] - from[1];
+    const wanted = Math.max(Math.abs(dx) / own.width, Math.abs(dy) / own.height);
+    const scale = Math.min(wanted, roomAcross / own.width, roomDown / own.height);
+    dx = (dx < 0 ? -1 : 1) * own.width * scale;
+    dy = (dy < 0 ? -1 : 1) * own.height * scale;
+  }
+
+  const left = toHundredths(Math.min(from[0], from[0] + dx)) + 0;
+  const top = toHundredths(Math.min(from[1], from[1] + dy)) + 0;
+  const right = toHundredths(Math.max(from[0], from[0] + dx));
+  const bottom = toHundredths(Math.max(from[1], from[1] + dy));
+  return { left, top, width: toHundredths(right - left) + 0, height: toHundredths(bottom - top) + 0 };
+}
+
+/**
+ * The corners a polygon is made from, given the places it was asked to have
+ * them: each kept on the page and put on the hundredths, and one for each
+ * place. A corner where the one before it is, is left out, and so is a last
+ * one where the first is, since a polygon closes itself. Fewer than three
+ * that are left make no polygon.
+ *
+ * What comes out is the same when it is put in again. So what is shown while
+ * a polygon is drawn corner by corner, which is made with this, is what
+ * adding it saves.
+ */
+export function cornersFrom(places: ReadonlyArray<readonly [number, number]>, pageSize: readonly [number, number]): Corner[] {
+  const corners: Corner[] = [];
+  const same = (a: Corner, b: Corner | undefined): boolean => b !== undefined && a[0] === b[0] && a[1] === b[1];
+  for (const place of places) {
+    const next = corner(...clampToPage(place, pageSize));
+    if (!same(next, corners.at(-1))) corners.push(next);
+  }
+  while (corners.length > 1 && same(corners.at(-1)!, corners[0])) corners.pop();
+  return corners;
 }

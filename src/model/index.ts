@@ -72,6 +72,7 @@ export {
 export type { PenStyle } from './ink';
 export { drawOrder, nextZ } from './order';
 export {
+  DEFAULT_PAINT,
   DEFAULT_SHAPE_STYLE,
   SHAPE_LABEL_FONT_SIZE,
   clampToPage,
@@ -83,7 +84,8 @@ export {
   shapeFromDrag,
 } from './shape';
 export type { Paint, ShapeBox, ShapeStyle } from './shape';
-export { isInvisiblePolygon, polygonBounds } from './polygon';
+export type { ShapeToDraw } from './polygon';
+export { DEFAULT_SIDES, FEWEST_SIDES, MOST_SIDES, cornersFrom, isInvisiblePolygon, isSideCount, polygonBounds, polygonBoxFromDrag, regularPolygon } from './polygon';
 export {
   DEFAULT_TEXT_STYLE,
   TEXT_LINE_HEIGHT,

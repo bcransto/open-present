@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, LessonObject, PolygonObject } from '../../src/format';
+import { regularPolygon } from '../../src/model';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { dragOnPage, openLessonFile, placeOf, pointOnScreen, prep, selectRows, selectedIds, setField, swatch, teach, undoButton } from './helpers/page';
+import { dragOnPage, expectTool, layerGroup, openLessonFile, placeOf, pointOnScreen, prep, rowsIn, selectRows, selectedIds, setField, swatch, teach, undoButton } from './helpers/page';
 
 /**
  * Polygons on a page: how one is drawn and picked up, how it is worked on as
@@ -43,19 +44,25 @@ async function objectsNow(page: Page, name = 'Polygons'): Promise<LessonObject[]
 }
 
 /** The polygon `o1` as the lesson in the window has it. */
-const polygonNow = async (page: Page): Promise<PolygonObject> => (await objectsNow(page)).find((object) => object.id === 'o1') as PolygonObject;
+const polygonNow = async (page: Page, name = 'Polygons'): Promise<PolygonObject> => (await objectsNow(page, name)).find((object) => object.id === 'o1') as PolygonObject;
+
+/** The name of a lesson that was started in the window and not opened from a file. */
+const NEW = 'Untitled Lesson';
 
 /** Corners with each number to the nearest point, for a drag made with the mouse, which lands between points. */
 const rounded = (points: ReadonlyArray<readonly [number, number]>): number[][] => points.map(([x, y]) => [Math.round(x), Math.round(y)]);
 
-/** The corners a polygon is drawn through, in page points, as its element has them, to the nearest point. */
-async function drawnCorners(page: Page, id: string): Promise<number[][]> {
-  return drawn(page, id).evaluate((element: HTMLElement) => {
-    const [left, top] = [parseFloat(element.style.left), parseFloat(element.style.top)];
-    const points = element.querySelector('polygon')!.getAttribute('points')!;
+/** The corners a polygon's element is drawn through, in page points, to the nearest point. */
+async function cornersOf(element: Locator): Promise<number[][]> {
+  return element.evaluate((drawn: HTMLElement) => {
+    const [left, top] = [parseFloat(drawn.style.left), parseFloat(drawn.style.top)];
+    const points = drawn.querySelector('polygon')!.getAttribute('points')!;
     return points.split(' ').map((pair) => pair.split(',').map(Number)).map(([x, y]) => [Math.round(left + x!), Math.round(top + y!)]);
   });
 }
+
+/** The corners a polygon is drawn through, by its id. */
+const drawnCorners = (page: Page, id: string): Promise<number[][]> => cornersOf(drawn(page, id));
 
 test.beforeEach(async ({ page }) => {
   await fakeDisk(page);
@@ -329,5 +336,224 @@ test.describe('the Shape controls, with a polygon selected', () => {
     const [first, second] = await objectsNow(page);
     expect(first).toEqual(polygon('o1', TRIANGLE));
     expect(second).toMatchObject({ type: 'shape', shape: 'ellipse' });
+  });
+});
+
+/** Polygons saved on the page, not counting one that is being drawn. */
+const polygonsOnPage = (page: Page) => page.locator('.op-polygon:not(.op-shape-preview)');
+/** The polygon being drawn, before it is part of the lesson. */
+const preview = (page: Page) => page.locator('.op-polygon.op-shape-preview');
+/** A kind of thing the Shape tool draws, among its buttons. */
+const kindButton = (page: Page, name: string) => page.getByRole('group', { name: 'Shape kind' }).getByRole('button', { name, exact: true });
+/** The control for how many sides a polygon is drawn with. */
+const sides = (page: Page) => page.getByRole('group', { name: 'Polygon sides' });
+
+/** How long each side of a polygon is, in order. */
+const sideLengths = (points: ReadonlyArray<readonly [number, number]>): number[] =>
+  points.map(([x, y], index) => {
+    const [nextX, nextY] = points[(index + 1) % points.length]!;
+    return Math.hypot(nextX - x, nextY - y);
+  });
+
+/** The box around some corners, with its edges as they are and its size to a hundredth of a point. */
+function boxAround(points: ReadonlyArray<readonly [number, number]>) {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  return { left, top, width: Math.round((Math.max(...xs) - left) * 100) / 100, height: Math.round((Math.max(...ys) - top) * 100) / 100 };
+}
+
+test.describe('the Shape tool draws a polygon with equal sides', () => {
+  test('offers Polygon among its kinds, with five sides to begin with, from 3 to 12', async ({ page }) => {
+    await page.keyboard.press('u');
+    await expect(sides(page)).toHaveCount(0);
+    await kindButton(page, 'Polygon').click();
+    await expect(kindButton(page, 'Polygon')).toHaveAttribute('aria-pressed', 'true');
+    await expect(kindButton(page, 'Rectangle')).toHaveAttribute('aria-pressed', 'false');
+    await expect(sides(page).getByRole('status')).toHaveText('5');
+
+    for (let count = 4; count >= 3; count--) await sides(page).getByRole('button', { name: 'Fewer sides' }).click();
+    await expect(sides(page).getByRole('status')).toHaveText('3');
+    await expect(sides(page).getByRole('button', { name: 'Fewer sides' })).toBeDisabled();
+    for (let count = 4; count <= 12; count++) await sides(page).getByRole('button', { name: 'More sides' }).click();
+    await expect(sides(page).getByRole('status')).toHaveText('12');
+    await expect(sides(page).getByRole('button', { name: 'More sides' })).toBeDisabled();
+
+    // Another kind has no sides to choose.
+    await kindButton(page, 'Ellipse').click();
+    await expect(sides(page)).toHaveCount(0);
+  });
+
+  test('a drag draws one fitted to the box dragged, standing on a side, and leaves it selected with Select active', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await dragOnPage(page, [[100, 100], [300, 250]]);
+    await expectTool(page, 'Select');
+    await expect(polygonsOnPage(page)).toHaveCount(1);
+    await expect(preview(page)).toHaveCount(0);
+    expect(await selectedIds(page)).toEqual(['o1']);
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Add Polygon/);
+
+    const saved = await polygonNow(page, NEW);
+    expect(saved).toMatchObject({ type: 'polygon', layer: 'middle', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 });
+    expect(saved.points).toHaveLength(5);
+    const box = boxAround(saved.points);
+    for (const [side, wanted] of [['left', 100], ['top', 100], ['width', 200], ['height', 150]] as const) expect(Math.abs(box[side] - wanted), side).toBeLessThan(1);
+    // Exactly the five corners of a pentagon in that box, each on the hundredths.
+    expect(saved.points).toEqual(regularPolygon(5, box));
+    expect(saved.points[0]![1]).toBe(box.top);
+  });
+
+  test('draws as many sides as are chosen, in the look chosen, and keeps both for the next one', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await sides(page).getByRole('button', { name: 'More sides' }).click();
+    await swatch(page, 'Fill', 'Pale yellow').click();
+    await dragOnPage(page, [[100, 100], [300, 250]]);
+    await page.keyboard.press('u');
+    await expect(kindButton(page, 'Polygon')).toHaveAttribute('aria-pressed', 'true');
+    await expect(sides(page).getByRole('status')).toHaveText('6');
+    await dragOnPage(page, [[350, 300], [450, 400]]);
+    const [first, second] = (await objectsNow(page, NEW)) as PolygonObject[];
+    expect([first!.points.length, second!.points.length]).toEqual([6, 6]);
+    expect([first!.fill, second!.fill]).toEqual(['#fdf0c4', '#fdf0c4']);
+  });
+
+  test('shows it while it is being drawn, and what is saved is what was shown', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await sides(page).getByRole('button', { name: 'Fewer sides' }).click();
+    await dragOnPage(page, [[100, 100], [300, 250]], { release: false });
+    await expect(preview(page)).toHaveCount(1);
+    expect(await cornersOf(preview(page))).toEqual([[100, 100], [300, 100], [300, 250], [100, 250]]);
+    await page.mouse.up();
+    await expect(preview(page)).toHaveCount(0);
+    expect(await drawnCorners(page, 'o1')).toEqual([[100, 100], [300, 100], [300, 250], [100, 250]]);
+  });
+
+  test('holding Shift draws one whose sides are all the same length, and Shift can be pressed or let go with the pointer still', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await sides(page).getByRole('button', { name: 'Fewer sides' }).click();
+    // Four sides: free, it is the box dragged. With Shift it is a square as big as the further way.
+    await dragOnPage(page, [[100, 100], [300, 250]], { release: false });
+    expect(await cornersOf(preview(page))).toEqual([[100, 100], [300, 100], [300, 250], [100, 250]]);
+    await page.keyboard.down('Shift');
+    await expect.poll(() => cornersOf(preview(page))).toEqual([[100, 100], [300, 100], [300, 300], [100, 300]]);
+    await page.keyboard.up('Shift');
+    await expect.poll(() => cornersOf(preview(page))).toEqual([[100, 100], [300, 100], [300, 250], [100, 250]]);
+    await page.keyboard.down('Shift');
+    await expect.poll(() => cornersOf(preview(page))).toEqual([[100, 100], [300, 100], [300, 300], [100, 300]]);
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    expect(await drawnCorners(page, 'o1')).toEqual([[100, 100], [300, 100], [300, 300], [100, 300]]);
+
+    // Seven sides with Shift held throughout: every side the same length.
+    await page.keyboard.press('u');
+    for (let count = 5; count <= 7; count++) await sides(page).getByRole('button', { name: 'More sides' }).click();
+    await dragOnPage(page, [[350, 100], [500, 130]], { shift: true });
+    const heptagon = (await objectsNow(page, NEW))[1] as PolygonObject;
+    const lengths = sideLengths(heptagon.points);
+    expect(lengths).toHaveLength(7);
+    expect(Math.max(...lengths) - Math.min(...lengths)).toBeLessThan(0.03);
+  });
+
+  test('cannot be drawn past the edge of the page, with Shift or without', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await dragOnPage(page, [[500, 100], [700, 250]]);
+    const free = await polygonNow(page, NEW);
+    expect(Math.max(...free.points.map(([x]) => x))).toBe(612);
+
+    await page.keyboard.press('u');
+    await sides(page).getByRole('button', { name: 'Fewer sides' }).click();
+    await dragOnPage(page, [[500, 300], [700, 600]], { shift: true });
+    const square = (await objectsNow(page, NEW))[1] as PolygonObject;
+    // 112 points of room to the right of 500: a square can be no bigger.
+    expect(square.points).toEqual([[500, 300], [612, 300], [612, 412], [500, 412]]);
+  });
+
+  test('a click without a drag draws nothing', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await page.mouse.click(...(await pointOnScreen(page, 200, 200)));
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    await expect(preview(page)).toHaveCount(0);
+    await expectTool(page, 'Shape');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('Esc part-way draws nothing, and so does another tool chosen part-way', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await dragOnPage(page, [[100, 100], [300, 250]], { release: false });
+    await expect(preview(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(preview(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    // Esc was for the drawing alone: the Shape tool is still in hand.
+    await expectTool(page, 'Shape');
+
+    await dragOnPage(page, [[100, 100], [300, 250]], { release: false });
+    await page.keyboard.press('b');
+    await expect(preview(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('a key that changes the page while one is being drawn drops it, and then does what it does', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await dragOnPage(page, [[100, 100], [200, 200]]);
+    await expect(polygonsOnPage(page)).toHaveCount(1);
+    await page.keyboard.press('u');
+    await dragOnPage(page, [[300, 300], [400, 400]], { release: false });
+    await expect(preview(page)).toHaveCount(1);
+    await page.keyboard.press('Meta+z');
+    // The first polygon is undone, and the one being drawn is dropped.
+    await expect(preview(page)).toHaveCount(0);
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expect(polygonsOnPage(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('is not offered as a kind for a selected rectangle to become', async ({ page }) => {
+    await page.keyboard.press('u');
+    await dragOnPage(page, [[100, 100], [300, 250]]);
+    await expectTool(page, 'Select');
+    await expect(kindButton(page, 'Rectangle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(kindButton(page, 'Polygon')).toHaveCount(0);
+    await expect(sides(page)).toHaveCount(0);
+  });
+});
+
+test.describe('while teaching, the Shape tool draws a polygon with equal sides', () => {
+  test('from the tool strip, onto the class layer, with the tool left in hand, and Reset Page takes it away', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await expect(sides(page).getByRole('status')).toHaveText('5');
+    await sides(page).getByRole('button', { name: 'Fewer sides' }).click();
+    await sides(page).getByRole('button', { name: 'Fewer sides' }).click();
+    await dragOnPage(page, [[100, 100], [300, 250]]);
+    await expectTool(page, 'Shape');
+    await expect(polygonsOnPage(page)).toHaveCount(1);
+    expect(await drawnCorners(page, 'o1')).toEqual([[200, 100], [300, 250], [100, 250]]);
+    expect(await objectsNow(page, NEW)).toMatchObject([{ type: 'polygon', layer: 'class' }]);
+
+    // Dragged with the Select tool, it really moves: it was never prepared anywhere.
+    await page.keyboard.press('v');
+    await dragOnPage(page, [[200, 200], [250, 240]]);
+    expect(await drawnCorners(page, 'o1')).toEqual([[250, 140], [350, 290], [150, 290]]);
+
+    await prep(page);
+    expect(await rowsIn(page, 'Class')).toEqual(['Polygon']);
+    await expect(layerGroup(page, 'Class')).toBeVisible();
+    await teach(page);
+    await page.getByRole('button', { name: 'Reset page for the next class' }).click();
+    await expect(polygonsOnPage(page)).toHaveCount(0);
   });
 });

@@ -4,6 +4,7 @@
   import { TOOLS_IN } from '../tools/types';
   import type { ToolId } from '../tools/types';
   import PenPresets from './PenPresets.svelte';
+  import PolygonSides from './PolygonSides.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
   import type { Pictures } from './pictures';
   import type { Session } from './session.svelte';
@@ -109,6 +110,9 @@
         <PenPresets {session} compact />
       {:else if session.tool === 'shape'}
         <ShapeKinds {session} compact />
+        {#if session.shapeToDraw === 'polygon'}
+          <PolygonSides {session} compact />
+        {/if}
       {:else if session.tool === 'eraser'}
         <button
           type="button"

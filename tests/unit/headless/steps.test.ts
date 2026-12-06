@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseClip, validateLesson } from '../../../src/format';
-import type { InkObject, LessonObject, ShapeObject, TextObject } from '../../../src/format';
+import type { InkObject, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
 import { describeLesson, runSteps, shownAfterTaps } from '../../../src/headless/steps';
 import type { Step, StepContext } from '../../../src/headless/steps';
 import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn, updateObject } from '../../../src/model';
@@ -935,5 +935,83 @@ describe('a picture, from steps', () => {
     expect(results).toEqual([{ step: 'pasteObjects', did: 'Paste', ids: ['o1'] }]);
     expect(second.doc.lesson.pages[0]!.objects).toEqual([pictureOn(first)]);
     expect([...second.doc.assets]).toEqual([['assets/0a1b2c.png', png]]);
+  });
+});
+
+describe('a polygon, from steps', () => {
+  const polygons = (context: StepContext): PolygonObject[] => context.doc.lesson.pages[0]!.objects as PolygonObject[];
+
+  it('is drawn through the corners a step gives, in the look a new shape has unless the step says otherwise', () => {
+    const context = fresh();
+    const results = runSteps(context, [
+      { do: 'addPolygon', points: [[100, 100], [200, 100], [150, 180]] },
+      { do: 'addPolygon', points: [[300, 100], [400, 100], [400, 200], [350, 150], [300, 200]], style: { fill: null, strokeWidth: 4 } },
+    ]);
+    expect(results).toEqual([
+      { step: 'addPolygon', did: 'Add Polygon', id: 'o1' },
+      { step: 'addPolygon', did: 'Add Polygon', id: 'o2' },
+    ]);
+    expect(polygons(context)).toEqual([
+      { id: 'o1', type: 'polygon', layer: 'middle', z: 0, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5, points: [[100, 100], [200, 100], [150, 180]] },
+      { id: 'o2', type: 'polygon', layer: 'middle', z: 1, fill: null, stroke: '#0b6e8f', strokeWidth: 4, points: [[300, 100], [400, 100], [400, 200], [350, 150], [300, 200]] },
+    ]);
+  });
+
+  it('is drawn with a number of equal sides, fitted to a box, as a drag of the Shape tool draws one', () => {
+    const context = fresh();
+    runSteps(context, [{ do: 'addPolygon', sides: 6, box: { x: 100, y: 200, width: 200, height: 100 } }]);
+    expect(polygons(context)[0]!.points).toEqual([[150, 200], [250, 200], [300, 250], [250, 300], [150, 300], [100, 250]]);
+  });
+
+  it('goes on the class layer when it is drawn in class', () => {
+    const context = fresh();
+    runSteps(context, [{ do: 'addPolygon', sides: 3, box: { x: 100, y: 200, width: 200, height: 100 }, inClass: true }]);
+    expect(polygons(context)[0]).toMatchObject({ layer: 'class', points: [[200, 200], [300, 300], [100, 300]] });
+  });
+
+  it('has its corners kept on the page and tidied as the app tidies them', () => {
+    const context = fresh();
+    runSteps(context, [{ do: 'addPolygon', points: [[100.004, 100], [100, 100], [900, 100], [150, 180]] }]);
+    expect(polygons(context)[0]!.points).toEqual([[100, 100], [612, 100], [150, 180]]);
+  });
+
+  it('has nothing to do, and uses up no id, for fewer than three corners, as in the app', () => {
+    const context = fresh();
+    const results = runSteps(context, [
+      { do: 'addPolygon', points: [[100, 100], [200, 100]] },
+      { do: 'addPolygon', points: [[100, 100], [200, 100], [150, 180]] },
+    ]);
+    expect(results).toEqual([
+      { step: 'addPolygon', did: null },
+      { step: 'addPolygon', did: 'Add Polygon', id: 'o1' },
+    ]);
+  });
+
+  it('is refused with a number of sides the app does not offer, a look it does not have, or neither corners nor sides', () => {
+    const attempt = (step: object) => () => runSteps(fresh(), [step as Step]);
+    expect(attempt({ do: 'addPolygon', sides: 2, box: { x: 0, y: 0, width: 50, height: 50 } })).toThrow(
+      'Step 1 (addPolygon) could not be done. A polygon is drawn with a whole number of sides from 3 to 12.',
+    );
+    expect(attempt({ do: 'addPolygon', sides: 4.5, box: { x: 0, y: 0, width: 50, height: 50 } })).toThrow('from 3 to 12');
+    expect(attempt({ do: 'addPolygon', sides: 5 })).toThrow('Step 1 (addPolygon) could not be done. A polygon with a number of sides needs the box it is fitted to, as "box".');
+    expect(attempt({ do: 'addPolygon' })).toThrow('Step 1 (addPolygon) could not be done. Give a polygon its corners, as "points", or a number of "sides" and a "box".');
+    expect(attempt({ do: 'addPolygon', points: 'three' })).toThrow('"points"');
+    expect(attempt({ do: 'addPolygon', points: [[1, 2], [3, 'four'], [5, 6]] })).toThrow('Step 1 (addPolygon) could not be done. Each of a polygon\'s corners is [x, y], in points.');
+    expect(attempt({ do: 'addPolygon', points: [[0, 0], [50, 0], [50, 50]], style: { shape: 'rect' } })).toThrow('style has no "shape". It has: fill, stroke, strokeWidth.');
+  });
+
+  it('is restyled, sized, turned and flipped by the steps that do those to a shape', () => {
+    const context = fresh();
+    const results = runSteps(context, [
+      { do: 'addPolygon', points: [[40, 60], [240, 210], [40, 210]] },
+      { do: 'restyleShapes', ids: ['o1'], style: { fill: '#fdf0c4' } },
+      { do: 'setFrameField', id: 'o1', field: 'width', value: 100 },
+      { do: 'resizeObject', id: 'o1', handle: 'bottom-right', to: [240, 360] },
+      { do: 'flipObject', id: 'o1', across: 'horizontal' },
+      { do: 'turnObject', id: 'o1', by: 45 },
+      { do: 'setAngle', id: 'o1', angle: 90 },
+    ]);
+    expect(results.map((result) => result.did)).toEqual(['Add Polygon', 'Change Shape', 'Resize', 'Resize', 'Flip', 'Turn', 'Turn']);
+    expect(polygons(context)[0]).toMatchObject({ fill: '#fdf0c4', points: [[240, 60], [40, 360], [240, 360]], rotation: 90 });
   });
 });

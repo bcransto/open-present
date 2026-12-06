@@ -1,14 +1,22 @@
 <script lang="ts">
   import { SHAPE_KINDS } from '../format';
   import { shapeKindName } from '../model';
+  import type { ShapeToDraw } from '../model';
   import type { Session } from './session.svelte';
 
-  // The kinds of shape. In the controls panel they sit in a row. While
-  // teaching there is no panel, so they stack in the tool strip instead.
+  // What the Shape tool draws: the kinds of shape, and a polygon. In the
+  // controls panel they sit in a row. While teaching there is no panel, so
+  // they stack in the tool strip instead.
+  //
+  // With a shape selected they are what it can become, which is a kind of
+  // shape and never a polygon. So a polygon is offered only while the Shape
+  // tool is in hand, to be drawn.
   let { session, compact = false }: { session: Session; compact?: boolean } = $props();
 
-  const shape = $derived(session.shapeStyle.shape);
-  const kinds = SHAPE_KINDS.map((value) => ({ value, name: shapeKindName(value) }));
+  const shown = $derived(session.shapeKindShown);
+  const drawing = $derived(session.tool === 'shape');
+  const shapes: Array<{ value: ShapeToDraw; name: string }> = SHAPE_KINDS.map((value) => ({ value, name: shapeKindName(value) }));
+  const kinds = $derived(drawing ? [...shapes, { value: 'polygon' as const, name: 'Polygon' }] : shapes);
 </script>
 
 <div class="kinds" class:compact role="group" aria-label="Shape kind">
@@ -16,17 +24,19 @@
     <button
       type="button"
       aria-label={kind.name}
-      aria-pressed={shape === kind.value}
+      aria-pressed={shown === kind.value}
       title={kind.name}
-      onclick={() => session.setShapeStyle({ shape: kind.value })}
+      onclick={() => session.setShapeToDraw(kind.value)}
     >
       <svg viewBox="0 0 20 20" aria-hidden="true">
         {#if kind.value === 'rect'}
           <rect x="3.5" y="5" width="13" height="10" rx="1" />
         {:else if kind.value === 'ellipse'}
           <ellipse cx="10" cy="10" rx="6.5" ry="5.5" />
-        {:else}
+        {:else if kind.value === 'line'}
           <path d="M4.5 15.5 15.5 4.5" />
+        {:else}
+          <path d="M10 3.5 16.5 8.2 14 15.8H6L3.5 8.2z" />
         {/if}
       </svg>
     </button>

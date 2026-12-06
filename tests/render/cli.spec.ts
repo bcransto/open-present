@@ -3,9 +3,10 @@ import { dirname } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
-import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
+import type { InkObject, Lesson, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../src/format';
 import { STEP_NAMES } from '../../src/headless/steps';
-import { rotationOf } from '../../src/model';
+import { rotationOf, toHundredths } from '../../src/model';
+import { boundsAround } from '../../src/model/geometry';
 import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { quartersPng } from '../helpers/picture-files';
@@ -715,6 +716,12 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await selectRows(page, 'Ellipse', 'Line');
     await page.keyboard.press('Meta+g');
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Group/);
+    // A polygon of six equal sides, drawn with a drag of the Shape tool: o25.
+    await page.keyboard.press('u');
+    await shapeKindButton(page, 'Polygon').click();
+    await page.getByRole('group', { name: 'Polygon sides' }).getByRole('button', { name: 'More sides' }).click();
+    await drawShape([330, 520], [450, 612]);
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Add Polygon/);
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -789,8 +796,13 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The shape drawn in class, kept on Middle, and how many rows are above it there.
     const kept = byId<ShapeObject>(first.objects, 'o17');
     expect(kept.layer).toBe('middle');
-    // The text box pasted on top of Middle afterwards, o22, the copy dragged from it, o23, and the picture, o24, were not there yet.
-    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23', 'o24'].includes(object.id)).length;
+    // The text box pasted on top of Middle afterwards, o22, the copy dragged from it, o23, the picture, o24, and the polygon, o25, were not there yet.
+    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23', 'o24', 'o25'].includes(object.id)).length;
+    // The polygon drawn by a drag: six corners, which fill the box around them, as the box the drag made.
+    const hexagon = byId<PolygonObject>(first.objects, 'o25');
+    expect(hexagon.points).toHaveLength(6);
+    const around = boundsAround(hexagon.points);
+    const hexagonBox = { x: around.left, y: around.top, width: toHundredths(around.width), height: toHundredths(around.height) };
     // Where these three were drawn makes no difference to the file: the app rubbed all of them out again.
     const anywhere = { x: 400, y: 300, width: 50, height: 40 };
     const anyStroke: Array<[number, number]> = [[10, 10], [20, 20]];
@@ -882,6 +894,9 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'groupObjects', ids: ['o1', 'o4'] },
       { do: 'ungroupObjects', ids: ['o1'] },
       { do: 'groupObjects', ids: ['o4', 'o5'] },
+
+      // In the look the controls were last left at, as the app draws it.
+      { do: 'addPolygon', sides: 6, box: hexagonBox, style: { fill: hexagon.fill, stroke: hexagon.stroke, strokeWidth: hexagon.strokeWidth } },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -914,6 +929,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Turn', 'Turn', 'Flip',
       'Add Picture',
       'Group', 'Group', 'Ungroup', 'Group',
+      'Add Polygon',
     ]);
 
     // The same file, to the byte.

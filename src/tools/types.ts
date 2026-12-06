@@ -1,5 +1,5 @@
 import type { Page } from '../format';
-import type { Command, IdPrefix, Locks, PenStyle, ShapeStyle, TextStyle } from '../model';
+import type { Command, IdPrefix, Locks, Paint, PenStyle, ShapeToDraw, TextStyle } from '../model';
 
 export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'eraser' | 'hand';
 
@@ -70,8 +70,14 @@ export interface Workspace {
   /** The formatting in force: the open edit's, else the selected box's, else the default for new boxes. */
   readonly textStyle: TextStyle;
 
-  /** The look in force for shapes: the selected shape's, else the default for new shapes. */
-  readonly shapeStyle: ShapeStyle;
+  /** The fill and outline in force: the selected shape's or polygon's, else what the next one drawn gets. */
+  readonly paint: Paint;
+
+  /** What the Shape tool draws next: a kind of shape, or a polygon. */
+  readonly shapeToDraw: ShapeToDraw;
+
+  /** How many equal sides a polygon is drawn with by a drag. */
+  readonly polygonSides: number;
 
   /** The colour and width the pen draws with. */
   readonly pen: PenStyle;

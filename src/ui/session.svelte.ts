@@ -12,8 +12,10 @@ import type {
 import {
   COVERS_ALL,
   CommandError,
+  DEFAULT_PAINT,
   DEFAULT_PEN,
   DEFAULT_SHAPE_STYLE,
+  DEFAULT_SIDES,
   DEFAULT_TEXT_STYLE,
   LessonDocument,
   afterTap,
@@ -23,6 +25,7 @@ import {
   groupedWith,
   hasAction,
   hiddenOn,
+  isSideCount,
   pageInViewAfter,
   paintOf,
   selectableOn,
@@ -42,7 +45,7 @@ import type {
   Orientation,
   Paint,
   PenStyle,
-  ShapeStyle,
+  ShapeToDraw,
   Shown,
   StackShift,
   StoredPicture,
@@ -117,8 +120,12 @@ export class Session implements Workspace {
   #draftStyle = $state.raw<TextStyle | null>(null);
   /** The formatting the next new text box starts with. */
   #textDefaults = $state.raw<TextStyle>({ ...DEFAULT_TEXT_STYLE });
-  /** The kind and look of the next shape drawn. */
-  #shapeDefaults = $state.raw<ShapeStyle>({ ...DEFAULT_SHAPE_STYLE });
+  /** The fill and outline of the next shape or polygon drawn. */
+  #paintDefaults = $state.raw<Paint>({ ...DEFAULT_PAINT });
+  /** What the Shape tool draws next. */
+  #shapeToDraw = $state<ShapeToDraw>(DEFAULT_SHAPE_STYLE.shape);
+  /** How many sides the next polygon drawn by a drag has. */
+  #polygonSides = $state(DEFAULT_SIDES);
   readonly #measureText: TextMeasurer;
 
   constructor(options: SessionOptions) {
@@ -848,23 +855,48 @@ export class Session implements Workspace {
   /** The fill and outline in force: the first selected shape's or polygon's, else what the next one drawn gets. */
   get paint(): Paint {
     const [first] = this.selectedPainted;
-    const { fill, stroke, strokeWidth } = this.#shapeDefaults;
-    return (first && paintOf(first)) ?? { fill, stroke, strokeWidth };
+    return (first && paintOf(first)) ?? this.#paintDefaults;
   }
 
-  /** The kind and look in force for shapes: the selected shape's kind, else the kind the next one drawn is, with the fill and outline in force. */
-  get shapeStyle(): ShapeStyle {
-    const [first] = this.selectedShapes;
-    return { shape: first?.shape ?? this.#shapeDefaults.shape, ...this.paint };
+  /** Changes the fill and outline of the selected shapes and polygons. It also becomes what the next one drawn gets. */
+  setPaint(change: Partial<Paint>): void {
+    this.#paintDefaults = { ...this.#paintDefaults, ...change };
+    this.#do(edit.restyleShapes(this.page, this.#selection, change));
+  }
+
+  /** What the Shape tool draws next: a kind of shape, or a polygon. */
+  get shapeToDraw(): ShapeToDraw {
+    return this.#shapeToDraw;
   }
 
   /**
-   * Changes the look of the selected shapes and polygons, and the kind of the
-   * selected shapes. It also becomes what the next new one gets.
+   * Chooses what the Shape tool draws next. A kind of shape is also what the
+   * selected shapes become. A polygon is only drawn: nothing becomes one.
    */
-  setShapeStyle(change: Partial<ShapeStyle>): void {
-    this.#shapeDefaults = { ...this.#shapeDefaults, ...change };
-    this.#do(edit.restyleShapes(this.page, this.#selection, change));
+  setShapeToDraw(what: ShapeToDraw): void {
+    this.#shapeToDraw = what;
+    if (what !== 'polygon') this.#do(edit.restyleShapes(this.page, this.#selection, { shape: what }));
+  }
+
+  /**
+   * The kind to show as chosen in the shape controls: the first selected
+   * shape's, else what the Shape tool draws next. `null` when what is
+   * selected is painted but is no shape, as a polygon is, and has no kind.
+   */
+  get shapeKindShown(): ShapeToDraw | null {
+    const [shape] = this.selectedShapes;
+    if (shape) return shape.shape;
+    return this.selectedPainted.length > 0 ? null : this.#shapeToDraw;
+  }
+
+  /** How many equal sides the next polygon drawn by a drag has. */
+  get polygonSides(): number {
+    return this.#polygonSides;
+  }
+
+  /** Sets how many sides the next polygon has. A number it cannot have is passed over. */
+  setPolygonSides(sides: number): void {
+    if (isSideCount(sides)) this.#polygonSides = sides;
   }
 
   /** The selected shape's label, or an empty string. */

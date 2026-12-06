@@ -1,5 +1,5 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
-import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../format';
+import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
 import { alignMoves, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
@@ -37,7 +37,8 @@ import type { NewCopyId } from './references';
 import { resizePatch } from './resize';
 import type { Handle } from './resize';
 import { shapeBounds } from './shape';
-import type { ShapeBox, ShapeStyle } from './shape';
+import { cornersFrom } from './polygon';
+import type { Paint, ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
 import { facePatch, turnPatch } from './turn';
 import type { StackPatch, StackShift } from './stack';
@@ -355,6 +356,35 @@ function restyle(page: Page, objects: readonly LessonObject[], change: ObjectPat
     label,
     objects.filter((object) => differsFrom(object, change)).map((object) => updateObject(page.id, object.id, change, label)),
   );
+}
+
+// ---- Polygons ----
+
+/**
+ * Adds a polygon through these corners, as drawing one does, whether it was
+ * drawn with equal sides by a drag or corner by corner: on Middle while
+ * preparing, and on the class layer while teaching. Its last corner is
+ * joined to its first.
+ *
+ * The corners are kept on the page and put on the hundredths, with one for
+ * each place: see `cornersFrom`. `null` if that leaves fewer than three,
+ * which is no polygon.
+ *
+ * @param places where its corners are, in points, in the order its sides join them
+ */
+export function addPolygon(
+  page: Page,
+  id: string,
+  paint: Paint,
+  places: ReadonlyArray<readonly [x: number, y: number]>,
+  inClass = false,
+): Command | null {
+  const points = cornersFrom(places, page.size);
+  if (points.length < 3) return null;
+  const layer = inClass ? 'class' : 'middle';
+  const { fill, stroke, strokeWidth } = paint;
+  const polygon: PolygonObject = { id, type: 'polygon', layer, z: nextZ(page, layer), fill, stroke, strokeWidth, points };
+  return addObject(page.id, polygon, 'Add Polygon');
 }
 
 // ---- Pictures ----

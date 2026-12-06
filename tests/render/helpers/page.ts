@@ -149,8 +149,8 @@ export async function placeOf(page: Page, locator: Locator) {
   return { x, y, left: x, top: y, right: x + box.width, bottom: y + box.height, width: box.width, height: box.height };
 }
 
-/** One of the three kinds of shape, in the Shape controls. */
-export const shapeKindButton = (page: Page, name: 'Rectangle' | 'Ellipse' | 'Line'): Locator =>
+/** One of the kinds of thing the Shape tool draws, in the Shape controls. */
+export const shapeKindButton = (page: Page, name: 'Rectangle' | 'Ellipse' | 'Line' | 'Polygon'): Locator =>
   page.getByRole('region', { name: 'Shape' }).getByRole('button', { name });
 
 /** A colour or a width to pick, by the name of the group it is in and its own. */

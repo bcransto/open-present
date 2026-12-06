@@ -15,12 +15,14 @@ export interface ShapeStyle extends Paint {
   shape: ShapeKind;
 }
 
-export const DEFAULT_SHAPE_STYLE: Readonly<ShapeStyle> = {
-  shape: 'rect',
+/** The fill and outline a new shape or polygon has until another is chosen. */
+export const DEFAULT_PAINT: Readonly<Paint> = {
   fill: '#d6ecf3',
   stroke: '#0b6e8f',
   strokeWidth: 1.5,
 };
+
+export const DEFAULT_SHAPE_STYLE: Readonly<ShapeStyle> = { shape: 'rect', ...DEFAULT_PAINT };
 
 /** The size of a shape's label, in points. The format has no field for it. */
 export const SHAPE_LABEL_FONT_SIZE = 14;

@@ -315,3 +315,57 @@ describe('a fill and an outline', () => {
     expect(byId(page(), 'o1')).not.toHaveProperty('shape');
   });
 });
+
+describe('adding a polygon', () => {
+  const paint = { fill: '#fdf0c4', stroke: '#c0392b', strokeWidth: 3 };
+
+  it('puts it on Middle, on top, through its corners, as one step called Add Polygon', () => {
+    const { doc, page } = open();
+    run(doc, edit.addPolygon(page(), 'o3', paint, [[300, 100], [400, 100], [350, 180.5]]));
+    expect(byId(page(), 'o3')).toEqual({ id: 'o3', type: 'polygon', layer: 'middle', z: 2, fill: '#fdf0c4', stroke: '#c0392b', strokeWidth: 3, points: [[300, 100], [400, 100], [350, 180.5]] });
+    expect(doc.undoLabel).toBe('Add Polygon');
+    // Its fields are in the one order, so that it is saved as the same text however it was drawn.
+    expect(Object.keys(byId(page(), 'o3'))).toEqual(['id', 'type', 'layer', 'z', 'fill', 'stroke', 'strokeWidth', 'points']);
+  });
+
+  it('puts one drawn while teaching on the class layer, where it goes when the page is reset', () => {
+    const { doc, page } = open();
+    run(doc, edit.addPolygon(page(), 'o3', paint, [[300, 100], [400, 100], [350, 180]], true));
+    expect(byId(page(), 'o3')).toMatchObject({ layer: 'class', z: 0 });
+    // Drawn in class it was never prepared anywhere, so a drag while teaching simply moves it.
+    run(doc, edit.moveInClass(page(), ['o3'], 10, 20, measureText));
+    expect(byId(page(), 'o3').points).toEqual([[310, 120], [410, 120], [360, 200]]);
+    expect(byId(page(), 'o3')).not.toHaveProperty('movedInClass');
+    run(doc, edit.resetPage(page()));
+    expect(page().objects.map((object) => object.id)).toEqual(['o1', 'o2']);
+  });
+
+  it('keeps its corners on the page and on the hundredths, one for each place', () => {
+    const { doc, page } = open();
+    run(doc, edit.addPolygon(page(), 'o3', paint, [[300.004, 100.005], [300, 100.01], [700, 100], [350, 900], [300, 100.01]]));
+    expect(byId(page(), 'o3').points).toEqual([[300, 100.01], [612, 100], [350, 792]]);
+  });
+
+  it('is nothing to do with fewer than three corners', () => {
+    const { page } = open();
+    expect(edit.addPolygon(page(), 'o3', paint, [])).toBeNull();
+    expect(edit.addPolygon(page(), 'o3', paint, [[300, 100], [400, 100]])).toBeNull();
+    // Three places that are only two.
+    expect(edit.addPolygon(page(), 'o3', paint, [[300, 100], [400, 100], [400, 100.001]])).toBeNull();
+    expect(edit.addPolygon(page(), 'o3', paint, [[300, 100], [400, 100], [300, 100]])).toBeNull();
+  });
+
+  it('may have every corner in one line, as a rectangle may have no width', () => {
+    const { doc, page } = open();
+    run(doc, edit.addPolygon(page(), 'o3', paint, [[300, 100], [400, 100], [350, 100]]));
+    expect(byId(page(), 'o3').points).toHaveLength(3);
+  });
+
+  it('leaves the corners it was handed as they were', () => {
+    const { doc, page } = open();
+    const handed: Array<[number, number]> = [[300.004, 100], [400, 100], [350, 180]];
+    run(doc, edit.addPolygon(page(), 'o3', paint, handed));
+    expect(handed).toEqual([[300.004, 100], [400, 100], [350, 180]]);
+    expect(byId(page(), 'o3').points).not.toBe(handed);
+  });
+});
