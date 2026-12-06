@@ -983,6 +983,38 @@ test.describe('a polygon being drawn corner by corner under the revealer', () =>
   });
 });
 
+test.describe('nothing of a polygon being drawn shows on the revealer’s cover', () => {
+  test('neither the line to the pointer when that is over the cover, nor a corner the cover has been pulled back up over', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('Alt+r');
+    const cover = page.locator('.op-cover');
+    const edge = (): Promise<number> => cover.evaluate((element: HTMLElement) => parseFloat(element.style.top));
+    await dragOnPage(page, [[300, 20], [300, 220]]);
+    await expect.poll(edge).toBeCloseTo(200, 0);
+
+    await page.keyboard.press('u');
+    await kindButton(page, 'Freeform').click();
+    await clickAt(page, [100, 40], [300, 40], [300, 160]);
+    // The cover is pulled back up over the third corner, and the pointer is left on the cover, well below its edge.
+    await dragOnPage(page, [[450, 220], [450, 120]]);
+    await expect.poll(edge).toBeCloseTo(100, 0);
+    await page.mouse.move(...(await pointOnScreen(page, 200, 300)), { steps: 2 });
+    await expect(guide(page).locator('circle')).toHaveCount(3);
+    await expect(guide(page).locator('line')).toHaveCount(1);
+
+    // A part of the cover that holds the third corner and much of the line to the pointer.
+    const [left, top] = await pointOnScreen(page, 180, 130);
+    const [right, bottom] = await pointOnScreen(page, 330, 280);
+    const clip = { x: left, y: top, width: right - left, height: bottom - top };
+    const whileDrawing = await page.screenshot({ clip });
+    // With the drawing dropped there is nothing but cover there. It looked the same before.
+    await page.keyboard.press('Escape');
+    await expect(guide(page)).toHaveCount(0);
+    const coverAlone = await page.screenshot({ clip });
+    expect(whileDrawing.equals(coverAlone), 'that part of the cover looks the same with a polygon part-drawn under it').toBe(true);
+  });
+});
+
 test.describe('while teaching, the Shape tool draws a polygon corner by corner', () => {
   test('onto the class layer, with the tool left in hand for the next one', async ({ page }) => {
     await teach(page);

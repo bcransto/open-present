@@ -221,7 +221,8 @@ export class Overlay {
    * Shows the corners of a polygon that is being drawn corner by corner, each
    * as a small ring, with a line from the last to where the next would go, or
    * takes them away when given `null`. The corner a press would finish the
-   * polygon on is marked. None of it takes a press.
+   * polygon on is marked. None of it takes a press, and all of it lies under
+   * the revealer's cover, as the polygon itself does.
    */
   showPolygonGuide(guide: PolygonGuide | null): void {
     if (!guide) {
@@ -236,7 +237,8 @@ export class Overlay {
       this.#guide.setAttribute('width', '1');
       this.#guide.setAttribute('height', '1');
       this.#guide.setAttribute('aria-hidden', 'true');
-      this.#element.append(this.#guide);
+      // Under the revealer's cover, if there is one: nothing of a drawing shows on the cover.
+      this.#element.insertBefore(this.#guide, this.#cover);
     }
     const parts: SVGElement[] = [];
     const last = guide.corners.at(-1);
@@ -271,6 +273,7 @@ export class Overlay {
     if (!this.#cover) {
       this.#cover = document.createElement('div');
       this.#cover.className = 'op-cover';
+      // Last, and so above whatever else is here.
       this.#element.append(this.#cover);
     }
     const style = this.#cover.style;
