@@ -1,8 +1,9 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
-import type { TextMeasurer } from './geometry';
+import { turnedAbout } from './geometry';
+import type { Bounds, TextMeasurer } from './geometry';
 import { toHundredths } from './ink';
-import { boundsOf, fitPatch, frameOf, resizingOf } from './kinds';
+import { boxOf, fitPatch, frameOf, resizingOf, rotationOf } from './kinds';
 import type { FrameChange, Resizing } from './kinds';
 import { clampToPage } from './shape';
 
@@ -12,7 +13,39 @@ import { clampToPage } from './shape';
  * the screen. Which handles a kind of object has, and how small it can be
  * made, is in the table of kinds, and so is what the box a drag arrives at
  * does to the object: see `resizingOf` and `fitPatch`.
+ *
+ * An object that is turned is resized in its own frame: its handles are on
+ * the corners and sides of its own box as that is drawn, turned, and a point
+ * a handle is dragged to is turned back to where it would be if the object
+ * were upright. From there the sums are the same for every angle.
  */
+
+/**
+ * An object's own box and how it is turned, with the two ways between the
+ * page and the box's own frame, in which the box is upright.
+ */
+function frameAround(box: Bounds, rotation: number) {
+  const corner: Point = [box.left, box.top];
+  return {
+    box,
+    turned: rotation !== 0,
+    /** Where a point of the upright box is on the page. */
+    onPage: (point: Point): Point => (rotation === 0 ? point : turnedAbout(point, corner, rotation)),
+    /** Where a point on the page is in the frame the box is upright in. */
+    inFrame: (point: Point): Point => (rotation === 0 ? point : turnedAbout(point, corner, -rotation)),
+  };
+}
+
+type TurnedFrame = ReturnType<typeof frameAround>;
+
+/**
+ * An object's own box with the frame it is upright in, or `null` for a kind
+ * of object from a newer build.
+ */
+function frameFor(object: LessonObject, page: Page, measureText: TextMeasurer): TurnedFrame | null {
+  const box = boxOf(object, page, measureText);
+  return box && frameAround(box, rotationOf(object));
+}
 
 /** A corner or a side of the box around an object. */
 type BoxHandle = 'top-left' | 'top' | 'top-right' | 'right' | 'bottom-right' | 'bottom' | 'bottom-left' | 'left';
@@ -54,8 +87,8 @@ const saved = (value: number): number => toHundredths(value) + 0;
  * The handles an object is resized by, each with where it is on the page, in
  * points. A rectangle or an ellipse has the four corners and four sides of
  * its box, a line its two ends, and a text box its left and right sides,
- * where its words are drawn. None for ink, or for a kind of object from a
- * newer build.
+ * where its words are drawn. Those of a turned object are turned with it.
+ * None for ink, or for a kind of object from a newer build.
  */
 export function handlesOf(object: LessonObject, page: Page, measureText: TextMeasurer): Array<{ handle: Handle; at: [x: number, y: number] }> {
   const resizing = resizingOf(object);
@@ -70,11 +103,13 @@ export function handlesOf(object: LessonObject, page: Page, measureText: TextMea
     ];
   }
 
-  const bounds = boundsOf(object, page, measureText);
-  if (!bounds) return [];
+  const frame = frameFor(object, page, measureText);
+  if (!frame) return [];
+  const { box } = frame;
   return HANDLES[resizing.by].filter(isBoxHandle).map((handle) => {
     const [across, down] = PULLS[handle];
-    return { handle, at: [bounds.left + (bounds.width * (across + 1)) / 2, bounds.top + (bounds.height * (down + 1)) / 2] };
+    const [x, y] = frame.onPage([box.left + (box.width * (across + 1)) / 2, box.top + (box.height * (down + 1)) / 2]);
+    return { handle, at: [x, y] };
   });
 }
 
@@ -82,10 +117,11 @@ export function handlesOf(object: LessonObject, page: Page, measureText: TextMea
  * The change that dragging one of an object's handles to a point on its page
  * makes, or `null` for a handle the object does not have.
  *
- * The handle is kept on the page, as the corners of a shape are while it is
- * drawn. A side stops short of the one opposite by the least the object can
- * be, and the opposite side stays where it was. Places and sizes are saved to
- * a hundredth of a point, as a move is.
+ * The point it is dragged to is kept on the page, as the corners of a shape
+ * are while it is drawn. A side stops short of the one opposite by the least
+ * the object can be, and the opposite side stays where it was on the page,
+ * however the object is turned. Places and sizes are saved to a hundredth of
+ * a point, as a move is.
  *
  * @param to where the handle is dragged to, in points
  * @param keepProportions what holding Shift does: a rectangle or an ellipse
@@ -109,10 +145,9 @@ export function resizePatch(
     return fitPatch(object, endDragged(ends, handle, to, keepProportions, page.size));
   }
 
-  const bounds = boundsOf(object, page, measureText);
-  if (!bounds || !isBoxHandle(handle)) return null;
-  const sides = { left: bounds.left, top: bounds.top, right: bounds.left + bounds.width, bottom: bounds.top + bounds.height };
-  return fitPatch(object, boxDragged(sides, PULLS[handle], to, keepProportions, resizing.smallest, page.size));
+  const frame = frameFor(object, page, measureText);
+  if (!frame || !isBoxHandle(handle)) return null;
+  return fitPatch(object, boxDragged(frame, PULLS[handle], to, keepProportions, resizing.smallest, page.size));
 }
 
 interface Sides {
@@ -122,28 +157,32 @@ interface Sides {
   bottom: number;
 }
 
-/** The new numbers for a box when the sides a handle moves are dragged to a point. */
+/**
+ * The new numbers for a box when the sides a handle moves are dragged to a
+ * point on the page. It is worked out in the frame the box is upright in.
+ */
 function boxDragged(
-  was: Sides,
+  frame: TurnedFrame,
   [across, down]: readonly [across: -1 | 0 | 1, down: -1 | 0 | 1],
   to: Point,
   keepProportions: boolean,
   smallest: number,
   pageSize: readonly [number, number],
 ): FrameChange {
+  const { box } = frame;
+  const was: Sides = { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height };
   const now = { ...was };
-  const width = was.right - was.left;
-  const height = was.bottom - was.top;
+  const { width, height } = box;
+  // The pointer is kept on the page, and then seen from the box's own frame.
+  const [x, y] = frame.inFrame(clampToPage(to, pageSize));
 
   if (keepProportions && across !== 0 && down !== 0 && width > 0 && height > 0) {
     // The corner opposite stays put, and the box grows or shrinks from it by one amount both ways.
     const heldX = across === 1 ? was.left : was.right;
     const heldY = down === 1 ? was.top : was.bottom;
     // Whichever way the pointer has gone further decides, as it does when a square is drawn.
-    const wanted = Math.max((across * (to[0] - heldX)) / width, (down * (to[1] - heldY)) / height);
-    const roomAcross = across === 1 ? pageSize[0] - heldX : heldX;
-    const roomDown = down === 1 ? pageSize[1] - heldY : heldY;
-    const most = Math.min(roomAcross / width, roomDown / height);
+    const wanted = Math.max((across * (x - heldX)) / width, (down * (y - heldY)) / height);
+    const most = mostOnPage(frame.onPage([heldX, heldY]), frame.onPage([heldX + across * width, heldY + down * height]), pageSize);
     const least = smallest / Math.min(width, height);
     const scale = Math.max(least, Math.min(wanted, most));
     if (across === 1) now.right = heldX + width * scale;
@@ -151,7 +190,6 @@ function boxDragged(
     if (down === 1) now.bottom = heldY + height * scale;
     else now.top = heldY - height * scale;
   } else {
-    const [x, y] = clampToPage(to, pageSize);
     if (across === 1) now.right = Math.max(x, was.left + smallest);
     if (across === -1) now.left = Math.min(x, was.right - smallest);
     if (down === 1) now.bottom = Math.max(y, was.top + smallest);
@@ -162,12 +200,35 @@ function boxDragged(
   // and the size is measured from where that put it.
   const left = across === -1 ? saved(now.left) : was.left;
   const top = down === -1 ? saved(now.top) : was.top;
-  return {
-    ...(across === -1 && { x: left }),
-    ...(down === -1 && { y: top }),
+  const size = {
     ...(across !== 0 && { width: saved(now.right - left) }),
     ...(down !== 0 && { height: saved(now.bottom - top) }),
   };
+  if (across !== -1 && down !== -1) return size;
+
+  // The box's top-left corner has moved in its own frame. Where that is on
+  // the page is the object's new place: for a turned object, both numbers of it.
+  const [cornerX, cornerY] = frame.onPage([left, top]);
+  return {
+    ...((frame.turned || across === -1) && { x: saved(cornerX) }),
+    ...((frame.turned || down === -1) && { y: saved(cornerY) }),
+    ...size,
+  };
+}
+
+/**
+ * How many times its size a box can be, grown from a corner that stays put,
+ * before the corner opposite leaves the page. Both corners are given as they
+ * are on the page, so this is the same sum however the box is turned.
+ */
+function mostOnPage(held: Point, corner: Point, pageSize: readonly [number, number]): number {
+  let most = Infinity;
+  for (const axis of [0, 1] as const) {
+    const reach = corner[axis] - held[axis];
+    if (reach > 0) most = Math.min(most, (pageSize[axis] - held[axis]) / reach);
+    if (reach < 0) most = Math.min(most, held[axis] / -reach);
+  }
+  return most;
 }
 
 /** The new numbers for a line when one of its ends is dragged to a point. */
