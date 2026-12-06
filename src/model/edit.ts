@@ -23,7 +23,7 @@ import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
 import { inkTouched, toHundredths } from './ink';
 import type { PenStyle } from './ink';
-import { groupedWith, toBeGrouped } from './groups';
+import { groupedWith, leftAlone, toBeGrouped } from './groups';
 import { fitPatch, flipPatch, footingOf, movePatch } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
@@ -91,6 +91,18 @@ const idsOf = (objects: readonly LessonObject[]): string[] => objects.map((objec
 /** The objects with these ids that the hand may move, size or delete, in the order they sit on the page. */
 function unlockedOn(page: Page, ids: readonly string[], locks: Locks): LessonObject[] {
   return objectsOn(page, ids).filter((object) => !isLocked(object, locks));
+}
+
+/**
+ * Removes objects from a page, as one step. A group of one is no group: an
+ * object they leave as the only one of its group has the group taken off it
+ * in the same step, so that undo puts both back. Whatever removes objects
+ * that could be in a group does it through here.
+ */
+function removed(page: Page, ids: readonly string[], label: string): Command {
+  const removal = removeObjects(page.id, ids, label);
+  const alone = leftAlone(page, ids).map((object) => updateObject(page.id, object.id, { group: undefined }, label));
+  return alone.length > 0 ? batch(label, [removal, ...alone]) : removal;
 }
 
 // ---- Pages ----
@@ -219,7 +231,7 @@ export function addText(
  * @param measuredWidth how wide the words are now, kept only by a box that hugs them
  */
 export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number): Command | null {
-  if (isBlank(words)) return removeObjects(page.id, [text.id], 'Delete Text');
+  if (isBlank(words)) return removed(page, [text.id], 'Delete Text');
 
   const patch: Record<string, unknown> = {};
   const current = text as unknown as Record<string, unknown>;
@@ -412,10 +424,10 @@ export function strokesTouched(
 /** Removes strokes by id, whether class ink or permanent. `null` if none of them is on the page. */
 export function eraseStrokes(page: Page, ids: ReadonlySet<string>, locks: Locks = 'kept'): Command | null {
   const found = idsOf(unlockedOn(page, [...ids], locks));
-  return found.length > 0 ? removeObjects(page.id, found, 'Erase') : null;
+  return found.length > 0 ? removed(page, found, 'Erase') : null;
 }
 
-/** Removes the class ink from a page, and nothing else on the class layer. `null` if it has none. */
+/** Removes the class ink from a page, and nothing else on the class layer. `null` if it has none. Class ink is in no group. */
 export function wipeClassInk(page: Page): Command | null {
   const found = idsOf(page.objects.filter(isClassInk));
   return found.length > 0 ? removeObjects(page.id, found, 'Clear Class Ink') : null;
@@ -434,7 +446,7 @@ export function resetPage(page: Page): Command | null {
   const commands = page.objects
     .filter((object) => object.movedInClass !== undefined && object.layer !== 'class')
     .map((object) => updateObject(page.id, object.id, { movedInClass: undefined }, label));
-  if (madeInClass.length > 0) commands.push(removeObjects(page.id, madeInClass, label));
+  if (madeInClass.length > 0) commands.push(removed(page, madeInClass, label));
   // Always a step of its own, so that even ink alone is undone as Reset Page.
   return commands.length > 0 ? batch(label, commands) : null;
 }
@@ -732,7 +744,7 @@ function stack(page: Page, patches: readonly StackPatch[], label: string): Comma
 /** Removes these objects, and takes them off anything that showed or hid them. `null` if none is on the page. */
 export function deleteObjects(page: Page, ids: readonly string[], locks: Locks = 'kept'): Command | null {
   const found = idsOf(unlockedOn(page, ids, locks));
-  return found.length > 0 ? removeObjects(page.id, found, 'Delete') : null;
+  return found.length > 0 ? removed(page, found, 'Delete') : null;
 }
 
 /**
@@ -837,7 +849,7 @@ export function copyObjects(page: Page, ids: readonly string[], assets: AssetMap
 export function cutObjects(page: Page, ids: readonly string[], assets: AssetMap, locks: Locks = 'kept'): { clip: Clip; command: Command } | null {
   const objects = unlockedOn(page, ids, locks).filter(canBeCopied);
   if (objects.length === 0) return null;
-  return { clip: clipOf(page, objects, assets), command: removeObjects(page.id, idsOf(objects), 'Cut') };
+  return { clip: clipOf(page, objects, assets), command: removed(page, idsOf(objects), 'Cut') };
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseClip, serializeClip } from '../../../src/format';
-import type { AssetMap, LessonObject, Page } from '../../../src/format';
-import { LessonDocument, edit, updateObject } from '../../../src/model';
+import type { AssetMap, LessonObject, Page, TextObject } from '../../../src/format';
+import { LessonDocument, edit, textStyleOf, updateObject } from '../../../src/model';
 import type { IdPrefix } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { measureText, run } from '../../helpers/editing';
@@ -125,6 +125,80 @@ describe('ungrouping', () => {
     const { page } = await open();
     expect(edit.ungroupObjects(page(), ['o2', 'o3', 'k1', 'o99'])).toBeNull();
     expect(edit.ungroupObjects(page(), [])).toBeNull();
+  });
+});
+
+describe('a group that loses members', () => {
+  it('is still a group while two are left', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.deleteObjects(page(), ['o6']));
+    expect(groupsOf(page(), 'o5', 'o10')).toEqual(['g1', 'g1']);
+  });
+
+  it('is no group once one is left: deleting the rest takes the group off the last, in the same step', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.deleteObjects(page(), ['o5', 'o10']));
+
+    expect(byId(page(), 'o6')).not.toHaveProperty('group');
+    expect(doc.undoLabel).toBe('Delete');
+    doc.undo();
+    expect(groupsOf(page(), 'o5', 'o6', 'o10')).toEqual(['g1', 'g1', 'g1']);
+    expect(doc.canUndo).toBe(false);
+  });
+
+  it('is no group when the one left is a locked member that a delete passed over', async () => {
+    const { doc, page } = await open();
+    doc.execute(updateObject('p1', 'o7', { locked: true }));
+    run(doc, edit.deleteObjects(page(), ['o7', 'o8']));
+    expect(byId(page(), 'o7')).toMatchObject({ locked: true });
+    expect(byId(page(), 'o7')).not.toHaveProperty('group');
+  });
+
+  it('is no group after a cut that leaves one, and what was cut is pasted back as a group of its own', async () => {
+    const { doc, page, newId } = await open();
+    const cut = edit.cutObjects(page(), ['o5', 'o10'], noFiles)!;
+    run(doc, cut.command);
+    expect(byId(page(), 'o6')).not.toHaveProperty('group');
+    expect(doc.undoLabel).toBe('Cut');
+
+    const read = parseClip(serializeClip(cut.clip));
+    if (!read.ok) throw new Error(`The clip did not come back: ${read.why}.`);
+    run(doc, edit.pasteObjects(page(), read.clip, newId, measureText));
+    expect(groupsOf(page(), 'o20', 'o21')).toEqual(['g3', 'g3']);
+    expect(byId(page(), 'o6')).not.toHaveProperty('group');
+  });
+
+  it('is no group when the eraser takes all but one, as one step called Erase', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.deleteObjects(page(), ['o6'])!);
+    run(doc, edit.eraseStrokes(page(), new Set(['o10', 'k1'])));
+    expect(byId(page(), 'o5')).not.toHaveProperty('group');
+    expect(doc.undoLabel).toBe('Erase');
+  });
+
+  it('is no group when a text box in it is left empty and removed', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.deleteObjects(page(), ['o10'])!);
+    const answer = byId<TextObject>(page(), 'o6');
+    run(doc, edit.editText(page(), answer, '', textStyleOf(answer), 0));
+    expect(byId(page(), 'o5')).not.toHaveProperty('group');
+    expect(doc.undoLabel).toBe('Delete Text');
+  });
+
+  it('is no group when resetting the page takes away a member that was drawn in class', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.groupObjects(page(), ['o12', 'o19'], () => doc.newId('g'))!);
+    run(doc, edit.resetPage(page()));
+    expect(byId(page(), 'o12')).not.toHaveProperty('group');
+    expect(doc.undoLabel).toBe('Reset Page');
+    doc.undo();
+    expect(groupsOf(page(), 'o12', 'o19')).toEqual(['g3', 'g3']);
+  });
+
+  it('is left alone by a move to another layer, where a member is as much a member as it was', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.sendToLayer(page(), ['o5'], 'base'));
+    expect(groupsOf(page(), 'o5', 'o6', 'o10')).toEqual(['g1', 'g1', 'g1']);
   });
 });
 
