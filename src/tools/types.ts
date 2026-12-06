@@ -76,6 +76,14 @@ export interface Workspace {
   /** The colour and width the pen draws with. */
   readonly pen: PenStyle;
 
+  /**
+   * Where the edge of the revealer's cover is on the page in view, in points
+   * down from its top, or `null` when there is no cover.
+   */
+  readonly cover: number | null;
+  /** Leaves the cover's edge at a place on the page in view, when a drag of it ends. */
+  pullCover(to: number): void;
+
   /** True if tapping this object while teaching would show or hide something. */
   canTap(objectId: string): boolean;
   /** Fires an object's tap action: shows its hidden targets and hides its shown ones. */

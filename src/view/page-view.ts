@@ -74,7 +74,7 @@ export class PageView {
   #page: Page | null = null;
   /** The object whose handles are showing, as it was last given, if any are. */
   #withHandles: LessonObject | null = null;
-  /** Where the edge of the revealer's cover was last asked for, if there is a cover. */
+  /** Where the edge of the revealer's cover was last asked to be shown, if there is a cover. */
   #cover: number | null = null;
   #assets: AssetMap = new Map();
   #scale = 1;
@@ -106,7 +106,7 @@ export class PageView {
       // The handles are sized and placed in screen pixels, which the page's new size has changed.
       if (this.#page) this.showHandlesOf(this.#withHandles, this.#page);
       // So has the strip of the cover that is always left.
-      this.#showCover();
+      this.showCover(this.#cover);
     });
     this.#resizeObserver.observe(this.viewport);
     this.#watchPixelRatio();
@@ -134,8 +134,7 @@ export class PageView {
     this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
     this.showHandlesOf(this.#handled(page, state), page);
-    this.#cover = state.cover;
-    this.#showCover();
+    this.showCover(state.cover);
     if (turned) this.viewport.scrollTop = 0;
   }
 
@@ -177,17 +176,22 @@ export class PageView {
   }
 
   /**
-   * Draws the revealer's cover from its edge to the bottom of the page, or
-   * takes it away if there is none. The edge is drawn where the model says
-   * it can be at the page's size now: a strip is always left to take hold
-   * of, which is so many screen pixels deep whatever the page's size.
+   * Shows the revealer's cover with its edge at a place, in points down the
+   * page, or takes it away when given `null`. Everything from the edge to
+   * the bottom of the page is covered. The edge need not be where the window
+   * has it: a cover being dragged is shown where it would be left.
+   *
+   * It is drawn where the model says it can be at the page's size now: a
+   * strip is always left to take hold of, which is so many screen pixels
+   * deep whatever the page's size.
    */
-  #showCover(): void {
+  showCover(edge: number | null): void {
+    this.#cover = edge;
     const page = this.#page;
-    if (!page || this.#cover === null) return this.overlay.showCover(null);
+    if (!page || edge === null) return this.overlay.showCover(null);
     const [width, height] = page.size;
-    const edge = coverEdgeWithin(this.#cover, height, COVER_STRIP / this.#scale);
-    this.overlay.showCover({ left: 0, top: edge, width, height: height - edge });
+    const top = coverEdgeWithin(edge, height, COVER_STRIP / this.#scale);
+    this.overlay.showCover({ left: 0, top, width, height: height - top });
   }
 
   /**

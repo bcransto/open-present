@@ -93,6 +93,13 @@ export class Session implements Workspace {
    */
   #revealer = $state(false);
   /**
+   * Where the edge of the revealer's cover is on the page in view, in points
+   * down from its top. It is kept nowhere else, and for no other page: the
+   * cover goes back over the whole page whenever the page is turned, the
+   * revealer is turned on, or teaching begins.
+   */
+  #coverEdge = $state(COVERS_ALL);
+  /**
    * True while locks are ignored in Prep, so that locked objects can be
    * picked up and nudged. The lesson keeps which objects are locked.
    */
@@ -137,6 +144,7 @@ export class Session implements Workspace {
     this.#pageIds = file.lesson.pages.map((page) => page.id);
     this.#pageId = this.#pageIds[Math.min(Math.max(0, source.pageIndex ?? 0), this.#pageIds.length - 1)]!;
     this.#selection = [];
+    this.#coverEdge = COVERS_ALL;
     this.#notice = null;
     this.#revision++;
     this.#stopListening = this.#listen();
@@ -328,6 +336,7 @@ export class Session implements Workspace {
   #turnTo(index: number): void {
     this.finishEditing();
     this.#selection = [];
+    this.#coverEdge = COVERS_ALL;
     this.#pageId = this.lesson.pages[index]!.id;
   }
 
@@ -350,6 +359,8 @@ export class Session implements Workspace {
     this.#ignoringLocks = false;
     // Each time teaching starts, everything is as the lesson says it starts.
     this.#shown = new Map();
+    // And the revealer, if it is on, covers the whole page.
+    this.#coverEdge = COVERS_ALL;
     this.#mode = mode;
     if (!TOOLS_IN[mode].includes(this.#tool)) this.#tool = 'select';
   }
@@ -361,9 +372,14 @@ export class Session implements Workspace {
     return this.#revealer;
   }
 
-  /** Turns the revealer on, or off. It is turned on and off while teaching, and not while preparing. */
+  /**
+   * Turns the revealer on, or off. It is turned on and off while teaching,
+   * and not while preparing. Turned on, it covers the whole page.
+   */
   toggleRevealer(): void {
-    if (this.#mode === 'teach') this.#revealer = !this.#revealer;
+    if (this.#mode !== 'teach') return;
+    this.#revealer = !this.#revealer;
+    this.#coverEdge = COVERS_ALL;
   }
 
   /**
@@ -372,7 +388,12 @@ export class Session implements Workspace {
    * revealer off. Everything below the edge is covered.
    */
   get cover(): number | null {
-    return this.#mode === 'teach' && this.#revealer ? COVERS_ALL : null;
+    return this.#mode === 'teach' && this.#revealer ? this.#coverEdge : null;
+  }
+
+  /** Leaves the cover's edge at a place on the page in view, when a drag of it ends. How far it can go is the model's to say: see `coverPulled`. */
+  pullCover(to: number): void {
+    if (this.cover !== null) this.#coverEdge = to;
   }
 
   // ---- Tap actions ----
@@ -879,6 +900,7 @@ export class Session implements Workspace {
       if (inView !== this.#pageId) {
         this.#pageId = inView;
         this.#selection = [];
+        this.#coverEdge = COVERS_ALL;
       }
       // It can also remove objects that were selected.
       const page = doc.lesson.pages.find((each) => each.id === inView);

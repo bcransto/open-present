@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import { revealerLesson } from '../helpers/revealer';
 import { fakeDisk } from './helpers/disk';
-import { openLessonFile, pointOnScreen, prep, sheet, teach } from './helpers/page';
+import { counter, dragOnPage, openLessonFile, pointOnScreen, prep, scrolledTo, sheet, teach, viewport } from './helpers/page';
 
 /**
  * The revealer. While teaching, it lays a black cover over the page, above
@@ -33,6 +33,39 @@ async function expectWholePageCovered(page: Page): Promise<void> {
       return over && [over.x - paper.x, over.y - paper.y, over.width - paper.width, over.height - paper.height].map((off) => Math.round(off));
     }, 'the cover lies over the whole sheet')
     .toEqual([0, 0, 0, 0]);
+}
+
+/** Where the cover's edge is drawn, in points down the page: 0 when the whole page is covered. */
+const coverEdge = (page: Page): Promise<number> => cover(page).evaluate((element: HTMLElement) => parseFloat(element.style.top));
+
+/** How many points of the page the strip that is always left takes up, at the size the page is drawn now. */
+async function stripInPoints(page: Page): Promise<number> {
+  const [, top] = await pointOnScreen(page, 0, 0);
+  const [, down] = await pointOnScreen(page, 0, 100);
+  return 48 / ((down - top) / 100);
+}
+
+/** What is on top at a place on the page in view, in points: the class of the element a press there would land on. */
+async function onTopAt(page: Page, x: number, y: number): Promise<string> {
+  const at = await pointOnScreen(page, x, y);
+  return page.evaluate(([left, top]) => {
+    const element = document.elementFromPoint(left!, top!);
+    return element?.getAttribute('class') ?? '';
+  }, at);
+}
+
+/** Starts teaching with the revealer on, and the page in view covered. */
+async function teachCovered(page: Page): Promise<void> {
+  await teach(page);
+  await revealerButton(page).click();
+  await expectWholePageCovered(page);
+}
+
+/** Pulls the cover on the page in view down from the top of the page to a place, in points, and waits for it to be there. */
+async function pullCoverTo(page: Page, edge: number): Promise<void> {
+  const from = await coverEdge(page);
+  await dragOnPage(page, [[300, from + 20], [300, edge + 20]]);
+  await expect.poll(() => coverEdge(page)).toBeCloseTo(edge, 0);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -136,5 +169,238 @@ test.describe('what is under the cover', () => {
 
     await expect(cover(page)).toHaveCount(0);
     await expect(page.locator('.op-class-ink path')).toHaveCount(0);
+  });
+});
+
+test.describe('the cover is pulled down', () => {
+  // Tall enough that the whole page is in view while teaching, so nothing here scrolls.
+  test.use({ viewport: { width: 1100, height: 1400 } });
+
+  test('a drag on the black uncovers the page from the top, as far as the pointer goes', async ({ page }) => {
+    await teachCovered(page);
+
+    await dragOnPage(page, [[300, 100], [300, 350]]);
+
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(250, 0);
+    // What is above the edge shows, and takes a press. What is below is still under the cover, down to the bottom of the sheet.
+    expect(await onTopAt(page, 100, 70)).toContain('op-text');
+    expect(await onTopAt(page, 140, 325)).toBe('op-cover');
+    const over = (await cover(page).boundingBox())!;
+    const paper = (await sheet(page).boundingBox())!;
+    expect(Math.abs(over.y + over.height - (paper.y + paper.height))).toBeLessThan(0.5);
+    expect(Math.abs(over.width - paper.width)).toBeLessThan(0.5);
+  });
+
+  test('it shows where it will be left while it is dragged, and is dragged back up to cover the page again', async ({ page }) => {
+    await teachCovered(page);
+
+    await dragOnPage(page, [[300, 100], [300, 400]], { release: false });
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(300, 0);
+    await page.mouse.up();
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(300, 0);
+
+    await dragOnPage(page, [[300, 500], [300, 280]]);
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(80, 0);
+    // Further up than the top of the page is the top of the page.
+    await dragOnPage(page, [[300, 500], [300, 100]]);
+    await expectWholePageCovered(page);
+  });
+
+  test('it stops with a strip 48 pixels deep left at the bottom, which can be taken hold of to pull it back up', async ({ page }) => {
+    await teachCovered(page);
+    const furthest = 792 - (await stripInPoints(page));
+
+    await dragOnPage(page, [[300, 4], [300, 790]]);
+
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(furthest, 1);
+    const over = (await cover(page).boundingBox())!;
+    expect(over.height).toBeCloseTo(48, 0);
+
+    // The strip is the cover: a drag that starts on it pulls the cover back up.
+    await dragOnPage(page, [[300, 785], [300, 485]]);
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(furthest - 300, 0);
+  });
+
+  test('Esc puts it back where it was when it was taken hold of', async ({ page }) => {
+    await teachCovered(page);
+    await pullCoverTo(page, 200);
+
+    await dragOnPage(page, [[300, 300], [300, 600]], { release: false });
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(500, 0);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(200, 0);
+
+    // Letting go afterwards is nothing, and the revealer is still on.
+    await page.mouse.up();
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(200, 0);
+    await expect(revealerButton(page)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a press on the part that shows goes to the tool: a button there is tapped', async ({ page }) => {
+    await teachCovered(page);
+    await pullCoverTo(page, 400);
+
+    await clickAt(page, 140, 325);
+
+    await expect(answer(page)).toBeVisible();
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(400, 0);
+  });
+
+  test('the pen draws on the part that shows, and that ink is hidden when the cover is dragged back up over it', async ({ page }) => {
+    await teachCovered(page);
+    await pullCoverTo(page, 400);
+
+    await page.keyboard.press('b');
+    await dragOnPage(page, [[300, 180], [420, 240]]);
+    await expect(page.locator('.op-class-ink path')).toHaveCount(1);
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(400, 0);
+
+    // With the pen still in hand, a drag on the black moves the cover and draws nothing.
+    await dragOnPage(page, [[300, 500], [300, 200]]);
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(100, 0);
+    await expect(page.locator('.op-class-ink path')).toHaveCount(1);
+    // The ink is still on the page, under the cover.
+    for (const [x, y] of [[300, 180], [360, 210], [420, 240]] as const) expect(await onTopAt(page, x, y)).toBe('op-cover');
+  });
+
+  test('turning the page covers the new page whole, and coming back covers the first whole again', async ({ page }) => {
+    await teachCovered(page);
+    await pullCoverTo(page, 300);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await expectWholePageCovered(page);
+    await pullCoverTo(page, 200);
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await expectWholePageCovered(page);
+  });
+
+  test('turning the revealer off and on, or leaving teaching and coming back, covers the whole page again', async ({ page }) => {
+    await teachCovered(page);
+    await pullCoverTo(page, 300);
+
+    await page.keyboard.press('Alt+r');
+    await expect(cover(page)).toHaveCount(0);
+    await page.keyboard.press('Alt+r');
+    await expectWholePageCovered(page);
+
+    await pullCoverTo(page, 300);
+    await prep(page);
+    await teach(page);
+    await expectWholePageCovered(page);
+  });
+
+  test('another finger pressing and lifting meanwhile does nothing to the drag', async ({ page }) => {
+    await teachCovered(page);
+    const other = async (type: 'pointerdown' | 'pointerup'): Promise<void> => {
+      const [clientX, clientY] = await pointOnScreen(page, 450, 700);
+      await page.evaluate(
+        ([kind, x, y]) => {
+          const target = document.elementFromPoint(x, y) ?? document.body;
+          target.dispatchEvent(new PointerEvent(kind, { pointerId: 99, pointerType: 'touch', button: 0, bubbles: true, clientX: x, clientY: y }));
+        },
+        [type, clientX, clientY] as const,
+      );
+    };
+
+    await dragOnPage(page, [[300, 100], [300, 300]], { release: false });
+    await other('pointerdown');
+    await other('pointerup');
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(200, 0);
+
+    // The first pointer still has it.
+    await page.mouse.move(...(await pointOnScreen(page, 300, 450)), { steps: 3 });
+    await page.mouse.up();
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(350, 0);
+  });
+
+  test('choosing another tool part-way drops the drag, and the cover is where it was', async ({ page }) => {
+    await teachCovered(page);
+    await pullCoverTo(page, 150);
+
+    await dragOnPage(page, [[300, 300], [300, 600]], { release: false });
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(450, 0);
+    await page.keyboard.press('b');
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(150, 0);
+    await page.mouse.up();
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(150, 0);
+    await expect(page.locator('.op-class-ink path')).toHaveCount(0);
+  });
+
+  test('turning the page part-way drops the drag, and the new page is covered whole', async ({ page }) => {
+    await teachCovered(page);
+
+    await dragOnPage(page, [[300, 100], [300, 400]], { release: false });
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await expectWholePageCovered(page);
+    await page.mouse.up();
+    await expectWholePageCovered(page);
+  });
+});
+
+test.describe('on a page taller than the window', () => {
+  test('the page scrolls under a drag of the cover held at the bottom of the page area, and the cover comes with it', async ({ page }) => {
+    await teachCovered(page);
+    const area = (await viewport(page).boundingBox())!;
+    const [x, y] = await pointOnScreen(page, 300, 100);
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, area.y + area.height - 6, { steps: 6 });
+    // It scrolls to the end of the page, and is then still, so that what follows can be measured.
+    const end = await viewport(page).evaluate((element) => element.scrollHeight - element.clientHeight);
+    expect(end).toBeGreaterThan(150);
+    await expect.poll(() => scrolledTo(page)).toBe(end);
+
+    // The pointer has not moved since, and the edge has come with the page: it is as far above the pointer as it was when it was taken hold of.
+    const underPointer = async (): Promise<number> => {
+      const [, top] = await pointOnScreen(page, 0, 0);
+      const [, down] = await pointOnScreen(page, 0, 100);
+      return ((area.y + area.height - 6 - top) / (down - top)) * 100;
+    };
+    const expected = (await underPointer()) - 100;
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(expected, 0);
+    // Which is further down the page than the pointer could have pulled it on a page that stood still.
+    expect(expected).toBeGreaterThan(500);
+
+    await page.mouse.up();
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(expected, 0);
+    expect(await scrolledTo(page)).toBe(end);
+  });
+
+  test('scrolling with two fingers over the cover scrolls the page and leaves the cover where it is', async ({ page }) => {
+    await teachCovered(page);
+    await page.mouse.move(...(await pointOnScreen(page, 300, 200)));
+
+    // On the classroom panel, two fingers arrive as a trackpad's scroll does: as a turn of the wheel.
+    await page.mouse.wheel(0, 300);
+
+    await expect.poll(() => scrolledTo(page)).toBe(300);
+    await expectWholePageCovered(page);
+  });
+});
+
+test.describe('with a finger on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('one finger on the cover pulls it down, and does not scroll the page', async ({ page }) => {
+    await teachCovered(page);
+    const [x, from] = await pointOnScreen(page, 300, 100);
+    const [, to] = await pointOnScreen(page, 300, 250);
+    const client = await page.context().newCDPSession(page);
+    const at = (y: number) => [{ x: Math.round(x), y: Math.round(y) }];
+
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) });
+    for (let step = 1; step <= 10; step++) {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + ((to - from) * step) / 10) });
+    }
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await client.detach();
+
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(150, 0);
+    expect(await scrolledTo(page)).toBe(0);
   });
 });

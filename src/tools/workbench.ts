@@ -1,6 +1,7 @@
 import type { PageView } from '../view/page-view';
 import { NO_PRESSURE } from '../model';
 import { Carry } from './carry';
+import { CoverDrag } from './cover';
 import { EdgeScroller } from './edge-scroller';
 import { EraserTool } from './eraser';
 import { followPointer } from './follow';
@@ -21,9 +22,12 @@ import type { Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
  * to its end. There is one gesture at a time, and it belongs to the pointer
  * that started it: another pointer pressing meanwhile starts nothing.
  *
- * It also holds the one rule that applies whatever the tool: while a text box
+ * It also holds the two rules that apply whatever the tool. One: while a text box
  * is being typed in, a press outside it saves the box and returns to Select,
  * and does nothing else.
+ *
+ * A press on the revealer's cover is the other: it goes to the cover, and to
+ * no tool.
  *
  * It scrolls the page under a drag held near the top or bottom of the page
  * area, for the gestures that ask for it: see `Gesture.scrollsAtEdge`.
@@ -39,6 +43,8 @@ export class Workbench {
   readonly #tools: Record<ToolId, Tool>;
   /** What the Select tool is while teaching. */
   readonly #tap: Tool;
+  /** What a press on the revealer's cover goes to, whatever the tool. */
+  readonly #cover: Tool;
   /** The gesture under way, if there is one: whose it is, and how to drop it. */
   #gesture: { pointerId: number; drop: () => void } | null = null;
   readonly #edge: EdgeScroller;
@@ -58,6 +64,7 @@ export class Workbench {
       hand: new HandTool(view),
     };
     this.#tap = new TapTool(workspace, view);
+    this.#cover = new CoverDrag(workspace, view);
     this.#edge = new EdgeScroller(view.viewport);
 
     view.viewport.addEventListener('pointerdown', this.#onPointerDown);
@@ -131,8 +138,8 @@ export class Workbench {
     event.preventDefault();
     // A press on the revealer's cover is for the cover, whatever tool is in
     // hand. Nothing under it is written on, tapped or picked up.
-    if (this.#view.overlay.isCover(event.target)) return;
-    const gesture = this.#tool.pointerDown(this.#pointer(event));
+    const tool = this.#view.overlay.isCover(event.target) ? this.#cover : this.#tool;
+    const gesture = tool.pointerDown(this.#pointer(event));
     if (gesture) this.#follow(event, gesture);
   };
 
