@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import { revealerLesson } from '../helpers/revealer';
-import { fakeDisk } from './helpers/disk';
+import { fakeDisk, saveToDisk } from './helpers/disk';
 import { counter, dragOnPage, openLessonFile, pointOnScreen, prep, scrolledTo, sheet, teach, viewport } from './helpers/page';
 
 /**
@@ -327,6 +327,25 @@ test.describe('the cover is pulled down', () => {
     await page.mouse.up();
     await expect.poll(() => coverEdge(page)).toBeCloseTo(150, 0);
     await expect(page.locator('.op-class-ink path')).toHaveCount(0);
+  });
+
+  test('a save that finishes while the cover is dragged leaves it where the drag has it', async ({ page }) => {
+    await teachCovered(page);
+    await pullCoverTo(page, 400);
+
+    // Back up over what was showing, and held there.
+    await dragOnPage(page, [[300, 500], [300, 250]], { release: false });
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(150, 0);
+    await saveToDisk(page);
+    // The page was drawn again for the save. What the drag had covered is still covered.
+    expect(await coverEdge(page)).toBeCloseTo(150, 0);
+    expect(await onTopAt(page, 140, 325)).toBe('op-cover');
+
+    await page.mouse.up();
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(150, 0);
+    // And it was the drag that left it there: another drag starts from that place.
+    await dragOnPage(page, [[300, 500], [300, 600]]);
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(250, 0);
   });
 
   test('turning the page part-way drops the drag, and the new page is covered whole', async ({ page }) => {

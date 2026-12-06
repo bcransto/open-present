@@ -74,8 +74,10 @@ export class PageView {
   #page: Page | null = null;
   /** The object whose handles are showing, as it was last given, if any are. */
   #withHandles: LessonObject | null = null;
-  /** Where the edge of the revealer's cover was last asked to be shown, if there is a cover. */
+  /** Where the window has the edge of the revealer's cover, if there is a cover. */
   #cover: number | null = null;
+  /** Where a drag is holding that edge, while one is. It is drawn there, whatever the window says, until the drag is over. */
+  #coverHeld: number | null = null;
   #assets: AssetMap = new Map();
   #scale = 1;
 
@@ -106,7 +108,7 @@ export class PageView {
       // The handles are sized and placed in screen pixels, which the page's new size has changed.
       if (this.#page) this.showHandlesOf(this.#withHandles, this.#page);
       // So has the strip of the cover that is always left.
-      this.showCover(this.#cover);
+      this.#drawCover();
     });
     this.#resizeObserver.observe(this.viewport);
     this.#watchPixelRatio();
@@ -123,6 +125,7 @@ export class PageView {
       this.objects.clear();
       this.ink.clear();
       this.overlay.clear();
+      this.#coverHeld = null;
     }
     this.#page = page;
     this.#assets = assets;
@@ -134,7 +137,9 @@ export class PageView {
     this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
     this.showHandlesOf(this.#handled(page, state), page);
-    this.showCover(state.cover);
+    // Where the window has the cover. One that is being dragged stays where it is held.
+    this.#cover = state.cover;
+    this.#drawCover();
     if (turned) this.viewport.scrollTop = 0;
   }
 
@@ -176,18 +181,40 @@ export class PageView {
   }
 
   /**
-   * Shows the revealer's cover with its edge at a place, in points down the
-   * page, or takes it away when given `null`. Everything from the edge to
-   * the bottom of the page is covered. The edge need not be where the window
-   * has it: a cover being dragged is shown where it would be left.
+   * Holds the revealer's cover with its edge at a place, in points down the
+   * page, while it is being dragged: where it would be left if the pointer
+   * lifted now. The page can be drawn again while it is held, as when a save
+   * finishes, and that leaves it where it is held: only `showCover`, or a
+   * turn of the page, lets go of it.
+   */
+  holdCover(edge: number): void {
+    this.#coverHeld = edge;
+    this.#drawCover();
+  }
+
+  /**
+   * Shows the revealer's cover with its edge where the window now has it, in
+   * points down the page, or takes it away when given `null`, and lets go of
+   * it if it was held. For whoever held it, when the drag is over.
+   */
+  showCover(edge: number | null): void {
+    this.#cover = edge;
+    this.#coverHeld = null;
+    this.#drawCover();
+  }
+
+  /**
+   * Draws the cover from its edge to the bottom of the page: where it is
+   * held, if it is, and otherwise where the window has it. With no cover
+   * there is nothing to hold.
    *
    * It is drawn where the model says it can be at the page's size now: a
    * strip is always left to take hold of, which is so many screen pixels
    * deep whatever the page's size.
    */
-  showCover(edge: number | null): void {
-    this.#cover = edge;
+  #drawCover(): void {
     const page = this.#page;
+    const edge = this.#cover === null ? null : (this.#coverHeld ?? this.#cover);
     if (!page || edge === null) return this.overlay.showCover(null);
     const [width, height] = page.size;
     const top = coverEdgeWithin(edge, height, COVER_STRIP / this.#scale);

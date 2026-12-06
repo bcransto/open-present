@@ -37,12 +37,14 @@ export class CoverDrag implements Tool {
         // How far the pointer has gone down the page, which is further than it has gone on screen once the page has scrolled under it.
         const [, y] = view.pagePoint(event.clientX, event.clientY);
         edge = coverPulled(from, y - pointer.point[1], pageHeight, COVER_STRIP / view.scale);
-        view.showCover(edge);
+        // Held there, so that the page being drawn again under the drag, as when a save finishes, leaves it there.
+        view.holdCover(edge);
       },
 
       up() {
         // A press that never moved leaves the cover exactly as it was.
         if (edge !== null) workspace.pullCover(edge);
+        view.showCover(workspace.cover);
       },
 
       // Wherever the window has the cover now: where it was, or gone, if the revealer was turned off under the drag.

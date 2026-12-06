@@ -483,8 +483,10 @@ down the page, and `coverPulled` keeps it between the top of the page and the st
 left. The session (`src/ui/session.svelte.ts`) holds whether the revealer is on and where the edge
 is on the page in view, and puts it back to the top when the page turns, the revealer is turned on
 or teaching begins. Neither is in the lesson, and the lesson file knows nothing of the revealer.
-The cover is drawn in the overlay, by `PageView.showCover`, which asks the model where the edge may
-be at the page's size now. And a press on it is a gesture like any other, `CoverDrag` in
+The cover is drawn in the overlay by the page view, which asks the model where the edge may be at
+the page's size now. The view keeps two things apart: where the window has the edge (`showCover`),
+and where a drag is holding it (`holdCover`). While it is held it is drawn there, so the page being
+drawn again under the drag, as when a save finishes, cannot put it back where it was. And a press on it is a gesture like any other, `CoverDrag` in
 `src/tools/cover.ts`, which `Workbench` sends every press on the cover to in place of the tool in
 hand: it shows the cover where letting go would leave it, and tells the session when the pointer
 lifts. Turning the revealer on or off drops whatever gesture is under way, as changing the tool
