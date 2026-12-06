@@ -35,6 +35,7 @@ import type {
   FrameField,
   IdPrefix,
   Locks,
+  NewCopyId,
   Orientation,
   PenStyle,
   ShapeStyle,
@@ -514,12 +515,16 @@ export class Session implements Workspace {
     this.#addCopies((newId) => edit.duplicateObjects(this.page, this.#selection, newId, this.#measureText));
   }
 
-  /** Runs an edit that adds copies to the page in view, then selects them with the Select tool. */
-  #addCopies(adding: (newId: () => string) => Command | null): void {
+  /**
+   * Runs an edit that adds copies to the page in view, then selects them with
+   * the Select tool. The copies of a group are given a group of their own,
+   * whose id is no object to select.
+   */
+  #addCopies(adding: (newId: NewCopyId) => Command | null): void {
     const added: string[] = [];
-    const command = adding(() => {
-      const id = this.#doc.newId('o');
-      added.push(id);
+    const command = adding((kind) => {
+      const id = this.#doc.newId(kind);
+      if (kind === 'o') added.push(id);
       return id;
     });
     if (!command || !this.run(command)) return;

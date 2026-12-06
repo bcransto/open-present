@@ -1,6 +1,6 @@
 import { isKnownObject, isTextObject } from '../format';
 import type { KnownObject, LessonObject, TextObject } from '../format';
-import { boxBetween, boxSelection, edit, findObject, handlesOf, keepsProportions, resizePatch, turnDragged, turnPatch } from '../model';
+import { boxBetween, boxSelection, edit, findObject, handlesOf, keepsProportions, resizePatch, turnDragged, turnPatch, wholeGroups } from '../model';
 import type { Size, TextMeasurer } from '../model';
 import { TURN_HANDLE } from '../view/overlay';
 import type { PageView } from '../view/page-view';
@@ -23,6 +23,12 @@ const DRAG_THRESHOLD = 3;
  * A drag that starts on an empty part of the page area draws a box, and
  * selects whatever the box touches. With Shift held it adds that to what was
  * selected. A locked object takes no clicks, so a box can start on one.
+ *
+ * An object in a group brings its group with it: a click on it selects the
+ * group, Shift and a click adds the group or takes it out, and a box that
+ * touches it selects the group. Which objects that is, is the model's to
+ * say: `wholeGroups`. One member is selected by its row in the layers
+ * panel, and is then dragged by itself.
  *
  * The one selected object shows handles, and a drag that starts on one
  * resizes it. With Shift held a shape keeps its proportions, and a picture,
@@ -52,16 +58,19 @@ export class SelectTool implements Tool {
     const selected = workspace.selection;
 
     if (!object) return this.#box(pointer);
+    // The object, and with it the rest of its group if it is in one.
+    const clicked = wholeGroups(workspace.page, [object.id], workspace.locks);
     if (pointer.shiftKey) {
-      workspace.select(selected.includes(object.id) ? selected.filter((id) => id !== object.id) : [...selected, object.id]);
+      const others = selected.filter((id) => !clicked.includes(id));
+      workspace.select(selected.includes(object.id) ? others : [...others, ...clicked]);
       return;
     }
 
     // A press on something already selected keeps the whole selection, so it
     // can all be dragged. If it turns out to be a click, it selects just that.
-    const partOfGroup = selected.includes(object.id) && selected.length > 1;
-    if (!selected.includes(object.id)) workspace.select([object.id]);
-    return this.#drag(pointer, partOfGroup ? object.id : null);
+    const amongSeveral = selected.includes(object.id) && selected.length > 1;
+    if (!selected.includes(object.id)) workspace.select(clicked);
+    return this.#drag(pointer, amongSeveral ? clicked : null);
   }
 
   doubleClick(pointer: PagePointer): void {
@@ -103,8 +112,10 @@ export class SelectTool implements Tool {
         const box = boxBetween(pointer.point, view.pagePoint(event.clientX, event.clientY));
         view.overlay.showSelectionBox(box);
 
-        // What a box may select is the model's to say, from the page as it is now.
-        const touched = boxSelection(workspace.page, box, measureText, workspace.locks);
+        // What a box may select is the model's to say, from the page as it is now:
+        // what it touches, and the rest of any group it touches a member of.
+        const page = workspace.page;
+        const touched = wholeGroups(page, boxSelection(page, box, measureText, workspace.locks), workspace.locks);
         const wanted = [...kept, ...touched.filter((id) => !kept.includes(id))];
         const now = workspace.selection;
         // Selecting redraws the page, so not unless it is a different selection.
@@ -272,9 +283,9 @@ export class SelectTool implements Tool {
    * the pointer lifts: what counts is whether it is held then, and what is
    * shown changes with it, so the page always shows what letting go would leave.
    *
-   * @param clickSelects the object to select on its own if the press ends without moving
+   * @param clickSelects what to select in place of everything else if the press ends without moving
    */
-  #drag(pointer: PagePointer, clickSelects: string | null): Gesture {
+  #drag(pointer: PagePointer, clickSelects: readonly string[] | null): Gesture {
     const workspace = this.#workspace;
     const view = this.#view;
     const carry = new Carry(workspace, view);
@@ -306,7 +317,7 @@ export class SelectTool implements Tool {
 
       up() {
         if (moved) carry.save();
-        else if (clickSelects) workspace.select([clickSelects]);
+        else if (clickSelects) workspace.select(clickSelects);
       },
 
       cancel: () => carry.putBack(),

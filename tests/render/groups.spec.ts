@@ -1,0 +1,249 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { readLessonFile, writeLessonFile } from '../../src/format';
+import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
+import { groupsLessonFile } from '../helpers/groups';
+import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
+import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectedIds, undoButton } from './helpers/page';
+
+/**
+ * Groups, in the app. A click on one member of a group selects them all, so
+ * they are dragged, copied and deleted together. A row in the layers panel
+ * selects the one member it is the row of.
+ *
+ * The lesson is the one the fixture of groups holds: see `groupsLessonFile`.
+ * A box `o2`, its words `o3` and a stroke under it `o4` are one group. An
+ * ellipse `o5`, a line `o6` and a locked box `o7` are another. `o8`, `o9` and
+ * `o10` are a copy of the first, and a group of their own. The heading `o1`
+ * is in no group, and nor is the box `o11`, the only one with its group.
+ */
+test.use({ viewport: { width: 1100, height: 1400 } });
+
+const objects = (page: Page): Locator => page.locator('.op-object[data-object-id]');
+const handles = (page: Page): Locator => page.locator('.op-overlay .op-handle');
+const ignoreLocks = (page: Page): Locator => page.getByRole('button', { name: 'Ignore Locks', exact: true });
+
+async function clickAt(page: Page, x: number, y: number, modifiers: Array<'Shift'> = []): Promise<void> {
+  for (const key of modifiers) await page.keyboard.down(key);
+  await page.mouse.click(...(await pointOnScreen(page, x, y)));
+  for (const key of modifiers) await page.keyboard.up(key);
+}
+
+async function expectSelected(page: Page, ...ids: string[]): Promise<void> {
+  await expect.poll(() => selectedIds(page)).toEqual([...ids].sort());
+}
+
+/** Saves the lesson in the window, to the file it was opened from, and reads back the first page of what was written. */
+async function saved(page: Page): Promise<LessonObject[]> {
+  await saveToDisk(page);
+  return readLessonFile((await readDiskFile(page, 'Groups.op'))!).lesson.pages[0]!.objects;
+}
+
+const byId = <T extends LessonObject>(all: readonly LessonObject[], id: string): T => all.find((object) => object.id === id) as T;
+/** Where an object is: its `x` and `y`, or for ink its first point. */
+const at = (all: readonly LessonObject[], id: string): [number, number] => {
+  const object = byId<ShapeObject | TextObject | InkObject>(all, id);
+  return object.type === 'ink' ? [object.points[0]![0], object.points[0]![1]] : [object.x, object.y];
+};
+/** Which group each of these objects is in: `undefined` for none. */
+const groupsOf = (all: readonly LessonObject[], ...ids: string[]): Array<string | undefined> => ids.map((id) => byId(all, id).group);
+
+let lesson: Lesson;
+
+test.beforeEach(async ({ page }) => {
+  const file = await groupsLessonFile();
+  lesson = file.lesson;
+  await fakeDisk(page);
+  await page.goto('./');
+  await openLessonFile(page, 'Groups', writeLessonFile(file));
+  await expect(objects(page)).toHaveCount(11);
+});
+
+test.describe('a click on one member of a group', () => {
+  test('selects them all, on whatever layers they are, and shows no handles', async ({ page }) => {
+    await clickAt(page, 240, 190);
+    await expectSelected(page, 'o2', 'o3', 'o4');
+    await expect(handles(page)).toHaveCount(0);
+    // Any member will do: the words, or the stroke under the box.
+    await clickAt(page, 300, 600);
+    await expectSelected(page);
+    await clickAt(page, 180, 217);
+    await expectSelected(page, 'o2', 'o3', 'o4');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('leaves out a member that is locked, unless locks are being ignored', async ({ page }) => {
+    await clickAt(page, 160, 355);
+    await expectSelected(page, 'o5', 'o6');
+    await ignoreLocks(page).click();
+    await clickAt(page, 300, 600);
+    await clickAt(page, 420, 355);
+    await expectSelected(page, 'o5', 'o6', 'o7');
+  });
+
+  test('selects one object, with its handles, when it is the only one with its group', async ({ page }) => {
+    await clickAt(page, 160, 490);
+    await expectSelected(page, 'o11');
+    await expect(handles(page)).not.toHaveCount(0);
+  });
+
+  test('with Shift adds the whole group to what is selected, and again takes the whole group out', async ({ page }) => {
+    await clickAt(page, 100, 60);
+    await expectSelected(page, 'o1');
+    await clickAt(page, 240, 190, ['Shift']);
+    await expectSelected(page, 'o1', 'o2', 'o3', 'o4');
+    // Taken out by another member than the one that brought it in.
+    await clickAt(page, 150, 152, ['Shift']);
+    await expectSelected(page, 'o1');
+  });
+});
+
+test.describe('a box, and Select All', () => {
+  test('a box that touches one member selects its whole group, and Esc puts the selection back', async ({ page }) => {
+    // Across the bottom-right corner of the first box, and nothing else.
+    await dragOnPage(page, [[290, 170], [250, 190]], { release: false });
+    await expectSelected(page, 'o2', 'o3', 'o4');
+    await page.keyboard.press('Escape');
+    await expectSelected(page);
+
+    await dragOnPage(page, [[290, 170], [250, 190]]);
+    await expectSelected(page, 'o2', 'o3', 'o4');
+  });
+
+  test('a box leaves a locked member out of the group it selects', async ({ page }) => {
+    await dragOnPage(page, [[60, 300], [110, 340]]);
+    await expectSelected(page, 'o5', 'o6');
+  });
+
+  test('Command-A selects every group whole, but for a locked member', async ({ page }) => {
+    await page.keyboard.press('Meta+a');
+    await expectSelected(page, 'o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o8', 'o9', 'o10', 'o11');
+  });
+});
+
+test.describe('a drag of one member', () => {
+  test('moves the whole group, as one step, and leaves everything else where it was', async ({ page }) => {
+    await dragOnPage(page, [[240, 190], [270, 230]]);
+    await expectSelected(page, 'o2', 'o3', 'o4');
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Move (⌘Z)');
+
+    const after = await saved(page);
+    expect([at(after, 'o2'), at(after, 'o3'), at(after, 'o4')]).toEqual([[130, 160], [150, 180], [140, 255]]);
+    for (const id of ['o1', 'o5', 'o8', 'o10', 'o11']) expect(at(after, id), id).toEqual(at(lesson.pages[0]!.objects, id));
+
+    await page.keyboard.press('Meta+z');
+    await expect(undoButton(page)).toBeDisabled();
+    expect((await saved(page)).map((object) => JSON.stringify(object))).toEqual(lesson.pages[0]!.objects.map((object) => JSON.stringify(object)));
+  });
+
+  test('leaves a locked member where it is', async ({ page }) => {
+    await dragOnPage(page, [[160, 355], [180, 395]]);
+    const after = await saved(page);
+    expect([at(after, 'o5'), at(after, 'o6'), at(after, 'o7')]).toEqual([[120, 360], [260, 370], [360, 320]]);
+    expect(groupsOf(after, 'o5', 'o6', 'o7')).toEqual(['g2', 'g2', 'g2']);
+  });
+
+  test('is nudged together by the arrow keys too', async ({ page }) => {
+    await clickAt(page, 240, 190);
+    await page.keyboard.press('Shift+ArrowRight');
+    const after = await saved(page);
+    expect([at(after, 'o2'), at(after, 'o3'), at(after, 'o4')]).toEqual([[110, 120], [130, 140], [120, 215]]);
+  });
+});
+
+test.describe('a row in the layers panel', () => {
+  test('selects the one member it is the row of, which shows its handles and is dragged by itself', async ({ page }) => {
+    // There are two boxes of these words. The first row is the one drawn on top: the copy, o9.
+    await layerRow(page, 'A label').first().locator('.pick').click();
+    await expectSelected(page, 'o9');
+    await expect(handles(page)).not.toHaveCount(0);
+
+    await dragOnPage(page, [[400, 152], [400, 172]]);
+    await expectSelected(page, 'o9');
+    const after = await saved(page);
+    expect([at(after, 'o8'), at(after, 'o9'), at(after, 'o10')]).toEqual([[360, 120], [380, 160], [370, 215]]);
+    expect(groupsOf(after, 'o8', 'o9', 'o10')).toEqual(['g3', 'g3', 'g3']);
+  });
+
+  test('lets one member be deleted, which leaves the rest a group, and then another, which leaves none', async ({ page }) => {
+    await layerRow(page, 'Ellipse').locator('.pick').click();
+    await expectSelected(page, 'o5');
+    await page.keyboard.press('Backspace');
+    await expect(objects(page)).toHaveCount(10);
+    // The line and the locked box are still grouped: a click on the line cannot select a locked box, but the file says so.
+    let after = await saved(page);
+    expect(groupsOf(after, 'o6', 'o7')).toEqual(['g2', 'g2']);
+
+    await layerRow(page, 'Line').locator('.pick').click();
+    await page.keyboard.press('Backspace');
+    after = await saved(page);
+    expect(byId(after, 'o7')).not.toHaveProperty('group');
+
+    // One step each: the second undo brings the ellipse back, and the group with it.
+    await page.keyboard.press('Meta+z');
+    await page.keyboard.press('Meta+z');
+    await expect(undoButton(page)).toBeDisabled();
+    await clickAt(page, 160, 355);
+    await expectSelected(page, 'o5', 'o6');
+  });
+});
+
+test.describe('copies of a group', () => {
+  test('pasted, are selected and are a group of their own, apart from the one they were copied from', async ({ page }) => {
+    await clickAt(page, 240, 190);
+    await page.keyboard.press('ControlOrMeta+c');
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect(objects(page)).toHaveCount(14);
+    await expectSelected(page, 'o12', 'o13', 'o14');
+
+    // A click on the original selects the original, and one on the copy the copy.
+    await clickAt(page, 105, 125);
+    await expectSelected(page, 'o2', 'o3', 'o4');
+    await clickAt(page, 268, 208);
+    await expectSelected(page, 'o12', 'o13', 'o14');
+
+    const after = await saved(page);
+    expect(groupsOf(after, 'o2', 'o3', 'o4', 'o12', 'o13', 'o14')).toEqual(['g1', 'g1', 'g1', 'g5', 'g5', 'g5']);
+  });
+
+  test('duplicated with Command-D, are selected and are a group of their own', async ({ page }) => {
+    await clickAt(page, 240, 190);
+    await page.keyboard.press('Meta+d');
+    await expectSelected(page, 'o12', 'o13', 'o14');
+    expect(groupsOf(await saved(page), 'o12', 'o13', 'o14')).toEqual(['g5', 'g5', 'g5']);
+  });
+
+  test('dragged off with Option held, are selected and are a group of their own', async ({ page }) => {
+    await page.keyboard.down('Alt');
+    await dragOnPage(page, [[240, 190], [240, 290]]);
+    await page.keyboard.up('Alt');
+    await expect(objects(page)).toHaveCount(14);
+    await expectSelected(page, 'o12', 'o13', 'o14');
+
+    const after = await saved(page);
+    expect([at(after, 'o2'), at(after, 'o12'), at(after, 'o13'), at(after, 'o14')]).toEqual([[100, 120], [100, 220], [120, 240], [110, 315]]);
+    expect(groupsOf(after, 'o2', 'o12', 'o13', 'o14')).toEqual(['g1', 'g5', 'g5', 'g5']);
+  });
+
+  test('cut and pasted back, are where they were, in a group of their own', async ({ page }) => {
+    await clickAt(page, 240, 190);
+    await page.keyboard.press('ControlOrMeta+x');
+    await expect(objects(page)).toHaveCount(8);
+    await page.keyboard.press('ControlOrMeta+v');
+    await expectSelected(page, 'o12', 'o13', 'o14');
+    const after = await saved(page);
+    expect([at(after, 'o12'), at(after, 'o13'), at(after, 'o14')]).toEqual([[100, 120], [120, 140], [110, 215]]);
+    expect(groupsOf(after, 'o12', 'o13', 'o14')).toEqual(['g5', 'g5', 'g5']);
+  });
+});
+
+test.describe('deleting a group', () => {
+  test('takes every member a click selected, as one step', async ({ page }) => {
+    await clickAt(page, 240, 190);
+    await page.keyboard.press('Backspace');
+    await expect(objects(page)).toHaveCount(8);
+    await page.keyboard.press('Meta+z');
+    await expect(objects(page)).toHaveCount(11);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+});

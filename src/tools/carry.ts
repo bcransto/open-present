@@ -1,6 +1,6 @@
 import type { Page } from '../format';
 import { canBeCopied, edit, footingOf, isLocked, limitMove } from '../model';
-import type { Locks } from '../model';
+import type { Locks, NewCopyId } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Workspace } from './types';
 
@@ -112,9 +112,10 @@ export class Carry {
     }
 
     const copies: string[] = [];
-    const newId = (): string => {
-      const id = workspace.newId('o');
-      copies.push(id);
+    // The copies of a group are given a group of their own, whose id is no object to select.
+    const newId: NewCopyId = (kind) => {
+      const id = workspace.newId(kind);
+      if (kind === 'o') copies.push(id);
       return id;
     };
     const command = edit.dragCopies(this.#page, this.#ids, dx, dy, newId, measureText);
