@@ -66,7 +66,13 @@
         // own, so that it reaches another window and nothing else mistakes it.
         'clipboard.copy': (clipboard) => putOn(clipboard, session.copySelection()),
         'clipboard.cut': (clipboard) => putOn(clipboard, session.cutSelection()),
-        'clipboard.paste': (clipboard) => session.paste(clipboard.getData(CLIP_TYPE)),
+        // What was copied here is pasted as objects. Failing that, a picture
+        // copied somewhere else is added to the page.
+        'clipboard.paste': (clipboard) => {
+          const clip = clipboard.getData(CLIP_TYPE);
+          if (clip !== '') session.paste(clip);
+          else pictures.paste(clipboard);
+        },
         'edit.undo': () => session.undo(),
         'edit.redo': () => session.redo(),
         'page.previous': () => session.previous(),

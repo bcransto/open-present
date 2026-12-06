@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { addAsset, pictureTypeOf, readLessonFile, writeLessonFile } from '../../src/format';
 import type { AssetMap, ImageObject, Lesson, LessonObject } from '../../src/format';
@@ -293,5 +293,70 @@ test.describe('dropping a picture file on the page', () => {
     await expect(page.locator('header .state')).toHaveCount(0);
     await expect(page.locator('.op-image')).toHaveCount(0);
     await expect(undoButton(page)).toBeDisabled();
+  });
+});
+
+/**
+ * Puts a picture on the clipboard, as copying one in another app does. The
+ * browser a test runs in keeps a clipboard of its own, so this does not touch
+ * what the person at the keyboard has copied.
+ */
+async function copyPicture(context: BrowserContext, png: Uint8Array): Promise<void> {
+  await context.grantPermissions(['clipboard-write']);
+  const other = await context.newPage();
+  await other.goto('./');
+  await other.bringToFront();
+  await other.evaluate(async (data) => {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(data)], { type: 'image/png' }) })]);
+  }, Array.from(png));
+  await other.close();
+}
+
+test.describe('pasting a picture from the clipboard', () => {
+  test('adds it in the middle of the page, selected, as one step to undo', async ({ page, context }) => {
+    await copyPicture(context, quartersPng());
+    await page.bringToFront();
+    await page.keyboard.press('ControlOrMeta+v');
+    await picturesDrawn(page, 1);
+    expect(await selectedIds(page)).toEqual(['o1']);
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Add Picture/);
+
+    // Pasted again, it steps aside, and its file is still stored once.
+    await page.keyboard.press('ControlOrMeta+v');
+    await picturesDrawn(page, 2);
+    const { objects, files } = await saved(page);
+    expect(Object.keys(files)).toHaveLength(1);
+    expect(objects).toMatchObject([
+      { id: 'o1', type: 'image', x: 286, y: 381, width: 40, height: 30 },
+      { id: 'o2', type: 'image', x: 296, y: 391, width: 40, height: 30 },
+    ]);
+
+    await undoButton(page).click();
+    await expect(page.locator('.op-image')).toHaveCount(1);
+  });
+
+  test('does nothing while teaching', async ({ page, context }) => {
+    await copyPicture(context, quartersPng());
+    await page.bringToFront();
+    await teach(page);
+    await page.keyboard.press('ControlOrMeta+v');
+    await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Prep' }).click();
+    await expect(page.locator('.op-image')).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+    // The same paste while preparing adds it.
+    await page.keyboard.press('ControlOrMeta+v');
+    await picturesDrawn(page, 1);
+  });
+
+  test('goes into a text box that is being typed in as the browser sees fit, and adds no picture', async ({ page, context }) => {
+    await copyPicture(context, quartersPng());
+    await page.bringToFront();
+    await page.keyboard.press('t');
+    await page.locator('.op-page').click({ position: { x: 100, y: 100 } });
+    await page.keyboard.type('Words');
+    await page.keyboard.press('ControlOrMeta+v');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.op-text')).toHaveText('Words');
+    await expect(page.locator('.op-image')).toHaveCount(0);
   });
 });

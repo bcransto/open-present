@@ -3,7 +3,8 @@ import type { Session } from './session.svelte';
 
 /**
  * Adding pictures to the lesson in the window, from a file: one chosen with
- * the Add Picture button, or dropped on the page. Each is one step to undo. It tells the teacher, in a notice, when a file
+ * the Add Picture button, dropped on the page, or pasted from the clipboard.
+ * Each is one step to undo. It tells the teacher, in a notice, when a file
  * could not be used, and leaves the lesson as it was.
  *
  * Pictures are added while preparing a lesson, never while teaching it.
@@ -42,4 +43,14 @@ export class Pictures {
     }
   }
 
+
+  /**
+   * Adds the picture that was pasted, if a picture is what the clipboard
+   * holds: one copied in another app, or a screenshot. Anything else there is
+   * passed over without a word, as a paste of what is not this app's is.
+   */
+  paste(clipboard: DataTransfer): void {
+    const picture = [...clipboard.files].find((file) => file.type.startsWith('image/'));
+    if (picture) void this.add(picture);
+  }
 }
