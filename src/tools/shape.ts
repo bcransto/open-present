@@ -44,14 +44,26 @@ export class ShapeTool implements Tool {
     let box: ShapeBox = { x: start[0], y: start[1], width: 0, height: 0 };
     styleShape(preview, { ...style, ...box });
 
-    const drawTo = (event: PointerEvent): void => {
-      const end = clampToPage(view.pagePoint(event.clientX, event.clientY), page.size);
-      box = shapeFromDrag(style.shape, start, end, event.shiftKey);
+    /** Where the drag has got to, and whether Shift is held: what letting go now would draw. */
+    let end = start;
+    let shift = false;
+    const draw = (): void => {
+      box = shapeFromDrag(style.shape, start, end, shift);
       styleShape(preview, { ...style, ...box });
+    };
+    const drawTo = (event: PointerEvent): void => {
+      end = clampToPage(view.pagePoint(event.clientX, event.clientY), page.size);
+      draw();
     };
 
     return {
       move: drawTo,
+
+      // Shift can change with the pointer still, and the shape shown changes with it.
+      shift(now) {
+        shift = now;
+        draw();
+      },
 
       up(event) {
         drawTo(event);

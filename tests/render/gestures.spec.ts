@@ -97,6 +97,28 @@ test.describe('Esc drops what is being done with the pointer', () => {
   });
 });
 
+test.describe('Shift pressed or let go with the pointer still', () => {
+  test('changes the shape being drawn at once, and what is saved is what was shown', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 120], [260, 180], { release: false });
+    const preview = page.locator('.op-shape-preview');
+    expect((await placeOf(page, preview)).height).toBeCloseTo(60, 0);
+
+    // Shift makes a rectangle a square, as wide as the longer side.
+    await page.keyboard.down('Shift');
+    expect((await placeOf(page, preview)).height).toBeCloseTo(160, 0);
+    await page.keyboard.up('Shift');
+    expect((await placeOf(page, preview)).height).toBeCloseTo(60, 0);
+    await page.keyboard.down('Shift');
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+
+    const drawn = await placeOf(page, shapes(page));
+    expect(drawn.width).toBeCloseTo(160, 0);
+    expect(drawn.height).toBeCloseTo(160, 0);
+  });
+});
+
 test.describe('changing what the pointer is for drops what it was doing', () => {
   test('turning the page while dragging leaves the shape where it was', async ({ page }) => {
     await addShape(page, [100, 120], [220, 200]);
