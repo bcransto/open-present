@@ -172,6 +172,13 @@ describe('turning a stroke of ink', () => {
     }
   });
 
+  it('gathers only a small jitter over 120 separate turns of 30 degrees', () => {
+    let stroke = wobbly;
+    for (let step = 0; step < 120; step++) stroke = turned(stroke, 30);
+    // Ten times round. Measured on this stroke, the furthest any point ends from where it began is about 0.04.
+    expect(furthest(stroke, wobbly)).toBeLessThan(0.1);
+  });
+
   /*
    * Every turn that is not a quarter turn rounds each point to a hundredth
    * once, so turns one after another add up. This is the measure of it: 360

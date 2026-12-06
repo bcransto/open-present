@@ -361,8 +361,9 @@ A flip is exact, and so is a quarter turn: done twice, or four times, a line or 
 it began. Any other turn of a line or a stroke rounds each point to a hundredth of a point once. A
 drag of the handle is one turn however far it goes, worked out from the object as it was when the
 handle was pressed. Turns made one after another add up: no stroke shrinks or drifts, but each
-point wanders, by about 0.04 of a point after 120 turns of 30 degrees and 0.4 after 360 turns of
-one degree, measured in `tests/unit/model/turn.test.ts`.
+point wanders: by about 0.04 of a point after 120 turns of 30 degrees and up to 0.4 after 360
+turns of one degree, as measured on test strokes. `tests/unit/model/turn.test.ts` holds a stroke to
+a tenth of a point for the first and half a point for the second, and to not shrinking or moving.
 
 Nothing inside an open lesson is ever altered once it is there. A command puts a changed copy in
 place of each page and object it changes, and leaves the rest exactly as they were. So whether
