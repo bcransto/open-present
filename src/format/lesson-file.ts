@@ -1,5 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { Zippable } from 'fflate';
+import { namedAssets } from './assets';
 import { LessonFormatError } from './errors';
 import { parseLesson, serializeLesson } from './lesson-json';
 import type { OpenedLesson } from './lesson-json';
@@ -11,7 +12,8 @@ import type { Lesson } from './types';
  *   energy-transfer.op
  *   ├── lesson.json
  *   └── assets/
- *       └── <sha256>.pdf
+ *       ├── <sha256>.pdf
+ *       └── <sha256>.png
  */
 const LESSON_ENTRY = 'lesson.json';
 const ASSET_DIR = 'assets/';
@@ -63,13 +65,9 @@ export function readLessonFile(bytes: Uint8Array): OpenedLessonFile {
   }
 
   const warnings = [...opened.warnings];
-  const missing = new Set<string>();
-  for (const page of opened.lesson.pages) {
-    const asset = page.background?.asset;
-    if (asset !== undefined && !assets.has(asset)) missing.add(asset);
-  }
-  for (const asset of missing) {
-    warnings.push(`A page background (${asset}) is missing from this lesson file.`);
+  for (const { path, usedAs } of namedAssets(opened.lesson)) {
+    if (assets.has(path)) continue;
+    warnings.push(`${usedAs === 'background' ? 'A page background' : 'A picture'} (${path}) is missing from this lesson file.`);
   }
 
   return { ...opened, warnings, assets };
@@ -77,7 +75,7 @@ export function readLessonFile(bytes: Uint8Array): OpenedLessonFile {
 
 /**
  * The bytes of a `.op` file. Only assets the lesson still refers to are
- * written, so a PDF whose pages have all been deleted does not stay in the file.
+ * written, so a PDF whose pages have all been deleted, or a picture that has been, does not stay in the file.
  */
 export function writeLessonFile(file: LessonFile): Uint8Array {
   const json = serializeLesson(file.lesson);
@@ -97,8 +95,8 @@ export function writeLessonFile(file: LessonFile): Uint8Array {
 
 /**
  * Adds a file to a lesson's assets and returns its path, to be used as a
- * page's `background.asset`. The name is a hash of the contents, so adding the
- * same file twice stores it once.
+ * page's `background.asset` or a picture's `asset`. The name is a hash of the
+ * contents, so adding the same file twice stores it once.
  */
 export async function addAsset(assets: AssetMap, bytes: Uint8Array, extension: string): Promise<string> {
   const ext = extension.replace(/^\./, '').toLowerCase();

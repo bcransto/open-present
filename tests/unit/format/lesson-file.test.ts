@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { LessonFormatError, addAsset, isInkObject, readLessonFile, writeLessonFile } from '../../../src/format';
-import type { AssetMap } from '../../../src/format';
+import { LessonFormatError, addAsset, assetsOf, isInkObject, readLessonFile, writeLessonFile } from '../../../src/format';
+import type { AssetMap, ImageObject, LessonObject } from '../../../src/format';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { sampleLesson, sampleLessonFile } from '../../helpers/sample';
 
@@ -190,5 +190,53 @@ describe('opening a file that is not a good lesson', () => {
     expect(opened.warnings).toEqual([
       'A page background (assets/3f9a0c.pdf) is missing from this lesson file.',
     ]);
+  });
+
+  it('opens a lesson with a picture missing, with a warning, said once however many times the picture is placed', () => {
+    const lesson = sampleLesson();
+    lesson.pages[0]!.background = null;
+    lesson.pages[0]!.objects.push(picture('o7', 'assets/0a1b2c.png'), picture('o8', 'assets/0a1b2c.png'), picture('o9', 'assets/4d5e6f.svg'));
+    const opened = readLessonFile(zipSync({ 'lesson.json': strToU8(JSON.stringify(lesson)) }));
+    expect(opened.lesson).toEqual(lesson);
+    expect(opened.warnings).toEqual([
+      'A picture (assets/0a1b2c.png) is missing from this lesson file.',
+      'A picture (assets/4d5e6f.svg) is missing from this lesson file.',
+    ]);
+  });
+});
+
+/** A picture that shows a file, 40 points square. */
+const picture = (id: string, asset: string): ImageObject => ({ id, type: 'image', layer: 'middle', z: 9, x: 10, y: 10, width: 40, height: 40, asset });
+
+describe('the files a lesson’s objects name', () => {
+  it('are a picture’s one file, and none for text, a shape or ink', () => {
+    const [text, shape, ink] = sampleLesson().pages[0]!.objects;
+    for (const object of [text!, shape!, ink!]) expect(assetsOf(object), object.type).toEqual([]);
+    expect(assetsOf(picture('o7', 'assets/0a1b2c.png'))).toEqual(['assets/0a1b2c.png']);
+  });
+
+  it('are none that this version knows of, for a kind of object from a newer one', () => {
+    const film = { id: 'o9', type: 'video', layer: 'base', z: 0, src: 'assets/a.webm' } as LessonObject;
+    expect(assetsOf(film)).toEqual([]);
+  });
+
+  it('are kept on saving, each once however many pictures show it, and open with no warning', async () => {
+    const file = await sampleLessonFile();
+    const png = await addAsset(file.assets, new Uint8Array([137, 80, 78, 71]), 'png');
+    expect(await addAsset(file.assets, new Uint8Array([137, 80, 78, 71]), 'png')).toBe(png);
+    file.lesson.pages[0]!.objects.push(picture('o7', png), picture('o8', png));
+
+    const bytes = writeLessonFile(file);
+    const inTheZip = Object.keys(unzipSync(bytes)).filter((name) => name.endsWith('.png'));
+    expect(inTheZip).toEqual([png]);
+    const opened = readLessonFile(bytes);
+    expect(opened.assets.get(png)).toEqual(new Uint8Array([137, 80, 78, 71]));
+    expect(opened.warnings).toEqual([]);
+  });
+
+  it('are left out on saving once no picture shows them', async () => {
+    const file = await sampleLessonFile();
+    const png = await addAsset(file.assets, new Uint8Array([137, 80, 78, 71]), 'png');
+    expect(Object.keys(unzipSync(writeLessonFile(file)))).not.toContain(png);
   });
 });

@@ -43,5 +43,6 @@ export { parseLesson, serializeLesson } from './lesson-json';
 export type { OpenedLesson } from './lesson-json';
 export { CLIP_FORMAT, CLIP_TYPE, CLIP_VERSION, clipObjects, clipOf, parseClip, serializeClip } from './clip';
 export type { Clip, ClipRefusal, ReadClip } from './clip';
+export { assetsOf } from './assets';
 export { addAsset, readLessonFile, writeLessonFile } from './lesson-file';
 export type { AssetMap, LessonFile, OpenedLessonFile } from './lesson-file';
