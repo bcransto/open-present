@@ -411,11 +411,14 @@ test.describe('on a page taller than the window', () => {
     expect(await scrolledTo(page)).toBe(end);
   });
 
-  test('scrolling with two fingers over the cover scrolls the page and leaves the cover where it is', async ({ page }) => {
+  // This is a turn of the mouse's wheel, and nothing more. It is how the
+  // classroom panel sends two fingers, as a trackpad does, and it is what is
+  // held here. On a true touch screen two fingers on the cover do not scroll:
+  // the cover takes every touch on it for itself, so that one finger drags it.
+  test('a turn of the wheel over the cover scrolls the page and leaves the cover where it is', async ({ page }) => {
     await teachCovered(page);
     await page.mouse.move(...(await pointOnScreen(page, 300, 200)));
 
-    // On the classroom panel, two fingers arrive as a trackpad's scroll does: as a turn of the wheel.
     await page.mouse.wheel(0, 300);
 
     await expect.poll(() => scrolledTo(page)).toBe(300);

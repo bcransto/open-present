@@ -276,9 +276,12 @@ covered.
 - **When it covers the whole page again.** When the page is turned, when the revealer is turned on,
   and when teaching begins. How far it was pulled is kept nowhere: not for a page that is turned
   back to, and not when the app is closed.
-- **Scrolling.** Two fingers on the cover scroll a portrait page, as anywhere else, and one finger
-  drags the cover. Held near the top or bottom of the page area, the page scrolls under it, as it
-  does under a dragged object. On a page taller than the window the strip that is left can be out
+- **Scrolling.** On the classroom panel, which sends two fingers as a trackpad does, two fingers on
+  the cover scroll a portrait page as anywhere else, and one finger drags the cover. That is tested
+  as a turn of the mouse's wheel, which is what the panel sends, and has not been tried on the
+  panel itself. On a true touch screen it is not so: the cover takes every touch on it, so that
+  one finger drags it, and two fingers on the cover do not scroll the page. Held near the top or bottom of the page area, the page
+  scrolls under a cover that is being dragged, as it does under a dragged object. On a page taller than the window the strip that is left can be out
   of sight below, and is reached by scrolling.
 - **What still reaches under it.** A stroke of the pen or the eraser, or a drag of an object, that
   starts on the part that shows and runs on past the edge carries on under the cover.
@@ -778,9 +781,9 @@ A check beside it holds that an object turned five degrees further still fails.
   clipboard of its own, so they do not touch what you have copied on the Mac. It also means they
   do not prove the Mac's own clipboard carries a clip from one Chrome window to another.
 - **Revealer tests**, in `revealer.spec.ts`, turn the revealer on and off, pull its cover with the
-  mouse and with an emulated finger, and reload the window to see that on or off was remembered.
-  Two fingers scrolling are stood in for by a turn of the mouse's wheel, which is how the classroom
-  panel sends them.
+  mouse and with one emulated finger, and reload the window to see that on or off was remembered.
+  No test puts two fingers on the cover. The one about scrolling over it turns the mouse's wheel,
+  which is how the classroom panel sends two fingers, and says so in its name.
 - **Redraw tests**, in `redraw.spec.ts`, watch a page full of ink while one thing is done to it,
   and list what the page drawer touched. It must be only what changed: a new stroke, not every
   stroke. That is what keeps a full page as quick to write on as an empty one.
