@@ -71,12 +71,21 @@
   // If any of those changes while something is being dragged or drawn, by a
   // key pressed part-way, such as Delete or Undo, or by a second finger on a
   // button, the gesture is dropped: it was for something that is no longer
-  // so. The page is a new one each time anything on it changes, and a
-  // gesture's own change comes after it has ended, so it never drops itself.
+  // so. A gesture's own change comes after it has ended, so it never drops
+  // itself.
+  //
+  // Each is held as a value of its own, so that only a different tool, mode
+  // or page counts. The page is a new object each time anything on it
+  // changes, and the same one otherwise: saving the lesson, or a change to
+  // another page, is told to everything that reads the lesson, and leaves
+  // this page, and a drag on it, as they were.
+  const tool = $derived(session.tool);
+  const mode = $derived(session.mode);
+  const page = $derived(session.page);
   $effect(() => {
-    void session.tool;
-    void session.mode;
-    void session.page;
+    void tool;
+    void mode;
+    void page;
     return () => workbench?.cancelGesture();
   });
 

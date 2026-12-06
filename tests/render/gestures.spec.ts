@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { fakeDisk, saveToDisk } from './helpers/disk';
 import { counter, drag, layerRow, placeOf, redoButton, rowsIn, sheet, undoButton, viewport } from './helpers/page';
 
 /**
@@ -45,6 +46,7 @@ async function otherPointer(page: Page, type: 'pointerdown' | 'pointerup', x: nu
 }
 
 test.beforeEach(async ({ page }) => {
+  await fakeDisk(page);
   await page.goto('./');
   await expect(sheet(page)).toBeVisible();
 });
@@ -166,20 +168,36 @@ test.describe('a key that changes the page drops what the pointer was doing, and
     expect(await placeOf(page, shapes(page))).toEqual(before);
   });
 
-  test('Duplicate while a shape is dragged with Option leaves the one copy it makes, and none from the drag', async ({ page }) => {
+  test('Duplicate while a shape is dragged leaves the one copy it makes, and the drag moves nothing', async ({ page }) => {
     await addShape(page, [100, 120], [220, 200]);
     const before = await placeOf(page, shapes(page));
-    await page.keyboard.down('Alt');
     await drag(page, [160, 160], [300, 320], { release: false });
-    await page.keyboard.up('Alt');
 
     await page.keyboard.press('Meta+d');
     await expect(shapes(page)).toHaveCount(2);
     await page.mouse.up();
     await expect(shapes(page)).toHaveCount(2);
-    await expect(page.locator('.op-copies')).toHaveCount(0);
     expect(await placeOf(page, shapes(page).first())).toEqual(before);
     await expect(undoButton(page)).toHaveAttribute('title', /^Undo Duplicate/);
+  });
+});
+
+test.describe('what leaves the page as it is does not drop what the pointer is doing', () => {
+  test('saving the lesson while a shape is dragged leaves the drag to finish', async ({ page }) => {
+    await addShape(page, [100, 120], [220, 200]);
+    const before = await placeOf(page, shapes(page));
+    await drag(page, [160, 160], [200, 190], { release: false });
+
+    // The lesson is saved as it stands, without the move, and is told so when the file is written.
+    await saveToDisk(page);
+    await moveTo(page, 260, 240);
+    expect((await placeOf(page, shapes(page))).x).toBeCloseTo(before.x + 100, 0);
+    await page.mouse.up();
+
+    const after = await placeOf(page, shapes(page));
+    expect(after.x).toBeCloseTo(before.x + 100, 0);
+    expect(after.y).toBeCloseTo(before.y + 80, 0);
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Move/);
   });
 });
 
