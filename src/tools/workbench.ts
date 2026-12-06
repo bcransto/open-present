@@ -58,6 +58,12 @@ export class Workbench {
    * has finished it.
    */
   #drawing: { drawing: Drawing; drop: () => void; finished: () => void } | null = null;
+  /**
+   * True from when a press finishes a drawing until the next press. If that
+   * press was the second of a double-click, the double-click was the
+   * drawing's, and is no tool's to act on.
+   */
+  #finishedByPress = false;
   readonly #edge: EdgeScroller;
   /** The selection being moved with the arrow keys, until the key is let go. */
   #nudging: Carry | null = null;
@@ -128,6 +134,7 @@ export class Workbench {
 
   #onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || this.#isOnScrollbar(event)) return;
+    this.#finishedByPress = false;
 
     if (this.#gesture) {
       // A second pointer, such as another finger, starts nothing while the first is at work.
@@ -206,6 +213,7 @@ export class Workbench {
       finished: () => {
         following.end();
         over();
+        this.#finishedByPress = true;
       },
     };
   }
@@ -247,6 +255,8 @@ export class Workbench {
   }
 
   #onDoubleClick = (event: MouseEvent): void => {
+    // The double-click that finished a drawing did that and nothing else, whatever tool finishing left in hand.
+    if (this.#finishedByPress) return;
     if (this.#editing.element || this.#view.overlay.isCover(event.target)) return;
     this.#tool.doubleClick?.(this.#pointer(event));
   };

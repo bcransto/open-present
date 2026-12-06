@@ -646,6 +646,22 @@ test.describe('the Shape tool draws a polygon corner by corner', () => {
     expect(rounded(second.points)).toEqual([[350, 300], [450, 300], [400, 380]]);
   });
 
+  test('a double-click that finishes it does nothing else: it does not open a text box under the last corner for typing', async ({ page }) => {
+    // Words on Upper, which stay above a polygon drawn on Middle.
+    const words: LessonObject = { id: 'o1', type: 'text', layer: 'upper', z: 0, x: 360, y: 360, width: 120, text: 'Words here', fontSize: 24, bold: false, italic: false, align: 'left', color: '#1c2530' } as LessonObject;
+    await open(page, [words]);
+    await freeform(page);
+    await clickAt(page, [350, 300], [450, 300]);
+    await page.mouse.dblclick(...(await pointOnScreen(page, 400, 375)));
+    await expectTool(page, 'Select');
+    await expect(polygonsOnPage(page)).toHaveCount(1);
+    await expect(page.locator('.op-text-editor')).toHaveCount(0);
+    expect(await selectedIds(page)).toEqual(['o2']);
+    // A double-click of its own, afterwards, opens the words as ever. Clear of the new polygon's handles, one of which is on that corner.
+    await page.mouse.dblclick(...(await pointOnScreen(page, 470, 384)));
+    await expect(page.locator('.op-text-editor')).toHaveCount(1);
+  });
+
   test('shows where a press would finish it: on the first corner, to which the line then runs, or on the last', async ({ page }) => {
     await freeform(page);
     await clickAt(page, ...ARROW);
