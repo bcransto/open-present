@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMAT_VERSION, LessonFormatError, parseLesson, serializeLesson } from '../../../src/format';
+import type { LessonObject } from '../../../src/format';
 import { MIGRATIONS, migrate } from '../../../src/format/migrate';
 import type { MigrationTable, RawLesson } from '../../../src/format/migrate';
 import { sampleLesson } from '../../helpers/sample';
@@ -158,6 +159,32 @@ describe('parseLesson', () => {
     expect(opened.warnings).toHaveLength(1);
     expect(opened.warnings[0]).toContain('read-only');
     expect(opened.lesson.formatVersion).toBe(FORMAT_VERSION + 1);
+  });
+
+  it('says so when the lesson holds objects of a kind this version cannot show, which it keeps', () => {
+    const raw = sampleLesson();
+    const sticker = { id: 'o7', type: 'sticker', layer: 'upper', z: 4, glitter: true } as LessonObject;
+    raw.pages[0]!.objects.push(sticker);
+    const one = parseLesson(raw);
+    expect(one.warnings).toEqual([
+      'This lesson holds 1 object of a kind this version of OpenPresent cannot show (sticker). It is kept, and saved with the lesson.',
+    ]);
+    expect(one.lesson.pages[0]!.objects[4]).toBe(sticker);
+    expect(one.readOnly).toBe(false);
+
+    raw.pages[0]!.objects.push({ id: 'o8', type: 'video', layer: 'base', z: 0 } as LessonObject, { id: 'o9', type: 'sticker', layer: 'upper', z: 5 } as LessonObject);
+    expect(parseLesson(raw).warnings).toEqual([
+      'This lesson holds 3 objects of kinds this version of OpenPresent cannot show (sticker, video). They are kept, and saved with the lesson.',
+    ]);
+  });
+
+  it('says both things of a newer lesson that holds such objects', () => {
+    const raw = { ...sampleLesson(), formatVersion: FORMAT_VERSION + 1 };
+    raw.pages[0]!.objects.push({ id: 'o7', type: 'sticker', layer: 'upper', z: 4 } as LessonObject);
+    const opened = parseLesson(raw);
+    expect(opened.warnings).toHaveLength(2);
+    expect(opened.warnings[0]).toContain('read-only');
+    expect(opened.warnings[1]).toContain('1 object of a kind this version of OpenPresent cannot show (sticker)');
   });
 
   it('refuses a newer lesson it cannot make sense of', () => {

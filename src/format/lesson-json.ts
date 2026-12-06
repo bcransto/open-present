@@ -1,6 +1,7 @@
 import { LessonFormatError } from './errors';
 import { MIGRATIONS, migrate } from './migrate';
 import type { MigrationTable, RawLesson } from './migrate';
+import { isKnownObject } from './types';
 import type { Lesson } from './types';
 import { describeIssue, validateLesson } from './validate';
 import type { Issue } from './validate';
@@ -38,6 +39,23 @@ function summarize(issues: readonly Issue[]): string {
 }
 
 /**
+ * What to tell the teacher about objects of kinds this build does not know,
+ * written by a newer one: how many there are and what they are called. They
+ * are on the pages, but nothing is drawn for them, so without this nobody
+ * would know they were there. Nothing to say if there are none.
+ */
+function unknownKinds(lesson: Lesson): string[] {
+  const unknown = lesson.pages.flatMap((page) => page.objects).filter((object) => !isKnownObject(object));
+  if (unknown.length === 0) return [];
+  const one = unknown.length === 1;
+  const kinds = [...new Set(unknown.map((object) => object.type))].sort().join(', ');
+  return [
+    `This lesson holds ${unknown.length} ${one ? 'object of a kind' : 'objects of kinds'} this version of OpenPresent cannot show (${kinds}). ` +
+      `${one ? 'It is' : 'They are'} kept, and saved with the lesson.`,
+  ];
+}
+
+/**
  * Turns a parsed lesson.json into a checked lesson: upgrades an older version,
  * opens a newer one read-only, and rejects anything else that breaks the format.
  */
@@ -66,7 +84,7 @@ export function parseLesson(raw: unknown, options: ParseOptions = {}): OpenedLes
       lesson: result.value,
       readOnly: true,
       migratedFrom: null,
-      warnings: [`${newer} It is open read-only.`],
+      warnings: [`${newer} It is open read-only.`, ...unknownKinds(result.value)],
     };
   }
 
@@ -84,7 +102,7 @@ export function parseLesson(raw: unknown, options: ParseOptions = {}): OpenedLes
     lesson: result.value,
     readOnly: false,
     migratedFrom: upgraded ? version : null,
-    warnings: [],
+    warnings: unknownKinds(result.value),
   };
 }
 
