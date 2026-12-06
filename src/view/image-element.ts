@@ -28,9 +28,28 @@ export function styleImage(element: HTMLElement, image: ImageObject, sources: Pi
   // The same file as before is left as it is, so that a move or a resize does not load it again.
   if (element.dataset.asset === image.asset) return;
   element.dataset.asset = image.asset;
+  showFile(element, image, sources);
+}
+
+/**
+ * Looks again for the file of a picture that was drawn empty because the
+ * lesson did not have it. A lesson's files can arrive without the picture
+ * changing: the same picture added again, or pasted from a lesson that has
+ * it. So this is asked every time the page is drawn, and does nothing for a
+ * picture that has its file, or whose file is there and could not be drawn.
+ */
+export function findImageFile(element: HTMLElement, image: ImageObject, sources: PictureSources): void {
+  if (element.dataset.missing !== undefined && sources.addressOf(image.asset) !== null) showFile(element, image, sources);
+}
+
+/** Points a picture's element at its file, or marks it empty if there is none to draw. */
+function showFile(element: HTMLElement, image: ImageObject, sources: PictureSources): void {
   element.querySelector('img')?.remove();
   const address = sources.addressOf(image.asset);
   element.classList.toggle('is-empty', address === null);
+  // Marked as missing, apart from empty: a file that is there and is no picture is not looked for again.
+  if (address === null) element.dataset.missing = '';
+  else delete element.dataset.missing;
   if (address === null) return;
 
   const img = document.createElement('img');

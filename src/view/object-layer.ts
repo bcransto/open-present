@@ -2,7 +2,7 @@ import { isKnownObject } from '../format';
 import type { AssetMap, KnownObject, ObjectType, Page } from '../format';
 import { classOffset, drawOrder, hasAction, isClassInk, isLocked, rotationOf } from '../model';
 import type { Locks } from '../model';
-import { createImageElement, styleImage } from './image-element';
+import { createImageElement, findImageFile, styleImage } from './image-element';
 import { createInkElement, styleInk } from './ink-element';
 import { PictureSources } from './picture-sources';
 import { createShapeElement, styleShape } from './shape-element';
@@ -33,6 +33,12 @@ interface Drawer<T extends KnownObject> {
   create(): HTMLElement;
   /** @param pictures where a kind that shows a file of the lesson's finds it */
   style(element: HTMLElement, object: T, page: Page, pictures: PictureSources): void;
+  /**
+   * For a kind whose drawing depends on more than the object itself: asked
+   * each time the page is drawn and the object has not changed, to put right
+   * what has changed around it. A picture's file may have arrived.
+   */
+  refresh?(element: HTMLElement, object: T, pictures: PictureSources): void;
 }
 
 /** Each kind of object is drawn once, here. A new kind does not compile until it is too. */
@@ -40,7 +46,7 @@ const DRAWERS: { [T in ObjectType]: Drawer<Extract<KnownObject, { type: T }>> } 
   text: { create: createTextElement, style: (element, object, page) => drawTextObject(element, object, page.size[0]) },
   shape: { create: createShapeElement, style: (element, object) => styleShape(element, object) },
   ink: { create: createInkElement, style: (element, object) => styleInk(element, object) },
-  image: { create: createImageElement, style: (element, object, _page, pictures) => styleImage(element, object, pictures) },
+  image: { create: createImageElement, style: (element, object, _page, pictures) => styleImage(element, object, pictures), refresh: findImageFile },
 };
 
 function drawerFor<T extends KnownObject>(object: T): Drawer<T> {
@@ -117,6 +123,8 @@ export class ObjectLayer {
         drawer.style(element, object, page, this.#pictures);
         drawn.object = object;
         drawn.pageWidth = pageWidth;
+      } else {
+        drawer.refresh?.(element, object, this.#pictures);
       }
 
       this.#place(drawn, object);

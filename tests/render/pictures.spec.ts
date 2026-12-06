@@ -83,6 +83,18 @@ test.describe('a picture on a page', () => {
     await expect(drawn(page, 'o1')).toHaveClass(/is-selected/);
   });
 
+  test('whose file was missing is drawn as soon as the lesson has the file, when the same picture is added again', async ({ page }) => {
+    // The path its file would have, which is made from what is in it.
+    const path = await addAsset(new Map(), quartersPng(), 'png');
+    await openLessonFile(page, 'Pictures', writeLessonFile({ lesson: lessonWith([picture('o1', path)]), assets: new Map() }));
+    await expect(drawn(page, 'o1')).toHaveClass(/is-empty/);
+
+    await addPictureFile(page, 'quarters.png', quartersPng());
+    await picturesDrawn(page, 2);
+    await expect(drawn(page, 'o1')).not.toHaveClass(/is-empty/);
+    await expect(page.locator('.op-image.is-empty')).toHaveCount(0);
+  });
+
   test('whose file cannot be drawn is an empty box too', async ({ page }) => {
     const assets: AssetMap = new Map();
     const broken = await addAsset(assets, new TextEncoder().encode('This is not a picture.'), 'png');
