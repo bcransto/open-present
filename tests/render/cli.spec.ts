@@ -4,8 +4,9 @@ import { expect, test } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { InkObject, Lesson, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../src/format';
+import { PAGE_AREA_IN_THE_APP } from '../../src/headless/api';
 import { STEP_NAMES } from '../../src/headless/steps';
-import { rotationOf, toHundredths } from '../../src/model';
+import { toHundredths } from '../../src/model';
 import { boundsAround } from '../../src/model/geometry';
 import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
 import { buildPdf } from '../helpers/minimal-pdf';
@@ -61,32 +62,12 @@ const { threshold, maxDiffPixels } = PICTURE;
  * beside this file that is not kept, so that a difference is reported the
  * usual way, with both pictures and what differs between them.
  */
-function expectSamePicture(testInfo: TestInfo, fromTheTool: Buffer, fromTheApp: Buffer, name: string, allowed: number = maxDiffPixels): void {
+function expectSamePicture(testInfo: TestInfo, fromTheTool: Buffer, fromTheApp: Buffer, name: string): void {
   const path = testInfo.snapshotPath(`${name}.png`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, fromTheApp);
-  expect(fromTheTool, name).toMatchSnapshot(`${name}.png`, { threshold, maxDiffPixels: allowed });
+  expect(fromTheTool, name).toMatchSnapshot(`${name}.png`, { threshold, maxDiffPixels });
 }
-
-/**
- * How many pixels may differ between the tool's picture and the app's on a
- * page that holds something turned to a slant.
- *
- * Chrome smooths the slanted edge of a turned element a little differently
- * depending on where the sheet is on the screen, even a whole pixel over. The
- * app has its sheet beside its panels and the tool has it in the corner of a
- * bare page. Measured on the Mac: with the tool's sheet put where the app's
- * is, the two pictures of the fixture of turned objects are the same in every
- * pixel. Where each normally is, they differ faintly along the slanted edges,
- * and the comparison takes all but six of those pixels for the smoothing they are.
- *
- * So such a page is allowed this many, which is still a small part of the
- * smallest thing on it. The test after the fixtures checks that this has not
- * made the comparison blind: an object turned five degrees further fails it.
- */
-const ALLOWED_ON_A_SLANT = 16;
-
-const hasASlant = (objects: readonly LessonObject[]): boolean => objects.some((object) => rotationOf(object) % 90 !== 0);
 
 test.describe('the tool draws a page as the app does', () => {
   /** The app's own picture of a fixture page: the one fixtures.spec.ts checks the app against. */
@@ -111,13 +92,26 @@ test.describe('the tool draws a page as the app does', () => {
 
           await op('draw', fixture.path, '--page', String(index + 1), '--mode', mode, '--width', String(width), '--out', out);
 
-          expectSamePicture(testInfo, readFileSync(out), fromTheApp, name, hasASlant(lessonPage.objects) ? ALLOWED_ON_A_SLANT : maxDiffPixels);
+          expectSamePicture(testInfo, readFileSync(out), fromTheApp, name);
         });
       }
     }
   }
 
-  test('a page of turned objects with one turned five degrees further is not taken for the same picture', async ({}, testInfo) => {
+  test('the tool has its page area where the app has its own, while preparing and while teaching', async ({ page }) => {
+    // A slanted edge is smoothed by where it falls on the screen, so the tool's sheet has to be on the pixels the app's is on.
+    await fakeDisk(page);
+    await page.goto('./');
+    const pageArea = async (): Promise<{ left: number; top: number }> => {
+      const box = (await page.locator('.op-viewport').boundingBox())!;
+      return { left: box.x, top: box.y };
+    };
+    expect(await pageArea()).toEqual(PAGE_AREA_IN_THE_APP.prep);
+    await teach(page);
+    expect(await pageArea()).toEqual(PAGE_AREA_IN_THE_APP.teach);
+  });
+
+  test('a page of turned objects with one turned five degrees further, or one degree, is not taken for the same picture', async ({}, testInfo) => {
     const fixture = fixtures.find((each) => each.name === 'turned')!;
     const name = pictureName(fixture, 1, 'prep');
     const fromTheApp = appsPicture(name);
@@ -129,13 +123,53 @@ test.describe('the tool draws a page as the app does', () => {
     const out = testInfo.outputPath('damaged.png');
 
     await op('draw', damaged, '--page', '1', '--mode', 'prep', '--width', String(pngWidth(fromTheApp) / 2), '--out', out);
+    // And one turned a single degree further, which moves its far corner about two points.
+    Object.assign(file.lesson.pages[0]!.objects.find((object) => object.id === 'o6')!, { rotation: 13 });
+    const slightly = testInfo.outputPath('slightly.op');
+    writeFileSync(slightly, writeLessonFile(file));
+    const oneDegree = testInfo.outputPath('slightly.png');
+    await op('draw', slightly, '--page', '1', '--mode', 'prep', '--width', String(pngWidth(fromTheApp) / 2), '--out', oneDegree);
 
     const path = testInfo.snapshotPath('damaged.png');
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, fromTheApp);
-    expect(readFileSync(out)).not.toMatchSnapshot('damaged.png', { threshold, maxDiffPixels: ALLOWED_ON_A_SLANT });
+    expect(readFileSync(out)).not.toMatchSnapshot('damaged.png', { threshold, maxDiffPixels });
+    expect(readFileSync(oneDegree)).not.toMatchSnapshot('damaged.png', { threshold, maxDiffPixels });
   });
 });
+
+/**
+ * The fixture pictures above are of the app in one size of window. These are
+ * of the app in windows of other widths, which leave the sheet a width that
+ * is no round number of pixels to the point, as a scrollbar on Linux does.
+ * At such a size every slanted edge is smoothed by where it falls on the
+ * screen's pixels, so this is where the tool's picture and the app's part
+ * company if the tool has its sheet anywhere but where the app has it.
+ */
+for (const windowWidth of [1085, 1093, 997]) {
+  test.describe(`the tool draws slanted edges as the app does, in a window ${windowWidth} wide`, () => {
+    test.use({ viewport: { width: windowWidth, height: 1400 }, deviceScaleFactor: 2 });
+
+    for (const name of ['polygons', 'turned']) {
+      for (const mode of MODES) {
+        test(`the fixture of ${name} in ${mode}`, async ({ page }, testInfo) => {
+          const fixture = fixtures.find((each) => each.version === 'v2' && each.name === name)!;
+          await fakeDisk(page);
+          await page.goto('./');
+          await openLessonFile(page, fixture.name, new Uint8Array(readFileSync(fixture.path)));
+          if (mode === 'teach') await teach(page);
+          await page.evaluate(() => document.fonts.ready);
+          await page.mouse.move(2, 2);
+          const fromTheApp = await sheet(page).screenshot({ scale: 'device' });
+
+          const out = testInfo.outputPath(`${name}.png`);
+          await op('draw', fixture.path, '--page', '1', '--mode', mode, '--width', String(pngWidth(fromTheApp) / 2), '--out', out);
+          expectSamePicture(testInfo, readFileSync(out), fromTheApp, `${name}-${mode}-${windowWidth}`);
+        });
+      }
+    }
+  });
+}
 
 test.describe('the tool says what is in a lesson', () => {
   test('checks a lesson, and says plainly when a file is not one', async ({}, testInfo) => {

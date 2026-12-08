@@ -6,6 +6,7 @@ import { PageView } from '../view/page-view';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import { PictureError, takeInPicture } from '../view/picture-file';
 import { describeLesson, runSteps, shownAfterTaps } from './steps';
+import { PAGE_AREA_IN_THE_APP } from './api';
 import type { Base64, Headless } from './api';
 
 const toBytes = (text: Base64): Uint8Array => Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
@@ -102,6 +103,10 @@ const headless: Headless = {
         cover,
       });
 
+    // The page area goes where the app has its own, so that the sheet is on the same pixels of the
+    // screen as the app's is, and every slanted edge on it is smoothed as the app smooths it.
+    const { left, top } = PAGE_AREA_IN_THE_APP[teaching ? 'teach' : 'prep'];
+    stage.style.margin = `${top}px 0 0 ${left}px`;
     // The view fits the page to the space it is given. Give it the space that
     // makes the sheet the width asked for, tall enough that width alone decides.
     stage.style.height = `${Math.ceil((width * page.size[1]) / page.size[0]) + 2 * PAGE_GUTTER + 200}px`;

@@ -831,11 +831,17 @@ The same file holds the tool's picture of a page under the revealer to the app's
 and with the cover where a drag left it and a button tapped on the part that shows. It checks too
 that a cover three points further down is not taken for the same picture.
 
-A page that holds something turned to a slant is allowed 16 differing pixels in that comparison,
-where other pages are allowed 4. Chrome smooths a slanted edge a little differently depending on
-where the sheet is on screen, and the app and the tool put it in different places. With the tool's
-sheet put where the app's is, the two pictures of the turned fixture are the same in every pixel.
-A check beside it holds that an object turned five degrees further still fails.
+A slanted edge is the hard case in that comparison. Chrome smooths one by where it falls on the
+screen's pixels, worked out from its place on the whole screen and not on the sheet. So the tool
+puts its page area where the app has its own, under the top bar and, while preparing, beside the
+layers panel (`PAGE_AREA_IN_THE_APP` in `src/headless/api.ts`, which a test holds to the app's
+layout). Its sheet is then on the very pixels the app's is on, and a page full of slanted edges is
+held to the same four pixels as any other. Before that the tool's sheet was in the corner of its
+page, and a slanted page was allowed sixteen. The fixture of polygons outgrew that on Linux, where
+a scrollbar leaves the sheet a width that is no round number of pixels to the point: 40 differed.
+The same file draws the polygons and the turned objects in windows of three other widths, to keep
+such sizes covered on every system, and checks that an object turned one degree further still
+fails.
 
 ### Tests
 

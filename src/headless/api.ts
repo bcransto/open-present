@@ -9,6 +9,30 @@ import type { LessonDescription, Step, StepResult } from './steps';
  * editing functions, the same page drawer and the same way of measuring text.
  * There is no second copy of any of them to drift apart.
  */
+/**
+ * Where the app has its page area in its window, in CSS pixels from the
+ * window's top-left corner: under the top bar, and while preparing, beside
+ * the layers panel. The bare page puts its own page area in the same place
+ * before a page is drawn for a picture.
+ *
+ * It matters to a picture. Chrome smooths a slanted edge by where it falls
+ * on the screen's pixels, and works that out from the edge's place on the
+ * whole screen, not on the sheet. With the sheet somewhere else, even a whole
+ * number of pixels over, the same edge is smoothed a shade differently here
+ * and there. Measured on a Mac on 8 December 2026, on the fixture of
+ * polygons with its sheet 505 pixels wide: 31 pixels differed between the
+ * tool's picture and the app's with the tool's sheet in the corner of its
+ * page, 17 with it moved across only, 30 with it moved down only, and none
+ * with it where the app has it.
+ *
+ * The app's own layout is in `src/App.svelte`. A test in
+ * `tests/render/cli.spec.ts` holds these numbers to it.
+ */
+export const PAGE_AREA_IN_THE_APP = {
+  prep: { left: 240, top: 44 },
+  teach: { left: 0, top: 44 },
+} as const;
+
 export interface Headless {
   /** Starts a new lesson: one empty portrait page. */
   create(title?: string): void;
