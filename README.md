@@ -293,7 +293,10 @@ its own place: it is shown where it was dragged to while teaching, and where it 
 preparing. A shape drawn in class was never prepared anywhere, so dragging it just moves it.
 **Reset Page** puts a page back for the next class, as one step that can be undone: everything
 dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is in the tool strip while teaching, and in the Page menu while
-preparing. A copy of a page is of the page as it was prepared.
+preparing. A copy of a page is of the page as it was prepared. While preparing, what was moved in class is drawn where it was prepared, so a page that carries
+such moves looks one way in Prep and another in Teach. The Layers panel says so: a note at its top
+says how many objects on the page were moved in class, with a Reset Page button, and each of their
+rows has an arrow.
 
 **Buttons.** Any text box, shape, polygon or picture can show or hide other objects when tapped. Select it in Prep
 and tick its targets under Action. What a tap shows or hides lasts for the teaching session and

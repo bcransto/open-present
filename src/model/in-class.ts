@@ -32,6 +32,19 @@ export function classOffset(object: LessonObject): [dx: number, dy: number] {
 }
 
 /**
+ * The objects on a page that have been moved in class: each is shown
+ * somewhere else while teaching than where it was prepared, which is where it
+ * is shown while preparing. In the order they sit on the page. Whatever tells
+ * the teacher that a page is carrying moves from a class asks here.
+ */
+export function movedInClassOn(page: Page): LessonObject[] {
+  return page.objects.filter((object) => {
+    const [dx, dy] = classOffset(object);
+    return dx !== 0 || dy !== 0;
+  });
+}
+
+/**
  * An object as it was prepared: without how far it has been dragged in class.
  * That happened to the original, in a class, so a copy of an object is made
  * from this. The very same object if it was never moved.

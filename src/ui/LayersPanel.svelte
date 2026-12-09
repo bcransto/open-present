@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LAYERS } from '../format';
   import type { LessonObject, PreparedLayer } from '../format';
-  import { drawOrder, hasAction, isClassInk, isLocked, objectKind, objectName } from '../model';
+  import { drawOrder, hasAction, isClassInk, isLocked, movedInClassOn, objectKind, objectName } from '../model';
   import { followPointer } from '../tools/follow';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
@@ -29,6 +29,10 @@
   const classInk = $derived(classLayer.filter(isClassInk).map((stroke) => stroke.id));
   const madeInClass = $derived(classLayer.filter((object) => !isClassInk(object)));
   const background = $derived(session.page.background);
+  // What was dragged while teaching. It is drawn here where it was prepared,
+  // and somewhere else while teaching, so the panel says so: otherwise the
+  // page jumps when the mode changes and nothing says why.
+  const moved = $derived(new Set(movedInClassOn(session.page).map((object) => object.id)));
 
   // ---- Dragging rows ----
   //
@@ -146,6 +150,13 @@
     >
       <svg viewBox="0 0 20 20" aria-hidden="true"><KindIcon kind={objectKind(item)} /></svg>
       <span class="name">{name}</span>
+      <!-- It was dragged in class, and is drawn there, not here, while teaching. -->
+      {#if moved.has(item.id)}
+        <svg class="moved-mark" viewBox="0 0 20 20" role="img" aria-label="Moved in class">
+          <title>Moved in class: while teaching it shows where it was dragged to</title>
+          <path d="M4 16 14 6M9 6h5v5" />
+        </svg>
+      {/if}
       <!-- Tapping it while teaching shows or hides something. -->
       {#if hasAction(item)}
         <svg class="tap" viewBox="0 0 20 20" role="img" aria-label="Has a tap action">
@@ -191,6 +202,26 @@
 
 <aside class="panel" aria-label="Layers" bind:this={panel}>
   <h2>Layers</h2>
+
+  <!-- Only when the page carries moves from a class. Reset Page is in the
+       page's menu too, but nothing there says that there is anything to reset. -->
+  {#if moved.size > 0}
+    <section class="moved" role="status" aria-label="Moved in class">
+      <p>
+        {moved.size === 1 ? '1 object on this page was' : `${moved.size} objects on this page were`} moved in class. While teaching,
+        {moved.size === 1 ? 'it shows where it was' : 'they show where they were'} dragged to, not where
+        {moved.size === 1 ? 'it is' : 'they are'} here.
+      </p>
+      <button
+        type="button"
+        class="clear"
+        title="Puts back what was moved while teaching, and empties the class layer"
+        onclick={() => session.resetPage()}
+      >
+        Reset Page
+      </button>
+    </section>
+  {/if}
 
   <!-- What was made while teaching. Its rows are dragged down to keep what
        they stand for, and nothing is dragged up into it. -->
@@ -386,6 +417,25 @@
     background: none;
     color: var(--text-disabled);
     cursor: default;
+  }
+
+  /* The note that the page carries moves from a class. */
+  .moved {
+    margin: 0 8px 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    font-size: 0.8125rem;
+    color: var(--text);
+  }
+
+  .moved p {
+    margin: 0 0 8px;
+  }
+
+  .moved-mark {
+    color: var(--accent, #0b6e8f);
   }
 
   .empty {

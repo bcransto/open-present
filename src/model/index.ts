@@ -35,7 +35,7 @@ export {
   touchesBox,
 } from './kinds';
 export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
-export { asPrepared, canMoveInClass, classInkOn, classOffset, footingInClass, isClassInk } from './in-class';
+export { asPrepared, canMoveInClass, classInkOn, classOffset, footingInClass, isClassInk, movedInClassOn } from './in-class';
 export { PASTE_STEP, canBeCopied, landing } from './clipboard';
 export { handlesOf, keepsProportions, resizePatch } from './resize';
 export { PICTURE_MARGIN, pictureBox } from './picture';

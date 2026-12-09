@@ -55,8 +55,8 @@
       Unlock Everything on This Page
     </button>
     <hr />
-    <!-- What happened in class is not shown while preparing, so this is where
-         a page is put back for the next class before teaching starts. -->
+    <!-- Where a page is put back for the next class before teaching starts.
+         The layers panel says when there is something moved to put back. -->
     <button type="button" role="menuitem" disabled={!session.canResetPage} onclick={() => choose(() => session.resetPage())}>
       Reset Page for the Next Class
     </button>
