@@ -32,7 +32,7 @@ function lesson(moved: Array<[number, number] | null> = []): Lesson {
   };
 }
 
-const note = (page: Page): Locator => layers(page).getByRole('status', { name: 'Moved in class' });
+const note = (page: Page): Locator => layers(page).getByRole('note', { name: 'Moved in class' });
 const mark = (page: Page, row: string): Locator => layerRow(page, row).getByRole('img', { name: 'Moved in class' });
 const drawn = (page: Page, id: string): Locator => page.locator(`.op-object[data-object-id="${id}"]`);
 

@@ -206,7 +206,7 @@
   <!-- Only when the page carries moves from a class. Reset Page is in the
        page's menu too, but nothing there says that there is anything to reset. -->
   {#if moved.size > 0}
-    <section class="moved" role="status" aria-label="Moved in class">
+    <section class="moved" role="note" aria-label="Moved in class">
       <p>
         {moved.size === 1 ? '1 object on this page was' : `${moved.size} objects on this page were`} moved in class. While teaching,
         {moved.size === 1 ? 'it shows where it was' : 'they show where they were'} dragged to, not where
