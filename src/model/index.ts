@@ -61,6 +61,8 @@ export {
   PEN_COLOURS,
   PEN_WIDTHS,
   addPenPoint,
+  DEFAULT_PENS,
+  PEN_HOLDERS,
   inkBounds,
   inkMiddle,
   inkPath,
@@ -69,7 +71,7 @@ export {
   strokeTouches,
   toHundredths,
 } from './ink';
-export type { PenStyle } from './ink';
+export type { PenHolder, PenStyle, PenStyles } from './ink';
 export { drawOrder, nextZ } from './order';
 export {
   DEFAULT_PAINT,

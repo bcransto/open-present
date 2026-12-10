@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
+import { DEFAULT_PENS } from '../../../src/model';
+import { pensAsLeft, rememberPens, rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
 /** A stand-in for the browser's local storage, which shows what is in it. */
@@ -72,5 +73,32 @@ describe('whether the revealer is on, as remembered on this Mac', () => {
     expect(revealerWasOn(() => broken)).toBe(false);
     expect(() => rememberRevealer(true, () => broken)).not.toThrow();
     expect(() => rememberRevealer(false, () => broken)).not.toThrow();
+  });
+});
+
+describe('what each pen draws with, as remembered on this Mac', () => {
+  it('is the pen every lesson starts with when nothing has been remembered', () => {
+    expect(pensAsLeft(() => storage())).toEqual(DEFAULT_PENS);
+  });
+
+  it('is what was remembered, each holder with its own', () => {
+    const kept = storage();
+    const pens = { ...DEFAULT_PENS, 'epson-2': { color: '#c0392b', width: 6 } };
+    rememberPens(pens, () => kept);
+    expect(pensAsLeft(() => kept)).toEqual(pens);
+  });
+
+  it('starts as new for a holder whose kept style cannot be read, and keeps the rest', () => {
+    const kept = storage({
+      'openpresent.pens': JSON.stringify({ hand: { color: '#0b6e8f', width: 1.5 }, 'epson-1': { color: 7, width: 3 }, 'epson-2': { color: '#000', width: -1 } }),
+    });
+    expect(pensAsLeft(() => kept)).toEqual({ ...DEFAULT_PENS, hand: { color: '#0b6e8f', width: 1.5 } });
+    expect(pensAsLeft(() => storage({ 'openpresent.pens': 'not json' }))).toEqual(DEFAULT_PENS);
+    expect(pensAsLeft(() => storage({ 'openpresent.pens': 'null' }))).toEqual(DEFAULT_PENS);
+  });
+
+  it('does without the browser’s storage where a page may not use it', () => {
+    expect(pensAsLeft(refused)).toEqual(DEFAULT_PENS);
+    expect(() => rememberPens(DEFAULT_PENS, refused)).not.toThrow();
   });
 });

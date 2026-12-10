@@ -3,7 +3,8 @@
   import Menu from './Menu.svelte';
   import type { Files } from './files';
 
-  let { files }: { files: Files } = $props();
+  // `connectPens` is there only in a browser that can read an Epson projector's pens.
+  let { files, connectPens }: { files: Files; connectPens?: () => Promise<void> } = $props();
 
   let pdfPicker: HTMLInputElement;
 
@@ -40,6 +41,10 @@
     <button type="button" role="menuitem" onclick={() => choose(() => files.saveAs())}>
       Save As… <kbd>{keyFor('file.saveAs')}</kbd>
     </button>
+    {#if connectPens}
+      <hr />
+      <button type="button" role="menuitem" onclick={() => choose(connectPens)}>Connect Epson Pens…</button>
+    {/if}
   {/snippet}
 </Menu>
 

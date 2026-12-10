@@ -6,14 +6,14 @@
   import type { Files } from './files';
   import type { Session } from './session.svelte';
 
-  let { session, files }: { session: Session; files: Files } = $props();
+  let { session, files, connectPens }: { session: Session; files: Files; connectPens?: () => Promise<void> } = $props();
 
   const pageNumber = $derived(session.pageIndex + 1);
 </script>
 
 <header class="bar" data-mode={session.mode}>
   <div class="start">
-    <FileMenu {files} />
+    <FileMenu {files} {connectPens} />
     <!-- Pages are rearranged while preparing a lesson, not while giving it. -->
     {#if session.mode === 'prep'}
       <PageMenu {session} />
