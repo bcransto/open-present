@@ -70,13 +70,35 @@ pointer the Epson driver gives macOS. Both are plausible:
   that, the OS pointer itself is wrong on an extended display, and "never draw from the HID
   coordinates" (below) would have to be reversed.
 
-**Result, 2026-12-10, on the extended display:** with the pen's range laid over the projector's
-display, the coloured HID strokes track the pen, and the grey OS-pointer dots are on target too.
-So Epson's driver places the pointer correctly on an extended, non-main display, the earlier
-offset was the probe's canvas mapping, and the design below stands: positions from pointer
-events, HID only to tell the pens apart. With "log reports" unticked the drawing was fast, so
-the slowness was the probe's own per-report logging. The gap between the HID tip-down and the
-OS `pointerdown` has not been read off yet.
+**Result, 2026-12-10, on the extended display** (built-in display main at 0,0; "EPSON PJ"
+1920×1080 at 1470,0, not main):
+
+- **macOS gives no pointer from the pens at all.** The cursor does not move on either display,
+  and the page receives no `pointerdown`, `mousedown`, touch or click from a pen tap. An earlier
+  note here said the OS pointer was on target; that was wrong, and the grey dots seen then came
+  from the mouse.
+- **The HID reports do arrive, and are right.** Both pens' tip-downs show in the log, and with the
+  pen's range laid over the projector's display the coloured strokes track the pen.
+- With "log reports" unticked the drawing is fast. The slowness seen first was the probe's own
+  per-report logging, and the offset was its stretching the range over the canvas.
+
+**What this changes.** In this setup the HID coordinates are the *only* input the pens give, so
+the design below, which takes positions from pointer events and says "never draw from the HID
+coordinates", **does not work here and must be reversed**: the app has to make strokes from the
+HID reports. The parts of the design that still hold are the decoder, the connection, and a style
+for each pen. What is new:
+
+- **Mapping.** Pen 0..1 → the projector's display (`getScreenDetails()`, which needs the
+  window-management permission) → the viewport (subtract its place on the desktop) → the page.
+  The probe's `place()` does this. The viewport's place is exact when learned from any mouse
+  event (`screenX − clientX`), and a guess from `window.screenX/outerHeight` before one arrives.
+- **No pointer events to match or suppress.** The matching window, and unknowns 1 and 2 below,
+  no longer apply in this setup. Two pens at once also becomes cheap, since nothing from the OS
+  has to be suppressed; it is still out of scope until the user asks.
+- **Everything a pointer does must be done from HID:** hitting the toolbar and presets, not only
+  drawing. That is the large part of the work, and it is not designed yet.
+- When the projector is mirrored or is the main display, the driver may well give a pointer as
+  the first session assumed. That has not been rechecked, and is not the setup that matters.
 
 The probe now measures both. Press **Screens…** (Chrome asks once for window management), pick
 the projector's display in the list, untick "log reports", and draw on the canvas:
