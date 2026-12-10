@@ -88,8 +88,13 @@ async function fakeProjector(page: Page): Promise<void> {
   });
 }
 
-type PenState = 'down' | 'near' | 'gone';
-const SWITCHES: Record<PenState, number> = { down: 0x11, near: 0x10, gone: 0x00 };
+/**
+ * `held` is with the button on the pen's side pressed. The projector then
+ * says the tip is down as well, whether the pen is touching the screen or
+ * not. `pressing` is the one report it sends first, with the button alone.
+ */
+type PenState = 'down' | 'near' | 'gone' | 'pressing' | 'held';
+const SWITCHES: Record<PenState, number> = { down: 0x11, near: 0x10, gone: 0x00, pressing: 0x12, held: 0x13 };
 
 /** Puts a pen at a point of the window, in pixels from its top-left corner. */
 async function pen(page: Page, which: 1 | 2, state: PenState, x: number, y: number): Promise<void> {
@@ -99,6 +104,13 @@ async function pen(page: Page, which: 1 | 2, state: PenState, x: number, y: numb
     },
     [which, x, y, SWITCHES[state]] as const,
   );
+}
+
+/** Presses the button of a pen held near a point of the window, as the projector reports it, and leaves it held. */
+async function pressButton(page: Page, which: 1 | 2, x: number, y: number): Promise<void> {
+  await pen(page, which, 'near', x, y);
+  await pen(page, which, 'pressing', x, y);
+  await pen(page, which, 'held', x, y);
 }
 
 /** Taps a pen on the middle of something on the page. */
@@ -220,5 +232,64 @@ test.describe("an Epson projector's pens", () => {
     await pen(page, 1, 'down', box.x + 300, box.y + 100);
     await pen(page, 1, 'gone', box.x + 300, box.y + 100);
     await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('rub out with the button held, touching the screen or not, and draw again once it is let go', async ({ page }) => {
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(1);
+
+    const box = (await sheet(page).boundingBox())!;
+    await pressButton(page, 1, box.x + 200, box.y + 140);
+    for (const y of [160, 180, 200, 220, 240, 260]) await pen(page, 1, 'held', box.x + 200, box.y + y);
+    await pen(page, 1, 'near', box.x + 200, box.y + 260);
+    await expect(ink(page)).toHaveCount(0);
+
+    // The pen is the pen again, and the button was not taken for a click, which would have put the ink back.
+    await expectTool(page, 'Pen');
+    await penStroke(page, 1, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('undo at a click of the button, and draw nothing for the touch the projector makes up', async ({ page }) => {
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(1);
+    const box = (await sheet(page).boundingBox())!;
+    await pressButton(page, 1, box.x + 200, box.y + 300);
+    // Pressing the button jogs the pen.
+    await pen(page, 1, 'held', box.x + 203, box.y + 308);
+    await pen(page, 1, 'near', box.x + 203, box.y + 308);
+    await expect(ink(page)).toHaveCount(0);
+  });
+
+  test('swap the pen and the arrow when the button is held, without waiting for it to be let go', async ({ page }) => {
+    await expectTool(page, 'Select');
+    await pressButton(page, 1, 400, 300);
+    await expectTool(page, 'Pen');
+    await pen(page, 1, 'near', 400, 300);
+    await expectTool(page, 'Pen');
+
+    await pressButton(page, 2, 400, 300);
+    await expectTool(page, 'Select');
+    await pen(page, 2, 'near', 400, 300);
+  });
+
+  test('press nothing with the touch the projector makes up when the button is clicked over a button', async ({ page }) => {
+    const box = (await toolButton(page, 'Eraser').boundingBox())!;
+    await pressButton(page, 1, box.x + box.width / 2, box.y + box.height / 2);
+    await pen(page, 1, 'near', box.x + box.width / 2, box.y + box.height / 2);
+    await expectTool(page, 'Select');
+  });
+
+  test('carry on with a stroke when the button is pressed part way through it', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    await pen(page, 1, 'down', box.x + 100, box.y + 100);
+    await pen(page, 1, 'down', box.x + 200, box.y + 100);
+    await pen(page, 1, 'held', box.x + 300, box.y + 100);
+    await pen(page, 1, 'gone', box.x + 300, box.y + 100);
+    await expect(ink(page)).toHaveCount(1);
+    await expectTool(page, 'Pen');
   });
 });

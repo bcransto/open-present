@@ -49,7 +49,19 @@ What was seen:
 - **Hover:** `InRange` goes to 1 before the tip touches. Tip down gives `0x11`, hover gives
   `0x10`, and leaving gives `0x00`, once, at the last position.
 - **Pressure is binary:** 0 when up, 32767 when down. There is no real pressure, so don't use it.
-- BarrelSwitch, Invert and Eraser never changed. These pens may have no button or eraser end.
+- **BarrelSwitch is the button on the pen's side** (found by the user, 2026-12-10; nobody had
+  pressed it in the first session). The projector only reports it while the pen is within two or
+  three inches of the screen, so it cannot be used from across the room.
+- **With the button pressed the projector says the tip is down too**, at full pressure, whether
+  the pen touches the screen or not. From a log of the real thing:
+  - Hovering, button pressed and let go: `10 … 10`, one `12`, then `13 … ff 7f` for as long as it
+    is held (150 ms in that click), then `10`. So a hover with the button held cannot be told
+    from a touch with it held, by the tip or by the pressure.
+  - Touching, then the button pressed and let go: `11 …`, `13 …`, then one `10` (a lift that did
+    not happen) and `11` again 20 ms later.
+  - In that 150 ms click the hovering pen moved about 3 pixels across and 8 down. Pressing the
+    button jogs the pen.
+- Invert and Eraser never changed. These pens seem to have no eraser end.
 - While the tip is held still, the projector repeats the same report, about 8 times. That is
   harmless.
 - No reports arrived from touch (device C) or from any vendor collection. Either nobody touched
@@ -110,7 +122,13 @@ The app reads the pens through WebHID and sends the page what a mouse would have
 dragging and the buttons all work unchanged. The README's "An Epson projector's pens" says what a
 teacher sees. The code is in `src/input/`:
 
-- `epson.ts` reads the 7-byte report: which pen, tip, in range, and where from 0 to 1.
+- `epson.ts` reads the 7-byte report: which pen, tip, side button, in range, and where from 0
+  to 1.
+- `pen-button.ts` tells the side button's uses apart by time and by how far the pen goes, since
+  the tip says nothing while the button is held: let go soon is a click (undo), held half a
+  second is a long press (swap Pen and Select), and gone more than 30 pixels is a drag (rub
+  out, touching or not). A button pressed part way through a stroke is ignored. `App.svelte`
+  holds which does what.
 - `place.ts` puts that in the window: onto the projector's display, then less the window's corner.
 - `pen-pointer.ts` decides what to send: press, moves, release, click, double click. One pen at a
   time. A small wobble at the start of a press on anything but the page counts as holding still.
@@ -121,6 +139,13 @@ Each pen has its own colour and width in the session (`penHolder`, `pens`), reme
 
 ## Still to try on the projector
 
+0. **The side button in the app.** The first build believed the tip while the button was held,
+   and on the projector a hover with the button did nothing but turn the eraser on. It was
+   rebuilt from the log above and has not been tried on the projector since. To try: hold the
+   button and sweep over a stroke, click it to undo, hold it still half a second to swap Pen and
+   Select. Say if 30 pixels is the wrong distance for a sweep, or half a second the wrong wait.
+   Letting go of the button during a real stroke splits the stroke in two, because of the lift
+   the projector makes up; nothing is done about that.
 1. **Which physical pen is report 1 and which is report 2.** The app does not need to know, since
    each keeps whatever colour it is given, but the notes should say.
 2. **Taps.** Whether `STEADY` (6 pixels) and the double-tap reach in `pen-pointer.ts` suit a hand

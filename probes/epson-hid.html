@@ -25,6 +25,7 @@
     <button id="connect">Connect Epson…</button>
     <button id="features" disabled>Read feature reports</button>
     <button id="clear">Clear</button>
+    <button id="copy">Copy log</button>
     <select id="screen" title="What the pen's 0..32767 range is laid over"><option value="">map pen onto: this canvas</option></select>
     <button id="screens">Screens…</button>
     <label><input type="checkbox" id="logRaw"> log reports</label>
@@ -344,6 +345,17 @@ $('screen').onchange = () => {
   log(target ? `pen range laid over ${target.width}×${target.height} at ${target.left},${target.top}` : 'pen range laid over the canvas');
 };
 
+// Copies the whole log, oldest line first so it reads in the order things happened.
+$('copy').onclick = async () => {
+  const text = [...logLines].reverse().join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    $('copy').textContent = `Copied ${logLines.length} lines`;
+  } catch {
+    $('copy').textContent = 'Could not copy';
+  }
+  setTimeout(() => { $('copy').textContent = 'Copy log'; }, 1500);
+};
 $('clear').onclick = () => { ctx.clearRect(0, 0, pad.width, pad.height); logLines.length = 0; scheduleLog(); };
 
 // What the OS already hands Chrome, in grey, for comparison.

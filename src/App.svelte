@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { flushSync, onMount } from 'svelte';
   import { CLIP_TYPE } from './format';
   import ControlsPanel from './ui/ControlsPanel.svelte';
   import LayersPanel from './ui/LayersPanel.svelte';
@@ -15,6 +15,7 @@
   import { Pictures } from './ui/pictures';
   import { Session } from './ui/session.svelte';
   import { listenForShortcuts } from './ui/shortcuts';
+  import type { ToolId } from './tools/types';
   import type { PageView } from './view/page-view';
 
   // Only the page area can say how big text is drawn, and it is made after
@@ -38,7 +39,30 @@
   // An Epson projector's pens, which on a second display reach the app only
   // this way. Each draws in its own colour, so the session is told which one
   // is about to press.
-  const epsonPens = new EpsonPens((pen) => session.setPenHolder(pen === 1 ? 'epson-1' : 'epson-2'));
+  // The button on a pen's side: held while the pen is swept over the page it
+  // rubs out, a click of it undoes, and a long press swaps the pen for the
+  // arrow and back.
+  let toolBeforeErasing: ToolId | null = null;
+  const epsonPens = new EpsonPens({
+    press: (pen) => session.setPenHolder(pen === 1 ? 'epson-1' : 'epson-2'),
+    erasing: (on) => {
+      if (on) {
+        toolBeforeErasing = session.tool;
+        session.setTool('eraser');
+        // A change of tool drops whatever press is under way on the page, a
+        // moment later. That must be over before this pen's press begins,
+        // or it would be the one dropped.
+        flushSync();
+      } else if (toolBeforeErasing) {
+        session.setTool(toolBeforeErasing);
+        toolBeforeErasing = null;
+      }
+    },
+    button: (did) => {
+      if (did === 'click') session.undo();
+      else session.setTool(session.tool === 'pen' ? 'select' : 'pen');
+    },
+  });
 
   const CONNECTED: Record<Connected, string> = {
     both: 'Both Epson pens are connected.',
