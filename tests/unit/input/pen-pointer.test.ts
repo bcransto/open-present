@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { DOUBLE_TAP_TIME, PenPointer, STEADY } from '../../../src/input/pen-pointer';
+import type { PenInWindow, Surface } from '../../../src/input/pen-pointer';
+import type { PenNumber } from '../../../src/input/epson';
+
+/**
+ * A stand-in for the page: a strip of named things side by side, each 100
+ * pixels wide, with nothing beyond them. It writes down what it is sent.
+ */
+function strip(...names: string[]): Surface<string> & { sent: string[]; presses: PenNumber[] } {
+  const sent: string[] = [];
+  return {
+    sent,
+    presses: [],
+    under: (x, y) => (y < 0 || x < 0 ? null : (names[Math.floor(x / 100)] ?? null)),
+    shared: (a, b) => (a === b ? a : null),
+    // Buttons are tapped. The page is drawn on.
+    steadies: (target) => target !== 'page',
+    pressing: (target) => void sent.push(`pressing ${target}`),
+    send: (type, target, how) =>
+      void sent.push(`${type} ${target ?? '-'} pen${how.pen} ${how.clientX},${how.clientY}${how.pressed ? ' pressed' : ''}`),
+  };
+}
+
+const at = (pen: PenNumber, x: number, y: number, state: 'down' | 'near' | 'gone'): PenInWindow => ({
+  pen,
+  clientX: x,
+  clientY: y,
+  tip: state === 'down',
+  inRange: state !== 'gone',
+});
+
+describe('what a pen sends in place of a mouse', () => {
+  it('is a press, moves and a release when it draws on the page', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 10, 10, 'down'), 0);
+    pointer.take(at(1, 12, 10, 'down'), 10);
+    pointer.take(at(1, 30, 40, 'down'), 20);
+    pointer.take(at(1, 30, 40, 'near'), 30);
+    expect(page.sent).toEqual([
+      'pressing page',
+      'pointerdown page pen1 10,10 pressed',
+      'pointermove - pen1 12,10 pressed',
+      'pointermove - pen1 30,40 pressed',
+      'pointerup page pen1 30,40',
+      'click page pen1 30,40',
+    ]);
+  });
+
+  it('says which pen it is before the press is sent', () => {
+    const page = strip('page');
+    const order: string[] = [];
+    const pointer = new PenPointer(
+      { ...page, send: (type) => void order.push(type) },
+      (pen) => void order.push(`pen ${pen}`),
+    );
+    pointer.take(at(2, 10, 10, 'down'), 0);
+    expect(order).toEqual(['pen 2', 'pointerdown']);
+  });
+
+  it('drops the repeats the projector sends while a pen is held still', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 10, 10, 'down'), 0);
+    for (let n = 1; n <= 8; n++) pointer.take(at(1, 10, 10, 'down'), n);
+    expect(page.sent).toHaveLength(2);
+  });
+
+  it('is a mouse moving with no button held while the pen is near the screen', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 10, 10, 'near'), 0);
+    pointer.take(at(1, 10, 10, 'near'), 1);
+    pointer.take(at(1, 20, 10, 'near'), 2);
+    pointer.take(at(1, 20, 10, 'gone'), 3);
+    expect(page.sent).toEqual(['pointermove - pen1 10,10', 'pointermove - pen1 20,10']);
+  });
+
+  it('is a click on a button the pen taps, however unsteady the hand', () => {
+    const page = strip('button', 'page');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 50, 10, 'down'), 0);
+    pointer.take(at(1, 50 + STEADY, 10, 'down'), 10);
+    pointer.take(at(1, 52, 13, 'gone'), 20);
+    // Nothing moved, and the release is where the press was.
+    expect(page.sent).toEqual([
+      'pressing button',
+      'pointerdown button pen1 50,10 pressed',
+      'pointerup button pen1 50,10',
+      'click button pen1 50,10',
+    ]);
+  });
+
+  it('is a drag once the pen has gone further than a wobble, and stays one', () => {
+    const page = strip('row', 'row2');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 50, 10, 'down'), 0);
+    pointer.take(at(1, 50, 10 + STEADY + 1, 'down'), 10);
+    pointer.take(at(1, 50, 11, 'down'), 20);
+    expect(page.sent.slice(2)).toEqual(['pointermove - pen1 50,17 pressed', 'pointermove - pen1 50,11 pressed']);
+  });
+
+  it('is no click when the pen is let go over something else', () => {
+    const page = strip('one', 'two');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 50, 10, 'down'), 0);
+    pointer.take(at(1, 150, 10, 'down'), 10);
+    pointer.take(at(1, 150, 10, 'near'), 20);
+    expect(page.sent.at(-1)).toBe('pointerup two pen1 150,10');
+  });
+
+  it('is a double click for two taps close together, and not for two far apart in time', () => {
+    const page = strip('box');
+    const pointer = new PenPointer(page);
+    const tap = (when: number): void => {
+      pointer.take(at(1, 50, 10, 'down'), when);
+      pointer.take(at(1, 50, 10, 'gone'), when + 50);
+    };
+    tap(0);
+    tap(200);
+    expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(1);
+    // A third tap straight after starts again: it is not a second double click.
+    tap(400);
+    expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(1);
+    tap(400 + 50 + DOUBLE_TAP_TIME + 100);
+    expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(1);
+  });
+
+  it('does not listen to the other pen while one is pressed', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 10, 10, 'down'), 0);
+    pointer.take(at(2, 60, 60, 'near'), 5);
+    pointer.take(at(2, 60, 60, 'down'), 10);
+    pointer.take(at(2, 60, 60, 'gone'), 15);
+    expect(page.sent).toHaveLength(2);
+    expect(pointer.pressed).toBe(true);
+    // Once the first is lifted, the second is heard.
+    pointer.take(at(1, 10, 10, 'gone'), 20);
+    pointer.take(at(2, 60, 60, 'down'), 30);
+    expect(page.sent.at(-1)).toBe('pointerdown page pen2 60,60 pressed');
+  });
+
+  it('presses on nothing where there is nothing, and clicks nothing', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 500, 10, 'down'), 0);
+    pointer.take(at(1, 500, 10, 'gone'), 10);
+    expect(page.sent).toEqual(['pressing null', 'pointerdown - pen1 500,10 pressed', 'pointerup - pen1 500,10']);
+  });
+
+  it('gives up a press when the pen is lost', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 10, 10, 'down'), 0);
+    pointer.lose();
+    expect(page.sent.at(-1)).toBe('pointercancel - pen1 10,10');
+    expect(pointer.pressed).toBe(false);
+    // With nothing pressed there is nothing to give up.
+    pointer.lose();
+    expect(page.sent).toHaveLength(3);
+  });
+});
