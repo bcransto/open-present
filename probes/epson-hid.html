@@ -25,7 +25,9 @@
     <button id="connect">Connect Epson…</button>
     <button id="features" disabled>Read feature reports</button>
     <button id="clear">Clear</button>
-    <label><input type="checkbox" id="logRaw" checked> log reports</label>
+    <select id="screen" title="What the pen's 0..32767 range is laid over"><option value="">map pen onto: this canvas</option></select>
+    <button id="screens">Screens…</button>
+    <label><input type="checkbox" id="logRaw"> log reports</label>
     <label><input type="checkbox" id="logPointer" checked> log pointer events</label>
     <span class="stat" id="stat">not connected</span>
   </div>
@@ -159,8 +161,9 @@ function contacts(fields) {
 }
 
 // ---------- drawing ----------
+let padRect = pad.getBoundingClientRect();
 function fit() {
-  const r = pad.getBoundingClientRect();
+  const r = padRect = pad.getBoundingClientRect();
   pad.width = r.width * devicePixelRatio;
   pad.height = r.height * devicePixelRatio;
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
@@ -171,9 +174,19 @@ fit();
 const COLORS = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#00897b', '#6d4c41', '#3949ab'];
 const last = new Map(); // stroke key -> [x, y]
 
-function drawContact(key, nx, ny, down, colorIndex) {
-  const w = pad.clientWidth, h = pad.clientHeight;
-  const x = nx * w, y = ny * h;
+// Where a pen position (0..1 on each axis) falls on the canvas. With no screen chosen the range
+// is stretched over the canvas, which is right only by accident. With a screen chosen it is laid
+// over that display, then brought into the page by the viewport's place on the desktop.
+let target = null; // the display the projector shows: { left, top, width, height }
+let origin = null; // the viewport's top-left in desktop coordinates, learned from a pointer event
+function place(nx, ny) {
+  if (!target) return [nx * padRect.width, ny * padRect.height];
+  const ox = origin ? origin[0] : window.screenX + (window.outerWidth - window.innerWidth) / 2;
+  const oy = origin ? origin[1] : window.screenY + window.outerHeight - window.innerHeight;
+  return [target.left + nx * target.width - ox - padRect.left, target.top + ny * target.height - oy - padRect.top];
+}
+
+function drawContact(key, x, y, down, colorIndex) {
   const prev = last.get(key);
   ctx.strokeStyle = ctx.fillStyle = COLORS[colorIndex % COLORS.length];
   if (down) {
@@ -206,9 +219,35 @@ function scheduleLog() {
 let reportCount = 0, rateStart = performance.now();
 const devices = [];
 
+// The two pens, by report: where each is on the canvas, and when its tip last went down.
+const pens = new Map();
+let pointerDownAt = -1e9;
+let offsetText = '';
+
+function penReport(e, now) {
+  const key = `pen#${e.reportId}`;
+  let p = pens.get(key);
+  if (!p) pens.set(key, p = { key, tip: false, x: 0, y: 0, tipAt: -1e9 });
+  const tip = (e.data.getUint8(0) & 1) === 1;
+  const at = place(e.data.getUint16(1, true) / 32767, e.data.getUint16(3, true) / 32767);
+  if (tip && !p.tip) {
+    p.tipAt = now;
+    if (now - pointerDownAt < 500) log(`⏱ ${key}: HID tip-down came ${(now - pointerDownAt).toFixed(1)} ms AFTER pointerdown`);
+  }
+  p.tip = tip; p.x = at[0]; p.y = at[1];
+  drawContact(key, at[0], at[1], tip, e.reportId - 1);
+}
+
 function onReport(device, e) {
   reportCount++;
   const layout = layouts.get(device)?.get(e.reportId);
+  // The pens take a short path with no strings and no generic decoding, so that logging can be
+  // turned off and the drawing costs next to nothing.
+  const isPen = layout && layout.top.usagePage === 0x0d && layout.top.usage === 0x02 && e.data.byteLength === 7;
+  if (isPen) {
+    penReport(e, performance.now());
+    if (!$('logRaw').checked) return;
+  }
   const bytes = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength);
   const hexs = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join(' ');
   if (!layout) { if ($('logRaw').checked) log(`#${e.reportId} (no layout) ${hexs}`); return; }
@@ -216,14 +255,15 @@ function onReport(device, e) {
   const { fields, bits } = decode(layout, e.data);
   const top = usageName((layout.top.usagePage << 16) | layout.top.usage);
   const cs = contacts(fields);
-  cs.forEach((c, i) => {
+  if (!isPen) cs.forEach((c, i) => {
     const fx = c._f.X.item, fy = c._f.Y.item;
     const nx = (c.X - fx.logicalMinimum) / (fx.logicalMaximum - fx.logicalMinimum);
     const ny = (c.Y - fy.logicalMinimum) / (fy.logicalMaximum - fy.logicalMinimum);
     const down = c.TipSwitch ?? c.Button1 ?? 0;
     const who = c.TransducerSerial ?? c.TransducerIndex ?? c.ContactId ?? i;
     const colorIndex = top === 'Pen' ? (Number(who) || 0) + (c.Eraser || c.Invert ? 4 : 0) : 2 + (Number(who) || 0);
-    drawContact(`${top}:${e.reportId}:${who}`, nx, ny, !!down, colorIndex);
+    const at = place(nx, ny);
+    drawContact(`${top}:${e.reportId}:${who}`, at[0], at[1], !!down, colorIndex);
   });
   if ($('logRaw').checked) {
     const summary = fields
@@ -278,13 +318,54 @@ $('features').onclick = async () => {
   }
 };
 
+// The displays, so the pen's range can be laid over the projector's one. Chrome asks once.
+let screenList = [];
+$('screens').onclick = async () => {
+  if (!('getScreenDetails' in window)) { log('window.getScreenDetails is missing in this browser'); return; }
+  try {
+    const details = await window.getScreenDetails();
+    screenList = details.screens;
+    const sel = $('screen');
+    sel.length = 1;
+    screenList.forEach((s, i) => {
+      sel.add(new Option(`map pen onto: ${s.label || 'screen ' + i} ${s.width}×${s.height} at ${s.left},${s.top}${s.isPrimary ? ' (main)' : ''}`, String(i)));
+      log(`screen ${i}: ${s.label} ${s.width}×${s.height} at ${s.left},${s.top} dpr=${s.devicePixelRatio} primary=${s.isPrimary} internal=${s.isInternal}`);
+    });
+    const here = screenList.indexOf(details.currentScreen);
+    sel.value = String(here < 0 ? 0 : here);
+    sel.onchange();
+  } catch (err) { log(`getScreenDetails: ${err.message}`); }
+};
+$('screen').onchange = () => {
+  const s = screenList[Number($('screen').value)];
+  target = $('screen').value === '' || !s ? null : { left: s.left, top: s.top, width: s.width, height: s.height };
+  last.clear();
+  log(target ? `pen range laid over ${target.width}×${target.height} at ${target.left},${target.top}` : 'pen range laid over the canvas');
+};
+
 $('clear').onclick = () => { ctx.clearRect(0, 0, pad.width, pad.height); logLines.length = 0; scheduleLog(); };
 
 // What the OS already hands Chrome, in grey, for comparison.
 for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
   pad.addEventListener(type, (e) => {
-    const r = pad.getBoundingClientRect();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const now = performance.now();
+    const x = e.clientX - padRect.left, y = e.clientY - padRect.top;
+    // Any pointer event says where the viewport sits on the desktop, however wrong its position.
+    origin = [e.screenX - e.clientX, e.screenY - e.clientY];
+    let down = null;
+    for (const p of pens.values()) if (p.tip) down = p;
+    if (type === 'pointerdown') {
+      pointerDownAt = now;
+      let latest = null;
+      for (const p of pens.values()) if (!latest || p.tipAt > latest.tipAt) latest = p;
+      if (latest && now - latest.tipAt < 500) {
+        log(`⏱ ${latest.key}: pointerdown came ${(now - latest.tipAt).toFixed(1)} ms AFTER HID tip-down (event was ${(now - e.timeStamp).toFixed(1)} ms old when handled)`);
+      }
+    }
+    if (down && e.buttons) {
+      offsetText = ` · OS − HID ${(x - down.x).toFixed(0)}, ${(y - down.y).toFixed(0)} px`;
+      if (type === 'pointerdown') log(`⌖ pointer at screen ${e.screenX},${e.screenY}; OS − HID = ${(x - down.x).toFixed(1)}, ${(y - down.y).toFixed(1)} px (${down.key})`);
+    }
     ctx.fillStyle = '#9e9e9e';
     if (e.buttons) { ctx.beginPath(); ctx.arc(x, y, 1.5, 0, 7); ctx.fill(); }
     if ($('logPointer').checked && (type !== 'pointermove' || e.buttons)) {
@@ -296,7 +377,7 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
 setInterval(() => {
   const now = performance.now();
   statEl.textContent = devices.length
-    ? `${devices.length} device(s) · ${Math.round(reportCount * 1000 / (now - rateStart))} reports/s`
+    ? `${devices.length} device(s) · ${Math.round(reportCount * 1000 / (now - rateStart))} reports/s${offsetText}`
     : 'not connected';
   reportCount = 0; rateStart = now;
 }, 1000);
