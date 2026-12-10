@@ -1,6 +1,7 @@
 /**
  * What the app remembers on this Mac that belongs to no lesson and to no one
- * window: at present, only whether the revealer is on.
+ * window: whether the revealer is on, and the colour and width each holder of
+ * a pen draws with.
  *
  * It is kept in the browser's local storage, which every window of the app
  * shares and which outlasts them all. The autosaved copy of a lesson would
@@ -17,6 +18,10 @@
  * next opened.
  */
 
+import { DEFAULT_PENS, PEN_HOLDERS } from '../model';
+import type { PenStyle, PenStyles } from '../model';
+
+const PENS_KEY = 'openpresent.pens';
 const REVEALER_KEY = 'openpresent.revealer';
 /** What is kept while the revealer is on. While it is off nothing is kept, and anything else found there counts as off. */
 const ON = 'on';
@@ -53,5 +58,46 @@ export function rememberRevealer(on: boolean, storage: () => KeptOnThisMac): voi
     else storage().removeItem(REVEALER_KEY);
   } catch {
     // Nothing to be done: it will not be remembered.
+  }
+}
+
+/** A colour and width as they were kept, or null if what was kept is not one. */
+function penStyle(kept: unknown): PenStyle | null {
+  if (typeof kept !== 'object' || kept === null) return null;
+  const { color, width } = kept as Record<string, unknown>;
+  if (typeof color !== 'string' || typeof width !== 'number' || !Number.isFinite(width) || width <= 0) return null;
+  return { color, width };
+}
+
+/**
+ * The colour and width each holder of a pen drew with when one was last
+ * changed, in any window on this Mac. A holder with nothing kept, or with
+ * something that cannot be read, has the pen every lesson starts with.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function pensAsLeft(storage: () => KeptOnThisMac): PenStyles {
+  let kept: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(storage().getItem(PENS_KEY) ?? '{}');
+    if (typeof parsed === 'object' && parsed !== null) kept = parsed as Record<string, unknown>;
+  } catch {
+    // Without the browser's storage, or with something unreadable in it, every pen starts as new.
+  }
+  const pens = { ...DEFAULT_PENS };
+  for (const holder of PEN_HOLDERS) pens[holder] = penStyle(kept[holder]) ?? DEFAULT_PENS[holder];
+  return pens;
+}
+
+/**
+ * Remembers what each holder of a pen draws with, for the next window that starts.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function rememberPens(pens: PenStyles, storage: () => KeptOnThisMac): void {
+  try {
+    storage().setItem(PENS_KEY, JSON.stringify(pens));
+  } catch {
+    // Nothing to be done: they will not be remembered.
   }
 }

@@ -13,7 +13,7 @@ import {
   COVERS_ALL,
   CommandError,
   DEFAULT_PAINT,
-  DEFAULT_PEN,
+  DEFAULT_PENS,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_SIDES,
   DEFAULT_TEXT_STYLE,
@@ -44,7 +44,9 @@ import type {
   NewCopyId,
   Orientation,
   Paint,
+  PenHolder,
   PenStyle,
+  PenStyles,
   ShapeToDraw,
   Shown,
   StackShift,
@@ -62,6 +64,8 @@ export interface SessionOptions {
   measureText: TextMeasurer;
   /** Whether the revealer starts on, as it was left on this Mac. Left out, it starts off. */
   revealer?: boolean;
+  /** The colour and width each holder of a pen draws with, as they were left on this Mac. Left out, all start the same. */
+  pens?: PenStyles;
 }
 
 /**
@@ -113,7 +117,14 @@ export class Session implements Workspace {
    */
   #ignoringLocks = $state(false);
   #tool = $state<ToolId>('select');
-  #pen = $state.raw<PenStyle>({ ...DEFAULT_PEN });
+  /**
+   * The colour and width each holder draws with. The window does not keep
+   * them from one opening to the next: whoever makes the session says how
+   * they start, and reads `pens` to remember them.
+   */
+  #pens = $state.raw<PenStyles>(DEFAULT_PENS);
+  /** Who pressed last: the hand on the mouse, or one of the projector's pens. */
+  #penHolder = $state<PenHolder>('hand');
   #selection = $state.raw<readonly string[]>([]);
   #editing = $state.raw<{ handle: EditingHandle; objectId: string | null } | null>(null);
   /** The formatting of the box being typed in, which is not in the lesson yet. */
@@ -131,6 +142,7 @@ export class Session implements Workspace {
   constructor(options: SessionOptions) {
     this.#measureText = options.measureText;
     this.#revealer = options.revealer ?? false;
+    this.#pens = options.pens ?? DEFAULT_PENS;
     this.#stopListening = this.#listen();
   }
 
@@ -445,13 +457,32 @@ export class Session implements Workspace {
     this.#highlightId = id;
   }
 
-  /** The colour and width the pen draws with, in both modes. */
+  /**
+   * The colour and width the pen draws with, in both modes. They are those of
+   * whoever pressed last, so each of the projector's pens draws in its own,
+   * and the presets show and change the ones of the pen that taps them.
+   */
   get pen(): PenStyle {
-    return this.#pen;
+    return this.#pens[this.#penHolder];
   }
 
+  /** Changes the colour or width of whoever pressed last, and of no one else. */
   setPen(change: Partial<PenStyle>): void {
-    this.#pen = { ...this.#pen, ...change };
+    this.#pens = { ...this.#pens, [this.#penHolder]: { ...this.pen, ...change } };
+  }
+
+  /** What every holder draws with, to be remembered. */
+  get pens(): PenStyles {
+    return this.#pens;
+  }
+
+  get penHolder(): PenHolder {
+    return this.#penHolder;
+  }
+
+  /** Says who is pressing, just before the press. */
+  setPenHolder(holder: PenHolder): void {
+    this.#penHolder = holder;
   }
 
   // ---- Tools and selection ----

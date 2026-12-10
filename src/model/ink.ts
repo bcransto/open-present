@@ -13,6 +13,19 @@ export interface PenStyle {
 
 export const DEFAULT_PEN: Readonly<PenStyle> = { color: '#1c2530', width: 3 };
 
+/**
+ * Who is drawing. The mouse, the trackpad and a finger are one hand. Each of
+ * an Epson projector's two pens is its own, so that each can keep its own
+ * colour and width.
+ */
+export type PenHolder = 'hand' | 'epson-1' | 'epson-2';
+export const PEN_HOLDERS: readonly PenHolder[] = ['hand', 'epson-1', 'epson-2'];
+
+/** The colour and width each holder draws with. */
+export type PenStyles = Readonly<Record<PenHolder, PenStyle>>;
+
+export const DEFAULT_PENS: PenStyles = { hand: DEFAULT_PEN, 'epson-1': DEFAULT_PEN, 'epson-2': DEFAULT_PEN };
+
 /** The pen's preset colours. The last is a highlighter: see-through, for going over print. */
 export const PEN_COLOURS: ReadonlyArray<{ value: string; name: string }> = [
   { value: '#1c2530', name: 'Black' },

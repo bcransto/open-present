@@ -7,7 +7,9 @@
   import PageStage from './ui/PageStage.svelte';
   import ToolStrip from './ui/ToolStrip.svelte';
   import TopBar from './ui/TopBar.svelte';
-  import { rememberRevealer, revealerWasOn } from './storage/remembered';
+  import { EpsonPens } from './input/epson-pens';
+  import type { Connected } from './input/epson-pens';
+  import { pensAsLeft, rememberPens, rememberRevealer, revealerWasOn } from './storage/remembered';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Pictures } from './ui/pictures';
@@ -27,10 +29,26 @@
     },
     // The revealer is on or off for the whole app, as it was last left on this Mac.
     revealer: revealerWasOn(() => localStorage),
+    // So is what each pen draws with.
+    pens: pensAsLeft(() => localStorage),
   });
   const files = new Files(session);
   const pictures = new Pictures(session);
   const autosaver = new Autosaver(session);
+  // An Epson projector's pens, which on a second display reach the app only
+  // this way. Each draws in its own colour, so the session is told which one
+  // is about to press.
+  const epsonPens = new EpsonPens((pen) => session.setPenHolder(pen === 1 ? 'epson-1' : 'epson-2'));
+
+  const CONNECTED: Record<Connected, string> = {
+    both: 'Both Epson pens are connected.',
+    one: 'Only one Epson pen is connected. Choose Connect Epson Pens again, and pick every EPSON entry in Chrome’s list.',
+    none: 'No Epson pen was connected. Choose Connect Epson Pens again, and pick every EPSON entry in Chrome’s list.',
+    'no-displays':
+      'The Epson pens are connected, but Chrome was not allowed to see where the displays are, so the pens cannot be placed. Choose Connect Epson Pens again, and allow it.',
+  };
+  /** Asks Chrome for the projector's pens. Left out where the browser cannot read them. */
+  const connectPens = EpsonPens.possible ? async (): Promise<void> => session.showNotice(CONNECTED[await epsonPens.connect()]) : undefined;
 
   /** Puts a clip on the clipboard. With nothing to put there, the clipboard keeps what it had. */
   function putOn(clipboard: DataTransfer, clip: string | null): void {
@@ -39,6 +57,14 @@
 
   onMount(() => {
     void autosaver.start();
+    void epsonPens.start();
+
+    // A press of the real mouse, trackpad or a finger is the hand's, and draws
+    // in the hand's colour. The pens' presses are made by the app and say so themselves.
+    const handPressed = (event: PointerEvent): void => {
+      if (event.isTrusted) session.setPenHolder('hand');
+    };
+    window.addEventListener('pointerdown', handPressed, true);
 
     // Store the copy at once when the window is hidden or closed, because the
     // usual short wait might never finish.
@@ -109,6 +135,7 @@
 
     return () => {
       stopShortcuts();
+      window.removeEventListener('pointerdown', handPressed, true);
       window.removeEventListener('dragover', refuseDrop);
       window.removeEventListener('drop', refuseDrop);
       window.removeEventListener('pagehide', flush);
@@ -129,6 +156,7 @@
 
   // Whether the revealer is on is remembered on this Mac, apart from any lesson.
   $effect(() => rememberRevealer(session.revealer, () => localStorage));
+  $effect(() => rememberPens(session.pens, () => localStorage));
 
   // The window's title, which Chrome shows in the app window's title bar.
   $effect(() => {
@@ -141,7 +169,7 @@
      then the controls for the active tool, with the tools down the right edge.
      While teaching, both panels go, and the page has the room. -->
 <div class="window" data-mode={session.mode}>
-  <TopBar {session} {files} />
+  <TopBar {session} {files} {connectPens} />
   {#if session.mode === 'prep'}
     <LayersPanel {session} />
   {/if}
