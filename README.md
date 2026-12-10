@@ -332,6 +332,32 @@ covered.
 - **What still reaches under it.** A stroke of the pen or the eraser, or a drag of an object, that
   starts on the part that shows and runs on past the edge carries on under the cover.
 
+**An Epson projector's pens.** With an Epson interactive projector as a second display beside the
+Mac's own, the Mac gives no pointer for the projector's pens: the cursor does not move and nothing
+is clicked. Chrome can read the pens from the projector itself, so the app does that and works as
+if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
+
+- **Connecting.** Choose **File > Connect Epson Pens…**, with the mouse, in the window that is on
+  the projector. Chrome lists the projector three times: pick every EPSON entry. Chrome then asks
+  to see where the displays are, which is how the projected picture is found on the desktop. Both
+  are asked once. After that the pens are taken up by themselves when the window opens, and again
+  when the projector is unplugged and plugged back in. The item is there only in a browser that
+  can read the pens.
+- **What a pen does.** Whatever a mouse does there: it draws with the pen tool, rubs out with the
+  eraser, drags objects, the revealer's cover and rows of the layers list, taps buttons, and opens
+  and closes the menus. Two taps together are a double click.
+- **A colour each.** Each of the two pens keeps its own colour and width, and so does the mouse.
+  A preset changes only whoever tapped it, and the presets show those of whoever pressed last.
+  These are remembered on this Mac.
+- **One at a time.** While one pen is down the other is not listened to.
+- **What a pen cannot do.** Chrome keeps some things for a real mouse or keyboard: the windows for
+  opening and saving a file, adding a picture and starting from a PDF, the colour picker's own
+  window (its swatches work), and typing. A pen shows no tooltip. Those are done at the Mac.
+- **Where the window is.** The pens are placed by where the window is on the projector's display.
+  The first move of the real mouse over the window says exactly where that is. Until then it is
+  worked out from the window's edges, which is right for an app window with only a title bar.
+  The pens are not listened to while the window is on another display.
+
 **Files.** File > Save writes a `.op` file wherever you choose, and later saves go to the same
 file. OpenPresent also keeps a copy of the open lesson in Chrome about a second after every
 change, and brings it back when the window is reopened, so a crash or a reload loses nothing.
@@ -496,6 +522,7 @@ src/
 ├── model/       an open lesson: every editing action, commands with undo, geometry
 ├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink, the overlay
 ├── tools/       select, text, shape, pen, eraser, hand
+├── input/       an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
 ├── storage/     files on disk, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool
@@ -891,6 +918,13 @@ fails.
   mouse and with one emulated finger, and reload the window to see that on or off was remembered.
   No test puts two fingers on the cover. The one about scrolling over it turns the mouse's wheel,
   which is how the classroom panel sends two fingers, and says so in its name.
+- **Epson pen tests**, in `epson-pens.spec.ts`, put a stand-in where Chrome's reader of USB devices
+  is, and feed it reports as the projector sends them. From the report on it is the app's own
+  code, so they prove that a pen draws where it is put, taps buttons and menus, and keeps its own
+  colour. They do not prove anything about a real projector: that its reports are as written down
+  in [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md), that the picture lines up with the display, or
+  how steady a hand is against a wall. Those were tried by hand, and want trying again after any
+  change here.
 - **Redraw tests**, in `redraw.spec.ts`, watch a page full of ink while one thing is done to it,
   and list what the page drawer touched. It must be only what changed: a new stroke, not every
   stroke. That is what keeps a full page as quick to write on as an empty one.
@@ -961,6 +995,8 @@ The live app changes only when a branch is merged into `main`.
 
 Being built now, a stage at a time: objects that appear one after another, and a library
 of saved objects.
+
+Not built: two Epson pens writing at the same time. They take turns.
 
 Not built: dragging one corner of a finished polygon to reshape it. A polygon is resized whole, by
 the box around it.
