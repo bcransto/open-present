@@ -1,0 +1,224 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { fakeDisk } from './helpers/disk';
+import { expectTool, placeOf, sheet, stroke, toolButton, viewport } from './helpers/page';
+
+/**
+ * An Epson projector's pens reach the app as USB reports that Chrome reads,
+ * and no test can plug a projector in. So Chrome's part is replaced with a
+ * stand-in that the test feeds reports to: two pens already picked, and one
+ * display that the projector shows. Everything from the report onwards is the
+ * app's real code: reading the bytes, placing the pen in the window, and
+ * sending the page what a mouse would have.
+ *
+ * The stand-in display is laid out so that a pen's own numbers are pixels of
+ * the window, which lets a test say where a pen is as it would a mouse.
+ *
+ * Call before the page is loaded.
+ */
+async function fakeProjector(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    type Listener = (event: { reportId: number; data: DataView }) => void;
+    const listeners = new Map<number, Listener>();
+    const pen = (reportId: number) => ({
+      vendorId: 0x04b8,
+      opened: false,
+      // A pen, as the projector describes one.
+      collections: [{ usagePage: 0x0d, usage: 0x02 }],
+      async open() {
+        this.opened = true;
+      },
+      addEventListener: (_type: string, listener: Listener) => void listeners.set(reportId, listener),
+    });
+    const devices = [pen(1), pen(2)];
+
+    // Where the window's corner is on the desktop, found as the app finds it, so the two agree.
+    let corner: { x: number; y: number } | null = null;
+    const mouse = (event: PointerEvent): void => {
+      if (event.isTrusted) corner = { x: event.screenX - event.clientX, y: event.screenY - event.clientY };
+    };
+    window.addEventListener('pointermove', mouse, true);
+    window.addEventListener('pointerdown', mouse, true);
+    const guess = () => ({
+      x: window.screenX + (window.outerWidth - window.innerWidth) / 2,
+      y: window.screenY + window.outerHeight - window.innerHeight,
+    });
+    // The display starts at the window's corner and is as many pixels each way as a pen counts to.
+    const display = {
+      label: 'EPSON PJ',
+      get left() {
+        return (corner ?? guess()).x;
+      },
+      get top() {
+        return (corner ?? guess()).y;
+      },
+      width: 32767,
+      height: 32767,
+    };
+
+    const state = { placed: false };
+    Object.defineProperty(navigator, 'hid', {
+      value: {
+        getDevices: async () => devices,
+        requestDevice: async () => devices,
+        addEventListener: () => {},
+      },
+    });
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (wanted) =>
+      (wanted.name as string) === 'window-management' ? Promise.resolve({ state: 'granted' } as PermissionStatus) : query(wanted);
+    Object.assign(window, {
+      getScreenDetails: async () => {
+        state.placed = true;
+        return { screens: [display], currentScreen: display };
+      },
+      __projector: {
+        ready: () => state.placed && listeners.size === 2,
+        /** One report from a pen, at a point of the window. */
+        report(reportId: number, x: number, y: number, switches: number) {
+          const data = new DataView(new ArrayBuffer(7));
+          data.setUint8(0, switches);
+          data.setUint16(1, Math.round(x), true);
+          data.setUint16(3, Math.round(y), true);
+          data.setUint16(5, switches & 1 ? 32767 : 0, true);
+          listeners.get(reportId)!(({ reportId, data }));
+        },
+      },
+    });
+  });
+}
+
+type PenState = 'down' | 'near' | 'gone';
+const SWITCHES: Record<PenState, number> = { down: 0x11, near: 0x10, gone: 0x00 };
+
+/** Puts a pen at a point of the window, in pixels from its top-left corner. */
+async function pen(page: Page, which: 1 | 2, state: PenState, x: number, y: number): Promise<void> {
+  await page.evaluate(
+    ([reportId, at, down, switches]) => {
+      (window as unknown as { __projector: { report(id: number, x: number, y: number, s: number): void } }).__projector.report(reportId, at, down, switches);
+    },
+    [which, x, y, SWITCHES[state]] as const,
+  );
+}
+
+/** Taps a pen on the middle of something on the page. */
+async function penTap(page: Page, which: 1 | 2, on: ReturnType<Page['locator']>): Promise<void> {
+  const box = (await on.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await pen(page, which, 'near', x, y);
+  await pen(page, which, 'down', x, y);
+  await pen(page, which, 'gone', x, y);
+}
+
+/** Draws with a pen through points given in pixels from the sheet's top-left corner. */
+async function penStroke(page: Page, which: 1 | 2, ...points: Array<[number, number]>): Promise<void> {
+  const box = (await sheet(page).boundingBox())!;
+  for (const [x, y] of points) await pen(page, which, 'down', box.x + x, box.y + y);
+  const [x, y] = points.at(-1)!;
+  await pen(page, which, 'gone', box.x + x, box.y + y);
+}
+
+const ink = (page: Page) => page.locator('.op-ink');
+const colourOf = (page: Page, nth: number): Promise<string> =>
+  ink(page).nth(nth).locator('path').evaluate((path) => getComputedStyle(path).fill);
+const preset = (page: Page, name: string) => page.getByRole('group', { name: 'Pen colour' }).getByRole('button', { name });
+const BLACK = 'rgb(28, 37, 48)';
+const RED = 'rgb(192, 57, 43)';
+const BLUE = 'rgb(11, 110, 143)';
+
+test.beforeEach(async ({ page }) => {
+  await fakeDisk(page);
+  await fakeProjector(page);
+  await page.goto('./');
+  await expect(sheet(page)).toBeVisible();
+  await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+});
+
+test.describe("an Epson projector's pens", () => {
+  test('draw where they are put, with no mouse involved', async ({ page }) => {
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [200, 150], [300, 220]);
+
+    await expect(ink(page)).toHaveCount(1);
+    const place = await placeOf(page, ink(page).locator('path'));
+    expect(place.left).toBeGreaterThan(92);
+    expect(place.left).toBeLessThan(102);
+    expect(place.right).toBeGreaterThan(298);
+    expect(place.right).toBeLessThan(308);
+    expect(place.top).toBeGreaterThan(142);
+    expect(place.bottom).toBeLessThan(228);
+  });
+
+  test('draw the same as the mouse does once the mouse has said where the window is', async ({ page }) => {
+    await page.keyboard.press('b');
+    await stroke(page, [100, 300], [300, 300]);
+    await penStroke(page, 1, [100, 200], [300, 200]);
+
+    await expect(ink(page)).toHaveCount(2);
+    const byMouse = await placeOf(page, ink(page).nth(0).locator('path'));
+    const byPen = await placeOf(page, ink(page).nth(1).locator('path'));
+    expect(Math.abs(byPen.left - byMouse.left)).toBeLessThan(1);
+    expect(Math.abs(byPen.right - byMouse.right)).toBeLessThan(1);
+    expect(Math.round(byMouse.top - byPen.top)).toBe(100);
+  });
+
+  test('pick a tool by tapping its button', async ({ page }) => {
+    await penTap(page, 1, toolButton(page, 'Pen'));
+    await expectTool(page, 'Pen');
+    await penTap(page, 2, toolButton(page, 'Eraser'));
+    await expectTool(page, 'Eraser');
+  });
+
+  test('each keep a colour of their own, and so does the mouse', async ({ page }) => {
+    await page.keyboard.press('b');
+    // Pen 2 taps red. Pen 1 taps blue. The mouse is left as it was.
+    await penTap(page, 2, preset(page, 'Red'));
+    await expect(preset(page, 'Red')).toHaveAttribute('aria-pressed', 'true');
+    await penTap(page, 1, preset(page, 'Blue'));
+    await expect(preset(page, 'Blue')).toHaveAttribute('aria-pressed', 'true');
+
+    await penStroke(page, 2, [100, 100], [300, 100]);
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await stroke(page, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(3);
+    expect(await colourOf(page, 0)).toBe(RED);
+    expect(await colourOf(page, 1)).toBe(BLUE);
+    expect(await colourOf(page, 2)).toBe(BLACK);
+    // The presets show the colour of whoever pressed last, which was the mouse.
+    await expect(preset(page, 'Black')).toHaveAttribute('aria-pressed', 'true');
+
+    // And each is still its own after the window is opened again.
+    await page.reload();
+    await expect(sheet(page)).toBeVisible();
+    await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+    await page.keyboard.press('b');
+    await penStroke(page, 2, [100, 100], [300, 100]);
+    expect(await colourOf(page, 0)).toBe(RED);
+  });
+
+  test('open a menu, and close it by tapping its button again or anywhere else', async ({ page }) => {
+    const opener = page.getByRole('button', { name: 'File' });
+    const menu = page.getByRole('menu', { name: 'File' });
+    await penTap(page, 1, opener);
+    await expect(menu).toBeVisible();
+    await penTap(page, 1, opener);
+    await expect(menu).toBeHidden();
+
+    await penTap(page, 1, opener);
+    await expect(menu).toBeVisible();
+    await penTap(page, 1, viewport(page));
+    await expect(menu).toBeHidden();
+  });
+
+  test('do not answer to the second pen while the first is down', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    await pen(page, 1, 'down', box.x + 100, box.y + 100);
+    await pen(page, 2, 'down', box.x + 100, box.y + 300);
+    await pen(page, 2, 'gone', box.x + 300, box.y + 300);
+    await pen(page, 1, 'down', box.x + 300, box.y + 100);
+    await pen(page, 1, 'gone', box.x + 300, box.y + 100);
+    await expect(ink(page)).toHaveCount(1);
+  });
+});
