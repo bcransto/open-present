@@ -56,6 +56,36 @@ What was seen:
 - No reports arrived from touch (device C) or from any vendor collection. Either nobody touched
   the screen, or the finger-touch unit isn't fitted. Leave touch alone.
 
+## Display setup, and two complaints (from the user, 2026-12-10)
+
+The projector is used as an **extended display**: not mirrored, and not set as the main display.
+In the first session the pen felt **slow** and its **position was off**. Neither has been
+measured yet, and it is not yet known whether the fault is in the probe's own drawing or in the
+pointer the Epson driver gives macOS. Both are plausible:
+
+- The probe stretched the pen's 0..32767 range over its **canvas**, not over the projector's
+  display, so its coloured strokes could not have lined up with the pen. It also built strings and
+  ran a generic decoder for every report.
+- macOS drivers often lay an absolute digitizer over the **main** display. If Epson's driver does
+  that, the OS pointer itself is wrong on an extended display, and "never draw from the HID
+  coordinates" (below) would have to be reversed.
+
+**Result, 2026-12-10, on the extended display:** with the pen's range laid over the projector's
+display, the coloured HID strokes track the pen, and the grey OS-pointer dots are on target too.
+So Epson's driver places the pointer correctly on an extended, non-main display, the earlier
+offset was the probe's canvas mapping, and the design below stands: positions from pointer
+events, HID only to tell the pens apart. With "log reports" unticked the drawing was fast, so
+the slowness was the probe's own per-report logging. The gap between the HID tip-down and the
+OS `pointerdown` has not been read off yet.
+
+The probe now measures both. Press **Screens…** (Chrome asks once for window management), pick
+the projector's display in the list, untick "log reports", and draw on the canvas:
+
+- coloured strokes are the HID position laid over the chosen display; grey dots are the OS pointer;
+- the status line shows `OS − HID dx, dy px` while the tip is down. Hold the pen still to read it;
+- `⏱` log lines give the gap between the HID tip-down and the OS `pointerdown`, and which came
+  first.
+
 ## Not yet known: check on the hardware first
 
 1. **What the OS gives Chrome when an Epson pen draws.** Find the `pointerType` (`mouse` or
