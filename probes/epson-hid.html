@@ -230,6 +230,7 @@ function penReport(e, now) {
   if (!p) pens.set(key, p = { key, tip: false, x: 0, y: 0, tipAt: -1e9 });
   const tip = (e.data.getUint8(0) & 1) === 1;
   const at = place(e.data.getUint16(1, true) / 32767, e.data.getUint16(3, true) / 32767);
+  if (tip !== p.tip) log(`✎ ${key} tip ${tip ? 'DOWN' : 'up'} at ${now.toFixed(0)} ms`);
   if (tip && !p.tip) {
     p.tipAt = now;
     if (now - pointerDownAt < 500) log(`⏱ ${key}: HID tip-down came ${(now - pointerDownAt).toFixed(1)} ms AFTER pointerdown`);
@@ -374,11 +375,26 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
   });
 }
 
+// Everything the window is given, wherever it lands and whatever its buttons say, so a pen that
+// reaches the page some other way than a pointerdown on the canvas still shows up.
+let moveCount = 0, lastMove = '';
+addEventListener('pointermove', (e) => {
+  moveCount++;
+  lastMove = `${e.pointerType} buttons=${e.buttons} on ${e.target.id || e.target.tagName}`;
+}, true);
+for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click']) {
+  addEventListener(type, (e) => {
+    if (!$('logPointer').checked) return;
+    log(`· window ${type} ${e.pointerType ?? ''} buttons=${e.buttons ?? '-'} on ${e.target.id || e.target.tagName} at ${performance.now().toFixed(0)} ms`);
+  }, true);
+}
+
 setInterval(() => {
   const now = performance.now();
   statEl.textContent = devices.length
-    ? `${devices.length} device(s) · ${Math.round(reportCount * 1000 / (now - rateStart))} reports/s${offsetText}`
-    : 'not connected';
+    ? `${devices.length} device(s) · ${Math.round(reportCount * 1000 / (now - rateStart))} reports/s${offsetText} · ${moveCount} moves/s ${lastMove}`
+    : `not connected · ${moveCount} moves/s ${lastMove}`;
+  moveCount = 0;
   reportCount = 0; rateStart = now;
 }, 1000);
 
