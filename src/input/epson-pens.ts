@@ -17,6 +17,8 @@
 
 import { EPSON, readPenReport } from './epson';
 import type { PenNumber } from './epson';
+import { LONG_PRESS, PenButton } from './pen-button';
+import type { ButtonDid } from './pen-button';
 import { PenPointer } from './pen-pointer';
 import type { Sent, SentWith, Surface } from './pen-pointer';
 import { guessCorner, placeInWindow } from './place';
@@ -68,9 +70,26 @@ const PRESSURE = 0.5;
 /** What came of asking Chrome for the projector. */
 export type Connected = 'both' | 'one' | 'none' | 'no-displays';
 
+/** What the app does for the pens, beyond taking their presses as a mouse's. */
+export interface PensDo {
+  /** Told which pen it is just before that pen presses anything. */
+  press(pen: PenNumber): void;
+  /**
+   * Told true when a pen starts to be swept over the page with its button
+   * held, and false once the button is let go. Between the two the pen rubs
+   * out.
+   */
+  erasing(on: boolean): void;
+  /** Told when a pen's button was clicked, or held with the pen kept still. */
+  button(did: ButtonDid): void;
+}
+
 export class EpsonPens {
-  readonly #onPress: (pen: PenNumber) => void;
+  readonly #does: PensDo;
   readonly #pointer: PenPointer<Element>;
+  readonly #button = new PenButton();
+  #erasing = false;
+  #longPress: ReturnType<typeof setTimeout> | null = null;
   readonly #opened = new Set<HidDevice>();
   #displays: Displays | null = null;
   /** Where the window's corner was last known to be exactly, and where the window was then. */
@@ -79,12 +98,9 @@ export class EpsonPens {
   #keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
   #listening = false;
 
-  /**
-   * @param onPress told which pen it is just before that pen presses anything
-   */
-  constructor(onPress: (pen: PenNumber) => void) {
-    this.#onPress = onPress;
-    this.#pointer = new PenPointer<Element>(this.#surface(), (pen) => this.#onPress(pen));
+  constructor(does: PensDo) {
+    this.#does = does;
+    this.#pointer = new PenPointer<Element>(this.#surface(), (pen) => this.#does.press(pen));
   }
 
   /** True if this browser can read the pens at all. Only Chrome can. */
@@ -101,7 +117,7 @@ export class EpsonPens {
     if (!usb) return;
     usb.addEventListener('connect', (event) => void this.#open(event.device));
     usb.addEventListener('disconnect', (event) => {
-      if (this.#opened.delete(event.device)) this.#pointer.lose();
+      if (this.#opened.delete(event.device)) this.#lose();
     });
     try {
       for (const device of await usb.getDevices()) await this.#open(device);
@@ -186,11 +202,77 @@ export class EpsonPens {
     if (!report) return;
     const projector = this.#projector();
     if (!projector) {
-      this.#pointer.lose();
+      this.#lose();
       return;
     }
+    const now = performance.now();
     const [clientX, clientY] = placeInWindow(report.x, report.y, projector, this.#windowCorner());
-    this.#pointer.take({ pen: report.pen, tip: report.tip, inRange: report.inRange, clientX, clientY }, performance.now());
+    const placed = { pen: report.pen, inRange: report.inRange, clientX, clientY };
+
+    // A button pressed part way through a stroke is let be, and the stroke goes on.
+    if (this.#pointer.pressed && !this.#erasing && report.tip) {
+      this.#pointer.take({ ...placed, tip: true }, now);
+      return;
+    }
+
+    const did = this.#button.take({ ...placed, barrel: report.barrel }, now);
+    if (did === 'drag') this.#erase(report.pen, now);
+    if (this.#erasing) {
+      // The pen rubs out for as long as its button is held, touching the screen or not.
+      this.#pointer.take({ ...placed, tip: this.#button.dragging }, now);
+      if (!this.#pointer.pressed) this.#erased();
+    } else if (!this.#button.held) {
+      this.#pointer.take({ ...placed, tip: report.tip }, now);
+    } else {
+      // With its button held the projector says the tip is down, touching or not, so it is not believed.
+      this.#pointer.take({ ...placed, tip: false }, now);
+    }
+    if (did === 'click' || did === 'long') this.#does.button(did);
+    this.#watchButton();
+  }
+
+  /**
+   * Starts rubbing out, from where the pen was when its button was pressed.
+   * Only the page is rubbed out: a sweep that began over a button or a menu
+   * does nothing.
+   */
+  #erase(pen: PenNumber, now: number): void {
+    const from = this.#button.from;
+    if (!from || !document.elementFromPoint(from.clientX, from.clientY)?.closest('.op-viewport')) return;
+    this.#erasing = true;
+    this.#does.erasing(true);
+    this.#pointer.take({ pen, tip: true, inRange: true, ...from }, now);
+  }
+
+  /**
+   * A pen held still sends nothing, so a button held with it is asked about
+   * by the clock, and a long press is known the moment it becomes one.
+   */
+  #watchButton(): void {
+    if (!this.#button.held) {
+      if (this.#longPress !== null) clearTimeout(this.#longPress);
+      this.#longPress = null;
+      return;
+    }
+    if (this.#longPress !== null) return;
+    this.#longPress = setTimeout(() => {
+      this.#longPress = null;
+      const did = this.#button.due(performance.now());
+      if (did) this.#does.button(did);
+    }, LONG_PRESS);
+  }
+
+  #erased(): void {
+    this.#erasing = false;
+    this.#does.erasing(false);
+  }
+
+  /** Gives up whatever the pens were in the middle of. */
+  #lose(): void {
+    this.#pointer.lose();
+    this.#button.lose();
+    this.#watchButton();
+    if (this.#erasing) this.#erased();
   }
 
   /** Watches the real mouse and keyboard, for what only they can say. */

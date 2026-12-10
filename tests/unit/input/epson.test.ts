@@ -11,6 +11,7 @@ describe("a report from one of the projector's pens", () => {
     expect(readPenReport(1, report('11 78 49 78 4c ff 7f'))).toEqual({
       pen: 1,
       tip: true,
+      barrel: false,
       inRange: true,
       x: 18808 / 32767,
       y: 19576 / 32767,
@@ -21,6 +22,7 @@ describe("a report from one of the projector's pens", () => {
     expect(readPenReport(2, report('10 e6 32 f1 75 00 00'))).toEqual({
       pen: 2,
       tip: false,
+      barrel: false,
       inRange: true,
       x: 13030 / 32767,
       y: 30193 / 32767,
@@ -29,6 +31,11 @@ describe("a report from one of the projector's pens", () => {
 
   it('says the pen has gone', () => {
     expect(readPenReport(1, report('00 04 05 ba 7f 00 00'))).toMatchObject({ tip: false, inRange: false });
+  });
+
+  it('says the button on its side is pressed, touching the screen or not', () => {
+    expect(readPenReport(1, report('12 78 49 78 4c 00 00'))).toMatchObject({ tip: false, barrel: true, inRange: true });
+    expect(readPenReport(1, report('13 78 49 78 4c ff 7f'))).toMatchObject({ tip: true, barrel: true, inRange: true });
   });
 
   it('runs from 0 at one edge of the picture to 1 at the other', () => {

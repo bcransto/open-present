@@ -346,6 +346,14 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 - **What a pen does.** Whatever a mouse does there: it draws with the pen tool, rubs out with the
   eraser, drags objects, the revealer's cover and rows of the layers list, taps buttons, and opens
   and closes the menus. Two taps together are a double click.
+- **The button on a pen's side.** Held while the pen is swept over the page, the pen rubs out
+  instead, whatever tool is in hand, and is that tool again when the button is let go. The pen
+  need not touch the screen for this. Clicked, the button undoes. Held for half a second with the
+  pen kept still, it swaps the Pen tool for Select, or any other tool for the Pen. The projector
+  only sees the button while the pen is within a few inches of the screen, so none of this works
+  from across the room. And while the button is pressed the projector reports a touch whether
+  there is one or not, so the app cannot tell a pen that is touching from one that is near: a
+  sweep is a pen that goes more than 30 pixels with the button held.
 - **A colour each.** Each of the two pens keeps its own colour and width, and so does the mouse.
   A preset changes only whoever tapped it, and the presets show those of whoever pressed last.
   These are remembered on this Mac.
@@ -920,8 +928,8 @@ fails.
   which is how the classroom panel sends two fingers, and says so in its name.
 - **Epson pen tests**, in `epson-pens.spec.ts`, put a stand-in where Chrome's reader of USB devices
   is, and feed it reports as the projector sends them. From the report on it is the app's own
-  code, so they prove that a pen draws where it is put, taps buttons and menus, and keeps its own
-  colour. They do not prove anything about a real projector: that its reports are as written down
+  code, so they prove that a pen draws where it is put, taps buttons and menus, keeps its own
+  colour, and that the button on its side rubs out, undoes and swaps tools. They do not prove anything about a real projector: that its reports are as written down
   in [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md), that the picture lines up with the display, or
   how steady a hand is against a wall. Those were tried by hand, and want trying again after any
   change here.

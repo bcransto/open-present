@@ -7,7 +7,8 @@
  * other as report 2. That is how the pens are told apart. Both reports are
  * seven bytes, laid out the same way:
  *
- *   byte 0     bit 0 the tip is pressed, bit 4 the pen is near the screen
+ *   byte 0     bit 0 the tip is pressed, bit 1 the button on the pen's side is
+ *              pressed, bit 4 the pen is near the screen
  *   bytes 1–2  how far across the projected picture, 0 to 32767
  *   bytes 3–4  how far down it, 0 to 32767
  *   bytes 5–6  pressure, which is only ever none or full, so it is not read
@@ -27,6 +28,12 @@ export interface PenReport {
   pen: PenNumber;
   /** True while the tip is pressed against the screen. */
   tip: boolean;
+  /**
+   * True while the button on the pen's side is pressed. The projector only
+   * sees it while the pen is near. While it is pressed the projector says the
+   * tip is pressed too, touching the screen or not.
+   */
+  barrel: boolean;
   /** True while the pen is near enough for the projector to see it, pressed or not. */
   inRange: boolean;
   /** How far across the projected picture, from 0 at the left to 1 at the right. */
@@ -55,6 +62,7 @@ export function readPenReport(reportId: number, data: DataView): PenReport | nul
   return {
     pen: reportId,
     tip: (switches & 0x01) !== 0,
+    barrel: (switches & 0x02) !== 0,
     inRange: (switches & 0x10) !== 0,
     x: Math.min(1, data.getUint16(1, true) / FAR),
     y: Math.min(1, data.getUint16(3, true) / FAR),
