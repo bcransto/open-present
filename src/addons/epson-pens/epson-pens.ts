@@ -87,6 +87,13 @@ const FROM_A_MOUSE = [
   'auxclick',
   'contextmenu',
 ] as const;
+/**
+ * What a mouse sends when it is let go. These are always let through: a drag
+ * the mouse began before a pen came near must be able to end, or the page
+ * would wait for its end for good and take no press from a pen meanwhile.
+ * With no press before them they do nothing.
+ */
+const LETTING_GO: readonly string[] = ['pointerup', 'pointercancel', 'mouseup'];
 
 /** What came of asking Chrome for the projector. */
 export type Connected = 'both' | 'one' | 'none' | 'no-displays';
@@ -330,6 +337,9 @@ export class EpsonPens {
    * the page. It is listened for first of all, on the window, so that no
    * part of the app hears of it. The cursor still moves, and still presses
    * whatever it is over outside this window: nothing here can stop that.
+   *
+   * A real mouse being let go is the one thing let through, so that a drag
+   * it began before the pen came near is ended.
    */
   #listen(): void {
     const signal = this.#stopping.signal;
@@ -342,7 +352,8 @@ export class EpsonPens {
         screenY: window.screenY,
       };
       // A finger on a touch screen is not a mouse, and is let through.
-      if ((event as PointerEvent).pointerType === 'touch' || !this.#penAtTheScreen(performance.now())) return;
+      if ((event as PointerEvent).pointerType === 'touch' || LETTING_GO.includes(event.type)) return;
+      if (!this.#penAtTheScreen(performance.now())) return;
       event.stopImmediatePropagation();
       event.preventDefault();
     };
