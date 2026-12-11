@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { startAddons } from '../../../src/addons';
+import type { Addon, Listed, MenuItem } from '../../../src/addons';
+import type { KeptOnThisMac } from '../../../src/storage/remembered';
+import type { Session } from '../../../src/ui/session.svelte';
+
+function storage(kept: Record<string, string> = {}): KeptOnThisMac & { kept: Record<string, string> } {
+  return {
+    kept,
+    getItem: (key) => kept[key] ?? null,
+    setItem: (key, value) => void (kept[key] = value),
+    removeItem: (key) => void delete kept[key],
+  };
+}
+
+/** An add-on that writes down what happens to it, and puts one item in the File menu. */
+function addon(name: string, possible = true): Listed & { log: string[] } {
+  const log: string[] = [];
+  const start: Addon = (host) => {
+    log.push('started');
+    host.addFileMenuItem({ label: `${name}'s item`, run: () => {} });
+    return () => void log.push('stopped');
+  };
+  return {
+    log,
+    name,
+    label: name,
+    possible: () => possible,
+    load: async () => {
+      log.push('fetched');
+      return start;
+    },
+  };
+}
+
+/** The app, as add-ons see it, with the File menu's items as they were last shown. */
+function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: string) => Promise<void>; in: Parameters<typeof startAddons>[0] } {
+  let items: readonly MenuItem[] = [];
+  return {
+    menu: () => items.map((item) => item.label),
+    choose: async (label) => {
+      await items.find((item) => item.label === label)!.run();
+      // Fetching an add-on takes a moment.
+      await new Promise((resolve) => setTimeout(resolve));
+    },
+    in: { session: {} as Session, showFileMenuItems: (shown) => (items = shown), storage: () => kept },
+  };
+}
+
+describe('add-ons', () => {
+  it('are off, unfetched, and offered in the File menu, until one is turned on', async () => {
+    const pens = addon('Pens');
+    const kept = storage();
+    const window = app(kept);
+    startAddons(window.in, [pens]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(window.menu()).toEqual(['Turn On Pens']);
+    expect(pens.log).toEqual([]);
+    expect(kept.kept).toEqual({});
+  });
+
+  it('are fetched and started when turned on, which is remembered, and stopped when turned off', async () => {
+    const pens = addon('Pens');
+    const kept = storage();
+    const window = app(kept);
+    startAddons(window.in, [pens]);
+    await window.choose('Turn On Pens');
+    expect(pens.log).toEqual(['fetched', 'started']);
+    expect(window.menu()).toEqual(["Pens's item", 'Turn Off Pens']);
+    expect(kept.kept['openpresent.addons']).toBe('["Pens"]');
+
+    await window.choose('Turn Off Pens');
+    expect(pens.log).toEqual(['fetched', 'started', 'stopped']);
+    expect(window.menu()).toEqual(['Turn On Pens']);
+    expect(kept.kept['openpresent.addons']).toBe('[]');
+  });
+
+  it('start by themselves in the next window, if they were left on', async () => {
+    const pens = addon('Pens');
+    const other = addon('Other');
+    const window = app(storage({ 'openpresent.addons': '["Pens"]' }));
+    const stop = startAddons(window.in, [pens, other]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(pens.log).toEqual(['fetched', 'started']);
+    expect(other.log).toEqual([]);
+    expect(window.menu()).toEqual(["Pens's item", 'Turn Off Pens', 'Turn On Other']);
+    stop();
+    expect(pens.log).toEqual(['fetched', 'started', 'stopped']);
+  });
+
+  it('are not offered or fetched where they could not work, and stay as they were left for a browser where they can', async () => {
+    const pens = addon('Pens', false);
+    const other = addon('Other');
+    const kept = storage({ 'openpresent.addons': '["Pens"]' });
+    const window = app(kept);
+    startAddons(window.in, [pens, other]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(window.menu()).toEqual(['Turn On Other']);
+    expect(pens.log).toEqual([]);
+    await window.choose('Turn On Other');
+    expect(JSON.parse(kept.kept['openpresent.addons']!)).toEqual(['Pens', 'Other']);
+  });
+
+  it('are done without when they cannot be fetched, and still wanted the next time', async () => {
+    const pens: Listed = { name: 'Pens', label: 'Pens', possible: () => true, load: () => Promise.reject(new Error('No network.')) };
+    const kept = storage({ 'openpresent.addons': '["Pens"]' });
+    const window = app(kept);
+    startAddons(window.in, [pens]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(window.menu()).toEqual(['Turn On Pens']);
+    expect(kept.kept['openpresent.addons']).toBe('["Pens"]');
+  });
+});

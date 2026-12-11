@@ -29,8 +29,6 @@ const UNPLACED =
   'The Epson pens are there, but Chrome has not been allowed to see where the displays are, so the pens cannot be placed. Choose File > Connect Epson Pens, and allow it.';
 
 const epsonPens: Addon = ({ session, addFileMenuItem }) => {
-  if (!EpsonPens.possible) return;
-
   let toolBeforeErasing: ToolId | null = null;
   const pens = new EpsonPens({
     // Each pen draws in its own colour, so the session is told which one is about to press.
@@ -66,6 +64,8 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
 
   // A press of the real mouse, trackpad or a finger is the hand's, and draws
   // in the hand's colour. The pens' presses are made here and say so themselves.
+  // This is listened for after the pens were made, so a press they keep from
+  // the page, while a pen is at the screen, is not heard of here either.
   const handPressed = (event: PointerEvent): void => {
     if (event.isTrusted) session.setPenHolder(HAND);
   };
@@ -73,7 +73,11 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
 
   void pens.start();
 
-  return () => window.removeEventListener('pointerdown', handPressed, true);
+  return () => {
+    pens.stop();
+    window.removeEventListener('pointerdown', handPressed, true);
+    session.setPenHolder(HAND);
+  };
 };
 
 export default epsonPens;

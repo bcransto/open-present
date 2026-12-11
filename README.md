@@ -331,9 +331,11 @@ covered.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
-the app as its own buttons do and put items in the File menu, and that is all it is given. It is
-fetched only in a browser where it could work, so nobody else is sent it. To take one out, delete
-its folder and its line in `src/addons/index.ts`. There is one add-on so far, for the pens of an
+the app as its own buttons do and put items in the File menu, and that is all it is given. An
+add-on is off until it is turned on: in a browser where it could work, the File menu has an item
+for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
+it is fetched or run, and in a browser where it could not work it is not offered. To take one out
+for good, delete its folder and its line in `src/addons/index.ts`. There is one add-on so far, for the pens of an
 Epson projector. It is for one classroom's setup, and what follows is about that setup only.
 
 **An Epson projector's pens.** With an Epson interactive projector as a second display beside the
@@ -343,12 +345,16 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 
 - **What the Mac needs.** Epson's driver for the pens, which comes with Epson's Easy Interactive
   Driver, has to be installed and allowed on the Mac. Epson's app need not be running, and does no
-  harm if it is. The driver
-  is what keeps the Mac from making a pointer of its own for the pens. On a Mac without it a
-  cursor follows the pen, in the wrong place, and the page is pressed twice. To check, run
-  `systemextensionsctl list` in Terminal and look for the Epson line.
-- **Connecting.** Choose **File > Connect Epson Pens…**, with the mouse, in the window that is on
-  the projector. Chrome lists the projector three times: pick every EPSON entry. Chrome then asks
+  harm if it is. The driver is what keeps the Mac from making a pointer of its own for the pens.
+  On a Mac without it a cursor follows the pen, in the wrong place, and presses when the pen
+  does. The app keeps that cursor from the page while a pen is at the screen, so the page is not
+  pressed twice, but nothing can keep it from whatever it is over outside the app's window. So
+  the driver is still needed. To check, run `systemextensionsctl list` in Terminal and look for
+  the Epson line.
+- **Turning them on.** Choose **File > Turn On Epson Pens**, once. It stays on for this Mac
+  until **Turn Off Epson Pens** is chosen.
+- **Connecting.** Then choose **File > Connect Epson Pens…**, with the mouse, in the window that is
+  on the projector. Chrome lists the projector three times: pick every EPSON entry. Chrome then asks
   to see where the displays are, which is how the projected picture is found on the desktop. Both
   are asked once. After that the pens are taken up by themselves when the window opens, and when
   the projector is plugged in while it is open, the first time or again. If the pens are there
@@ -949,7 +955,8 @@ fails.
   code, so they prove that a pen draws where it is put, taps buttons and menus, keeps its own
   colour, and that the button on its side rubs out, undoes, swaps tools, and drops a stroke it is
   pressed in the middle of. They also unplug the stand-in and plug it in after the window has
-  opened, and refuse it the displays. They do not prove anything about a real projector: that
+  opened, refuse it the displays, turn the add-on on and off from the File menu, and move the
+  real mouse while a pen is at the screen. They do not prove anything about a real projector: that
   its reports are as written down in [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md), that the picture lines up with the display, or
   how steady a hand is against a wall. Those were tried by hand, and want trying again after any
   change here.

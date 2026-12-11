@@ -35,7 +35,7 @@
   const files = new Files(session);
   const pictures = new Pictures(session);
   const autosaver = new Autosaver(session);
-  // What add-ons have put in the File menu.
+  // What the File menu has for add-ons: an item to turn each on or off, and whatever those that are on have put there.
   let fileMenuExtras = $state.raw<readonly MenuItem[]>([]);
 
   /** Puts a clip on the clipboard. With nothing to put there, the clipboard keeps what it had. */
@@ -45,10 +45,11 @@
 
   onMount(() => {
     void autosaver.start();
-    // Add-ons are extras for one setup or another. The app is whole without them.
+    // Add-ons are extras for one setup or another, each off until it is turned on. The app is whole without them.
     const stopAddons = startAddons({
       session,
-      addFileMenuItem: (item) => (fileMenuExtras = [...fileMenuExtras, item]),
+      showFileMenuItems: (items) => (fileMenuExtras = items),
+      storage: () => localStorage,
     });
 
     // Store the copy at once when the window is hidden or closed, because the

@@ -4,7 +4,7 @@
   import type { MenuItem } from '../addons';
   import type { Files } from './files';
 
-  // `extras` are the items that add-ons have put in this menu. They come last.
+  // `extras` are the items for add-ons. They come last.
   let { files, extras = [] }: { files: Files; extras?: readonly MenuItem[] } = $props();
 
   let pdfPicker: HTMLInputElement;

@@ -1,7 +1,7 @@
 /**
  * What the app remembers on this Mac that belongs to no lesson and to no one
- * window: whether the revealer is on, and the colour and width each holder of
- * a pen draws with.
+ * window: whether the revealer is on, the colour and width each holder of a
+ * pen draws with, and which add-ons have been turned on.
  *
  * It is kept in the browser's local storage, which every window of the app
  * shares and which outlasts them all. The autosaved copy of a lesson would
@@ -21,6 +21,7 @@
 import { DEFAULT_PENS } from '../model';
 import type { PenStyle, PenStyles } from '../model';
 
+const ADDONS_KEY = 'openpresent.addons';
 const PENS_KEY = 'openpresent.pens';
 const REVEALER_KEY = 'openpresent.revealer';
 /** What is kept while the revealer is on. While it is off nothing is kept, and anything else found there counts as off. */
@@ -100,6 +101,35 @@ export function pensAsLeft(storage: () => KeptOnThisMac): PenStyles {
 export function rememberPens(pens: PenStyles, storage: () => KeptOnThisMac): void {
   try {
     storage().setItem(PENS_KEY, JSON.stringify(pens));
+  } catch {
+    // Nothing to be done: they will not be remembered.
+  }
+}
+
+/**
+ * The names of the add-ons that have been turned on, in any window on this
+ * Mac. None is on until someone turns it on.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function addonsTurnedOn(storage: () => KeptOnThisMac): string[] {
+  try {
+    const kept: unknown = JSON.parse(storage().getItem(ADDONS_KEY) ?? '[]');
+    return Array.isArray(kept) ? kept.filter((name): name is string => typeof name === 'string') : [];
+  } catch {
+    // Without the browser's storage, or with something unreadable in it, no add-on is on.
+    return [];
+  }
+}
+
+/**
+ * Remembers which add-ons are turned on, for the next window that starts.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function rememberAddons(names: readonly string[], storage: () => KeptOnThisMac): void {
+  try {
+    storage().setItem(ADDONS_KEY, JSON.stringify(names));
   } catch {
     // Nothing to be done: they will not be remembered.
   }
