@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DOUBLE_TAP_TIME, PenPointer, STEADY } from '../../../src/input/pen-pointer';
-import type { PenInWindow, Surface } from '../../../src/input/pen-pointer';
-import type { PenNumber } from '../../../src/input/epson';
+import { DOUBLE_TAP_TIME, PenPointer, STEADY } from '../../../../src/addons/epson-pens/pen-pointer';
+import type { PenInWindow, Surface } from '../../../../src/addons/epson-pens/pen-pointer';
+import type { PenNumber } from '../../../../src/addons/epson-pens/epson';
 
 /**
  * A stand-in for the page: a strip of named things side by side, each 100

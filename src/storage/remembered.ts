@@ -18,7 +18,7 @@
  * next opened.
  */
 
-import { DEFAULT_PENS, PEN_HOLDERS } from '../model';
+import { DEFAULT_PENS } from '../model';
 import type { PenStyle, PenStyles } from '../model';
 
 const PENS_KEY = 'openpresent.pens';
@@ -84,8 +84,11 @@ export function pensAsLeft(storage: () => KeptOnThisMac): PenStyles {
   } catch {
     // Without the browser's storage, or with something unreadable in it, every pen starts as new.
   }
-  const pens = { ...DEFAULT_PENS };
-  for (const holder of PEN_HOLDERS) pens[holder] = penStyle(kept[holder]) ?? DEFAULT_PENS[holder];
+  const pens: Record<string, PenStyle> = { ...DEFAULT_PENS };
+  for (const [holder, style] of Object.entries(kept)) {
+    const read = penStyle(style);
+    if (read) pens[holder] = read;
+  }
   return pens;
 }
 

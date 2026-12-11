@@ -329,6 +329,13 @@ covered.
 - **What still reaches under it.** A stroke of the pen or the eraser, or a drag of an object, that
   starts on the part that shows and runs on past the edge carries on under the cover.
 
+**Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
+is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
+the app as its own buttons do and put items in the File menu, and that is all it is given. It is
+fetched only in a browser where it could work, so nobody else is sent it. To take one out, delete
+its folder and its line in `src/addons/index.ts`. There is one add-on so far, for the pens of an
+Epson projector. It is for one classroom's setup, and what follows is about that setup only.
+
 **An Epson projector's pens.** With an Epson interactive projector as a second display beside the
 Mac's own, the Mac gives no pointer for the projector's pens: the cursor does not move and nothing
 is clicked. Chrome can read the pens from the projector itself, so the app does that and works as
@@ -533,7 +540,8 @@ src/
 ├── model/       an open lesson: every editing action, commands with undo, geometry
 ├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink, the overlay
 ├── tools/       select, text, shape, pen, eraser, hand
-├── input/       an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
+├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
+│   └── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
 ├── storage/     files on disk, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool

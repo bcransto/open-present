@@ -92,7 +92,7 @@ describe('what each pen draws with, as remembered on this Mac', () => {
     const kept = storage({
       'openpresent.pens': JSON.stringify({ hand: { color: '#0b6e8f', width: 1.5 }, 'epson-1': { color: 7, width: 3 }, 'epson-2': { color: '#000', width: -1 } }),
     });
-    expect(pensAsLeft(() => kept)).toEqual({ ...DEFAULT_PENS, hand: { color: '#0b6e8f', width: 1.5 } });
+    expect(pensAsLeft(() => kept)).toEqual({ hand: { color: '#0b6e8f', width: 1.5 } });
     expect(pensAsLeft(() => storage({ 'openpresent.pens': 'not json' }))).toEqual(DEFAULT_PENS);
     expect(pensAsLeft(() => storage({ 'openpresent.pens': 'null' }))).toEqual(DEFAULT_PENS);
   });

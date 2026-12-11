@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRAG, LONG_PRESS, PenButton } from '../../../src/input/pen-button';
+import { DRAG, LONG_PRESS, PenButton } from '../../../../src/addons/epson-pens/pen-button';
 
 /** A pen near the screen at a point of the window, with its button as given. */
 const at = (barrel: boolean, clientX = 100, clientY = 100, pen: 1 | 2 = 1) => ({ pen, barrel, inRange: true, clientX, clientY });

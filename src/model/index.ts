@@ -62,7 +62,7 @@ export {
   PEN_WIDTHS,
   addPenPoint,
   DEFAULT_PENS,
-  PEN_HOLDERS,
+  HAND,
   inkBounds,
   inkMiddle,
   inkPath,

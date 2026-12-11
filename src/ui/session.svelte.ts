@@ -13,7 +13,9 @@ import {
   COVERS_ALL,
   CommandError,
   DEFAULT_PAINT,
+  DEFAULT_PEN,
   DEFAULT_PENS,
+  HAND,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_SIDES,
   DEFAULT_TEXT_STYLE,
@@ -123,8 +125,8 @@ export class Session implements Workspace {
    * they start, and reads `pens` to remember them.
    */
   #pens = $state.raw<PenStyles>(DEFAULT_PENS);
-  /** Who pressed last: the hand on the mouse, or one of the projector's pens. */
-  #penHolder = $state<PenHolder>('hand');
+  /** Who pressed last: the hand on the mouse, or a holder that an add-on has named. */
+  #penHolder = $state<PenHolder>(HAND);
   #selection = $state.raw<readonly string[]>([]);
   #editing = $state.raw<{ handle: EditingHandle; objectId: string | null } | null>(null);
   /** The formatting of the box being typed in, which is not in the lesson yet. */
@@ -459,11 +461,12 @@ export class Session implements Workspace {
 
   /**
    * The colour and width the pen draws with, in both modes. They are those of
-   * whoever pressed last, so each of the projector's pens draws in its own,
-   * and the presets show and change the ones of the pen that taps them.
+   * whoever pressed last, so each holder draws in its own, and the presets
+   * show and change the ones of whoever taps them. A holder that has never
+   * chosen draws with the pen every lesson starts with.
    */
   get pen(): PenStyle {
-    return this.#pens[this.#penHolder];
+    return this.#pens[this.#penHolder] ?? DEFAULT_PEN;
   }
 
   /** Changes the colour or width of whoever pressed last, and of no one else. */

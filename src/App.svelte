@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import { CLIP_TYPE } from './format';
   import ControlsPanel from './ui/ControlsPanel.svelte';
   import LayersPanel from './ui/LayersPanel.svelte';
@@ -7,15 +7,14 @@
   import PageStage from './ui/PageStage.svelte';
   import ToolStrip from './ui/ToolStrip.svelte';
   import TopBar from './ui/TopBar.svelte';
-  import { EpsonPens } from './input/epson-pens';
-  import type { Connected } from './input/epson-pens';
+  import { startAddons } from './addons';
+  import type { MenuItem } from './addons';
   import { pensAsLeft, rememberPens, rememberRevealer, revealerWasOn } from './storage/remembered';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Pictures } from './ui/pictures';
   import { Session } from './ui/session.svelte';
   import { listenForShortcuts } from './ui/shortcuts';
-  import type { ToolId } from './tools/types';
   import type { PageView } from './view/page-view';
 
   // Only the page area can say how big text is drawn, and it is made after
@@ -30,49 +29,14 @@
     },
     // The revealer is on or off for the whole app, as it was last left on this Mac.
     revealer: revealerWasOn(() => localStorage),
-    // So is what each pen draws with.
+    // So is what the pen draws with, for each who draws.
     pens: pensAsLeft(() => localStorage),
   });
   const files = new Files(session);
   const pictures = new Pictures(session);
   const autosaver = new Autosaver(session);
-  // An Epson projector's pens, which on a second display reach the app only
-  // this way. Each draws in its own colour, so the session is told which one
-  // is about to press.
-  // The button on a pen's side: held while the pen is swept over the page it
-  // rubs out, a click of it undoes, and a long press swaps the pen for the
-  // arrow and back.
-  let toolBeforeErasing: ToolId | null = null;
-  const epsonPens = new EpsonPens({
-    press: (pen) => session.setPenHolder(pen === 1 ? 'epson-1' : 'epson-2'),
-    erasing: (on) => {
-      if (on) {
-        toolBeforeErasing = session.tool;
-        session.setTool('eraser');
-        // A change of tool drops whatever press is under way on the page, a
-        // moment later. That must be over before this pen's press begins,
-        // or it would be the one dropped.
-        flushSync();
-      } else if (toolBeforeErasing) {
-        session.setTool(toolBeforeErasing);
-        toolBeforeErasing = null;
-      }
-    },
-    button: (did) => {
-      if (did === 'click') session.undo();
-      else session.setTool(session.tool === 'pen' ? 'select' : 'pen');
-    },
-  });
-
-  const CONNECTED: Record<Connected, string> = {
-    both: 'Both Epson pens are connected.',
-    one: 'Only one Epson pen is connected. Choose Connect Epson Pens again, and pick every EPSON entry in Chrome’s list.',
-    none: 'No Epson pen was connected. Choose Connect Epson Pens again, and pick every EPSON entry in Chrome’s list.',
-    'no-displays':
-      'The Epson pens are connected, but Chrome was not allowed to see where the displays are, so the pens cannot be placed. Choose Connect Epson Pens again, and allow it.',
-  };
-  /** Asks Chrome for the projector's pens. Left out where the browser cannot read them. */
-  const connectPens = EpsonPens.possible ? async (): Promise<void> => session.showNotice(CONNECTED[await epsonPens.connect()]) : undefined;
+  // What add-ons have put in the File menu.
+  let fileMenuExtras = $state.raw<readonly MenuItem[]>([]);
 
   /** Puts a clip on the clipboard. With nothing to put there, the clipboard keeps what it had. */
   function putOn(clipboard: DataTransfer, clip: string | null): void {
@@ -81,14 +45,11 @@
 
   onMount(() => {
     void autosaver.start();
-    void epsonPens.start();
-
-    // A press of the real mouse, trackpad or a finger is the hand's, and draws
-    // in the hand's colour. The pens' presses are made by the app and say so themselves.
-    const handPressed = (event: PointerEvent): void => {
-      if (event.isTrusted) session.setPenHolder('hand');
-    };
-    window.addEventListener('pointerdown', handPressed, true);
+    // Add-ons are extras for one setup or another. The app is whole without them.
+    const stopAddons = startAddons({
+      session,
+      addFileMenuItem: (item) => (fileMenuExtras = [...fileMenuExtras, item]),
+    });
 
     // Store the copy at once when the window is hidden or closed, because the
     // usual short wait might never finish.
@@ -159,7 +120,7 @@
 
     return () => {
       stopShortcuts();
-      window.removeEventListener('pointerdown', handPressed, true);
+      stopAddons();
       window.removeEventListener('dragover', refuseDrop);
       window.removeEventListener('drop', refuseDrop);
       window.removeEventListener('pagehide', flush);
@@ -193,7 +154,7 @@
      then the controls for the active tool, with the tools down the right edge.
      While teaching, both panels go, and the page has the room. -->
 <div class="window" data-mode={session.mode}>
-  <TopBar {session} {files} {connectPens} />
+  <TopBar {session} {files} {fileMenuExtras} />
   {#if session.mode === 'prep'}
     <LayersPanel {session} />
   {/if}
