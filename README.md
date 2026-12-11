@@ -337,6 +337,11 @@ Mac's own, the Mac gives no pointer for the projector's pens: the cursor does no
 is clicked. Chrome can read the pens from the projector itself, so the app does that and works as
 if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 
+- **What the Mac needs.** Epson's driver for the pens, which comes with Epson's Easy Interactive
+  Driver, has to be installed and allowed on the Mac. Epson's app need not be running. The driver
+  is what keeps the Mac from making a pointer of its own for the pens. On a Mac without it a
+  cursor follows the pen, in the wrong place, and the page is pressed twice. To check, run
+  `systemextensionsctl list` in Terminal and look for the Epson line.
 - **Connecting.** Choose **File > Connect Epson Pens…**, with the mouse, in the window that is on
   the projector. Chrome lists the projector three times: pick every EPSON entry. Chrome then asks
   to see where the displays are, which is how the projected picture is found on the desktop. Both

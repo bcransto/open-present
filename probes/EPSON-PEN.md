@@ -14,10 +14,20 @@ display. In that setup the Mac gives no pointer for the pens, so everything come
 ## The device
 
 - USB vendor `0x04B8` (Epson), product `0x0327`. macOS calls it "EPSON EPSON 1485Fi/1485FT".
-- Epson's DriverKit driver (`com.epson.driverkit.EPUserHIDEventDriver`) is installed and claims
-  the device. It already turns the pens into macOS pointer input. **That driver does not stop
-  Chrome from opening the device:** `open()` succeeded on every interface, and input reports
-  arrived.
+- Epson's DriverKit driver (`com.epson.driverkit.EPUserHIDEventDriver`, version 4.21) is
+  installed and claims the device. **That driver does not stop Chrome from opening the device:**
+  `open()` succeeded on every interface, and input reports arrived.
+- **The app works as built only on a Mac with that driver installed and enabled** (found
+  2026-12-11, on two Macs with the same projector). Apple's own driver reads each of the three
+  USB interfaces, and Epson's driver sits on top of each, where the Mac would otherwise make a
+  pointer from the pen. With the projector as an extended display Epson's driver makes none, so
+  only Chrome hears the pens. On a Mac that has never had Epson's software, the Mac's own pen
+  handling takes that place: a cursor follows the pen, in the wrong place, and the page gets that
+  cursor's presses as well as the ones the app makes. Nothing is done about that. To check a
+  Mac, run `systemextensionsctl list` and look for the Epson line, marked `[activated enabled]`.
+- The driver comes with Epson's Easy Interactive Driver, version 4. The app of that name does
+  not have to be running, and was not when the pens worked. The driver has no process until the
+  projector's USB cable is plugged in.
 - `navigator.hid.requestDevice({ filters: [{ vendorId: 0x04b8 }] })` returns **three
   `HIDDevice`s**, one for each USB HID interface:
 
@@ -165,8 +175,10 @@ Each pen has its own colour and width in the session (`penHolder`, `pens`), reme
 - Report ID 1 is used by both the pen interface (A) and the touch interface (C). See the table.
 - An HID `inputreport` event arrives for every frame, at about 100 per second while a pen is near.
   Keep the handler to a few field reads. No allocation, no Svelte state updates on every report.
-- Where the Mac does give a pointer for the pens (not this setup), opening the devices does not
-  stop it. Every press would then arrive twice.
+- Where the Mac does give a pointer for the pens, opening the devices does not stop it, and every
+  press arrives twice. A Mac without Epson's driver is one such place. See "The device".
+- The projector finds a pen by sight. Someone standing between the pen and the projector's sensor
+  puts the ink a little off the pen, which looks like a fault in the placing and is not.
 
 ## Not built: two pens at once
 
