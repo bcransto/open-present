@@ -14,8 +14,12 @@ import { expectTool, placeOf, sheet, stroke, toolButton, viewport } from './help
  * The stand-in display is laid out so that a pen's own numbers are pixels of
  * the window, which lets a test say where a pen is as it would a mouse.
  *
- * A test can have the window open with the projector unplugged, or with
- * Chrome not allowed to see the displays, by calling `openedWith` after this.
+ * The pens are an add-on, which is off until it is turned on. The stand-in
+ * has it turned on already, as a Mac it was turned on at before would.
+ *
+ * A test can have the window open with the add-on off, the projector
+ * unplugged, or Chrome not allowed to see the displays, by calling
+ * `openedWith` after this.
  *
  * Call before the page is loaded.
  */
@@ -60,6 +64,12 @@ async function fakeProjector(page: Page): Promise<void> {
     };
 
     // How the window is to open, which lasts through a reload.
+    if (sessionStorage.getItem('projector.addonOff') === null) localStorage.setItem('openpresent.addons', '["epson-pens"]');
+    else if (sessionStorage.getItem('projector.addonOff') === '1') {
+      // Off only as the window first opens: what the test then turns on stays on through a reload.
+      localStorage.removeItem('openpresent.addons');
+      sessionStorage.setItem('projector.addonOff', 'was');
+    }
     const unplugged = sessionStorage.getItem('projector.unplugged') !== null;
     const allowed = sessionStorage.getItem('projector.displaysRefused') === null;
     const state = { placed: false, plugged: !unplugged };
@@ -86,6 +96,8 @@ async function fakeProjector(page: Page): Promise<void> {
       },
       __projector: {
         ready: () => state.placed && listeners.size === 2,
+        /** True if the app has opened either pen. */
+        opened: () => devices.some((device) => device.opened),
         /** True once the app is listening for a projector being plugged in. */
         listening: () => onConnect.length > 0,
         /** Plugs the projector in, as Chrome tells of it: one device at a time. */
@@ -107,8 +119,8 @@ async function fakeProjector(page: Page): Promise<void> {
   });
 }
 
-/** Opens the window again with the projector unplugged, or with Chrome not allowed to see the displays. */
-async function openedWith(page: Page, how: 'projector.unplugged' | 'projector.displaysRefused'): Promise<void> {
+/** Opens the window again with the add-on off, the projector unplugged, or Chrome not allowed to see the displays. */
+async function openedWith(page: Page, how: 'projector.addonOff' | 'projector.unplugged' | 'projector.displaysRefused'): Promise<void> {
   await page.evaluate((key) => sessionStorage.setItem(key, '1'), how);
   await page.reload();
   await expect(sheet(page)).toBeVisible();
@@ -392,5 +404,75 @@ test.describe("an Epson projector's pens, when all is not ready as the window op
   test('say so when Chrome has not been allowed to see where the displays are', async ({ page }) => {
     await openedWith(page, 'projector.displaysRefused');
     await expect(page.getByText(/Chrome has not been allowed to see where the displays are/)).toBeVisible();
+  });
+});
+
+test.describe("an Epson projector's pens, as an add-on", () => {
+  const fileMenu = async (page: Page): Promise<ReturnType<Page['locator']>> => {
+    await page.getByRole('button', { name: 'File' }).click();
+    return page.getByRole('menu', { name: 'File' });
+  };
+  const opened = (page: Page): Promise<boolean> =>
+    page.evaluate(() => (window as unknown as { __projector: { opened(): boolean } }).__projector.opened());
+
+  test('are off until they are turned on, and nothing of the projector is touched', async ({ page }) => {
+    await openedWith(page, 'projector.addonOff');
+    const menu = await fileMenu(page);
+    await expect(menu.getByRole('menuitem', { name: 'Turn On Epson Pens' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Connect Epson Pens…' })).toHaveCount(0);
+    expect(await opened(page)).toBe(false);
+  });
+
+  test('are turned on from the File menu, stay on when the window is opened again, and are turned off there', async ({ page }) => {
+    await openedWith(page, 'projector.addonOff');
+    await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn On Epson Pens' }).click();
+    await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(1);
+    const menu = await fileMenu(page);
+    await expect(menu.getByRole('menuitem', { name: 'Connect Epson Pens…' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.reload();
+    await expect(sheet(page)).toBeVisible();
+    await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+
+    // Turned off, a pen does nothing, and the item to connect them is gone.
+    await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(0);
+    await expect((await fileMenu(page)).getByRole('menuitem', { name: 'Connect Epson Pens…' })).toHaveCount(0);
+    // Esc closes the menu, and puts the pen down as well.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('b');
+    // The mouse draws as ever.
+    await stroke(page, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('keep the real mouse from the page while a pen is at the screen, as on a Mac that moves its own cursor with the pen', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    // The pen draws, and the Mac's cursor presses and drags along with it, somewhere else.
+    await pen(page, 1, 'down', box.x + 100, box.y + 100);
+    await page.mouse.move(box.x + 100, box.y + 300);
+    await page.mouse.down();
+    await pen(page, 1, 'down', box.x + 200, box.y + 100);
+    await page.mouse.move(box.x + 200, box.y + 300);
+    await pen(page, 1, 'down', box.x + 300, box.y + 100);
+    await page.mouse.move(box.x + 300, box.y + 300);
+    await pen(page, 1, 'near', box.x + 300, box.y + 100);
+    await page.mouse.up();
+    // One stroke, the pen's, where the pen was.
+    await expect(ink(page)).toHaveCount(1);
+    const place = await placeOf(page, ink(page).locator('path'));
+    expect(place.bottom).toBeLessThan(120);
+
+    // With the pen away, the mouse is a mouse again.
+    await pen(page, 1, 'gone', box.x + 300, box.y + 100);
+    await stroke(page, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(2);
   });
 });

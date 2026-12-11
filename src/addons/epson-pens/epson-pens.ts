@@ -16,6 +16,7 @@
  */
 
 import { EPSON, readPenReport } from './epson';
+import type { PenNumber } from './epson';
 import type { Sent, SentWith, Surface } from './pen-pointer';
 import { PenRules } from './pen-rules';
 import type { PensDo } from './pen-rules';
@@ -66,6 +67,27 @@ const FIRST_POINTER_ID = 9001;
 /** A pen has no pressure worth the name, so it draws as a mouse does. This is `NO_PRESSURE` in the model. */
 const PRESSURE = 0.5;
 
+/**
+ * How long, in milliseconds, after a pen was last heard of near the screen
+ * the real mouse is still not listened to. A pen in range reports about a
+ * hundred times a second.
+ */
+const PEN_AT_THE_SCREEN = 150;
+/** Everything a mouse sends that the app or Chrome acts on. */
+const FROM_A_MOUSE = [
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'pointercancel',
+  'mousedown',
+  'mousemove',
+  'mouseup',
+  'click',
+  'dblclick',
+  'auxclick',
+  'contextmenu',
+] as const;
+
 /** What came of asking Chrome for the projector. */
 export type Connected = 'both' | 'one' | 'none' | 'no-displays';
 
@@ -93,17 +115,28 @@ export class EpsonPens {
   #corner: { at: DesktopPoint; screenX: number; screenY: number } | null = null;
   /** The keys held, which a mouse's events would carry and the pens' must too. */
   #keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
-  #listening = false;
+  /** When each pen was last heard of near the screen. */
+  readonly #near = new Map<PenNumber, number>();
+  /** Ends everything listened for on the window. */
+  readonly #stopping = new AbortController();
 
   constructor(does: PensNeed) {
     this.#does = does;
     // Only the page is rubbed out: a sweep that began over a button or a menu does nothing.
     this.#rules = new PenRules<Element>(this.#surface(), does, (from) => from?.closest('.op-viewport') != null);
+    this.#listen();
   }
 
-  /** True if this browser can read the pens at all. Only Chrome can. */
-  static get possible(): boolean {
-    return hid() !== undefined;
+  /**
+   * Stops for good: nothing more is taken from the pens, and nothing is
+   * listened for on the window. Whatever a pen was in the middle of is given
+   * up. Chrome keeps the projector open, which does no harm.
+   */
+  stop(): void {
+    if (this.#stopping.signal.aborted) return;
+    this.#lose();
+    this.#stopping.abort();
+    this.#near.clear();
   }
 
   /**
@@ -159,7 +192,6 @@ export class EpsonPens {
       return;
     }
     this.#opened.add(device);
-    this.#listen();
     device.addEventListener('inputreport', (event) => this.#report(event));
   }
 
@@ -239,14 +271,18 @@ export class EpsonPens {
   }
 
   #report(event: HidReportEvent): void {
+    if (this.#stopping.signal.aborted) return;
     const report = readPenReport(event.reportId, event.data);
     if (!report) return;
     const projector = this.#projector();
     if (!projector) {
+      this.#near.clear();
       this.#lose();
       return;
     }
     const now = performance.now();
+    if (report.inRange) this.#near.set(report.pen, now);
+    else this.#near.delete(report.pen);
     const [clientX, clientY] = placeInWindow(report.x, report.y, projector, this.#windowCorner());
     this.#rules.take({ pen: report.pen, tip: report.tip, barrel: report.barrel, inRange: report.inRange, clientX, clientY }, now);
     this.#setAlarm();
@@ -276,30 +312,54 @@ export class EpsonPens {
     this.#setAlarm();
   }
 
-  /** Watches the real mouse and keyboard, for what only they can say. */
+  /** True if a pen was near the screen a moment ago. */
+  #penAtTheScreen(now: number): boolean {
+    for (const at of this.#near.values()) if (now - at <= PEN_AT_THE_SCREEN) return true;
+    return false;
+  }
+
+  /**
+   * Watches the real mouse and keyboard, for what only they can say, and
+   * keeps the real mouse out of the way while a pen is at the screen.
+   *
+   * On the Mac this was made for, the Mac makes no pointer of its own from
+   * the pens, because Epson's driver is there. On a Mac without that driver
+   * it does: a cursor follows the pen, in the wrong place, and presses when
+   * the pen does. The page would then be pressed twice, once here and once
+   * there. So while a pen is at the screen nothing from a real mouse reaches
+   * the page. It is listened for first of all, on the window, so that no
+   * part of the app hears of it. The cursor still moves, and still presses
+   * whatever it is over outside this window: nothing here can stop that.
+   */
   #listen(): void {
-    if (this.#listening) return;
-    this.#listening = true;
-    // Any real mouse event says exactly where the window's corner is on the desktop.
-    const mouse = (event: PointerEvent): void => {
+    const signal = this.#stopping.signal;
+    const mouse = (event: MouseEvent): void => {
       if (!event.isTrusted) return;
+      // Any real mouse event says exactly where the window's corner is on the desktop, wherever it came from.
       this.#corner = {
         at: { x: event.screenX - event.clientX, y: event.screenY - event.clientY },
         screenX: window.screenX,
         screenY: window.screenY,
       };
+      // A finger on a touch screen is not a mouse, and is let through.
+      if ((event as PointerEvent).pointerType === 'touch' || !this.#penAtTheScreen(performance.now())) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
     };
-    window.addEventListener('pointermove', mouse, true);
-    window.addEventListener('pointerdown', mouse, true);
+    for (const type of FROM_A_MOUSE) window.addEventListener(type, mouse, { capture: true, signal });
     const keys = (event: KeyboardEvent): void => {
       this.#keys = { shiftKey: event.shiftKey, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey };
     };
-    window.addEventListener('keydown', keys, true);
-    window.addEventListener('keyup', keys, true);
+    window.addEventListener('keydown', keys, { capture: true, signal });
+    window.addEventListener('keyup', keys, { capture: true, signal });
     // A key let go while another window is in front is never heard of.
-    window.addEventListener('blur', () => {
-      this.#keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
-    });
+    window.addEventListener(
+      'blur',
+      () => {
+        this.#keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+      },
+      { signal },
+    );
   }
 
   /** The page, as the pens' pointer needs it. */

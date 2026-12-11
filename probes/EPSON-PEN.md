@@ -134,6 +134,9 @@ dragging and the buttons all work unchanged. The README's "An Epson projector's 
 teacher sees. The code is an add-on, in `src/addons/epson-pens/`, and the rest of the app does
 not know of it:
 
+- The add-on is off until **File > Turn On Epson Pens** is chosen, which is remembered on the
+  Mac (`src/addons/index.ts`). Until then none of this is fetched, and the projector is not
+  opened.
 - `index.ts` is where the add-on is started, and holds everything the pens do to the app: whose
   colour is drawn in, which use of the side button does what, and the item in the File menu.
 
@@ -157,7 +160,11 @@ not know of it:
   time. A small wobble at the start of a press on anything but the page counts as holding still.
 - `epson-pens.ts` is the part that talks to Chrome: the devices, the displays, and the events.
   Every way a pen arrives, at the start, from the File menu, or plugged in later, ends in one
-  step that finds the displays, and says so in a notice if Chrome will not give them.
+  step that finds the displays, and says so in a notice if Chrome will not give them. It also
+  keeps the real mouse from the page while a pen has been heard of near the screen in the last
+  150 milliseconds (`PEN_AT_THE_SCREEN`). That is for a Mac that makes a pointer of its own from
+  the pens, so that the page is not pressed twice. It has been tried only against a stand-in: on
+  the Mac without Epson's driver, where this was seen, it has not been tried at all.
 
 Each pen has its own colour and width in the session (`penHolder`, `pens`), remembered by
 `src/storage/remembered.ts`. The session takes any name for who is drawing, and knows only the
@@ -194,7 +201,9 @@ hand by itself: the pens are `epson-1` and `epson-2` because the add-on calls th
 - An HID `inputreport` event arrives for every frame, at about 100 per second while a pen is near.
   Keep the handler to a few field reads. No allocation, no Svelte state updates on every report.
 - Where the Mac does give a pointer for the pens, opening the devices does not stop it, and every
-  press arrives twice. A Mac without Epson's driver is one such place. See "The device".
+  press arrives twice. A Mac without Epson's driver is one such place. See "The device". The app
+  now keeps the second press from the page, but the Mac's cursor still presses whatever is under
+  it outside the window.
 - The projector finds a pen by sight. Someone standing between the pen and the projector's sensor
   puts the ink a little off the pen, which looks like a fault in the placing and is not.
 
