@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { startAddons } from '../../../src/addons';
-import type { Addon, Listed, MenuItem } from '../../../src/addons';
+import { runAddons } from '../../../src/addons/run';
+import type * as Run from '../../../src/addons/run';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
-import type { Session } from '../../../src/ui/session.svelte';
+
+// The session is nothing to the code that runs add-ons, so here it is nothing.
+type Session = Record<string, never>;
+type Addon = Run.Addon<Session>;
+type Listed = Run.Listed<Session>;
+type MenuItem = Run.MenuItem;
+const startAddons = runAddons<Session>;
 
 function storage(kept: Record<string, string> = {}): KeptOnThisMac & { kept: Record<string, string> } {
   return {
@@ -34,7 +40,7 @@ function addon(name: string, possible = true): Listed & { log: string[] } {
 }
 
 /** The app, as add-ons see it, with the File menu's items as they were last shown. */
-function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: string) => Promise<void>; in: Parameters<typeof startAddons>[0] } {
+function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: string) => Promise<void>; in: Run.AddonsIn<Session> } {
   let items: readonly MenuItem[] = [];
   return {
     menu: () => items.map((item) => item.label),
@@ -43,7 +49,7 @@ function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: strin
       // Fetching an add-on takes a moment.
       await new Promise((resolve) => setTimeout(resolve));
     },
-    in: { session: {} as Session, showFileMenuItems: (shown) => (items = shown), storage: () => kept },
+    in: { session: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept },
   };
 }
 

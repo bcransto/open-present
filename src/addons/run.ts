@@ -1,0 +1,126 @@
+/**
+ * Offers add-ons in the File menu, starts and stops them, and remembers which
+ * were left on.
+ *
+ * It knows nothing of what the session is, `S`, nor of any one add-on, and
+ * uses nothing of the browser's. So the unit tests can run it as it is.
+ * Which add-ons there are is in `index.ts`.
+ */
+
+import { addonsTurnedOn, rememberAddons } from '../storage/remembered';
+import type { KeptOnThisMac } from '../storage/remembered';
+
+/** An item an add-on puts in a menu. */
+export interface MenuItem {
+  label: string;
+  run(): void | Promise<void>;
+}
+
+/** The app, as much as an add-on is given of it. */
+export interface Host<S> {
+  session: S;
+  /** Puts an item in the File menu, which is there for as long as the add-on is on. */
+  addFileMenuItem(item: MenuItem): void;
+}
+
+/** Starts an add-on. What it gives back stops it again, and leaves nothing of it behind. */
+export type Addon<S> = (host: Host<S>) => () => void;
+
+/** An add-on, as much as is known of it before it is fetched. */
+export interface Listed<S> {
+  /** What it is remembered by. */
+  name: string;
+  /** What it is called in the File menu: "Turn On …" and "Turn Off …". */
+  label: string;
+  /** True in a browser where the add-on could work. Elsewhere it is not offered. */
+  possible(): boolean;
+  load(): Promise<Addon<S>>;
+}
+
+/** The app, as much as is needed to offer add-ons and to run them. */
+export interface AddonsIn<S> {
+  session: S;
+  /** Shows these, and no others, as the add-ons' items in the File menu. Called again whenever they change. */
+  showFileMenuItems(items: readonly MenuItem[]): void;
+  /** Gives the browser's local storage: `() => localStorage`. */
+  storage: () => KeptOnThisMac;
+}
+
+interface Running<S> {
+  listed: Listed<S>;
+  on: boolean;
+  items: MenuItem[];
+  stop: (() => void) | null;
+}
+
+/**
+ * Offers every add-on that could work in this browser, and starts those that
+ * were turned on before.
+ *
+ * @param addons the add-ons there are
+ * @returns stops them all
+ */
+export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): () => void {
+  const wasOn = addonsTurnedOn(app.storage);
+  const all: Running<S>[] = addons.filter((listed) => listed.possible()).map((listed) => ({ listed, on: false, items: [], stop: null }));
+  let stopped = false;
+
+  const show = (): void => {
+    app.showFileMenuItems(
+      all.flatMap((addon) => [...addon.items, { label: `${addon.on ? 'Turn Off' : 'Turn On'} ${addon.listed.label}`, run: () => choose(addon) }]),
+    );
+  };
+  const remember = (): void => {
+    // An add-on that cannot work in this browser stays as it was left, for a browser where it can.
+    const elsewhere = addonsTurnedOn(app.storage).filter((name) => !all.some((addon) => addon.listed.name === name));
+    rememberAddons([...elsewhere, ...all.filter((addon) => addon.on).map((addon) => addon.listed.name)], app.storage);
+  };
+  const turnOn = async (addon: Running<S>): Promise<void> => {
+    if (addon.on) return;
+    addon.on = true;
+    show();
+    let start: Addon<S>;
+    try {
+      start = await addon.listed.load();
+    } catch {
+      // An add-on that cannot be fetched is done without, and is still wanted the next time.
+      addon.on = false;
+      show();
+      return;
+    }
+    // It may have been turned off again, or the app closed, while it was fetched.
+    if (stopped || !addon.on || addon.stop) return;
+    addon.stop = start({
+      session: app.session,
+      addFileMenuItem: (item) => {
+        addon.items.push(item);
+        show();
+      },
+    });
+  };
+  const turnOff = (addon: Running<S>): void => {
+    addon.on = false;
+    addon.stop?.();
+    addon.stop = null;
+    addon.items = [];
+    show();
+  };
+
+  /** Turns an add-on on or off from the menu, which is remembered. Starting up remembers nothing, and so changes nothing that was kept. */
+  const choose = (addon: Running<S>): void => {
+    if (addon.on) turnOff(addon);
+    else void turnOn(addon);
+    remember();
+  };
+
+  for (const addon of all) if (wasOn.includes(addon.listed.name)) void turnOn(addon);
+  show();
+
+  return () => {
+    stopped = true;
+    for (const addon of all) {
+      addon.stop?.();
+      addon.stop = null;
+    }
+  };
+}
