@@ -142,11 +142,22 @@ not know of it:
 - `pen-button.ts` tells the side button's uses apart by time and by how far the pen goes, since
   the tip says nothing while the button is held: let go soon is a click (undo), held half a
   second is a long press (swap Pen and Select), and gone more than 30 pixels is a drag (rub
-  out, touching or not). A button pressed part way through a stroke is ignored.
+  out, touching or not).
 - `place.ts` puts that in the window: onto the projector's display, then less the window's corner.
-- `pen-pointer.ts` decides what to send: press, moves, release, click, double click. One pen at a
+- `pen-rules.ts` decides which of the two files around it is given each report. One pen at a
+  time: while one is pressed or has its button held, the other is ignored whole, and must lift
+  before it is listened to if it touched meanwhile. A button pressed part way through a stroke is
+  Esc. After any use of the button the pen rests until its tip has been up for 80 milliseconds
+  (`LIFTED`), which is longer than the lift the projector makes up when the button is let go
+  with the tip on the wall (timed at 22 to 26), and swallows a button that bounces. A hold of
+  the button always ends: let go, out of range, unplugged, or silent for two seconds (`SILENT`).
+- `pen-pointer.ts` decides what to send: press, moves, release, click, double click. A double
+  click is two taps by the same pen on the same thing, neither having gone more than 10 pixels
+  (`TAP_REACH`). One pen at a
   time. A small wobble at the start of a press on anything but the page counts as holding still.
 - `epson-pens.ts` is the part that talks to Chrome: the devices, the displays, and the events.
+  Every way a pen arrives, at the start, from the File menu, or plugged in later, ends in one
+  step that finds the displays, and says so in a notice if Chrome will not give them.
 
 Each pen has its own colour and width in the session (`penHolder`, `pens`), remembered by
 `src/storage/remembered.ts`. The session takes any name for who is drawing, and knows only the
@@ -154,13 +165,15 @@ hand by itself: the pens are `epson-1` and `epson-2` because the add-on calls th
 
 ## Still to try on the projector
 
-0. **The side button in the app.** The first build believed the tip while the button was held,
-   and on the projector a hover with the button did nothing but turn the eraser on. It was
-   rebuilt from the log above and has not been tried on the projector since. To try: hold the
-   button and sweep over a stroke, click it to undo, hold it still half a second to swap Pen and
-   Select. Say if 30 pixels is the wrong distance for a sweep, or half a second the wrong wait.
-   Letting go of the button during a real stroke splits the stroke in two, because of the lift
-   the projector makes up; nothing is done about that.
+0. **The side button's rules, as rewritten on 2026-12-11.** They are in `pen-rules.ts` and have
+   not been tried on the projector. To try: hold the button and sweep over a stroke, click it to
+   undo, hold it still half a second to swap Pen and Select. Click it with the tip resting on
+   the wall, and see that no dot is left. Press it part way through a stroke, and see the stroke
+   go and the tool become Select, as Esc does. Use the second pen's button while the first is
+   drawing, and see that nothing happens. Say if 30 pixels is the wrong distance for a sweep,
+   half a second the wrong wait, or if a pen feels dead for a moment after its button is used:
+   that would be `LIFTED`. Whether a pen held quite still keeps sending reports is not known.
+   If it does not, a button held still for more than two seconds is given up as silent.
 1. **Which physical pen is report 1 and which is report 2.** The app does not need to know, since
    each keeps whatever colour it is given, but the notes should say.
 2. **Taps.** Whether `STEADY` (6 pixels) and the double-tap reach in `pen-pointer.ts` suit a hand

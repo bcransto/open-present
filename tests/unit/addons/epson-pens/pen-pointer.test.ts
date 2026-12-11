@@ -127,6 +127,45 @@ describe('what a pen sends in place of a mouse', () => {
     expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(1);
   });
 
+  it('is no double click for two quick drags, though each ends on the same thing', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    const drag = (when: number): void => {
+      pointer.take(at(1, 10, 10, 'down'), when);
+      pointer.take(at(1, 60, 10, 'down'), when + 20);
+      pointer.take(at(1, 10, 10, 'down'), when + 40);
+      pointer.take(at(1, 10, 10, 'gone'), when + 50);
+    };
+    drag(0);
+    drag(100);
+    expect(page.sent.filter((line) => line.startsWith('click'))).toHaveLength(2);
+    expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(0);
+    // Nor is a tap after a drag, or a drag after a tap.
+    pointer.take(at(1, 10, 10, 'down'), 200);
+    pointer.take(at(1, 10, 10, 'gone'), 210);
+    drag(300);
+    expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(0);
+  });
+
+  it('is no double click for a tap by each pen, or for taps on two things side by side', () => {
+    const page = strip('one', 'two');
+    const pointer = new PenPointer(page);
+    const tap = (pen: PenNumber, x: number, when: number): void => {
+      pointer.take(at(pen, x, 10, 'down'), when);
+      pointer.take(at(pen, x, 10, 'gone'), when + 20);
+    };
+    tap(1, 50, 0);
+    tap(2, 50, 100);
+    expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(0);
+    // Pen 2 taps again on the same thing, and that is its double tap.
+    tap(2, 50, 200);
+    expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(1);
+    // Ten pixels apart, but on different things.
+    tap(1, 95, 1000);
+    tap(1, 105, 1100);
+    expect(page.sent.filter((line) => line.startsWith('dblclick'))).toHaveLength(1);
+  });
+
   it('does not listen to the other pen while one is pressed', () => {
     const page = strip('page');
     const pointer = new PenPointer(page);

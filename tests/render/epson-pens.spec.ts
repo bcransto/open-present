@@ -14,6 +14,9 @@ import { expectTool, placeOf, sheet, stroke, toolButton, viewport } from './help
  * The stand-in display is laid out so that a pen's own numbers are pixels of
  * the window, which lets a test say where a pen is as it would a mouse.
  *
+ * A test can have the window open with the projector unplugged, or with
+ * Chrome not allowed to see the displays, by calling `openedWith` after this.
+ *
  * Call before the page is loaded.
  */
 async function fakeProjector(page: Page): Promise<void> {
@@ -56,24 +59,40 @@ async function fakeProjector(page: Page): Promise<void> {
       height: 32767,
     };
 
-    const state = { placed: false };
+    // How the window is to open, which lasts through a reload.
+    const unplugged = sessionStorage.getItem('projector.unplugged') !== null;
+    const allowed = sessionStorage.getItem('projector.displaysRefused') === null;
+    const state = { placed: false, plugged: !unplugged };
+    const onConnect: Array<(event: { device: unknown }) => void> = [];
     Object.defineProperty(navigator, 'hid', {
       value: {
-        getDevices: async () => devices,
+        getDevices: async () => (state.plugged ? devices : []),
         requestDevice: async () => devices,
-        addEventListener: () => {},
+        addEventListener: (type: string, listener: (event: { device: unknown }) => void) => {
+          if (type === 'connect') onConnect.push(listener);
+        },
       },
     });
     const query = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = (wanted) =>
-      (wanted.name as string) === 'window-management' ? Promise.resolve({ state: 'granted' } as PermissionStatus) : query(wanted);
+      (wanted.name as string) === 'window-management'
+        ? Promise.resolve({ state: allowed ? 'granted' : 'prompt' } as PermissionStatus)
+        : query(wanted);
     Object.assign(window, {
       getScreenDetails: async () => {
+        if (!allowed) throw new DOMException('Permission denied.', 'NotAllowedError');
         state.placed = true;
         return { screens: [display], currentScreen: display };
       },
       __projector: {
         ready: () => state.placed && listeners.size === 2,
+        /** True once the app is listening for a projector being plugged in. */
+        listening: () => onConnect.length > 0,
+        /** Plugs the projector in, as Chrome tells of it: one device at a time. */
+        plug() {
+          state.plugged = true;
+          for (const device of devices) for (const tell of onConnect) tell({ device });
+        },
         /** One report from a pen, at a point of the window. */
         report(reportId: number, x: number, y: number, switches: number) {
           const data = new DataView(new ArrayBuffer(7));
@@ -86,6 +105,13 @@ async function fakeProjector(page: Page): Promise<void> {
       },
     });
   });
+}
+
+/** Opens the window again with the projector unplugged, or with Chrome not allowed to see the displays. */
+async function openedWith(page: Page, how: 'projector.unplugged' | 'projector.displaysRefused'): Promise<void> {
+  await page.evaluate((key) => sessionStorage.setItem(key, '1'), how);
+  await page.reload();
+  await expect(sheet(page)).toBeVisible();
 }
 
 /**
@@ -111,6 +137,12 @@ async function pressButton(page: Page, which: 1 | 2, x: number, y: number): Prom
   await pen(page, which, 'near', x, y);
   await pen(page, which, 'pressing', x, y);
   await pen(page, which, 'held', x, y);
+}
+
+/** Lets go of a pen's button and takes the pen away from the screen, so that whatever it does next is a fresh start. */
+async function letGo(page: Page, which: 1 | 2, x: number, y: number): Promise<void> {
+  await pen(page, which, 'near', x, y);
+  await pen(page, which, 'gone', x, y);
 }
 
 /** Taps a pen on the middle of something on the page. */
@@ -244,9 +276,16 @@ test.describe("an Epson projector's pens", () => {
     for (const y of [160, 180, 200, 220, 240, 260]) await pen(page, 1, 'held', box.x + 200, box.y + y);
     await pen(page, 1, 'near', box.x + 200, box.y + 260);
     await expect(ink(page)).toHaveCount(0);
-
     // The pen is the pen again, and the button was not taken for a click, which would have put the ink back.
     await expectTool(page, 'Pen');
+
+    // The tip was on the wall all along, and the projector says so now. That draws nothing.
+    await pen(page, 1, 'down', box.x + 200, box.y + 260);
+    await pen(page, 1, 'down', box.x + 300, box.y + 260);
+    await expect(ink(page)).toHaveCount(0);
+
+    // Lifted and put down again, it draws.
+    await pen(page, 1, 'gone', box.x + 300, box.y + 260);
     await penStroke(page, 1, [100, 300], [300, 300]);
     await expect(ink(page)).toHaveCount(1);
   });
@@ -259,6 +298,11 @@ test.describe("an Epson projector's pens", () => {
     await pressButton(page, 1, box.x + 200, box.y + 300);
     // Pressing the button jogs the pen.
     await pen(page, 1, 'held', box.x + 203, box.y + 308);
+    await pen(page, 1, 'near', box.x + 203, box.y + 308);
+    await expect(ink(page)).toHaveCount(0);
+
+    // With the tip still on the wall after the click, there is no dot where it is.
+    await pen(page, 1, 'down', box.x + 203, box.y + 308);
     await pen(page, 1, 'near', box.x + 203, box.y + 308);
     await expect(ink(page)).toHaveCount(0);
   });
@@ -282,14 +326,71 @@ test.describe("an Epson projector's pens", () => {
     await expectTool(page, 'Select');
   });
 
-  test('carry on with a stroke when the button is pressed part way through it', async ({ page }) => {
+  test('drop a stroke when the button is pressed part way through it, as Esc would', async ({ page }) => {
     await page.keyboard.press('b');
     const box = (await sheet(page).boundingBox())!;
     await pen(page, 1, 'down', box.x + 100, box.y + 100);
     await pen(page, 1, 'down', box.x + 200, box.y + 100);
     await pen(page, 1, 'held', box.x + 300, box.y + 100);
-    await pen(page, 1, 'gone', box.x + 300, box.y + 100);
+    await pen(page, 1, 'held', box.x + 400, box.y + 100);
+    await letGo(page, 1, box.x + 400, box.y + 100);
+    await expect(ink(page)).toHaveCount(0);
+    // Esc puts the pen down for the arrow, and so does this.
+    await expectTool(page, 'Select');
+  });
+
+  test('do not answer to the second pen’s button while the first is drawing', async ({ page }) => {
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 100], [300, 100]);
     await expect(ink(page)).toHaveCount(1);
+
+    const box = (await sheet(page).boundingBox())!;
+    await pen(page, 1, 'down', box.x + 100, box.y + 200);
+    await pen(page, 1, 'down', box.x + 200, box.y + 200);
+    // A click of the other pen's button would undo the first stroke, and drop this one.
+    await pressButton(page, 2, box.x + 400, box.y + 400);
+    await letGo(page, 2, box.x + 400, box.y + 400);
+    await pen(page, 1, 'down', box.x + 300, box.y + 200);
+    await pen(page, 1, 'gone', box.x + 300, box.y + 200);
+    await expect(ink(page)).toHaveCount(2);
     await expectTool(page, 'Pen');
+  });
+
+  test('do not take two quick strokes for a double tap', async ({ page }) => {
+    // With the arrow, a double tap on the page would be a double click, which opens a text box for typing.
+    const box = (await sheet(page).boundingBox())!;
+    const heard = page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let count = 0;
+          window.addEventListener('dblclick', () => (count += 1), true);
+          setTimeout(() => resolve(count), 400);
+        }),
+    );
+    for (let stroke = 0; stroke < 2; stroke += 1) {
+      await pen(page, 1, 'down', box.x + 100, box.y + 100);
+      await pen(page, 1, 'down', box.x + 180, box.y + 100);
+      await pen(page, 1, 'down', box.x + 100, box.y + 100);
+      await pen(page, 1, 'gone', box.x + 100, box.y + 100);
+    }
+    expect(await heard).toBe(0);
+  });
+});
+
+test.describe("an Epson projector's pens, when all is not ready as the window opens", () => {
+  test('work when the projector is plugged in afterwards, with no reload', async ({ page }) => {
+    await openedWith(page, 'projector.unplugged');
+    await page.waitForFunction(() => (window as unknown as { __projector: { listening(): boolean } }).__projector.listening());
+    await page.evaluate(() => (window as unknown as { __projector: { plug(): void } }).__projector.plug());
+    await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('say so when Chrome has not been allowed to see where the displays are', async ({ page }) => {
+    await openedWith(page, 'projector.displaysRefused');
+    await expect(page.getByText(/Chrome has not been allowed to see where the displays are/)).toBeVisible();
   });
 });

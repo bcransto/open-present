@@ -16,11 +16,9 @@
  */
 
 import { EPSON, readPenReport } from './epson';
-import type { PenNumber } from './epson';
-import { LONG_PRESS, PenButton } from './pen-button';
-import type { ButtonDid } from './pen-button';
-import { PenPointer } from './pen-pointer';
 import type { Sent, SentWith, Surface } from './pen-pointer';
+import { PenRules } from './pen-rules';
+import type { PensDo } from './pen-rules';
 import { guessCorner, placeInWindow } from './place';
 import type { DesktopPoint, DisplayBox } from './place';
 
@@ -52,6 +50,7 @@ interface Display extends DisplayBox {
 interface Displays {
   screens: Display[];
   currentScreen: Display;
+  addEventListener?(type: 'screenschange' | 'currentscreenchange', listener: () => void): void;
 }
 
 const hid = (): Hid | undefined => (navigator as Navigator & { hid?: Hid }).hid;
@@ -70,37 +69,36 @@ const PRESSURE = 0.5;
 /** What came of asking Chrome for the projector. */
 export type Connected = 'both' | 'one' | 'none' | 'no-displays';
 
-/** What the app does for the pens, beyond taking their presses as a mouse's. */
-export interface PensDo {
-  /** Told which pen it is just before that pen presses anything. */
-  press(pen: PenNumber): void;
+/** What the app does for the pens, and is told about them. */
+export interface PensNeed extends PensDo {
   /**
-   * Told true when a pen starts to be swept over the page with its button
-   * held, and false once the button is let go. Between the two the pen rubs
-   * out.
+   * Told when the pens are there but cannot be placed, because Chrome has not
+   * been allowed to say where the displays are. Only asking from a real click
+   * can put that right, so the teacher has to be told.
    */
-  erasing(on: boolean): void;
-  /** Told when a pen's button was clicked, or held with the pen kept still. */
-  button(did: ButtonDid): void;
+  unplaced(): void;
 }
 
 export class EpsonPens {
-  readonly #does: PensDo;
-  readonly #pointer: PenPointer<Element>;
-  readonly #button = new PenButton();
-  #erasing = false;
-  #longPress: ReturnType<typeof setTimeout> | null = null;
+  readonly #does: PensNeed;
+  readonly #rules: PenRules<Element>;
+  /** The clock the rules asked to be woken by, and the time it is set for. */
+  #alarm: { timer: ReturnType<typeof setTimeout>; at: number } | null = null;
   readonly #opened = new Set<HidDevice>();
   #displays: Displays | null = null;
+  /** True once the teacher has been told the pens cannot be placed, until they can be or are unplugged. */
+  #toldUnplaced = false;
+  #watchingPermission = false;
   /** Where the window's corner was last known to be exactly, and where the window was then. */
   #corner: { at: DesktopPoint; screenX: number; screenY: number } | null = null;
   /** The keys held, which a mouse's events would carry and the pens' must too. */
   #keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
   #listening = false;
 
-  constructor(does: PensDo) {
+  constructor(does: PensNeed) {
     this.#does = does;
-    this.#pointer = new PenPointer<Element>(this.#surface(), (pen) => this.#does.press(pen));
+    // Only the page is rubbed out: a sweep that began over a button or a menu does nothing.
+    this.#rules = new PenRules<Element>(this.#surface(), does, (from) => from?.closest('.op-viewport') != null);
   }
 
   /** True if this browser can read the pens at all. Only Chrome can. */
@@ -109,20 +107,20 @@ export class EpsonPens {
   }
 
   /**
-   * Takes up a projector the teacher has picked before, with nothing asked.
-   * Call once, when the window opens.
+   * Takes up a projector the teacher has picked before, with nothing asked,
+   * and any that is plugged in from now on. Call once, when the window opens.
    */
   async start(): Promise<void> {
     const usb = hid();
     if (!usb) return;
-    usb.addEventListener('connect', (event) => void this.#open(event.device));
+    usb.addEventListener('connect', (event) => void this.#plugged([event.device]));
     usb.addEventListener('disconnect', (event) => {
-      if (this.#opened.delete(event.device)) this.#lose();
+      if (!this.#opened.delete(event.device)) return;
+      this.#lose();
+      if (this.#opened.size === 0) this.#toldUnplaced = false;
     });
     try {
-      for (const device of await usb.getDevices()) await this.#open(device);
-      // Chrome only says where the displays are without asking if it has been allowed to before.
-      if (this.#opened.size > 0 && (await this.#mayAskForDisplays())) await this.#findDisplays();
+      await this.#plugged(await usb.getDevices());
     } catch {
       // Without the pens the app still works, by mouse.
     }
@@ -143,8 +141,14 @@ export class EpsonPens {
     }
     for (const device of picked) await this.#open(device);
     if (this.#opened.size === 0) return 'none';
-    if (!(await this.#findDisplays())) return 'no-displays';
+    if (!(await this.#ready(true))) return 'no-displays';
     return this.#opened.size >= 2 ? 'both' : 'one';
+  }
+
+  /** Takes up pens that are there with nothing asked: at the start, and when the projector is plugged in. */
+  async #plugged(devices: HidDevice[]): Promise<void> {
+    for (const device of devices) await this.#open(device);
+    await this.#ready(false);
   }
 
   async #open(device: HidDevice): Promise<void> {
@@ -159,22 +163,59 @@ export class EpsonPens {
     device.addEventListener('inputreport', (event) => this.#report(event));
   }
 
+  /**
+   * Makes ready for the pens that are open, however they came to be: finds
+   * where the displays are, if that is not known yet. Every way of taking up
+   * a pen ends here.
+   *
+   * @param asked true if this follows a real click, when Chrome may ask the teacher to allow it
+   * @returns true if the pens can be placed
+   */
+  async #ready(asked: boolean): Promise<boolean> {
+    if (this.#opened.size === 0) return false;
+    if (!this.#displays && (asked || (await this.#mayAskForDisplays()))) await this.#findDisplays();
+    if (this.#displays) {
+      this.#toldUnplaced = false;
+      return true;
+    }
+    if (!asked && !this.#toldUnplaced) {
+      this.#toldUnplaced = true;
+      this.#does.unplaced();
+    }
+    return false;
+  }
+
   async #mayAskForDisplays(): Promise<boolean> {
     try {
       const status = await navigator.permissions.query({ name: 'window-management' as PermissionName });
+      // If it is allowed later, in Chrome's own settings, the pens are made ready then.
+      if (!this.#watchingPermission && typeof status.addEventListener === 'function') {
+        this.#watchingPermission = true;
+        status.addEventListener('change', () => void this.#ready(false));
+      }
       return status.state === 'granted';
     } catch {
       return false;
     }
   }
 
-  async #findDisplays(): Promise<boolean> {
+  /**
+   * Asks Chrome where the displays are. What it gives is kept up to date by
+   * Chrome itself as displays come and go and the window moves between them.
+   */
+  async #findDisplays(): Promise<void> {
+    if (this.#displays) return;
+    let found: Displays | null = null;
     try {
-      this.#displays = (await displays()) ?? null;
+      found = (await displays()) ?? null;
     } catch {
-      this.#displays = null;
+      // Not allowed.
     }
-    return this.#displays !== null;
+    if (!found || this.#displays) return;
+    this.#displays = found;
+    // A pen in the middle of something when the displays change is not where it was taken to be.
+    found.addEventListener?.('screenschange', () => this.#lose());
+    found.addEventListener?.('currentscreenchange', () => this.#lose());
   }
 
   /**
@@ -207,72 +248,32 @@ export class EpsonPens {
     }
     const now = performance.now();
     const [clientX, clientY] = placeInWindow(report.x, report.y, projector, this.#windowCorner());
-    const placed = { pen: report.pen, inRange: report.inRange, clientX, clientY };
-
-    // A button pressed part way through a stroke is let be, and the stroke goes on.
-    if (this.#pointer.pressed && !this.#erasing && report.tip) {
-      this.#pointer.take({ ...placed, tip: true }, now);
-      return;
-    }
-
-    const did = this.#button.take({ ...placed, barrel: report.barrel }, now);
-    if (did === 'drag') this.#erase(report.pen, now);
-    if (this.#erasing) {
-      // The pen rubs out for as long as its button is held, touching the screen or not.
-      this.#pointer.take({ ...placed, tip: this.#button.dragging }, now);
-      if (!this.#pointer.pressed) this.#erased();
-    } else if (!this.#button.held) {
-      this.#pointer.take({ ...placed, tip: report.tip }, now);
-    } else {
-      // With its button held the projector says the tip is down, touching or not, so it is not believed.
-      this.#pointer.take({ ...placed, tip: false }, now);
-    }
-    if (did === 'click' || did === 'long') this.#does.button(did);
-    this.#watchButton();
+    this.#rules.take({ pen: report.pen, tip: report.tip, barrel: report.barrel, inRange: report.inRange, clientX, clientY }, now);
+    this.#setAlarm();
   }
 
   /**
-   * Starts rubbing out, from where the pen was when its button was pressed.
-   * Only the page is rubbed out: a sweep that began over a button or a menu
-   * does nothing.
+   * A pen held still may send nothing, so what the clock alone brings about,
+   * a long press and a pen gone silent, is asked for by the clock.
    */
-  #erase(pen: PenNumber, now: number): void {
-    const from = this.#button.from;
-    if (!from || !document.elementFromPoint(from.clientX, from.clientY)?.closest('.op-viewport')) return;
-    this.#erasing = true;
-    this.#does.erasing(true);
-    this.#pointer.take({ pen, tip: true, inRange: true, ...from }, now);
-  }
-
-  /**
-   * A pen held still sends nothing, so a button held with it is asked about
-   * by the clock, and a long press is known the moment it becomes one.
-   */
-  #watchButton(): void {
-    if (!this.#button.held) {
-      if (this.#longPress !== null) clearTimeout(this.#longPress);
-      this.#longPress = null;
-      return;
-    }
-    if (this.#longPress !== null) return;
-    this.#longPress = setTimeout(() => {
-      this.#longPress = null;
-      const did = this.#button.due(performance.now());
-      if (did) this.#does.button(did);
-    }, LONG_PRESS);
-  }
-
-  #erased(): void {
-    this.#erasing = false;
-    this.#does.erasing(false);
+  #setAlarm(): void {
+    const at = this.#rules.wakeAt;
+    if (this.#alarm?.at === at) return;
+    if (this.#alarm) clearTimeout(this.#alarm.timer);
+    this.#alarm = null;
+    if (at === null) return;
+    const timer = setTimeout(() => {
+      this.#alarm = null;
+      this.#rules.wake(performance.now());
+      this.#setAlarm();
+    }, Math.max(0, at - performance.now()));
+    this.#alarm = { timer, at };
   }
 
   /** Gives up whatever the pens were in the middle of. */
   #lose(): void {
-    this.#pointer.lose();
-    this.#button.lose();
-    this.#watchButton();
-    if (this.#erasing) this.#erased();
+    this.#rules.lose();
+    this.#setAlarm();
   }
 
   /** Watches the real mouse and keyboard, for what only they can say. */

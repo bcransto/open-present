@@ -12,6 +12,8 @@
  * so the deciding can be tried with no browser.
  *
  * One pen at a time: while one pen is pressed, the other is not listened to.
+ * `pen-rules.ts` keeps the other pen away altogether, and this holds to it
+ * as well.
  */
 
 import type { PenNumber } from './epson';
@@ -57,10 +59,19 @@ export interface Surface<T> {
  * of the layers list would be taken for the start of a drag.
  */
 export const STEADY = 6;
-/** Two taps this close together in time, in milliseconds, are a double tap. */
+/**
+ * A double tap is two taps by the same pen on the same thing, this close
+ * together in time, in milliseconds.
+ */
 export const DOUBLE_TAP_TIME = 500;
 /** And this close together in place, in pixels. It is wider than a mouse's, for the same wobble. */
 export const DOUBLE_TAP_REACH = 24;
+/**
+ * How far, in pixels, a pen may go from where it was pressed and still have
+ * tapped. Further than this it was dragged, and two quick drags are not a
+ * double tap, though each ends in a click as a mouse's would.
+ */
+export const TAP_REACH = 10;
 
 interface Press<T> {
   pen: PenNumber;
@@ -69,6 +80,8 @@ interface Press<T> {
   y: number;
   /** True until the pen has wandered further than `STEADY` from where it was pressed. */
   steadied: boolean;
+  /** True until the pen has gone further than `TAP_REACH` from where it was pressed. */
+  tapping: boolean;
 }
 
 export class PenPointer<T> {
@@ -77,7 +90,7 @@ export class PenPointer<T> {
   #press: Press<T> | null = null;
   /** Where each pen was last, to drop the repeats the projector sends while a pen is held still. */
   readonly #last = new Map<PenNumber, { x: number; y: number }>();
-  #tap: { target: T; x: number; y: number; at: number } | null = null;
+  #tap: { pen: PenNumber; target: T; x: number; y: number; at: number } | null = null;
 
   /**
    * @param onPress told which pen it is just before that pen's press is sent, so its own colour can be made ready
@@ -90,6 +103,11 @@ export class PenPointer<T> {
   /** True while a pen is pressed. */
   get pressed(): boolean {
     return this.#press !== null;
+  }
+
+  /** The pen that is pressed, if one is. */
+  get pressedBy(): PenNumber | null {
+    return this.#press?.pen ?? null;
   }
 
   /**
@@ -113,6 +131,7 @@ export class PenPointer<T> {
       return;
     }
 
+    if (Math.hypot(x - press.x, y - press.y) > TAP_REACH) press.tapping = false;
     if (pen.tip) {
       if (still) return;
       if (press.steadied && Math.hypot(x - press.x, y - press.y) <= STEADY) return;
@@ -136,12 +155,17 @@ export class PenPointer<T> {
     }
     this.#surface.send('click', clicked, how);
     const tap = this.#tap;
-    if (tap && now - tap.at <= DOUBLE_TAP_TIME && Math.hypot(upX - tap.x, upY - tap.y) <= DOUBLE_TAP_REACH) {
-      this.#surface.send('dblclick', clicked, how);
-      this.#tap = null;
-    } else {
-      this.#tap = { target: clicked, x: upX, y: upY, at: now };
-    }
+    this.#tap = null;
+    // A press that travelled was a drag, and is no part of a double tap, before it or after.
+    if (!press.tapping) return;
+    const second =
+      tap !== null &&
+      tap.pen === pen.pen &&
+      tap.target === clicked &&
+      now - tap.at <= DOUBLE_TAP_TIME &&
+      Math.hypot(upX - tap.x, upY - tap.y) <= DOUBLE_TAP_REACH;
+    if (second) this.#surface.send('dblclick', clicked, how);
+    else this.#tap = { pen: pen.pen, target: clicked, x: upX, y: upY, at: now };
   }
 
   /** Gives up a press under way, as when the projector is unplugged. Whatever was being drawn or dragged is dropped. */
@@ -163,6 +187,7 @@ export class PenPointer<T> {
       x: pen.clientX,
       y: pen.clientY,
       steadied: target !== null && this.#surface.steadies(target),
+      tapping: true,
     };
     this.#surface.send('pointerdown', target, { pen: pen.pen, clientX: pen.clientX, clientY: pen.clientY, pressed: true });
   }
