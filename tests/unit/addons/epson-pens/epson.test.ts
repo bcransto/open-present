@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readPenReport } from '../../../src/input/epson';
-import { guessCorner, placeInWindow } from '../../../src/input/place';
+import { readPenReport } from '../../../../src/addons/epson-pens/epson';
+import { guessCorner, placeInWindow } from '../../../../src/addons/epson-pens/place';
 
 /** A report as the browser hands it over, from the bytes written out in hex. */
 const report = (hex: string): DataView => new DataView(Uint8Array.from(hex.split(' ').map((byte) => parseInt(byte, 16))).buffer);

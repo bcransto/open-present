@@ -1,10 +1,11 @@
 <script lang="ts">
   import { keyFor } from '../keymap';
   import Menu from './Menu.svelte';
+  import type { MenuItem } from '../addons';
   import type { Files } from './files';
 
-  // `connectPens` is there only in a browser that can read an Epson projector's pens.
-  let { files, connectPens }: { files: Files; connectPens?: () => Promise<void> } = $props();
+  // `extras` are the items that add-ons have put in this menu. They come last.
+  let { files, extras = [] }: { files: Files; extras?: readonly MenuItem[] } = $props();
 
   let pdfPicker: HTMLInputElement;
 
@@ -41,9 +42,11 @@
     <button type="button" role="menuitem" onclick={() => choose(() => files.saveAs())}>
       Save As… <kbd>{keyFor('file.saveAs')}</kbd>
     </button>
-    {#if connectPens}
+    {#if extras.length > 0}
       <hr />
-      <button type="button" role="menuitem" onclick={() => choose(connectPens)}>Connect Epson Pens…</button>
+      {#each extras as item (item.label)}
+        <button type="button" role="menuitem" onclick={() => choose(item.run)}>{item.label}</button>
+      {/each}
     {/if}
   {/snippet}
 </Menu>

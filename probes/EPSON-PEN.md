@@ -131,22 +131,26 @@ the projector's display in the list, untick "log reports", and draw on the canva
 
 The app reads the pens through WebHID and sends the page what a mouse would have, so drawing,
 dragging and the buttons all work unchanged. The README's "An Epson projector's pens" says what a
-teacher sees. The code is in `src/input/`:
+teacher sees. The code is an add-on, in `src/addons/epson-pens/`, and the rest of the app does
+not know of it:
+
+- `index.ts` is where the add-on is started, and holds everything the pens do to the app: whose
+  colour is drawn in, which use of the side button does what, and the item in the File menu.
 
 - `epson.ts` reads the 7-byte report: which pen, tip, side button, in range, and where from 0
   to 1.
 - `pen-button.ts` tells the side button's uses apart by time and by how far the pen goes, since
   the tip says nothing while the button is held: let go soon is a click (undo), held half a
   second is a long press (swap Pen and Select), and gone more than 30 pixels is a drag (rub
-  out, touching or not). A button pressed part way through a stroke is ignored. `App.svelte`
-  holds which does what.
+  out, touching or not). A button pressed part way through a stroke is ignored.
 - `place.ts` puts that in the window: onto the projector's display, then less the window's corner.
 - `pen-pointer.ts` decides what to send: press, moves, release, click, double click. One pen at a
   time. A small wobble at the start of a press on anything but the page counts as holding still.
 - `epson-pens.ts` is the part that talks to Chrome: the devices, the displays, and the events.
 
 Each pen has its own colour and width in the session (`penHolder`, `pens`), remembered by
-`src/storage/remembered.ts`.
+`src/storage/remembered.ts`. The session takes any name for who is drawing, and knows only the
+hand by itself: the pens are `epson-1` and `epson-2` because the add-on calls them that.
 
 ## Still to try on the projector
 

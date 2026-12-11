@@ -1,19 +1,20 @@
 <script lang="ts">
   import { withKey } from '../keymap';
+  import type { MenuItem } from '../addons';
   import FileMenu from './FileMenu.svelte';
   import ModeSwitch from './ModeSwitch.svelte';
   import PageMenu from './PageMenu.svelte';
   import type { Files } from './files';
   import type { Session } from './session.svelte';
 
-  let { session, files, connectPens }: { session: Session; files: Files; connectPens?: () => Promise<void> } = $props();
+  let { session, files, fileMenuExtras = [] }: { session: Session; files: Files; fileMenuExtras?: readonly MenuItem[] } = $props();
 
   const pageNumber = $derived(session.pageIndex + 1);
 </script>
 
 <header class="bar" data-mode={session.mode}>
   <div class="start">
-    <FileMenu {files} {connectPens} />
+    <FileMenu {files} extras={fileMenuExtras} />
     <!-- Pages are rearranged while preparing a lesson, not while giving it. -->
     {#if session.mode === 'prep'}
       <PageMenu {session} />
