@@ -26,8 +26,9 @@ display. In that setup the Mac gives no pointer for the pens, so everything come
   cursor's presses as well as the ones the app makes. Nothing is done about that. To check a
   Mac, run `systemextensionsctl list` and look for the Epson line, marked `[activated enabled]`.
 - The driver comes with Epson's Easy Interactive Driver, version 4. The app of that name does
-  not have to be running, and was not when the pens worked. The driver has no process until the
-  projector's USB cable is plugged in.
+  not have to be running, and was not when the pens were first got working. With it running the
+  pens work the same (the user tried this on the projector, 2026-12-11), so its login item can be
+  left alone. The driver has no process until the projector's USB cable is plugged in.
 - `navigator.hid.requestDevice({ filters: [{ vendorId: 0x04b8 }] })` returns **three
   `HIDDevice`s**, one for each USB HID interface:
 
