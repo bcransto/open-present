@@ -475,4 +475,20 @@ test.describe("an Epson projector's pens, as an add-on", () => {
     await stroke(page, [100, 300], [300, 300]);
     await expect(ink(page)).toHaveCount(2);
   });
+
+  test('let the real mouse end a drag it began before a pen came to the screen, and draw afterwards', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    // The mouse is part way through a stroke when a pen comes near, and is let go while it is there.
+    await page.mouse.move(box.x + 100, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 200, box.y + 300);
+    await pen(page, 1, 'near', box.x + 100, box.y + 100);
+    await page.mouse.up();
+    await expect(ink(page)).toHaveCount(1);
+
+    // The page is not left waiting for the mouse, so the pen draws.
+    await penStroke(page, 1, [100, 100], [200, 100], [300, 100]);
+    await expect(ink(page)).toHaveCount(2);
+  });
 });

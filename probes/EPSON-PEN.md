@@ -163,7 +163,8 @@ not know of it:
   step that finds the displays, and says so in a notice if Chrome will not give them. It also
   keeps the real mouse from the page while a pen has been heard of near the screen in the last
   150 milliseconds (`PEN_AT_THE_SCREEN`). That is for a Mac that makes a pointer of its own from
-  the pens, so that the page is not pressed twice. It has been tried only against a stand-in: on
+  the pens, so that the page is not pressed twice. A real mouse being let go is always let
+  through, so that a drag it began before the pen came near can end. It has been tried only against a stand-in: on
   the Mac without Epson's driver, where this was seen, it has not been tried at all.
 
 Each pen has its own colour and width in the session (`penHolder`, `pens`), remembered by
