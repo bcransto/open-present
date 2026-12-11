@@ -56,6 +56,17 @@ export class PenButton {
     return this.#hold !== null;
   }
 
+  /** The pen whose button is held, if one is. */
+  get heldBy(): PenNumber | null {
+    return this.#hold?.pen ?? null;
+  }
+
+  /** When a button still held will have been held long enough to be a long press, if it has yet to be one. */
+  get dueAt(): number | null {
+    const hold = this.#hold;
+    return hold?.state === 'fresh' ? hold.since + LONG_PRESS : null;
+  }
+
   /** True while a button is held and the pen has been swept along with it. */
   get dragging(): boolean {
     return this.#hold?.state === 'dragging';

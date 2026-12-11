@@ -25,6 +25,8 @@ const CONNECTED: Record<Connected, string> = {
   'no-displays':
     'The Epson pens are connected, but Chrome was not allowed to see where the displays are, so the pens cannot be placed. Choose Connect Epson Pens again, and allow it.',
 };
+const UNPLACED =
+  'The Epson pens are there, but Chrome has not been allowed to see where the displays are, so the pens cannot be placed. Choose File > Connect Epson Pens, and allow it.';
 
 const epsonPens: Addon = ({ session, addFileMenuItem }) => {
   if (!EpsonPens.possible) return;
@@ -52,6 +54,9 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
       if (did === 'click') session.undo();
       else session.setTool(session.tool === 'pen' ? 'select' : 'pen');
     },
+    // Pressed part way through a stroke, the button is the Esc key.
+    escape: () => session.escape(),
+    unplaced: () => session.showNotice(UNPLACED),
   });
 
   addFileMenuItem({

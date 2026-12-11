@@ -350,12 +350,14 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 - **Connecting.** Choose **File > Connect Epson Pens…**, with the mouse, in the window that is on
   the projector. Chrome lists the projector three times: pick every EPSON entry. Chrome then asks
   to see where the displays are, which is how the projected picture is found on the desktop. Both
-  are asked once. After that the pens are taken up by themselves when the window opens, and again
-  when the projector is unplugged and plugged back in. The item is there only in a browser that
-  can read the pens.
+  are asked once. After that the pens are taken up by themselves when the window opens, and when
+  the projector is plugged in while it is open, the first time or again. If the pens are there
+  and Chrome has not been allowed to see the displays, a notice says so, since only choosing the
+  item again can put that right. The item is there only in a browser that can read the pens.
 - **What a pen does.** Whatever a mouse does there: it draws with the pen tool, rubs out with the
   eraser, drags objects, the revealer's cover and rows of the layers list, taps buttons, and opens
-  and closes the menus. Two taps together are a double click.
+  and closes the menus. Two taps together are a double click, if they are by the same pen, on the
+  same thing, and neither went anywhere: two quick strokes are not one.
 - **The button on a pen's side.** Held while the pen is swept over the page, the pen rubs out
   instead, whatever tool is in hand, and is that tool again when the button is let go. The pen
   need not touch the screen for this. Clicked, the button undoes. Held for half a second with the
@@ -363,11 +365,16 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   only sees the button while the pen is within a few inches of the screen, so none of this works
   from across the room. And while the button is pressed the projector reports a touch whether
   there is one or not, so the app cannot tell a pen that is touching from one that is near: a
-  sweep is a pen that goes more than 30 pixels with the button held.
+  sweep is a pen that goes more than 30 pixels with the button held. All of that is the button
+  pressed with nothing under way. Pressed part way through a stroke or a drag, it is the Esc key:
+  what was being done is dropped. Either way, once the button has been used the pen does nothing
+  more until its tip has lifted from the screen, so letting go of the button with the pen on the
+  wall leaves no dot.
 - **A colour each.** Each of the two pens keeps its own colour and width, and so does the mouse.
   A preset changes only whoever tapped it, and the presets show those of whoever pressed last.
   These are remembered on this Mac.
-- **One at a time.** While one pen is down the other is not listened to.
+- **One at a time.** While one pen is down, or has its button held, the other is not listened to
+  at all, tip or button. If it was touching meanwhile, it must lift and start again.
 - **What a pen cannot do.** Chrome keeps some things for a real mouse or keyboard: the windows for
   opening and saving a file, adding a picture and starting from a PDF, the colour picker's own
   window (its swatches work), and typing. A pen shows no tooltip. Those are done at the Mac.
@@ -940,8 +947,10 @@ fails.
 - **Epson pen tests**, in `epson-pens.spec.ts`, put a stand-in where Chrome's reader of USB devices
   is, and feed it reports as the projector sends them. From the report on it is the app's own
   code, so they prove that a pen draws where it is put, taps buttons and menus, keeps its own
-  colour, and that the button on its side rubs out, undoes and swaps tools. They do not prove anything about a real projector: that its reports are as written down
-  in [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md), that the picture lines up with the display, or
+  colour, and that the button on its side rubs out, undoes, swaps tools, and drops a stroke it is
+  pressed in the middle of. They also unplug the stand-in and plug it in after the window has
+  opened, and refuse it the displays. They do not prove anything about a real projector: that
+  its reports are as written down in [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md), that the picture lines up with the display, or
   how steady a hand is against a wall. Those were tried by hand, and want trying again after any
   change here.
 - **Redraw tests**, in `redraw.spec.ts`, watch a page full of ink while one thing is done to it,

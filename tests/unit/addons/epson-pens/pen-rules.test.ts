@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest';
+import type { PenNumber } from '../../../../src/addons/epson-pens/epson';
+import { DRAG, LONG_PRESS } from '../../../../src/addons/epson-pens/pen-button';
+import type { Surface } from '../../../../src/addons/epson-pens/pen-pointer';
+import { LIFTED, PenRules, SILENT } from '../../../../src/addons/epson-pens/pen-rules';
+import type { PenPlaced } from '../../../../src/addons/epson-pens/pen-rules';
+
+/**
+ * A stand-in for the page and the app together. The page is everything left
+ * of 1000 pixels, and a button is beyond it. What is sent to the page and
+ * what the app is told are written down in one list, in order.
+ */
+function board(): { rules: PenRules<string>; seen: string[] } {
+  const seen: string[] = [];
+  const surface: Surface<string> = {
+    under: (x) => (x < 1000 ? 'page' : 'button'),
+    shared: (a, b) => (a === b ? a : null),
+    steadies: (target) => target !== 'page',
+    pressing: () => {},
+    send: (type, _target, how) => void seen.push(`${type} pen${how.pen} ${how.clientX},${how.clientY}`),
+  };
+  const rules = new PenRules<string>(
+    surface,
+    {
+      press: () => {},
+      erasing: (on) => void seen.push(on ? 'rub out' : 'rubbed out'),
+      button: (did) => void seen.push(did),
+      escape: () => void seen.push('escape'),
+    },
+    (from) => from === 'page',
+  );
+  return { rules, seen };
+}
+
+/**
+ * `near` is the pen close to the screen, `down` touching it, `gone` away
+ * from it. `held` is with the button pressed, when the projector says the tip
+ * is down whether it is or not, and `pressing` the one report before that
+ * with the button alone.
+ */
+type State = 'near' | 'down' | 'gone' | 'pressing' | 'held';
+const at = (pen: PenNumber, x: number, y: number, state: State): PenPlaced => ({
+  pen,
+  clientX: x,
+  clientY: y,
+  tip: state === 'down' || state === 'held',
+  barrel: state === 'pressing' || state === 'held',
+  inRange: state !== 'gone',
+});
+const only = (seen: string[], start: string): string[] => seen.filter((line) => line.startsWith(start));
+
+describe('the two pens, taking turns', () => {
+  it('ignores the second pen whole, tip and button, while the first is drawing', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.take(at(1, 50, 10, 'down'), 10);
+    // The second pen's button is clicked, and then held for a long press, in the air.
+    rules.take(at(2, 300, 300, 'near'), 20);
+    rules.take(at(2, 300, 300, 'held'), 30);
+    rules.take(at(2, 300, 300, 'near'), 100);
+    rules.take(at(2, 300, 300, 'held'), 200);
+    rules.wake(200 + LONG_PRESS);
+    rules.take(at(1, 90, 10, 'down'), 800);
+    rules.take(at(1, 90, 10, 'gone'), 810);
+    expect(seen).toEqual(['pointerdown pen1 10,10', 'pointermove pen1 50,10', 'pointermove pen1 90,10', 'pointerup pen1 90,10', 'click pen1 90,10']);
+  });
+
+  it('ignores the second pen while the first has its button held', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    rules.take(at(2, 300, 300, 'down'), 20);
+    rules.take(at(2, 400, 300, 'down'), 30);
+    expect(only(seen, 'pointerdown')).toEqual([]);
+    expect(rules.busy).toBe(1);
+  });
+
+  it('makes a pen that touched out of turn lift and start again', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.take(at(2, 300, 300, 'down'), 10);
+    rules.take(at(1, 10, 10, 'gone'), 20);
+    // Still down from before: not a press.
+    rules.take(at(2, 320, 300, 'down'), 30);
+    rules.take(at(2, 340, 300, 'down'), 40);
+    expect(only(seen, 'pointerdown')).toEqual(['pointerdown pen1 10,10']);
+    // Lifted, for long enough, and down again.
+    rules.take(at(2, 340, 300, 'near'), 50);
+    rules.take(at(2, 340, 300, 'near'), 50 + LIFTED);
+    rules.take(at(2, 340, 300, 'down'), 60 + LIFTED);
+    expect(only(seen, 'pointerdown')).toEqual(['pointerdown pen1 10,10', 'pointerdown pen2 340,300']);
+  });
+
+  it('listens at once to a pen that only hovered while the other was busy', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.take(at(2, 300, 300, 'near'), 10);
+    rules.take(at(1, 10, 10, 'gone'), 20);
+    rules.take(at(2, 300, 300, 'down'), 30);
+    expect(seen.at(-1)).toBe('pointerdown pen2 300,300');
+  });
+});
+
+describe('the button on a pen, with no stroke under way', () => {
+  it('undoes at a click, and presses nothing though the projector says the tip is down', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'pressing'), 10);
+    rules.take(at(1, 12, 16, 'held'), 20);
+    rules.take(at(1, 12, 16, 'near'), 150);
+    expect(only(seen, 'click')).toEqual(['click']);
+    expect(only(seen, 'pointerdown')).toEqual([]);
+  });
+
+  it('does nothing after a click until the tip has really lifted', () => {
+    const { rules, seen } = board();
+    // The pen is on the wall the whole time. The projector says so before the button and after it.
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    // Let go: a lift that did not happen, and the tip again 25 milliseconds later.
+    rules.take(at(1, 10, 10, 'near'), 150);
+    rules.take(at(1, 10, 10, 'down'), 175);
+    rules.take(at(1, 40, 10, 'down'), 300);
+    rules.take(at(1, 80, 10, 'down'), 900);
+    expect(only(seen, 'pointerdown')).toEqual([]);
+    // Really lifted, and put down again.
+    rules.take(at(1, 80, 10, 'near'), 1000);
+    rules.take(at(1, 80, 10, 'down'), 1000 + LIFTED);
+    expect(only(seen, 'pointerdown')).toEqual(['pointerdown pen1 80,10']);
+  });
+
+  it('takes a button that bounces for one click', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    rules.take(at(1, 10, 10, 'near'), 150);
+    rules.take(at(1, 10, 10, 'held'), 160);
+    rules.take(at(1, 10, 10, 'near'), 170);
+    rules.take(at(1, 10, 10, 'held'), 180);
+    rules.take(at(1, 10, 10, 'near'), 190);
+    expect(only(seen, 'click')).toEqual(['click']);
+    // A second click, after a pause, is a second click.
+    rules.take(at(1, 10, 10, 'near'), 190 + LIFTED);
+    rules.take(at(1, 10, 10, 'held'), 200 + LIFTED);
+    rules.take(at(1, 10, 10, 'near'), 300 + LIFTED);
+    expect(only(seen, 'click')).toEqual(['click', 'click']);
+  });
+
+  it('is a long press by the clock, once, with the pen held still and silent', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    expect(rules.wakeAt).toBe(10 + LONG_PRESS);
+    rules.wake(10 + LONG_PRESS);
+    rules.take(at(1, 10, 10, 'held'), 700);
+    rules.take(at(1, 10, 10, 'near'), 800);
+    expect(seen.filter((line) => line === 'long' || line === 'click')).toEqual(['long']);
+  });
+
+  it('rubs out when swept over the page, touching or not, and keeps what was rubbed out', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    rules.take(at(1, 10 + DRAG + 1, 10, 'held'), 20);
+    rules.take(at(1, 100, 10, 'held'), 30);
+    rules.take(at(1, 100, 10, 'near'), 40);
+    expect(seen.slice(seen.indexOf('rub out'))).toEqual([
+      'rub out',
+      'pointerdown pen1 10,10',
+      `pointermove pen1 ${10 + DRAG + 1},10`,
+      'pointermove pen1 100,10',
+      'pointerup pen1 100,10',
+      'click pen1 100,10',
+      'rubbed out',
+    ]);
+    // The tip the projector reports after the button is let go draws nothing.
+    rules.take(at(1, 100, 10, 'down'), 60);
+    rules.take(at(1, 150, 10, 'down'), 70);
+    expect(only(seen, 'pointerdown')).toHaveLength(1);
+  });
+
+  it('rubs nothing out when the sweep began over a button', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 1050, 10, 'near'), 0);
+    rules.take(at(1, 1050, 10, 'held'), 10);
+    rules.take(at(1, 900, 10, 'held'), 20);
+    rules.take(at(1, 900, 10, 'near'), 30);
+    expect(seen.filter((line) => !line.startsWith('pointermove'))).toEqual([]);
+  });
+});
+
+describe('the button on a pen, part way through a stroke', () => {
+  it('is Esc: the stroke is dropped, and the pen does nothing more until it has lifted', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.take(at(1, 50, 10, 'down'), 10);
+    rules.take(at(1, 60, 10, 'held'), 20);
+    expect(seen.slice(-2)).toEqual(['pointercancel pen1 10,10', 'escape']);
+    // Held on, swept along, held for a long time, and let go: none of it is a use of the button.
+    rules.take(at(1, 200, 10, 'held'), 30);
+    rules.take(at(1, 200, 10, 'held'), 30 + LONG_PRESS);
+    rules.take(at(1, 200, 10, 'near'), 700);
+    rules.take(at(1, 200, 10, 'down'), 725);
+    rules.take(at(1, 260, 10, 'down'), 740);
+    expect(seen.slice(-2)).toEqual(['pointercancel pen1 10,10', 'escape']);
+    expect(rules.busy).toBeNull();
+  });
+});
+
+describe('a hold of the button', () => {
+  it('ends with no click when the pen is taken away from the screen', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    rules.take(at(1, 10, 10, 'gone'), 100);
+    expect(seen.filter((line) => line === 'long' || line === 'click')).toEqual([]);
+    expect(rules.busy).toBeNull();
+    expect(rules.wakeAt).toBeNull();
+    // Brought back, it draws at once.
+    rules.take(at(1, 10, 10, 'down'), 200);
+    expect(seen.at(-1)).toBe('pointerdown pen1 10,10');
+  });
+
+  it('ends when the pen goes silent, and the other pen is free again', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    rules.wake(10 + LONG_PRESS);
+    expect(rules.wakeAt).toBe(10 + SILENT);
+    rules.wake(10 + SILENT);
+    expect(rules.busy).toBeNull();
+    expect(rules.wakeAt).toBeNull();
+    rules.take(at(2, 300, 300, 'down'), 10 + SILENT + 10);
+    expect(seen.at(-1)).toBe('pointerdown pen2 300,300');
+    // The first pen is heard from again with its button still held. It is not a new press of it.
+    rules.take(at(2, 300, 300, 'gone'), 3000);
+    rules.take(at(1, 10, 10, 'held'), 3010);
+    rules.take(at(1, 10, 10, 'near'), 3100);
+    expect(seen.filter((line) => line === 'long' || line === 'click')).toEqual(['long']);
+  });
+
+  it('stops rubbing out when the pen goes silent', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    rules.take(at(1, 100, 10, 'held'), 20);
+    rules.wake(20 + SILENT);
+    expect(seen.slice(-3)).toEqual(['pointerup pen1 100,10', 'click pen1 100,10', 'rubbed out']);
+    expect(rules.busy).toBeNull();
+  });
+
+  it('ends when the projector is unplugged', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    rules.take(at(1, 100, 10, 'held'), 20);
+    rules.lose();
+    expect(seen.slice(-2)).toEqual(['pointercancel pen1 10,10', 'rubbed out']);
+    expect(rules.busy).toBeNull();
+    expect(rules.wakeAt).toBeNull();
+  });
+});
