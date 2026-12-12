@@ -228,6 +228,18 @@ describe('the part of its box an object is picked up by', () => {
     expect(touchesBox(set({ align: 'right' }), box(350, 205, 10, 10), page, measureText)).toBe(true);
   });
 
+  it('measures a text box once, however much is asked of the answer', () => {
+    let asked = 0;
+    const counting: typeof measureText = (text, pageWidth) => {
+      asked++;
+      return measureText(text, pageWidth);
+    };
+    holdOf(set({ rotation: 30 }), page, counting);
+    expect(asked).toBe(1);
+    touchesBox(label, box(150, 205, 10, 10), page, counting);
+    expect(asked).toBe(2);
+  });
+
   it('is the whole box of every other kind, and nothing for a kind from a newer build', async () => {
     const { shape, ink } = await oneOfEach();
     for (const object of [shape, ink, picture, triangle]) expect(hold(object), object.type).toEqual(boundsOf(object, page, measureText));
