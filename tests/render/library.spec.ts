@@ -438,6 +438,39 @@ test.describe('placing an item', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
+  test('is not placed when a drag is dropped with Esc and the pointer is let go back on the item', async ({ page }) => {
+    const from = (await item(page, 'Reveal button').boundingBox())!;
+    const start: [number, number] = [from.x + from.width / 2, from.y + from.height / 2];
+    await page.mouse.move(...start);
+    await page.mouse.down();
+    await page.mouse.move(start[0] + 30, start[1] + 10, { steps: 3 });
+    await expect(page.locator('.carried-outline')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await page.mouse.move(...start, { steps: 3 });
+    await page.mouse.up();
+    await expect(page.locator('.carried-outline')).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+    await expect(onPage(page)).toHaveCount(0);
+    // The next plain click places it, as ever.
+    await item(page, 'Reveal button').click();
+    await expect(onPage(page)).toHaveCount(2);
+  });
+
+  test('is not placed by a drag that a turn of the page overtakes', async ({ page }) => {
+    const from = (await item(page, 'Reveal button').boundingBox())!;
+    const to = await pointOnScreen(page, 300, 250);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 4 });
+    await expect(page.locator('.carried-outline')).toHaveCount(1);
+    await page.keyboard.press('PageUp');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await expect(page.locator('.carried-outline')).toHaveCount(0);
+    await page.mouse.up();
+    await expect(onPage(page)).toHaveCount(5);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
   test('dropped by the edge is moved by as little as keeps the whole of it on the page', async ({ page }) => {
     const from = (await item(page, 'Reveal button').boundingBox())!;
     const to = await pointOnScreen(page, 5, 4);

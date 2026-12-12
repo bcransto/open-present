@@ -80,10 +80,16 @@
   const OFF_PAGE_SCALE = 0.5;
 
   let pressed: { entry: LibraryEntry; x: number; y: number } | null = null;
+  /** Drops the press being followed, if one is. */
+  let dropPress: (() => void) | null = null;
   /** The item being dragged, where the pointer has it, and how big it would be on the page. */
   let carried = $state.raw<{ entry: LibraryEntry; x: number; y: number; width: number; height: number } | null>(null);
-  /** True just after a drag, so the click that ends it does not also place the item. */
-  let justDropped = false;
+  /**
+   * True once the press now under way, or the last one, has become a drag.
+   * The click the browser makes of that press is then no click to place by,
+   * whether the drag was let go or dropped with Esc. A press starts it false.
+   */
+  let becameADrag = false;
 
   /** How big an item is, in points: its page. */
   const sizeOf = (entry: LibraryEntry): readonly [number, number] => (entry.read.ok ? entry.read.item.lesson.pages[0]!.size : [0, 0]);
@@ -100,12 +106,26 @@
   function itemPressed(event: PointerEvent, entry: LibraryEntry): void {
     if (event.button !== 0) return;
     pressed = { entry, x: event.clientX, y: event.clientY };
-    followPointer(event.pointerId, { move: dragMoved, up: dragEnded, cancel: dragCancelled });
+    becameADrag = false;
+    dropPress = followPointer(event.pointerId, { move: dragMoved, up: dragEnded, cancel: dragCancelled });
   }
+
+  // A drag is for the page that was in view when it began. If the page is
+  // turned or changed under it, by a key pressed part-way, or the mode is
+  // changed, it is dropped, as a drag on the page is: see `PageStage`. Placing
+  // an item changes the page too, but only after its own drag has ended.
+  const page = $derived(session.page);
+  const mode = $derived(session.mode);
+  $effect(() => {
+    void page;
+    void mode;
+    return () => dropPress?.();
+  });
 
   function dragMoved(event: PointerEvent): void {
     if (!pressed) return;
     if (!carried && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < DRAG_THRESHOLD) return;
+    becameADrag = true;
     const [width, height] = sizeOf(pressed.entry);
     const scale = pageAreaAt(event.clientX, event.clientY)?.scale ?? OFF_PAGE_SCALE;
     carried = { entry: pressed.entry, x: event.clientX, y: event.clientY, width: width * scale, height: height * scale };
@@ -115,8 +135,6 @@
     const dropped = carried;
     dragCancelled();
     if (!dropped) return;
-    justDropped = true;
-    setTimeout(() => (justDropped = false));
     // Let go anywhere but over the page area, it is not placed.
     const stage = pageAreaAt(event.clientX, event.clientY);
     if (!stage) return;
@@ -127,12 +145,16 @@
   }
 
   function dragCancelled(): void {
+    dropPress = null;
     pressed = null;
     carried = null;
   }
 
-  function itemClicked(entry: LibraryEntry): void {
-    if (!justDropped) library.place(entry, null);
+  function itemClicked(event: MouseEvent, entry: LibraryEntry): void {
+    // A click made with the keyboard comes of no press, and counts none: whatever the last press became is not its concern.
+    const ofAPress = event.detail > 0;
+    if (ofAPress && becameADrag) return;
+    library.place(entry, null);
   }
 </script>
 
@@ -195,7 +217,7 @@
               aria-label={entry.name}
               title="Click to put it on the page, or drag it to where it goes"
               onpointerdown={(event) => itemPressed(event, entry)}
-              onclick={() => itemClicked(entry)}
+              onclick={(event) => itemClicked(event, entry)}
             >
               <ItemPicture item={entry.read.item} width={92} height={64} />
             </button>
