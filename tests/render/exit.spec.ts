@@ -30,7 +30,7 @@ import {
 } from './helpers/page';
 import { MODES, PICTURE, expectSamePicture } from './helpers/pictures';
 import type { Mode } from './helpers/pictures';
-import { drawnBoxes } from './helpers/seen';
+import { SIDES, drawnBoxes, drawnWithin } from './helpers/seen';
 import type { DrawnBox } from './helpers/seen';
 import { op } from './helpers/tool';
 
@@ -788,22 +788,39 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // The tool works its boxes out, from the lesson alone. The app's are read off the screen. Class ink is
     // drawn all together and has no box of its own. While teaching, what starts hidden is not drawn, and
     // what was moved in class is drawn as far from where it was prepared as it was moved.
-    for (const mode of MODES) {
-      for (const [index, described] of report.lesson.pages.entries()) {
-        const drawn = inTheApp[mode][index]!.boxes;
-        const expected = described.objects
-          .filter((object) => !(object.type === 'ink' && object.layer === 'class'))
-          .filter((object) => mode === 'prep' || !object.startsHidden);
-        expect(expected.map((object) => object.id).sort(), `what is drawn on page ${index + 1} in ${mode}`).toEqual(Object.keys(drawn).sort());
-        for (const object of expected) {
-          const [dx, dy] = mode === 'teach' ? object.movedInClass : [0, 0];
-          const box = { left: object.box!.left + dx, top: object.box!.top + dy, width: object.box!.width, height: object.box!.height };
-          for (const side of ['left', 'top', 'width', 'height'] as const) {
-            expect(Math.abs(box[side] - drawn[object.id]![side]), `${object.id} ${side} on page ${index + 1} in ${mode}`).toBeLessThan(1 / 64 + 0.001);
+    // How far apart the two may be, and why, is `drawnWithin` to say. Every side that is out is listed,
+    // and not only the first.
+    /** Each side of each object that is further from where the app drew it than it may be, with every box worked out moved across by `nudge`. */
+    const sidesOut = (nudge: number): string[] => {
+      const out: string[] = [];
+      for (const mode of MODES) {
+        for (const [index, described] of report.lesson.pages.entries()) {
+          const drawn = inTheApp[mode][index]!.boxes;
+          const expected = described.objects
+            .filter((object) => !(object.type === 'ink' && object.layer === 'class'))
+            .filter((object) => mode === 'prep' || !object.startsHidden);
+          expect(expected.map((object) => object.id).sort(), `what is drawn on page ${index + 1} in ${mode}`).toEqual(Object.keys(drawn).sort());
+          for (const object of expected) {
+            const [dx, dy] = mode === 'teach' ? object.movedInClass : [0, 0];
+            const box = { left: object.box!.left + dx + nudge, top: object.box!.top + dy, width: object.box!.width, height: object.box!.height };
+            for (const side of SIDES) {
+              const apart = Math.abs(box[side] - drawn[object.id]![side]);
+              if (!(apart < drawnWithin(side, object.turned))) {
+                out.push(`${object.id} ${side} on page ${index + 1} in ${mode}: worked out as ${box[side]}, drawn at ${drawn[object.id]![side]}, ${apart} apart`);
+              }
+            }
           }
         }
       }
-    }
+      return out;
+    };
+    expect(sidesOut(0)).toEqual([]);
+    // What is allowed is not so much that it would pass anything: with every box a twentieth of a point
+    // to one side of where it is, every object's left is out, in Prep and in Teach, and nothing else is.
+    const shown = (mode: Mode): number => report.lesson.pages.flatMap((each) => each.objects).filter((object) => !(object.type === 'ink' && object.layer === 'class') && (mode === 'prep' || !object.startsHidden)).length;
+    const aTwentiethOut = sidesOut(0.05);
+    expect(aTwentiethOut).toHaveLength(shown('prep') + shown('teach'));
+    expect(aTwentiethOut.every((line) => / left on page /.test(line))).toBe(true);
 
     // ---- The same pictures ----
     for (const mode of MODES) {

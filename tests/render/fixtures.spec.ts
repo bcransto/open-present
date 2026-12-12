@@ -7,8 +7,8 @@ import { fakeDisk } from './helpers/disk';
 import { openLessonFile, sheet, teach, turnToPage } from './helpers/page';
 import { MODES, PICTURE, fixtures, pictureName } from './helpers/pictures';
 import type { Mode } from './helpers/pictures';
-import { boundsOf, isClassInk } from '../../src/model';
-import { drawnBoxes, whatIsOnThePage } from './helpers/seen';
+import { boundsOf, isClassInk, rotationOf } from '../../src/model';
+import { SIDES, drawnBoxes, drawnWithin, whatIsOnThePage } from './helpers/seen';
 
 /**
  * Opens every fixture lesson in the app and checks each page two ways, in
@@ -38,13 +38,6 @@ import { drawnBoxes, whatIsOnThePage } from './helpers/seen';
 // Tall enough that a whole portrait page is in view, so the picture is of all
 // of it, and at two screen pixels to the point, as on the Mac's own display.
 test.use({ viewport: { width: 1100, height: 1400 }, deviceScaleFactor: 2 });
-
-/**
- * How far a drawn box can be from where the lesson says it is, in points. The
- * browser lays things out on a grid of sixty-fourths of a pixel, so a place
- * such as 32.4643 is drawn at 32.4531. The lesson's own number is the true one.
- */
-const SNAP = 1 / 64 + 0.001;
 
 /** Shows one page of the lesson that is open, in Prep or Teach, and waits until it is fully drawn. */
 async function showPage(page: Page, lessonPage: LessonPage, number: number, total: number, mode: Mode): Promise<void> {
@@ -108,9 +101,9 @@ for (const fixture of fixtures) {
           // The size of text is the one thing the model has to be told, so it is
           // told what the screen shows. Everything else it works out for itself.
           const box = boundsOf(object, lessonPage, () => onScreen.own)!;
-          for (const side of ['left', 'top', 'width', 'height'] as const) {
+          for (const side of SIDES) {
             const apart = Math.abs(onScreen[side] - box[side]);
-            expect(apart, `${object.id} ${side}: drawn at ${onScreen[side]}, worked out as ${box[side]}`).toBeLessThan(SNAP);
+            expect(apart, `${object.id} ${side}: drawn at ${onScreen[side]}, worked out as ${box[side]}`).toBeLessThan(drawnWithin(side, rotationOf(object)));
           }
         }
       });

@@ -37,7 +37,7 @@ import {
   teach,
 } from './helpers/page';
 import { MODES, PICTURE, expectSamePicture, fixtures, pictureName } from './helpers/pictures';
-import { drawnBoxes } from './helpers/seen';
+import { SIDES, drawnBoxes, drawnWithin } from './helpers/seen';
 import { op, root } from './helpers/tool';
 
 /**
@@ -224,6 +224,39 @@ test('the tool refuses a page area that is no size, and a width given along with
   expect(existsSync(out)).toBe(false);
 });
 
+test('a turned shape a hair under a whole size is drawn in the box the tool works out, by more than a sixty-fourth', async ({ page }, testInfo) => {
+  // As a drag of the mouse leaves one: 129.99996 by 79.99999, which Chrome lays out a whole sixty-fourth
+  // less each way. Turned, the rectangle around it is out by both at once. See `drawnWithin`.
+  const lesson: Lesson = {
+    format: 'openpresent',
+    formatVersion: 2,
+    title: 'A hair under',
+    pages: [
+      {
+        id: 'p1',
+        size: [612, 792],
+        background: null,
+        objects: [
+          { id: 'o1', type: 'shape', shape: 'ellipse', layer: 'middle', z: 0, x: 290.00001, y: 180.00001, width: 129.99996, height: 79.99999, fill: '#dff2e1', stroke: null, strokeWidth: 1.5, rotation: 30 },
+        ],
+      },
+    ],
+  };
+  const lessonFile = testInfo.outputPath('a-hair-under.op');
+  const bytes = writeLessonFile({ lesson, assets: new Map() });
+  writeFileSync(lessonFile, bytes);
+  await fakeDisk(page);
+  await page.goto('./');
+  await openLessonFile(page, 'A hair under', bytes);
+  const drawn = (await drawnBoxes(page)).o1!;
+  const [described] = (JSON.parse(await op('describe', lessonFile)) as LessonDescription).pages[0]!.objects;
+
+  expect(described!.turned).toBe(30);
+  for (const side of SIDES) expect(Math.abs(described!.box![side] - drawn[side]), side).toBeLessThan(drawnWithin(side, 30));
+  // It is the case the allowance for a turned object is there for: further out than an upright one may be.
+  expect(Math.abs(described!.box!.width - drawn.width)).toBeGreaterThan(drawnWithin('width', 0));
+});
+
 test.describe('the tool says what is in a lesson', () => {
   test('checks a lesson, and says plainly when a file is not one', async ({}, testInfo) => {
     expect(await op('check', fixtures[0]!.path)).toContain('This is a lesson this version can open.');
@@ -370,8 +403,8 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
     // Every object in the box the app draws it in. The tool works its boxes out; the app's are read off the screen.
     for (const object of report.lesson.pages[0]!.objects) {
       const drawn = boxesInTheApp[object.id]!;
-      for (const side of ['left', 'top', 'width', 'height'] as const) {
-        expect(Math.abs(object.box![side] - drawn[side]), `${object.id} ${side}`).toBeLessThan(1 / 64 + 0.001);
+      for (const side of SIDES) {
+        expect(Math.abs(object.box![side] - drawn[side]), `${object.id} ${side}`).toBeLessThan(drawnWithin(side, object.turned));
       }
     }
 
@@ -1185,8 +1218,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     expect(drawnOnTheFirst.map((object) => object.id).sort()).toEqual(Object.keys(boxesInTheApp).sort());
     for (const object of drawnOnTheFirst) {
       const drawn = boxesInTheApp[object.id]!;
-      for (const side of ['left', 'top', 'width', 'height'] as const) {
-        expect(Math.abs(object.box![side] - drawn[side]), `${object.id} ${side}`).toBeLessThan(1 / 64 + 0.001);
+      for (const side of SIDES) {
+        expect(Math.abs(object.box![side] - drawn[side]), `${object.id} ${side}`).toBeLessThan(drawnWithin(side, object.turned));
       }
     }
 

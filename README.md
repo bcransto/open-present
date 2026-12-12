@@ -1097,6 +1097,11 @@ fails.
   when a kind of object is added to the format, or a field to an object, a page, a background,
   a tap or the lesson, until it is told of it, and fails if the lesson does not hold it.
 
+  How far a drawn box may be from where the lesson puts it is said once, with why, by
+  `drawnWithin` in `tests/render/helpers/seen.ts`: a sixty-fourth of a point for each side of
+  an upright object, and for a turned one what its width and height can each be out by, taken
+  together. The fixture tests and the tool's tests ask it too.
+
   Where the pointer decided a number, the steps are given the number the app saved: where a
   press landed, a stroke's points, how far a drag went. Each of those is first held, to a
   hundredth of a point, to where the test itself pressed and how far it dragged, so that the

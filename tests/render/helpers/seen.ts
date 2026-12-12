@@ -111,6 +111,55 @@ export async function whatIsOnThePage(page: Page): Promise<string> {
   return `${lines.join('\n')}\n`;
 }
 
+/** The sides a drawn box is compared by. */
+export const SIDES = ['left', 'top', 'width', 'height'] as const;
+
+/**
+ * How far a side of an object's drawn box may be from where the lesson puts
+ * it, in points. The lesson's own number is the true one. Nothing drawn in
+ * the right place is further out than this, and it is no looser than that.
+ *
+ * Chrome lays an element out on a grid of sixty-fourths of a pixel, and cuts
+ * a length down to it: a shape saved 129.99996 wide is laid out 129.984375
+ * wide, a whole sixty-fourth less. The objects are laid out on the page's
+ * surface, which is in points and is scaled to the screen as a whole
+ * afterwards, so that grid is a sixty-fourth of a point at any size of
+ * window. An element's left, top, width and height are each put on it
+ * separately, and each can be a sixty-fourth out.
+ *
+ * For an upright object those four are the four sides compared, so each may
+ * be a sixty-fourth out.
+ *
+ * A turned object is compared by the upright rectangle around it. Turned by
+ * an angle a, that is as wide as `width * |cos a| + height * |sin a|`, and as
+ * tall as `width * |sin a| + height * |cos a|`. So it carries what the width
+ * and the height are each out by, weighted so: at most `|cos a| + |sin a|`
+ * sixty-fourths, which is from 1 to 1.42 of them. Its left and top are the
+ * place it is turned about, a sixty-fourth out itself, less or plus such a
+ * sum of its turned width and height: at most `1 + |cos a| + |sin a|`.
+ *
+ * A thousandth is added for the sums done on the way: a box is read from the
+ * screen in pixels and divided back into points.
+ *
+ * The most this comes to is 0.039 of a point. An object a twentieth of a
+ * point from its place is outside it, and so is one turned a tenth of a
+ * degree too far, if it is an inch across. It first went wrong on Linux,
+ * where a scrollbar leaves the page another scale, and the exit test's
+ * turned ellipse, dragged out by the mouse, came a hair under 130 by 80: its
+ * rectangle was 0.0213 narrower and shorter than worked out, which is
+ * `(cos 30 + sin 30) / 64`, against a flat sixty-fourth allowed.
+ *
+ * @param turned how far the object is turned, in degrees: 0 for one that is upright, or a line
+ */
+export function drawnWithin(side: (typeof SIDES)[number], turned: number): number {
+  const GRID = 1 / 64;
+  const SUMS = 0.001;
+  if (turned === 0) return GRID + SUMS;
+  const radians = (turned * Math.PI) / 180;
+  const spread = Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians));
+  return (side === 'width' || side === 'height' ? spread : 1 + spread) * GRID + SUMS;
+}
+
 /** A rectangle on the page, in points from its top-left. */
 export interface DrawnBox {
   left: number;
