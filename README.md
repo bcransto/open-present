@@ -526,6 +526,16 @@ is described, field by field, in [`src/format/types.ts`](src/format/types.ts). I
 number, now 2. When the format changes shape, older files are upgraded as they open and written in
 the new shape when next saved. A file from a newer version of OpenPresent opens read-only.
 
+Places and sizes are saved to a hundredth of a point. Whatever makes an object, or changes where it
+is or how big, puts the numbers it writes on the hundredths: a click that places a text box, a
+drag that draws a shape, a move, a dragged handle, a number typed in the Arrange controls. The
+width of a text box that hugs its words is rounded up to the next hundredth, so that it is never a
+hair too narrow for them. Nothing is rounded when a lesson is opened or saved. So a file from
+before this was so, which can hold a place with every digit the pointer gave, is saved back exactly
+as it was, and an object in it is put on the hundredths only when it is next moved or sized, and
+then only in the numbers that change. A page's own size is the one thing not rounded: it is saved
+as it was typed.
+
 A picture is an object of type `image`: its `x` and `y`, its `width` and `height`, and `asset`,
 the path of its file inside the lesson file. The kind was added to version 2 without moving the
 version. A copy of the app from before it keeps a picture and its file and saves both back, as it
