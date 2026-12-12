@@ -7,6 +7,7 @@ import {
   DEFAULT_TEXT_STYLE,
   LessonDocument,
   addObject,
+  boundsOf,
   edit,
   hiddenOn,
   hugWidth,
@@ -1477,5 +1478,72 @@ describe('dragging copies', () => {
     expect(edit.dragCopies(page(), ['k1', 'o30', 'o99'], 20, 20, newIds(doc), measureText)).toBeNull();
     expect(edit.dragCopies(page(), [], 20, 20, newIds(doc), measureText)).toBeNull();
     expect(doc.newId('o')).toBe('o31');
+  });
+});
+
+describe('placing objects at a point', () => {
+  /** What copying these objects on a page puts on the clipboard. */
+  const copied = (page: Page, ...ids: string[]): Clip => edit.copyObjects(page, ids, noFiles)!;
+
+  /** Places a clip on a page with its corner at a point, as one step that is checked to undo and redo. */
+  const place = (doc: LessonDocument, page: Page, clip: Clip, at: [number, number]): void =>
+    run(doc, edit.placeObjects(page, clip, at, (kind) => doc.newId(kind), measureText));
+
+  it('puts the top-left corner of them all at the point, as one step, with their places among themselves and their links kept', async () => {
+    const { doc, page, second } = await open();
+    // The button is at 100, 320 and its answer at 230, 326: the corner of the two is the button's.
+    place(doc, second(), copied(page(), 'o6', 'o5'), [300, 400]);
+    expect(doc.undoLabel).toBe('Paste');
+    expect(byId<ShapeObject>(second(), 'o20')).toMatchObject({ x: 300, y: 400, layer: 'middle', z: 4, onTap: { toggle: ['o21'] } });
+    expect(byId<TextObject>(second(), 'o21')).toMatchObject({ x: 430, y: 406, layer: 'middle', z: 5, hidden: true });
+    doc.undo();
+    expect(doc.canUndo).toBe(false);
+  });
+
+  it('lands where it is put, even exactly on another object of its kind', async () => {
+    const { doc, page } = await open();
+    place(doc, page(), copied(page(), 'o5'), [100, 320]);
+    expect(byId<ShapeObject>(page(), 'o20')).toMatchObject({ x: 100, y: 320 });
+  });
+
+  it('is moved by as little as keeps the whole of it on the page', async () => {
+    const { doc, page, second } = await open();
+    // Together they are 337 across and 34 down, on a page 792 by 612.
+    place(doc, second(), copied(page(), 'o5', 'o6'), [700, 600]);
+    expect(byId<ShapeObject>(second(), 'o20')).toMatchObject({ x: 455, y: 578 });
+    expect(byId<TextObject>(second(), 'o21')).toMatchObject({ x: 585, y: 584 });
+    place(doc, second(), copied(page(), 'o5'), [-40, -40]);
+    expect(byId<ShapeObject>(second(), 'o22')).toMatchObject({ x: 0, y: 0 });
+  });
+
+  it('starts at the page’s corner when it is bigger than the page', async () => {
+    const { doc, page, second } = await open();
+    // The band across the second page is 672 wide, and the first page 612.
+    place(doc, page(), copied(second(), 'o13'), [200, 300]);
+    expect(byId<ShapeObject>(page(), 'o20')).toMatchObject({ x: 0, y: 300 });
+  });
+
+  it('goes by the rectangle a turned object covers', async () => {
+    const { doc, page, second } = await open();
+    doc.execute(edit.setAngle(page(), byId(page(), 'o5'), 90, measureText)!);
+    place(doc, second(), copied(page(), 'o5'), [200, 100]);
+    const covered = boundsOf(byId(second(), 'o20'), second(), measureText)!;
+    expect([covered.left, covered.top].map((n) => Math.round(n * 100) / 100)).toEqual([200, 100]);
+  });
+
+  it('measures a text box that hugs its words where it was copied from, and again where it lands', async () => {
+    const { doc, page, second } = await open();
+    // 22 letters of 18 points each measure 396 across. Moved to x 480 there is room for 312, which is what is copied.
+    doc.execute(edit.moveObjects(second(), ['o14'], 400, 0, measureText)!);
+    expect(byId<TextObject>(second(), 'o14')).toMatchObject({ x: 480, width: 312 });
+    place(doc, page(), copied(second(), 'o14'), [100, 100]);
+    expect(byId<TextObject>(page(), 'o20')).toMatchObject({ x: 100, y: 100, width: 396 });
+  });
+
+  it('has nothing to do for a clip that holds nothing to paste, and takes no id', async () => {
+    const { doc, page } = await open();
+    const empty = clipOf(page(), [byId(page(), 'k1')], noFiles);
+    expect(edit.placeObjects(page(), empty, [10, 10], (kind) => doc.newId(kind), measureText)).toBeNull();
+    expect(doc.newId('o')).toBe('o20');
   });
 });

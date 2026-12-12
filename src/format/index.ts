@@ -43,7 +43,7 @@ export { LessonFormatError } from './errors';
 export type { FormatErrorCode } from './errors';
 export { parseLesson, serializeLesson } from './lesson-json';
 export type { OpenedLesson } from './lesson-json';
-export { CLIP_FORMAT, CLIP_TYPE, CLIP_VERSION, clipAssets, clipObjects, clipOf, parseClip, serializeClip } from './clip';
+export { CLIP_FORMAT, CLIP_TYPE, CLIP_VERSION, clipAssets, clipObjects, clipOf, clipPage, parseClip, serializeClip } from './clip';
 export type { Clip, ClipRefusal, ReadClip } from './clip';
 export { assetsOf } from './assets';
 export { pictureMediaType, pictureTypeOf } from './picture-type';

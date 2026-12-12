@@ -292,8 +292,12 @@ export interface StepContext {
 
 type StepOf<K extends Step['do']> = Extract<Step, { do: K }>;
 
-/** The functions in `model/edit` that are not things a person does, but what those are built from. */
-type NotAStep = 'asOne' | 'moveEach' | 'strokesTouched';
+/**
+ * The functions in `model/edit` that are not things a person does, but what
+ * those are built from. A paste told where to land is one: a person does it
+ * only by dragging an item out of the library.
+ */
+type NotAStep = 'asOne' | 'moveEach' | 'strokesTouched' | 'placeObjects';
 
 /** Every step there has to be: one for each editing function, and undo and redo. */
 type StepName = Exclude<keyof typeof edit, NotAStep> | 'undo' | 'redo';

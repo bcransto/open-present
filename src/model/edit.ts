@@ -1,7 +1,7 @@
-import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
+import { clipObjects, clipOf, clipPage, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage } from './arrange';
+import { alignMoves, boundsOfAll, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -914,6 +914,46 @@ export function cutObjects(page: Page, ids: readonly string[], assets: AssetMap,
  */
 export function pasteObjects(page: Page, clip: Clip, newId: NewCopyId, measureText: TextMeasurer): Command | null {
   return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, (copies) => landing(page, copies, measureText)), 'Paste');
+}
+
+/**
+ * Adds copies of what a clip holds to a page, with the top-left corner of the
+ * rectangle they cover together at a point, as one step: a paste that is told
+ * where to land, as an item dragged out of the library is. See `copiesOnto`
+ * for what a copy is. `null` if the clip holds nothing that can be pasted.
+ *
+ * They land where they are put, even exactly on another object: they do not
+ * step aside as a paste does. But they are first moved by as little as keeps
+ * the whole of them on the page, as a dropped picture is, and start at the
+ * page's corner if they are bigger than it. They keep their places among
+ * themselves.
+ *
+ * The rectangle they cover is measured on the clip's own page, where they
+ * were copied from: a text box that hugs its words is as wide there as that
+ * page let it be.
+ *
+ * The files the clip brings are not added here: see `pasteObjects`.
+ *
+ * @param at where the corner is wanted, in points
+ * @param newId gives an id nothing in the lesson has, for an object (`o`) or a group (`g`). It is asked once
+ *   for each object pasted, from the bottom one up, and then once for each group among them.
+ */
+export function placeObjects(
+  page: Page,
+  clip: Clip,
+  at: readonly [x: number, y: number],
+  newId: NewCopyId,
+  measureText: TextMeasurer,
+): Command | null {
+  const landingOf = (copies: readonly LessonObject[]): Array<[dx: number, dy: number]> => {
+    if (copies.length === 0) return [];
+    const covered = boundsOfAll(measure(copies, clipPage(clip), measureText));
+    const onPage = (wanted: number, extent: number, most: number): number => toHundredths(Math.max(0, Math.min(wanted, most - extent))) + 0;
+    const dx = onPage(at[0], covered.width, page.size[0]) - covered.left;
+    const dy = onPage(at[1], covered.height, page.size[1]) - covered.top;
+    return copies.map(() => [dx, dy]);
+  };
+  return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, landingOf), 'Paste');
 }
 
 /**

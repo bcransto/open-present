@@ -90,10 +90,15 @@ export function clipOf(page: Page, objects: readonly LessonObject[], assets: Ass
   return Object.keys(files).length > 0 ? { ...clip, assets: files } : clip;
 }
 
+/** The page a clip holds its objects on: the size of the page they were copied from, with each where it was there. */
+export function clipPage(clip: Clip): Page {
+  // A clip has been checked to hold exactly one page.
+  return clip.lesson.pages[0]!;
+}
+
 /** The objects a clip holds, in the order they were put in it. */
 export function clipObjects(clip: Clip): readonly LessonObject[] {
-  // A clip has been checked to hold exactly one page.
-  return clip.lesson.pages[0]!.objects;
+  return clipPage(clip).objects;
 }
 
 /**
