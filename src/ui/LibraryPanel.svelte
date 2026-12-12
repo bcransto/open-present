@@ -161,7 +161,10 @@
 <aside class="panel" aria-label="Library">
   <h2>Library</h2>
 
-  {#if now.is === 'unchosen'}
+  {#if now.is === 'looking'}
+    <!-- Before the folder has been read for the first time, which on a big folder takes a moment. -->
+    <p class="looking" role="status">Looking in the folder…</p>
+  {:else if now.is === 'unchosen'}
     <section class="note">
       <p>The library keeps objects to use again in any lesson. Each is a file in a folder on this Mac, which you choose once.</p>
       <button type="button" class="plain" onclick={() => library.choose()}>Choose Folder…</button>
@@ -303,6 +306,13 @@
   .saving,
   .folder {
     padding: 0 12px 10px;
+  }
+
+  .looking {
+    margin: 0;
+    padding: 0 12px 10px;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
   }
 
   .note p {

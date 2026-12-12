@@ -10,8 +10,11 @@ import {
   folderAccessAfterReload,
   folderFiles,
   folderQuestions,
+  holdNextRead,
+  readIsHeld,
   readDiskFile,
   readFolderFile,
+  releaseRead,
   removeFromFolder,
   setDisk,
   writeFolderFile,
@@ -198,6 +201,20 @@ test.describe('the library’s folder', () => {
     await library(page).getByRole('button', { name: `Allow “${FOLDER}”` }).click();
     await expect(item(page, 'Arrow')).toBeVisible();
     expect(await folderQuestions(page)).toEqual([{ fromAClick: true }]);
+  });
+
+  test('says that it is being looked in while it is first read, and is not just empty', async ({ page }) => {
+    await writeFolderFile(page, FOLDER, 'Arrow.op', await itemBytes());
+    await openLibrary(page);
+    await page.reload();
+    await holdNextRead(page);
+    await libraryButton(page).click();
+    await expect.poll(() => readIsHeld(page)).toBe(true);
+    await expect(library(page).getByRole('status')).toHaveText('Looking in the folder…');
+    await expect(library(page).getByRole('button', { name: 'Choose Folder…' })).toHaveCount(0);
+    await releaseRead(page);
+    await expect(item(page, 'Arrow')).toBeVisible();
+    await expect(library(page).getByRole('status')).toHaveCount(0);
   });
 
   test('says so when it has been moved or deleted, and another can be chosen', async ({ page }) => {
@@ -518,6 +535,26 @@ test.describe('what the folder holds', () => {
     await expect(library(page)).toHaveCount(0);
     await libraryButton(page).click();
     await expect.poll(() => names(page)).toEqual(['From Finder']);
+  });
+
+  test('is shown as the latest look found it, when an earlier look finishes after a later one', async ({ page }) => {
+    await writeFolderFile(page, FOLDER, 'Arrow.op', await itemBytes());
+    await openLibrary(page);
+    await expect.poll(() => names(page)).toEqual(['Arrow']);
+
+    // The first look lists the folder, and is then kept waiting on its one file.
+    await holdNextRead(page);
+    await comeBack(page);
+    await expect.poll(() => readIsHeld(page)).toBe(true);
+    // Meanwhile a file is added, and a second look finds both.
+    await writeFolderFile(page, FOLDER, 'Button.op', await itemBytes());
+    await comeBack(page);
+    await expect.poll(() => names(page)).toEqual(['Arrow', 'Button']);
+    // The first look now finishes, with the one file it listed. It does not put the panel back.
+    await releaseRead(page);
+    await expect.poll(() => readIsHeld(page)).toBe(false);
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+    expect(await names(page)).toEqual(['Arrow', 'Button']);
   });
 
   test('shows a lesson file that is no item with the reason, cannot place it, and passes over what is no lesson file', async ({ page }) => {

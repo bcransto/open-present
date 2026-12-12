@@ -39,6 +39,11 @@ export async function fakeDisk(page: Page): Promise<void> {
       folderAnswer: 'granted' as 'granted' | 'denied',
       /** Each time the teacher was asked to allow a folder, and whether that came of a click or a key, as Chrome requires. */
       asked: [] as Array<{ fromAClick: boolean }>,
+      /** True makes the next reading of a file wait until `release` is called: see `holdNextRead`. */
+      holdNextRead: false,
+      /** True while a reading of a file is being made to wait. */
+      holding: false,
+      release: (): void => {},
       calls: [] as Array<{ window: 'open' | 'save' | 'folder'; suggestedName?: string }>,
       /** How many times a file has been written and closed since the page loaded. */
       writesFinished: 0,
@@ -53,6 +58,17 @@ export async function fakeDisk(page: Page): Promise<void> {
         disk.writesFinished += 1;
       };
       return stream;
+    };
+    // A reading of a file can be made to wait, so that a test can see what the app shows meanwhile.
+    const getFile = FileSystemFileHandle.prototype.getFile;
+    FileSystemFileHandle.prototype.getFile = async function () {
+      if (disk.holdNextRead) {
+        disk.holdNextRead = false;
+        disk.holding = true;
+        await new Promise<void>((resolve) => (disk.release = resolve));
+        disk.holding = false;
+      }
+      return getFile.call(this);
     };
     Object.assign(FileSystemDirectoryHandle.prototype, {
       queryPermission: async () => disk.folderAccess,
@@ -99,6 +115,9 @@ interface DiskState {
   folderAccess: FolderAccess;
   folderAnswer: 'granted' | 'denied';
   asked: Array<{ fromAClick: boolean }>;
+  holdNextRead: boolean;
+  holding: boolean;
+  release: () => void;
   calls: Array<{ window: 'open' | 'save' | 'folder'; suggestedName?: string }>;
   writesFinished: number;
 }
@@ -107,7 +126,7 @@ interface DiskState {
  * Says what the next Open, Save or folder window should "choose", what
  * Chrome says about a folder, or what the teacher answers when asked to allow one.
  */
-export async function setDisk(page: Page, change: Partial<Omit<DiskState, 'calls' | 'asked' | 'writesFinished'>>): Promise<void> {
+export async function setDisk(page: Page, change: Partial<Omit<DiskState, 'calls' | 'asked' | 'writesFinished' | 'holding' | 'release'>>): Promise<void> {
   await page.evaluate((next) => {
     Object.assign((window as unknown as { __disk: DiskState }).__disk, next);
   }, change);
@@ -116,6 +135,23 @@ export async function setDisk(page: Page, change: Partial<Omit<DiskState, 'calls
 /** The Open and Save windows shown since the page loaded, in order. */
 export async function diskCalls(page: Page): Promise<DiskState['calls']> {
   return page.evaluate(() => (window as unknown as { __disk: DiskState }).__disk.calls);
+}
+
+/**
+ * Makes the next reading of a file on the stand-in disk wait, as a slow
+ * disk would, until `releaseRead`. Resolves at once: `readIsHeld` says when
+ * something has come to read and is waiting.
+ */
+export async function holdNextRead(page: Page): Promise<void> {
+  await setDisk(page, { holdNextRead: true });
+}
+
+/** True while a reading of a file is being made to wait. */
+export const readIsHeld = (page: Page): Promise<boolean> => page.evaluate(() => (window as unknown as { __disk: DiskState }).__disk.holding);
+
+/** Lets the reading that was made to wait go on. */
+export async function releaseRead(page: Page): Promise<void> {
+  await page.evaluate(() => (window as unknown as { __disk: DiskState }).__disk.release());
 }
 
 /** Each time the teacher has been asked to allow a folder since the page loaded, and whether that came of a click or a key. */
