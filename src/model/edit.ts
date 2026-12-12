@@ -163,7 +163,9 @@ export function movePage(lesson: Lesson, page: Page, index: number): Command | n
  */
 export function setPageSize(page: Page, typed: readonly [width: number, height: number], measureText: TextMeasurer): Command | null {
   // A size is typed, and can have any digits. What is saved is on the hundredths, as an object's size is.
-  const size = [saved(typed[0]), saved(typed[1])] as const;
+  // A side given as the page already has it was not typed, and is left exactly as it is saved.
+  const side = (given: number, has: number): number => (given === has ? has : saved(given));
+  const size = [side(typed[0], page.size[0]), side(typed[1], page.size[1])] as const;
   const [width, height] = size;
   if (page.size[0] === width && page.size[1] === height) return null;
 

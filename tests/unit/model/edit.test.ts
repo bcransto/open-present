@@ -11,6 +11,7 @@ import {
   edit,
   hiddenOn,
   hugWidth,
+  resizePage,
   textStyleOf,
   updateObject,
 } from '../../../src/model';
@@ -205,6 +206,20 @@ describe('pages', () => {
     expect(second().size).toEqual([500.12, 651]);
     // The size it then has, typed with more digits, is the size it has: nothing to do.
     expect(edit.setPageSize(second(), [500.1204, 651.0049], measureText)).toBeNull();
+  });
+
+  it('changes only the side of a page that is given a new number, and leaves the other as it is saved', async () => {
+    const { doc, second } = await open();
+    // A page from before a typed size was rounded: its height has more digits than are saved now.
+    doc.execute(resizePage(second().id, [792, 612.3456]));
+    // The Page menu gives both sides, the one that was typed and the other as the page has it.
+    run(doc, edit.setPageSize(second(), [500.123, 612.3456], measureText));
+    expect(second().size).toEqual([500.12, 612.3456]);
+    // Both as the page has them is nothing to do, whatever digits they have.
+    expect(edit.setPageSize(second(), [500.12, 612.3456], measureText)).toBeNull();
+    // The side with the long tail is rounded when it is the one given a new number.
+    run(doc, edit.setPageSize(second(), [500.12, 700.987], measureText));
+    expect(second().size).toEqual([500.12, 700.99]);
   });
 
   it('gives a blank page a size, as one step', async () => {
