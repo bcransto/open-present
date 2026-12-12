@@ -45,8 +45,13 @@ export interface LibraryEntry {
   name: string;
   /** The item the file holds, or why it holds none. */
   read: ItemRead;
-  /** When the file was last changed and how big it is, which say whether it has to be read again. */
-  stamp: { lastModified: number; size: number };
+  /**
+   * When the file was last changed and how big it is, which say whether it
+   * has to be read again. `null` for a file that could not be read: that is
+   * tried again on every look, since what was in the way may have gone, as
+   * when a file kept in the cloud has come down.
+   */
+  stamp: { lastModified: number; size: number } | null;
 }
 
 /** True for what a folder says when a file or the folder itself is not there. */
@@ -82,42 +87,71 @@ export async function listLibrary(folder: LibraryFolder, before: readonly Librar
 
   const entries: LibraryEntry[] = [];
   for (const fileName of fileNames) {
+    /** One file that cannot be opened or read is one entry that says so. The rest of the folder is still shown. */
+    const unread = (): LibraryEntry => ({ fileName, name: itemNameOf(fileName), read: { ok: false, why: 'It could not be read.' }, stamp: null });
     let file;
     try {
       file = await (await folder.getFileHandle(fileName)).getFile();
     } catch (error) {
       // Taken away since the folder was listed: it is not there to show.
-      if (isMissing(error)) continue;
-      throw error;
+      if (!isMissing(error)) entries.push(unread());
+      continue;
     }
     const stamp = { lastModified: file.lastModified, size: file.size };
     const same = known.get(fileName);
-    if (same && same.stamp.lastModified === stamp.lastModified && same.stamp.size === stamp.size) {
+    if (same?.stamp && same.stamp.lastModified === stamp.lastModified && same.stamp.size === stamp.size) {
       entries.push(same);
       continue;
     }
-    let read: ItemRead;
+    let bytes: Uint8Array;
     try {
-      read = readLibraryItem(new Uint8Array(await file.arrayBuffer()));
+      bytes = new Uint8Array(await file.arrayBuffer());
     } catch {
-      read = { ok: false, why: 'It could not be read.' };
+      entries.push(unread());
+      continue;
     }
-    entries.push({ fileName, name: itemNameOf(fileName), read, stamp });
+    entries.push({ fileName, name: itemNameOf(fileName), read: readLibraryItem(bytes), stamp });
   }
   // As Finder orders names: capitals and small letters together, and 2 before 10.
   return entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
-/** Writes a file in the folder. One that could not be written, and was not there before, is not left behind empty. */
-async function write(folder: LibraryFolder, fileName: string, bytes: Uint8Array, isNew: boolean): Promise<void> {
-  let writable: Awaited<ReturnType<LibraryFile['createWritable']>> | undefined;
+/**
+ * What the folder itself has under a name: a file, nothing, or something
+ * that is no file, which is a folder inside it. The folder is asked, and
+ * not its listing, because a disk decides for itself which names are one:
+ * a Mac's holds two that differ in their capitals to be the same file, and
+ * may fold together others that look different here.
+ */
+async function heldAs(folder: LibraryFolder, fileName: string): Promise<'file' | 'nothing' | 'not-a-file'> {
   try {
-    writable = await (await folder.getFileHandle(fileName, { create: true })).createWritable();
+    await folder.getFileHandle(fileName);
+    return 'file';
+  } catch (error) {
+    if (isMissing(error)) return 'nothing';
+    if (error instanceof Error && error.name === 'TypeMismatchError') return 'not-a-file';
+    throw error;
+  }
+}
+
+/**
+ * Writes a file in the folder. One that this made, and then could not
+ * write, is not left behind empty. Nothing else is ever removed: so
+ * whoever calls says whether the folder had nothing of that name, having
+ * asked it.
+ */
+async function write(folder: LibraryFolder, fileName: string, bytes: Uint8Array, madeHere: boolean): Promise<void> {
+  let writable: Awaited<ReturnType<LibraryFile['createWritable']>> | undefined;
+  let made = false;
+  try {
+    const file = await folder.getFileHandle(fileName, { create: true });
+    made = madeHere;
+    writable = await file.createWritable();
     await writable.write(bytes as Uint8Array<ArrayBuffer>);
     await writable.close();
   } catch (error) {
     await writable?.abort().catch(() => {});
-    if (isNew) await folder.removeEntry(fileName).catch(() => {});
+    if (made) await folder.removeEntry(fileName).catch(() => {});
     throw error;
   }
 }
@@ -125,21 +159,32 @@ async function write(folder: LibraryFolder, fileName: string, bytes: Uint8Array,
 /**
  * Saves an item to the library folder, as a file of its name. Which file
  * that is, and that an item of the same name is not written over unless
- * that is asked for, are the model's to say: see `fileForItem`.
+ * that is asked for, are the model's to say: see `fileForItem`. The folder
+ * is then asked whether it has anything of that name itself, which is
+ * `taken` too: see `heldAs`.
  *
  * @param bytes the item as a lesson file
  * @param ifTaken `replace` to write over an item of the same name
  * @throws LibraryError if the file cannot be written. What was there before is then as it was.
  */
 export async function saveToLibrary(folder: LibraryFolder, name: string, bytes: Uint8Array, ifTaken: 'refuse' | 'replace' = 'refuse'): Promise<Named> {
+  const shown = itemNameOf(itemFileName(name) ?? name);
+  let inTheWay: string | null = null;
   try {
-    const fileNames = await fileNamesIn(folder);
-    const named = fileForItem(fileNames, name, ifTaken);
-    if (named.ok) await write(folder, named.fileName, bytes, !fileNames.includes(named.fileName));
-    return named;
+    const named = fileForItem(await fileNamesIn(folder), name, ifTaken);
+    if (!named.ok) return named;
+    // The listing found no other item of the name. The folder has the last word on whether the name is free.
+    const held = await heldAs(folder, named.fileName);
+    if (held === 'not-a-file') inTheWay = named.fileName;
+    else if (held === 'file' && ifTaken === 'refuse') return { ok: false, why: 'taken', fileName: named.fileName };
+    else {
+      await write(folder, named.fileName, bytes, held === 'nothing');
+      return named;
+    }
   } catch (error) {
-    throw new LibraryError(`“${itemNameOf(itemFileName(name) ?? name)}” could not be saved to the library.`, error);
+    throw new LibraryError(`“${shown}” could not be saved to the library.`, error);
   }
+  throw new LibraryError(`“${shown}” could not be saved to the library: there is a folder called “${inTheWay}” in the way.`);
 }
 
 /**
@@ -175,6 +220,8 @@ export async function renameInLibrary(folder: LibraryFolder, fileName: string, n
   try {
     const taken = takenAs(await fileNamesIn(folder), wanted);
     if (taken !== null) return { ok: false, why: 'taken', fileName: taken };
+    // The folder has the last word. If it holds the new name to be this very file, deleting the old would delete the item.
+    if ((await heldAs(folder, wanted)) !== 'nothing') return { ok: false, why: 'taken', fileName: wanted };
     const file = await (await folder.getFileHandle(fileName)).getFile();
     await write(folder, wanted, new Uint8Array(await file.arrayBuffer()), true);
     await folder.removeEntry(fileName);

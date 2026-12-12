@@ -62,6 +62,33 @@ describe('listing the library folder', () => {
     ]);
   });
 
+  it('lists a file that will not open as one that could not be read, and the rest as ever', async () => {
+    const folder = new MemoryFolder();
+    folder.put('Arrow.op', await bytesOf('Arrow'));
+    folder.put('Shut.op', await bytesOf('Shut'));
+    folder.locked.add('Shut.op');
+    expect((await listLibrary(folder)).map((entry) => [entry.name, entry.read.ok || entry.read.why])).toEqual([
+      ['Arrow', true],
+      ['Shut', 'It could not be read.'],
+    ]);
+  });
+
+  it('tries a file that could not be read again on the next look, though the file has not changed', async () => {
+    const folder = new MemoryFolder();
+    folder.put('Cloud.op', await bytesOf('Cloud'));
+    folder.put('Shut.op', await bytesOf('Shut'));
+    folder.unreadable.add('Cloud.op');
+    folder.locked.add('Shut.op');
+    const first = await listLibrary(folder);
+    expect(first.map((entry) => entry.read.ok)).toEqual([false, false]);
+
+    // As when a file kept in the cloud has since come down.
+    folder.unreadable.clear();
+    folder.locked.clear();
+    const second = await listLibrary(folder, first);
+    expect(second.map((entry) => entry.read.ok)).toEqual([true, true]);
+  });
+
   it('reads a file again only when it has changed, and hands back the very item it gave before', async () => {
     const folder = new MemoryFolder();
     folder.put('Arrow.op', await bytesOf('Arrow'));
@@ -129,6 +156,28 @@ describe('saving an item to the library folder', () => {
     expect(await saveToLibrary(folder, 'arrow', replacement, 'replace')).toEqual({ ok: true, fileName: 'Arrow.op' });
     expect(folder.names).toEqual(['Arrow.op']);
     expect(folder.files.get('Arrow.op')).toEqual(replacement);
+  });
+
+  it('takes a name for taken when a folder inside the folder has it, and leaves that folder alone', async () => {
+    const folder = new MemoryFolder();
+    folder.files.set('Arrow.op', 'folder');
+    for (const ifTaken of ['refuse', 'replace'] as const) {
+      await expect(saveToLibrary(folder, 'Arrow', await bytesOf('Arrow'), ifTaken)).rejects.toEqual(
+        new LibraryError('“Arrow” could not be saved to the library: there is a folder called “Arrow.op” in the way.'),
+      );
+    }
+    expect(folder.files.get('Arrow.op')).toBe('folder');
+  });
+
+  it('asks the folder itself whether a name is taken, since a disk can hold two names to be one that look different', async () => {
+    const folder = new MemoryFolder();
+    folder.asAMac = true;
+    const old = await bytesOf('Mass');
+    folder.put('Mass.op', old);
+    // A long s is no s to the app, and is to this disk.
+    expect(await saveToLibrary(folder, 'Maſs', await bytesOf('Maſs', 'o7'))).toEqual({ ok: false, why: 'taken', fileName: 'Maſs.op' });
+    expect(folder.files.get('Mass.op')).toEqual(old);
+    expect(folder.names).toEqual(['Mass.op']);
   });
 
   it('says so when the file cannot be written, and leaves no empty file of that name', async () => {
@@ -201,6 +250,28 @@ describe('renaming an item in the library folder', () => {
     folder.put('arrow.op', bytes);
     expect(await renameInLibrary(folder, 'arrow.op', 'Arrow')).toEqual({ ok: false, why: 'capitals-only' });
     expect(folder.files.get('arrow.op')).toEqual(bytes);
+  });
+
+  it('refuses a name the disk holds to be the item’s own, or another’s, though it looks different, and loses nothing', async () => {
+    const folder = new MemoryFolder();
+    folder.asAMac = true;
+    const mass = await bytesOf('Mass');
+    const other = await bytesOf('Glass', 'o7');
+    folder.put('Mass.op', mass);
+    folder.put('Glass.op', other);
+    expect(await renameInLibrary(folder, 'Mass.op', 'Maſs')).toEqual({ ok: false, why: 'taken', fileName: 'Maſs.op' });
+    expect(await renameInLibrary(folder, 'Mass.op', 'Glaſs')).toEqual({ ok: false, why: 'taken', fileName: 'Glaſs.op' });
+    expect(folder.names).toEqual(['Mass.op', 'Glass.op']);
+    expect([folder.files.get('Mass.op'), folder.files.get('Glass.op')]).toEqual([mass, other]);
+  });
+
+  it('refuses a name a folder inside the folder has, and leaves that folder alone', async () => {
+    const folder = new MemoryFolder();
+    folder.put('Arrow.op', await bytesOf('Arrow'));
+    folder.files.set('Pointer.op', 'folder');
+    expect(await renameInLibrary(folder, 'Arrow.op', 'Pointer')).toEqual({ ok: false, why: 'taken', fileName: 'Pointer.op' });
+    expect(folder.files.get('Pointer.op')).toBe('folder');
+    expect(folder.names).toEqual(['Arrow.op', 'Pointer.op']);
   });
 
   it('keeps the item under its old name when the new file cannot be written', async () => {
