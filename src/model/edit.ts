@@ -282,7 +282,10 @@ export function setFitsWidth(page: Page, text: TextObject, fits: boolean): Comma
  */
 export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBox, inClass = false): Command {
   const layer = inClass ? 'class' : 'middle';
-  const shape: ShapeObject = { id, type: 'shape', layer, z: nextZ(page, layer), ...style, ...box };
+  // A drag is wherever the pointer was on the screen. What is saved is on the hundredths.
+  const { x, y, width, height } = box;
+  const placed: ShapeBox = { x: toHundredths(x) + 0, y: toHundredths(y) + 0, width: toHundredths(width) + 0, height: toHundredths(height) + 0 };
+  const shape: ShapeObject = { id, type: 'shape', layer, z: nextZ(page, layer), ...style, ...placed };
   return addObject(page.id, shape, 'Add Shape');
 }
 

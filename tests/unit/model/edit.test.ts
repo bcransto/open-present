@@ -359,6 +359,18 @@ describe('shapes', () => {
     expect(doc.undoLabel).toBe('Add Shape');
   });
 
+  it('saves a drawn shape on the hundredths of a point, wherever the drag that drew it went', async () => {
+    const { doc, page } = await open();
+    const id = doc.newId('o');
+    const dragged = { x: 52.45714285714286, y: 188.84571428571428, width: 96.17142857142858, height: 61.19999999999999 };
+    run(doc, edit.addShape(page(), id, DEFAULT_SHAPE_STYLE, dragged));
+    expect(byId<ShapeObject>(page(), id)).toMatchObject({ x: 52.46, y: 188.85, width: 96.17, height: 61.2 });
+    // A line's far end can be up or to the left of its start, and one drawn level runs exactly nothing down.
+    const line = doc.newId('o');
+    run(doc, edit.addShape(page(), line, { ...DEFAULT_SHAPE_STYLE, shape: 'line' }, { x: 240.004, y: 340, width: -160.006, height: -0.001 }));
+    expect(byId<ShapeObject>(page(), line)).toEqual(expect.objectContaining({ x: 240, y: 340, width: -160.01, height: 0 }));
+  });
+
   it('restyles only the shapes among the objects given, and only those that differ', async () => {
     const { doc, page } = await open();
     run(doc, edit.restyleShapes(page(), ['o2', 'o5', 'o7'], { stroke: '#c0392b' }));
