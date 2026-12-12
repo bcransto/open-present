@@ -100,7 +100,8 @@ for (const fixture of fixtures) {
           const onScreen = drawn[object.id]!;
           // The size of text is the one thing the model has to be told, so it is
           // told what the screen shows. Everything else it works out for itself.
-          const box = boundsOf(object, lessonPage, () => onScreen.own)!;
+          // Where its words are in its box is not asked for here: a box is the box, wherever they are.
+          const box = boundsOf(object, lessonPage, () => ({ ...onScreen.own, words: { left: 0, width: onScreen.own.width } }))!;
           for (const side of SIDES) {
             const apart = Math.abs(onScreen[side] - box[side]);
             expect(apart, `${object.id} ${side}: drawn at ${onScreen[side]}, worked out as ${box[side]}`).toBeLessThan(drawnWithin(side, rotationOf(object)));

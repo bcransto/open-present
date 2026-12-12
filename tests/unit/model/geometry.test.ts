@@ -3,6 +3,7 @@ import type { LessonObject, Page, TextObject } from '../../../src/format';
 import { alignMoves, boundsOf, boxBetween, distributeMoves, measure, movePatch, touchesBox } from '../../../src/model';
 import type { Bounds, TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
+import { wordsAcross } from '../../helpers/editing';
 
 /**
  * Stands in for the screen, which is the only thing that can say how big text
@@ -14,7 +15,7 @@ const measureText: TextMeasurer = (text: TextObject, pageWidth) => {
   const longest = Math.max(...text.text.split('\n').map((line) => line.length)) * letter;
   const width = text.autoWidth ? Math.min(longest, pageWidth - text.x) : text.width;
   const lines = text.text.split('\n').reduce((count, line) => count + Math.max(1, Math.ceil((line.length * letter) / width)), 0);
-  return { width, height: lines * text.fontSize * 1.25 };
+  return { width, height: lines * text.fontSize * 1.25, words: wordsAcross(text, width) };
 };
 
 async function firstPage(): Promise<Page> {
@@ -153,6 +154,14 @@ describe('whether a box touches an object', () => {
     // o6 hugs its 23 letters of 18 point text: 207 wide, though 200 is saved.
     expect(touches(page, 'o6', box(433, 330, 10, 5))).toBe(true);
     expect(touches(page, 'o6', box(440, 330, 10, 5))).toBe(false);
+  });
+
+  it('goes by where a text box’s words are, and not by the empty part of its box', async () => {
+    const page = await firstPage();
+    // o4 is 190 wide from 320, set to the right. Its longer line is 14 letters of 16 point text: 112 across, from 398.
+    expect(touches(page, 'o4', box(330, 210, 40, 10))).toBe(false);
+    expect(touches(page, 'o4', box(400, 210, 10, 10))).toBe(true);
+    expect(touches(page, 'o4', box(330, 210, 80, 10))).toBe(true);
   });
 
   it('goes by the space between a line’s ends, and a stroke’s points with half its width', async () => {

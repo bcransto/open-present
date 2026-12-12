@@ -1,7 +1,7 @@
 import { isKnownObject } from '../format';
 import type { AssetMap, KnownObject, ObjectType, Page } from '../format';
 import { classOffset, drawOrder, hasAction, isClassInk, isLocked, rotationOf } from '../model';
-import type { Locks } from '../model';
+import type { Locks, TextMeasurer } from '../model';
 import { createImageElement, findImageFile, styleImage } from './image-element';
 import { createInkElement, styleInk } from './ink-element';
 import { PictureSources } from './picture-sources';
@@ -32,8 +32,11 @@ export interface ObjectLayerState {
 /** How one kind of object is drawn: the element made for it, and how that is kept up to date. */
 interface Drawer<T extends KnownObject> {
   create(): HTMLElement;
-  /** @param pictures where a kind that shows a file of the lesson's finds it */
-  style(element: HTMLElement, object: T, page: Page, pictures: PictureSources): void;
+  /**
+   * @param pictures where a kind that shows a file of the lesson's finds it
+   * @param measureText how text is measured, for a kind whose drawing depends on where its words fall
+   */
+  style(element: HTMLElement, object: T, page: Page, pictures: PictureSources, measureText: TextMeasurer): void;
   /**
    * For a kind whose drawing depends on more than the object itself: asked
    * each time the page is drawn and the object has not changed, to put right
@@ -44,7 +47,7 @@ interface Drawer<T extends KnownObject> {
 
 /** Each kind of object is drawn once, here. A new kind does not compile until it is too. */
 const DRAWERS: { [T in ObjectType]: Drawer<Extract<KnownObject, { type: T }>> } = {
-  text: { create: createTextElement, style: (element, object, page) => drawTextObject(element, object, page.size[0]) },
+  text: { create: createTextElement, style: (element, object, page, _pictures, measureText) => drawTextObject(element, object, page, measureText) },
   shape: { create: createShapeElement, style: (element, object) => styleShape(element, object) },
   ink: { create: createInkElement, style: (element, object) => styleInk(element, object) },
   image: { create: createImageElement, style: (element, object, _page, pictures) => styleImage(element, object, pictures), refresh: findImageFile },
@@ -88,14 +91,17 @@ interface Drawn {
  */
 export class ObjectLayer {
   readonly #surface: HTMLElement;
+  readonly #measureText: TextMeasurer;
   readonly #drawn = new Map<string, Drawn>();
   /** The picture files of the lesson being shown. */
   readonly #pictures = new PictureSources();
   /** Whether the page was last drawn as it is while teaching. */
   #teaching = false;
 
-  constructor(surface: HTMLElement) {
+  /** @param measureText how text is measured, which says where a text box's words are, and so where it is pressed */
+  constructor(surface: HTMLElement, measureText: TextMeasurer) {
     this.#surface = surface;
+    this.#measureText = measureText;
   }
 
   /**
@@ -122,7 +128,7 @@ export class ObjectLayer {
       seen.add(object.id);
 
       if (drawn.object !== object || drawn.pageWidth !== pageWidth) {
-        drawer.style(element, object, page, this.#pictures);
+        drawer.style(element, object, page, this.#pictures, this.#measureText);
         drawn.object = object;
         drawn.pageWidth = pageWidth;
       } else {
@@ -185,7 +191,7 @@ export class ObjectLayer {
   drawAs(object: KnownObject, page: Page): void {
     const drawn = this.#drawn.get(object.id);
     if (!drawn) return;
-    drawerFor(object).style(drawn.element, object, page, this.#pictures);
+    drawerFor(object).style(drawn.element, object, page, this.#pictures, this.#measureText);
     drawn.object = object;
     drawn.pageWidth = page.size[0];
     this.#place(drawn, object);

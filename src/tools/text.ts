@@ -5,7 +5,8 @@ import type { PagePointer, Tool, Workspace } from './types';
 
 /**
  * The Text tool. A click on the page starts a new text box there. A click on
- * a box that is already there edits that box.
+ * the words of a box that is already there edits that box. The empty part of
+ * a box is the page's: it takes no press, so a click there starts a new box.
  *
  * The rules for finishing a box (a click outside it, or Esc) belong to the
  * workbench and the keymap, because they hold whichever tool started the edit.

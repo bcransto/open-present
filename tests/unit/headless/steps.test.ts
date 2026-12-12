@@ -7,12 +7,13 @@ import type { Step, StepContext } from '../../../src/headless/steps';
 import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn, readLibraryItem, updateObject } from '../../../src/model';
 import type { TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
+import { wordsAcross } from '../../helpers/editing';
 
 /** Stands in for the screen: every letter is half its font size wide, and a line is 1.25 times it tall. */
-const measureText: TextMeasurer = (text) => ({
-  width: text.autoWidth ? text.text.length * (text.fontSize / 2) : text.width,
-  height: text.fontSize * 1.25,
-});
+const measureText: TextMeasurer = (text) => {
+  const width = text.autoWidth ? text.text.length * (text.fontSize / 2) : text.width;
+  return { width, height: text.fontSize * 1.25, words: wordsAcross(text, width) };
+};
 
 const fresh = (): StepContext => ({ doc: new LessonDocument(blankLesson()), measureText, clipboard: { text: null }, pictures: new Map(), library: null });
 

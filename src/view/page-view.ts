@@ -97,9 +97,9 @@ export class PageView {
     this.viewport.append(this.sheet);
     host.append(this.viewport);
 
-    this.objects = new ObjectLayer(this.surface);
     this.ruler = createTextRuler(this.sheet);
     this.measureText = this.ruler.measureText;
+    this.objects = new ObjectLayer(this.surface, this.measureText);
     this.ink = new InkLayer(this.surface);
     this.overlay = new Overlay(this.surface);
     this.#background = new PdfBackground(this.sheet);

@@ -40,6 +40,14 @@ interface Kind<T extends KnownObject> {
    */
   box(object: T, page: Page, measureText: TextMeasurer): Bounds;
   /**
+   * The part of one's own box that it is picked up by, before it is turned:
+   * what a press has to land in, and what a box dragged on the page has to
+   * touch. For most kinds it is the whole box, and what is drawn in the box
+   * narrows a press further, as an ellipse leaves its corners out. A text
+   * box is wide and mostly empty, so it is held only where its words are.
+   */
+  hold(object: T, page: Page, measureText: TextMeasurer): Bounds;
+  /**
    * How far one's box is turned, in degrees clockwise: its saved angle. 0 for
    * a kind that keeps none, because it is turned by moving its points, which
    * then say where it is.
@@ -302,7 +310,15 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     movesInClass: true,
     // Its words have a colour of their own, set with its formatting.
     paint: () => null,
-    box: (object, page, measureText) => ({ left: object.x, top: object.y, ...measureText(object, page.size[0]) }),
+    box(object, page, measureText) {
+      const { width, height } = measureText(object, page.size[0]);
+      return { left: object.x, top: object.y, width, height };
+    },
+    // One rectangle round all its lines: as wide as the longest, where the box sets it, and as deep as the box.
+    hold(object, page, measureText) {
+      const { height, words } = measureText(object, page.size[0]);
+      return { left: object.x + words.left, top: object.y, width: words.width, height };
+    },
     rotation: (object) => object.rotation ?? 0,
     // Its height is measured, not saved. About its corner, a box whose words change stays where it is.
     pivot: 'corner',
@@ -332,6 +348,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     paint: paintIn,
     // Where the shape is, without the half of its outline that lies outside that.
     box: (object) => shapeBounds(object),
+    hold: (object) => shapeBounds(object),
     // Never on a line, which the format refuses.
     rotation: (object) => object.rotation ?? 0,
     pivot: 'corner',
@@ -378,6 +395,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // A stroke has the pen's colour and width, which are what it was drawn with.
     paint: () => null,
     box: (object) => inkBounds(object.points, object.width),
+    hold: (object) => inkBounds(object.points, object.width),
     // Never on class ink, which the format refuses.
     rotation: (object) => object.rotation ?? 0,
     // A stroke has no corner of its own, and its box is known exactly from its points.
@@ -412,6 +430,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     movesInClass: true,
     paint: () => null,
     box: (object) => ({ left: object.x, top: object.y, width: object.width, height: object.height }),
+    hold: (object) => ({ left: object.x, top: object.y, width: object.width, height: object.height }),
     rotation: (object) => object.rotation ?? 0,
     pivot: 'corner',
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
@@ -444,6 +463,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     paint: paintIn,
     // Where the polygon is, without the half of its outline that lies outside that.
     box: (object) => polygonBounds(object.points),
+    hold: (object) => polygonBounds(object.points),
     rotation: (object) => object.rotation ?? 0,
     // The box around its corners is known exactly from them, so about its middle a turn changes the angle and nothing else.
     pivot: 'middle',
@@ -590,6 +610,21 @@ export function turnedBoxOf(object: LessonObject, page: Page, measureText: TextM
 }
 
 /**
+ * The part of an object's box that it is picked up by, with how it is turned:
+ * by as much as the box, about the same point of the box, which need not be a
+ * point of this part. It is the whole box for every kind but a text box,
+ * which is held where its words are: one rectangle round all its lines. What
+ * a box dragged on the page touches goes by this, and the page gives a text
+ * box this much to press. Everything else about an object goes by its box:
+ * its size, lining up, and what is kept on the page. `null` for a kind of
+ * object from a newer build.
+ */
+export function holdOf(object: LessonObject, page: Page, measureText: TextMeasurer): TurnedBox | null {
+  const turned = turnedBoxOf(object, page, measureText);
+  return turned && isKnownObject(object) ? { ...turned, box: kindOf(object).hold(object, page, measureText) } : null;
+}
+
+/**
  * The four corners of an object's box as it is drawn, turned: top-left
  * first, then top-right, bottom-right and bottom-left. `null` for a kind of
  * object from a newer build.
@@ -611,17 +646,19 @@ export function boundsOf(object: LessonObject, page: Page, measureText: TextMeas
 }
 
 /**
- * True if a box on the page touches an object: it lies inside the object's
- * box as that is drawn, holds it whole, or crosses its edge. It is the
- * object's box that counts, turned if the object is, so the corner of the box
- * around an ellipse counts, and so does the space beside a slanting line. The
- * empty corners of the rectangle around a turned box do not. Never true for a
- * kind of object from a newer build, which has no place this one knows.
+ * True if a box on the page touches an object: it lies inside the part of
+ * the object's box that the object is picked up by, as that is drawn, holds
+ * it whole, or crosses its edge. For every kind but a text box that part is
+ * the whole box, turned if the object is, so the corner of the box around an
+ * ellipse counts, and so does the space beside a slanting line. The empty
+ * corners of the rectangle around a turned box do not, and nor does the
+ * empty part of a text box, beside its words. Never true for a kind of
+ * object from a newer build, which has no place this one knows.
  */
 export function touchesBox(object: LessonObject, box: Bounds, page: Page, measureText: TextMeasurer): boolean {
-  const turned = turnedBoxOf(object, page, measureText);
-  if (!turned) return false;
-  return turned.rotation === 0 ? overlaps(turned.box, box) : cornersTouch(turnedCorners(turned.box, turned.rotation, turned.about), box);
+  const held = holdOf(object, page, measureText);
+  if (!held) return false;
+  return held.rotation === 0 ? overlaps(held.box, box) : cornersTouch(turnedCorners(held.box, held.rotation, held.about), box);
 }
 
 /**

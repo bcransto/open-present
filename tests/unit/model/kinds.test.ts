@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isKnownObject, isObjectType, isShapeObject } from '../../../src/format';
-import type { LessonObject } from '../../../src/format';
+import type { LessonObject, Page } from '../../../src/format';
 import {
   angleOf,
   boundsOf,
@@ -18,7 +18,8 @@ import {
   positionOf,
   rotationOf,
 } from '../../../src/model';
-import { resizingOf, spineOf, turnPatchOf } from '../../../src/model/kinds';
+import { holdOf, resizingOf, spineOf, touchesBox, turnPatchOf } from '../../../src/model/kinds';
+import { measureText } from '../../helpers/editing';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
 /** An object of a kind this build does not know, as a newer build might write it. */
@@ -184,6 +185,53 @@ describe('the change that fits an object to a box', () => {
   it('has no answer for ink, or for a kind from a newer build', async () => {
     const { ink } = await oneOfEach();
     for (const object of [ink, star]) expect(fitPatch(object, { x: 10 })).toBeNull();
+  });
+});
+
+describe('the part of its box an object is picked up by', () => {
+  /** Ten letters of 20 point text, 100 across and 25 down here, in a box 300 wide at 100, 200. */
+  const label = { id: 'o60', type: 'text', layer: 'middle', z: 0, x: 100, y: 200, width: 300, text: 'Ten digits', fontSize: 20, bold: false, italic: false, align: 'left', color: '#1c2530' } as LessonObject;
+  const set = (change: object): LessonObject => ({ ...label, ...change }) as LessonObject;
+  const page: Page = { id: 'p1', size: [612, 792], background: null, objects: [] };
+  const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
+  const hold = (object: LessonObject) => holdOf(object, page, measureText)?.box;
+
+  it('is where its words are for a text box, however its lines are set, and as deep as the box', () => {
+    expect(hold(label)).toEqual(box(100, 200, 100, 25));
+    expect(hold(set({ align: 'center' }))).toEqual(box(200, 200, 100, 25));
+    expect(hold(set({ align: 'right' }))).toEqual(box(300, 200, 100, 25));
+    // One rectangle round all its lines: as wide as the longest, and as deep as them all.
+    expect(hold(set({ text: 'Ten digits\nTwo' }))).toEqual(box(100, 200, 100, 50));
+  });
+
+  it('is the whole of a text box whose words fill it, as one that hugs them does', () => {
+    expect(hold(set({ autoWidth: true }))).toEqual(box(100, 200, 100, 25));
+    expect(hold(set({ width: 60 }))).toEqual(box(100, 200, 60, 25));
+  });
+
+  it('is turned with the box, about the corner the box is turned about', () => {
+    // A quarter turn clockwise about 100, 200: the box runs down the page, and its words are at the top of it.
+    const turned = set({ rotation: 90 });
+    expect(holdOf(turned, page, measureText)).toEqual({ box: box(100, 200, 100, 25), rotation: 90, about: [100, 200] });
+    expect(touchesBox(turned, box(80, 210, 10, 80), page, measureText)).toBe(true);
+    expect(touchesBox(turned, box(80, 320, 10, 80), page, measureText)).toBe(false);
+    // Set to the right, its words are at the far end of the box, which is now the bottom.
+    const far = set({ rotation: 90, align: 'right' });
+    expect(touchesBox(far, box(80, 210, 10, 80), page, measureText)).toBe(false);
+    expect(touchesBox(far, box(80, 420, 10, 60), page, measureText)).toBe(true);
+  });
+
+  it('is what a box on the page has to touch: the empty part of a text box is passed over', () => {
+    expect(touchesBox(label, box(150, 205, 10, 10), page, measureText)).toBe(true);
+    expect(touchesBox(label, box(250, 205, 100, 10), page, measureText)).toBe(false);
+    expect(touchesBox(set({ align: 'right' }), box(150, 205, 10, 10), page, measureText)).toBe(false);
+    expect(touchesBox(set({ align: 'right' }), box(350, 205, 10, 10), page, measureText)).toBe(true);
+  });
+
+  it('is the whole box of every other kind, and nothing for a kind from a newer build', async () => {
+    const { shape, ink } = await oneOfEach();
+    for (const object of [shape, ink, picture, triangle]) expect(hold(object), object.type).toEqual(boundsOf(object, page, measureText));
+    expect(holdOf(star, page, measureText)).toBeNull();
   });
 });
 

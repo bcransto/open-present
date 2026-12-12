@@ -27,6 +27,7 @@ import {
   sheet,
   swatch,
   teach,
+  wordsOf,
 } from './helpers/page';
 import { MODES, PICTURE, expectSamePicture } from './helpers/pictures';
 import type { Mode } from './helpers/pictures';
@@ -206,9 +207,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
       const bytes = (await readDiskFile(window, 'Exit.op'))!;
       return { bytes, lesson: readLessonFile(bytes).lesson };
     };
-    /** Drags an object while teaching, from its middle, by an amount in screen pixels. */
+    /** Drags an object while teaching, from its middle, by an amount in screen pixels. A text box is dragged by the middle of its words. */
     const dragInTeach = async (id: string, by: [number, number]): Promise<void> => {
-      const box = (await window.locator(`[data-object-id="${id}"]`).boundingBox())!;
+      const drawn = window.locator(`[data-object-id="${id}"]`);
+      const box = (await ((await wordsOf(drawn).count()) > 0 ? wordsOf(drawn) : drawn).boundingBox())!;
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       await window.mouse.move(x, y);
       await window.mouse.down();
@@ -235,8 +237,8 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // Page 1, as it is prepared. Each thing as it is when new: o1 to o13.
     await type([80, 90], 'Exit test');
     await type([80, 170], 'Wraps at a width', 'and is set in the middle');
-    // To the right of the heading's box, which is half the page wide whatever its words: a click on that would type in it.
-    await type([400, 100], 'Show the note');
+    // Inside the heading's box, which is half the page wide, and clear of its words: a click there starts a box of its own.
+    await type([360, 100], 'Show the note');
     await drawShape('Rectangle', [80, 250], [220, 300]);
     await drawShape('Ellipse', [290, 180], [420, 260]);
     // A line that runs up and to the left.
@@ -583,7 +585,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // Page 1, as each thing was when new. A text box was typed in the size the controls then stood at: 18.
     typedAt(born, 'o1', [80, 90], 18);
     typedAt(born, 'o2', [80, 170], 18);
-    typedAt(born, 'o3', [400, 100], 18);
+    typedAt(born, 'o3', [360, 100], 18);
     drawnAt(born, 'o4', [80, 250], [220, 300]);
     drawnAt(born, 'o5', [290, 180], [420, 260]);
     drawnAt(born, 'o6', [240, 340], [80, 310]);
@@ -788,7 +790,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     expect(byId(fromTheApp.lesson.pages[0]!.objects, 'o2')).not.toHaveProperty('autoWidth');
     expect(byId(fourth.objects, 'o33')).not.toHaveProperty('autoWidth');
     // A new text box is half as wide as its page, or stops at its page's right edge. The first page is 612
-    // across, the second 540 and the fourth 500, and o3 was typed 400 across the first.
+    // across, the second 540 and the fourth 500, and o3 was typed 360 across the first.
     expect(['o1', 'o2'].map((id) => byId<TextObject>(born, id).width)).toEqual([306, 306]);
     expect(byId<TextObject>(born, 'o3').width).toBe(toHundredths(612 - byId<TextObject>(born, 'o3').x));
     expect(byId<TextObject>(second.objects, 'o14').width).toBe(270);

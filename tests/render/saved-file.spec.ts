@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { FORMAT_VERSION, readLessonFile, writeLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { diskCalls, fakeDisk, readDiskFile } from './helpers/disk';
-import { addText, counter, fitToText, importPdf, prep, selectRows, setField, shapeKindButton as shapeKind, sheet, stroke, swatch, teach } from './helpers/page';
+import { addText, counter, fitToText, importPdf, prep, selectRows, setField, shapeKindButton as shapeKind, sheet, stroke, swatch, teach, wordsOf } from './helpers/page';
 
 /**
  * Builds a lesson with the app's own tools, one of everything, saves it, and
@@ -163,7 +163,7 @@ async function drawTheLesson(page: Page): Promise<void> {
   await expect(counter(page)).toHaveText('2 / 2');
   await addText(page, 80, 60, 'Second page');
   // Its words changed by typing in the box again.
-  await sheet(page).dblclick({ position: { x: 100, y: 68 } });
+  await wordsOf(page.locator('.op-text', { hasText: 'Second page' })).dblclick();
   await page.keyboard.press('End');
   await page.keyboard.type(' of two');
   await page.keyboard.press('Escape');

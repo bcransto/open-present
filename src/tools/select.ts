@@ -1,7 +1,7 @@
 import { isKnownObject, isTextObject } from '../format';
 import type { KnownObject, LessonObject, TextObject } from '../format';
 import { boxBetween, boxSelection, edit, findObject, handlesOf, keepsProportions, resizePatch, turnDragged, turnPatch, wholeGroups } from '../model';
-import type { Size, TextMeasurer } from '../model';
+import type { TextMeasurer, TextSize } from '../model';
 import { TURN_HANDLE } from '../view/overlay';
 import type { PageView } from '../view/page-view';
 import { Carry } from './carry';
@@ -333,7 +333,7 @@ export class SelectTool implements Tool {
  * a page of the same width.
  */
 function measuringOnce(measureText: TextMeasurer): TextMeasurer {
-  const measured = new Map<TextObject, { pageWidth: number; size: Size }>();
+  const measured = new Map<TextObject, { pageWidth: number; size: TextSize }>();
   return (text, pageWidth) => {
     const last = measured.get(text);
     if (last?.pageWidth === pageWidth) return last.size;

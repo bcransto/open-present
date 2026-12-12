@@ -102,16 +102,27 @@ export interface Size {
   height: number;
 }
 
+/** How big a text box is when drawn, and where across it its words are, in points. */
+export interface TextSize extends Size {
+  /**
+   * Where the words are across the box: how far in from its left edge they
+   * begin, and how far they reach from there. It is the widest of the box's
+   * lines, set to the left, the middle or the right as the box sets them. A
+   * box that hugs its words is all words: 0, and its width.
+   */
+  words: { left: number; width: number };
+}
+
 /**
- * Works out how big a text box is when drawn, in points.
+ * Works out how big a text box is when drawn, and where its words are in it, in points.
  *
  * This is the one thing about an object's size that the lesson does not hold:
- * a box's height, and the width of one that hugs its words, come from laying
- * the text out in a font. Whatever draws the page supplies this. Everything
+ * a box's height, the width of one that hugs its words, and how much of a box
+ * its words take up, come from laying the text out in a font. Whatever draws the page supplies this. Everything
  * else about where objects are is worked out here in the model, with no
  * screen.
  *
  * @param pageWidth the width of the page the box is on, which a box that hugs
  *   its words never runs past
  */
-export type TextMeasurer = (text: TextObject, pageWidth: number) => Size;
+export type TextMeasurer = (text: TextObject, pageWidth: number) => TextSize;

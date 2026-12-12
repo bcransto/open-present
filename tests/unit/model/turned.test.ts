@@ -4,6 +4,7 @@ import { boundsOf, boxSelection, measure, alignMoves, touchesBox } from '../../.
 import type { TextMeasurer } from '../../../src/model';
 import { boxOf, outlineOf, rotationOf } from '../../../src/model/kinds';
 import { turnedAbout } from '../../../src/model/geometry';
+import { wordsAcross } from '../../helpers/editing';
 
 /**
  * What a turned object covers, worked out with no screen. An object with an
@@ -14,7 +15,7 @@ import { turnedAbout } from '../../../src/model/geometry';
 const measureText: TextMeasurer = (text, pageWidth) => {
   const longest = Math.max(...text.text.split('\n').map((line) => line.length)) * (text.fontSize / 2);
   const width = text.autoWidth ? Math.min(longest, pageWidth - text.x) : text.width;
-  return { width, height: text.text.split('\n').length * text.fontSize * 1.25 };
+  return { width, height: text.text.split('\n').length * text.fontSize * 1.25, words: wordsAcross(text, width) };
 };
 
 const look = { layer: 'middle', z: 0, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;

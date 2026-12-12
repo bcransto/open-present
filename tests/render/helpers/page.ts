@@ -90,6 +90,13 @@ export async function addText(page: Page, x: number, y: number, words: string): 
 }
 
 /**
+ * The part of a text box that takes a press: where its words are. The rest of
+ * its box is passed through, so a press meant for a text box goes here, and
+ * not to the middle of the box, which can be empty.
+ */
+export const wordsOf = (textBox: Locator): Locator => textBox.locator('.op-text-hold');
+
+/**
  * Ticks Fit Width to Text for the one text box that is selected, so that it
  * hugs its words, as a label does. A new box wraps at half its page until then.
  */

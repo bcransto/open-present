@@ -13,7 +13,7 @@ export type { Shown } from './actions';
 export { KEEP_ON_PAGE, alignMoves, boundsOfAll, distributeMoves, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
 export type { Alignment, Axis, Measured, Move } from './arrange';
 export { boxBetween } from './geometry';
-export type { Bounds, Size, TextMeasurer } from './geometry';
+export type { Bounds, Size, TextMeasurer, TextSize } from './geometry';
 export { TURN_STEP, turnDragged, turnHandleOf, turnPatch } from './turn';
 export {
   angleOf,
@@ -32,6 +32,7 @@ export {
   positionOf,
   rotationOf,
   shapeKindName,
+  holdOf,
   touchesBox,
 } from './kinds';
 export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';

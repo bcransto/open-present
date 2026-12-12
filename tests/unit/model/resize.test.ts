@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ImageObject, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
 import { handlesOf, keepsProportions, resizePatch } from '../../../src/model';
 import type { Handle, TextMeasurer } from '../../../src/model';
+import { wordsAcross } from '../../helpers/editing';
 
 /**
  * Resizing by a handle, worked out with no screen: where an object's handles
@@ -12,7 +13,7 @@ import type { Handle, TextMeasurer } from '../../../src/model';
 const measureText: TextMeasurer = (text, pageWidth) => {
   const longest = Math.max(...text.text.split('\n').map((line) => line.length)) * (text.fontSize / 2);
   const width = text.autoWidth ? Math.min(longest, pageWidth - text.x) : text.width;
-  return { width, height: text.text.split('\n').length * text.fontSize * 1.25 };
+  return { width, height: text.text.split('\n').length * text.fontSize * 1.25, words: wordsAcross(text, width) };
 };
 
 const look = { layer: 'middle', z: 0, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;

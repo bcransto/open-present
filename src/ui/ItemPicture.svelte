@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { LessonFile } from '../format';
   import { ObjectLayer } from '../view/object-layer';
+  import { createTextRuler } from '../view/text-box';
 
   interface Props {
     /** A library item: a lesson of one page. */
@@ -21,7 +22,8 @@
   // The item is drawn by what draws the objects of a page, as it would be
   // while preparing, with nothing selected: so what starts hidden shows faintly.
   onMount(() => {
-    const layer = new ObjectLayer(surface);
+    // Text is measured beside the surface, which is not scaled, as a page's is beside its own.
+    const layer = new ObjectLayer(surface, createTextRuler(surface.parentElement!).measureText);
     layer.render(page, item.assets, { selection: [], editingId: null, teaching: false, hidden: new Set(), highlightId: null, locks: 'kept' });
     // These are no objects of the page in view. Nothing that looks for one by its id must find them.
     for (const drawn of surface.querySelectorAll<HTMLElement>('[data-object-id]')) delete drawn.dataset.objectId;

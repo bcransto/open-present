@@ -1,6 +1,6 @@
-import type { TextObject } from '../format';
-import { TEXT_LINE_HEIGHT } from '../model';
-import type { Size, TextMeasurer, TextStyle } from '../model';
+import type { Page, TextObject } from '../format';
+import { TEXT_LINE_HEIGHT, holdOf } from '../model';
+import type { TextMeasurer, TextSize, TextStyle } from '../model';
 import { createObjectElement } from './object-element';
 
 /** Makes the element for a saved text box, to be placed in the page surface. */
@@ -44,16 +44,40 @@ export function styleTextBox(element: HTMLElement, look: TextBoxLook, pageWidth:
   style.color = look.color;
 }
 
-/** Draws a saved text box into its element: its place, its formatting and its words. */
-export function drawTextObject(element: HTMLElement, text: TextObject, pageWidth: number): void {
-  styleTextBox(element, { ...text, autoWidth: text.autoWidth ?? false }, pageWidth);
-  if (element.textContent !== text.text) element.textContent = text.text;
+/**
+ * Draws a saved text box into its element: its place, its formatting and its
+ * words, and the part of it that takes a press.
+ *
+ * The box itself takes no press, as the box round a shape takes none. Inside
+ * it, beside its words, is an empty element that does: the box's hold, laid
+ * where the model says a text box is picked up, which is where its words
+ * are. So a press on the empty part of a wide box goes to whatever is under
+ * it, and what the page lets be pressed is what the model says is held.
+ */
+export function drawTextObject(element: HTMLElement, text: TextObject, page: Page, measureText: TextMeasurer): void {
+  styleTextBox(element, { ...text, autoWidth: text.autoWidth ?? false }, page.size[0]);
+  const { words, hold } = partsOf(element);
+  if (words.data !== text.text) words.data = text.text;
+  // In the box's own frame, before it is turned: the element is turned as a whole, and its hold with it.
+  const held = holdOf(text, page, measureText)!.box;
+  hold.style.left = `${held.left - text.x}px`;
+  hold.style.width = `${held.width}px`;
+}
+
+/** A text box's words and its hold, made the first time it is drawn. The hold is as deep as the box, which the stylesheet says. */
+function partsOf(element: HTMLElement): { words: Text; hold: HTMLElement } {
+  const [words, hold] = element.childNodes;
+  if (words instanceof Text && hold instanceof HTMLElement) return { words, hold };
+  const made = { words: document.createTextNode(''), hold: document.createElement('div') };
+  made.hold.className = 'op-text-hold';
+  element.replaceChildren(made.words, made.hold);
+  return made;
 }
 
 /** Measures text boxes as the page draws them, in points. */
 export interface TextRuler {
-  /** The size of a box with this look holding these words. */
-  measure(look: TextBoxLook, words: string, pageWidth: number): Size;
+  /** The size of a box with this look holding these words, and where in it the words are. */
+  measure(look: TextBoxLook, words: string, pageWidth: number): TextSize;
   /** The same for a saved text box, which is what the model asks for. */
   measureText: TextMeasurer;
 }
@@ -72,7 +96,7 @@ export interface TextRuler {
  * size comes back exactly as it was laid out.
  */
 export function createTextRuler(sheet: HTMLElement): TextRuler {
-  const measure = (look: TextBoxLook, words: string, pageWidth: number): Size => {
+  const measure = (look: TextBoxLook, words: string, pageWidth: number): TextSize => {
     const host = document.createElement('div');
     host.className = 'op-surface';
     host.style.visibility = 'hidden';
@@ -82,8 +106,12 @@ export function createTextRuler(sheet: HTMLElement): TextRuler {
     host.append(element);
     sheet.append(host);
     const box = element.getBoundingClientRect();
+    // The rectangle round every line of the words, wherever the box sets them.
+    const lines = document.createRange();
+    lines.selectNodeContents(element);
+    const around = lines.getBoundingClientRect();
     host.remove();
-    return { width: box.width, height: box.height };
+    return { width: box.width, height: box.height, words: { left: around.left - box.left, width: around.width } };
   };
   return {
     measure,

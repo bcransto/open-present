@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LessonObject, Page, TextObject } from '../../../src/format';
 import { boxSelection, canBeSelectedOnPage, selectableOn } from '../../../src/model';
 import type { Bounds, TextMeasurer } from '../../../src/model';
+import { wordsAcross } from '../../helpers/editing';
 
 function deepFreeze<T>(value: T): T {
   if (typeof value !== 'object' || value === null) return value;
@@ -80,10 +81,10 @@ describe('what can be selected on the page', () => {
 
 describe('what a box dragged on the page selects', () => {
   /** Stands in for the screen: every letter is half its font size wide, on one line 1.25 times the font size tall. */
-  const measureText: TextMeasurer = (text: TextObject) => ({
-    width: text.autoWidth ? text.text.length * (text.fontSize / 2) : text.width,
-    height: text.fontSize * 1.25,
-  });
+  const measureText: TextMeasurer = (text: TextObject) => {
+    const width = text.autoWidth ? text.text.length * (text.fontSize / 2) : text.width;
+    return { width, height: text.fontSize * 1.25, words: wordsAcross(text, width) };
+  };
   const box = (left: number, top: number, width: number, height: number): Bounds => ({ left, top, width, height });
   const all = box(0, 0, 612, 792);
 

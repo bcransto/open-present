@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import { validateLesson } from '../../src/format';
+import type { TextObject } from '../../src/format';
 import type { Command, LessonDocument, TextMeasurer } from '../../src/model';
 
 /**
@@ -7,11 +8,24 @@ import type { Command, LessonDocument, TextMeasurer } from '../../src/model';
  * way to run an action that holds it to the rules every action keeps.
  */
 
+/**
+ * Where a stand-in for the screen has a box's words, across a box this wide:
+ * its longest line, every letter half its font size wide, set to the left,
+ * the middle or the right as the box sets its lines. Words too long for the
+ * box are taken to fill it.
+ */
+export function wordsAcross(text: TextObject, boxWidth: number): { left: number; width: number } {
+  const longest = Math.max(...text.text.split('\n').map((line) => line.length)) * (text.fontSize / 2);
+  const width = Math.min(longest, boxWidth);
+  const spare = boxWidth - width;
+  return { left: text.align === 'left' ? 0 : text.align === 'center' ? spare / 2 : spare, width };
+}
+
 /** Stands in for the screen: every letter is half its font size wide, and a line is 1.25 times it tall. */
 export const measureText: TextMeasurer = (text, pageWidth) => {
   const longest = Math.max(...text.text.split('\n').map((line) => line.length)) * (text.fontSize / 2);
   const width = text.autoWidth ? Math.min(longest, pageWidth - text.x) : text.width;
-  return { width, height: text.text.split('\n').length * text.fontSize * 1.25 };
+  return { width, height: text.text.split('\n').length * text.fontSize * 1.25, words: wordsAcross(text, width) };
 };
 
 /** Makes everything inside a value impossible to alter, so that any attempt to throws. */

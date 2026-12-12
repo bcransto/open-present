@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
-import { addText, clickPage, drag, dragRow, fitToText, layers, placeOf, rowsIn, selectRows, sheet, undoButton } from './helpers/page';
+import { addText, clickPage, drag, dragRow, fitToText, layers, placeOf, rowsIn, selectRows, sheet, undoButton, wordsOf } from './helpers/page';
 
 const group = (page: Page, name: 'Class' | 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
 /** A row in the layers panel, found by the object's name. */
@@ -560,11 +560,10 @@ test.describe('text and shapes together', () => {
   test('a shape moved to Upper sits above text in Middle, and one moved to Base sits under it', async ({ page }) => {
     await addShape(page, 'Cover', [100, 100], [300, 180]);
     await addText(page, 120, 140, 'Answer');
-    // As wide as its word, so that its middle is well inside the shape.
-    await fitToText(page);
     const answer = boxNamed(page, 'Answer');
     const origin = await sheetBox(page);
-    const textBox = (await answer.boundingBox())!;
+    // Its words, which are what it is pressed by: the rest of its box is passed through.
+    const textBox = (await wordsOf(answer).boundingBox())!;
     const onTop = () =>
       page.evaluate(
         ([x, y]) => document.elementFromPoint(x!, y!)?.closest('.op-text, .op-shape')?.className ?? '',

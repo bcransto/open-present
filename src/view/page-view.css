@@ -322,14 +322,26 @@
   opacity: 0.25;
 }
 
-/* A text box. Its position, width and formatting are set in text-box.ts. */
+/* A text box. Its position, width and formatting are set in text-box.ts.
+   Like a shape, the box takes no clicks: it is as wide as it was made, and
+   mostly empty. Only its hold does, which text-box.ts lays where the model
+   says a text box is picked up: where its words are, and as deep as the box.
+   So a press on the empty part lands on whatever is underneath, or the page. */
 .op-text {
   position: absolute;
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
   white-space: pre-wrap;
   overflow-wrap: break-word;
-  /* A drag on a box moves the box, even by touch, instead of scrolling. */
+  pointer-events: none;
+}
+
+.op-text-hold {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  pointer-events: auto;
+  /* A drag on a box's words moves the box, even by touch, instead of scrolling. */
   touch-action: none;
 }
 
@@ -508,12 +520,12 @@ line.op-shape-outline {
 }
 
 /* A locked object takes no clicks while preparing: a press on it lands on
-   whatever is underneath, or on the page. A shape, a polygon and a stroke of ink take
-   clicks on what is drawn inside them, so the rule reaches those too, and it
+   whatever is underneath, or on the page. A shape, a polygon, a stroke of ink and a text box take
+   clicks on what is inside them, so the rule reaches those too, and it
    comes after the rule that lets the Select tool pick up ink. While teaching
    it does not apply: a locked button still fires when tapped. */
 .op-viewport[data-mode='prep'] .op-object.is-locked,
-.op-viewport[data-mode='prep'] .op-object.is-locked :is(path, .op-shape-outline, .op-shape-hit, .op-polygon-outline) {
+.op-viewport[data-mode='prep'] .op-object.is-locked :is(path, .op-shape-outline, .op-shape-hit, .op-polygon-outline, .op-text-hold) {
   pointer-events: none;
 }
 
@@ -530,6 +542,8 @@ line.op-shape-outline {
 .op-text-editor {
   /* Above every object on the page. */
   z-index: 100000;
+  /* The whole of the box being typed in takes the pointer, to put the caret anywhere in it. */
+  pointer-events: auto;
   /* An empty box still needs somewhere to show the caret. */
   min-width: calc(8px / var(--op-scale, 1));
   min-height: 1.25em;
