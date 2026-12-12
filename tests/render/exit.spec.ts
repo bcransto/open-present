@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page as Window } from '@playwright/test';
 import { LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isInkObject, isKnownObject, isShapeObject, isTextObject, readLessonFile } from '../../src/format';
-import type { ImageObject, InkObject, KnownObject, Lesson, LessonObject, ObjectType, Page, PolygonObject, ShapeObject, TextObject } from '../../src/format';
+import type { Corner, ImageObject, InkObject, InkPoint, KnownObject, Lesson, LessonObject, ObjectType, Page, PageBackground, PolygonObject, ShapeObject, TapAction, TextObject } from '../../src/format';
 import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
 import { NO_PRESSURE, TEXT_LINE_HEIGHT, toHundredths } from '../../src/model';
 import { boundsAround } from '../../src/model/geometry';
@@ -50,8 +50,9 @@ import { op } from './helpers/tool';
  * `src/format/types.ts` and `validate.ts`, and where it is in the lesson. A
  * thing added to the format belongs in this list and in the lesson:
  * `whatIsMissingFrom`, at the end of this file, does not compile for a kind
- * of object, or a field of one, that it has not been told of, and fails for
- * one the lesson does not hold.
+ * of object, a field of one, or a field of a page, a background, a tap or
+ * the lesson itself, that it has not been told of, and fails for one the
+ * lesson does not hold.
  *
  *   What a file can hold                     In the lesson                  App   Tool
  *   ---------------------------------------  -----------------------------  ----  ----
@@ -761,6 +762,23 @@ test.describe('one of everything, made in the app and by the tool', () => {
 
     // ---- One of everything ----
     expect(whatIsMissingFrom(fromTheApp.lesson)).toEqual([]);
+    // Two things on the list cannot be told from the lesson, since nothing in it says where an object came
+    // from. The ellipse that is now on Middle was made in class, and kept:
+    expect([byId(inClass, 'o22').layer, kept.layer]).toEqual(['class', 'middle']);
+    // And what is on page 3 came out of the library: each placing is the item's own two objects, but for
+    // their ids, their order among what is on the page, where the dragged ones were put, and which note the button shows.
+    const itemObjects = readLessonFile(itemFromTheApp).lesson.pages[0]!.objects;
+    const asInTheItem = (object: LessonObject, where: 'as placed' | 'wherever'): Record<string, unknown> => {
+      const { id: _id, z: _z, onTap: _onTap, ...rest } = object as LessonObject & { x: number; y: number };
+      return where === 'as placed' ? rest : { ...rest, x: 0, y: 0 };
+    };
+    expect(itemObjects.map((object) => object.type)).toEqual(['text', 'shape']);
+    for (const [note, button, where] of [['o26', 'o27', 'as placed'], ['o28', 'o29', 'wherever']] as const) {
+      expect([note, button].map((id) => asInTheItem(byId(third.objects, id), where)), `${note} and ${button} are the item's objects`).toEqual(
+        itemObjects.map((object) => asInTheItem(object, where)),
+      );
+      expect(byId(third.objects, button).onTap).toEqual({ toggle: [note] });
+    }
 
     // ---- The same boxes ----
     // The tool works its boxes out, from the lesson alone. The app's are read off the screen. Class ink is
@@ -879,11 +897,38 @@ const FIELDS: { [T in ObjectType]: Record<keyof Extract<KnownObject, { type: T }
 };
 
 /**
+ * And everything a lesson file holds that is not an object: the lesson
+ * itself, a page, a page's PDF background, what a tap does, and the numbers
+ * of a point of ink and of a polygon's corner. This does not compile if any
+ * of them gains a field, or a tap a second thing it can do, until it is here.
+ */
+const BESIDE_OBJECTS: {
+  lesson: Record<keyof Lesson, Held>;
+  page: Record<keyof Page, Held>;
+  background: Record<keyof PageBackground, Held>;
+  tap: Record<keyof TapAction, Held>;
+  inkPoint: Record<Exclude<keyof InkPoint, keyof unknown[]>, Held>;
+  corner: Record<Exclude<keyof Corner, keyof unknown[]>, Held>;
+} = {
+  lesson: { format: 'held', formatVersion: 'held', title: 'held', pages: 'held' },
+  page: { id: 'held', size: 'held', background: 'held', objects: 'held' },
+  background: { asset: 'held', pdfPage: 'held' },
+  tap: { toggle: 'held' },
+  // Across, down and how hard the pen pressed.
+  inkPoint: { 0: 'held', 1: 'held', 2: 'held' },
+  // Across and down.
+  corner: { 0: 'held', 1: 'held' },
+};
+
+/**
  * What a lesson that is meant to hold one of everything does not hold, each
  * as a line that says what is missing. Empty for a lesson that holds it all:
- * every kind of object with every field it can have, every layer, every kind
- * of shape, every way of setting text, and the rest of the list at the head
- * of this file that can be told from the lesson alone.
+ * every kind of object with every field it can have, what a lesson holds
+ * beside its objects, every layer, every kind of shape, every way of setting
+ * text, and the rest of the list at the head of this file that can be told
+ * from the lesson alone. Two rows of that list cannot: that something was
+ * made in class and kept, and that something came out of the library. The
+ * test holds those beside its call of this.
  */
 function whatIsMissingFrom(lesson: Lesson): string[] {
   const missing: string[] = [];
@@ -901,6 +946,19 @@ function whatIsMissingFrom(lesson: Lesson): string[] {
     }
   }
   want(objects.every((object) => isKnownObject(object)), 'only kinds of object this version knows');
+
+  // What is held beside the objects. Each list is of fields that are all held, so each is looked for.
+  const holds = (things: readonly unknown[], fields: Record<string, Held>, what: string): void => {
+    for (const field of Object.keys(fields)) want(things.some((thing) => (thing as Record<string, unknown>)[field] !== undefined), `${what} with ${field}`);
+  };
+  holds([lesson], BESIDE_OBJECTS.lesson, 'a lesson');
+  holds(lesson.pages, BESIDE_OBJECTS.page, 'a page');
+  holds(lesson.pages.flatMap((page) => (page.background ? [page.background] : [])), BESIDE_OBJECTS.background, 'a PDF background');
+  holds(objects.flatMap((object) => (object.onTap ? [object.onTap] : [])), BESIDE_OBJECTS.tap, 'a tap');
+  holds(objects.filter(isInkObject).flatMap((object) => object.points), BESIDE_OBJECTS.inkPoint, 'a point of ink');
+  holds(objects.flatMap((object) => (object.type === 'polygon' ? (object as PolygonObject).points : [])), BESIDE_OBJECTS.corner, "a polygon's corner");
+  want(new Set(lesson.pages.flatMap((page) => (page.background ? [page.background.pdfPage] : []))).size > 1, 'two pages of one PDF');
+  want(objects.some((object) => object.layer === 'class' && object.locked === true && !isInkObject(object)), 'something made in class and locked there');
 
   for (const layer of LAYERS) want(objects.some((object) => object.layer === layer), `something on the layer ${layer}`);
   for (const kind of SHAPE_KINDS) want(objects.some((object) => isShapeObject(object) && object.shape === kind), `a shape that is ${kind}`);
