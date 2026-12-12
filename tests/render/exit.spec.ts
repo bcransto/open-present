@@ -4,7 +4,7 @@ import type { Page as Window } from '@playwright/test';
 import { LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isInkObject, isKnownObject, isShapeObject, isTextObject, readLessonFile } from '../../src/format';
 import type { ImageObject, InkObject, KnownObject, Lesson, LessonObject, ObjectType, Page, PolygonObject, ShapeObject, TextObject } from '../../src/format';
 import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
-import { NO_PRESSURE, toHundredths } from '../../src/model';
+import { NO_PRESSURE, TEXT_LINE_HEIGHT, toHundredths } from '../../src/model';
 import { boundsAround } from '../../src/model/geometry';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { quartersPng, ringSvg } from '../helpers/picture-files';
@@ -355,6 +355,8 @@ test.describe('one of everything, made in the app and by the tool', () => {
 
     // Page 2, in class. Each kind that can be dragged is dragged, and the group goes together. The locked one stays.
     await teach(window);
+    // How many screen pixels there are to a point of this page while teaching, to say how far a drag of so many pixels goes.
+    const pixelsToThePoint = (await sheet(window).boundingBox())!.width / 540;
     await window.keyboard.press('v');
     await dragInTeach('o14', [37, 21]);
     await dragInTeach('o15', [29, -17]);
@@ -483,7 +485,8 @@ test.describe('one of everything, made in the app and by the tool', () => {
 
     // ---- By the tool, from steps ----
     // Where the pointer decided a number, the steps are given the number the app saved: where a press landed,
-    // the points of a stroke, how far a drag went. Everything else they have to arrive at themselves.
+    // the points of a stroke, how far a drag went. Each of those is first held to what the pointer did.
+    // Everything else the steps have to arrive at themselves.
     const [, second, third, fourth] = fromTheApp.lesson.pages as [Page, Page, Page, Page];
     expect(fromTheApp.lesson.pages.map((each) => each.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
     const byId = <T extends LessonObject>(objects: readonly LessonObject[], id: string): T => objects.find((object) => object.id === id) as T;
@@ -492,29 +495,124 @@ test.describe('one of everything, made in the app and by the tool', () => {
       const { x, y, width, height } = byId<ShapeObject>(objects, id);
       return { x, y, width, height };
     };
-    /** The box a polygon of equal sides was dragged in: it fills the box around its corners. */
+    /**
+     * The box a polygon of equal sides was dragged in: it fills the box around its corners. Its left and
+     * top are numbers two corners hold, already on the hundredths. Its width and height are one corner
+     * taken from another, which leaves a sum's dust behind (120.00000000000006), so they are put back on
+     * the hundredths the corners are on.
+     */
     const draggedBox = (objects: readonly LessonObject[], id: string): { x: number; y: number; width: number; height: number } => {
       const around = boundsAround(byId<PolygonObject>(objects, id).points);
       return { x: around.left, y: around.top, width: toHundredths(around.width), height: toHundredths(around.height) };
     };
     const pointsOf = (objects: readonly LessonObject[], id: string) => byId<InkObject>(objects, id).points;
     const movedInClass = (id: string): [number, number] => byId(second.objects, id).movedInClass!;
-    // Each kind that was dragged in class was moved, the group together, and the locked one not at all.
-    for (const id of ['o14', 'o15', 'o16', 'o17', 'o18']) expect(movedInClass(id), id).toHaveLength(2);
-    expect(movedInClass('o19')).toEqual(movedInClass('o18'));
-    expect(byId(second.objects, 'o20')).not.toHaveProperty('movedInClass');
-    // The rectangle made in class was dragged too, which simply moved it.
     const drawnInClass = boxOf(inClass, 'o21');
     const leftInClass = boxOf(second.objects, 'o21');
-    expect([leftInClass.x - drawnInClass.x, leftInClass.y - drawnInClass.y].every((far) => far > 1)).toBe(true);
-    // The ellipse kept from class is on Middle, where its row was dropped: this many rows from the top.
     const kept = byId(second.objects, 'o22');
-    expect(kept.layer).toBe('middle');
     const rowsAboveKept = second.objects.filter((object) => object.layer === 'middle' && object.z > kept.z).length;
-    // The item dragged out of the library went where it was let go: the corner of what it holds.
     const dropped = [byId<TextObject>(third.objects, 'o28'), byId<ShapeObject>(third.objects, 'o29')];
     const droppedAt: [number, number] = [Math.min(...dropped.map((each) => each.x)), Math.min(...dropped.map((each) => each.y))];
-    expect(droppedAt.every((place) => place > 100)).toBe(true);
+
+    // ---- What was read back is what the pointer did ----
+    // The steps below copy these numbers from the app, so a press that landed in the wrong place, or a
+    // drag that went the wrong way, would be copied and agreed with. Each is held here to where this
+    // test pressed and how far it dragged, which it knows without asking the app.
+    //
+    // To a hundredth of a point. The pointer is put at a fraction of a screen pixel and comes back
+    // within a ten-thousandth of a point of where it was sent. Ink, a polygon's corners and a move
+    // are then saved to the nearest hundredth, which can be half a hundredth away.
+    const near = (actual: number, wanted: number, what: string, within = 0.01): void => {
+      expect(Math.abs(actual - wanted), `${what}: ${actual} is to be ${wanted}`).toBeLessThanOrEqual(within);
+    };
+    const nearAll = (actual: readonly number[], wanted: readonly number[], what: string, within?: number): void => {
+      expect(actual, what).toHaveLength(wanted.length);
+      wanted.forEach((each, index) => near(actual[index]!, each, `${what} [${index}]`, within));
+    };
+    /** A text box's corner for a click: its left edge at the click, and its first line, in the size it was typed in, centred on it. */
+    const typedAt = (objects: readonly LessonObject[], id: string, clicked: [number, number], fontSize: number): void =>
+      nearAll(placeOf(objects, id), [clicked[0], clicked[1] - (fontSize * TEXT_LINE_HEIGHT) / 2], `${id} was typed where the page was clicked`);
+    /** A shape's box for a drag: a rectangle or an ellipse between the two points, a line from the first to the second. */
+    const drawnAt = (objects: readonly LessonObject[], id: string, from: [number, number], to: [number, number]): void => {
+      const { x, y, width, height } = boxOf(objects, id);
+      const isLine = byId<ShapeObject>(objects, id).shape === 'line';
+      const wanted = isLine ? [from[0], from[1], to[0] - from[0], to[1] - from[1]] : [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])];
+      nearAll([x, y, width, height], wanted, `${id} was drawn where the pointer was dragged`);
+    };
+    /** A stroke goes through each place the pointer was taken to, in order, starting at the first and ending at the last. */
+    const strokedThrough = (objects: readonly LessonObject[], id: string, ...places: Array<[number, number]>): void => {
+      const points = pointsOf(objects, id);
+      nearAll(points[0]!.slice(0, 2), places[0]!, `${id} starts where the pen went down`);
+      nearAll(points.at(-1)!.slice(0, 2), places.at(-1)!, `${id} ends where the pen lifted`);
+      let from = 0;
+      for (const [x, y] of places) {
+        const found = points.findIndex(([px, py], index) => index >= from && Math.abs(px - x) <= 0.01 && Math.abs(py - y) <= 0.01);
+        expect(found, `${id} goes through ${x}, ${y}, after the place before it`).toBeGreaterThanOrEqual(from);
+        from = found;
+      }
+    };
+    /** A polygon of equal sides fills the box that was dragged. */
+    const fittedTo = (objects: readonly LessonObject[], id: string, from: [number, number], to: [number, number]): void => {
+      const { x, y, width, height } = draggedBox(objects, id);
+      nearAll([x, y, width, height], [from[0], from[1], to[0] - from[0], to[1] - from[1]], `${id} fills the box that was dragged`);
+    };
+    /** A polygon drawn corner by corner has the corners that were pressed, and not the press that closed it. */
+    const corneredAt = (objects: readonly LessonObject[], id: string, ...corners: Array<[number, number]>): void =>
+      nearAll(byId<PolygonObject>(objects, id).points.flat(), corners.flat(), `${id} has the corners that were pressed`);
+
+    // Page 1, as each thing was when new. A text box was typed in the size the controls then stood at: 18.
+    typedAt(born, 'o1', [80, 90], 18);
+    typedAt(born, 'o2', [80, 170], 18);
+    typedAt(born, 'o3', [360, 100], 18);
+    drawnAt(born, 'o4', [80, 250], [220, 300]);
+    drawnAt(born, 'o5', [290, 180], [420, 260]);
+    drawnAt(born, 'o6', [240, 340], [80, 310]);
+    strokedThrough(born, 'o7', [80, 470], [150, 450], [240, 480], [330, 455]);
+    strokedThrough(born, 'o8', [78, 91], [200, 93], [240, 92]);
+    // A mouse says nothing of how hard it presses, and gets 0.5. The pen's stroke has the pressures Chrome was told.
+    expect(new Set([...pointsOf(born, 'o7'), ...pointsOf(born, 'o8')].map(([, , pressure]) => pressure))).toEqual(new Set([NO_PRESSURE]));
+    nearAll(pointsOf(born, 'o9').flat(), [380, 430, 0.2, 430, 455, 0.9, 480, 425, 0.6, 530, 450, 0.3], 'o9 has the places and the pressures of the pen');
+    fittedTo(born, 'o12', [360, 520], [480, 612]);
+    corneredAt(born, 'o13', [90, 540], [220, 565], [160, 630], [105, 610]);
+    // Page 2. By now the controls stood at 14.
+    typedAt(second.objects, 'o14', [80, 90], 14);
+    drawnAt(second.objects, 'o15', [80, 140], [170, 185]);
+    fittedTo(second.objects, 'o17', [320, 130], [400, 200]);
+    drawnAt(second.objects, 'o18', [80, 240], [150, 285]);
+    typedAt(second.objects, 'o19', [162, 262], 14);
+    drawnAt(second.objects, 'o20', [320, 240], [390, 285]);
+    // In class. A drag of so many screen pixels is a move of that many points at the size the page then was.
+    const draggedInClass: Record<string, [number, number]> = { o14: [37, 21], o15: [29, -17], o16: [-19, 33], o17: [23, 27], o18: [31, 41], o19: [31, 41] };
+    for (const [id, [across, down]] of Object.entries(draggedInClass)) {
+      nearAll(movedInClass(id), [across / pixelsToThePoint, down / pixelsToThePoint], `${id} was moved in class as far as it was dragged`);
+    }
+    // The group's two members went together, though only one was dragged. The locked one did not go at all.
+    expect(byId(second.objects, 'o20')).not.toHaveProperty('movedInClass');
+    strokedThrough(second.objects, 'k1', [80, 440], [160, 420], [250, 450]);
+    nearAll(pointsOf(second.objects, 'k2').flat(), [300, 440, NO_PRESSURE], 'k2 is a dot where the pen tapped');
+    drawnAt(inClass, 'o21', [80, 480], [150, 520]);
+    drawnAt(second.objects, 'o22', [180, 475], [250, 525]);
+    drawnAt(second.objects, 'o23', [280, 520], [350, 480]);
+    fittedTo(second.objects, 'o24', [380, 470], [450, 530]);
+    corneredAt(second.objects, 'o25', [90, 560], [170, 570], [140, 620]);
+    // The rectangle made in class was dragged too, which simply moved it.
+    nearAll([leftInClass.x - drawnInClass.x, leftInClass.y - drawnInClass.y], [17 / pixelsToThePoint, 13 / pixelsToThePoint], 'o21 was moved as far as it was dragged');
+    // The ellipse kept from class was dropped half-way down Middle's list of seven rows: under three of them.
+    expect(kept.layer).toBe('middle');
+    expect(rowsAboveKept).toBe(3);
+    // Page 3. The item placed by a click is at the page's corner. The one dragged out has its middle where
+    // the pointer let go: at 620, 300. Its size is read off the screen, to a sixty-fourth of a point, and
+    // not from the lesson, so this is held to a twentieth.
+    expect([byId<TextObject>(third.objects, 'o26'), byId<ShapeObject>(third.objects, 'o27')].map((each) => [each.x, Math.min(each.y, 0)])).toEqual([[0, 0], [0, 0]]);
+    const onScreen = ['o28', 'o29'].map((id) => inTheApp.prep[2]!.boxes[id]!);
+    const edges = { left: Math.min(...onScreen.map((box) => box.left)), top: Math.min(...onScreen.map((box) => box.top)), right: Math.max(...onScreen.map((box) => box.left + box.width)), bottom: Math.max(...onScreen.map((box) => box.top + box.height)) };
+    nearAll([(edges.left + edges.right) / 2, (edges.top + edges.bottom) / 2], [620, 300], 'the item dragged out of the library has its middle where the pointer let go', 0.05);
+    nearAll(droppedAt, [edges.left, edges.top], 'the corner the tool is given is the corner of what was dropped', 0.05);
+    fittedTo(third.objects, 'o30', [700, 60], [860, 200]);
+    drawnAt(onThird, 'o31', [130, 330], [310, 430]);
+    // Page 4.
+    typedAt(fourth.objects, 'o32', [60, 80], 14);
+    typedAt(fourth.objects, 'o33', [60, 150], 14);
 
     // The formatting and the look the controls were left at on page 1, which the app gives whatever is made next.
     const textLeftAt = { fontSize: 14, bold: true, italic: true, align: 'right', color: RED } as const;
