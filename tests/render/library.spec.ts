@@ -681,13 +681,29 @@ test.describe('removing and renaming an item', () => {
 test.describe('placing an item with a finger', () => {
   test.use({ hasTouch: true });
 
-  /** Drags one finger between two points on screen. */
+  /**
+   * Drags one finger between two points on screen, and has it come to rest
+   * there before it lifts, as a finger that is putting something down does.
+   *
+   * The rest matters to the tap that follows. A finger that lifts while it
+   * is still moving has flicked, and Chromium on Linux then makes no click
+   * of a tap for about half a second afterwards, on anything: it takes the
+   * tap for one that stops the flick. That was seen in a Linux Chromium on
+   * 12 December 2026: after a lift at speed, a tap on this item, or on the
+   * Undo button, brought pointerdown and pointerup and no click, until a
+   * second had passed. With the finger at rest first, the click came at
+   * once. On a Mac the click comes either way.
+   */
   async function fingerDrag(page: Page, from: [number, number], to: [number, number]): Promise<void> {
     const client = await page.context().newCDPSession(page);
     const at = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y) }];
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(...from) });
     for (let step = 1; step <= 10; step++) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from[0] + ((to[0] - from[0]) * step) / 10, from[1] + ((to[1] - from[1]) * step) / 10) });
+      await page.waitForTimeout(16);
+    }
+    for (let still = 0; still < 12; still++) {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(...to) });
       await page.waitForTimeout(16);
     }
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -710,6 +726,7 @@ test.describe('placing an item with a finger', () => {
     expect(placed[0]).toBeCloseTo(300 - 45, 0);
     expect(placed[1]).toBeCloseTo(200 - 20, 0);
 
+    // A tap straight after the drag is a tap like any other: what the last press became is forgotten at the next press.
     await item(page, 'Arrow').tap();
     await expect(onPage(page)).toHaveCount(2);
   });
