@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
@@ -517,6 +517,39 @@ test.describe('the tool keeps a library in a folder on disk', () => {
 
     expect(await fails('run', replacing, '--out', testInfo.outputPath('d.op'))).toContain('Step 5 (saveToLibrary) could not be done. No library folder was given with the steps.');
     expect(await fails('run', replacing, '--out', testInfo.outputPath('e.op'), '--library', `${folder}/Thing.op`)).toContain('is not a folder. --library names the folder the library is kept in.');
+
+    // A folder that is not there has nothing to place from, which is said, and is not made.
+    const missing = testInfo.outputPath('Mistyped Library');
+    const placing = steps(testInfo, 'placing.json', [{ do: 'placeFromLibrary', name: 'Thing' }]);
+    expect(await fails('run', placing, '--out', testInfo.outputPath('f.op'), '--library', missing)).toContain(
+      `There is no folder at ${missing} to place an item from. --library names the folder the library is kept in.`,
+    );
+    expect(existsSync(missing)).toBe(false);
+    expect(existsSync(testInfo.outputPath('f.op'))).toBe(false);
+    // But steps that save an item first and then place it need no folder to begin with.
+    const both = steps(testInfo, 'both.json', [...BUTTON, { do: 'saveToLibrary', ids: ['o1'], name: 'Thing' }, { do: 'placeFromLibrary', name: 'Thing' }]);
+    await op('run', both, '--out', testInfo.outputPath('g.op'), '--library', missing);
+    expect(readdirSync(missing)).toEqual(['Thing.op']);
+  });
+
+  test('saves the lesson and the items together, or neither: a folder that cannot be written costs the lesson too', async ({}, testInfo) => {
+    const folder = testInfo.outputPath('Shut Library');
+    mkdirSync(folder);
+    chmodSync(folder, 0o555);
+    const out = testInfo.outputPath('lesson.op');
+    try {
+      const saving = steps(testInfo, 'saving.json', [...BUTTON, { do: 'saveToLibrary', ids: ['o1'], name: 'Thing' }]);
+      const failure = await op('run', saving, '--out', out, '--library', folder).then(
+        () => null,
+        (error: { stderr: string }) => error.stderr,
+      );
+      expect(failure).toContain(`Nothing was saved. ${folder}/Thing.op could not be written`);
+      expect(existsSync(out)).toBe(false);
+      expect(readdirSync(folder)).toEqual([]);
+      expect(readdirSync(dirname(out)).filter((name) => name.startsWith('.'))).toEqual([]);
+    } finally {
+      chmodSync(folder, 0o755);
+    }
   });
 });
 

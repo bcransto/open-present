@@ -18,7 +18,7 @@
  * This file is run by Node as it is, with its types stripped, so it uses
  * nothing that needs compiling.
  */
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -169,14 +169,47 @@ function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; widt
 const whileWhat = (how: HowToDraw): string => (how.mode === 'teach' ? 'teaching' : 'preparing');
 
 /**
- * The names of the files in the library folder, or none if the folder is not
- * there yet: a step that saves to it makes it.
+ * The names of the files in the library folder. A folder that is not there
+ * yet has none, and a step that saves to it makes it. But steps that begin
+ * by placing an item need a folder to place it from: a path that leads
+ * nowhere is then most likely mistyped, and is refused, so that it is not
+ * reported as an item that is missing.
  */
-function filesInLibrary(folder: string): string[] {
+function filesInLibrary(folder: string, steps: readonly Step[]): string[] {
   const found = statSync(folder, { throwIfNoEntry: false });
-  if (!found) return [];
-  if (!found.isDirectory()) throw new UsageError(`${folder} is not a folder. --library names the folder the library is kept in.`);
-  return readdirSync(folder);
+  if (found?.isDirectory()) return readdirSync(folder);
+  const about = '--library names the folder the library is kept in.';
+  if (found) throw new UsageError(`${folder} is not a folder. ${about}`);
+  const first = steps.find((step) => step?.do === 'saveToLibrary' || step?.do === 'placeFromLibrary');
+  if (first?.do === 'placeFromLibrary') throw new UsageError(`There is no folder at ${folder} to place an item from. ${about}`);
+  return [];
+}
+
+/**
+ * Writes several files so that they are all saved or none is. Each is
+ * written whole beside where it goes, under a hidden name, and only when
+ * every one has been written are they moved into place. A move takes the
+ * place of what was there in one go, so a file that is being replaced is
+ * the old one or the new one and never part of either. They are moved in
+ * the order given.
+ */
+function saveTogether(files: ReadonlyArray<{ path: string; bytes: Buffer }>): void {
+  const written: Array<{ beside: string; path: string }> = [];
+  try {
+    for (const { path, bytes } of files) {
+      const beside = join(dirname(path), `.${basename(path)}.${process.pid}.saving`);
+      written.push({ beside, path });
+      try {
+        writeFileSync(beside, bytes);
+      } catch (error) {
+        throw new UsageError(`Nothing was saved. ${path} could not be written: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  } catch (error) {
+    for (const { beside } of written) rmSync(beside, { force: true });
+    throw error;
+  }
+  for (const { beside, path } of written) renameSync(beside, path);
 }
 
 /** A picture of one page of the lesson the bare page has open. */
@@ -302,7 +335,7 @@ async function main(): Promise<void> {
         // item of a name is for the page to say, as the app says it.
         let library: Record<string, string> | null = null;
         if (libraryFolder !== undefined) {
-          const inFolder = filesInLibrary(libraryFolder);
+          const inFolder = filesInLibrary(libraryFolder, steps);
           library = {};
           for (const step of steps) {
             if ((step?.do !== 'saveToLibrary' && step?.do !== 'placeFromLibrary') || typeof step.name !== 'string') continue;
@@ -312,18 +345,13 @@ async function main(): Promise<void> {
         }
         const { results, saved: savedToLibrary } = await call('run', steps, pictureFiles, library);
         const saved = await call('save');
-        // The lesson is on disk before a page of it is drawn, so that nothing
-        // that goes wrong with a picture can cost the lesson.
-        writeFileSync(out, Buffer.from(saved, 'base64'));
-        // And so are the items the steps saved to the library, which are written only once every step has been done.
-        const items: string[] = [];
-        if (libraryFolder !== undefined && Object.keys(savedToLibrary).length > 0) {
-          mkdirSync(libraryFolder, { recursive: true });
-          for (const [fileName, item] of Object.entries(savedToLibrary)) {
-            writeFileSync(join(libraryFolder, fileName), Buffer.from(item, 'base64'));
-            items.push(join(libraryFolder, fileName));
-          }
-        }
+        // The lesson and the items the steps saved to the library are saved together, or not at all: a lesson
+        // that says it placed an item the folder never got, or the other way about, would be out of step.
+        // The lesson is moved into place first, as it is what the run was for. Everything is on disk before
+        // a page is drawn, so that nothing that goes wrong with a picture can cost the lesson.
+        const items = libraryFolder === undefined ? [] : Object.entries(savedToLibrary).map(([fileName, item]) => ({ path: join(libraryFolder, fileName), bytes: Buffer.from(item, 'base64') }));
+        if (libraryFolder !== undefined && items.length > 0) mkdirSync(libraryFolder, { recursive: true });
+        saveTogether([{ path: out, bytes: Buffer.from(saved, 'base64') }, ...items]);
 
         let pictures: string[] | undefined;
         if (folder) {
@@ -335,7 +363,7 @@ async function main(): Promise<void> {
             throw new UsageError(`${pageMessage(error)}\nThe lesson was built and is saved at ${out}. Its pages were not all drawn.`);
           }
         }
-        return { results, lesson: await call('describe'), pictures, items };
+        return { results, lesson: await call('describe'), pictures, items: items.map((item) => item.path) };
       });
       return print({
         steps: outcome.results,
