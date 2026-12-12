@@ -168,12 +168,15 @@ describe('a step for each thing a person can do in the app', () => {
     expect(did(context, [{ do: 'restyleText', ids: ['o1'], style: { fontSize: 24 } }])).toEqual([null]);
   });
 
-  it('sets whether a text box hugs its words', () => {
+  it('sets whether a text box hugs its words, and does nothing when it already does as it is told', () => {
     const context = built();
+    // A new box wraps, so there is nothing to do to make it wrap.
+    expect(did(context, [{ do: 'setFitsWidth', id: 'o1', fits: false }])).toEqual([null]);
+    expect(did(context, [{ do: 'setFitsWidth', id: 'o1', fits: true }])).toEqual(['Change Width']);
+    expect(object<TextObject>(context, 'o1').autoWidth).toBe(true);
+    expect(did(context, [{ do: 'setFitsWidth', id: 'o1', fits: true }])).toEqual([null]);
     expect(did(context, [{ do: 'setFitsWidth', id: 'o1', fits: false }])).toEqual(['Change Width']);
     expect(object<TextObject>(context, 'o1')).not.toHaveProperty('autoWidth');
-    runSteps(context, [{ do: 'setFitsWidth', id: 'o1', fits: true }]);
-    expect(object<TextObject>(context, 'o1').autoWidth).toBe(true);
     expect(() => runSteps(context, [{ do: 'setFitsWidth', id: 'o2', fits: true }])).toThrow('"o2" is not a text box.');
   });
 

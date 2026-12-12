@@ -557,7 +557,7 @@ such field, however it came to wrap: by a typed width, a dragged handle, or Fit 
 unticked. A file from before that was settled can hold `autoWidth: false`, which a typed width and
 a dragged handle used to write. It is read and means the same as no field. It is saved back as it
 is while the box is left alone, moved, restyled or typed in, and is taken off when the box is next
-given another width or told whether to fit its words.
+given another width, or is told to fit its words and then not to.
 
 A picture is an object of type `image`: its `x` and `y`, its `width` and `height`, and `asset`,
 the path of its file inside the lesson file. The kind was added to version 2 without moving the

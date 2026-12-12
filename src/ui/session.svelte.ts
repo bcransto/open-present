@@ -769,7 +769,7 @@ export class Session implements Workspace {
   /** Sets whether the selected text box hugs its words, when exactly one is selected. */
   setFitsWidth(fits: boolean): void {
     const object = this.onlySelected;
-    if (object && isTextObject(object)) this.run(edit.setFitsWidth(this.page, object, fits, this.#measureText));
+    if (object && isTextObject(object)) this.#do(edit.setFitsWidth(this.page, object, fits, this.#measureText));
   }
 
   /** Sets whether an object is hidden when the lesson starts. */

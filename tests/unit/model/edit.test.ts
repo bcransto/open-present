@@ -77,7 +77,7 @@ describe('what undo leaves behind', () => {
     const before = fields();
     expect(before.indexOf('autoWidth')).toBe(7);
 
-    doc.execute(edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false, measureText));
+    doc.execute(edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false, measureText)!);
     expect(fields()).not.toContain('autoWidth');
     doc.undo();
     expect(fields()).toEqual(before);
@@ -392,12 +392,26 @@ describe('text', () => {
     expect(old()).not.toHaveProperty('autoWidth');
     doc.undo();
     expect(old().autoWidth).toBe(false);
-    // So is one whose handle is dragged, and one told again not to fit its words.
+    // So is one whose handle is dragged.
     run(doc, edit.resizeObject(page(), old(), 'right', [540, 0], false, measureText));
     expect(old()).not.toHaveProperty('autoWidth');
     doc.undo();
+    // Told to wrap, it wraps already: nothing to do, and it is left as it was saved.
+    expect(edit.setFitsWidth(page(), old(), false, measureText)).toBeNull();
+    // Told to hug its words and then to wrap, it is saved the one way.
+    run(doc, edit.setFitsWidth(page(), old(), true, measureText));
     run(doc, edit.setFitsWidth(page(), old(), false, measureText));
     expect(old()).not.toHaveProperty('autoWidth');
+  });
+
+  it('has nothing to do for a box told to do what it does already', async () => {
+    const { page, second } = await open();
+    // o4 wraps. o14 hugs its words, but is saved 400 wide where they measure 396: that is put right.
+    expect(edit.setFitsWidth(page(), byId<TextObject>(page(), 'o4'), false, measureText)).toBeNull();
+    expect(edit.setFitsWidth(second(), byId<TextObject>(second(), 'o14'), true, measureText)).not.toBeNull();
+    // o6 hugs its 23 letters, which at 18 points measure 207 here, though it is saved 200 wide.
+    const o6 = byId<TextObject>(page(), 'o6');
+    expect(edit.setFitsWidth(page(), { ...o6, width: 207 }, true, measureText)).toBeNull();
   });
 
   it('makes a box hug its words, or wrap, and a box that wraps carries no field for it', async () => {
