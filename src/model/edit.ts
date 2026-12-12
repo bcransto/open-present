@@ -21,7 +21,7 @@ import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
-import { saved, toHundredths } from './hundredths';
+import { saved, savedRun, toHundredths } from './hundredths';
 import { inkTouched } from './ink';
 import type { PenStyle } from './ink';
 import { groupedWith, leftAlone, toBeGrouped } from './groups';
@@ -275,10 +275,10 @@ export function setFitsWidth(page: Page, text: TextObject, fits: boolean, measur
  */
 export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBox, inClass = false): Command {
   const layer = inClass ? 'class' : 'middle';
-  // A drag is wherever the pointer was on the screen. What is saved is on the hundredths.
-  const { x, y, width, height } = box;
-  const placed: ShapeBox = { x: saved(x), y: saved(y), width: saved(width), height: saved(height) };
-  const shape: ShapeObject = { id, type: 'shape', layer, z: nextZ(page, layer), ...style, ...placed };
+  // A drag is wherever the pointer was on the screen. What is saved is on the hundredths: its edges, or a line's two ends.
+  const [x, width] = savedRun(box.x, box.width);
+  const [y, height] = savedRun(box.y, box.height);
+  const shape: ShapeObject = { id, type: 'shape', layer, z: nextZ(page, layer), ...style, x, y, width, height };
   return addObject(page.id, shape, 'Add Shape');
 }
 

@@ -422,7 +422,25 @@ describe('shapes', () => {
     // A line's far end can be up or to the left of its start, and one drawn level runs exactly nothing down.
     const line = doc.newId('o');
     run(doc, edit.addShape(page(), line, { ...DEFAULT_SHAPE_STYLE, shape: 'line' }, { x: 240.004, y: 340, width: -160.006, height: -0.001 }));
-    expect(byId<ShapeObject>(page(), line)).toEqual(expect.objectContaining({ x: 240, y: 340, width: -160.01, height: 0 }));
+    expect(byId<ShapeObject>(page(), line)).toEqual(expect.objectContaining({ x: 240, y: 340, width: -160, height: 0 }));
+  });
+
+  it('rounds the edges of a drawn shape and measures its size between them, so its far edge is where the drag ended', async () => {
+    const { doc, page } = await open();
+    // Dragged to the right edge of a page 612 across. Its left edge and its width each round up.
+    const id = doc.newId('o');
+    run(doc, edit.addShape(page(), id, DEFAULT_SHAPE_STYLE, { x: 100.625, y: 20.004, width: 511.375, height: 40.002 }));
+    const drawn = byId<ShapeObject>(page(), id);
+    expect(drawn).toMatchObject({ x: 100.63, y: 20, width: 511.37, height: 40.01 });
+    expect(drawn.x + drawn.width).toBe(612);
+    // A line that runs back from the edge ends where the drag did, on the hundredths.
+    const line = doc.newId('o');
+    run(doc, edit.addShape(page(), line, { ...DEFAULT_SHAPE_STYLE, shape: 'line' }, { x: 612, y: 60, width: -511.375, height: 0 }));
+    expect(byId<ShapeObject>(page(), line)).toMatchObject({ x: 612, width: -511.37, height: 0 });
+    // A box that is on the hundredths already is saved as it is.
+    const exact = doc.newId('o');
+    run(doc, edit.addShape(page(), exact, DEFAULT_SHAPE_STYLE, { x: 69.95, y: 188.84, width: 96.17, height: 36.72 }));
+    expect(byId<ShapeObject>(page(), exact)).toMatchObject({ x: 69.95, y: 188.84, width: 96.17, height: 36.72 });
   });
 
   it('restyles only the shapes among the objects given, and only those that differ', async () => {

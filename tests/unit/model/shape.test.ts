@@ -53,6 +53,33 @@ describe('shapeFromDrag', () => {
     expect(Math.hypot(diagonal.width, diagonal.height)).toBeCloseTo(Math.hypot(100, 90), 1);
   });
 
+  it('puts both ends of the drag on the hundredths of a point, so a shape dragged to a place ends on it', () => {
+    // At 0.625 points to a pixel a press lands half-way between two hundredths. Its left edge and its width,
+    // each rounded by itself, would put its right edge at 612.01: past the edge of the page it was dragged to.
+    const toTheEdge = shapeFromDrag('rect', [100.625, 20.004], [612, 60.006]);
+    expect(toTheEdge).toEqual({ x: 100.63, y: 20, width: 511.37, height: 40.01 });
+    expect(toTheEdge.x + toTheEdge.width).toBe(612);
+    // A line's two ends are what matter: each is on the hundredths, whichever way it runs.
+    const line = shapeFromDrag('line', [612, 60.006], [100.625, 20.004]);
+    expect(line).toEqual({ x: 612, y: 60.01, width: -511.37, height: -40.01 });
+  });
+
+  it('with Shift, a square is exactly square and a line exactly level or diagonal, wherever the pointer was', () => {
+    const square = shapeFromDrag('rect', [100.625, 20.004], [180.337, 60.006], true);
+    expect(square.width).toBe(square.height);
+    expect(square).toEqual({ x: 100.63, y: 20, width: 79.71, height: 79.71 });
+    const back = shapeFromDrag('ellipse', [180.337, 60.006], [100.625, 20.004], true);
+    expect(back.width).toBe(back.height);
+    // The sum of two saved numbers, which leaves its own stray digits.
+    expect(back.x + back.width).toBeCloseTo(180.34, 9);
+
+    const level = shapeFromDrag('line', [100.625, 20.004], [300.337, 24.006], true);
+    expect(level.height).toBe(0);
+    const diagonal = shapeFromDrag('line', [100.625, 20.004], [200.337, 124.006], true);
+    expect(diagonal.width).toBe(diagonal.height);
+    for (const each of [...Object.values(level), ...Object.values(diagonal)]) expect(Math.round(each * 100) / 100).toBe(each);
+  });
+
   it('makes shapes the format accepts', () => {
     for (const kind of ['rect', 'ellipse', 'line'] as const) {
       const shape: ShapeObject = {

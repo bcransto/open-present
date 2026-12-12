@@ -1,5 +1,6 @@
 import type { ShapeKind, ShapeObject } from '../format';
 import type { Bounds } from './geometry';
+import { saved } from './hundredths';
 
 /** A fill and an outline: what a shape and a polygon are painted with. */
 export interface Paint {
@@ -49,6 +50,11 @@ export function clampToPage(
 /**
  * The shape a drag makes, from where it started to where it is now.
  *
+ * Both ends of the drag are put on the hundredths of a point first, and the
+ * shape is made between them. So its far edge, or a line's far end, is where
+ * the drag ended, and what Shift holds it to is exact: a square's two sides
+ * are one number, and a level line runs exactly nothing down.
+ *
  * @param constrain what holding Shift does: a rectangle becomes a square, an
  *   ellipse a circle, and a line snaps to the nearest 45 degrees
  */
@@ -58,25 +64,28 @@ export function shapeFromDrag(
   end: readonly [number, number],
   constrain = false,
 ): ShapeBox {
-  let dx = end[0] - start[0];
-  let dy = end[1] - start[1];
+  const from = [saved(start[0]), saved(start[1])] as const;
+  let dx = saved(end[0]) - from[0];
+  let dy = saved(end[1]) - from[1];
 
   if (constrain && kind === 'line') {
     const length = Math.hypot(dx, dy);
     const step = Math.PI / 4;
     const angle = Math.round(Math.atan2(dy, dx) / step) * step;
-    // Rounded to a hundredth of a point, so a level line has a height of exactly 0.
-    dx = Math.round(Math.cos(angle) * length * 100) / 100;
-    dy = Math.round(Math.sin(angle) * length * 100) / 100;
+    dx = Math.cos(angle) * length;
+    dy = Math.sin(angle) * length;
   } else if (constrain) {
     const side = Math.max(Math.abs(dx), Math.abs(dy));
     dx = (dx < 0 ? -1 : 1) * side;
     dy = (dy < 0 ? -1 : 1) * side;
   }
+  // Two places on the hundredths are a whole number of hundredths apart, but for the stray digits the sum leaves.
+  dx = saved(dx);
+  dy = saved(dy);
 
   // A line keeps its direction. A rectangle or ellipse is the box between the two corners.
-  if (kind === 'line') return { x: start[0], y: start[1], width: dx, height: dy };
-  return { x: Math.min(start[0], start[0] + dx), y: Math.min(start[1], start[1] + dy), width: Math.abs(dx), height: Math.abs(dy) };
+  if (kind === 'line') return { x: from[0], y: from[1], width: dx, height: dy };
+  return { x: saved(Math.min(from[0], from[0] + dx)), y: saved(Math.min(from[1], from[1] + dy)), width: Math.abs(dx), height: Math.abs(dy) };
 }
 
 /** True for a drag so short it was probably a click that slipped. */

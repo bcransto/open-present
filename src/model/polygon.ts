@@ -2,7 +2,7 @@ import type { Corner, ShapeKind } from '../format';
 import { CommandError } from './command';
 import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
-import { saved, toHundredths } from './hundredths';
+import { saved, savedRun } from './hundredths';
 import { clampToPage, isOutlined, isTooSmallToDraw, shapeFromDrag } from './shape';
 import type { Paint } from './shape';
 
@@ -202,11 +202,9 @@ export function polygonBoxFromDrag(
     dy = (dy < 0 ? -1 : 1) * own.height * scale;
   }
 
-  const left = saved(Math.min(from[0], from[0] + dx));
-  const top = saved(Math.min(from[1], from[1] + dy));
-  const right = toHundredths(Math.max(from[0], from[0] + dx));
-  const bottom = toHundredths(Math.max(from[1], from[1] + dy));
-  return { left, top, width: saved(right - left), height: saved(bottom - top) };
+  const [left, width] = savedRun(Math.min(from[0], from[0] + dx), Math.abs(dx));
+  const [top, height] = savedRun(Math.min(from[1], from[1] + dy), Math.abs(dy));
+  return { left, top, width, height };
 }
 
 /**
