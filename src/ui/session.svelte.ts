@@ -25,6 +25,7 @@ import {
   blankLesson,
   canBeCopied,
   clipOfItem,
+  coveredBy,
   edit,
   findObject,
   groupedWith,
@@ -645,6 +646,17 @@ export class Session implements Workspace {
     this.finishEditing();
     const clip = edit.copyObjects(this.page, this.#selection, this.assets);
     return clip && libraryItemOf(clip, name, this.#measureText);
+  }
+
+  /**
+   * How big what an item holds is, in points: the rectangle its objects
+   * cover together, which is what is put down at a point when it is dropped
+   * on the page. It need not be the size of the item's page: an item made
+   * elsewhere can be a small thing on a big page.
+   */
+  sizeOfItem(item: LessonFile): [width: number, height: number] {
+    const covered = coveredBy(clipOfItem(item), this.#measureText);
+    return covered ? [covered.width, covered.height] : [0, 0];
   }
 
   /**

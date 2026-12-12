@@ -79,10 +79,11 @@
   /** How big the outline of a dragged item is before it reaches the page, as a part of its size. */
   const OFF_PAGE_SCALE = 0.5;
 
-  let pressed: { entry: LibraryEntry; x: number; y: number } | null = null;
+  /** The item pressed, where it was pressed, and how big what it holds is, in points. */
+  let pressed: { entry: LibraryEntry; x: number; y: number; size: readonly [number, number] } | null = null;
   /** Drops the press being followed, if one is. */
   let dropPress: (() => void) | null = null;
-  /** The item being dragged, where the pointer has it, and how big it would be on the page. */
+  /** The item being dragged, where the pointer has it, and how big what it holds would be on the page, in screen pixels. */
   let carried = $state.raw<{ entry: LibraryEntry; x: number; y: number; width: number; height: number } | null>(null);
   /**
    * True once the press now under way, or the last one, has become a drag.
@@ -90,9 +91,6 @@
    * whether the drag was let go or dropped with Esc. A press starts it false.
    */
   let becameADrag = false;
-
-  /** How big an item is, in points: its page. */
-  const sizeOf = (entry: LibraryEntry): readonly [number, number] => (entry.read.ok ? entry.read.item.lesson.pages[0]!.size : [0, 0]);
 
   /** The page area, if a point on screen is over it. */
   function pageAreaAt(clientX: number, clientY: number): PageView | null {
@@ -104,8 +102,8 @@
   }
 
   function itemPressed(event: PointerEvent, entry: LibraryEntry): void {
-    if (event.button !== 0) return;
-    pressed = { entry, x: event.clientX, y: event.clientY };
+    if (event.button !== 0 || !entry.read.ok) return;
+    pressed = { entry, x: event.clientX, y: event.clientY, size: session.sizeOfItem(entry.read.item) };
     becameADrag = false;
     dropPress = followPointer(event.pointerId, { move: dragMoved, up: dragEnded, cancel: dragCancelled });
   }
@@ -126,21 +124,22 @@
     if (!pressed) return;
     if (!carried && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < DRAG_THRESHOLD) return;
     becameADrag = true;
-    const [width, height] = sizeOf(pressed.entry);
+    const [width, height] = pressed.size;
     const scale = pageAreaAt(event.clientX, event.clientY)?.scale ?? OFF_PAGE_SCALE;
     carried = { entry: pressed.entry, x: event.clientX, y: event.clientY, width: width * scale, height: height * scale };
   }
 
   function dragEnded(event: PointerEvent): void {
-    const dropped = carried;
+    const dropped = carried && pressed;
     dragCancelled();
     if (!dropped) return;
-    // Let go anywhere but over the page area, it is not placed.
+    // Let go anywhere but over the page area, it is not placed. The grey beside the page is part of that
+    // area, as it is for a picture file dropped there: the item is then moved onto the page.
     const stage = pageAreaAt(event.clientX, event.clientY);
     if (!stage) return;
     // Its middle goes under the pointer, as the outline showed it.
     const [x, y] = stage.pagePoint(event.clientX, event.clientY);
-    const [width, height] = sizeOf(dropped.entry);
+    const [width, height] = dropped.size;
     library.place(dropped.entry, [x - width / 2, y - height / 2]);
   }
 

@@ -36,7 +36,7 @@ export {
 } from './kinds';
 export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
 export { asPrepared, canMoveInClass, classInkOn, classOffset, footingInClass, isClassInk, movedInClassOn } from './in-class';
-export { PASTE_STEP, canBeCopied, landing } from './clipboard';
+export { PASTE_STEP, canBeCopied, coveredBy, landing } from './clipboard';
 export { handlesOf, keepsProportions, resizePatch } from './resize';
 export { PICTURE_MARGIN, pictureBox } from './picture';
 export type { StoredPicture } from './picture';

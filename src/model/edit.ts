@@ -1,11 +1,11 @@
-import { clipObjects, clipOf, clipPage, isInkObject, isShapeObject, isTextObject } from '../format';
+import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, boundsOfAll, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
+import { alignMoves, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
-import { canBeCopied, landing } from './clipboard';
+import { canBeCopied, coveredBy, landing } from './clipboard';
 import type { Command } from './command';
 import {
   addObject,
@@ -928,9 +928,7 @@ export function pasteObjects(page: Page, clip: Clip, newId: NewCopyId, measureTe
  * page's corner if they are bigger than it. They keep their places among
  * themselves.
  *
- * The rectangle they cover is measured on the clip's own page, where they
- * were copied from: a text box that hugs its words is as wide there as that
- * page let it be.
+ * The rectangle they cover is the model's to say: see `coveredBy`.
  *
  * The files the clip brings are not added here: see `pasteObjects`.
  *
@@ -945,13 +943,11 @@ export function placeObjects(
   newId: NewCopyId,
   measureText: TextMeasurer,
 ): Command | null {
-  const landingOf = (copies: readonly LessonObject[]): Array<[dx: number, dy: number]> => {
-    if (copies.length === 0) return [];
-    const covered = boundsOfAll(measure(copies, clipPage(clip), measureText));
-    const dx = wholeOnPage(at[0], covered.width, page.size[0]) - covered.left;
-    const dy = wholeOnPage(at[1], covered.height, page.size[1]) - covered.top;
-    return copies.map(() => [dx, dy]);
-  };
+  const covered = coveredBy(clip, measureText);
+  if (!covered) return null;
+  const dx = wholeOnPage(at[0], covered.width, page.size[0]) - covered.left;
+  const dy = wholeOnPage(at[1], covered.height, page.size[1]) - covered.top;
+  const landingOf = (copies: readonly LessonObject[]): Array<[dx: number, dy: number]> => copies.map(() => [dx, dy]);
   return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, landingOf), 'Paste');
 }
 

@@ -1,9 +1,9 @@
-import { isKnownObject } from '../format';
-import type { LessonObject, Page } from '../format';
-import { limitMove, moveOntoPage } from './arrange';
-import { isClassInk } from './in-class';
+import { clipObjects, clipPage, isKnownObject } from '../format';
+import type { Clip, LessonObject, Page } from '../format';
+import { boundsOfAll, limitMove, measure, moveOntoPage } from './arrange';
+import { asPrepared, isClassInk } from './in-class';
 import { toHundredths } from './ink';
-import type { TextMeasurer } from './geometry';
+import type { Bounds, TextMeasurer } from './geometry';
 import { footingOf, positionOf } from './kinds';
 
 /**
@@ -26,6 +26,21 @@ import { footingOf, positionOf } from './kinds';
  */
 export function canBeCopied(object: LessonObject): boolean {
   return isKnownObject(object) && !isClassInk(object);
+}
+
+/**
+ * The rectangle that what a clip holds covers, all together, on the clip's
+ * own page: what can be pasted of it, each where it was prepared. `null`
+ * if it holds nothing that can be pasted.
+ *
+ * It is measured on the clip's own page, where the objects were copied
+ * from: a text box that hugs its words is as wide there as that page let it
+ * be. Whatever puts a clip down at a place goes by this: a paste told where
+ * to land, and the outline of an item being dragged out of the library.
+ */
+export function coveredBy(clip: Clip, measureText: TextMeasurer): Bounds | null {
+  const objects = clipObjects(clip).filter(canBeCopied).map(asPrepared);
+  return objects.length > 0 ? boundsOfAll(measure(objects, clipPage(clip), measureText)) : null;
 }
 
 /** How far down and to the right a copy lands from an object it would otherwise sit exactly on top of, in points. */

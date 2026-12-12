@@ -405,7 +405,9 @@ test.describe('placing an item', () => {
 
   test('by a drag onto the page lands with its middle where it is let go', async ({ page }) => {
     const from = (await item(page, 'Reveal button').boundingBox())!;
-    const itemPage = (await itemFile(page, 'Reveal button.op')).lesson.pages[0]!;
+    // What the item holds covers from the button's left edge to the end of its answer, and is as tall as the button.
+    const [, savedAnswer] = (await itemFile(page, 'Reveal button.op')).lesson.pages[0]!.objects as [ShapeObject, TextObject];
+    const covered = [200 + savedAnswer.width, 50] as const;
     const to = await pointOnScreen(page, 300, 250);
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
@@ -423,9 +425,11 @@ test.describe('placing an item', () => {
     expect(await selectedIds(page)).toEqual(['o6', 'o7']);
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Paste/);
     const [button, answer] = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects as [ShapeObject, TextObject];
-    expect(button.x).toBeCloseTo(300 - itemPage.size[0] / 2, 0);
-    expect(button.y).toBeCloseTo(250 - itemPage.size[1] / 2, 0);
-    expect([answer.x - button.x, answer.y - button.y]).toEqual([200, 10]);
+    expect(button.x).toBeCloseTo(300 - covered[0] / 2, 0);
+    expect(button.y).toBeCloseTo(250 - covered[1] / 2, 0);
+    // They keep their places among themselves, to the hundredth of a point each is put on.
+    expect(answer.x - button.x).toBeCloseTo(200, 5);
+    expect(answer.y - button.y).toBeCloseTo(10, 5);
     // One step, which the drag's own click did not add to.
     await undoButton(page).click();
     await expect(onPage(page)).toHaveCount(0);
@@ -486,6 +490,43 @@ test.describe('placing an item', () => {
     await page.mouse.up();
     await expect(onPage(page)).toHaveCount(5);
     await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('made elsewhere on a big page is carried by what is on it, and that is what lands under the pointer', async ({ page }) => {
+    // A lesson of one Letter page with one small box far from its corner, as someone might save from the app.
+    const box: ShapeObject = { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', x: 300, y: 500, width: 60, height: 40, fill: '#fdf0c4', stroke: null, strokeWidth: 0 };
+    const lesson: Lesson = { format: 'openpresent', formatVersion: 2, title: 'Far box', pages: [{ id: 'p1', size: [612, 792], background: null, objects: [box] }] };
+    await writeFolderFile(page, FOLDER, 'Far box.op', writeLessonFile({ lesson, assets: new Map() }));
+    await comeBack(page);
+    const from = (await item(page, 'Far box').boundingBox())!;
+    const to = await pointOnScreen(page, 200, 150);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 5 });
+    // The outline is the size of the box, not of the page it was saved on.
+    const outline = (await page.locator('.carried-outline').boundingBox())!;
+    const [left, top] = await pointOnScreen(page, 0, 0);
+    const [right, bottom] = await pointOnScreen(page, 60, 40);
+    expect(outline.width).toBeCloseTo(right - left, 0);
+    expect(outline.height).toBeCloseTo(bottom - top, 0);
+    await page.mouse.up();
+    await expect(onPage(page)).toHaveCount(1);
+    const [placed] = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects as [ShapeObject];
+    expect(placed.x).toBeCloseTo(200 - 30, 0);
+    expect(placed.y).toBeCloseTo(150 - 20, 0);
+  });
+
+  test('let go on the grey beside the page is placed, moved onto the page, as a picture dropped there is', async ({ page }) => {
+    const from = (await item(page, 'Reveal button').boundingBox())!;
+    const edge = await pointOnScreen(page, 0, 300);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    // Just off the sheet's left edge, on the grey.
+    await page.mouse.move(edge[0] - 6, edge[1], { steps: 5 });
+    await page.mouse.up();
+    await expect(onPage(page)).toHaveCount(2);
+    const [button] = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects as [ShapeObject];
+    expect(button.x).toBe(0);
   });
 
   test('dropped by the edge is moved by as little as keeps the whole of it on the page', async ({ page }) => {

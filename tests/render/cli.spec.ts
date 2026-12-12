@@ -937,8 +937,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The item placed by a click is at the page's corner. The one dragged out is where it was let go.
     expect(byId(first.objects, 'o27')).toMatchObject({ type: 'image', x: 0, y: 0 });
     const droppedItem = byId<ImageObject>(first.objects, 'o28');
-    // Its middle went under the pointer, and it is as big as its page: the picture, to the whole point above with room to spare.
-    expect(droppedItem.x).toBeCloseTo(470 - Math.ceil(droppedItem.width + 0.5) / 2, 1);
+    // Its middle went under the pointer.
+    expect(droppedItem.x).toBeCloseTo(470 - droppedItem.width / 2, 1);
     // The polygon drawn by a drag: six corners, which fill the box around them, as the box the drag made.
     const hexagon = byId<PolygonObject>(first.objects, 'o25');
     expect(hexagon.points).toHaveLength(6);
