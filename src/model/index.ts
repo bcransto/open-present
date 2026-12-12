@@ -55,6 +55,8 @@ export type { NewCopyId } from './references';
 export type { Orientation } from './blank';
 export { lessonFromPdf, titleFromFileName } from './from-pdf';
 export { LESSON_EXTENSION, fileNameFor } from './file-name';
+export { clipOfItem, isItemFile, itemFileName, itemNameOf, libraryItemOf, readLibraryItem, takenAs } from './library';
+export type { ItemRead } from './library';
 export {
   DEFAULT_PEN,
   NO_PRESSURE,
