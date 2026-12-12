@@ -1,7 +1,7 @@
 /**
  * Lesson files on the Mac's own disk, through Chrome's File System Access API.
  * The teacher picks a file once. After that the app can save back to the same
- * file without asking where.
+ * file without asking where. The library's folder is picked once in the same way.
  */
 
 /** The file kinds offered in the Open and Save windows. */
@@ -17,11 +17,19 @@ interface PickerOptions {
   startIn?: FileSystemHandle | 'documents';
   excludeAcceptAllOption?: boolean;
 }
+interface FolderPickerOptions {
+  /** Names this use of the picker, so that Chrome opens it where it was last used for this. */
+  id: string;
+  mode: 'readwrite';
+  startIn: 'documents';
+}
 interface WithPickers {
   showOpenFilePicker?(options: PickerOptions): Promise<FileSystemFileHandle[]>;
   showSaveFilePicker?(options: PickerOptions): Promise<FileSystemFileHandle>;
+  showDirectoryPicker?(options: FolderPickerOptions): Promise<FileSystemDirectoryHandle>;
 }
-type Permission = 'granted' | 'denied' | 'prompt';
+/** Whether a file or folder may be read and changed: yes, no, or only once the teacher has been asked. */
+export type Permission = 'granted' | 'denied' | 'prompt';
 interface WithPermission {
   queryPermission?(descriptor: { mode: 'readwrite' }): Promise<Permission>;
   requestPermission?(descriptor: { mode: 'readwrite' }): Promise<Permission>;
@@ -112,4 +120,38 @@ export async function writeFile(handle: FileSystemFileHandle, bytes: Uint8Array)
     await writable?.abort().catch(() => {});
     throw new DiskError(`“${handle.name}” could not be saved. Use Save As to save a copy somewhere else.`, error);
   }
+}
+
+/**
+ * Shows the window for choosing the library's folder, and asks to be allowed
+ * to change what is in it. Resolves to `null` if it is closed without a choice.
+ */
+export async function chooseFolder(): Promise<FileSystemDirectoryHandle | null> {
+  const show = pickers().showDirectoryPicker;
+  if (!show) throw new DiskError('Choosing a folder for the library needs Google Chrome.');
+  try {
+    return await show.call(window, { id: 'openpresent-library', mode: 'readwrite', startIn: 'documents' });
+  } catch (error) {
+    if (wasCancelled(error)) return null;
+    throw error;
+  }
+}
+
+/**
+ * Whether the app may read and change a folder as things stand. After Chrome
+ * has been restarted it is `prompt`: the teacher has to be asked again,
+ * unless they told Chrome to allow it every time.
+ */
+export async function folderAccess(folder: FileSystemDirectoryHandle): Promise<Permission> {
+  const guarded = folder as FileSystemDirectoryHandle & WithPermission;
+  return (await guarded.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
+}
+
+/**
+ * Asks the teacher to allow the app to read and change a folder, and gives
+ * their answer. Chrome only puts the question in response to a click or a key.
+ */
+export async function askForFolder(folder: FileSystemDirectoryHandle): Promise<Permission> {
+  const guarded = folder as FileSystemDirectoryHandle & WithPermission;
+  return (await guarded.requestPermission?.({ mode: 'readwrite' })) ?? 'granted';
 }
