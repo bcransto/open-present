@@ -1,5 +1,8 @@
-import { readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expect } from '@playwright/test';
+import type { TestInfo } from '@playwright/test';
 
 /**
  * What the tests that compare pictures of fixture pages share: which lessons
@@ -43,3 +46,18 @@ export type Mode = (typeof MODES)[number];
 
 export const pictureName = (fixture: { version: string; name: string }, pageNumber: number, mode: Mode): string =>
   `${fixture.version}-${fixture.name}-page-${pageNumber}-${mode}`;
+
+/**
+ * Requires a picture from the tool to be the same as one from the app, as
+ * closely as the app's own pages must match their saved pictures.
+ *
+ * The app's picture is put where Playwright looks for a saved one, in a folder
+ * beside the test's file that is not kept, so that a difference is reported
+ * the usual way, with both pictures and what differs between them.
+ */
+export function expectSamePicture(testInfo: TestInfo, fromTheTool: Buffer, fromTheApp: Buffer, name: string): void {
+  const path = testInfo.snapshotPath(`${name}.png`);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, fromTheApp);
+  expect(fromTheTool, name).toMatchSnapshot(`${name}.png`, { threshold: PICTURE.threshold, maxDiffPixels: PICTURE.maxDiffPixels });
+}

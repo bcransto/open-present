@@ -36,7 +36,7 @@ import {
   swatch,
   teach,
 } from './helpers/page';
-import { MODES, PICTURE, fixtures, pictureName } from './helpers/pictures';
+import { MODES, PICTURE, expectSamePicture, fixtures, pictureName } from './helpers/pictures';
 import { drawnBoxes } from './helpers/seen';
 import { op, root } from './helpers/tool';
 
@@ -53,21 +53,6 @@ import { op, root } from './helpers/tool';
 const pngWidth = (png: Buffer): number => png.readUInt32BE(16);
 
 const { threshold, maxDiffPixels } = PICTURE;
-
-/**
- * Requires a picture from the tool to be the same as one from the app, as
- * closely as the app's own pages must match their saved pictures.
- *
- * The app's picture is put where Playwright looks for a saved one, in a folder
- * beside this file that is not kept, so that a difference is reported the
- * usual way, with both pictures and what differs between them.
- */
-function expectSamePicture(testInfo: TestInfo, fromTheTool: Buffer, fromTheApp: Buffer, name: string): void {
-  const path = testInfo.snapshotPath(`${name}.png`);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, fromTheApp);
-  expect(fromTheTool, name).toMatchSnapshot(`${name}.png`, { threshold, maxDiffPixels });
-}
 
 test.describe('the tool draws a page as the app does', () => {
   /** The app's own picture of a fixture page: the one fixtures.spec.ts checks the app against. */
