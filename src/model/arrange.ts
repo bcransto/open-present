@@ -1,6 +1,7 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import type { Bounds, TextMeasurer } from './geometry';
+import { toHundredths } from './ink';
 import { boundsOf, movePatch } from './kinds';
 
 /** An object and the space it takes up. */
@@ -127,6 +128,22 @@ export function distributeMoves(items: readonly Measured[], axis: Axis): Move[] 
 export function moveOntoPage(position: readonly [number, number], pageSize: readonly [number, number]): [dx: number, dy: number] {
   const back = (axis: 0 | 1): number => Math.min(0, pageSize[axis] - KEEP_ON_PAGE - position[axis]);
   return [back(0), back(1)];
+}
+
+/**
+ * Where something goes along one side of a page so that the whole of it is
+ * on the page: where it is wanted, moved by as little as that takes, and at
+ * the page's edge if it is longer than the page. It is put on the
+ * hundredths. This is for what is put down at a place: a picture dropped
+ * on the page, and an item dragged out of the library.
+ *
+ * @param wanted where its left or top edge is wanted, in points
+ * @param extent how far it reaches from there
+ * @param most how long that side of the page is
+ */
+export function wholeOnPage(wanted: number, extent: number, most: number): number {
+  // Adding 0 makes a zero with a minus sign a plain one, which is what is saved.
+  return toHundredths(Math.max(0, Math.min(wanted, most - extent))) + 0;
 }
 
 /**

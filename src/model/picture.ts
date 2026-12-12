@@ -1,3 +1,4 @@
+import { wholeOnPage } from './arrange';
 import type { Size } from './geometry';
 import { toHundredths } from './ink';
 import type { ShapeBox } from './shape';
@@ -40,6 +41,5 @@ export function pictureBox(pageSize: readonly [width: number, height: number], n
   const height = Math.max(1, toHundredths(natural.height * scale));
 
   const [middleX, middleY] = at ?? [pageWidth / 2, pageHeight / 2];
-  const onPage = (wanted: number, size: number, most: number): number => toHundredths(Math.max(0, Math.min(wanted, most - size))) + 0;
-  return { x: onPage(middleX - width / 2, width, pageWidth), y: onPage(middleY - height / 2, height, pageHeight), width, height };
+  return { x: wholeOnPage(middleX - width / 2, width, pageWidth), y: wholeOnPage(middleY - height / 2, height, pageHeight), width, height };
 }

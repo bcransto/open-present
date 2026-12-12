@@ -6,6 +6,7 @@ import {
   distributeMoves,
   limitMove,
   moveOntoPage,
+  wholeOnPage,
   objectKind,
   objectName,
   restack,
@@ -167,6 +168,26 @@ describe('moveOntoPage', () => {
 
   it('leaves alone something above or to the left of the page, as a change of page size does', () => {
     expect(moveOntoPage([-40, -20], page)).toEqual([0, 0]);
+  });
+});
+
+describe('wholeOnPage', () => {
+  it('leaves something where it is wanted when all of it is on the page there', () => {
+    expect(wholeOnPage(100, 50, 612)).toBe(100);
+  });
+
+  it('brings it back by as little as keeps the whole of it on the page, at either end', () => {
+    expect(wholeOnPage(600, 50, 612)).toBe(562);
+    expect(wholeOnPage(-30, 50, 612)).toBe(0);
+  });
+
+  it('starts it at the page’s edge when it is longer than the page', () => {
+    expect(wholeOnPage(200, 700, 612)).toBe(0);
+  });
+
+  it('puts it on the hundredths, and never at a zero with a minus sign', () => {
+    expect(wholeOnPage(10.123456, 5, 612)).toBe(10.12);
+    expect(Object.is(wholeOnPage(-0.001, 5, 612), 0)).toBe(true);
   });
 });
 
