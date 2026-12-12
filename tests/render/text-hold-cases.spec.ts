@@ -8,8 +8,8 @@ import { dragOnPage, openLessonFile, pointOnScreen, selectedIds, teach, wordsOf 
 /**
  * More of where a text box is held: the cases `text-hold.spec.ts` has no room
  * for on its one page. Wrapped paragraphs, several lines set in the middle, a
- * locked box, a box that is a button, a box in a group, and a turned box
- * under a box dragged to select.
+ * locked box, a box that is a button, a box in a group, a turned box under a
+ * box dragged to select, and a single letter, which is held by more than itself.
  */
 
 const PARAGRAPH = 'Kinetic energy is the energy an object has because it is moving, and the faster it moves the more of it there is to pass on.';
@@ -23,6 +23,7 @@ const PARAGRAPH = 'Kinetic energy is the energy an object has because it is movi
  *   o7        "Tap me", a button that shows o8, at the top of the page, which is in view while teaching
  *   o9, o10   a rectangle and "Grouped", in one group
  *   o11       "Down", in a box 200 wide turned a quarter turn about (560, 60): it runs down the page to 260
+ *   o12       "?", one letter in a box 80 wide from (500, 10), a button that shows o8 too
  */
 function lesson(): Lesson {
   const words = { fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530' } as const;
@@ -48,6 +49,7 @@ function lesson(): Lesson {
           { id: 'o9', type: 'shape', layer: 'middle', z: 8, shape: 'rect', x: 50, y: 600, width: 60, height: 40, fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5, group: 'g1' },
           { id: 'o10', type: 'text', layer: 'middle', z: 9, x: 130, y: 610, width: 306, text: 'Grouped', ...words, group: 'g1' },
           { id: 'o11', type: 'text', layer: 'middle', z: 10, x: 560, y: 60, width: 200, text: 'Down', ...words, rotation: 90 },
+          { id: 'o12', type: 'text', layer: 'middle', z: 11, x: 500, y: 10, width: 80, text: '?', ...words, onTap: { toggle: ['o8'] } },
         ] as LessonObject[],
       },
     ],
@@ -73,7 +75,7 @@ test.beforeEach(async ({ page }) => {
   await fakeDisk(page);
   await page.goto('./');
   await openLessonFile(page, 'Holding more', writeLessonFile({ lesson: lesson(), assets: new Map() }));
-  await expect(page.locator('.op-object')).toHaveCount(11);
+  await expect(page.locator('.op-object')).toHaveCount(12);
 });
 
 for (const [id, set] of [['o1', 'to the left'], ['o2', 'in the middle'], ['o3', 'to the right']] as const) {
@@ -134,4 +136,34 @@ test('a box dragged to select takes a turned text box by its words, where they a
   expect(await selectedIds(page)).toEqual([]);
   await dragOnPage(page, [[525, 62], [575, 90]]);
   expect(await selectedIds(page)).toEqual(['o11']);
+});
+
+test.describe('a single letter', () => {
+  // A line of 18 point text is 22.5 deep, and the letter is held by a square of that: from 500 to 522.5 across.
+  test('is picked up by a press just beside it, and not by one further along its box', async ({ page }) => {
+    const letter = (await wordsOf(element(page, 'o12')).boundingBox())!;
+    const points = (await pointOnScreen(page, 1, 0))[0] - (await pointOnScreen(page, 0, 0))[0];
+    expect(letter.width / points).toBeCloseTo(22.5, 1);
+    expect(letter.width).toBeCloseTo(letter.height, 1);
+    // The question mark is some 9 points across. This is beside it, in the square.
+    await clickAt(page, 518, 21);
+    expect(await selectedIds(page)).toEqual(['o12']);
+    await page.keyboard.press('Escape');
+    await clickAt(page, 540, 21);
+    expect(await selectedIds(page)).toEqual([]);
+  });
+
+  test('is taken by a box dragged beside it, as far as a press is', async ({ page }) => {
+    await dragOnPage(page, [[530, 5], [570, 40]]);
+    expect(await selectedIds(page)).toEqual([]);
+    await dragOnPage(page, [[516, 5], [570, 40]]);
+    expect(await selectedIds(page)).toEqual(['o12']);
+  });
+
+  test('that is a button is tapped just beside it while teaching', async ({ page }) => {
+    await teach(page);
+    await expect(element(page, 'o8')).toBeHidden();
+    await clickAt(page, 518, 21);
+    await expect(element(page, 'o8')).toBeVisible();
+  });
 });

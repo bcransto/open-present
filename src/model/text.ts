@@ -2,6 +2,7 @@ import type { TextAlign, TextObject } from '../format';
 import { KEEP_ON_PAGE } from './arrange';
 import { saved } from './hundredths';
 import { NARROWEST_TEXT_BOX } from './kinds';
+import { TEXT_LINE_HEIGHT } from './text-hold';
 
 /** The formatting of a text box. It applies to the whole box, not to words inside it. */
 export interface TextStyle {
@@ -19,9 +20,6 @@ export const DEFAULT_TEXT_STYLE: Readonly<TextStyle> = {
   align: 'left',
   color: '#1c2530',
 };
-
-/** The height of a line of text, as a multiple of its font size. */
-export const TEXT_LINE_HEIGHT = 1.25;
 
 export function textStyleOf(object: TextObject): TextStyle {
   const { fontSize, bold, italic, align, color } = object;

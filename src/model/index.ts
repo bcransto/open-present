@@ -106,7 +106,6 @@ export {
 } from './polygon';
 export {
   DEFAULT_TEXT_STYLE,
-  TEXT_LINE_HEIGHT,
   cleanText,
   hugWidth,
   isBlank,
@@ -116,6 +115,7 @@ export {
   textStyleOf,
 } from './text';
 export type { TextStyle } from './text';
+export { TEXT_LINE_HEIGHT } from './text-hold';
 export {
   addObject,
   addPage,
