@@ -45,6 +45,21 @@ answers. After any of these, the page you see is the one
 you would expect: a new or copied page, the page you moved, or the page that took the place of one
 you deleted. Undo brings a deleted page back and shows it.
 
+**Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge
+is at the click, and its first line is level with it. The box is half as wide as the page, and
+what is typed in it wraps at that width, so a sentence runs down the page and not off the side of
+it. A click too near the page's right edge for a box that wide gives one that stops at the edge.
+The box is outlined while it is typed in, at the width it will have. A click outside it, `Esc` or
+choosing another tool finishes it and leaves it selected with the Select tool. A box left empty is
+discarded. A click on a text box that is already there types in that box, and so does a
+double-click with the Select tool.
+
+To make a box wider or narrower, drag the handle at either side or type a width: see Resizing. For
+a label that should be only as wide as its words, tick **Fit Width to Text** in the Arrange
+controls. The box then hugs its words: it grows and shrinks as they are changed, and wraps only at
+a line break or the page's right edge. Unticked, it wraps at the width it then has. Size, bold,
+italic, how the lines are set and colour are for the whole box, not for words inside it.
+
 **Pictures.** In Prep there are three ways to put a picture on the page. The Add Picture button,
 under the tools, opens the file chooser. A picture file dragged in from Finder and dropped on the
 page lands with its middle where it was dropped. And `⌘V` pastes a picture that was copied in
@@ -964,6 +979,10 @@ app's own tool calls:
 ]
 ```
 
+A text box that a step types is the box a click would have made with its corner there: as wide
+as a new box is in the app, half its page or as far as the page's right edge, and wrapping. A
+`setFitsWidth` step makes it hug its words, as ticking Fit Width to Text does.
+
 Objects are numbered as they are made: `o1`, `o2` and so on, and strokes of class ink `k1`, `k2`. A step is about the first page unless
 it says otherwise, with `"page": 2`. A step that deletes, copies, moves or sizes a page has to say
 which.
@@ -1098,8 +1117,9 @@ fails.
   is not a picture. A drop is a made-up one, since a test cannot drag a file in from Finder. It
   shows the app takes the file and places it, and not what the pointer looks like on the way over.
 - **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
-  and compares the text of the file with a copy kept from when the format last changed, at version
-  2. The app's code can be
+  and compares the text of the file with a copy kept from when what the app saves was last changed
+  on purpose: in phase 3, when how a new text box and a shape are saved was settled. The head of
+  `saved-file.spec.ts` lists each time and what changed. The app's code can be
   rearranged freely, but a lesson made the same way must be saved as the same file.
 
 - **The exit test**, in `exit.spec.ts`, goes by the file where the test above goes by the step.
@@ -1123,7 +1143,8 @@ fails.
   Where the pointer decided a number, the steps are given the number the app saved: where a
   press landed, a stroke's points, how far a drag went. Each of those is first held, to a
   hundredth of a point, to where the test itself pressed and how far it dragged, so that the
-  tool is not handed the app's mistake to agree with.
+  tool is not handed the app's mistake to agree with. A new text box's place and a drawn
+  shape's box are also held to being on the hundredths of a point themselves.
 
   It does not hold: a page part-way through a sequenced reveal, which is not built; a label
   on a line, which the app does not offer; that the tool gives a lesson the title the app
@@ -1242,6 +1263,8 @@ Not built in the library: folders inside the folder, searching, and putting the 
 of your own: they are in order of their names. An item is not changed in place: it is saved again
 under its name, or its file is opened as a lesson. The panel does not rename or remove a file it
 cannot read as an item. Nothing ships with the app.
+
+Not built: a setting for how wide a new text box starts. It is half its page.
 
 Not built: two Epson pens writing at the same time. They take turns.
 
