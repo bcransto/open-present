@@ -175,25 +175,25 @@ describe('dragging an end of a line', () => {
 
 describe('dragging a side of a text box', () => {
   it('gives it a width to wrap at, and leaves its height to its words', () => {
-    expect(drag(wrapping, 'right', [300, 9])).toEqual({ width: 200, autoWidth: false });
-    expect(drag(wrapping, 'left', [60, 9])).toEqual({ x: 60, width: 190, autoWidth: false });
+    expect(drag(wrapping, 'right', [300, 9])).toStrictEqual({ width: 200, autoWidth: undefined });
+    expect(drag(wrapping, 'left', [60, 9])).toStrictEqual({ x: 60, width: 190, autoWidth: undefined });
   });
 
   it('goes by where the words of a box that hugs them are drawn', () => {
     // Its right side is drawn at 400, whatever width was saved for it.
-    expect(drag(hugging, 'right', [420, 9])).toEqual({ width: 120, autoWidth: false });
-    expect(drag(hugging, 'left', [250, 9])).toEqual({ x: 250, width: 150, autoWidth: false });
+    expect(drag(hugging, 'right', [420, 9])).toStrictEqual({ width: 120, autoWidth: undefined });
+    expect(drag(hugging, 'left', [250, 9])).toStrictEqual({ x: 250, width: 150, autoWidth: undefined });
   });
 
   it('stops ten points short of the other side, and on the page', () => {
-    expect(drag(wrapping, 'right', [20, 9])).toEqual({ width: 10, autoWidth: false });
-    expect(drag(wrapping, 'left', [500, 9])).toEqual({ x: 240, width: 10, autoWidth: false });
-    expect(drag(wrapping, 'right', [900, 9])).toEqual({ width: 512, autoWidth: false });
-    expect(drag(wrapping, 'left', [-40, 9])).toEqual({ x: 0, width: 250, autoWidth: false });
+    expect(drag(wrapping, 'right', [20, 9])).toStrictEqual({ width: 10, autoWidth: undefined });
+    expect(drag(wrapping, 'left', [500, 9])).toStrictEqual({ x: 240, width: 10, autoWidth: undefined });
+    expect(drag(wrapping, 'right', [900, 9])).toStrictEqual({ width: 512, autoWidth: undefined });
+    expect(drag(wrapping, 'left', [-40, 9])).toStrictEqual({ x: 0, width: 250, autoWidth: undefined });
   });
 
   it('is the same with proportions kept: a text box has none', () => {
-    expect(drag(wrapping, 'right', [300, 9], true)).toEqual({ width: 200, autoWidth: false });
+    expect(drag(wrapping, 'right', [300, 9], true)).toStrictEqual({ width: 200, autoWidth: undefined });
   });
 });
 

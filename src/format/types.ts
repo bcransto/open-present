@@ -106,6 +106,8 @@ export interface TextObject extends ObjectBase {
    * When true, the box hugs its text: it is as wide as its longest line, and
    * wraps only at line breaks or the page's right edge. `width` then records
    * the width it last measured. Absent means `false`: the text wraps at `width`.
+   * A box that wraps is saved without the field. A file from before that was
+   * so can hold `false`, which is read and means the same.
    */
   autoWidth?: boolean;
   text: string;

@@ -64,9 +64,9 @@ import { op } from './helpers/tool';
  *   Text: hugging its words or wrapping at   o1 hugs, o2 wraps, over two    yes   yes
  *     a width, bold, italic, each way of       lines, and o3 is set right
  *     setting its lines, a colour
- *   Text that wraps, saved each of the two   o2 was given a width, and has  yes   yes
- *     ways it can be                           `autoWidth` false. o33 was
- *                                              unticked, and has none.
+ *   Text that wraps, saved the one way it    o2 was given a width, and o33  yes   yes
+ *     now is, however it came to wrap          was unticked. Neither has an
+ *                                              `autoWidth`.
  *   Shape: rectangle, ellipse, line, with    o4, o5, o6                     yes   yes
  *     a fill or none, an outline or none,
  *     an outline's width, a label              (o4 and o5 have labels)
@@ -454,8 +454,8 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await setField(window.getByLabel('Page height'), '650');
     await window.keyboard.press('Escape');
     await type([60, 80], 'A page of a size that was typed');
-    // And a text box that wraps the other way it can be saved. One given a width, as o2 was, says that it
-    // does not hug its words. One unticked from Fit Width to Text says nothing: o33.
+    // And a text box that came to wrap the other way. One given a width, as o2 was, and one unticked from
+    // Fit Width to Text, o33, are saved alike: neither says anything of whether it hugs its words.
     await type([60, 150], 'Told not to fit its words');
     await arrange.getByLabel('Fit width to text').uncheck();
 
@@ -775,6 +775,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
 
     // ---- One of everything ----
     expect(whatIsMissingFrom(fromTheApp.lesson)).toEqual([]);
+    // A box that wraps is saved one way, however it came to wrap: the one given a width and the one
+    // unticked carry no `autoWidth`, where the first used to carry it as false.
+    expect(byId(fromTheApp.lesson.pages[0]!.objects, 'o2')).not.toHaveProperty('autoWidth');
+    expect(byId(fourth.objects, 'o33')).not.toHaveProperty('autoWidth');
     // Two things on the list cannot be told from the lesson, since nothing in it says where an object came
     // from. The ellipse that is now on Middle was made in class, and kept:
     expect([byId(inClass, 'o22').layer, kept.layer]).toEqual(['class', 'middle']);
@@ -997,7 +1001,7 @@ function whatIsMissingFrom(lesson: Lesson): string[] {
 
   const texts = objects.filter(isTextObject);
   want(texts.some((object) => object.autoWidth === true), 'text that hugs its words');
-  want(texts.some((object) => object.autoWidth === false) && texts.some((object) => object.autoWidth === undefined), 'text that wraps, saved each of the two ways');
+  want(texts.some((object) => object.autoWidth === undefined) && texts.every((object) => object.autoWidth !== false), 'text that wraps, and none that says so with `autoWidth` false');
   for (const kind of ['rect', 'ellipse']) want(objects.some((object) => isShapeObject(object) && object.shape === kind && object.rotation !== undefined), `a turned ${kind}`);
   for (const kind of ['rect', 'ellipse']) want(objects.some((object) => isShapeObject(object) && object.shape === kind && object.label !== undefined), `a ${kind} with a label`);
   want(texts.some((object) => object.bold) && texts.some((object) => object.italic), 'bold text and italic text');

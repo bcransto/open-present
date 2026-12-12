@@ -309,11 +309,13 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // Its height is measured, not saved. About its corner, a box whose words change stays where it is.
     pivot: 'corner',
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: null }),
-    fit(_object, to) {
+    fit(object, to) {
       if (to.height !== undefined) return null;
-      const patch: ObjectPatch = given(to, (field, value) => (field === 'width' ? Math.max(NARROWEST_TEXT_BOX, value) : value));
-      // A width it was given is one the box wraps at from then on.
-      return to.width === undefined ? patch : { ...patch, autoWidth: false };
+      const patch = given(to, (field, value) => (field === 'width' ? Math.max(NARROWEST_TEXT_BOX, value) : value));
+      // One that wraps at that width already is left as it is, however it was saved: there is nothing to say.
+      if (patch.width === undefined || (object.autoWidth !== true && patch.width === object.width)) return patch;
+      // A width it was given is one the box wraps at from then on. A box that wraps carries no field for it.
+      return { ...patch, autoWidth: undefined };
     },
     resizing: () => ({ by: 'width', smallest: NARROWEST_TEXT_BOX }),
     spine: () => null,

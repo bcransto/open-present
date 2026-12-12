@@ -38,7 +38,6 @@
           "x": 52.46,
           "y": 94.91,
           "width": 150,
-          "autoWidth": false,
           "text": "Energy cannot be created or destroyed",
           "fontSize": 14,
           "bold": false,

@@ -147,11 +147,25 @@ describe('the change that fits an object to a box', () => {
 
   it('makes a text box wrap at a width it is given, and no narrower than ten points', async () => {
     const { text } = await oneOfEach();
-    expect(fitPatch(text, { width: 240 })).toEqual({ width: 240, autoWidth: false });
-    expect(fitPatch(text, { x: 40, width: 240 })).toEqual({ x: 40, width: 240, autoWidth: false });
-    expect(fitPatch(text, { width: 3 })).toEqual({ width: 10, autoWidth: false });
+    expect(fitPatch(text, { width: 240 })).toStrictEqual({ width: 240, autoWidth: undefined });
+    expect(fitPatch(text, { x: 40, width: 240 })).toStrictEqual({ x: 40, width: 240, autoWidth: undefined });
+    expect(fitPatch(text, { width: 3 })).toStrictEqual({ width: 10, autoWidth: undefined });
     // Placed and not sized, it goes on hugging its words if it did.
-    expect(fitPatch(text, { x: 40 })).toEqual({ x: 40 });
+    expect(fitPatch(text, { x: 40 })).toStrictEqual({ x: 40 });
+  });
+
+  it('says a text box wraps by taking the field off, and leaves alone one that wraps at that width already', async () => {
+    const { text } = await oneOfEach();
+    const hugging = { ...text, width: 240, autoWidth: true } as LessonObject;
+    const { autoWidth: _hugs, ...wrapping } = hugging as LessonObject & { autoWidth: boolean };
+    const saidToWrap = { ...wrapping, autoWidth: false } as LessonObject;
+    // Hugging, it stops, even given the width it has.
+    expect(fitPatch(hugging, { width: 240 })).toStrictEqual({ width: 240, autoWidth: undefined });
+    // Wrapping at that width already, there is nothing to say, whichever way it was saved.
+    expect(fitPatch(wrapping, { width: 240 })).toStrictEqual({ width: 240 });
+    expect(fitPatch(saidToWrap, { width: 240 })).toStrictEqual({ width: 240 });
+    // Given another width, one saved the old way is saved the one way there now is.
+    expect(fitPatch(saidToWrap, { width: 200 })).toStrictEqual({ width: 200, autoWidth: undefined });
   });
 
   it('puts every number it is given on the hundredths of a point, as a typed 100.123 is not what is saved', async () => {

@@ -349,7 +349,8 @@ describe('a step for each thing a person can do in the app', () => {
     ).toEqual(['Resize', 'Move', 'Resize']);
     expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 12, width: 200 });
     // A typed width is one the box wraps at, and it is never narrower than 10 points.
-    expect(object<TextObject>(context, 'o1')).toMatchObject({ width: 10, autoWidth: false });
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ width: 10 });
+    expect(object<TextObject>(context, 'o1')).not.toHaveProperty('autoWidth');
 
     expect(() => runSteps(context, [{ do: 'setFrameField', id: 'o1', field: 'height', value: 50 }])).toThrow('"o1" has no height to set.');
     runSteps(context, [{ do: 'drawStroke', points: [[10, 10], [20, 20]] }]);
@@ -373,7 +374,8 @@ describe('a step for each thing a person can do in the app', () => {
     // The button grew to 180 by 80, and then by a quarter both ways from its bottom-right corner.
     expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 15, y: 100, width: 225, height: 100 });
     // A dragged width is one the box wraps at, as a typed one is.
-    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 60, width: 140, autoWidth: false });
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 60, width: 140 });
+    expect(object<TextObject>(context, 'o1')).not.toHaveProperty('autoWidth');
 
     // The handle stops at the page's edge, and a point short of the side opposite.
     runSteps(context, [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [5000, 0] }]);

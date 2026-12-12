@@ -30,6 +30,13 @@ import { addText, counter, importPdf, prep, selectRows, setField, shapeKindButto
  * class layer: each stroke became an ink object there, at the end of its
  * page's objects, `classInk` went, and the version number changed. Those were
  * the only differences.
+ *
+ * And it was remade for phase 3, where how a new text box and a shape are
+ * saved was settled. What a click or a drag makes is saved on the hundredths
+ * of a point: the place of each text box and the box of each shape lost their
+ * long tails of digits, and two shapes that were then moved landed a
+ * hundredth from where they had. And a text box that wraps says so by
+ * carrying no `autoWidth`, where one given a width carried it as false.
  */
 const PDF = buildPdf([{ width: 612, height: 792, gray: 0.94, text: 'Forces' }]);
 

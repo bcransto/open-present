@@ -118,12 +118,12 @@ describe('dragging a handle of a turned rectangle or ellipse', () => {
 describe('dragging a side of a turned text box', () => {
   it('changes the width it wraps at, along its own direction', () => {
     // Upside down, its right side is on the left of the page.
-    expect(drag(upsideDown, 'right', [250, 187.5])).toEqual({ width: 150, autoWidth: false });
-    expect(drag(upsideDown, 'left', [420, 187.5])).toEqual({ x: 420, y: 200, width: 120, autoWidth: false });
+    expect(drag(upsideDown, 'right', [250, 187.5])).toStrictEqual({ width: 150, autoWidth: undefined });
+    expect(drag(upsideDown, 'left', [420, 187.5])).toStrictEqual({ x: 420, y: 200, width: 120, autoWidth: undefined });
   });
 
   it('is never narrower than ten points', () => {
-    expect(drag(upsideDown, 'right', [600, 187.5])).toEqual({ width: 10, autoWidth: false });
+    expect(drag(upsideDown, 'right', [600, 187.5])).toStrictEqual({ width: 10, autoWidth: undefined });
   });
 
   it('keeps its far side where it is', () => {

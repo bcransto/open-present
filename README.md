@@ -536,6 +536,14 @@ as it was, and an object in it is put on the hundredths only when it is next mov
 then only in the numbers that change. A page's own size is the one thing not rounded: it is saved
 as it was typed.
 
+A text box that hugs its words carries `autoWidth: true`: it is as wide as its longest line, and
+its `width` is the width that was last measured for it. A text box that wraps at its `width` has no
+such field, however it came to wrap: by a typed width, a dragged handle, or Fit Width to Text
+unticked. A file from before that was settled can hold `autoWidth: false`, which a typed width and
+a dragged handle used to write. It is read and means the same as no field. It is saved back as it
+is while the box is left alone, moved, restyled or typed in, and is taken off when the box is next
+given another width or told whether to fit its words.
+
 A picture is an object of type `image`: its `x` and `y`, its `width` and `height`, and `asset`,
 the path of its file inside the lesson file. The kind was added to version 2 without moving the
 version. A copy of the app from before it keeps a picture and its file and saves both back, as it

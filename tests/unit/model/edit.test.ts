@@ -338,6 +338,36 @@ describe('text', () => {
     expect(byId<TextObject>(page(), 'o4')).toMatchObject({ fontSize: 30, width: 190 });
   });
 
+  it('leaves a box saved the old way, with `autoWidth` false, as it is until its width or its fit is changed', async () => {
+    const { doc, page } = await open();
+    // A lesson from before a wrapping box was saved one way: o4 says that it does not hug its words.
+    doc.execute(updateObject('p1', 'o4', { autoWidth: false }));
+    const old = (): TextObject => byId<TextObject>(page(), 'o4');
+    expect(old().autoWidth).toBe(false);
+
+    // Moved, restyled and typed in, it is still saved the way it was.
+    run(doc, edit.moveObjects(page(), ['o4'], 10, 10, measureText));
+    run(doc, edit.restyleText(page(), ['o4'], { bold: true }, measureText));
+    run(doc, edit.editText(page(), old(), 'Other words', textStyleOf(old()), 99));
+    run(doc, edit.setFrameField(page(), old(), 'x', 300, measureText));
+    expect(old()).toMatchObject({ x: 300, width: 190, autoWidth: false });
+    // The width it has, typed again, is nothing to do.
+    expect(edit.setFrameField(page(), old(), 'width', 190, measureText)).toBeNull();
+
+    // Given another width, it is saved the one way a wrapping box now is.
+    run(doc, edit.setFrameField(page(), old(), 'width', 200, measureText));
+    expect(old().width).toBe(200);
+    expect(old()).not.toHaveProperty('autoWidth');
+    doc.undo();
+    expect(old().autoWidth).toBe(false);
+    // So is one whose handle is dragged, and one told again not to fit its words.
+    run(doc, edit.resizeObject(page(), old(), 'right', [540, 0], false, measureText));
+    expect(old()).not.toHaveProperty('autoWidth');
+    doc.undo();
+    run(doc, edit.setFitsWidth(page(), old(), false));
+    expect(old()).not.toHaveProperty('autoWidth');
+  });
+
   it('makes a box hug its words, or wrap, and a box that wraps carries no field for it', async () => {
     const { doc, page } = await open();
     run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false));
@@ -575,9 +605,10 @@ describe('moving and arranging', () => {
     expect(doc.undoLabel).toBe('Resize');
     expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 12, height: 80 });
 
-    // A width typed for a text box is one it wraps at from then on.
+    // A width typed for a text box is one it wraps at from then on, which it says by carrying no field.
     run(doc, edit.setFrameField(page(), byId(page(), 'o2'), 'width', 240, measureText));
-    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ width: 240, autoWidth: false });
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ width: 240 });
+    expect(byId<TextObject>(page(), 'o2')).not.toHaveProperty('autoWidth');
   });
 
   it('measures again a text box that hugs its words when it is moved across, as the page’s edge wraps it', async () => {
@@ -627,7 +658,8 @@ describe('moving and arranging', () => {
     const { doc, page } = await open();
     // The heading hugs its words, which measure 196 here though it is saved 190 wide.
     run(doc, edit.setFrameField(page(), byId(page(), 'o2'), 'width', 190, measureText));
-    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ width: 190, autoWidth: false });
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ width: 190 });
+    expect(byId<TextObject>(page(), 'o2')).not.toHaveProperty('autoWidth');
     expect(doc.undoLabel).toBe('Resize');
   });
 });
@@ -656,10 +688,12 @@ describe('resizing by a handle', () => {
     const { doc, page } = await open();
     // The heading hugs its words, which are drawn from 100 to 296 here.
     run(doc, edit.resizeObject(page(), byId(page(), 'o2'), 'right', [350, 0], false, measureText));
-    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 100, width: 250, autoWidth: false });
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 100, width: 250 });
+    expect(byId<TextObject>(page(), 'o2')).not.toHaveProperty('autoWidth');
     doc.undo();
     run(doc, edit.setFrameField(page(), byId(page(), 'o2'), 'width', 250, measureText));
-    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 100, width: 250, autoWidth: false });
+    expect(byId<TextObject>(page(), 'o2')).toMatchObject({ x: 100, width: 250 });
+    expect(byId<TextObject>(page(), 'o2')).not.toHaveProperty('autoWidth');
 
     run(doc, edit.resizeObject(page(), byId(page(), 'o3'), 'left', [80, 0], false, measureText));
     const wrapping = byId<TextObject>(page(), 'o3');
