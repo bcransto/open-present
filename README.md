@@ -548,8 +548,8 @@ width of a text box that hugs its words is rounded up to the next hundredth, so 
 hair too narrow for them. Nothing is rounded when a lesson is opened or saved. So a file from
 before this was so, which can hold a place with every digit the pointer gave, is saved back exactly
 as it was, and an object in it is put on the hundredths only when it is next moved or sized, and
-then only in the numbers that change. A page's own size is the one thing not rounded: it is saved
-as it was typed.
+then only in the numbers that change. A page's own size, typed in the Page menu, is put on the hundredths
+the same way.
 
 A text box that hugs its words carries `autoWidth: true`: it is as wide as its longest line, and
 its `width` is the width that was last measured for it. A text box that wraps at its `width` has no

@@ -161,7 +161,9 @@ export function movePage(lesson: Lesson, page: Page, index: number): Command | n
  * text box that hugs its words wraps at the page's right edge, so each is
  * measured again on the new page.
  */
-export function setPageSize(page: Page, size: readonly [width: number, height: number], measureText: TextMeasurer): Command | null {
+export function setPageSize(page: Page, typed: readonly [width: number, height: number], measureText: TextMeasurer): Command | null {
+  // A size is typed, and can have any digits. What is saved is on the hundredths, as an object's size is.
+  const size = [saved(typed[0]), saved(typed[1])] as const;
   const [width, height] = size;
   if (page.size[0] === width && page.size[1] === height) return null;
 

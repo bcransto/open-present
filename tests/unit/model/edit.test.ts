@@ -199,6 +199,14 @@ describe('pages', () => {
     expect(() => doc.execute(edit.movePage(doc.lesson, doc.lesson.pages[0]!, 2)!)).toThrow(CommandError);
   });
 
+  it('saves a typed page size on the hundredths of a point', async () => {
+    const { doc, second } = await open();
+    run(doc, edit.setPageSize(second(), [500.123, 650.996], measureText));
+    expect(second().size).toEqual([500.12, 651]);
+    // The size it then has, typed with more digits, is the size it has: nothing to do.
+    expect(edit.setPageSize(second(), [500.1204, 651.0049], measureText)).toBeNull();
+  });
+
   it('gives a blank page a size, as one step', async () => {
     const { doc, second } = await open();
     expect(edit.setPageSize(second(), [792, 612], measureText)).toBeNull();
