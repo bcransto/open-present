@@ -28,7 +28,7 @@ import {
   swatch,
   teach,
 } from './helpers/page';
-import { MODES, expectSamePicture } from './helpers/pictures';
+import { MODES, PICTURE, expectSamePicture } from './helpers/pictures';
 import type { Mode } from './helpers/pictures';
 import { drawnBoxes } from './helpers/seen';
 import type { DrawnBox } from './helpers/seen';
@@ -63,9 +63,12 @@ import { op } from './helpers/tool';
  *   Text: hugging its words or wrapping at   o1 hugs, o2 wraps, over two    yes   yes
  *     a width, bold, italic, each way of       lines, and o3 is set right
  *     setting its lines, a colour
+ *   Text that wraps, saved each of the two   o2 was given a width, and has  yes   yes
+ *     ways it can be                           `autoWidth` false. o33 was
+ *                                              unticked, and has none.
  *   Shape: rectangle, ellipse, line, with    o4, o5, o6                     yes   yes
  *     a fill or none, an outline or none,
- *     an outline's width, a label
+ *     an outline's width, a label              (o4 and o5 have labels)
  *   A line that runs up and to the left      o6                             yes   yes
  *   Ink: permanent, in each look             o7, o8 (a highlighter)         yes   yes
  *   Ink with a pen's pressure                o9                             (1)   yes
@@ -107,9 +110,8 @@ import { op } from './helpers/tool';
  *     after another are stage 11, which is not built. When it is, the lesson
  *     wants a page of them, and a picture from the app and the tool part-way
  *     through.
- *   - A text box that wraps is saved two ways, and the lesson holds one: one
- *     given a width keeps `autoWidth` as false, as o2 does, and one unticked
- *     from Fit Width to Text has no `autoWidth`. They mean the same.
+ *   - A label on a line. The app offers a line none, so the lesson has none
+ *     on one, though the format would hold it.
  *   - A JPEG, a WebP or a GIF, and a picture too big to keep as it came. They
  *     are taken in by the code that takes in a PNG, and `pictures.spec.ts`
  *     adds each.
@@ -281,11 +283,12 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await swatch(window, 'Outline', 'Red').click();
     await setField(shape.getByLabel('Width'), '3');
     await tick('o2');
-    // The ellipse: no outline, turned, and hidden at the start.
+    // The ellipse: no outline, turned, labelled, and hidden at the start.
     await pick('o5');
     await swatch(window, 'Fill', 'Pale green').click();
     await swatch(window, 'Outline', 'None').click();
     await setField(arrange.getByLabel('Angle'), '30');
+    await setField(window.getByLabel('Label'), 'Oval');
     await action.getByLabel('Hidden when the lesson starts').check();
     // The line: flipped, and sent to Base.
     await pick('o6');
@@ -444,6 +447,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await setField(window.getByLabel('Page height'), '650');
     await window.keyboard.press('Escape');
     await type([60, 80], 'A page of a size that was typed');
+    // And a text box that wraps the other way it can be saved. One given a width, as o2 was, says that it
+    // does not hug its words. One unticked from Fit Width to Text says nothing: o33.
+    await type([60, 150], 'Told not to fit its words');
+    await arrange.getByLabel('Fit width to text').uncheck();
 
     const fromTheApp = await save();
 
@@ -471,6 +478,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await expect(window.locator('[data-object-id="o2"]')).toBeHidden();
     await window.locator('[data-object-id="o4"]').click();
     await expect(window.locator('[data-object-id="o2"]')).toBeVisible();
+    const afterTheTap = await seenInTheApp(fromTheApp.lesson.pages[0]!);
     await prep(window);
 
     // ---- By the tool, from steps ----
@@ -549,6 +557,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'restyleShapes', ids: ['o5'], style: { fill: PALE_GREEN } },
       { do: 'restyleShapes', ids: ['o5'], style: { stroke: null } },
       { do: 'setAngle', id: 'o5', angle: 30 },
+      { do: 'labelShapes', ids: ['o5'], label: 'Oval' },
       { do: 'setStartsHidden', id: 'o5', hidden: true },
       { do: 'restyleShapes', ids: ['o6'], style: { stroke: PURPLE } },
       { do: 'restyleShapes', ids: ['o6'], style: { strokeWidth: 4 } },
@@ -622,6 +631,8 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'setPageSize', page: 4, size: [500, 792] },
       { do: 'setPageSize', page: 4, size: [500, 650] },
       { do: 'addText', page: 4, at: placeOf(fourth.objects, 'o32'), words: 'A page of a size that was typed', style: textLeftAt },
+      { do: 'addText', page: 4, at: placeOf(fourth.objects, 'o33'), words: 'Told not to fit its words', style: textLeftAt },
+      { do: 'setFitsWidth', page: 4, id: 'o33', fits: false },
     ];
 
     const pdfFile = testInfo.outputPath('Exit.pdf');
@@ -683,6 +694,13 @@ test.describe('one of everything, made in the app and by the tool', () => {
         expectSamePicture(testInfo, readFileSync(out), seen.png, name);
       }
     }
+
+    // And of page 1 after its button was tapped, which the tool is told of.
+    const tappedOut = testInfo.outputPath('exit-page-1-teach-tapped.png');
+    await op('draw', lessonFile, '--page', '1', '--mode', 'teach', '--tap', 'o4', '--area', afterTheTap.area, '--out', tappedOut);
+    expectSamePicture(testInfo, readFileSync(tappedOut), afterTheTap.png, 'exit-page-1-teach-tapped');
+    // The tap is in the picture: the tool's page as teaching starts is not taken for it.
+    expect(readFileSync(testInfo.outputPath('exit-page-1-teach.png'))).not.toMatchSnapshot('exit-page-1-teach-tapped.png', PICTURE);
 
     // ---- Saved, opened and saved again, unchanged ----
     // By the app: the file is opened from the disk and saved over itself.
@@ -792,7 +810,10 @@ function whatIsMissingFrom(lesson: Lesson): string[] {
   for (const type of ['ink', 'shape', 'polygon']) want(objects.some((object) => object.type === type && object.layer === 'class'), `${type} made in class`);
 
   const texts = objects.filter(isTextObject);
-  want(texts.some((object) => object.autoWidth === true) && texts.some((object) => object.autoWidth !== true), 'text that hugs its words, and text that wraps');
+  want(texts.some((object) => object.autoWidth === true), 'text that hugs its words');
+  want(texts.some((object) => object.autoWidth === false) && texts.some((object) => object.autoWidth === undefined), 'text that wraps, saved each of the two ways');
+  for (const kind of ['rect', 'ellipse']) want(objects.some((object) => isShapeObject(object) && object.shape === kind && object.rotation !== undefined), `a turned ${kind}`);
+  for (const kind of ['rect', 'ellipse']) want(objects.some((object) => isShapeObject(object) && object.shape === kind && object.label !== undefined), `a ${kind} with a label`);
   want(texts.some((object) => object.bold) && texts.some((object) => object.italic), 'bold text and italic text');
   want(texts.some((object) => object.text.includes('\n')), 'text of more than one line');
   const painted = objects.filter((object): object is ShapeObject | PolygonObject => object.type === 'shape' || object.type === 'polygon');
