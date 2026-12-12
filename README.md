@@ -60,6 +60,12 @@ controls. The box then hugs its words: it grows and shrinks as they are changed,
 a line break or the page's right edge. Unticked, it wraps at the width it then has. Size, bold,
 italic, how the lines are set and colour are for the whole box, not for words inside it.
 
+A box keeps its width when its page is given another size. So on a page made narrower, a box that
+wraps at a width can reach past the page's right edge, as any box given a width can: it is not
+made narrower to fit, and is put right by dragging its handle or typing a width. That is so of a
+new text box too, now that it starts with a width. Only a box that hugs its words is wrapped again
+at the new edge. Either way ten points of the box are kept on the page, so that it can be found.
+
 **Pictures.** In Prep there are three ways to put a picture on the page. The Add Picture button,
 under the tools, opens the file chooser. A picture file dragged in from Finder and dropped on the
 page lands with its middle where it was dropped. And `⌘V` pastes a picture that was copied in
@@ -558,6 +564,11 @@ unticked. A file from before that was settled can hold `autoWidth: false`, which
 a dragged handle used to write. It is read and means the same as no field. It is saved back as it
 is while the box is left alone, moved, restyled or typed in, and is taken off when the box is next
 given another width, or is told to fit its words and then not to.
+
+Where `autoWidth` comes among a box's fields depends on how the box came to hug its words. It is
+after `width` in a box from when a new box hugged them, and last in one that was ticked to. A
+changed field keeps its place, a new one goes last, and nothing reads a lesson by the order of its
+fields: the order only decides whether two files are the same bytes.
 
 A picture is an object of type `image`: its `x` and `y`, its `width` and `height`, and `asset`,
 the path of its file inside the lesson file. The kind was added to version 2 without moving the
