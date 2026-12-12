@@ -60,6 +60,24 @@ controls. The box then hugs its words: it grows and shrinks as they are changed,
 a line break or the page's right edge. Unticked, it wraps at the width it then has. Size, bold,
 italic, how the lines are set and colour are for the whole box, not for words inside it.
 
+A text box takes a press only where its words are. Its box is as wide as it was made, and the
+empty part of it is passed through: a press there lands on whatever is under it, or on the page.
+So short labels can stand side by side on a line, though their boxes overlap, and a button under
+the empty half of a label can still be pressed. With the Select tool a box is picked up, dragged
+and double-clicked by its words. With the Text tool a click on a box's words types in that box,
+and a click on its empty part starts a new box there. While teaching, a tap or a drag takes a text
+box by its words. A box dragged to select takes a text box only if it touches the words. "Where
+its words are" is one rectangle: as wide as the longest line, where the box sets its lines, to the
+left, the middle or the right, and as deep as the box. It is turned with a turned box, and a box
+that hugs its words is all words. There is no extra room round it: a line of words is already a
+line deep. The empty part is passed through even while the box is selected, so that the next
+label can be started beside one just typed. A selected box still shows its whole width, with its
+outline and its handles where they were, and they work as before.
+
+Only picking up goes by the words. Everything else goes by the box, as before: lining up and
+spacing out, the size in the Arrange controls, what a library item covers, what keeps a box on
+its page, and where its handles are.
+
 A box keeps its width when its page is given another size. So on a page made narrower, a box that
 wraps at a width can reach past the page's right edge, as any box given a width can: it is not
 made narrower to fit, and is put right by dragging its handle or typing a width. That is so of a
@@ -136,7 +154,8 @@ an empty part of the page draws a box that selects whatever it touches: it need 
 whole. What is selected shows as the box moves, and `Esc` drops the box and puts the selection back
 as it was. Shift and a click adds an object or takes it out, and Shift and a box adds what the box
 touches. A box goes by the rectangle around each object, so the space beside a slanting line or
-inside a loop of ink counts as touching it. It passes over locked objects and class ink, as a click
+inside a loop of ink counts as touching it. A text box is the one exception: a box has to touch its
+words, and not the empty part of it: see Text. It passes over locked objects and class ink, as a click
 does. Selecting changes nothing in the lesson, so there is nothing to undo.
 
 **Resizing.** In Prep, with the Select tool, the one object that is selected shows handles, and
@@ -849,6 +868,17 @@ keeps, and it is dropped when the page or the mode changes under it, as `PageSta
 on the page. `ItemPicture.svelte` draws an item with `ObjectLayer`, which is what draws a page's
 objects, and takes the ids off what it drew: nothing in the panel is an object of the page.
 
+Where a text box is picked up is one rule, in the table of kinds: `holdOf` in `src/model/kinds.ts`
+gives the part of an object's box that it is held by, which is the whole box for every kind but a
+text box, and for that the rectangle round its words. Where the words are comes with the size of
+the text, from whatever measures it (`TextMeasurer`). A press on the page and a tap while teaching
+both find their object through the page itself, by what element is under the pointer, as they
+always have: a shape is pressed where it is drawn. So the page is told the rule and does not keep
+one of its own: a text box's element takes no press, and inside it `drawTextObject` in
+`src/view/text-box.ts` lays an empty element, its hold, exactly where `holdOf` says. A box dragged
+to select asks the same function, through `touchesBox`. Nothing else asks it: an object's size,
+its handles and what is kept on the page go by its box.
+
 What is grouped with what is worked out in `src/model/groups.ts`, from the page alone, since a
 group is only an id its members share. `wholeGroups` in `src/model/selection.ts` gives what a
 click, a Shift-click or a box selects along with what it landed on: the Select tool asks it, and a
@@ -909,7 +939,7 @@ and the compiler stops at every one of them until the new kind is there too:
 | `KNOWN_TYPES` in `src/format/types.ts` | that this build knows it |
 | `CHECKS` in `src/format/validate.ts` | which fields it must have, checked on opening |
 | `FILES` in `src/format/assets.ts` | which files inside the lesson it needs, so that a missing one is warned of and a copy takes them along |
-| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, how it moves, the fill and outline it is painted with or that it has none, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button, how far its box is turned and about which point of it, the angle it shows, the change that turns it, the change that flips it or that it is not flipped, and whether it is a line between two points |
+| `KINDS` in `src/model/kinds.ts` | its name, the box it covers, the part of that box it is picked up by, how it moves, the fill and outline it is painted with or that it has none, the numbers that place and size it, the change that fits it to a box, how it is resized by dragging, whether it can be a button, how far its box is turned and about which point of it, the angle it shows, the change that turns it, the change that flips it or that it is not flipped, and whether it is a line between two points |
 | `DRAWERS` in `src/view/object-layer.ts` | how it is drawn |
 | `MARKS` in `src/ui/KindIcon.svelte` | its small picture in the panels |
 
@@ -1120,6 +1150,10 @@ fails.
   For the fixture of polygons, `tests/fixtures/v2/polygons.op`, a polygon's corners, angle, fill
   and outline are changed. A polygon's line in the list gives its corners, since a corner can move
   inside the box around the rest and leave the box as it was.
+- **Text hold tests**, in `text-hold.spec.ts`, press, drag, tap and box-select a text box by its
+  words and by the empty part of its box, with the mouse, in Prep and in Teach, and put three
+  labels side by side with the Text tool. The rule itself is held by unit tests of `holdOf`. No
+  test presses with a finger or a pen: the classroom panel sends what a mouse does.
 - **Polygon tests**, in `polygons.spec.ts`, draw polygons both ways with the mouse, and work on one
   as on a rectangle. They hold a polygon being drawn corner by corner to the rules a gesture
   keeps: what is shown is what is saved, `Esc` drops it, so does a change of tool, mode, page or
