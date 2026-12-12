@@ -260,6 +260,14 @@ describe('text', () => {
     expect(doc.undoLabel).toBe('Add Text');
   });
 
+  it('saves a new box on the hundredths of a point, wherever the click that placed it fell', async () => {
+    const { doc, page } = await open();
+    const id = doc.newId('o');
+    // A click on a page drawn at an odd size is at no round number of points.
+    run(doc, edit.addText(page(), id, { x: 75.74697580645162, y: 32.464285714285715 }, 'Momentum', style, 77.5));
+    expect(byId<TextObject>(page(), id)).toMatchObject({ x: 75.75, y: 32.46 });
+  });
+
   it('adds nothing for words with nothing to see in them', async () => {
     const { page } = await open();
     expect(edit.addText(page(), 'o99', { x: 40, y: 50 }, '  \n ', style, 10)).toBeNull();

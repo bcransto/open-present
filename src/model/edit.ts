@@ -214,8 +214,9 @@ export function addText(
     type: 'text',
     layer: 'middle',
     z: nextZ(page, 'middle'),
-    x: at.x,
-    y: at.y,
+    // A click is wherever the pointer was on the screen. What is saved is on the hundredths.
+    x: toHundredths(at.x) + 0,
+    y: toHundredths(at.y) + 0,
     width: measuredWidth,
     autoWidth: true,
     text: words,
