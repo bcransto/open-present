@@ -1090,15 +1090,23 @@ fails.
   hold is at the head of that file, with where each thing is in the lesson and whether the app
   and the tool can each make it. The two lessons must be the same file to the byte, and so
   must the library item each saved. Every object must be in the same box, and every page the
-  same picture, while preparing and while teaching. And the file, opened and saved again by
-  the app and by the tool, must come out the same bytes. A check at the end of the file does
-  not compile when a kind of object or a field is added to the format, until it is told of it,
-  and fails if the lesson does not hold it. Where the pointer decided a number, the steps are
-  given the number the app saved, so a press that landed in the wrong place would land there
-  in both. It does not hold: a page part-way through a sequenced reveal, which is not built;
-  Chrome's own
-  windows for a file and a folder, and a folder on the Mac's disk; the classroom panel; and
-  the Epson pens. Pressure is given by telling Chrome that a pen pressed, not by a pen.
+  same picture, while preparing and while teaching, and the first page again after its button
+  is tapped. One page is landscape, with slanted edges on it, and the tool is told the size of
+  the app's page area for every picture. And the file, opened and saved again by the app and
+  by the tool, must come out the same bytes. A check at the end of the file does not compile
+  when a kind of object is added to the format, or a field to an object, a page, a background,
+  a tap or the lesson, until it is told of it, and fails if the lesson does not hold it.
+
+  Where the pointer decided a number, the steps are given the number the app saved: where a
+  press landed, a stroke's points, how far a drag went. Each of those is first held, to a
+  hundredth of a point, to where the test itself pressed and how far it dragged, so that the
+  tool is not handed the app's mistake to agree with.
+
+  It does not hold: a page part-way through a sequenced reveal, which is not built; a label
+  on a line, which the app does not offer; that the tool gives a lesson the title the app
+  would, since both files are named alike on purpose; Chrome's own windows for a file and a
+  folder, and a folder on the Mac's disk; the classroom panel; and the Epson pens. Pressure
+  is given by telling Chrome that a pen pressed, not by a pen.
 
 - **Clipboard tests**, in `clipboard.spec.ts`, copy and paste with the keys: within a page, to
   another page, and between two windows with different lessons. A browser run for a test keeps a

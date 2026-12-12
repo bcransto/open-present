@@ -221,6 +221,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // ---- In the app, by hand ----
     await fakeDisk(window);
     await window.goto('./');
+    // The PDF's name is the lesson's, and so its file's: Exit. The tool is given a PDF of the same name
+    // below. The two files are the same bytes only because of that. A lesson's title is in its file, the
+    // app sets it to the name the file is saved under, and the tool does not: it keeps the PDF's name
+    // whatever --out says. So this test does not hold that the tool titles a lesson as the app would.
     await importPdf(window, 'Exit.pdf', PDF);
     await expect(counter(window)).toHaveText('1 / 2');
     await expect(window.locator('canvas.op-background')).toBeVisible();
