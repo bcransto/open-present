@@ -268,10 +268,15 @@ export function restyleText(
   return asOne('Change Text', commands);
 }
 
-/** Sets whether a text box hugs its words or wraps at its width. */
-export function setFitsWidth(page: Page, text: TextObject, fits: boolean): Command {
+/**
+ * Sets whether a text box hugs its words or wraps at its width. One told to
+ * hug them is as wide as they are from then on, so it is measured and saved
+ * at that width. One told to wrap does so at the width it has.
+ */
+export function setFitsWidth(page: Page, text: TextObject, fits: boolean, measureText: TextMeasurer): Command {
   // Absent means it wraps, so a box that wraps carries no field at all.
-  return updateObject(page.id, text.id, { autoWidth: fits ? true : undefined }, 'Change Width');
+  const patch = fits ? measuredAgain(text, { autoWidth: true }, page.size[0], measureText) : { autoWidth: undefined };
+  return updateObject(page.id, text.id, patch, 'Change Width');
 }
 
 // ---- Shapes ----

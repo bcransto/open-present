@@ -606,9 +606,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, edit.restyleText(page, step.ids, lookFrom(step.style, TEXT_LOOK, 'style'), measureText)) };
   },
 
-  setFitsWidth({ doc }, step) {
+  setFitsWidth({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
-    return { did: carryOut(doc, edit.setFitsWidth(page, textOn(page, step.id), step.fits)) };
+    return { did: carryOut(doc, edit.setFitsWidth(page, textOn(page, step.id), step.fits, measureText)) };
   },
 
   // ---- Shapes ----

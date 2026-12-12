@@ -77,7 +77,7 @@ describe('what undo leaves behind', () => {
     const before = fields();
     expect(before.indexOf('autoWidth')).toBe(7);
 
-    doc.execute(edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false));
+    doc.execute(edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false, measureText));
     expect(fields()).not.toContain('autoWidth');
     doc.undo();
     expect(fields()).toEqual(before);
@@ -364,16 +364,27 @@ describe('text', () => {
     run(doc, edit.resizeObject(page(), old(), 'right', [540, 0], false, measureText));
     expect(old()).not.toHaveProperty('autoWidth');
     doc.undo();
-    run(doc, edit.setFitsWidth(page(), old(), false));
+    run(doc, edit.setFitsWidth(page(), old(), false, measureText));
     expect(old()).not.toHaveProperty('autoWidth');
   });
 
   it('makes a box hug its words, or wrap, and a box that wraps carries no field for it', async () => {
     const { doc, page } = await open();
-    run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false));
+    run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o2'), false, measureText));
     expect(byId(page(), 'o2')).not.toHaveProperty('autoWidth');
-    run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o4'), true));
+    run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o4'), true, measureText));
     expect(byId<TextObject>(page(), 'o4').autoWidth).toBe(true);
+  });
+
+  it('saves a box told to hug its words at the width they measure, and not the width it wrapped at', async () => {
+    const { doc, page } = await open();
+    // o4 wraps at 190. Its longer line is 14 letters, which at 16 points measure 112 here.
+    run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o4'), true, measureText));
+    expect(byId<TextObject>(page(), 'o4')).toMatchObject({ width: 112, autoWidth: true });
+    // Told to wrap again, it wraps at the width it then has.
+    run(doc, edit.setFitsWidth(page(), byId<TextObject>(page(), 'o4'), false, measureText));
+    expect(byId<TextObject>(page(), 'o4').width).toBe(112);
+    expect(byId(page(), 'o4')).not.toHaveProperty('autoWidth');
   });
 });
 
