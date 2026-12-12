@@ -4,7 +4,7 @@ import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, LessonObject, PolygonObject } from '../../src/format';
 import { regularPolygon } from '../../src/model';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { counter, dragOnPage, expectTool, layerGroup, openLessonFile, placeOf, pointOnScreen, prep, rowsIn, scrolledTo, selectRows, selectedIds, setField, swatch, teach, undoButton } from './helpers/page';
+import { counter, dragOnPage, expectTool, layerGroup, openLessonFile, placeOf, pointOnScreen, prep, rowsIn, scrolledTo, selectRows, selectedIds, setField, swatch, teach, undoButton, wordsOf } from './helpers/page';
 
 /**
  * Polygons on a page: how one is drawn and picked up, how it is worked on as
@@ -668,8 +668,16 @@ test.describe('the Shape tool draws a polygon corner by corner', () => {
     await expect(polygonsOnPage(page)).toHaveCount(1);
     await expect(page.locator('.op-text-editor')).toHaveCount(0);
     expect(await selectedIds(page)).toEqual(['o2']);
-    // A double-click of its own, afterwards, opens the words as ever. Clear of the new polygon's handles, one of which is on that corner.
-    await page.mouse.dblclick(...(await pointOnScreen(page, 470, 384)));
+    // A double-click of its own, afterwards, opens the words as ever. It is on the words, which is where a
+    // text box is pressed, and how far they reach is the system's fonts to say: on one they are a line that
+    // ends near 478 across, and on another two lines that end near 436. So the place is worked out from
+    // where they are held: just inside the bottom right corner of that, which on either is clear of the
+    // new polygon's handles, the nearest of which are on its bottom edge, 375 down, at 400 and 450 across.
+    const held = (await wordsOf(page.locator('[data-object-id="o1"]')).boundingBox())!;
+    const [handleX, handleY] = await pointOnScreen(page, 450, 375);
+    const at: [number, number] = [held.x + held.width - 5, held.y + held.height - 4];
+    expect(Math.hypot(at[0] - handleX, at[1] - handleY), 'clear of the nearest handle, whose hold reaches 10 pixels each way').toBeGreaterThan(20);
+    await page.mouse.dblclick(...at);
     await expect(page.locator('.op-text-editor')).toHaveCount(1);
   });
 
