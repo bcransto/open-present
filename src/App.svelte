@@ -3,6 +3,7 @@
   import { CLIP_TYPE } from './format';
   import ControlsPanel from './ui/ControlsPanel.svelte';
   import LayersPanel from './ui/LayersPanel.svelte';
+  import LibraryPanel from './ui/LibraryPanel.svelte';
   import Notice from './ui/Notice.svelte';
   import PageStage from './ui/PageStage.svelte';
   import ToolStrip from './ui/ToolStrip.svelte';
@@ -12,6 +13,7 @@
   import { pensAsLeft, rememberPens, rememberRevealer, revealerWasOn } from './storage/remembered';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
+  import { Library } from './ui/library.svelte';
   import { Pictures } from './ui/pictures';
   import { Session } from './ui/session.svelte';
   import { listenForShortcuts } from './ui/shortcuts';
@@ -35,6 +37,9 @@
   const files = new Files(session);
   const pictures = new Pictures(session);
   const autosaver = new Autosaver(session);
+  const library = new Library(session);
+  // The library takes the place of the layers while it is open, so that neither crowds the other.
+  let libraryOpen = $state(false);
   // What the File menu has for add-ons: an item to turn each on or off, and whatever those that are on have put there.
   let fileMenuExtras = $state.raw<readonly MenuItem[]>([]);
 
@@ -155,9 +160,13 @@
      then the controls for the active tool, with the tools down the right edge.
      While teaching, both panels go, and the page has the room. -->
 <div class="window" data-mode={session.mode}>
-  <TopBar {session} {files} {fileMenuExtras} />
+  <TopBar {session} {files} {fileMenuExtras} {libraryOpen} ontogglelibrary={() => (libraryOpen = !libraryOpen)} />
   {#if session.mode === 'prep'}
-    <LayersPanel {session} />
+    {#if libraryOpen}
+      <LibraryPanel {session} {library} view={() => pageView} />
+    {:else}
+      <LayersPanel {session} />
+    {/if}
   {/if}
   <PageStage bind:this={stage} {session} onview={(view) => (pageView = view)} ondropfile={(file, at) => void pictures.add(file, at)} />
   {#if session.mode === 'prep'}

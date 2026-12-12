@@ -1,6 +1,7 @@
 import { clipAssets, isShapeObject, isTextObject, parseClip, serializeClip } from '../format';
 import type {
   AssetMap,
+  Clip,
   LayerName,
   Lesson,
   LessonFile,
@@ -22,12 +23,15 @@ import {
   LessonDocument,
   afterTap,
   blankLesson,
+  canBeCopied,
+  clipOfItem,
   edit,
   findObject,
   groupedWith,
   hasAction,
   hiddenOn,
   isSideCount,
+  libraryItemOf,
   pageInViewAfter,
   paintOf,
   selectableOn,
@@ -602,9 +606,57 @@ export class Session implements Workspace {
       }
       return;
     }
+    this.#pasteClip(read.clip, null);
+  }
+
+  /**
+   * Adds copies of what a clip holds to the page in view, and selects them
+   * with the Select tool: where a paste lands, or with the corner of them all
+   * at a point.
+   */
+  #pasteClip(clip: Clip, at: readonly [x: number, y: number] | null): void {
     // A picture from another lesson brings its file, which this lesson then holds too.
-    this.#doc.takeAssets(clipAssets(read.clip));
-    this.#addCopies((newId) => edit.pasteObjects(this.page, read.clip, newId, this.#measureText));
+    this.#doc.takeAssets(clipAssets(clip));
+    this.#addCopies((newId) =>
+      at ? edit.placeObjects(this.page, clip, at, newId, this.#measureText) : edit.pasteObjects(this.page, clip, newId, this.#measureText),
+    );
+  }
+
+  // ---- The library ----
+
+  /*
+   * Saving to the library is a copy and placing an item is a paste, so what
+   * an item holds and what is put on the page are the model's to say: see
+   * `model/library`. The folder the items are kept in is no part of the
+   * window's lesson: see `Library`.
+   */
+
+  /** True when something selected can be saved to the library: whatever can be copied. */
+  get canSaveSelection(): boolean {
+    return this.#mode === 'prep' && this.selectedObjects.some(canBeCopied);
+  }
+
+  /**
+   * The selection as a library item of this name: a lesson of one page that
+   * holds a copy of it. `null` if nothing selected can be copied.
+   */
+  selectionAsItem(name: string): LessonFile | null {
+    if (this.#mode === 'teach') return null;
+    this.finishEditing();
+    const clip = edit.copyObjects(this.page, this.#selection, this.assets);
+    return clip && libraryItemOf(clip, name, this.#measureText);
+  }
+
+  /**
+   * Puts a library item on the page in view, as a paste of what it holds,
+   * and selects the copies with the Select tool.
+   *
+   * @param at where the top-left corner of it all goes, in points, for an item dropped on the page. With `null` it lands where a paste would.
+   */
+  placeItem(item: LessonFile, at: readonly [x: number, y: number] | null): void {
+    if (this.#mode === 'teach') return;
+    this.finishEditing();
+    this.#pasteClip(clipOfItem(item), at);
   }
 
   /** Adds a copy of each selected object beside it, and selects the copies in place of the originals. */

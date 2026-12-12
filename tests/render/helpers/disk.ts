@@ -9,6 +9,13 @@ import type { Page } from '@playwright/test';
  * is a count of the writes that have finished, so that a test can wait for a
  * save to be over before it reads the file: see `saveToDisk`.
  *
+ * The window for choosing the library's folder is stood in for the same way:
+ * it chooses a folder in the private file system, and the app then lists,
+ * reads, writes and deletes real files in it. A folder there is always
+ * allowed, which a folder on the Mac is not after Chrome is restarted. So
+ * what Chrome says about a folder, and what the teacher answers when asked
+ * to allow one, are stood in for too: see `folderAccess`.
+ *
  * Call before the page is loaded. The stand-ins are put back on every reload.
  */
 export async function fakeDisk(page: Page): Promise<void> {
@@ -18,9 +25,21 @@ export async function fakeDisk(page: Page): Promise<void> {
       saveAs: null as string | null,
       /** The file the Open window "chooses". */
       open: null as string | null,
-      /** True makes either window close without a choice. */
+      /** The folder the window for choosing one "chooses", by its name. */
+      folder: null as string | null,
+      /** True makes any of the windows close without a choice. */
       cancel: false,
-      calls: [] as Array<{ window: 'open' | 'save'; suggestedName?: string }>,
+      /**
+       * What Chrome says when asked whether a folder may be used. A test that
+       * reloads the window says how it is to stand afterwards with
+       * `folderAccessAfterReload`, as it stands after Chrome is restarted.
+       */
+      folderAccess: (localStorage.getItem('__folderAccess') ?? 'granted') as 'granted' | 'prompt' | 'denied',
+      /** What the teacher answers when asked to allow a folder. */
+      folderAnswer: 'granted' as 'granted' | 'denied',
+      /** Each time the teacher was asked to allow a folder, and whether that came of a click or a key, as Chrome requires. */
+      asked: [] as Array<{ fromAClick: boolean }>,
+      calls: [] as Array<{ window: 'open' | 'save' | 'folder'; suggestedName?: string }>,
       /** How many times a file has been written and closed since the page loaded. */
       writesFinished: 0,
     };
@@ -35,6 +54,14 @@ export async function fakeDisk(page: Page): Promise<void> {
       };
       return stream;
     };
+    Object.assign(FileSystemDirectoryHandle.prototype, {
+      queryPermission: async () => disk.folderAccess,
+      requestPermission: async () => {
+        disk.asked.push({ fromAClick: navigator.userActivation.isActive });
+        disk.folderAccess = disk.folderAnswer;
+        return disk.folderAccess;
+      },
+    });
     const root = (): Promise<FileSystemDirectoryHandle> => navigator.storage.getDirectory();
     const closed = (): DOMException => new DOMException('The user aborted a request.', 'AbortError');
 
@@ -51,20 +78,36 @@ export async function fakeDisk(page: Page): Promise<void> {
         if (disk.cancel || !disk.open) throw closed();
         return [await (await root()).getFileHandle(disk.open)];
       },
+      showDirectoryPicker: async () => {
+        disk.calls.push({ window: 'folder' });
+        if (disk.cancel || !disk.folder) throw closed();
+        // Choosing a folder in Chrome's own window is what allows it.
+        disk.folderAccess = 'granted';
+        return (await root()).getDirectoryHandle(disk.folder, { create: true });
+      },
     });
   });
 }
 
+type FolderAccess = 'granted' | 'prompt' | 'denied';
+
 interface DiskState {
   saveAs: string | null;
   open: string | null;
+  folder: string | null;
   cancel: boolean;
-  calls: Array<{ window: 'open' | 'save'; suggestedName?: string }>;
+  folderAccess: FolderAccess;
+  folderAnswer: 'granted' | 'denied';
+  asked: Array<{ fromAClick: boolean }>;
+  calls: Array<{ window: 'open' | 'save' | 'folder'; suggestedName?: string }>;
   writesFinished: number;
 }
 
-/** Says what the next Open or Save window should "choose". */
-export async function setDisk(page: Page, change: Partial<Omit<DiskState, 'calls' | 'writesFinished'>>): Promise<void> {
+/**
+ * Says what the next Open, Save or folder window should "choose", what
+ * Chrome says about a folder, or what the teacher answers when asked to allow one.
+ */
+export async function setDisk(page: Page, change: Partial<Omit<DiskState, 'calls' | 'asked' | 'writesFinished'>>): Promise<void> {
   await page.evaluate((next) => {
     Object.assign((window as unknown as { __disk: DiskState }).__disk, next);
   }, change);
@@ -73,6 +116,75 @@ export async function setDisk(page: Page, change: Partial<Omit<DiskState, 'calls
 /** The Open and Save windows shown since the page loaded, in order. */
 export async function diskCalls(page: Page): Promise<DiskState['calls']> {
   return page.evaluate(() => (window as unknown as { __disk: DiskState }).__disk.calls);
+}
+
+/** Each time the teacher has been asked to allow a folder since the page loaded, and whether that came of a click or a key. */
+export async function folderQuestions(page: Page): Promise<DiskState['asked']> {
+  return page.evaluate(() => (window as unknown as { __disk: DiskState }).__disk.asked);
+}
+
+/**
+ * Says what Chrome will say about a folder once the window has been loaded
+ * again: `prompt` is how a folder on the Mac stands after Chrome is restarted.
+ */
+export async function folderAccessAfterReload(page: Page, access: FolderAccess): Promise<void> {
+  await page.evaluate((next) => localStorage.setItem('__folderAccess', next), access);
+}
+
+/** The names of the files in a folder on the stand-in disk, in order, or `null` if there is no such folder. */
+export async function folderFiles(page: Page, folder: string): Promise<string[] | null> {
+  return page.evaluate(async (folderName) => {
+    try {
+      const names: string[] = [];
+      const handle = await (await navigator.storage.getDirectory()).getDirectoryHandle(folderName);
+      for await (const name of (handle as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
+      return names.sort();
+    } catch {
+      return null;
+    }
+  }, folder);
+}
+
+/** The bytes of a file in a folder on the stand-in disk, or `null` if it is not there. */
+export async function readFolderFile(page: Page, folder: string, name: string): Promise<Uint8Array | null> {
+  const bytes = await page.evaluate(
+    async ([folderName, fileName]) => {
+      try {
+        const handle = await (await navigator.storage.getDirectory()).getDirectoryHandle(folderName!);
+        const file = await (await handle.getFileHandle(fileName!)).getFile();
+        return Array.from(new Uint8Array(await file.arrayBuffer()));
+      } catch {
+        return null;
+      }
+    },
+    [folder, name] as const,
+  );
+  return bytes && new Uint8Array(bytes);
+}
+
+/** Puts a file in a folder on the stand-in disk, as saving one there from Finder or another app would. The folder is made if it is not there. */
+export async function writeFolderFile(page: Page, folder: string, name: string, bytes: Uint8Array): Promise<void> {
+  await page.evaluate(
+    async ([folderName, fileName, data]) => {
+      const handle = await (await navigator.storage.getDirectory()).getDirectoryHandle(folderName as string, { create: true });
+      const writable = await (await handle.getFileHandle(fileName as string, { create: true })).createWritable();
+      await writable.write(new Uint8Array(data as number[]));
+      await writable.close();
+    },
+    [folder, name, Array.from(bytes)] as const,
+  );
+}
+
+/** Takes a file out of a folder on the stand-in disk, or with no name the folder itself and all that is in it, as Finder would. */
+export async function removeFromFolder(page: Page, folder: string, name?: string): Promise<void> {
+  await page.evaluate(
+    async ([folderName, fileName]) => {
+      const root = await navigator.storage.getDirectory();
+      if (fileName === undefined) await root.removeEntry(folderName!, { recursive: true });
+      else await (await root.getDirectoryHandle(folderName!)).removeEntry(fileName);
+    },
+    [folder, name] as const,
+  );
 }
 
 /**

@@ -1,0 +1,563 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { strToU8 } from 'fflate';
+import { addAsset, readLessonFile, writeLessonFile } from '../../src/format';
+import type { AssetMap, ImageObject, Lesson, LessonFile, ShapeObject, TextObject } from '../../src/format';
+import { quartersPng } from '../helpers/picture-files';
+import {
+  diskCalls,
+  fakeDisk,
+  folderAccessAfterReload,
+  folderFiles,
+  folderQuestions,
+  readDiskFile,
+  readFolderFile,
+  removeFromFolder,
+  setDisk,
+  writeFolderFile,
+} from './helpers/disk';
+import { counter, layers, lessonName, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
+
+/**
+ * The library: a folder of saved objects, each a lesson file of one page.
+ * Chrome's window for choosing a folder cannot be driven from a test, so a
+ * stand-in chooses one in the browser's private file system. Listing,
+ * reading, writing and deleting in it are the app's real code on real files.
+ */
+
+const FOLDER = 'OpenPresent Library';
+
+/**
+ * Two pages. On the first: a button `o1` that shows its hidden answer `o2`,
+ * a box `o3` grouped with its words `o4`, and a picture `o5`. The second is
+ * empty. Everything is in the top half of the page, which is all of a
+ * portrait page that shows in the window without scrolling.
+ */
+async function shelfLesson(): Promise<LessonFile> {
+  const assets: AssetMap = new Map();
+  const quarters = await addAsset(assets, quartersPng(), 'png');
+  const look = { fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
+  const words = { fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530' } as const;
+  const lesson: Lesson = {
+    format: 'openpresent',
+    formatVersion: 2,
+    title: 'Shelf',
+    pages: [
+      {
+        id: 'p1',
+        size: [612, 792],
+        background: null,
+        objects: [
+          { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', x: 100, y: 100, width: 120, height: 50, ...look, label: 'Reveal', onTap: { toggle: ['o2'] } },
+          { id: 'o2', type: 'text', layer: 'middle', z: 1, x: 300, y: 110, width: 100, autoWidth: true, text: 'The answer', ...words, hidden: true },
+          { id: 'o3', type: 'shape', layer: 'middle', z: 2, shape: 'rect', x: 100, y: 200, width: 120, height: 50, ...look, label: 'Box', group: 'g1' },
+          { id: 'o4', type: 'text', layer: 'middle', z: 3, x: 240, y: 210, width: 100, autoWidth: true, text: 'Boxed words', ...words, group: 'g1' },
+          { id: 'o5', type: 'image', layer: 'middle', z: 4, x: 100, y: 300, width: 80, height: 60, asset: quarters },
+        ],
+      },
+      { id: 'p2', size: [612, 792], background: null, objects: [] },
+    ],
+  };
+  return { lesson, assets };
+}
+
+const library = (page: Page): Locator => page.getByRole('complementary', { name: 'Library' });
+const libraryButton = (page: Page): Locator => page.locator('header').getByRole('button', { name: 'Library', exact: true });
+/** An item of the library, by its name: what is clicked or dragged to place it. */
+const item = (page: Page, name: string): Locator => library(page).getByRole('button', { name, exact: true });
+/** The names in the panel, in order, of items and of files that are none. */
+const names = (page: Page): Promise<string[]> => library(page).locator('.item .name').allTextContents();
+const notice = (page: Page): Locator => page.getByRole('alert');
+/** The objects on the page in view, and not those in the panel's pictures. */
+const onPage = (page: Page): Locator => page.locator('.op-page .op-object');
+
+/** Has the window look at the folder again, as coming back to it from Finder does. */
+const comeBack = (page: Page): Promise<void> => page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+
+/**
+ * Selects objects by clicking them on the page: the first by a click, the
+ * rest by Shift and a click. The layers are not there to select by while
+ * the library has their place. A click on a member of a group selects it all.
+ */
+async function pick(page: Page, ...ids: string[]): Promise<void> {
+  for (const [index, id] of ids.entries()) {
+    await page.locator(`.op-page [data-object-id="${id}"]`).click({ modifiers: index === 0 ? [] : ['Shift'] });
+  }
+}
+
+/** Turns to the second page, which is empty. With something selected the arrow keys would nudge it instead. */
+async function secondPage(page: Page): Promise<void> {
+  await page.keyboard.press('PageDown');
+  await expect(counter(page)).toHaveText('2 / 2');
+}
+
+/** Opens the Library panel and chooses the stand-in folder for it. */
+async function openLibrary(page: Page): Promise<void> {
+  await setDisk(page, { folder: FOLDER });
+  await libraryButton(page).click();
+  await library(page).getByRole('button', { name: 'Choose Folder…' }).click();
+  await expect(library(page).locator('.folder .name')).toHaveText(FOLDER);
+}
+
+/** Saves what is selected as an item of a name, and waits for it to be in the panel. */
+async function saveSelection(page: Page, name: string): Promise<void> {
+  await library(page).getByRole('button', { name: 'Save Selection…' }).click();
+  await library(page).getByLabel('Name of the new item').fill(name);
+  await page.keyboard.press('Enter');
+  await expect(item(page, name)).toBeVisible();
+}
+
+/** The lesson an item's file holds. */
+async function itemFile(page: Page, fileName: string) {
+  return readLessonFile((await readFolderFile(page, FOLDER, fileName))!);
+}
+
+/** Saves the lesson in the window and reads back what was written. */
+async function savedLesson(page: Page, name: string) {
+  await page.keyboard.press('Escape');
+  await setDisk(page, { saveAs: `${name}.op` });
+  await page.keyboard.press('Meta+s');
+  await expect(page.locator('header .state')).toHaveCount(0);
+  return readLessonFile((await readDiskFile(page, `${name}.op`))!);
+}
+
+test.beforeEach(async ({ page }) => {
+  await fakeDisk(page);
+  await page.goto('./');
+  await openLessonFile(page, 'Shelf', writeLessonFile(await shelfLesson()));
+  await expect(onPage(page)).toHaveCount(5);
+});
+
+test.describe('the library’s folder', () => {
+  test('is asked for when none has been chosen, and the panel takes the place of the layers until it is closed', async ({ page }) => {
+    await libraryButton(page).click();
+    await expect(layers(page)).toHaveCount(0);
+    await expect(library(page)).toContainText('Each is a file in a folder on this Mac, which you choose once.');
+
+    // The window closed without a choice leaves it so.
+    await setDisk(page, { cancel: true });
+    await library(page).getByRole('button', { name: 'Choose Folder…' }).click();
+    await expect.poll(() => diskCalls(page)).toContainEqual({ window: 'folder' });
+    await expect(library(page).getByRole('button', { name: 'Choose Folder…' })).toBeVisible();
+
+    await setDisk(page, { cancel: false, folder: FOLDER });
+    await library(page).getByRole('button', { name: 'Choose Folder…' }).click();
+    await expect(library(page).locator('.folder .name')).toHaveText(FOLDER);
+    await expect(library(page)).toContainText('Nothing here yet.');
+
+    await libraryButton(page).click();
+    await expect(library(page)).toHaveCount(0);
+    await expect(layers(page)).toBeVisible();
+  });
+
+  test('is remembered when the window is opened again, and in another window', async ({ page, context }) => {
+    await openLibrary(page);
+    await page.reload();
+    await libraryButton(page).click();
+    await expect(library(page).locator('.folder .name')).toHaveText(FOLDER);
+    expect(await diskCalls(page)).toEqual([]);
+
+    const second = await context.newPage();
+    await fakeDisk(second);
+    await second.goto('./');
+    await libraryButton(second).click();
+    await expect(library(second).locator('.folder .name')).toHaveText(FOLDER);
+  });
+
+  test('has to be allowed again after Chrome is restarted, from a click, and says so plainly until it is', async ({ page }) => {
+    await writeFolderFile(page, FOLDER, 'Arrow.op', await itemBytes());
+    await openLibrary(page);
+    await expect(item(page, 'Arrow')).toBeVisible();
+
+    await folderAccessAfterReload(page, 'prompt');
+    await page.reload();
+    await libraryButton(page).click();
+    await expect(library(page)).toContainText(`Chrome has to be allowed to use the folder “${FOLDER}” again.`);
+    await expect(item(page, 'Arrow')).toHaveCount(0);
+    // Nothing is asked until the button is pressed.
+    expect(await folderQuestions(page)).toEqual([]);
+
+    // Refused, it stays as it was, and says so.
+    await setDisk(page, { folder: FOLDER, folderAnswer: 'denied' });
+    await library(page).getByRole('button', { name: `Allow “${FOLDER}”` }).click();
+    await expect(notice(page)).toContainText(`OpenPresent was not allowed to use the folder “${FOLDER}”.`);
+    await expect(item(page, 'Arrow')).toHaveCount(0);
+
+    // A folder that was refused is asked for again by choosing it in Chrome's own window, which allows it.
+    await library(page).getByRole('button', { name: 'Choose Another Folder…' }).click();
+    await expect(item(page, 'Arrow')).toBeVisible();
+    expect(await folderQuestions(page)).toEqual([{ fromAClick: true }]);
+  });
+
+  test('is opened by Allow, asked from the click itself', async ({ page }) => {
+    await writeFolderFile(page, FOLDER, 'Arrow.op', await itemBytes());
+    await openLibrary(page);
+    await folderAccessAfterReload(page, 'prompt');
+    await page.reload();
+    await libraryButton(page).click();
+    await library(page).getByRole('button', { name: `Allow “${FOLDER}”` }).click();
+    await expect(item(page, 'Arrow')).toBeVisible();
+    expect(await folderQuestions(page)).toEqual([{ fromAClick: true }]);
+  });
+
+  test('says so when it has been moved or deleted, and another can be chosen', async ({ page }) => {
+    await openLibrary(page);
+    await removeFromFolder(page, FOLDER);
+    await comeBack(page);
+    await expect(library(page).getByRole('alert')).toHaveText(`The folder “${FOLDER}” could not be read. It may have been moved or deleted.`);
+
+    await writeFolderFile(page, 'Second Library', 'Arrow.op', await itemBytes());
+    await setDisk(page, { folder: 'Second Library' });
+    await library(page).getByRole('button', { name: 'Choose Another Folder…' }).click();
+    await expect(library(page).locator('.folder .name')).toHaveText('Second Library');
+    await expect(item(page, 'Arrow')).toBeVisible();
+  });
+
+  test('is not offered while teaching', async ({ page }) => {
+    await openLibrary(page);
+    await teach(page);
+    await expect(libraryButton(page)).toHaveCount(0);
+    await expect(library(page)).toHaveCount(0);
+  });
+});
+
+/** A library item made outside the app: a lesson of one page with a box on it. */
+async function itemBytes(label = 'Made elsewhere'): Promise<Uint8Array> {
+  const box: ShapeObject = { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', x: 0, y: 0, width: 90, height: 40, fill: '#fdf0c4', stroke: '#c0392b', strokeWidth: 2, label };
+  const lesson: Lesson = { format: 'openpresent', formatVersion: 2, title: label, pages: [{ id: 'p1', size: [91, 41], background: null, objects: [box] }] };
+  return writeLessonFile({ lesson, assets: new Map() });
+}
+
+test.describe('saving to the library', () => {
+  test('needs something selected, and saves it as a lesson file of one page, the size of what was saved', async ({ page }) => {
+    await openLibrary(page);
+    const save = library(page).getByRole('button', { name: 'Save Selection…' });
+    await expect(save).toBeDisabled();
+
+    await pick(page, 'o1', 'o2');
+    await save.click();
+    // It is named after the first thing in it, to be typed over.
+    await expect(library(page).getByLabel('Name of the new item')).toHaveValue('Reveal');
+    await page.keyboard.type('Reveal button');
+    await page.keyboard.press('Enter');
+    await expect(item(page, 'Reveal button')).toBeVisible();
+    // Saving changes nothing in the lesson, and leaves the selection as it was.
+    await expect(page.locator('header .state')).toHaveCount(0);
+    expect(await selectedIds(page)).toEqual(['o1', 'o2']);
+
+    expect(await folderFiles(page, FOLDER)).toEqual(['Reveal button.op']);
+    const { lesson, warnings } = await itemFile(page, 'Reveal button.op');
+    expect(warnings).toEqual([]);
+    expect(lesson).toMatchObject({ formatVersion: 2, title: 'Reveal button' });
+    expect(lesson.pages).toHaveLength(1);
+    const [button, answer] = lesson.pages[0]!.objects as [ShapeObject, TextObject];
+    expect(button).toMatchObject({ id: 'o1', x: 0, y: 0, label: 'Reveal', onTap: { toggle: ['o2'] } });
+    expect(answer).toMatchObject({ id: 'o2', x: 200, y: 10, text: 'The answer', hidden: true });
+    // As wide as the words reach from the button's left edge, and as tall as the button, to the whole point above with room to spare.
+    expect(lesson.pages[0]!.size).toEqual([Math.ceil(200 + answer.width + 0.5), 51]);
+  });
+
+  test('keeps a line of words on one line on a page made to fit it', async ({ page }) => {
+    await openLibrary(page);
+    await pick(page, 'o2');
+    await saveSelection(page, 'Answer');
+    const { lesson } = await itemFile(page, 'Answer.op');
+    const [words] = lesson.pages[0]!.objects as [TextObject];
+    // One line of 18 point words is 22.5 points tall.
+    expect(lesson.pages[0]!.size).toEqual([Math.ceil(words.width + 0.5), 23]);
+    // Placed on a full page, where nothing could wrap it, it is the same width.
+    await secondPage(page);
+    await item(page, 'Answer').click();
+    await expect(onPage(page)).toHaveCount(1);
+    const placed = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects[0] as TextObject;
+    expect(placed.width).toBe(words.width);
+  });
+
+  test('takes a group whole, with its group, and a picture with its file', async ({ page }) => {
+    await openLibrary(page);
+    await pick(page, 'o3', 'o5');
+    await saveSelection(page, 'Boxed');
+    const { lesson, assets, warnings } = await itemFile(page, 'Boxed.op');
+    expect(warnings).toEqual([]);
+    const [box, words, picture] = lesson.pages[0]!.objects as [ShapeObject, TextObject, ImageObject];
+    expect([box.group, words.group, picture.group]).toEqual(['g1', 'g1', undefined]);
+    expect(picture).toMatchObject({ x: 0, y: 100, width: 80, height: 60 });
+    expect([...assets.keys()]).toEqual([picture.asset]);
+    expect(assets.get(picture.asset)).toEqual(quartersPng());
+  });
+
+  test('draws each item small in the panel, and none of what is drawn there is an object of the page', async ({ page }) => {
+    await openLibrary(page);
+    await pick(page, 'o3', 'o5');
+    await saveSelection(page, 'Boxed');
+    const picture = item(page, 'Boxed');
+    await expect(picture.locator('.op-shape')).toHaveCount(1);
+    await expect(picture.locator('.op-text')).toHaveText('Boxed words');
+    await expect.poll(() => picture.locator('.op-image img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(page.locator('[data-object-id]')).toHaveCount(5);
+  });
+
+  test('gives the file a name a file can have', async ({ page }) => {
+    await openLibrary(page);
+    await pick(page, 'o3');
+    await library(page).getByRole('button', { name: 'Save Selection…' }).click();
+    await library(page).getByLabel('Name of the new item').fill('Halves: 1/2');
+    await page.keyboard.press('Enter');
+    await expect(item(page, 'Halves- 1-2')).toBeVisible();
+    expect(await folderFiles(page, FOLDER)).toEqual(['Halves- 1-2.op']);
+    expect((await itemFile(page, 'Halves- 1-2.op')).lesson.title).toBe('Halves- 1-2');
+  });
+
+  test('asks for a name when it is given none, and Esc gives up the naming and not the selection', async ({ page }) => {
+    await openLibrary(page);
+    await pick(page, 'o3');
+    await library(page).getByRole('button', { name: 'Save Selection…' }).click();
+    await library(page).getByLabel('Name of the new item').fill('   ');
+    await page.keyboard.press('Enter');
+    await expect(notice(page)).toHaveText(/Give the item a name\./);
+    expect(await folderFiles(page, FOLDER)).toEqual([]);
+
+    await page.keyboard.press('Escape');
+    await expect(library(page).getByLabel('Name of the new item')).toHaveCount(0);
+    // The box is in a group with its words, and a click on it selected both.
+    expect(await selectedIds(page)).toEqual(['o3', 'o4']);
+  });
+
+  test('never writes over an item of the same name without asking first', async ({ page }) => {
+    await openLibrary(page);
+    await pick(page, 'o3');
+    await saveSelection(page, 'Thing');
+    const first = await readFolderFile(page, FOLDER, 'Thing.op');
+
+    await pick(page, 'o5');
+    const questions: string[] = [];
+    page.once('dialog', (dialog) => {
+      questions.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await library(page).getByRole('button', { name: 'Save Selection…' }).click();
+    await library(page).getByLabel('Name of the new item').fill('thing');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => questions).toEqual(['“Thing” is already in the library.\n\nReplace it?']);
+    // Refused, the item is as it was, and the name is still there to change.
+    expect(await readFolderFile(page, FOLDER, 'Thing.op')).toEqual(first);
+    await expect(library(page).getByLabel('Name of the new item')).toHaveValue('thing');
+
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.keyboard.press('Enter');
+    await expect(library(page).getByLabel('Name of the new item')).toHaveCount(0);
+    expect(await folderFiles(page, FOLDER)).toEqual(['Thing.op']);
+    const { lesson } = await itemFile(page, 'Thing.op');
+    expect(lesson.title).toBe('Thing');
+    expect(lesson.pages[0]!.objects.map((object) => object.type)).toEqual(['image']);
+    await expect(item(page, 'Thing').locator('.op-image')).toHaveCount(1);
+  });
+});
+
+test.describe('placing an item', () => {
+  test.beforeEach(async ({ page }) => {
+    await openLibrary(page);
+    await pick(page, 'o1', 'o2');
+    await saveSelection(page, 'Reveal button');
+    await secondPage(page);
+  });
+
+  test('by a click lands where a paste would, as new objects, selected, in one step to undo', async ({ page }) => {
+    await item(page, 'Reveal button').click();
+    await expect(onPage(page)).toHaveCount(2);
+    expect(await selectedIds(page)).toEqual(['o6', 'o7']);
+    await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Paste/);
+
+    // Again, and it is beside the first, as a second paste is.
+    await item(page, 'Reveal button').click();
+    await expect(onPage(page)).toHaveCount(4);
+
+    const second = (await savedLesson(page, 'Shelf')).lesson.pages[1]!;
+    const [button, answer, again] = second.objects as [ShapeObject, TextObject, ShapeObject];
+    // The item's corner is its page's, so that is where its copy is on this one.
+    expect(button).toMatchObject({ id: 'o6', x: 0, y: 0, onTap: { toggle: ['o7'] } });
+    expect(answer).toMatchObject({ id: 'o7', x: 200, y: 10, hidden: true });
+    expect(again).toMatchObject({ id: 'o8', x: 10, y: 10, onTap: { toggle: ['o9'] } });
+
+    await undoButton(page).click();
+    await expect(onPage(page)).toHaveCount(2);
+    await undoButton(page).click();
+    await expect(onPage(page)).toHaveCount(0);
+  });
+
+  test('by a drag onto the page lands with its middle where it is let go', async ({ page }) => {
+    const from = (await item(page, 'Reveal button').boundingBox())!;
+    const itemPage = (await itemFile(page, 'Reveal button.op')).lesson.pages[0]!;
+    const to = await pointOnScreen(page, 300, 250);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move((from.x + to[0]) / 2, (from.y + to[1]) / 2, { steps: 3 });
+    await page.mouse.move(...to, { steps: 3 });
+    // While it is carried, an outline of its size on the page is under the pointer, and nothing is on the page yet.
+    const outline = (await page.locator('.carried-outline').boundingBox())!;
+    expect(outline.x + outline.width / 2).toBeCloseTo(to[0], 0);
+    expect(outline.y + outline.height / 2).toBeCloseTo(to[1], 0);
+    await expect(onPage(page)).toHaveCount(0);
+    await page.mouse.up();
+
+    await expect(onPage(page)).toHaveCount(2);
+    await expect(page.locator('.carried-outline')).toHaveCount(0);
+    expect(await selectedIds(page)).toEqual(['o6', 'o7']);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Paste/);
+    const [button, answer] = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects as [ShapeObject, TextObject];
+    expect(button.x).toBeCloseTo(300 - itemPage.size[0] / 2, 0);
+    expect(button.y).toBeCloseTo(250 - itemPage.size[1] / 2, 0);
+    expect([answer.x - button.x, answer.y - button.y]).toEqual([200, 10]);
+    // One step, which the drag's own click did not add to.
+    await undoButton(page).click();
+    await expect(onPage(page)).toHaveCount(0);
+  });
+
+  test('is not placed by a drag that Esc drops, or one let go off the page', async ({ page }) => {
+    const from = (await item(page, 'Reveal button').boundingBox())!;
+    const start: [number, number] = [from.x + from.width / 2, from.y + from.height / 2];
+    const to = await pointOnScreen(page, 300, 250);
+
+    await page.mouse.move(...start);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 4 });
+    await expect(page.locator('.carried-outline')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.carried-outline')).toHaveCount(0);
+    await page.mouse.up();
+    await expect(onPage(page)).toHaveCount(0);
+
+    // Let go over the panel it came from.
+    await page.mouse.move(...start);
+    await page.mouse.down();
+    await page.mouse.move(start[0] + 40, start[1] + 120, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.locator('.carried-outline')).toHaveCount(0);
+    await expect(onPage(page)).toHaveCount(0);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('dropped by the edge is moved by as little as keeps the whole of it on the page', async ({ page }) => {
+    const from = (await item(page, 'Reveal button').boundingBox())!;
+    const to = await pointOnScreen(page, 5, 4);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 5 });
+    await page.mouse.up();
+    await expect(onPage(page)).toHaveCount(2);
+    const [button] = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects as [ShapeObject];
+    expect([button.x, button.y]).toEqual([0, 0]);
+  });
+
+  test('into another lesson brings its picture’s file', async ({ page }) => {
+    await page.keyboard.press('PageUp');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await pick(page, 'o5');
+    await saveSelection(page, 'Quarters');
+
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'New Lesson' }).click();
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await item(page, 'Quarters').click();
+    await expect(onPage(page)).toHaveCount(1);
+
+    const { lesson, assets, warnings } = await savedLesson(page, 'Fresh');
+    expect(warnings).toEqual([]);
+    const [picture] = lesson.pages[0]!.objects as [ImageObject];
+    expect(picture).toMatchObject({ id: 'o1', type: 'image', x: 0, y: 0, width: 80, height: 60 });
+    expect(assets.get(picture.asset)).toEqual(quartersPng());
+  });
+});
+
+test.describe('what the folder holds', () => {
+  test('is looked at again when the window is come back to, and when the panel is opened', async ({ page }) => {
+    await openLibrary(page);
+    expect(await names(page)).toEqual([]);
+
+    await writeFolderFile(page, FOLDER, 'From Finder.op', await itemBytes());
+    await writeFolderFile(page, FOLDER, 'Another.op', await itemBytes());
+    await comeBack(page);
+    await expect.poll(() => names(page)).toEqual(['Another', 'From Finder']);
+
+    await removeFromFolder(page, FOLDER, 'Another.op');
+    await libraryButton(page).click();
+    await expect(library(page)).toHaveCount(0);
+    await libraryButton(page).click();
+    await expect.poll(() => names(page)).toEqual(['From Finder']);
+  });
+
+  test('shows a lesson file that is no item with the reason, cannot place it, and passes over what is no lesson file', async ({ page }) => {
+    await writeFolderFile(page, FOLDER, 'Broken.op', strToU8('not a zip'));
+    await writeFolderFile(page, FOLDER, 'Whole lesson.op', writeLessonFile(await shelfLesson()));
+    await writeFolderFile(page, FOLDER, 'notes.txt', strToU8('remember'));
+    await writeFolderFile(page, FOLDER, 'Good.op', await itemBytes());
+    await openLibrary(page);
+
+    await expect.poll(() => names(page)).toEqual(['Broken', 'Good', 'Whole lesson']);
+    const broken = library(page).locator('.item.unreadable').filter({ hasText: 'Broken' });
+    await expect(broken).toContainText('This file is not an OpenPresent lesson (it is not a zip archive).');
+    await expect(library(page).locator('.item.unreadable').filter({ hasText: 'Whole lesson' })).toContainText('It is a lesson of 2 pages. A library item has one.');
+    await expect(broken.getByRole('button')).toHaveCount(0);
+
+    await secondPage(page);
+    await broken.click();
+    await expect(onPage(page)).toHaveCount(0);
+    await item(page, 'Good').click();
+    await expect(onPage(page)).toHaveCount(1);
+  });
+});
+
+test.describe('removing and renaming an item', () => {
+  test.beforeEach(async ({ page }) => {
+    await writeFolderFile(page, FOLDER, 'Arrow.op', await itemBytes('Arrow'));
+    await writeFolderFile(page, FOLDER, 'Button.op', await itemBytes('Button'));
+    await openLibrary(page);
+    await expect.poll(() => names(page)).toEqual(['Arrow', 'Button']);
+  });
+
+  test('removing asks first, since the file is deleted, and deletes it only on a yes', async ({ page }) => {
+    const questions: string[] = [];
+    page.once('dialog', (dialog) => {
+      questions.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await library(page).getByRole('button', { name: 'Remove Arrow' }).click();
+    await expect.poll(() => questions).toEqual([
+      `Remove “Arrow” from the library?\n\nIts file, Arrow.op, will be deleted from the folder “${FOLDER}”. It does not go to the Trash.`,
+    ]);
+    expect(await folderFiles(page, FOLDER)).toEqual(['Arrow.op', 'Button.op']);
+    expect(await names(page)).toEqual(['Arrow', 'Button']);
+
+    page.once('dialog', (dialog) => void dialog.accept());
+    await library(page).getByRole('button', { name: 'Remove Arrow' }).click();
+    await expect.poll(() => names(page)).toEqual(['Button']);
+    expect(await folderFiles(page, FOLDER)).toEqual(['Button.op']);
+  });
+
+  test('renaming renames the file, and the same item is under its new name', async ({ page }) => {
+    const before = await readFolderFile(page, FOLDER, 'Arrow.op');
+    await library(page).getByRole('button', { name: 'Rename Arrow' }).click();
+    await expect(library(page).getByLabel('New name for Arrow')).toHaveValue('Arrow');
+    await page.keyboard.type('Pointer');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => names(page)).toEqual(['Button', 'Pointer']);
+    expect(await folderFiles(page, FOLDER)).toEqual(['Button.op', 'Pointer.op']);
+    expect(await readFolderFile(page, FOLDER, 'Pointer.op')).toEqual(before);
+  });
+
+  test('renaming to a name another item has is refused, and Esc gives it up', async ({ page }) => {
+    await library(page).getByRole('button', { name: 'Rename Arrow' }).click();
+    await page.keyboard.type('button');
+    await page.keyboard.press('Enter');
+    await expect(notice(page)).toHaveText(/There is already an item called “Button” in the library\./);
+    expect(await folderFiles(page, FOLDER)).toEqual(['Arrow.op', 'Button.op']);
+
+    // The name is still there to be changed.
+    await expect(library(page).getByLabel('New name for Arrow')).toHaveValue('button');
+    await page.keyboard.press('Escape');
+    await expect(library(page).getByLabel('New name for Arrow')).toHaveCount(0);
+    expect(await names(page)).toEqual(['Arrow', 'Button']);
+    expect(await folderFiles(page, FOLDER)).toEqual(['Arrow.op', 'Button.op']);
+  });
+});

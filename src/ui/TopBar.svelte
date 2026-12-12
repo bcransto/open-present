@@ -7,7 +7,17 @@
   import type { Files } from './files';
   import type { Session } from './session.svelte';
 
-  let { session, files, fileMenuExtras = [] }: { session: Session; files: Files; fileMenuExtras?: readonly MenuItem[] } = $props();
+  interface Props {
+    session: Session;
+    files: Files;
+    fileMenuExtras?: readonly MenuItem[];
+    /** True while the library has the place of the layers, beside the page. */
+    libraryOpen: boolean;
+    /** Told when the Library button is pressed. */
+    ontogglelibrary: () => void;
+  }
+
+  let { session, files, fileMenuExtras = [], libraryOpen, ontogglelibrary }: Props = $props();
 
   const pageNumber = $derived(session.pageIndex + 1);
 </script>
@@ -18,6 +28,16 @@
     <!-- Pages are rearranged while preparing a lesson, not while giving it. -->
     {#if session.mode === 'prep'}
       <PageMenu {session} />
+      <!-- The library is for building a lesson. It takes the place of the layers while it is open. -->
+      <button
+        type="button"
+        class="library"
+        aria-pressed={libraryOpen}
+        title={libraryOpen ? 'Show the layers again' : 'Show the library of saved objects, in place of the layers'}
+        onclick={ontogglelibrary}
+      >
+        Library
+      </button>
     {/if}
     <div class="title" title={session.name}>
       <span class="name">{session.name}</span>
@@ -236,6 +256,30 @@
 
   .ignore-locks:hover {
     background: var(--chrome-hover);
+  }
+
+  .library {
+    flex: none;
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .library:hover {
+    background: var(--chrome-hover);
+  }
+
+  .library[aria-pressed='true'] {
+    background: var(--chrome-active);
+  }
+
+  .library:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .ignore-locks[aria-pressed='true'] {

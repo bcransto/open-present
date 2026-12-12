@@ -19,7 +19,7 @@ import type { ItemRead } from '../model';
 export interface LibraryFile {
   getFile(): Promise<{ readonly lastModified: number; readonly size: number; arrayBuffer(): Promise<ArrayBuffer> }>;
   /** A write takes the file's place only when it is closed, so one that fails leaves the file as it was. */
-  createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>;
+  createWritable(): Promise<{ write(data: Uint8Array<ArrayBuffer>): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>;
 }
 
 /** As much of a folder as the library uses. */
@@ -120,7 +120,7 @@ async function write(folder: LibraryFolder, fileName: string, bytes: Uint8Array,
   let writable: Awaited<ReturnType<LibraryFile['createWritable']>> | undefined;
   try {
     writable = await (await folder.getFileHandle(fileName, { create: true })).createWritable();
-    await writable.write(bytes);
+    await writable.write(bytes as Uint8Array<ArrayBuffer>);
     await writable.close();
   } catch (error) {
     await writable?.abort().catch(() => {});
