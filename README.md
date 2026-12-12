@@ -1096,8 +1096,7 @@ fails.
   and fails if the lesson does not hold it. Where the pointer decided a number, the steps are
   given the number the app saved, so a press that landed in the wrong place would land there
   in both. It does not hold: a page part-way through a sequenced reveal, which is not built;
-  a landscape page's picture in a window of any size, since it is compared in a window chosen
-  so that the app and the tool have the sheet on the same fraction of a pixel; Chrome's own
+  Chrome's own
   windows for a file and a folder, and a folder on the Mac's disk; the classroom panel; and
   the Epson pens. Pressure is given by telling Chrome that a pen pressed, not by a pen.
 

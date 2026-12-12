@@ -73,8 +73,9 @@ import { op } from './helpers/tool';
  *     file shown by two pictures               file again
  *   Polygon: equal sides, and corner by      o12, o13                       yes   yes
  *     corner
- *   `rotation` on each kind that keeps one   o3 text, o5 ellipse, o8 ink,   yes   yes
- *                                              o11 picture, o13 polygon
+ *   `rotation` on each kind that keeps one   o3 text, o5 ellipse, o31       yes   yes
+ *                                              rectangle, o8 ink, o11
+ *                                              picture, o13 polygon
  *   A flip (which only moves points)         o6 line, o7 ink, o13 polygon   yes   yes
  *   `hidden` on each kind                    o2, o5, o8, o11, o13           yes   yes
  *   `locked` on each kind                    o1, o4, o7, o10, o12, and      yes   yes
@@ -91,6 +92,7 @@ import { op } from './helpers/tool';
  *   A shape and a polygon made in class      o21 to o25, o21 then dragged   yes   yes
  *   Something made in class and kept         o22, on Middle                 yes   yes
  *   A library item placed                    o26 to o29 on page 3           yes   yes
+ *   A landscape page, with slanted edges     page 3: o30 and o31            yes   yes
  *   A kind of object, or a field, from a     not in the lesson: neither     no    no
  *     newer version                            makes one. The fixtures hold
  *                                              them, and both keep them.
@@ -105,15 +107,6 @@ import { op } from './helpers/tool';
  *     after another are stage 11, which is not built. When it is, the lesson
  *     wants a page of them, and a picture from the app and the tool part-way
  *     through.
- *   - The picture of a landscape page in a window of any size. The app puts
- *     one in the middle of its page area, which can leave it a fraction of a
- *     pixel from where the tool has its own, since the tool is not told how
- *     deep the app's window is. Then every edge is smoothed a shade
- *     differently and the two pictures cannot be held to four pixels: in a
- *     window 1100 wide, page 3 differed in 9,322. So the window here is 1099
- *     wide, where the two fall on the same fraction while preparing and
- *     while teaching. What is drawn on the page is held to. Where a
- *     landscape page sits in other windows is not.
  *   - A text box that wraps is saved two ways, and the lesson holds one: one
  *     given a width keeps `autoWidth` as false, as o2 does, and one unticked
  *     from Fit Width to Text has no `autoWidth`. They mean the same.
@@ -124,9 +117,8 @@ import { op } from './helpers/tool';
  *     disk, the classroom panel, and the Epson pens. See Tests in the README.
  */
 test.describe('one of everything, made in the app and by the tool', () => {
-  // Deep enough that the whole of every page is in view, so the app's picture is of all of it. And 1099
-  // wide, not 1100, for the landscape page: see what this does not hold, above.
-  test.use({ viewport: { width: 1099, height: 1500 }, deviceScaleFactor: 2 });
+  // Deep enough that the whole of every page is in view, so the app's picture is of all of it.
+  test.use({ viewport: { width: 1100, height: 1500 }, deviceScaleFactor: 2 });
 
   // Two pages, the second smaller than Letter: a page takes its size from the PDF.
   const PDF = buildPdf([
@@ -433,8 +425,17 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await expect(window.locator('.op-page .op-shape')).toHaveCount(2);
     const itemFromTheApp = (await readFolderFile(window, 'Library', 'Reveal.op'))!;
     await window.locator('header').getByRole('button', { name: 'Library', exact: true }).click();
+    // And two things with slanted edges, a triangle and a turned rectangle, o30 and o31: a landscape page
+    // is put in the middle of the page area, and slanted edges are where a sheet that is a fraction of a
+    // pixel out shows most. Saved before the rectangle is turned, to learn where it was drawn.
+    await window.keyboard.press('Escape');
+    await drawShape('Polygon', [700, 60], [860, 200]);
+    await drawShape('Rectangle', [130, 330], [310, 430]);
+    const onThird = (await save()).lesson.pages[2]!.objects;
+    await pick('o31');
+    await setField(arrange.getByLabel('Angle'), '17');
 
-    // Page 4: a page of a size typed in points, with a line of text on it. o30.
+    // Page 4: a page of a size typed in points, with a line of text on it. o32.
     await window.keyboard.press('Escape');
     await window.getByRole('button', { name: 'New portrait page' }).click();
     await expect(counter(window)).toHaveText('4 / 4');
@@ -447,14 +448,15 @@ test.describe('one of everything, made in the app and by the tool', () => {
     const fromTheApp = await save();
 
     // What the app shows of each page, while preparing and while teaching: a picture, and the box each object is drawn in.
-    /** A picture of the sheet as the app shows it now, how wide the sheet is, and the box of everything drawn on it. */
+    /** A picture of the sheet as the app shows it now, how big the page area is, and the box of everything drawn on it. */
     const seenInTheApp = async (lessonPage: Page): Promise<Seen> => {
       await window.mouse.move(2, 2);
       await picturesDrawn(window, lessonPage.objects.filter((object) => object.type === 'image').length);
       if (lessonPage.background) await expectSharpBackground(window);
       const box = (await sheet(window).boundingBox())!;
       expect(box.y + box.height, 'the whole page is in view').toBeLessThanOrEqual(1500);
-      return { width: box.width, png: await sheet(window).screenshot({ scale: 'device' }), boxes: await drawnBoxes(window) };
+      const area = (await window.locator('.op-viewport').boundingBox())!;
+      return { area: `${area.width}x${area.height}`, png: await sheet(window).screenshot({ scale: 'device' }), boxes: await drawnBoxes(window) };
     };
     const inTheApp: Record<Mode, Seen[]> = { prep: [], teach: [] };
     for (const mode of MODES) {
@@ -611,12 +613,15 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'saveToLibrary', ids: ['o4', 'o2'], name: 'Reveal' },
       { do: 'placeFromLibrary', page: 3, name: 'Reveal' },
       { do: 'placeFromLibrary', page: 3, name: 'Reveal', at: droppedAt },
+      { do: 'addPolygon', page: 3, sides: 3, box: draggedBox(third.objects, 'o30'), style: lookLeftAt },
+      { do: 'addShape', page: 3, box: boxOf(onThird, 'o31'), style: lookLeftAt },
+      { do: 'setAngle', page: 3, id: 'o31', angle: 17 },
 
       // Page 4. Its width is typed, and then its height.
       { do: 'addBlankPage', orientation: 'portrait', after: 3 },
       { do: 'setPageSize', page: 4, size: [500, 792] },
       { do: 'setPageSize', page: 4, size: [500, 650] },
-      { do: 'addText', page: 4, at: placeOf(fourth.objects, 'o30'), words: 'A page of a size that was typed', style: textLeftAt },
+      { do: 'addText', page: 4, at: placeOf(fourth.objects, 'o32'), words: 'A page of a size that was typed', style: textLeftAt },
     ];
 
     const pdfFile = testInfo.outputPath('Exit.pdf');
@@ -674,7 +679,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       for (const [index, seen] of inTheApp[mode].entries()) {
         const name = `exit-page-${index + 1}-${mode}`;
         const out = testInfo.outputPath(`${name}.png`);
-        await op('draw', lessonFile, '--page', String(index + 1), '--mode', mode, '--width', String(seen.width), '--out', out);
+        await op('draw', lessonFile, '--page', String(index + 1), '--mode', mode, '--area', seen.area, '--out', out);
         expectSamePicture(testInfo, readFileSync(out), seen.png, name);
       }
     }
@@ -698,9 +703,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
   });
 });
 
-/** What the app showed of one page: a picture of it, how wide its sheet was, and the box of each object drawn. */
+/** What the app showed of one page: a picture of it, how big its page area was, and the box of each object drawn. */
 interface Seen {
-  width: number;
+  /** How big the app's page area was, as the tool is told it: `552x1456`. */
+  area: string;
   png: Buffer;
   boxes: Record<string, DrawnBox>;
 }
