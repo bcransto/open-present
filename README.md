@@ -30,7 +30,8 @@ an ordinary Chrome tab at <https://bcransto.github.io/open-present/>.
   press that moves is a drag, and one that does not is a tap.
 
 **The window, in Prep.** Layers are on the left, the page is in the middle, the controls for the
-active tool or the selected object are on the right, and the tools run down the right edge.
+active tool or the selected object are on the right, and the tools run down the right edge. The
+Library button in the top bar puts the library where the layers are, and puts the layers back.
 
 **Pages.** A portrait page fits the width of the window and scrolls. A landscape page fits whole.
 A page from a PDF takes its size from the PDF, which is kept inside the lesson and drawn from at
@@ -251,6 +252,51 @@ Ungrouping takes every member out.
   object of its own. A button shows and hides the objects it names, not their groups. Class ink is
   never in a group.
 
+**The library.** The library keeps objects to use again, in any lesson: a button with its answer, a
+number line, a set of labelled boxes. It is a folder on the Mac, such as `OpenPresent Library` in
+Documents, with one file in it for each item. So it is in Finder and in the Mac's backups, and it
+is yours: no items come with the app. It is used while preparing, and is not offered in Teach.
+
+- **The folder.** Press **Library** in the top bar, then **Choose Folder…**, once. Chrome asks to be
+  allowed to change what is in the folder. It is remembered on this Mac, for every window, and
+  **Change…** at the foot of the panel chooses another. After Chrome has been restarted it has to be
+  allowed again, as it does for a lesson's file: the panel says so, with an **Allow** button, and
+  Chrome's question has an answer that allows it every time. If the folder has been moved or
+  deleted the panel says that, and another can be chosen. The panel is never just empty.
+- **Where the panel is.** In the place of the layers, and the Library button puts the layers back.
+  The two are not wanted at once, and each has the whole side of the window while it is there. So
+  with the library open, objects are selected on the page, and not by their rows.
+- **Saving.** Select what is to be kept and press **Save Selection…**. It is given a name, which
+  starts as the name of the first thing in it, and that is its file's name: `Number line` is
+  `Number line.op`. A character a file name cannot hold, such as `/` or `:`, becomes a dash. If an
+  item already has the name, whatever its capitals, you are asked before it is replaced. Saving
+  changes nothing in the lesson.
+- **What an item keeps.** What a copy keeps: see Copy, cut, paste and duplicate. A group is saved
+  as a group, a button shows the answer saved with it, and a picture takes its file. Nothing in an
+  item is locked, and class ink is never saved.
+- **Placing.** A click on an item puts it on the page where a paste would: with its corner at the
+  page's corner, and ten points down and to the right if a copy of it is exactly there already. A
+  drag from the panel onto the page puts it where it is let go, with its middle under the pointer,
+  and it is then moved by as little as keeps the whole of it on the page. An outline of its size
+  follows the pointer on the way. `Esc` drops the drag, and so does letting go anywhere but over
+  the page. Either way it is a paste: new objects, selected and ready to be dragged, and one step
+  to undo, named Paste. Both are there because the classroom panel and a pen drag as a mouse does,
+  which makes the drag the quick way, and a click is what the keyboard can do.
+- **Renaming and removing.** The pencil under an item renames it, which renames its file. A name
+  another item has is refused. So is a change of capitals alone, which Finder can make. The bin
+  removes it, after asking: the file is deleted, and does not go to the Trash.
+- **Files from elsewhere.** Any lesson of one page that is put in the folder is an item, whoever
+  made it: saved from the app, copied from another Mac, or made by the command line tool. The
+  panel looks at the folder when it opens and whenever the window is come back to, so what was
+  done in Finder shows on the way back. A lesson file there that is no item is shown greyed, with
+  the reason: it has more than one page, nothing on its page, was saved by a newer version, or
+  cannot be read. It is not hidden, so that a file seen in Finder is never missing from the panel
+  without a word. Files that are not `.op` files, hidden files and folders inside the folder are
+  passed over.
+- **An item is a lesson.** Its file opens with File > Open like any other, to be changed and saved
+  back. Its page is the size of what was saved, in whole points, with at least half a point to
+  spare, and what was saved is at the page's corner.
+
 **Scrolling under a drag.** While an object or a selection box is being dragged, in Prep or in
 Teach, holding the pointer within 48 pixels of the top or bottom of the page area scrolls a
 portrait page, faster the nearer the edge, so a drag can reach a part of the page that was out of
@@ -395,6 +441,7 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 **Files.** File > Save writes a `.op` file wherever you choose, and later saves go to the same
 file. OpenPresent also keeps a copy of the open lesson in Chrome about a second after every
 change, and brings it back when the window is reopened, so a crash or a reload loses nothing.
+The library's items are `.op` files too, in the folder chosen for them.
 
 ## Shortcuts
 
@@ -454,7 +501,8 @@ menus read their key names from it, and a test checks that the table above match
 
 ## The lesson file
 
-A `.op` file is a zip holding one JSON document and the files it refers to:
+A `.op` file is a zip holding one JSON document and the files it refers to. A library item is
+such a file, of one page: the library adds nothing to the format.
 
 ```
 energy-transfer.op
@@ -558,7 +606,7 @@ src/
 ├── tools/       select, text, shape, pen, eraser, hand
 ├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
 │   └── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
-├── storage/     files on disk, the autosaved copy in the browser, and what is remembered on this Mac
+├── storage/     files on disk, the library's folder, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool
 ├── keymap.ts    every shortcut
@@ -567,7 +615,8 @@ cli/             the command line tool
 tests/
 ├── unit/        Vitest, in plain Node
 ├── render/      Playwright, in Chromium, against the built site
-└── fixtures/    saved .op files, kept from every format version
+├── fixtures/    saved .op files, kept from every format version
+└── library/     a library item, kept from when the library was built
 ```
 
 `format/` and `model/` use no browser code, so they can be reused outside the browser. The unit
@@ -707,6 +756,36 @@ which says where pasted and duplicated copies land on a page. A dragged copy doe
 copies while it is under way, and saves either by calling the one editing function for it. Fresh ids and re-pointed links come from `copiesOf` in `src/model/references.ts`, which
 duplicating a page uses too.
 
+The library is in four places, each with one job, and adds no rule of its own about what is
+copied or pasted. `src/model/library.ts` turns a clip into an item and an item into a clip, with no
+screen and no folder. `libraryItemOf` makes the lesson: a blank page onto which the clip is pasted
+at the corner, by the editing function `placeObjects`, and then cut to the size of what is on it.
+So an item holds copies exactly as a paste makes them. `clipOfItem` is `copyObjects` on everything
+on an item's page, and placing it is `pasteObjects`, or `placeObjects` for an item dropped at a
+point. `placeObjects` is a paste told where to land: it shares `copiesOnto` with the rest, and
+lands whole on the page as a dropped picture does. `readLibraryItem` says whether a file is an
+item, and why not. An item's file name (`itemFileName`), and which file a save goes to without
+writing over another unasked (`fileForItem`), are there too, and the app and the tool both ask.
+
+`src/storage/library.ts` lists the folder and saves, removes and renames a file in it. It names no
+browser type: it asks for as much of a folder as it uses (`LibraryFolder`), which Chrome's folder
+gives and so does the folder in memory that its unit tests use. A file that has not changed since
+it was last listed is not read again, and its entry is the very one it was, so its picture in the
+panel is not drawn again. A rename writes the new file before it deletes the old. Choosing the
+folder and asking to be allowed to use it are in `src/storage/disk.ts` with the Open and Save
+windows. The folder's handle is remembered in `src/storage/kept-folder.ts`, in a browser database
+of its own: it cannot be written as text for local storage, and adding to the autosave's database
+would stop a window still open on the old layout from starting.
+
+`Library` in `src/ui/library.svelte.ts` is the library in the window: how the folder stands, which
+is always one of five things for the panel to show, and what the panel's buttons do. It looks at
+the folder again when asked, and a look that finishes late does not put back what a later one
+found. The session gives it the selection as an item (`selectionAsItem`) and takes an item to
+place (`placeItem`). `LibraryPanel.svelte` shows it. A press on an item is followed by
+`followPointer`, as a row of the layers is, so a drag from the panel keeps the rules every drag
+keeps. `ItemPicture.svelte` draws an item with `ObjectLayer`, which is what draws a page's
+objects, and takes the ids off what it drew: nothing in the panel is an object of the page.
+
 What is grouped with what is worked out in `src/model/groups.ts`, from the page alone, since a
 group is only an id its members share. `wholeGroups` in `src/model/selection.ts` gives what a
 click, a Shift-click or a box selects along with what it landed on: the Select tool asks it, and a
@@ -807,6 +886,10 @@ npm run op -- draw lesson.op --all --out pictures/
 npm run op -- run steps.json --pdf worksheet.pdf --out lesson.op --draw pictures/
 ```
 
+```bash
+npm run op -- run steps.json --lesson lesson.op --library "OpenPresent Library" --out lesson.op
+```
+
 - **check** says whether a file is a lesson this version can open.
 - **describe** prints each page and object, with the box every object covers where it was
   prepared, and how far it has been moved in class.
@@ -819,7 +902,8 @@ npm run op -- run steps.json --pdf worksheet.pdf --out lesson.op --draw pictures
 - **run** builds a lesson from a list of steps and saves it. It starts from an empty lesson, from
   one given with `--lesson`, or from a PDF given with `--pdf`, which makes one page for each page
   of the PDF as New from PDF does. With `--draw` it then draws every page into a folder, so a
-  lesson can be built and looked at in one go.
+  lesson can be built and looked at in one go. With `--library` it is given the folder the library
+  is kept in, for the steps that save items there and place items from it.
 
 A step names one thing a person can do in the app, and is carried out by the same function the
 app's own tool calls:
@@ -840,8 +924,8 @@ Objects are numbered as they are made: `o1`, `o2` and so on, and strokes of clas
 it says otherwise, with `"page": 2`. A step that deletes, copies, moves or sizes a page has to say
 which.
 
-There is a step for every function in `src/model/edit.ts`, under the function's own name, and one
-each for `undo` and `redo`:
+There is a step for every function in `src/model/edit.ts` that is something a person does, under
+the function's own name, one each for `undo` and `redo`, and two for the library:
 
 | Steps | What they do |
 | --- | --- |
@@ -857,6 +941,7 @@ each for `undo` and `redo`:
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
 | `groupObjects`, `ungroupObjects` | make one group of two or more objects, with whatever any of them was grouped with, and take objects and the rest of their groups out of them |
 | `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects`, `dragCopies` | copy or cut objects, paste what was last copied or cut onto a page, duplicate objects in place, and drag copies of objects as far as `"by"`, as a drag with Option held does |
+| `saveToLibrary`, `placeFromLibrary` | save objects to the library as an item of a `"name"`, as Save Selection does, and put the item of a `"name"` on a page: where a paste lands, as a click on it does, or with the top-left corner of it all `"at"` a point, as a drag leaves it |
 
 There is no step for selecting. A step names the objects it acts on by their ids, and selecting,
 by a click, a box or Select All, changes nothing in a lesson. So a step acts on exactly the
@@ -869,19 +954,32 @@ puts on the Mac's clipboard, and a paste reads it back the same way. It is not t
 so the tool cannot paste what was copied in the app, or the other way about. A paste or a duplicate
 says which objects it made, as `ids`.
 
+The library is how the tool carries objects from one lesson file to another, and how it adds to
+the library the app uses. It is the same folder of the same files: give it with `--library`. One
+run saves objects from a lesson as an item, and another places that item in a different lesson,
+with its group, its button's answer and its picture's file. An item is found by its name whatever
+its capitals, as a Mac finds a file. A step never writes over an item that has the name unless it
+says `"replace": true`. The folder is made if it is not there. Items are written to it only once
+every step has been done, as the lesson is, so a run that stops part-way leaves the folder as it
+was. `saveToLibrary` says which file it wrote, as `file`, and the run lists them as
+`savedToLibrary`. An item is an ordinary lesson, so `check`, `describe` and `draw` work on its
+file. The tool does not rename or remove an item: that is a file to rename or delete.
+
 A picture a step adds is read from the file the step names, looked for from the folder the list
 of steps is in, and taken into the lesson as the app takes one in: a file that is not a picture
 stops the run, and one that is too big is made smaller.
 
 What each one takes is set out in `Step` in `src/headless/steps.ts`. The table of steps there is
-typed from `edit.ts`, so an editing function added without a step does not compile.
+typed from `edit.ts`, so an editing function added without a step does not compile. `placeObjects`
+is the one editing function with no step of its own name. A person pastes at a point only by
+dragging an item out of the library, so it is reached through `placeFromLibrary` with `"at"`.
 
 A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
 height for a text box, a handle an object does not have, a tap on a button that is hidden, a move,
 a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
-before anything has been copied, a group with a kind of object from a newer version in it, a flip of anything but a line, ink or a polygon, a turn
+before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a flip of anything but a line, ink or a polygon, a turn
 or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12 or in a box a drag would draw nothing in, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink and a polygon's corners are kept on the page. A polygon given fewer than three corners is not drawn, and the
 step says it did nothing, as the app draws nothing.
@@ -890,7 +988,8 @@ step says it did nothing, as the app draws nothing.
 very pictures the app is checked against. And a lesson that uses every kind of step, built once in
 the app with the mouse and once by the tool, must be the same file to the byte, with the same
 pictures while preparing, while teaching, and after a button has been tapped. That test fails if
-there is a kind of step it does not use, so a new one has to be added to it.
+there is a kind of step it does not use, so a new one has to be added to it. It saves an item to
+the library by hand and by the tool, and the two item files must be the same to the byte as well.
 
 The same file holds the tool's picture of a page under the revealer to the app's: wholly covered,
 and with the cover where a drag left it and a button tapped on the part that shows. It checks too
@@ -949,6 +1048,20 @@ fails.
   another page, and between two windows with different lessons. A browser run for a test keeps a
   clipboard of its own, so they do not touch what you have copied on the Mac. It also means they
   do not prove the Mac's own clipboard carries a clip from one Chrome window to another.
+- **Library tests**. The unit tests cover what an item is made of and read as
+  (`tests/unit/model/library.test.ts`) and the folder (`tests/unit/storage/library.test.ts`), with
+  a folder in memory standing in for the one on disk. `library.spec.ts` drives the panel in the
+  app. Chrome's window for choosing a folder cannot be driven from a test, so a stand-in chooses a
+  folder in the browser's private file system, as for Open and Save. Listing, reading, writing and
+  deleting in it are the app's real code on real files. A folder there is always allowed, so what
+  Chrome says about a folder, and what the teacher answers when asked, are stood in for as well.
+  So these things are not tested, and were not tried by hand either: Chrome's own folder window
+  and its question, and that Chrome asks again after a restart and stops asking when told to
+  allow it every time; a folder on the Mac's disk, where two names that differ only in capitals
+  are one file, which is why the rule for a name that is taken is tested by itself; a folder kept
+  in iCloud or on a network drive; and a file changing in Finder while the app reads it. A drag
+  from the panel is made with the mouse and not with a finger or a pen. One item file, kept from
+  when the library was built, is read by a unit test, as a fixture is: `tests/library/`.
 - **Revealer tests**, in `revealer.spec.ts`, turn the revealer on and off, pull its cover with the
   mouse and with one emulated finger, and reload the window to see that on or off was remembered.
   No test puts two fingers on the cover. The one about scrolling over it turns the mouse's wheel,
@@ -1031,8 +1144,12 @@ The live app changes only when a branch is merged into `main`.
 
 ## Not built yet
 
-Being built now, a stage at a time: objects that appear one after another, and a library
-of saved objects.
+Being built now, a stage at a time: objects that appear one after another.
+
+Not built in the library: folders inside the folder, searching, and putting the items in an order
+of your own: they are in order of their names. An item is not changed in place: it is saved again
+under its name, or its file is opened as a lesson. The panel does not rename or remove a file it
+cannot read as an item. Nothing ships with the app.
 
 Not built: two Epson pens writing at the same time. They take turns.
 
