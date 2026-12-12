@@ -155,18 +155,21 @@ const SMALLEST_PICTURE_SIDE = 1;
 /** The least the box around a polygon's corners can be made across or down, in points, for the same reason. */
 const SMALLEST_POLYGON_SIDE = 1;
 
-/** A change with only the numbers that were given, each as `limit` leaves it. */
+/** A length or a place as it is saved, to a hundredth of a point, and never minus nothing. */
+const saved = (value: number): number => toHundredths(value) + 0;
+
+/**
+ * A change with only the numbers that were given, each as `limit` leaves it
+ * and then as it is saved: a number that was typed can have any digits.
+ */
 function given(to: FrameChange, limit: (field: FrameField, value: number) => number = (_field, value) => value): Partial<Record<FrameField, number>> {
   const numbers: Partial<Record<FrameField, number>> = {};
   for (const field of ['x', 'y', 'width', 'height'] as const) {
     const value = to[field];
-    if (value !== undefined) numbers[field] = limit(field, value);
+    if (value !== undefined) numbers[field] = saved(limit(field, value));
   }
   return numbers;
 }
-
-/** A length or a place as it is saved, to a hundredth of a point, and never minus nothing. */
-const saved = (value: number): number => toHundredths(value) + 0;
 
 /** An angle as it is saved: from 0 up to but not including 360, to a hundredth of a degree. */
 function fullTurn(degrees: number): number {
@@ -636,7 +639,8 @@ export function frameOf(object: LessonObject): Frame | null {
  * two ends. A text box takes its place and its width, never less than ten
  * points, and from then on wraps at that width. A picture takes the box, and
  * given only a width or only a height keeps its proportions: the other
- * follows. A polygon has its corners spread through the box. `null` for a number the object does not have, as a text box has no
+ * follows. A polygon has its corners spread through the box. Whatever number
+ * is given, what is saved is on the hundredths of a point. `null` for a number the object does not have, as a text box has no
  * height and ink has none at all.
  */
 export function fitPatch(object: LessonObject, to: FrameChange): ObjectPatch | null {

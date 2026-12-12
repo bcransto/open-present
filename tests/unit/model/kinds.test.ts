@@ -154,6 +154,19 @@ describe('the change that fits an object to a box', () => {
     expect(fitPatch(text, { x: 40 })).toEqual({ x: 40 });
   });
 
+  it('puts every number it is given on the hundredths of a point, as a typed 100.123 is not what is saved', async () => {
+    const { text, shape, line } = await oneOfEach();
+    const typed = { x: 100.123, y: 59.996, width: 240.005, height: 80.004 };
+    expect(fitPatch(shape, typed)).toEqual({ x: 100.12, y: 60, width: 240.01, height: 80 });
+    expect(fitPatch(line, { x: 100.123, y: 59.996, width: -40.127, height: -0.004 })).toEqual({ x: 100.12, y: 60, width: -40.13, height: 0 });
+    expect(fitPatch(text, { x: 100.123, y: 59.996, width: 240.005 })).toMatchObject({ x: 100.12, y: 60, width: 240.01 });
+    expect(fitPatch(picture, typed)).toEqual({ x: 100.12, y: 60, width: 240.01, height: 80 });
+    expect(fitPatch(picture, { x: 100.123, width: 100 })).toEqual({ x: 100.12, width: 100, height: 75 });
+    // The least a thing can be is held to before the number is rounded, so nothing is rounded below it.
+    expect(fitPatch(shape, { width: 0.996 })).toEqual({ width: 1 });
+    expect(fitPatch(text, { width: 9.999 })).toMatchObject({ width: 10 });
+  });
+
   it('has no answer for ink, or for a kind from a newer build', async () => {
     const { ink } = await oneOfEach();
     for (const object of [ink, star]) expect(fitPatch(object, { x: 10 })).toBeNull();
