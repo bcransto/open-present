@@ -1,12 +1,13 @@
+import { isTextObject } from '../format';
 import type { AssetMap, LessonObject, Page } from '../format';
-import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, isLocked, rotationOf, turnHandleOf } from '../model';
+import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, holdOf, isLocked, rotationOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
-import { handleHold } from './handle-hold';
+import { handleHold, wordsComeFirst } from './handle-hold';
 import { InkLayer } from './ink-element';
 import { ObjectLayer } from './object-layer';
 import { Overlay } from './overlay';
-import type { ShownHandles } from './overlay';
+import type { HeldPart, ShownHandles } from './overlay';
 import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
 import { createTextRuler } from './text-box';
@@ -177,7 +178,20 @@ export class PageView {
     if (!turn) return null;
     const resize = handlesOf(object, page, this.measureText);
     const turned = rotationOf(object);
-    return { resize, hold: handleHold(resize, this.#scale, turned), turn, turned };
+    return { resize, hold: handleHold(resize, this.#scale, turned), turn, turned, held: this.#heldBeforeHandles(object, page) };
+  }
+
+  /**
+   * The part of an object that is pressed before its handles are: where a
+   * text box's words are, which the model says, when they are too short on
+   * screen to be dragged by with a handle over them, which `wordsComeFirst`
+   * says. `null` otherwise, and for every other kind, which is picked up by
+   * the whole of its box and has its middle clear of its handles.
+   */
+  #heldBeforeHandles(object: LessonObject, page: Page): HeldPart | null {
+    const held = isTextObject(object) ? holdOf(object, page, this.measureText) : null;
+    if (!held || !wordsComeFirst(held.box.width, this.#scale)) return null;
+    return { of: object.id, box: held.box, about: held.about };
   }
 
   /**

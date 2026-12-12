@@ -17,6 +17,21 @@ export interface ShownHandles {
   turn: readonly [x: number, y: number];
   /** How far the object is turned, in degrees clockwise, so that its handles are drawn turned with it. */
   turned: number;
+  /**
+   * The part of the object that is pressed before its handles are: the words
+   * of a text box, when they are short. They can lie right at a side of its
+   * box, under the handle there, and they are the only place it can be
+   * dragged by. `null` when no part of it is: see `wordsComeFirst`.
+   */
+  held: HeldPart | null;
+}
+
+/** A part of an object's box, as it is drawn: where it is before the object is turned, and the point it is turned about. */
+export interface HeldPart {
+  /** The id of the object it is part of. */
+  of: string;
+  box: Bounds;
+  about: readonly [x: number, y: number];
 }
 
 /** What is shown of a polygon while it is drawn corner by corner, beside the polygon its corners make so far. */
@@ -73,8 +88,9 @@ function cursorFor(handle: string, turned: number): string {
  * part of the lesson: the box being dragged to select with, the handles the
  * one selected object is resized and turned by, the copies a drag is about to
  * leave, the corners of a polygon being drawn, and the revealer's cover while teaching. It lies above every object,
- * the class ink and a text box being typed in. Only a handle and the cover
- * take a press: the rest lets it through to the page. At rest, with nothing
+ * the class ink and a text box being typed in. Only a handle, the words of a
+ * selected text box when they are short, which lie over its handles, and the cover take a press:
+ * the rest lets it through to the page. At rest, with nothing
  * selected and the revealer off, it is empty, so a page looks exactly as it
  * did without it.
  */
@@ -86,6 +102,8 @@ export class Overlay {
   readonly #handle = new Map<string, HTMLDivElement>();
   /** The handle the object is turned by, while it shows. */
   #turn: HTMLDivElement | null = null;
+  /** The part of the object that is pressed before its handles, while it has one. */
+  #held: HTMLDivElement | null = null;
   /** What holds the copies being dragged, while there are any. */
   #copies: HTMLDivElement | null = null;
   /** The revealer's cover, while there is one. */
@@ -134,6 +152,7 @@ export class Overlay {
       this.#handles = null;
       this.#handle.clear();
       this.#turn = null;
+      this.#held = null;
       return;
     }
     if (!this.#handles) {
@@ -174,6 +193,37 @@ export class Overlay {
     }
     this.#turn.style.left = `${shown.turn[0]}px`;
     this.#turn.style.top = `${shown.turn[1]}px`;
+    this.#showHeld(shown.held, turn);
+  }
+
+  /**
+   * Lays the part of the object that is pressed before its handles over
+   * them, or takes it away. It is empty and unseen. A press on it is a press
+   * on the object, which it names, and not on a handle that lies under it.
+   *
+   * @param turn how far the object is turned, as the `rotate` its handles have
+   */
+  #showHeld(held: HeldPart | null, turn: string): void {
+    if (!held) {
+      this.#held?.remove();
+      this.#held = null;
+      return;
+    }
+    if (!this.#held) {
+      this.#held = document.createElement('div');
+      this.#held.className = 'op-held';
+      this.#handles!.append(this.#held);
+    }
+    const { box, about } = held;
+    this.#held.dataset.heldId = held.of;
+    const style = this.#held.style;
+    style.left = `${box.left}px`;
+    style.top = `${box.top}px`;
+    style.width = `${box.width}px`;
+    style.height = `${box.height}px`;
+    // Turned about the point the object is, which need not be a point of this part of it.
+    style.transformOrigin = `${about[0] - box.left}px ${about[1] - box.top}px`;
+    style.rotate = turn;
   }
 
   /**

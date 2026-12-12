@@ -325,6 +325,73 @@ test.describe('a new text box starts with a width', () => {
   });
 });
 
+test.describe('a short label that has just been typed, and is still selected', () => {
+  const arrange = (page: Page) => page.getByRole('region', { name: 'Arrange' });
+  const shown = async (page: Page, field: 'X' | 'W'): Promise<number> => Number(await arrange(page).getByLabel(field, { exact: true }).inputValue());
+  /** Presses at a place on screen, drags by an amount in screen pixels and lets go. */
+  const dragFrom = async (page: Page, x: number, y: number, by: [number, number]): Promise<void> => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by[0] / 2, y + by[1] / 2, { steps: 3 });
+    await page.mouse.move(x + by[0], y + by[1], { steps: 3 });
+    await page.mouse.up();
+  };
+  /** Types one letter with the Text tool, which leaves its box selected, with a handle at each side of it. */
+  const typeALetter = async (page: Page): Promise<void> => {
+    await page.keyboard.press('t');
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('A');
+    await page.keyboard.press('Escape');
+    await expect(boxes(page)).toContainClass('is-selected');
+    await expect(page.locator('[data-handle="left"]')).toHaveCount(1);
+  };
+
+  test('is dragged by its letter, though the handle at that side of its box lies over the letter', async ({ page }) => {
+    await typeALetter(page);
+    const [x, width] = [await shown(page, 'X'), await shown(page, 'W')];
+    const box = (await boxes(page).boundingBox())!;
+    const handle = (await page.locator('[data-handle="left"]').boundingBox())!;
+    // Four pixels in from the left edge is on the letter, and inside the handle's hold.
+    expect(handle.x + handle.width).toBeGreaterThan(box.x + 4);
+    await dragFrom(page, box.x + 4, box.y + box.height / 2, [60, 40]);
+    // Moved, and not made narrower.
+    expect(await shown(page, 'W')).toBe(width);
+    expect(await shown(page, 'X')).toBeGreaterThan(x + 40);
+  });
+
+  test('is dragged by its letter when it is set to the right, where the other handle is', async ({ page }) => {
+    await typeALetter(page);
+    await textControls(page).getByRole('button', { name: 'Align right', exact: true }).click();
+    const [x, width] = [await shown(page, 'X'), await shown(page, 'W')];
+    const box = (await boxes(page).boundingBox())!;
+    await dragFrom(page, box.x + box.width - 4, box.y + box.height / 2, [-60, 40]);
+    expect(await shown(page, 'W')).toBe(width);
+    expect(await shown(page, 'X')).toBeLessThan(x - 40);
+  });
+
+  test('is still resized by its handles, from the part of each that is clear of the letter', async ({ page }) => {
+    await typeALetter(page);
+    const [x, width] = [await shown(page, 'X'), await shown(page, 'W')];
+    const box = (await boxes(page).boundingBox())!;
+    // Just outside the left edge: the handle's own, where no words are.
+    await dragFrom(page, box.x - 4, box.y + box.height / 2, [40, 0]);
+    expect(await shown(page, 'X')).toBeGreaterThan(x + 20);
+    expect(await shown(page, 'W')).toBeLessThan(width - 20);
+    // And the handle at the far side, which is nowhere near the letter, by its middle.
+    const narrower = await shown(page, 'W');
+    const right = (await page.locator('[data-handle="right"]').boundingBox())!;
+    await dragFrom(page, right.x + right.width / 2, right.y + right.height / 2, [-50, 0]);
+    expect(await shown(page, 'W')).toBeLessThan(narrower - 30);
+  });
+
+  test('is typed in by a double-click on its letter', async ({ page }) => {
+    await typeALetter(page);
+    const box = (await boxes(page).boundingBox())!;
+    await page.mouse.dblclick(box.x + 4, box.y + box.height / 2);
+    await expect(editor(page)).toHaveText('A');
+  });
+});
+
 test.describe('the Select tool', () => {
   test.beforeEach(async ({ page }) => {
     await addText(page, 200, 150, 'Kinetic energy');

@@ -73,7 +73,11 @@ that hugs its words is all words. It is always inside the box, and never narrowe
 the box is deep, unless the box is: a single letter is held by about a square, so that it can be
 hit with a finger or a pen, made wider the way the box sets its lines and never past its edge. The empty part is passed through even while the box is selected, so that the next
 label can be started beside one just typed. A selected box still shows its whole width, with its
-outline and its handles where they were, and they work as before.
+outline and its handles where they were, and they work as before. One thing is new. A handle
+reaches a little way into the box from its side, which is where the words begin or end, and over
+a letter or two it would cover them, so that the box could not be dragged at all. So where the
+words are narrower on screen than two handles, about 40 pixels, a press on them is the box's, and
+the handle at that side is taken by the half of it that is outside the box.
 
 Only picking up goes by the words. Everything else goes by the box, as before: lining up and
 spacing out, the size in the Arrange controls, what a library item covers, what keeps a box on

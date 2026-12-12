@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HANDLE_HOLD, SMALLEST_HANDLE_HOLD, handleHold } from '../../../src/view/handle-hold';
+import { HANDLE_HOLD, SMALLEST_HANDLE_HOLD, handleHold, wordsComeFirst } from '../../../src/view/handle-hold';
 
 /** The eight handles of a box, from its top-left corner round. */
 const box = (left: number, top: number, width: number, height: number): Array<{ at: [number, number] }> =>
@@ -57,5 +57,21 @@ describe('how wide the hold of a handle is on screen', () => {
 
   it('is 20 pixels where there are no handles to make room for', () => {
     expect(handleHold([], 1)).toBe(20);
+  });
+});
+
+describe('whether a text box’s words are pressed before the handle that lies over them', () => {
+  it('is so for words too short on screen to be clear of a handle: narrower than two holds', () => {
+    // A single letter is held by about a square: 22.5 points for 18 point text.
+    expect(wordsComeFirst(22.5, 1)).toBe(true);
+    expect(wordsComeFirst(39.9, 1)).toBe(true);
+    // From two holds across, a handle covers a quarter of them at most, and both are easy to take.
+    expect(wordsComeFirst(40, 1)).toBe(false);
+    expect(wordsComeFirst(120, 1)).toBe(false);
+  });
+
+  it('goes by the size on screen, as a handle’s hold does', () => {
+    expect(wordsComeFirst(22.5, 2)).toBe(false);
+    expect(wordsComeFirst(60, 0.5)).toBe(true);
   });
 });

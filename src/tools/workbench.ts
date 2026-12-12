@@ -265,11 +265,13 @@ export class Workbench {
     const pointer = event instanceof PointerEvent ? event : null;
     const target = event.target instanceof Element ? event.target : null;
     const objectElement = target?.closest<HTMLElement>('[data-object-id]');
+    // The words of the selected text box are laid over its handles, and say whose they are.
+    const held = target?.closest<HTMLElement>('[data-held-id]');
     return {
       point: this.#view.pagePoint(event.clientX, event.clientY),
       clientX: event.clientX,
       clientY: event.clientY,
-      objectId: objectElement?.dataset.objectId ?? null,
+      objectId: objectElement?.dataset.objectId ?? held?.dataset.heldId ?? null,
       handle: target?.closest<HTMLElement>('[data-handle]')?.dataset.handle ?? null,
       shiftKey: event.shiftKey,
       // Only a pen reports how hard it is pressing.

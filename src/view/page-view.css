@@ -278,6 +278,20 @@
   background: #fff;
 }
 
+/* The words of the selected text box, laid over its handles when they are
+   short: overlay.ts puts it where the model says a text box is picked up. A
+   text box is dragged only by its words, and they can lie right at a side of
+   its box, under the handle there. So a press on them is the box's, and the
+   handle keeps the part of its hold that is clear of them. It is empty and
+   unseen. */
+.op-held {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+}
+
 /* The handle the one selected object is turned by: a round one, off the
    middle of its top edge. As easy to take hold of as the others: 20 pixels
    across, with a ring of 12 to see. */
