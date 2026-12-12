@@ -106,9 +106,12 @@ export interface Size {
 export interface TextSize extends Size {
   /**
    * Where the words are across the box: how far in from its left edge they
-   * begin, and how far they reach from there. It is the widest of the box's
-   * lines, set to the left, the middle or the right as the box sets them. A
-   * box that hugs its words is all words: 0, and its width.
+   * begin, and how far they reach from there. It is one stretch that holds
+   * every line of the box, each where the box sets it: from where the
+   * leftmost line begins to where the rightmost ends. As measured, it can
+   * reach a little past the box's edge, by the spaces that hang at the end
+   * of a wrapped line, so the beginning can be less than nothing. A box that
+   * hugs its words is all words: 0, and its width.
    */
   words: { left: number; width: number };
 }

@@ -9,6 +9,7 @@ import { inkBounds, inkPoint } from './ink';
 import { corner, fittedCorners, polygonBounds, polygonFrame } from './polygon';
 import { shapeBounds } from './shape';
 import type { Paint } from './shape';
+import { textHold } from './text-hold';
 
 /**
  * What the editor has to be told about a kind of object. Each kind is set out
@@ -302,15 +303,10 @@ interface Held {
 /** A box that is picked up by the whole of itself. */
 const whole = (box: Bounds): Held => ({ box, hold: box });
 
-/**
- * A text box's own box, and where in it its words are, from one measuring:
- * one rectangle round all its lines, where the box sets them, and as deep as
- * the box.
- */
+/** A text box's own box, and the part of it where its words are, which `textHold` says, from one measuring. */
 function textHeld(text: TextObject, page: Page, measureText: TextMeasurer): Held {
-  const { width, height, words } = measureText(text, page.size[0]);
-  const box = { left: text.x, top: text.y, width, height };
-  return { box, hold: { left: text.x + words.left, top: text.y, width: words.width, height } };
+  const size = measureText(text, page.size[0]);
+  return { box: { left: text.x, top: text.y, width: size.width, height: size.height }, hold: textHold(text, size) };
 }
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
