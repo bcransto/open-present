@@ -180,6 +180,19 @@ describe('saving an item to the library folder', () => {
     expect(folder.names).toEqual(['Mass.op']);
   });
 
+  it('says plainly when the folder will not have a file of that name at all', async () => {
+    const folder = new MemoryFolder();
+    folder.refused.add('Con.op');
+    await expect(saveToLibrary(folder, 'Con', await bytesOf('Con'))).rejects.toEqual(
+      new LibraryError('Chrome will not make a file called “Con.op” in the library’s folder. Give the item another name.'),
+    );
+    folder.put('Arrow.op', await bytesOf('Arrow'));
+    await expect(renameInLibrary(folder, 'Arrow.op', 'Con')).rejects.toEqual(
+      new LibraryError('Chrome will not make a file called “Con.op” in the library’s folder. Give the item another name.'),
+    );
+    expect(folder.names).toEqual(['Arrow.op']);
+  });
+
   it('says so when the file cannot be written, and leaves no empty file of that name', async () => {
     const folder = new MemoryFolder();
     folder.unwritable.add('Arrow.op');

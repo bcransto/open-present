@@ -19,6 +19,8 @@ export class MemoryFolder implements LibraryFolder {
   readonly unwritable = new Set<string>();
   /** The names of files that cannot be read. */
   readonly unreadable = new Set<string>();
+  /** Names the folder will not have for a file at all, as Chrome refuses some names in a folder on disk. */
+  readonly refused = new Set<string>();
   /** The names of files that the folder lists and will not open at all. */
   readonly locked = new Set<string>();
   /**
@@ -66,6 +68,7 @@ export class MemoryFolder implements LibraryFolder {
 
   async getFileHandle(asked: string, options: { create?: boolean } = {}): Promise<LibraryFile> {
     this.#check();
+    if (this.refused.has(asked)) throw new TypeError('Name is not allowed.');
     const kept = this.#kept(asked);
     if (kept === undefined) {
       if (!options.create) throw new DOMException('A requested file or directory could not be found.', 'NotFoundError');

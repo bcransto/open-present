@@ -130,6 +130,10 @@ async function heldAs(folder: LibraryFolder, fileName: string): Promise<'file' |
   } catch (error) {
     if (isMissing(error)) return 'nothing';
     if (error instanceof Error && error.name === 'TypeMismatchError') return 'not-a-file';
+    // A name the folder will not have for a file at all. Chrome keeps some from a folder on disk, and says so this way.
+    if (error instanceof TypeError) {
+      throw new LibraryError(`Chrome will not make a file called “${fileName}” in the library’s folder. Give the item another name.`, error);
+    }
     throw error;
   }
 }
@@ -182,6 +186,7 @@ export async function saveToLibrary(folder: LibraryFolder, name: string, bytes: 
       return named;
     }
   } catch (error) {
+    if (error instanceof LibraryError) throw error;
     throw new LibraryError(`“${shown}” could not be saved to the library.`, error);
   }
   throw new LibraryError(`“${shown}” could not be saved to the library: there is a folder called “${inTheWay}” in the way.`);
@@ -227,6 +232,7 @@ export async function renameInLibrary(folder: LibraryFolder, fileName: string, n
     await folder.removeEntry(fileName);
     return { ok: true, fileName: wanted };
   } catch (error) {
+    if (error instanceof LibraryError) throw error;
     throw new LibraryError(`“${itemNameOf(fileName)}” could not be renamed.`, error);
   }
 }
