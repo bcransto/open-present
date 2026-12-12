@@ -71,8 +71,11 @@ its words are" is one rectangle: as wide as the longest line, where the box sets
 left, the middle or the right, and as deep as the box. It is turned with a turned box, and a box
 that hugs its words is all words. It is always inside the box, and never narrower than one line of
 the box is deep, unless the box is: a single letter is held by about a square, so that it can be
-hit with a finger or a pen, made wider the way the box sets its lines and never past its edge. The empty part is passed through even while the box is selected, so that the next
-label can be started beside one just typed. A selected box still shows its whole width, with its
+hit with a finger or a pen, made wider the way the box sets its lines and never past its edge. The empty part is passed through even while the box is selected, so that once a
+label has been typed and finished, with `Esc` or a click away from it, the next can be started
+beside it. While a box is still being typed in it is otherwise: the whole width of it takes a
+click, to put the caret anywhere in it, so a click beside the words moves the caret and starts no
+new box. A selected box still shows its whole width, with its
 outline and its handles where they were, and they work as before. One thing is new. A handle
 reaches a little way into the box from its side, which is where the words begin or end, and over
 a letter or two it would cover them, so that the box could not be dragged at all. So where the
