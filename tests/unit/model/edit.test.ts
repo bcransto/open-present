@@ -247,30 +247,43 @@ describe('pages', () => {
 describe('text', () => {
   const style = { ...DEFAULT_TEXT_STYLE, bold: true };
 
-  it('adds a box that hugs its words, on top of the middle layer, with its fields in the saved order', async () => {
+  it('adds a box that wraps at the width a new box is given, on top of the middle layer, with its fields in the saved order', async () => {
     const { doc, page } = await open();
     const id = doc.newId('o');
-    run(doc, edit.addText(page(), id, { x: 40, y: 50 }, 'Momentum', style, 77.5));
+    run(doc, edit.addText(page(), id, { x: 40, y: 50 }, 'Momentum', style));
 
     const added = byId<TextObject>(page(), id);
-    expect(added).toEqual({ id, type: 'text', layer: 'middle', z: 8, x: 40, y: 50, width: 77.5, autoWidth: true, text: 'Momentum', ...style });
+    // Half the width of its page, which is 612 across. It says nothing of hugging its words: it wraps.
+    expect(added).toStrictEqual({ id, type: 'text', layer: 'middle', z: 8, x: 40, y: 50, width: 306, text: 'Momentum', ...style });
     expect(Object.keys(added)).toEqual([
-      'id', 'type', 'layer', 'z', 'x', 'y', 'width', 'autoWidth', 'text', 'fontSize', 'bold', 'italic', 'align', 'color',
+      'id', 'type', 'layer', 'z', 'x', 'y', 'width', 'text', 'fontSize', 'bold', 'italic', 'align', 'color',
     ]);
     expect(doc.undoLabel).toBe('Add Text');
+  });
+
+  it('adds a narrower box where there is not the room for that before the page’s right edge', async () => {
+    const { doc, page, second } = await open();
+    const near = doc.newId('o');
+    run(doc, edit.addText(page(), near, { x: 500, y: 50 }, 'Momentum', style));
+    expect(byId<TextObject>(page(), near).width).toBe(112);
+    // The second page is 792 across.
+    const wide = doc.newId('o');
+    run(doc, edit.addText(second(), wide, { x: 40, y: 50 }, 'Momentum', style));
+    expect(byId<TextObject>(second(), wide).width).toBe(396);
   });
 
   it('saves a new box on the hundredths of a point, wherever the click that placed it fell', async () => {
     const { doc, page } = await open();
     const id = doc.newId('o');
     // A click on a page drawn at an odd size is at no round number of points.
-    run(doc, edit.addText(page(), id, { x: 75.74697580645162, y: 32.464285714285715 }, 'Momentum', style, 77.5));
-    expect(byId<TextObject>(page(), id)).toMatchObject({ x: 75.75, y: 32.46 });
+    run(doc, edit.addText(page(), id, { x: 375.74697580645162, y: 32.464285714285715 }, 'Momentum', style));
+    // Its width is from where it was put, and is on the hundredths too.
+    expect(byId<TextObject>(page(), id)).toMatchObject({ x: 375.75, y: 32.46, width: 236.25 });
   });
 
   it('adds nothing for words with nothing to see in them', async () => {
     const { page } = await open();
-    expect(edit.addText(page(), 'o99', { x: 40, y: 50 }, '  \n ', style, 10)).toBeNull();
+    expect(edit.addText(page(), 'o99', { x: 40, y: 50 }, '  \n ', style)).toBeNull();
   });
 
   it('changes the words of a box that hugs them, and keeps its new width', async () => {

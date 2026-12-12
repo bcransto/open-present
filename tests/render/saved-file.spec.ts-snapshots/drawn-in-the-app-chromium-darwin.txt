@@ -22,13 +22,13 @@
           "x": 52.46,
           "y": 32.46,
           "width": 206.19,
-          "autoWidth": true,
           "text": "Kinetic energy",
           "fontSize": 30,
           "bold": true,
           "italic": true,
           "align": "left",
-          "color": "#c0392b"
+          "color": "#c0392b",
+          "autoWidth": true
         },
         {
           "id": "o2",
@@ -296,8 +296,7 @@
           "z": 0,
           "x": 90.51,
           "y": 59.13,
-          "width": 129.13,
-          "autoWidth": true,
+          "width": 396,
           "text": "Second page of two",
           "fontSize": 14,
           "bold": false,

@@ -42,7 +42,7 @@ import type { Paint, ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
 import { facePatch, turnPatch } from './turn';
 import type { StackPatch, StackShift } from './stack';
-import { hugWidth, isBlank } from './text';
+import { hugWidth, isBlank, newTextBoxWidth } from './text';
 import type { TextStyle } from './text';
 
 /**
@@ -195,33 +195,20 @@ function measuredAgain(object: LessonObject, patch: ObjectPatch, pageWidth: numb
 // ---- Text ----
 
 /**
- * Adds a text box, as typing one does. It hugs its words until it is given a
- * width. `null` if there is nothing to see in the words.
+ * Adds a text box, as typing one does. It wraps at the width a new box is
+ * given, which `newTextBoxWidth` says: a share of its page, or as far as the
+ * page's right edge. It hugs its words only once it is told to, with
+ * `setFitsWidth`. `null` if there is nothing to see in the words.
  *
- * @param measuredWidth how wide the words were when typed, kept as the box's width
+ * @param at where its top-left corner goes, in points
  */
-export function addText(
-  page: Page,
-  id: string,
-  at: { x: number; y: number },
-  words: string,
-  style: TextStyle,
-  measuredWidth: number,
-): Command | null {
+export function addText(page: Page, id: string, at: { x: number; y: number }, words: string, style: TextStyle): Command | null {
   if (isBlank(words)) return null;
-  const object: TextObject = {
-    id,
-    type: 'text',
-    layer: 'middle',
-    z: nextZ(page, 'middle'),
-    // A click is wherever the pointer was on the screen. What is saved is on the hundredths.
-    x: toHundredths(at.x) + 0,
-    y: toHundredths(at.y) + 0,
-    width: measuredWidth,
-    autoWidth: true,
-    text: words,
-    ...style,
-  };
+  // A click is wherever the pointer was on the screen. What is saved is on the hundredths.
+  const x = toHundredths(at.x) + 0;
+  const y = toHundredths(at.y) + 0;
+  const width = newTextBoxWidth(page.size[0], x);
+  const object: TextObject = { id, type: 'text', layer: 'middle', z: nextZ(page, 'middle'), x, y, width, text: words, ...style };
   return addObject(page.id, object, 'Add Text');
 }
 

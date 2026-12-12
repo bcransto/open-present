@@ -105,7 +105,11 @@ export type Step =
   | { do: 'setPageSize'; page: number; size: [width: number, height: number] }
 
   // ---- Text ----
-  /** Types a text box with its top-left corner at a point. It hugs its words. */
+  /**
+   * Types a text box with its top-left corner at a point. It wraps at the
+   * width a new box is given, as one typed in the app does: half its page, or
+   * as far as the page's right edge. `setFitsWidth` makes it hug its words.
+   */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
   /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. */
   | { do: 'editText'; page?: number; id: string; words: string; style?: Partial<TextStyle> }
@@ -573,7 +577,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   // ---- Text ----
 
-  addText({ doc, measureText }, step) {
+  addText({ doc }, step) {
     const words = cleanText(step.words);
     // As when typing in the app: a box with nothing to see in it is not kept, and takes no id.
     if (isBlank(words)) return { did: null };
@@ -581,10 +585,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const style: TextStyle = { ...DEFAULT_TEXT_STYLE, ...lookFrom(step.style, TEXT_LOOK, 'style') };
     const [x, y] = step.at;
     const id = doc.newId('o');
-    // The box hugs its words, so it is as wide as they measure in this formatting.
-    const typed: TextObject = { id, type: 'text', layer: 'middle', z: 0, x, y, width: 1, autoWidth: true, text: words, ...style };
-    const width = hugWidth(measureText(typed, page.size[0]).width);
-    return { did: carryOut(doc, edit.addText(page, id, { x, y }, words, style, width)), id };
+    return { did: carryOut(doc, edit.addText(page, id, { x, y }, words, style)), id };
   },
 
   editText({ doc, measureText }, step) {

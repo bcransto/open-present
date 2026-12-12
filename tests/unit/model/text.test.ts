@@ -8,6 +8,7 @@ import {
   drawOrder,
   isBlank,
   keepOnPage,
+  newTextBoxWidth,
   nextZ,
   placeTextBox,
   textStyleOf,
@@ -70,6 +71,37 @@ describe('placeTextBox', () => {
   it('keeps the box on the page for a click at the very top or bottom', () => {
     expect(placeTextBox([100, 2], 40, LETTER)).toEqual([100, 0]);
     expect(placeTextBox([611, 791], 18, LETTER)).toEqual([602, 779.75]);
+  });
+
+  it('puts the box on the hundredths of a point, wherever on the screen the click fell', () => {
+    expect(placeTextBox([75.74697580645162, 43.714285714285715], 18, LETTER)).toEqual([75.75, 32.46]);
+  });
+});
+
+describe('the width of a new text box', () => {
+  it('is half the width of its page, whatever size the page is', () => {
+    expect(newTextBoxWidth(612, 72)).toBe(306);
+    expect(newTextBoxWidth(792, 72)).toBe(396);
+    expect(newTextBoxWidth(960, 72)).toBe(480);
+    expect(newTextBoxWidth(500, 0)).toBe(250);
+  });
+
+  it('stops at the right edge of the page for a box that starts too near it for that', () => {
+    expect(newTextBoxWidth(612, 306)).toBe(306);
+    expect(newTextBoxWidth(612, 400)).toBe(212);
+    expect(newTextBoxWidth(612, 590)).toBe(22);
+  });
+
+  it('is never narrower than a text box can be made, even for a box that starts beyond the page', () => {
+    // A click is kept ten points inside the right edge, which is as narrow as a text box goes.
+    expect(newTextBoxWidth(612, 602)).toBe(10);
+    expect(newTextBoxWidth(612, 608)).toBe(10);
+    expect(newTextBoxWidth(612, 700)).toBe(10);
+  });
+
+  it('is on the hundredths of a point', () => {
+    expect(newTextBoxWidth(500.25, 0)).toBe(250.13);
+    expect(newTextBoxWidth(612, 400.337)).toBe(211.66);
   });
 });
 

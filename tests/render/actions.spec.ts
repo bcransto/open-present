@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { fakeDisk, readDiskFile, setDisk } from './helpers/disk';
-import { addText, drag, layers, prep, sheet, teach, undoButton, viewport } from './helpers/page';
+import { addText, drag, fitToText, layers, prep, sheet, teach, undoButton, viewport } from './helpers/page';
 
 const action = (page: Page) => page.getByRole('region', { name: 'Action' });
 /** A shape, found by its label. */
@@ -275,6 +275,8 @@ test.describe('other kinds of button', () => {
     await page.getByRole('region', { name: 'Pen' }).getByRole('button', { name: 'Marker' }).click();
     await drag(page, [85, 125], [130, 125]);
     await addText(page, 150, 125, 'tap');
+    // As wide as its word, so that its middle is over the button.
+    await fitToText(page);
     await page.keyboard.press('Escape');
     await teach(page);
     const box = (await button(page, 'Reveal').boundingBox())!;

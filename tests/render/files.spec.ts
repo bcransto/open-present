@@ -164,9 +164,10 @@ test.describe('saving', () => {
       text: 'Energy of motion',
       bold: true,
       color: '#c0392b',
-      autoWidth: true,
       layer: 'middle',
     });
+    // A new text box wraps, which it says by carrying no field for it.
+    expect(opened.lesson.pages[0]!.objects[1]).not.toHaveProperty('autoWidth');
     expect(opened.lesson.pages[1]!.objects[0]).toMatchObject({ text: 'Potential energy', fontSize: 30, align: 'center' });
     // One PDF for all three pages, byte for byte the file that was imported.
     expect([...opened.assets.values()]).toEqual([PDF]);

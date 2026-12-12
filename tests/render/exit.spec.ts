@@ -61,12 +61,15 @@ import { op } from './helpers/tool';
  *     or a size typed in points                size both start at). To the
  *                                              file each is only a size.
  *   The layers Base, Middle, Upper, Class    page 1, and page 2 for Class   yes   yes
- *   Text: hugging its words or wrapping at   o1 hugs, o2 wraps, over two    yes   yes
- *     a width, bold, italic, each way of       lines, and o3 is set right
- *     setting its lines, a colour
+ *   Text: hugging its words or wrapping at   o1 was told to hug, o2 wraps,  yes   yes
+ *     a width, bold, italic, each way of       over two lines, and o3 is
+ *     setting its lines, a colour              set right
+ *   Text at the width a new box is given:    o14 and o32 are half their     yes   yes
+ *     half its page, or as far as its edge     pages, and o3 stops at the
+ *                                              edge of its
  *   Text that wraps, saved the one way it    o2 was given a width, and o33  yes   yes
- *     now is, however it came to wrap          was unticked. Neither has an
- *                                              `autoWidth`.
+ *     now is, however it came to wrap          was ticked and unticked.
+ *                                              Neither has an `autoWidth`.
  *   Shape: rectangle, ellipse, line, with    o4, o5, o6                     yes   yes
  *     a fill or none, an outline or none,
  *     an outline's width, a label              (o4 and o5 have labels)
@@ -232,7 +235,8 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // Page 1, as it is prepared. Each thing as it is when new: o1 to o13.
     await type([80, 90], 'Exit test');
     await type([80, 170], 'Wraps at a width', 'and is set in the middle');
-    await type([360, 100], 'Show the note');
+    // To the right of the heading's box, which is half the page wide whatever its words: a click on that would type in it.
+    await type([400, 100], 'Show the note');
     await drawShape('Rectangle', [80, 250], [220, 300]);
     await drawShape('Ellipse', [290, 180], [420, 260]);
     // A line that runs up and to the left.
@@ -263,8 +267,9 @@ test.describe('one of everything, made in the app and by the tool', () => {
     const born = (await save()).lesson.pages[0]!.objects;
     expect(born.map((object) => object.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8', 'o9', 'o10', 'o11', 'o12', 'o13']);
 
-    // Changed from the controls. The heading, on Upper.
+    // Changed from the controls. The heading, told to hug its words and put on Upper.
     await pick('o1');
+    await arrange.getByLabel('Fit width to text').check();
     await text.getByRole('button', { name: 'Bold', exact: true }).click();
     await setField(text.getByLabel('Size'), '30');
     await text.getByRole('group', { name: 'Colour' }).getByRole('button', { name: 'Red', exact: true }).click();
@@ -454,9 +459,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await setField(window.getByLabel('Page height'), '650');
     await window.keyboard.press('Escape');
     await type([60, 80], 'A page of a size that was typed');
-    // And a text box that came to wrap the other way. One given a width, as o2 was, and one unticked from
-    // Fit Width to Text, o33, are saved alike: neither says anything of whether it hugs its words.
+    // And a text box that came to wrap the other way. One given a width, as o2 was, and one told to fit its
+    // words and then not to, o33, are saved alike: neither says anything of whether it hugs its words.
     await type([60, 150], 'Told not to fit its words');
+    await arrange.getByLabel('Fit width to text').check();
     await arrange.getByLabel('Fit width to text').uncheck();
 
     const fromTheApp = await save();
@@ -577,7 +583,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // Page 1, as each thing was when new. A text box was typed in the size the controls then stood at: 18.
     typedAt(born, 'o1', [80, 90], 18);
     typedAt(born, 'o2', [80, 170], 18);
-    typedAt(born, 'o3', [360, 100], 18);
+    typedAt(born, 'o3', [400, 100], 18);
     drawnAt(born, 'o4', [80, 250], [220, 300]);
     drawnAt(born, 'o5', [290, 180], [420, 260]);
     drawnAt(born, 'o6', [240, 340], [80, 310]);
@@ -649,6 +655,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'addPolygon', points: byId<PolygonObject>(born, 'o13').points },
 
       // Changed, as from the controls.
+      { do: 'setFitsWidth', id: 'o1', fits: true },
       { do: 'restyleText', ids: ['o1'], style: { bold: true } },
       { do: 'restyleText', ids: ['o1'], style: { fontSize: 30 } },
       { do: 'restyleText', ids: ['o1'], style: { color: RED } },
@@ -744,6 +751,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'setPageSize', page: 4, size: [500, 650] },
       { do: 'addText', page: 4, at: placeOf(fourth.objects, 'o32'), words: 'A page of a size that was typed', style: textLeftAt },
       { do: 'addText', page: 4, at: placeOf(fourth.objects, 'o33'), words: 'Told not to fit its words', style: textLeftAt },
+      { do: 'setFitsWidth', page: 4, id: 'o33', fits: true },
       { do: 'setFitsWidth', page: 4, id: 'o33', fits: false },
     ];
 
@@ -779,6 +787,12 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // unticked carry no `autoWidth`, where the first used to carry it as false.
     expect(byId(fromTheApp.lesson.pages[0]!.objects, 'o2')).not.toHaveProperty('autoWidth');
     expect(byId(fourth.objects, 'o33')).not.toHaveProperty('autoWidth');
+    // A new text box is half as wide as its page, or stops at its page's right edge. The first page is 612
+    // across, the second 540 and the fourth 500, and o3 was typed 400 across the first.
+    expect(['o1', 'o2'].map((id) => byId<TextObject>(born, id).width)).toEqual([306, 306]);
+    expect(byId<TextObject>(born, 'o3').width).toBe(toHundredths(612 - byId<TextObject>(born, 'o3').x));
+    expect(byId<TextObject>(second.objects, 'o14').width).toBe(270);
+    expect(byId<TextObject>(fourth.objects, 'o32').width).toBe(250);
     // Two things on the list cannot be told from the lesson, since nothing in it says where an object came
     // from. The ellipse that is now on Middle was made in class, and kept:
     expect([byId(inClass, 'o22').layer, kept.layer]).toEqual(['class', 'middle']);

@@ -110,6 +110,7 @@ export {
   hugWidth,
   isBlank,
   keepOnPage,
+  newTextBoxWidth,
   placeTextBox,
   textStyleOf,
 } from './text';

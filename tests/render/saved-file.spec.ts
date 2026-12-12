@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { FORMAT_VERSION, readLessonFile, writeLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { diskCalls, fakeDisk, readDiskFile } from './helpers/disk';
-import { addText, counter, importPdf, prep, selectRows, setField, shapeKindButton as shapeKind, sheet, stroke, swatch, teach } from './helpers/page';
+import { addText, counter, fitToText, importPdf, prep, selectRows, setField, shapeKindButton as shapeKind, sheet, stroke, swatch, teach } from './helpers/page';
 
 /**
  * Builds a lesson with the app's own tools, one of everything, saves it, and
@@ -37,6 +37,10 @@ import { addText, counter, importPdf, prep, selectRows, setField, shapeKindButto
  * long tails of digits, and two shapes that were then moved landed a
  * hundredth from where they had. And a text box that wraps says so by
  * carrying no `autoWidth`, where one given a width carried it as false.
+ * A new text box now starts half as wide as its page, and wraps. So the
+ * heading is ticked to fit its words, which this test did not do before: its
+ * `autoWidth` is where a ticked box has it, after its other fields. And the
+ * text on the second page, which is not ticked, is half that page wide.
  */
 const PDF = buildPdf([{ width: 612, height: 792, gray: 0.94, text: 'Forces' }]);
 
@@ -65,8 +69,9 @@ async function drawTheLesson(page: Page): Promise<void> {
   await expect(counter(page)).toHaveText('1 / 1');
   await expect(page.locator('canvas.op-background')).toBeVisible();
 
-  // Text that hugs its words, then restyled from the controls.
+  // Text told to hug its words, then restyled from the controls.
   await addText(page, 60, 50, 'Kinetic energy');
+  await fitToText(page);
   await text(page).getByRole('button', { name: 'Bold', exact: true }).click();
   await text(page).getByRole('button', { name: 'Red', exact: true }).click();
   await setField(text(page).getByLabel('Size'), '30');

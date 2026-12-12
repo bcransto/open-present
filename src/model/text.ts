@@ -1,5 +1,7 @@
 import type { TextAlign, TextObject } from '../format';
 import { KEEP_ON_PAGE } from './arrange';
+import { toHundredths } from './ink';
+import { NARROWEST_TEXT_BOX } from './kinds';
 
 /** The formatting of a text box. It applies to the whole box, not to words inside it. */
 export interface TextStyle {
@@ -58,11 +60,42 @@ export function keepOnPage(
 /**
  * Where a new text box goes for a click at `point`: its left edge at the
  * click, and its first line centred on it, the way the I-beam cursor suggests.
+ * It is put on the hundredths of a point, as it will be saved, so that the
+ * box typed in is where and as wide as the box that is kept.
  */
 export function placeTextBox(
   point: readonly [number, number],
   fontSize: number,
   pageSize: readonly [number, number],
 ): [x: number, y: number] {
-  return keepOnPage(point[0], point[1] - (fontSize * TEXT_LINE_HEIGHT) / 2, pageSize);
+  const [x, y] = keepOnPage(point[0], point[1] - (fontSize * TEXT_LINE_HEIGHT) / 2, pageSize);
+  return [toHundredths(x) + 0, toHundredths(y) + 0];
+}
+
+/**
+ * How wide a new text box is, as a share of the width of its page: half.
+ *
+ * A share and not a number of points, because pages come in several sizes:
+ * half of any page is a box that is on it, with room beside it, where 300
+ * points is half a Letter page and most of a small one. This is the one place
+ * that says how wide a new box is. `newTextBoxWidth` is the one function that
+ * reads it, so whatever is to say it instead has one place to be given.
+ */
+const NEW_TEXT_BOX_SHARE = 0.5;
+
+/**
+ * The width a new text box wraps at: `NEW_TEXT_BOX_SHARE` of its page, to a
+ * hundredth of a point. One that starts too near the page's right edge for
+ * that stops at the edge instead, so that what is typed in it is on the page,
+ * and is never narrower than a text box can be made. Its left edge stays
+ * where it was put: that is where the click was.
+ *
+ * The box being typed in and the box that is saved both ask here, and so
+ * does a step of the command line tool.
+ *
+ * @param x where the box's left edge is, in points
+ */
+export function newTextBoxWidth(pageWidth: number, x: number): number {
+  const wanted = Math.min(NEW_TEXT_BOX_SHARE * pageWidth, pageWidth - x);
+  return toHundredths(Math.max(NARROWEST_TEXT_BOX, wanted));
 }

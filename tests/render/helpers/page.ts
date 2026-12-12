@@ -89,6 +89,14 @@ export async function addText(page: Page, x: number, y: number, words: string): 
   await expect(page.locator('.op-text-editor')).toHaveCount(0);
 }
 
+/**
+ * Ticks Fit Width to Text for the one text box that is selected, so that it
+ * hugs its words, as a label does. A new box wraps at half its page until then.
+ */
+export async function fitToText(page: Page): Promise<void> {
+  await page.getByRole('region', { name: 'Arrange' }).getByLabel('Fit width to text').check();
+}
+
 /** Starts a new lesson from a PDF, as choosing one in the File menu does. */
 export async function importPdf(page: Page, name: string, bytes: Uint8Array): Promise<void> {
   await page.locator('input[type="file"][aria-label="PDF to start a new lesson from"]').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });

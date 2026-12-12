@@ -1,6 +1,6 @@
 import { isTextObject } from '../format';
 import type { TextObject } from '../format';
-import { edit, findObject, isBlank, placeTextBox, rotationOf, textStyleOf, wholeGroups } from '../model';
+import { edit, findObject, isBlank, newTextBoxWidth, placeTextBox, rotationOf, textStyleOf, wholeGroups } from '../model';
 import type { PageView } from '../view/page-view';
 import { TextBoxEditor } from '../view/text-box-editor';
 import type { Workspace } from './types';
@@ -37,21 +37,22 @@ export class TextEditing {
     const page = workspace.page;
     const [x, y] = placeTextBox(point, style.fontSize, page.size);
 
-    const look = { ...style, x, y, width: 1, autoWidth: true };
+    // As wide as it will be saved, and wrapping there, so what is typed is seen as it will be kept.
+    const look = { ...style, x, y, width: newTextBoxWidth(page.size[0], x), autoWidth: false };
     const box = new TextBoxEditor(this.#view.surface, this.#view.ruler, look, '', page.size[0]);
     this.#box = box;
     workspace.beginEditing(
       {
         restyle: (next) => box.restyle(next),
         commit: () => {
-          const { text, width } = box.read();
+          const { text } = box.read();
           const typed = workspace.textStyle;
           this.#close(box);
           // A box left empty is discarded, and takes no id.
           if (isBlank(text)) return;
 
           const id = workspace.newId('o');
-          const command = edit.addText(page, id, { x, y }, text, typed, width);
+          const command = edit.addText(page, id, { x, y }, text, typed);
           if (command) workspace.run(command);
           workspace.select([id]);
         },

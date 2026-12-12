@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
-import { addText, clickPage, drag, dragRow, layers, placeOf, rowsIn, selectRows, sheet, undoButton } from './helpers/page';
+import { addText, clickPage, drag, dragRow, fitToText, layers, placeOf, rowsIn, selectRows, sheet, undoButton } from './helpers/page';
 
 const group = (page: Page, name: 'Class' | 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
 /** A row in the layers panel, found by the object's name. */
@@ -306,8 +306,11 @@ test.describe('the Arrange controls', () => {
 
   test('a text box that hugs its words shows the width it is drawn at, after its formatting changes', async ({ page }) => {
     await addText(page, 100, 150, 'Kinetic energy');
+    await fitToText(page);
     const box = boxNamed(page, 'Kinetic energy');
     const scale = (await sheetBox(page)).width / 612;
+    // It is as wide as its words now, and not the half of the page it was when new.
+    expect((await placeOf(page, box)).width / scale).toBeLessThan(200);
     /** How far the number in the W field is from the box's width on the page, in points. */
     const off = async (): Promise<number> =>
       Math.abs(Number(await field(page, 'W').inputValue()) - (await placeOf(page, box)).width / scale);
@@ -329,6 +332,10 @@ test.describe('the Arrange controls', () => {
   test('give a text box a width to wrap at, or let it fit its text again', async ({ page }) => {
     await addText(page, 100, 150, 'Kinetic energy is the energy of motion');
     const box = boxNamed(page, 'Kinetic energy');
+    // A new box wraps, at half the width of its page.
+    await expect(arrange(page).getByLabel('Fit width to text')).not.toBeChecked();
+    await expect(field(page, 'W')).toHaveValue('306');
+    await fitToText(page);
     const oneLine = (await placeOf(page, box)).height;
     await expect(arrange(page).getByLabel('Fit width to text')).toBeChecked();
     await expect(arrange(page).getByLabel('H', { exact: true })).toHaveCount(0);
@@ -553,6 +560,8 @@ test.describe('text and shapes together', () => {
   test('a shape moved to Upper sits above text in Middle, and one moved to Base sits under it', async ({ page }) => {
     await addShape(page, 'Cover', [100, 100], [300, 180]);
     await addText(page, 120, 140, 'Answer');
+    // As wide as its word, so that its middle is well inside the shape.
+    await fitToText(page);
     const answer = boxNamed(page, 'Answer');
     const origin = await sheetBox(page);
     const textBox = (await answer.boundingBox())!;

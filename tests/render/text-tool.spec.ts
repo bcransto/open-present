@@ -220,6 +220,109 @@ test.describe('the Text tool', () => {
   });
 });
 
+test.describe('a new text box starts with a width', () => {
+  const arrange = (page: Page) => page.getByRole('region', { name: 'Arrange' });
+  /** Where a box is and how wide, as shares of the sheet's width, so that it reads the same at any zoom. */
+  const across = async (page: Page, locator: Locator) => {
+    const wide = (await sheet(page).boundingBox())!.width;
+    const place = await placeOf(page, locator);
+    return { left: place.left / wide, right: place.right / wide, width: place.width / wide, height: place.height };
+  };
+  /** Clicks the page with the Text tool, a share of the way across the sheet. */
+  const clickAcross = async (page: Page, share: number, y: number): Promise<void> => {
+    await page.keyboard.press('t');
+    await clickPage(page, (await sheet(page).boundingBox())!.width * share, y);
+  };
+
+  test('it is half as wide as its page before anything is typed, with a line for the caret', async ({ page }) => {
+    await clickAcross(page, 0.2, 150);
+    await expect(editor(page)).toBeFocused();
+    const empty = await across(page, editor(page));
+    expect(empty.left).toBeCloseTo(0.2, 2);
+    expect(empty.width).toBeCloseTo(0.5, 2);
+
+    // One line deep while empty, and no deeper or wider for a first word.
+    await page.keyboard.type('Kinetic');
+    const typed = await across(page, editor(page));
+    expect(typed.height).toBeGreaterThan(10);
+    expect(empty.height).toBeCloseTo(typed.height, 0);
+    expect(typed.width).toBeCloseTo(0.5, 2);
+  });
+
+  test('what is typed wraps at that width, and the box that is saved is the box that was typed in', async ({ page }) => {
+    await clickAcross(page, 0.2, 150);
+    await page.keyboard.type('Kinetic');
+    const oneLine = (await across(page, editor(page))).height;
+    await page.keyboard.type(' energy is the energy an object has because it is moving, and the faster it moves the more it has');
+    const typed = await across(page, editor(page));
+    expect(typed.width).toBeCloseTo(0.5, 2);
+    expect(typed.height).toBeGreaterThan(oneLine * 2.5);
+
+    await page.keyboard.press('Escape');
+    await expect(editor(page)).toHaveCount(0);
+    const saved = await across(page, boxes(page));
+    expect(saved.left).toBeCloseTo(typed.left, 3);
+    expect(saved.width).toBeCloseTo(typed.width, 3);
+    expect(saved.height).toBeCloseTo(typed.height, 0);
+    // It wraps at a width of its own: half of a page 612 points across.
+    await expect(arrange(page).getByLabel('Fit width to text')).not.toBeChecked();
+    await expect(arrange(page).getByLabel('W', { exact: true })).toHaveValue('306');
+  });
+
+  test('a click too near the right edge for that gives a box that stops at the edge', async ({ page }) => {
+    await clickAcross(page, 0.8, 150);
+    await page.keyboard.type('Kinetic energy is the energy of motion');
+    const typed = await across(page, editor(page));
+    expect(typed.left).toBeCloseTo(0.8, 2);
+    expect(typed.right).toBeCloseTo(1, 2);
+
+    await page.keyboard.press('Escape');
+    const saved = await across(page, boxes(page));
+    expect(saved.right).toBeCloseTo(1, 2);
+    expect(saved.height).toBeCloseTo(typed.height, 0);
+  });
+
+  test('it is half of whatever page it is on', async ({ page }) => {
+    await page.getByRole('button', { name: 'New landscape page' }).click();
+    await expect(counter(page)).toHaveText('2 / 2');
+    await clickAcross(page, 0.2, 150);
+    expect((await across(page, editor(page))).width).toBeCloseTo(0.5, 2);
+    await page.keyboard.type('Wide');
+    await page.keyboard.press('Escape');
+    // A landscape Letter page is 792 points across.
+    await expect(arrange(page).getByLabel('W', { exact: true })).toHaveValue('396');
+  });
+
+  test('a click in the empty part of a box that is there types in that box', async ({ page }) => {
+    await clickAcross(page, 0.2, 150);
+    await page.keyboard.type('Kinetic');
+    await page.keyboard.press('Escape');
+    // Well to the right of the word, and still inside the box.
+    await clickAcross(page, 0.6, 150);
+    await expect(editor(page)).toHaveText('Kinetic');
+    await page.keyboard.press('Escape');
+    await expect(boxes(page)).toHaveCount(1);
+  });
+
+  test('ticking Fit Width to Text makes it hug its words, and unticking leaves it that wide', async ({ page }) => {
+    await clickAcross(page, 0.2, 150);
+    await page.keyboard.type('Kinetic');
+    await page.keyboard.press('Escape');
+    const points = (await sheet(page).boundingBox())!.width / 612;
+
+    await arrange(page).getByLabel('Fit width to text').check();
+    const hugging = await placeOf(page, boxes(page));
+    expect(hugging.width / points).toBeLessThan(100);
+    // The width shown is the width it is drawn at, and not the half a page it had.
+    const shown = Number(await arrange(page).getByLabel('W', { exact: true }).inputValue());
+    expect(Math.abs(shown - hugging.width / points)).toBeLessThan(0.1);
+
+    await arrange(page).getByLabel('Fit width to text').uncheck();
+    expect((await placeOf(page, boxes(page))).width).toBeCloseTo(hugging.width, 0);
+    await expect(arrange(page).getByLabel('W', { exact: true })).toHaveValue(String(shown));
+  });
+});
+
 test.describe('the Select tool', () => {
   test.beforeEach(async ({ page }) => {
     await addText(page, 200, 150, 'Kinetic energy');

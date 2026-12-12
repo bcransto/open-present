@@ -141,7 +141,7 @@ export type FrameField = keyof Frame;
 export type FrameChange = { readonly [F in FrameField]?: number };
 
 /** The narrowest a text box can be made, in points. */
-const NARROWEST_TEXT_BOX = 10;
+export const NARROWEST_TEXT_BOX = 10;
 
 /**
  * The least a rectangle or an ellipse can be made across or down, in points.

@@ -43,7 +43,9 @@ describe('building a lesson from steps', () => {
     expect(validateLesson(lesson)).toMatchObject({ ok: true });
     const [question, button, answer] = lesson.pages[0]!.objects as [TextObject, ShapeObject, TextObject];
     // New text and shapes get what a new one gets in the app, unless the step says otherwise.
-    expect(question).toMatchObject({ x: 60, y: 50, fontSize: 18, bold: false, autoWidth: true, width: 27 * 9 });
+    // A new text box wraps at half the width of its page, and says nothing of hugging its words.
+    expect(question).toMatchObject({ x: 60, y: 50, fontSize: 18, bold: false, width: 306 });
+    expect(question).not.toHaveProperty('autoWidth');
     expect(button).toMatchObject({ shape: 'rect', fill: '#d6ecf3', label: 'Reveal', onTap: { toggle: ['o3'] } });
     expect(answer).toMatchObject({ bold: true, hidden: true });
   });
@@ -118,6 +120,7 @@ describe('a step for each thing a person can do in the app', () => {
 
   it('changes the words in a text box, as typing in it does', () => {
     const context = built();
+    runSteps(context, [{ do: 'setFitsWidth', id: 'o1', fits: true }, { do: 'setFitsWidth', id: 'o3', fits: true }]);
     expect(
       did(context, [
         { do: 'editText', id: 'o1', words: 'What is power measured in?\n' },
@@ -149,10 +152,12 @@ describe('a step for each thing a person can do in the app', () => {
 
   it('changes the formatting of text boxes, and measures again the ones that hug their words', () => {
     const context = built();
+    // The question is told to hug its words. The answer wraps at the width it was given when new.
+    runSteps(context, [{ do: 'setFitsWidth', id: 'o1', fits: true }]);
     // A shape among them is passed over, as it is when the text controls are used on a mixed selection.
     expect(did(context, [{ do: 'restyleText', ids: ['o1', 'o2', 'o3'], style: { fontSize: 24 } }])).toEqual(['Change Text']);
     expect(object<TextObject>(context, 'o1')).toMatchObject({ fontSize: 24, width: 27 * 12 });
-    expect(object<TextObject>(context, 'o3')).toMatchObject({ fontSize: 24, bold: true, width: 9 * 12 });
+    expect(object<TextObject>(context, 'o3')).toMatchObject({ fontSize: 24, bold: true, width: 306 });
     expect(did(context, [{ do: 'restyleText', ids: ['o1'], style: { fontSize: 24 } }])).toEqual([null]);
   });
 
@@ -1077,9 +1082,9 @@ describe('the library, from steps', () => {
     expect(results).toEqual([{ step: 'saveToLibrary', did: 'Save to Library', file: 'Reveal- a button.op' }]);
     expect(context.doc.lesson).toEqual(before);
     expect([...context.library!.keys()]).toEqual(['Reveal- a button.op']);
-    // The button was at 60, 120 and is 120 by 40. Its answer, 81 across, was at 220, 128.
+    // The button was at 60, 120 and is 120 by 40. Its answer, 306 across as a new text box is, was at 220, 128.
     const page = itemIn(context, 'Reveal- a button.op');
-    expect(page.size).toEqual([242, 41]);
+    expect(page.size).toEqual([467, 41]);
     expect(page.objects).toMatchObject([
       { id: 'o1', x: 0, y: 0, label: 'Reveal', onTap: { toggle: ['o2'] } },
       { id: 'o2', x: 160, y: 8, text: 'The joule', hidden: true },
