@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { clipAssets, readLessonFile, validateLesson, writeLessonFile } from '../../../src/format';
@@ -202,5 +204,47 @@ describe('the file an item is saved in', () => {
     expect(fileForItem(files, 'arrow', 'refuse')).toEqual({ ok: false, why: 'taken', fileName: 'Arrow.op' });
     // Replaced, it keeps the file it had, and so the name as it was written.
     expect(fileForItem(files, 'arrow', 'replace')).toEqual({ ok: true, fileName: 'Arrow.op' });
+  });
+});
+
+describe('an item kept from when the library was built', () => {
+  // Written once, on 12 December 2026, and never rewritten: see tests/library/README.md.
+  const kept = new Uint8Array(readFileSync(fileURLToPath(new URL('../../library/Reveal with a picture.op', import.meta.url))));
+
+  it('is still read as an item: a lesson of one page with what was saved at its corner', () => {
+    const read = readLibraryItem(kept);
+    if (!read.ok) throw new Error(read.why);
+    const { lesson, assets } = read.item;
+    expect(lesson).toMatchObject({ formatVersion: 2, title: 'Reveal with a picture' });
+    expect(lesson.pages).toHaveLength(1);
+    expect(lesson.pages[0]).toMatchObject({ id: 'p1', size: [222, 131], background: null });
+    expect(lesson.pages[0]!.objects).toMatchObject([
+      { id: 'o1', type: 'shape', x: 0, y: 0, width: 120, height: 40, label: 'Reveal', onTap: { toggle: ['o2'] } },
+      { id: 'o2', type: 'text', x: 148, y: 10, text: 'The joule', hidden: true, autoWidth: true },
+      { id: 'o3', type: 'image', x: 8, y: 85, width: 40, height: 30, group: 'g1' },
+      { id: 'o4', type: 'polygon', group: 'g1' },
+    ]);
+    // The button was locked when it was saved, and nothing in an item is.
+    expect(lesson.pages[0]!.objects.some((object) => 'locked' in object)).toBe(false);
+    const picture = lesson.pages[0]!.objects[2] as ImageObject;
+    expect([...assets.keys()]).toEqual([picture.asset]);
+  });
+
+  it('still places what it held: the button with its answer, the group as a group, and the picture’s file', () => {
+    const read = readLibraryItem(kept);
+    if (!read.ok) throw new Error(read.why);
+    const clip = clipOfItem(read.item);
+    const doc = new LessonDocument(blankLesson());
+    doc.takeAssets(clipAssets(clip));
+    doc.execute(edit.placeObjects(doc.lesson.pages[0]!, clip, [100, 200], (kind) => doc.newId(kind), measureText)!);
+    expect(validateLesson(doc.lesson)).toMatchObject({ ok: true });
+    expect(doc.lesson.pages[0]!.objects).toMatchObject([
+      { id: 'o1', type: 'shape', x: 100, y: 200, onTap: { toggle: ['o2'] } },
+      { id: 'o2', type: 'text', x: 248, y: 210, hidden: true },
+      { id: 'o3', type: 'image', x: 108, y: 285, group: 'g1' },
+      { id: 'o4', type: 'polygon', group: 'g1' },
+    ]);
+    const picture = doc.lesson.pages[0]!.objects[2] as ImageObject;
+    expect(doc.assets.get(picture.asset)).toEqual(read.item.assets.get(picture.asset));
   });
 });
