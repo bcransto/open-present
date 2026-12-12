@@ -668,6 +668,7 @@ npm run dev
 | `npm test`            | Unit tests (Vitest)                                          |
 | `npm run test:render` | Render tests against the built site (Playwright, Chromium)   |
 | `npm run test:all`    | All of the above                                             |
+| `npm run test:linux`  | The render tests on Linux, in a container: see below         |
 | `npm run speed`       | Measure how long the app is busy on pages full of ink        |
 
 The first time you run the render tests, install Playwright's browser:
@@ -1253,6 +1254,35 @@ fails.
   run, because the machines differ. An ordinary run measures the smallest lesson only, so the file
   stays working. `npm run speed` measures them all, at this machine's speed and four times slower,
   and leaves its table and the three lessons in `test-results/speed/`.
+
+### The render tests on Linux
+
+GitHub runs the render tests on Linux, where the fonts are other fonts: a word is another width,
+a line wraps in another place, and a scrollbar leaves the page at another scale. A test that
+passes on the Mac has failed there five times. So run them on Linux here before pushing:
+
+```bash
+npm run test:linux
+```
+
+```bash
+npm run test:linux -- polygons -g "does nothing else"
+```
+
+It needs Docker or OrbStack, and takes about four minutes for the whole suite on this Mac. It
+runs them in the image Playwright publishes for the version of it this project uses, on a copy of
+the working tree: [`tests/in-linux.sh`](tests/in-linux.sh) says how. The image is fetched the first
+time, and is about two and a half gigabytes. It is not GitHub's machine. On a Mac with Apple's chip
+the container is arm64 where GitHub is x86-64, and the picture of the page of pictures (`v2
+pictures`, page 1) comes out a few hundred pixels different: four tests fail on that, in
+`fixtures.spec.ts` and `cli.spec.ts`, and did before any of this was written. Any other failure is
+a real one.
+
+A test presses a text box by its words, which is where one takes a press, and how far words reach
+is the fonts' to say. So a test takes the place from the box's hold as it is drawn (`wordsOf` in
+`tests/render/helpers/page.ts`), or from a point that is safe whatever the fonts: a little way into
+words set to the left, or well clear of them. It does not press a fixed point that is on the words
+in one system's fonts and beside them in another's.
 
 A fixture is written once and never rewritten: it is the proof that a file saved by an old version
 still opens. To add fixtures after a format change, see the top of
