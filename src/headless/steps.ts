@@ -106,9 +106,10 @@ export type Step =
 
   // ---- Text ----
   /**
-   * Types a text box with its top-left corner at a point. It wraps at the
-   * width a new box is given, as one typed in the app does: half its page, or
-   * as far as the page's right edge. `setFitsWidth` makes it hug its words.
+   * Types a text box with its top-left corner at a point, kept on the page as
+   * a click keeps it. It wraps at the width a new box is given, as one typed
+   * in the app does: half its page, or as far as the page's right edge.
+   * `setFitsWidth` makes it hug its words.
    */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
   /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. */

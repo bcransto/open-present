@@ -43,7 +43,7 @@ import type { Paint, ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
 import { facePatch, turnPatch } from './turn';
 import type { StackPatch, StackShift } from './stack';
-import { hugWidth, isBlank, newTextBoxWidth } from './text';
+import { hugWidth, isBlank, newTextBoxCorner, newTextBoxWidth } from './text';
 import type { TextStyle } from './text';
 
 /**
@@ -203,13 +203,12 @@ function measuredAgain(object: LessonObject, patch: ObjectPatch, pageWidth: numb
  * page's right edge. It hugs its words only once it is told to, with
  * `setFitsWidth`. `null` if there is nothing to see in the words.
  *
- * @param at where its top-left corner goes, in points
+ * @param at where its top-left corner is wanted, in points. It is kept on the page, as a click is.
  */
 export function addText(page: Page, id: string, at: { x: number; y: number }, words: string, style: TextStyle): Command | null {
   if (isBlank(words)) return null;
-  // A click is wherever the pointer was on the screen. What is saved is on the hundredths.
-  const x = saved(at.x);
-  const y = saved(at.y);
+  // Wherever it is wanted, it goes where a click could have put it: on the page, and on the hundredths.
+  const [x, y] = newTextBoxCorner(at.x, at.y, page.size);
   const width = newTextBoxWidth(page.size[0], x);
   const object: TextObject = { id, type: 'text', layer: 'middle', z: nextZ(page, 'middle'), x, y, width, text: words, ...style };
   return addObject(page.id, object, 'Add Text');

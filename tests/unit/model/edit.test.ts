@@ -289,6 +289,17 @@ describe('text', () => {
     expect(byId<TextObject>(page(), id)).toMatchObject({ x: 375.75, y: 32.46, width: 236.25 });
   });
 
+  it('keeps a new box on the page, as a click does, wherever it is told to put it', async () => {
+    const { doc, page } = await open();
+    // The page is 612 by 792. A click can put a corner no nearer than ten points to its right and bottom edges.
+    const beyond = doc.newId('o');
+    run(doc, edit.addText(page(), beyond, { x: 700, y: 900 }, 'Momentum', style));
+    expect(byId<TextObject>(page(), beyond)).toMatchObject({ x: 602, y: 782, width: 10 });
+    const before = doc.newId('o');
+    run(doc, edit.addText(page(), before, { x: -30, y: -5 }, 'Momentum', style));
+    expect(byId<TextObject>(page(), before)).toMatchObject({ x: 0, y: 0, width: 306 });
+  });
+
   it('adds nothing for words with nothing to see in them', async () => {
     const { page } = await open();
     expect(edit.addText(page(), 'o99', { x: 40, y: 50 }, '  \n ', style)).toBeNull();

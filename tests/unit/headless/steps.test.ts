@@ -112,6 +112,13 @@ describe('a step for each thing a person can do in the app', () => {
   const object = <T extends LessonObject>(context: StepContext, id: string): T => objects(context).find((each) => each.id === id) as T;
   const did = (context: StepContext, steps: Step[]): Array<string | null> => runSteps(context, steps).map((result) => result.did);
 
+  it('keeps a typed text box on the page as the app does, and does not make one a click could not', () => {
+    const context = fresh();
+    runSteps(context, [{ do: 'addText', at: [700, 60], words: 'Off the side' }]);
+    // A blank page is 612 across. The box is where a click at the very edge would have put it.
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 602, y: 60, width: 10 });
+  });
+
   it('tidies typed words as the app does: one kind of line break, and no empty lines at the end', () => {
     const context = fresh();
     runSteps(context, [{ do: 'addText', at: [10, 10], words: 'Hello\r\nthere\n\n' }]);

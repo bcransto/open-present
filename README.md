@@ -979,7 +979,9 @@ app's own tool calls:
 ]
 ```
 
-A text box that a step types is the box a click would have made with its corner there: as wide
+A text box that a step types is the box a click would have made with its corner there, and a
+corner given off the page is brought onto it, ten points inside its right and bottom edges, as a
+click is: as wide
 as a new box is in the app, half its page or as far as the page's right edge, and wrapping. A
 `setFitsWidth` step makes it hug its words, as ticking Fit Width to Text does.
 

@@ -1,6 +1,6 @@
 import type { TextAlign, TextObject } from '../format';
 import { KEEP_ON_PAGE } from './arrange';
-import { saved, toHundredths } from './hundredths';
+import { saved } from './hundredths';
 import { NARROWEST_TEXT_BOX } from './kinds';
 
 /** The formatting of a text box. It applies to the whole box, not to words inside it. */
@@ -58,18 +58,27 @@ export function keepOnPage(
 }
 
 /**
+ * Where the top-left corner of a new text box goes, for where it is wanted:
+ * kept on the page, so that the box can be found, and on the hundredths of a
+ * point, as it is saved. The Text tool and the editing function both ask
+ * here, so the box typed in is where the box that is kept is, and a box made
+ * without a click cannot be put where a click could not put one.
+ */
+export function newTextBoxCorner(x: number, y: number, pageSize: readonly [number, number]): [x: number, y: number] {
+  const [onX, onY] = keepOnPage(x, y, pageSize);
+  return [saved(onX), saved(onY)];
+}
+
+/**
  * Where a new text box goes for a click at `point`: its left edge at the
  * click, and its first line centred on it, the way the I-beam cursor suggests.
- * It is put on the hundredths of a point, as it will be saved, so that the
- * box typed in is where and as wide as the box that is kept.
  */
 export function placeTextBox(
   point: readonly [number, number],
   fontSize: number,
   pageSize: readonly [number, number],
 ): [x: number, y: number] {
-  const [x, y] = keepOnPage(point[0], point[1] - (fontSize * TEXT_LINE_HEIGHT) / 2, pageSize);
-  return [saved(x), saved(y)];
+  return newTextBoxCorner(point[0], point[1] - (fontSize * TEXT_LINE_HEIGHT) / 2, pageSize);
 }
 
 /**
@@ -97,5 +106,5 @@ const NEW_TEXT_BOX_SHARE = 0.5;
  */
 export function newTextBoxWidth(pageWidth: number, x: number): number {
   const wanted = Math.min(NEW_TEXT_BOX_SHARE * pageWidth, pageWidth - x);
-  return toHundredths(Math.max(NARROWEST_TEXT_BOX, wanted));
+  return saved(Math.max(NARROWEST_TEXT_BOX, wanted));
 }
