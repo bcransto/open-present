@@ -1,5 +1,15 @@
 import type { LessonDescription, Step, StepResult } from './steps';
 
+/** What a run of steps did: what each step did, and the library files the steps wrote. */
+export interface RunResult {
+  results: StepResult[];
+  /**
+   * The files that steps saved to the library, by their file names, for
+   * whoever ran the steps to write to the library folder. Empty if none did.
+   */
+  saved: Record<string, Base64>;
+}
+
 /**
  * OpenPresent with no window: the editor and the page drawer on a bare page,
  * driven from outside. The command line tool in `cli/` loads this page in a
@@ -51,8 +61,18 @@ export interface Headless {
    * @param pictures the picture files the steps add, by the names the steps
    *   call them. Each is taken into the lesson's files first, as the app takes
    *   one in: refused if it is not a picture, and made smaller if it is too big.
+   * @param library the library folder, for steps that use the library: the
+   *   lesson files in it that the steps name, by their file names. `null` or
+   *   left out, there is no library, and such a step is refused.
    */
-  run(steps: Step[], pictures?: Record<string, Base64>): Promise<StepResult[]>;
+  run(steps: Step[], pictures?: Record<string, Base64>, library?: Record<string, Base64> | null): Promise<RunResult>;
+  /**
+   * The file, among those in the library folder, that holds the item of a
+   * name, or `null` if none does. It is how whoever runs the steps knows
+   * which files of the folder to read for them: an item's file is found as
+   * the app finds it, whatever its capitals.
+   */
+  libraryFile(name: string, fileNames: string[]): string | null;
   /** What is in the open lesson, with the box every object covers. */
   describe(): LessonDescription;
   /** The open lesson as the bytes of a `.op` file. */

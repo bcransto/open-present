@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseClip, validateLesson } from '../../../src/format';
+import { strToU8 } from 'fflate';
+import { parseClip, validateLesson, writeLessonFile } from '../../../src/format';
 import type { InkObject, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
 import { describeLesson, runSteps, shownAfterTaps } from '../../../src/headless/steps';
 import type { Step, StepContext } from '../../../src/headless/steps';
-import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn, updateObject } from '../../../src/model';
+import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn, readLibraryItem, updateObject } from '../../../src/model';
 import type { TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
@@ -13,7 +14,7 @@ const measureText: TextMeasurer = (text) => ({
   height: text.fontSize * 1.25,
 });
 
-const fresh = (): StepContext => ({ doc: new LessonDocument(blankLesson()), measureText, clipboard: { text: null }, pictures: new Map() });
+const fresh = (): StepContext => ({ doc: new LessonDocument(blankLesson()), measureText, clipboard: { text: null }, pictures: new Map(), library: null });
 
 /** A question, a button, and an answer that starts hidden and that the button shows. */
 const REVEAL: Step[] = [
@@ -1035,5 +1036,128 @@ describe('a polygon, from steps', () => {
     ]);
     expect(results.map((result) => result.did)).toEqual(['Add Polygon', 'Change Shape', 'Resize', 'Resize', 'Flip', 'Turn', 'Turn']);
     expect(polygons(context)[0]).toMatchObject({ fill: '#fdf0c4', points: [[240, 60], [40, 360], [240, 360]], rotation: 90 });
+  });
+});
+
+describe('the library, from steps', () => {
+  /** The lesson with a button and its answer, and a library folder: the lesson files in it, by name. */
+  const withLibrary = (files = new Map<string, Uint8Array>()): StepContext => {
+    const context: StepContext = { ...fresh(), library: files };
+    runSteps(context, REVEAL);
+    return context;
+  };
+  /** The one page of an item in the folder. */
+  const itemIn = (context: StepContext, fileName: string) => {
+    const read = readLibraryItem(context.library!.get(fileName)!);
+    if (!read.ok) throw new Error(read.why);
+    return read.item.lesson.pages[0]!;
+  };
+
+  it('saves objects as an item: a lesson file of one page in the folder, which changes nothing in the lesson', () => {
+    const context = withLibrary();
+    const before = structuredClone(context.doc.lesson);
+    const results = runSteps(context, [{ do: 'saveToLibrary', ids: ['o3', 'o2'], name: 'Reveal: a button' }]);
+
+    expect(results).toEqual([{ step: 'saveToLibrary', did: 'Save to Library', file: 'Reveal- a button.op' }]);
+    expect(context.doc.lesson).toEqual(before);
+    expect([...context.library!.keys()]).toEqual(['Reveal- a button.op']);
+    // The button was at 60, 120 and is 120 by 40. Its answer, 81 across, was at 220, 128.
+    const page = itemIn(context, 'Reveal- a button.op');
+    expect(page.size).toEqual([242, 41]);
+    expect(page.objects).toMatchObject([
+      { id: 'o1', x: 0, y: 0, label: 'Reveal', onTap: { toggle: ['o2'] } },
+      { id: 'o2', x: 160, y: 8, text: 'The joule', hidden: true },
+    ]);
+  });
+
+  it('places an item where a paste lands, or with its corner at a point, as new objects, in another lesson', () => {
+    const first = withLibrary();
+    runSteps(first, [{ do: 'saveToLibrary', ids: ['o2', 'o3'], name: 'Reveal' }]);
+
+    // Another lesson, and the same folder. An item is found by its name whatever its capitals.
+    const second: StepContext = { ...fresh(), library: first.library };
+    const results = runSteps(second, [
+      { do: 'placeFromLibrary', name: 'reveal' },
+      { do: 'placeFromLibrary', name: 'Reveal' },
+      { do: 'placeFromLibrary', name: 'Reveal', at: [100, 200] },
+      { do: 'undo' },
+    ]);
+    expect(results).toEqual([
+      { step: 'placeFromLibrary', did: 'Paste', ids: ['o1', 'o2'] },
+      { step: 'placeFromLibrary', did: 'Paste', ids: ['o3', 'o4'] },
+      { step: 'placeFromLibrary', did: 'Paste', ids: ['o5', 'o6'] },
+      { step: 'undo', did: 'Undo Paste' },
+    ]);
+    expect(second.doc.lesson.pages[0]!.objects).toMatchObject([
+      { id: 'o1', x: 0, y: 0, onTap: { toggle: ['o2'] } },
+      { id: 'o2', x: 160, y: 8, hidden: true },
+      { id: 'o3', x: 10, y: 10, onTap: { toggle: ['o4'] } },
+      { id: 'o4', x: 170, y: 18 },
+    ]);
+    second.doc.redo();
+    expect(second.doc.lesson.pages[0]!.objects.slice(4)).toMatchObject([
+      { id: 'o5', x: 100, y: 200, onTap: { toggle: ['o6'] } },
+      { id: 'o6', x: 260, y: 208 },
+    ]);
+    expect(validateLesson(second.doc.lesson)).toMatchObject({ ok: true });
+  });
+
+  it('carries a picture from one lesson to another with its file', () => {
+    const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+    const first: StepContext = { ...fresh(), library: new Map() };
+    first.doc.execute(addObject('p1', { id: 'o1', type: 'image', layer: 'middle', z: 0, x: 40, y: 60, width: 200, height: 150, asset: 'assets/0a1b2c.png' }));
+    first.doc.assets.set('assets/0a1b2c.png', png);
+    runSteps(first, [{ do: 'saveToLibrary', ids: ['o1'], name: 'Cells' }]);
+
+    const second: StepContext = { ...fresh(), library: first.library };
+    runSteps(second, [{ do: 'placeFromLibrary', name: 'Cells', at: [300, 400] }]);
+    expect(second.doc.lesson.pages[0]!.objects).toMatchObject([{ id: 'o1', type: 'image', x: 300, y: 400, asset: 'assets/0a1b2c.png' }]);
+    expect([...second.doc.assets]).toEqual([['assets/0a1b2c.png', png]]);
+  });
+
+  it('never writes over an item of the same name, whatever its capitals, unless told to replace it', () => {
+    const context = withLibrary();
+    runSteps(context, [{ do: 'saveToLibrary', ids: ['o2'], name: 'Thing' }]);
+    const first = context.library!.get('Thing.op');
+
+    expect(() => runSteps(context, [{ do: 'saveToLibrary', ids: ['o1'], name: 'thing' }])).toThrow(
+      'Step 1 (saveToLibrary) could not be done. There is already an item called "Thing" in the library. To write over it, give the step "replace": true.',
+    );
+    expect(context.library!.get('Thing.op')).toBe(first);
+
+    // Replaced, it keeps the file it had.
+    expect(runSteps(context, [{ do: 'saveToLibrary', ids: ['o1'], name: 'thing', replace: true }])).toEqual([
+      { step: 'saveToLibrary', did: 'Save to Library', file: 'Thing.op' },
+    ]);
+    expect([...context.library!.keys()]).toEqual(['Thing.op']);
+    expect(itemIn(context, 'Thing.op').objects).toMatchObject([{ type: 'text', text: 'What is energy measured in?' }]);
+  });
+
+  it('refuses what cannot be done, and says why', () => {
+    const context = withLibrary(new Map([['Broken.op', strToU8('not a zip')], ['Empty.op', writeLessonFile(blankLesson())]]));
+    runSteps(context, [{ do: 'drawStroke', ink: 'class', points: [[10, 10], [20, 20]] }]);
+    const refusals: Array<[object, string]> = [
+      [{ do: 'saveToLibrary', ids: ['o2'], name: '  ' }, 'An item needs a name, as "name".'],
+      [{ do: 'saveToLibrary', ids: ['o2'] }, 'An item needs a name, as "name".'],
+      [{ do: 'saveToLibrary', ids: ['o9'], name: 'Nine' }, 'There is no object "o9" on this page.'],
+      [{ do: 'saveToLibrary', ids: ['k1'], name: 'Ink' }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'placeFromLibrary', name: 'Arrow' }, 'There is no item called "Arrow" in the library.'],
+      [{ do: 'placeFromLibrary' }, 'Say which item, with "name".'],
+      [{ do: 'placeFromLibrary', name: 'Broken' }, '"Broken" is in the library and is not an item. This file is not an OpenPresent lesson (it is not a zip archive).'],
+      [{ do: 'placeFromLibrary', name: 'Empty' }, '"Empty" is in the library and is not an item. There is nothing on its page to place.'],
+      [{ do: 'placeFromLibrary', name: 'Broken', at: [10] }, 'Where an item goes, "at", is [x, y] in points.'],
+    ];
+    for (const [step, why] of refusals) {
+      expect(() => runSteps(context, [step as Step]), JSON.stringify(step)).toThrow(`Step 1 (${(step as Step).do}) could not be done. ${why}`);
+    }
+    expect([...context.library!.keys()]).toEqual(['Broken.op', 'Empty.op']);
+  });
+
+  it('refuses both when no library folder was given with the steps', () => {
+    const context = fresh();
+    runSteps(context, REVEAL);
+    for (const step of [{ do: 'saveToLibrary', ids: ['o2'], name: 'Reveal' }, { do: 'placeFromLibrary', name: 'Reveal' }] as Step[]) {
+      expect(() => runSteps(context, [step])).toThrow(`Step 1 (${step.do}) could not be done. No library folder was given with the steps.`);
+    }
   });
 });

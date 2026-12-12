@@ -1,5 +1,5 @@
 import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
-import { COVER_STRIP, CommandError, LessonDocument, blankLesson, furthestCoverEdge, hiddenOn } from '../model';
+import { COVER_STRIP, CommandError, LessonDocument, blankLesson, furthestCoverEdge, hiddenOn, itemFileName, takenAs } from '../model';
 import type { StoredPicture } from '../model';
 import { PAGE_GUTTER } from '../view/fit';
 import { PageView } from '../view/page-view';
@@ -58,7 +58,7 @@ const headless: Headless = {
     }
   },
 
-  async run(steps, pictures = {}) {
+  async run(steps, pictures = {}, library = null) {
     const stored = new Map<string, StoredPicture>();
     for (const [name, file] of Object.entries(pictures)) {
       try {
@@ -68,7 +68,18 @@ const headless: Headless = {
         throw error;
       }
     }
-    return runSteps({ doc, measureText: view.measureText, clipboard, pictures: stored }, steps);
+    const given = library && new Map(Object.entries(library).map(([name, file]) => [name, toBytes(file)]));
+    const folder = given && new Map(given);
+    const results = runSteps({ doc, measureText: view.measureText, clipboard, pictures: stored, library: folder }, steps);
+    // What the steps wrote is whatever is in the folder now that was not given.
+    const saved: Record<string, Base64> = {};
+    for (const [name, bytes] of folder ?? []) if (given?.get(name) !== bytes) saved[name] = toBase64(bytes);
+    return { results, saved };
+  },
+
+  libraryFile(name, fileNames) {
+    const fileName = itemFileName(name);
+    return fileName === null ? null : takenAs(fileNames, fileName);
   },
 
   describe() {

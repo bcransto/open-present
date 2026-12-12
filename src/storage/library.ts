@@ -1,5 +1,5 @@
-import { isItemFile, itemFileName, itemNameOf, readLibraryItem, takenAs } from '../model';
-import type { ItemRead } from '../model';
+import { fileForItem, isItemFile, itemFileName, itemNameOf, readLibraryItem, takenAs } from '../model';
+import type { ItemRead, Named } from '../model';
 
 /**
  * The library folder: a folder on the Mac that the teacher chose, with one
@@ -108,13 +108,6 @@ export async function listLibrary(folder: LibraryFolder, before: readonly Librar
   return entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
-/**
- * What became of saving or renaming an item: the file it is now in, or why
- * nothing was done. `no-name` is a name with nothing left of it once it is
- * made fit for a file. `taken` is a name another item has, in `fileName`.
- */
-export type Named = { ok: true; fileName: string } | { ok: false; why: 'no-name' } | { ok: false; why: 'taken'; fileName: string };
-
 /** Writes a file in the folder. One that could not be written, and was not there before, is not left behind empty. */
 async function write(folder: LibraryFolder, fileName: string, bytes: Uint8Array, isNew: boolean): Promise<void> {
   let writable: Awaited<ReturnType<LibraryFile['createWritable']>> | undefined;
@@ -130,25 +123,22 @@ async function write(folder: LibraryFolder, fileName: string, bytes: Uint8Array,
 }
 
 /**
- * Saves an item to the library folder, as a file of its name. An item of
- * that name already there is never written over unless that is asked for:
- * the answer is then `taken`, for whoever saves to ask the teacher first.
- * Replacing one keeps its file, and so its name as it was first written.
+ * Saves an item to the library folder, as a file of its name. Which file
+ * that is, and that an item of the same name is not written over unless
+ * that is asked for, are the model's to say: see `fileForItem`.
  *
  * @param bytes the item as a lesson file
  * @param ifTaken `replace` to write over an item of the same name
  * @throws LibraryError if the file cannot be written. What was there before is then as it was.
  */
 export async function saveToLibrary(folder: LibraryFolder, name: string, bytes: Uint8Array, ifTaken: 'refuse' | 'replace' = 'refuse'): Promise<Named> {
-  const fileName = itemFileName(name);
-  if (fileName === null) return { ok: false, why: 'no-name' };
   try {
-    const taken = takenAs(await fileNamesIn(folder), fileName);
-    if (taken !== null && ifTaken === 'refuse') return { ok: false, why: 'taken', fileName: taken };
-    await write(folder, taken ?? fileName, bytes, taken === null);
-    return { ok: true, fileName: taken ?? fileName };
+    const fileNames = await fileNamesIn(folder);
+    const named = fileForItem(fileNames, name, ifTaken);
+    if (named.ok) await write(folder, named.fileName, bytes, !fileNames.includes(named.fileName));
+    return named;
   } catch (error) {
-    throw new LibraryError(`“${itemNameOf(fileName)}” could not be saved to the library.`, error);
+    throw new LibraryError(`“${itemNameOf(itemFileName(name) ?? name)}” could not be saved to the library.`, error);
   }
 }
 

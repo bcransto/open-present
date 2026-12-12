@@ -7,6 +7,7 @@ import {
   blankLesson,
   clipOfItem,
   edit,
+  fileForItem,
   itemFileName,
   itemNameOf,
   isItemFile,
@@ -182,5 +183,24 @@ describe('an item’s name and its file’s', () => {
     expect(takenAs(files, 'Arrows.op')).toBeNull();
     // An é typed as one character and one made of an e and an accent are the same name to a Mac.
     expect(takenAs(['Café.op'], 'Café.op')).toBe('Café.op');
+  });
+});
+
+describe('the file an item is saved in', () => {
+  const files = ['Arrow.op', 'Number line.op'];
+
+  it('is one of its name, when no item has that name', () => {
+    expect(fileForItem(files, 'Halves: 1/2', 'refuse')).toEqual({ ok: true, fileName: 'Halves- 1-2.op' });
+  });
+
+  it('is none for a name with nothing in it', () => {
+    expect(fileForItem(files, '  ', 'refuse')).toEqual({ ok: false, why: 'no-name' });
+    expect(fileForItem(files, '  ', 'replace')).toEqual({ ok: false, why: 'no-name' });
+  });
+
+  it('is never the file of an item that has the name, whatever its capitals, unless that is to be replaced', () => {
+    expect(fileForItem(files, 'arrow', 'refuse')).toEqual({ ok: false, why: 'taken', fileName: 'Arrow.op' });
+    // Replaced, it keeps the file it had, and so the name as it was written.
+    expect(fileForItem(files, 'arrow', 'replace')).toEqual({ ok: true, fileName: 'Arrow.op' });
   });
 });

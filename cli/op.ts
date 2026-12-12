@@ -8,6 +8,7 @@
  *   npm run op -- draw lesson.op --page 1 --mode teach --cover 300 --out page-1.png
  *   npm run op -- draw lesson.op --all --out pictures/
  *   npm run op -- run steps.json --pdf worksheet.pdf --out lesson.op --draw pictures/
+ *   npm run op -- run steps.json --lesson lesson.op --library "Library folder" --out lesson.op
  *
  * It does none of the work itself. It opens the app's own editor and page
  * drawer on a bare page in a hidden copy of Chrome (cli/page.html, which
@@ -17,7 +18,7 @@
  * This file is run by Node as it is, with its types stripped, so it uses
  * nothing that needs compiling.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -36,11 +37,13 @@ const USAGE = `Usage:
       Draws one page to a picture, as the app shows it while preparing or teaching.
   op draw <lesson.op> --all --out <folder> [how to draw]
       Draws every page, to page-1.png, page-2.png and so on in the folder.
-  op run <steps.json> --out <lesson.op> [--lesson <start.op> | --pdf <start.pdf>] [--title <title>] [--draw <folder>] [how to draw]
+  op run <steps.json> --out <lesson.op> [--lesson <start.op> | --pdf <start.pdf>] [--title <title>] [--library <folder>] [--draw <folder>] [how to draw]
       Runs a list of steps and saves the result. It starts from an empty lesson, from
       a lesson given, or from a PDF, which gives one page for each of its pages.
       A picture that a step adds is read from the file the step names, looked
       for from the folder the list of steps is in.
+      With --library, steps can save objects to that folder as library items and
+      place items from it. An item is a lesson file of one page, named as the item is.
       Prints what each step did and what the lesson then holds.
       With --draw, it then draws every page into the folder, as draw --all does.
 
@@ -165,6 +168,17 @@ function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; widt
 
 const whileWhat = (how: HowToDraw): string => (how.mode === 'teach' ? 'teaching' : 'preparing');
 
+/**
+ * The names of the files in the library folder, or none if the folder is not
+ * there yet: a step that saves to it makes it.
+ */
+function filesInLibrary(folder: string): string[] {
+  const found = statSync(folder, { throwIfNoEntry: false });
+  if (!found) return [];
+  if (!found.isDirectory()) throw new UsageError(`${folder} is not a folder. --library names the folder the library is kept in.`);
+  return readdirSync(folder);
+}
+
 /** A picture of one page of the lesson the bare page has open. */
 async function pictureOf({ call, page }: BarePage, number: number, how: HowToDraw): Promise<Buffer> {
   await call('show', { page: number, mode: how.mode, width: how.width, tapped: how.tapped, ...(how.cover === null ? {} : { cover: how.cover }) });
@@ -203,6 +217,7 @@ async function main(): Promise<void> {
       pdf: { type: 'string' },
       title: { type: 'string' },
       draw: { type: 'string' },
+      library: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -272,6 +287,7 @@ async function main(): Promise<void> {
       const start = values.lesson ? readFile(values.lesson, 'lesson') : null;
       const pdf = values.pdf ? readFile(values.pdf, 'PDF') : null;
       const folder = values.draw;
+      const libraryFolder = values.library;
       const how = howToDraw(values);
 
       const outcome = await withChrome(async (open) => {
@@ -282,11 +298,32 @@ async function main(): Promise<void> {
         if (start) await call('open', start.toString('base64'));
         else if (pdf) await call('createFromPdf', pdf.toString('base64'), basename(values.pdf!));
         else await call('create', values.title);
-        const results = await call('run', steps, pictureFiles);
+        // The library items the steps name, read from the library folder, each once. Which file holds an
+        // item of a name is for the page to say, as the app says it.
+        let library: Record<string, string> | null = null;
+        if (libraryFolder !== undefined) {
+          const inFolder = filesInLibrary(libraryFolder);
+          library = {};
+          for (const step of steps) {
+            if ((step?.do !== 'saveToLibrary' && step?.do !== 'placeFromLibrary') || typeof step.name !== 'string') continue;
+            const fileName = await call('libraryFile', step.name, inFolder);
+            if (fileName !== null && !(fileName in library)) library[fileName] = readFile(join(libraryFolder, fileName), 'library item').toString('base64');
+          }
+        }
+        const { results, saved: savedToLibrary } = await call('run', steps, pictureFiles, library);
         const saved = await call('save');
         // The lesson is on disk before a page of it is drawn, so that nothing
         // that goes wrong with a picture can cost the lesson.
         writeFileSync(out, Buffer.from(saved, 'base64'));
+        // And so are the items the steps saved to the library, which are written only once every step has been done.
+        const items: string[] = [];
+        if (libraryFolder !== undefined && Object.keys(savedToLibrary).length > 0) {
+          mkdirSync(libraryFolder, { recursive: true });
+          for (const [fileName, item] of Object.entries(savedToLibrary)) {
+            writeFileSync(join(libraryFolder, fileName), Buffer.from(item, 'base64'));
+            items.push(join(libraryFolder, fileName));
+          }
+        }
 
         let pictures: string[] | undefined;
         if (folder) {
@@ -298,9 +335,15 @@ async function main(): Promise<void> {
             throw new UsageError(`${pageMessage(error)}\nThe lesson was built and is saved at ${out}. Its pages were not all drawn.`);
           }
         }
-        return { results, lesson: await call('describe'), pictures };
+        return { results, lesson: await call('describe'), pictures, items };
       });
-      return print({ steps: outcome.results, lesson: outcome.lesson, savedTo: out, ...(outcome.pictures ? { pictures: outcome.pictures } : {}) });
+      return print({
+        steps: outcome.results,
+        lesson: outcome.lesson,
+        savedTo: out,
+        ...(outcome.items.length > 0 ? { savedToLibrary: outcome.items } : {}),
+        ...(outcome.pictures ? { pictures: outcome.pictures } : {}),
+      });
     }
 
     default:

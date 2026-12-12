@@ -1,9 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
-import type { InkObject, Lesson, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../src/format';
+import type { ImageObject, InkObject, Lesson, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../src/format';
 import { PAGE_AREA_IN_THE_APP } from '../../src/headless/api';
 import { STEP_NAMES } from '../../src/headless/steps';
 import { toHundredths } from '../../src/model';
@@ -12,7 +12,7 @@ import type { LessonDescription, Step, StepResult } from '../../src/headless/ste
 import { buildPdf } from '../helpers/minimal-pdf';
 import { quartersPng } from '../helpers/picture-files';
 import { revealerLesson } from '../helpers/revealer';
-import { fakeDisk, readDiskFile } from './helpers/disk';
+import { fakeDisk, readDiskFile, readFolderFile, setDisk } from './helpers/disk';
 import {
   addPictureFile,
   addText,
@@ -452,6 +452,74 @@ test.describe('a lesson the tool has built is saved before its pages are drawn',
   }
 });
 
+test.describe('the tool keeps a library in a folder on disk', () => {
+  const steps = (testInfo: TestInfo, name: string, list: Step[]): string => {
+    const path = testInfo.outputPath(name);
+    writeFileSync(path, JSON.stringify(list));
+    return path;
+  };
+  const BUTTON: Step[] = [
+    { do: 'addShape', box: { x: 72, y: 120, width: 120, height: 40 } },
+    { do: 'addText', at: [220, 130], words: 'The joule' },
+    { do: 'setStartsHidden', id: 'o2', hidden: true },
+    { do: 'setTapTarget', button: 'o1', target: 'o2' },
+  ];
+
+  test('saves an item to the folder, which it makes, and places it in another lesson on another run', async ({}, testInfo) => {
+    const folder = testInfo.outputPath('My Library');
+    expect(existsSync(folder)).toBe(false);
+    const saving = steps(testInfo, 'saving.json', [...BUTTON, { do: 'saveToLibrary', ids: ['o1', 'o2'], name: 'Reveal: a button' }]);
+    const saved = JSON.parse(await op('run', saving, '--out', testInfo.outputPath('first.op'), '--library', folder)) as { savedToLibrary: string[] };
+    expect(saved.savedToLibrary).toEqual([`${folder}/Reveal- a button.op`]);
+    expect(readdirSync(folder)).toEqual(['Reveal- a button.op']);
+
+    // The item is an ordinary lesson of one page, which the tool checks and describes as any other.
+    expect(await op('check', `${folder}/Reveal- a button.op`)).toContain('This is a lesson this version can open.');
+    const item = JSON.parse(await op('describe', `${folder}/Reveal- a button.op`)) as LessonDescription;
+    expect(item.title).toBe('Reveal- a button');
+    expect(item.pages.map((page) => page.objects.map((object) => [object.id, object.box!.left, object.box!.top]))).toEqual([[['o1', 0, 0], ['o2', 148, 10]]]);
+
+    const placing = steps(testInfo, 'placing.json', [{ do: 'placeFromLibrary', name: 'reveal: a button', at: [100, 300] }]);
+    const second = testInfo.outputPath('second.op');
+    const placed = JSON.parse(await op('run', placing, '--out', second, '--library', folder)) as { steps: StepResult[]; savedToLibrary?: string[] };
+    expect(placed.steps).toEqual([{ step: 'placeFromLibrary', did: 'Paste', ids: ['o1', 'o2'] }]);
+    expect(placed).not.toHaveProperty('savedToLibrary');
+    const [button, answer] = readLessonFile(new Uint8Array(readFileSync(second))).lesson.pages[0]!.objects as [ShapeObject, TextObject];
+    expect(button).toMatchObject({ x: 100, y: 300, onTap: { toggle: ['o2'] } });
+    expect(answer).toMatchObject({ x: 248, y: 310, hidden: true });
+  });
+
+  test('never writes over an item unasked, writes nothing when a step fails, and says when it was given no folder', async ({}, testInfo) => {
+    const folder = testInfo.outputPath('My Library');
+    const fails = async (...args: string[]): Promise<string> => {
+      const failure = await op(...args).then(
+        () => null,
+        (error: { stderr: string }) => error.stderr,
+      );
+      expect(failure, 'the run failed').not.toBeNull();
+      return failure!;
+    };
+    await op('run', steps(testInfo, 'saving.json', [...BUTTON, { do: 'saveToLibrary', ids: ['o1'], name: 'Thing' }]), '--out', testInfo.outputPath('a.op'), '--library', folder);
+    const first = readFileSync(`${folder}/Thing.op`);
+
+    const again = steps(testInfo, 'again.json', [...BUTTON, { do: 'saveToLibrary', ids: ['o2'], name: 'Other' }, { do: 'saveToLibrary', ids: ['o2'], name: 'thing' }]);
+    expect(await fails('run', again, '--out', testInfo.outputPath('b.op'), '--library', folder)).toContain(
+      'Step 6 (saveToLibrary) could not be done. There is already an item called "Thing" in the library. To write over it, give the step "replace": true.',
+    );
+    // The step before it had saved an item, which is not written either: the run did not finish.
+    expect(readdirSync(folder)).toEqual(['Thing.op']);
+    expect(readFileSync(`${folder}/Thing.op`).equals(first)).toBe(true);
+
+    const replacing = steps(testInfo, 'replacing.json', [...BUTTON, { do: 'saveToLibrary', ids: ['o2'], name: 'thing', replace: true }]);
+    await op('run', replacing, '--out', testInfo.outputPath('c.op'), '--library', folder);
+    expect(readdirSync(folder)).toEqual(['Thing.op']);
+    expect(readFileSync(`${folder}/Thing.op`).equals(first)).toBe(false);
+
+    expect(await fails('run', replacing, '--out', testInfo.outputPath('d.op'))).toContain('Step 5 (saveToLibrary) could not be done. No library folder was given with the steps.');
+    expect(await fails('run', replacing, '--out', testInfo.outputPath('e.op'), '--library', `${folder}/Thing.op`)).toContain('is not a folder. --library names the folder the library is kept in.');
+  });
+});
+
 /**
  * The exit test for stage 1 of phase 2: the tool can do everything the app can.
  *
@@ -762,6 +830,31 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     for (const corner of [[80, 520], [210, 545], [150, 610], [95, 590], [80, 520]] as Array<[number, number]>) await stroke(page, corner);
     await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
     await expect(page.locator('.op-polygon')).toHaveCount(2);
+    // The library. The picture is saved as an item, which changes nothing in the lesson. The item is
+    // then placed by a click, which lands it at the page's corner, o27, and dragged out onto the page, o28.
+    await selectRows(page, 'Picture');
+    await setDisk(page, { folder: 'Library' });
+    await page.locator('header').getByRole('button', { name: 'Library', exact: true }).click();
+    const libraryPanel = page.getByRole('complementary', { name: 'Library' });
+    await libraryPanel.getByRole('button', { name: 'Choose Folder…' }).click();
+    await libraryPanel.getByRole('button', { name: 'Save Selection…' }).click();
+    await libraryPanel.getByLabel('Name of the new item').fill('Quarters');
+    await page.keyboard.press('Enter');
+    const quartersItem = libraryPanel.getByRole('button', { name: 'Quarters', exact: true });
+    await quartersItem.click();
+    await expect(page.locator('.op-page .op-image')).toHaveCount(2);
+    const itemAt = (await quartersItem.boundingBox())!;
+    const dropAt = await pointOnScreen(page, 470, 660);
+    await page.mouse.move(itemAt.x + itemAt.width / 2, itemAt.y + itemAt.height / 2);
+    await page.mouse.down();
+    await page.mouse.move((itemAt.x + dropAt[0]) / 2, (itemAt.y + dropAt[1]) / 2, { steps: 3 });
+    await page.mouse.move(...dropAt, { steps: 3 });
+    await page.mouse.up();
+    await expect(page.locator('.op-page .op-image')).toHaveCount(3);
+    const itemFromTheApp = (await readFolderFile(page, 'Library', 'Quarters.op'))!;
+    // The layers are shown again, as they were, and the panel's own picture of the item is gone.
+    await page.locator('header').getByRole('button', { name: 'Library', exact: true }).click();
+    await picturesDrawn(page, 3);
     const fromTheApp = await save();
 
     const boxesInTheApp = await drawnBoxes(page);
@@ -836,8 +929,16 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     // The shape drawn in class, kept on Middle, and how many rows are above it there.
     const kept = byId<ShapeObject>(first.objects, 'o17');
     expect(kept.layer).toBe('middle');
-    // The text box pasted on top of Middle afterwards, o22, the copy dragged from it, o23, the picture, o24, and the polygons, o25 and o26, were not there yet.
-    const keptRowsAbove = first.objects.filter((object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23', 'o24', 'o25', 'o26'].includes(object.id)).length;
+    // The text box pasted on top of Middle afterwards, o22, the copy dragged from it, o23, the picture, o24, the polygons, o25 and o26,
+    // and the two placed from the library, o27 and o28, were not there yet.
+    const keptRowsAbove = first.objects.filter(
+      (object) => object.layer === 'middle' && object.z > kept.z && !['o22', 'o23', 'o24', 'o25', 'o26', 'o27', 'o28'].includes(object.id),
+    ).length;
+    // The item placed by a click is at the page's corner. The one dragged out is where it was let go.
+    expect(byId(first.objects, 'o27')).toMatchObject({ type: 'image', x: 0, y: 0 });
+    const droppedItem = byId<ImageObject>(first.objects, 'o28');
+    // Its middle went under the pointer, and it is as big as its page: the picture, to the whole point above with room to spare.
+    expect(droppedItem.x).toBeCloseTo(470 - Math.ceil(droppedItem.width + 0.5) / 2, 1);
     // The polygon drawn by a drag: six corners, which fill the box around them, as the box the drag made.
     const hexagon = byId<PolygonObject>(first.objects, 'o25');
     expect(hexagon.points).toHaveLength(6);
@@ -941,6 +1042,11 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       // In the look the controls were last left at, as the app draws it.
       { do: 'addPolygon', sides: 6, box: hexagonBox, style: { fill: hexagon.fill, stroke: hexagon.stroke, strokeWidth: hexagon.strokeWidth } },
       { do: 'addPolygon', points: quadrilateral.points, style: { fill: quadrilateral.fill, stroke: quadrilateral.stroke, strokeWidth: quadrilateral.strokeWidth } },
+
+      // Into the library folder given with the steps, and out of it again.
+      { do: 'saveToLibrary', ids: ['o24'], name: 'Quarters' },
+      { do: 'placeFromLibrary', name: 'Quarters' },
+      { do: 'placeFromLibrary', name: 'Quarters', at: [droppedItem.x, droppedItem.y] },
     ];
     expect([...new Set(steps.map((step) => step.do))].sort(), 'every kind of step is used').toEqual([...STEP_NAMES].sort());
 
@@ -948,12 +1054,14 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     const stepsFile = testInfo.outputPath('steps.json');
     const lessonFile = testInfo.outputPath('built.op');
     const pictures = testInfo.outputPath('pictures');
+    const libraryFolder = testInfo.outputPath('Library');
     writeFileSync(pdfFile, PDF);
     writeFileSync(testInfo.outputPath('quarters.png'), quartersPng());
     writeFileSync(stepsFile, JSON.stringify(steps));
-    const report = JSON.parse(await op('run', stepsFile, '--pdf', pdfFile, '--out', lessonFile, '--draw', pictures, '--width', String(appInPrep.width))) as {
+    const report = JSON.parse(await op('run', stepsFile, '--pdf', pdfFile, '--out', lessonFile, '--library', libraryFolder, '--draw', pictures, '--width', String(appInPrep.width))) as {
       steps: StepResult[];
       lesson: LessonDescription;
+      savedToLibrary: string[];
       pictures: string[];
     };
 
@@ -974,7 +1082,12 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Add Picture',
       'Group', 'Group', 'Ungroup', 'Group',
       'Add Polygon', 'Add Polygon',
+      'Save to Library', 'Paste', 'Paste',
     ]);
+
+    // The item the tool saved to its library folder is the file the app saved to its own, to the byte.
+    expect(report.savedToLibrary).toEqual([`${libraryFolder}/Quarters.op`]);
+    expect(Buffer.from(readFileSync(`${libraryFolder}/Quarters.op`)).equals(Buffer.from(itemFromTheApp)), 'the two items are the same bytes').toBe(true);
 
     // The same file, to the byte.
     const fromTheTool = new Uint8Array(readFileSync(lessonFile));

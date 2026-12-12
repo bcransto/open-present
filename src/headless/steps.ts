@@ -1,4 +1,4 @@
-import { clipAssets, isInkObject, isTextObject, parseClip, serializeClip } from '../format';
+import { clipAssets, isInkObject, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
 import type { InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
@@ -17,8 +17,10 @@ import {
   canMoveInClass,
   classOffset,
   cleanText,
+  clipOfItem,
   cornersFrom,
   edit,
+  fileForItem,
   frameOf,
   handlesOf,
   hasAction,
@@ -27,10 +29,15 @@ import {
   isClassInk,
   isLocked,
   isShown,
+  itemFileName,
+  itemNameOf,
   keepsProportions,
+  libraryItemOf,
   objectName,
   polygonFromDrag,
+  readLibraryItem,
   rotationOf,
+  takenAs,
   tapTargets,
   textStyleOf,
 } from '../model';
@@ -66,6 +73,10 @@ import type {
  * There is a step for every one of those functions, under the function's own
  * name, and one each for undo and redo. A new editing function needs a line
  * in `Step` and an entry in `STEPS`, which does not compile without it.
+ *
+ * Two more steps are for the library, which is a folder of lesson files and
+ * no part of a lesson: one saves objects there as an item, and one places an
+ * item on a page. Each is the copy or the paste the Library panel makes.
  *
  * A step refuses what the app gives no way to do: an object that is not on
  * the page, a text box's height, a handle an object does not have, a tap on
@@ -246,6 +257,24 @@ export type Step =
    */
   | { do: 'dragCopies'; page?: number; ids: string[]; by: [dx: number, dy: number] }
 
+  // ---- The library ----
+  /**
+   * Saves objects to the library as an item of a name, as Save Selection in
+   * the Library panel does: a lesson file of one page, in the folder given
+   * with the steps. It changes nothing in the lesson. An item of that name
+   * already in the folder is not written over unless `replace` is true.
+   */
+  | { do: 'saveToLibrary'; page?: number; ids: string[]; name: string; replace?: boolean }
+  /**
+   * Puts an item of the library on a page, by its name. With no `at` it lands
+   * where a paste would, as a click on the item does: its corner at the
+   * page's, or ten points down and to the right of an object of the same
+   * kind that is exactly there. With `at`, the top-left corner of it all goes
+   * there, as an item dragged onto the page is left, and it is then moved by
+   * as little as keeps the whole of it on the page.
+   */
+  | { do: 'placeFromLibrary'; page?: number; name: string; at?: [x: number, y: number] }
+
   // ---- The history ----
   /** Takes back the last step that changed the lesson. */
   | { do: 'undo' }
@@ -268,8 +297,10 @@ export interface StepResult {
   did: string | null;
   /** The id of the object or page the step made, if it made one. */
   id?: string;
-  /** The ids of the objects the step made, for a step that can make several: a paste, a duplicate or a drag of copies. */
+  /** The ids of the objects the step made, for a step that can make several: a paste, a duplicate, a drag of copies or an item placed. */
   ids?: string[];
+  /** The name of the file in the library folder that the step wrote, for a step that saves an item. */
+  file?: string;
 }
 
 /** What a step is run with: the open lesson, a way to measure text, a clipboard, and the picture files given with the steps. */
@@ -288,6 +319,14 @@ export interface StepContext {
    * there before it places the picture.
    */
   pictures: ReadonlyMap<string, StoredPicture>;
+  /**
+   * The library folder given with the steps: the lesson files in it, as
+   * bytes by their file names. `null` if none was given. A step that saves
+   * an item puts its file here, for whoever runs the steps to write to the
+   * folder. It need not hold every file of the folder: only those of the
+   * names the steps use.
+   */
+  library: Map<string, Uint8Array> | null;
 }
 
 type StepOf<K extends Step['do']> = Extract<Step, { do: K }>;
@@ -299,8 +338,8 @@ type StepOf<K extends Step['do']> = Extract<Step, { do: K }>;
  */
 type NotAStep = 'asOne' | 'moveEach' | 'strokesTouched' | 'placeObjects';
 
-/** Every step there has to be: one for each editing function, and undo and redo. */
-type StepName = Exclude<keyof typeof edit, NotAStep> | 'undo' | 'redo';
+/** Every step there has to be: one for each editing function, undo and redo, and the two for the library. */
+type StepName = Exclude<keyof typeof edit, NotAStep> | 'undo' | 'redo' | 'saveToLibrary' | 'placeFromLibrary';
 
 /** The page a step is about: the one it names, counting from 1, or the first. */
 function pageFor(doc: LessonDocument, number = 1): Page {
@@ -387,6 +426,12 @@ function newCopyIds(doc: LessonDocument): { next: NewCopyId; given: string[] } {
       return id;
     },
   };
+}
+
+/** The library folder given with the steps, which a step that uses the library has to have. */
+function libraryOf(context: StepContext): Map<string, Uint8Array> {
+  if (!context.library) throw new CommandError('No library folder was given with the steps.');
+  return context.library;
 }
 
 function textOn(page: Page, id: string): TextObject {
@@ -841,6 +886,52 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const ids = newCopyIds(doc);
     // Cut short at the page's edge as a drag is, which the editing function does itself.
     return { did: carryOut(doc, edit.dragCopies(page, step.ids, step.by[0], step.by[1], ids.next, measureText)), ids: ids.given };
+  },
+
+  // ---- The library ----
+
+  saveToLibrary(context, step) {
+    const { doc, measureText } = context;
+    const library = libraryOf(context);
+    const page = pageFor(doc, step.page);
+    refuseUncopyable(objectsOn(page, step.ids));
+    // Which file it goes in, and that none is written over unasked, are the model's to say, as for the app.
+    const named = fileForItem([...library.keys()], typeof step.name === 'string' ? step.name : '', step.replace === true ? 'replace' : 'refuse');
+    if (!named.ok) {
+      throw new CommandError(
+        named.why === 'no-name'
+          ? 'An item needs a name, as "name".'
+          : `There is already an item called "${itemNameOf(named.fileName)}" in the library. To write over it, give the step "replace": true.`,
+      );
+    }
+    const clip = edit.copyObjects(page, step.ids, doc.assets);
+    const item = clip && libraryItemOf(clip, itemNameOf(named.fileName), measureText);
+    if (!item) return { did: null };
+    library.set(named.fileName, writeLessonFile(item));
+    return { did: 'Save to Library', file: named.fileName };
+  },
+
+  placeFromLibrary(context, step) {
+    const { doc, measureText } = context;
+    const library = libraryOf(context);
+    const page = pageFor(doc, step.page);
+    if (typeof step.name !== 'string') throw new CommandError('Say which item, with "name".');
+    const at = step.at;
+    if (at !== undefined && !(Array.isArray(at) && at.length === 2 && at.every((n) => typeof n === 'number' && Number.isFinite(n)))) {
+      throw new CommandError('Where an item goes, "at", is [x, y] in points.');
+    }
+    const wanted = itemFileName(step.name);
+    const fileName = wanted === null ? null : takenAs([...library.keys()], wanted);
+    if (fileName === null) throw new CommandError(`There is no item called "${step.name}" in the library.`);
+    const read = readLibraryItem(library.get(fileName)!);
+    if (!read.ok) throw new CommandError(`"${itemNameOf(fileName)}" is in the library and is not an item. ${read.why}`);
+
+    const clip = clipOfItem(read.item);
+    // A picture in the item brings its file with it.
+    doc.takeAssets(clipAssets(clip));
+    const ids = newCopyIds(doc);
+    const command = at ? edit.placeObjects(page, clip, at, ids.next, measureText) : edit.pasteObjects(page, clip, ids.next, measureText);
+    return { did: carryOut(doc, command), ids: ids.given };
   },
 
   // ---- The history ----

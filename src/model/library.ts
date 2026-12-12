@@ -138,3 +138,27 @@ export function takenAs(fileNames: readonly string[], fileName: string): string 
   const plain = (name: string): string => name.normalize('NFC').toLowerCase();
   return fileNames.find((existing) => plain(existing) === plain(fileName)) ?? null;
 }
+
+/**
+ * Which file an item is to be saved in, or why it is not to be saved. `no-name`
+ * is a name with nothing left of it once it is made fit for a file. `taken`
+ * is a name an item already has, in the file `fileName`.
+ */
+export type Named = { ok: true; fileName: string } | { ok: false; why: 'no-name' } | { ok: false; why: 'taken'; fileName: string };
+
+/**
+ * The file an item of a name is saved in, in a folder that holds these
+ * files. An item of that name already there is never written over unless
+ * that is asked for: the answer is then `taken`, for whoever saves to ask
+ * first. Replacing one keeps its file, and so its name as it was first
+ * written. The app and the command line tool both ask here.
+ *
+ * @param ifTaken `replace` to write over an item of the same name
+ */
+export function fileForItem(fileNames: readonly string[], name: string, ifTaken: 'refuse' | 'replace'): Named {
+  const fileName = itemFileName(name);
+  if (fileName === null) return { ok: false, why: 'no-name' };
+  const taken = takenAs(fileNames, fileName);
+  if (taken !== null && ifTaken === 'refuse') return { ok: false, why: 'taken', fileName: taken };
+  return { ok: true, fileName: taken ?? fileName };
+}
