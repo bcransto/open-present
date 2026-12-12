@@ -1026,6 +1026,11 @@ layout). Its sheet is then on the very pixels the app's is on, and a page full o
 held to the same four pixels as any other. Before that the tool's sheet was in the corner of its
 page, and a slanted page was allowed sixteen. The fixture of polygons outgrew that on Linux, where
 a scrollbar leaves the sheet a width that is no round number of pixels to the point: 40 differed.
+A landscape page is not on the very pixels the app's is on. The app puts one in the middle of
+its page area, and the tool is not told how deep the app's window is, so its sheet can be a
+fraction of a pixel up or down from the app's. No fixture's landscape page is compared for that
+reason, and the exit test compares one only in a window chosen so that the two agree.
+
 The same file draws the polygons and the turned objects in windows of three other widths, to keep
 such sizes covered on every system, and checks that an object turned one degree further still
 fails.
@@ -1066,6 +1071,23 @@ fails.
   and compares the text of the file with a copy kept from when the format last changed, at version
   2. The app's code can be
   rearranged freely, but a lesson made the same way must be saved as the same file.
+
+- **The exit test**, in `exit.spec.ts`, goes by the file where the test above goes by the step.
+  One lesson of four pages that holds one of everything a lesson file can hold is made in the
+  app, with the pointer and the keys, and by the tool, from steps. The list of what a file can
+  hold is at the head of that file, with where each thing is in the lesson and whether the app
+  and the tool can each make it. The two lessons must be the same file to the byte, and so
+  must the library item each saved. Every object must be in the same box, and every page the
+  same picture, while preparing and while teaching. And the file, opened and saved again by
+  the app and by the tool, must come out the same bytes. A check at the end of the file does
+  not compile when a kind of object or a field is added to the format, until it is told of it,
+  and fails if the lesson does not hold it. Where the pointer decided a number, the steps are
+  given the number the app saved, so a press that landed in the wrong place would land there
+  in both. It does not hold: a page part-way through a sequenced reveal, which is not built;
+  a landscape page's picture in a window of any size, since it is compared in a window chosen
+  so that the app and the tool have the sheet on the same fraction of a pixel; Chrome's own
+  windows for a file and a folder, and a folder on the Mac's disk; the classroom panel; and
+  the Epson pens. Pressure is given by telling Chrome that a pen pressed, not by a pen.
 
 - **Clipboard tests**, in `clipboard.spec.ts`, copy and paste with the keys: within a page, to
   another page, and between two windows with different lessons. A browser run for a test keeps a

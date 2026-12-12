@@ -1,0 +1,806 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import type { Page as Window } from '@playwright/test';
+import { LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isInkObject, isKnownObject, isShapeObject, isTextObject, readLessonFile } from '../../src/format';
+import type { ImageObject, InkObject, KnownObject, Lesson, LessonObject, ObjectType, Page, PolygonObject, ShapeObject, TextObject } from '../../src/format';
+import type { LessonDescription, Step, StepResult } from '../../src/headless/steps';
+import { NO_PRESSURE, toHundredths } from '../../src/model';
+import { boundsAround } from '../../src/model/geometry';
+import { buildPdf } from '../helpers/minimal-pdf';
+import { quartersPng, ringSvg } from '../helpers/picture-files';
+import { fakeDisk, readDiskFile, readFolderFile, saveToDisk, setDisk } from './helpers/disk';
+import {
+  addPictureFile,
+  counter,
+  dragRow,
+  expectSharpBackground,
+  importPdf,
+  layerGroup,
+  layers,
+  lessonName,
+  picturesDrawn,
+  pointOnScreen,
+  prep,
+  rowsIn,
+  setField,
+  shapeKindButton,
+  sheet,
+  swatch,
+  teach,
+} from './helpers/page';
+import { MODES, expectSamePicture } from './helpers/pictures';
+import type { Mode } from './helpers/pictures';
+import { drawnBoxes } from './helpers/seen';
+import type { DrawnBox } from './helpers/seen';
+import { op } from './helpers/tool';
+
+/**
+ * The exit test for phase 2.
+ *
+ * One lesson that holds one of everything a lesson file can hold is made
+ * twice: in the app, as a teacher would, with the pointer and the keys, and by
+ * the command line tool, from a list of steps. The two must be the same file,
+ * with every object in the same box and the same picture of every page,
+ * while preparing and while teaching. And the file must come through being
+ * saved, opened and saved again unchanged.
+ *
+ * `cli.spec.ts` holds the tool to the app a step at a time: its last test
+ * fails if there is a kind of step it does not use. This one goes by the
+ * file instead. Below is everything format version 2 can hold, from
+ * `src/format/types.ts` and `validate.ts`, and where it is in the lesson. A
+ * thing added to the format belongs in this list and in the lesson:
+ * `whatIsMissingFrom`, at the end of this file, does not compile for a kind
+ * of object, or a field of one, that it has not been told of, and fails for
+ * one the lesson does not hold.
+ *
+ *   What a file can hold                     In the lesson                  App   Tool
+ *   ---------------------------------------  -----------------------------  ----  ----
+ *   A page from a PDF, the PDF's size        pages 1 and 2                  yes   yes
+ *   A blank page: Letter, widescreen,        pages 3 and 4 (Letter is the   yes   yes
+ *     or a size typed in points                size both start at). To the
+ *                                              file each is only a size.
+ *   The layers Base, Middle, Upper, Class    page 1, and page 2 for Class   yes   yes
+ *   Text: hugging its words or wrapping at   o1 hugs, o2 wraps, over two    yes   yes
+ *     a width, bold, italic, each way of       lines, and o3 is set right
+ *     setting its lines, a colour
+ *   Shape: rectangle, ellipse, line, with    o4, o5, o6                     yes   yes
+ *     a fill or none, an outline or none,
+ *     an outline's width, a label
+ *   A line that runs up and to the left      o6                             yes   yes
+ *   Ink: permanent, in each look             o7, o8 (a highlighter)         yes   yes
+ *   Ink with a pen's pressure                o9                             (1)   yes
+ *   Picture: a PNG and an SVG, and one       o10, o11, and o16 shows o10's  yes   yes
+ *     file shown by two pictures               file again
+ *   Polygon: equal sides, and corner by      o12, o13                       yes   yes
+ *     corner
+ *   `rotation` on each kind that keeps one   o3 text, o5 ellipse, o8 ink,   yes   yes
+ *                                              o11 picture, o13 polygon
+ *   A flip (which only moves points)         o6 line, o7 ink, o13 polygon   yes   yes
+ *   `hidden` on each kind                    o2, o5, o8, o11, o13           yes   yes
+ *   `locked` on each kind                    o1, o4, o7, o10, o12, and      yes   yes
+ *                                              o23 on Class
+ *   `group` on each kind                     o5, o6, o9, o10 and o12 are    yes   yes
+ *                                              one, o18 and o19 another
+ *   `onTap`, on each kind that takes a tap   o3 text, o4 shape, o10         yes   yes
+ *                                              picture, o12 polygon (two
+ *                                              targets)
+ *   `movedInClass` on each kind that moves   o14 text, o15 shape, o16       yes   yes
+ *                                              picture, o17 polygon, and
+ *                                              the group o18 with o19
+ *   Class ink                                k1, and k2, a dot              yes   yes
+ *   A shape and a polygon made in class      o21 to o25, o21 then dragged   yes   yes
+ *   Something made in class and kept         o22, on Middle                 yes   yes
+ *   A library item placed                    o26 to o29 on page 3           yes   yes
+ *   A kind of object, or a field, from a     not in the lesson: neither     no    no
+ *     newer version                            makes one. The fixtures hold
+ *                                              them, and both keep them.
+ *
+ * (1) Only from a pen that says how hard it presses. The classroom panel and
+ * a mouse say nothing, and get 0.5. Here Chrome is told that a pen pressed,
+ * through its own debugging door, which is as near as a test can come.
+ *
+ * What this does not hold:
+ *
+ *   - A page part-way through a sequenced reveal. Objects that appear one
+ *     after another are stage 11, which is not built. When it is, the lesson
+ *     wants a page of them, and a picture from the app and the tool part-way
+ *     through.
+ *   - The picture of a landscape page in a window of any size. The app puts
+ *     one in the middle of its page area, which can leave it a fraction of a
+ *     pixel from where the tool has its own, since the tool is not told how
+ *     deep the app's window is. Then every edge is smoothed a shade
+ *     differently and the two pictures cannot be held to four pixels: in a
+ *     window 1100 wide, page 3 differed in 9,322. So the window here is 1099
+ *     wide, where the two fall on the same fraction while preparing and
+ *     while teaching. What is drawn on the page is held to. Where a
+ *     landscape page sits in other windows is not.
+ *   - A text box that wraps is saved two ways, and the lesson holds one: one
+ *     given a width keeps `autoWidth` as false, as o2 does, and one unticked
+ *     from Fit Width to Text has no `autoWidth`. They mean the same.
+ *   - A JPEG, a WebP or a GIF, and a picture too big to keep as it came. They
+ *     are taken in by the code that takes in a PNG, and `pictures.spec.ts`
+ *     adds each.
+ *   - Chrome's own windows for a file and a folder, a folder on the Mac's
+ *     disk, the classroom panel, and the Epson pens. See Tests in the README.
+ */
+test.describe('one of everything, made in the app and by the tool', () => {
+  // Deep enough that the whole of every page is in view, so the app's picture is of all of it. And 1099
+  // wide, not 1100, for the landscape page: see what this does not hold, above.
+  test.use({ viewport: { width: 1099, height: 1500 }, deviceScaleFactor: 2 });
+
+  // Two pages, the second smaller than Letter: a page takes its size from the PDF.
+  const PDF = buildPdf([
+    { width: 612, height: 792, gray: 0.95, text: 'Exit' },
+    { width: 540, height: 720, gray: 0.97, text: 'In class' },
+  ]);
+
+  // The colours the controls offer, by the names on their swatches.
+  const RED = '#c0392b';
+  const GREEN = '#1e7b34';
+  const BLUE = '#0b6e8f';
+  const PURPLE = '#6b3fa0';
+  const PALE_GREEN = '#dff2e1';
+  const PALE_YELLOW = '#fdf0c4';
+  const PALE_PURPLE = '#e9e2f5';
+  const HIGHLIGHTER = '#ffd60a80';
+
+  test('the same file, the same boxes and the same pictures of every page, and saved again unchanged', async ({ page: window }, testInfo) => {
+    test.slow();
+    const text = window.getByRole('region', { name: 'Text' });
+    const shape = window.getByRole('region', { name: 'Shape' });
+    const arrange = window.getByRole('region', { name: 'Arrange' });
+    const action = window.getByRole('region', { name: 'Action' });
+    const strip = window.locator('.strip');
+
+    /** An object's row in the Layers panel. */
+    const row = (id: string) => layers(window).locator(`[data-row-id="${id}"]`);
+    /** Selects objects by their rows: the first by a click, the rest by Shift and a click. */
+    const pick = async (...ids: string[]): Promise<void> => {
+      await row(ids[0]!).locator('.pick').click();
+      for (const id of ids.slice(1)) await row(id).locator('.pick').click({ modifiers: ['Shift'] });
+    };
+    /** Presses at a place on the page in view, drags through the rest and lets go. Places are in points. */
+    const drag = async (...places: Array<[number, number]>): Promise<void> => {
+      const [first, ...rest] = places;
+      await window.mouse.move(...(await pointOnScreen(window, ...first!)));
+      await window.mouse.down();
+      for (const place of rest) await window.mouse.move(...(await pointOnScreen(window, ...place)), { steps: 4 });
+      await window.mouse.up();
+    };
+    /** Types a new text box where the page is clicked, in points, and leaves it selected. */
+    const type = async (at: [number, number], ...lines: string[]): Promise<void> => {
+      await window.keyboard.press('t');
+      await window.mouse.click(...(await pointOnScreen(window, ...at)));
+      for (const [index, line] of lines.entries()) {
+        if (index > 0) await window.keyboard.press('Enter');
+        await window.keyboard.type(line);
+      }
+      await window.keyboard.press('Escape');
+      await expect(window.locator('.op-text-editor')).toHaveCount(0);
+    };
+    /** Draws with the Shape tool while preparing, by a drag, what its controls were last set to. */
+    const drawShape = async (kind: 'Rectangle' | 'Ellipse' | 'Line' | 'Polygon', from: [number, number], to: [number, number]): Promise<void> => {
+      await window.keyboard.press('u');
+      await shapeKindButton(window, kind).click();
+      await drag(from, to);
+      await expect(window.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
+    };
+    /** Draws a polygon corner by corner, a press for each, and closes it by a press on the first. */
+    const drawFreeform = async (...corners: Array<[number, number]>): Promise<void> => {
+      for (const corner of [...corners, corners[0]!]) await drag(corner);
+    };
+    /** Ticks what the selected button shows or hides, by the place of each in the list: several things share a name. */
+    const tick = async (...ids: string[]): Promise<void> => {
+      for (const id of ids) {
+        await row(id).hover();
+        const name = (await row(id).locator('.name').textContent())!;
+        const places = await layers(window).locator('.row .name').allTextContents();
+        const before = (await layers(window).locator('.row').evaluateAll((rows) => rows.map((each) => (each as HTMLElement).dataset.rowId))).indexOf(id);
+        // Its place among the rows of its name, which is its place among the list's entries of that name.
+        const nth = places.slice(0, before).filter((each) => each === name).length;
+        await action.getByRole('list').getByLabel(name, { exact: true }).nth(nth).check();
+      }
+    };
+    /** Saves the lesson as it stands, and gives back the file and the lesson in it. */
+    const save = async (): Promise<{ bytes: Uint8Array; lesson: Lesson }> => {
+      await window.keyboard.press('Escape');
+      await saveToDisk(window);
+      const bytes = (await readDiskFile(window, 'Exit.op'))!;
+      return { bytes, lesson: readLessonFile(bytes).lesson };
+    };
+    /** Drags an object while teaching, from its middle, by an amount in screen pixels. */
+    const dragInTeach = async (id: string, by: [number, number]): Promise<void> => {
+      const box = (await window.locator(`[data-object-id="${id}"]`).boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await window.mouse.move(x, y);
+      await window.mouse.down();
+      await window.mouse.move(x + by[0], y + by[1], { steps: 4 });
+      await window.mouse.up();
+    };
+    const turnTo = async (number: number, total = 4): Promise<void> => {
+      for (let turn = 0; turn < total; turn++) await window.keyboard.press('PageUp');
+      for (let turn = 1; turn < number; turn++) await window.keyboard.press('PageDown');
+      await expect(counter(window)).toHaveText(`${number} / ${total}`);
+    };
+
+    // ---- In the app, by hand ----
+    await fakeDisk(window);
+    await window.goto('./');
+    await importPdf(window, 'Exit.pdf', PDF);
+    await expect(counter(window)).toHaveText('1 / 2');
+    await expect(window.locator('canvas.op-background')).toBeVisible();
+
+    // Page 1, as it is prepared. Each thing as it is when new: o1 to o13.
+    await type([80, 90], 'Exit test');
+    await type([80, 170], 'Wraps at a width', 'and is set in the middle');
+    await type([360, 100], 'Show the note');
+    await drawShape('Rectangle', [80, 250], [220, 300]);
+    await drawShape('Ellipse', [290, 180], [420, 260]);
+    // A line that runs up and to the left.
+    await drawShape('Line', [240, 340], [80, 310]);
+    await window.keyboard.press('b');
+    await drag([80, 470], [150, 450], [240, 480], [330, 455]);
+    await swatch(window, 'Pen colour', 'Highlighter').click();
+    await swatch(window, 'Pen width', 'Marker').click();
+    await drag([78, 91], [200, 93], [240, 92]);
+    await swatch(window, 'Pen colour', 'Blue').click();
+    await swatch(window, 'Pen width', 'Thick').click();
+    await strokeWithAPen(window, [[380, 430, 0.2], [430, 455, 0.9], [480, 425, 0.6], [530, 450, 0.3]]);
+    await window.keyboard.press('v');
+    await addPictureFile(window, 'quarters.png', quartersPng());
+    await picturesDrawn(window, 1);
+    await addPictureFile(window, 'ring.svg', ringSvg());
+    await picturesDrawn(window, 2);
+    await window.keyboard.press('u');
+    await shapeKindButton(window, 'Polygon').click();
+    await window.getByRole('group', { name: 'Polygon sides' }).getByRole('button', { name: 'More sides' }).click();
+    await drawShape('Polygon', [360, 520], [480, 612]);
+    await window.keyboard.press('u');
+    await shapeKindButton(window, 'Freeform').click();
+    await drawFreeform([90, 540], [220, 565], [160, 630], [105, 610]);
+    await expect(window.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
+    await expect(window.locator('.op-polygon')).toHaveCount(2);
+    // Saved here, to learn where the pointer put each of them, before anything is changed.
+    const born = (await save()).lesson.pages[0]!.objects;
+    expect(born.map((object) => object.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8', 'o9', 'o10', 'o11', 'o12', 'o13']);
+
+    // Changed from the controls. The heading, on Upper.
+    await pick('o1');
+    await text.getByRole('button', { name: 'Bold', exact: true }).click();
+    await setField(text.getByLabel('Size'), '30');
+    await text.getByRole('group', { name: 'Colour' }).getByRole('button', { name: 'Red', exact: true }).click();
+    await arrange.getByRole('button', { name: 'Upper', exact: true }).click();
+    // The note: it wraps at a width, is set in the middle, and starts hidden.
+    await pick('o2');
+    await setField(arrange.getByLabel('W', { exact: true }), '170');
+    await text.getByRole('button', { name: 'Italic', exact: true }).click();
+    await text.getByRole('button', { name: 'Align centre', exact: true }).click();
+    await action.getByLabel('Hidden when the lesson starts').check();
+    // A text box that is a button, set right and turned. It shows the highlighter.
+    await pick('o3');
+    await text.getByRole('button', { name: 'Align right', exact: true }).click();
+    await setField(text.getByLabel('Size'), '14');
+    await setField(arrange.getByLabel('Angle'), '12');
+    await tick('o8');
+    // The rectangle: a button with a label, which shows the note.
+    await pick('o4');
+    await setField(window.getByLabel('Label'), 'Reveal');
+    await swatch(window, 'Fill', 'Pale yellow').click();
+    await swatch(window, 'Outline', 'Red').click();
+    await setField(shape.getByLabel('Width'), '3');
+    await tick('o2');
+    // The ellipse: no outline, turned, and hidden at the start.
+    await pick('o5');
+    await swatch(window, 'Fill', 'Pale green').click();
+    await swatch(window, 'Outline', 'None').click();
+    await setField(arrange.getByLabel('Angle'), '30');
+    await action.getByLabel('Hidden when the lesson starts').check();
+    // The line: flipped, and sent to Base.
+    await pick('o6');
+    await swatch(window, 'Outline', 'Purple').click();
+    await setField(shape.getByLabel('Width'), '4');
+    await arrange.getByRole('button', { name: 'Flip top to bottom' }).click();
+    await arrange.getByRole('button', { name: 'Base', exact: true }).click();
+    // The ink: one stroke flipped, and the highlighter turned and hidden.
+    await pick('o7');
+    await arrange.getByRole('button', { name: 'Flip left to right' }).click();
+    await pick('o8');
+    await setField(arrange.getByLabel('Angle'), '8');
+    await action.getByLabel('Hidden when the lesson starts').check();
+    // The pictures, put where they are wanted. The first is a button that shows the second, which is turned and hidden.
+    await pick('o10');
+    await setField(arrange.getByLabel('X', { exact: true }), '440');
+    await setField(arrange.getByLabel('Y', { exact: true }), '180');
+    await tick('o11');
+    await pick('o11');
+    await setField(arrange.getByLabel('X', { exact: true }), '430');
+    await setField(arrange.getByLabel('Y', { exact: true }), '240');
+    await setField(arrange.getByLabel('W', { exact: true }), '90');
+    await setField(arrange.getByLabel('Angle'), '340');
+    await action.getByLabel('Hidden when the lesson starts').check();
+    // The polygons. The first is a button that shows two things. The second has no fill, and is turned, flipped and hidden.
+    await pick('o12');
+    await swatch(window, 'Fill', 'Pale purple').click();
+    await tick('o13', 'o5');
+    await pick('o13');
+    await swatch(window, 'Fill', 'None').click();
+    await swatch(window, 'Outline', 'Green').click();
+    await setField(shape.getByLabel('Width'), '2.5');
+    await setField(arrange.getByLabel('Angle'), '45');
+    await arrange.getByRole('button', { name: 'Flip left to right' }).click();
+    await action.getByLabel('Hidden when the lesson starts').check();
+    // One of each kind that can be in a group is in one. There is no text box in it: page 2 has a group with one.
+    await pick('o5', 'o6', 'o9', 'o10', 'o12');
+    await window.keyboard.press('Meta+g');
+    await expect(window.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Group/);
+    // And one of each kind is locked, by its padlock. The rectangle is a button, which must still work in Teach.
+    for (const id of ['o1', 'o4', 'o7', 'o10', 'o12']) await row(id).getByRole('button', { name: 'Locked', exact: true }).click();
+
+    // Page 2, as it is prepared: o14 to o20.
+    await window.keyboard.press('Escape');
+    await window.keyboard.press('PageDown');
+    await expect(counter(window)).toHaveText('2 / 2');
+    await type([80, 90], 'Drag me');
+    await drawShape('Rectangle', [80, 140], [170, 185]);
+    await addPictureFile(window, 'quarters.png', quartersPng());
+    await picturesDrawn(window, 1);
+    await window.keyboard.press('u');
+    await shapeKindButton(window, 'Polygon').click();
+    for (let fewer = 0; fewer < 3; fewer++) await window.getByRole('group', { name: 'Polygon sides' }).getByRole('button', { name: 'Fewer sides' }).click();
+    await drawShape('Polygon', [320, 130], [400, 200]);
+    await drawShape('Rectangle', [80, 240], [150, 285]);
+    await type([162, 262], 'With me');
+    await drawShape('Rectangle', [320, 240], [390, 285]);
+    await pick('o16');
+    await setField(arrange.getByLabel('X', { exact: true }), '220');
+    await setField(arrange.getByLabel('Y', { exact: true }), '140');
+    await pick('o18', 'o19');
+    await window.keyboard.press('Meta+g');
+    await row('o20').getByRole('button', { name: 'Locked', exact: true }).click();
+
+    // Page 2, in class. Each kind that can be dragged is dragged, and the group goes together. The locked one stays.
+    await teach(window);
+    await window.keyboard.press('v');
+    await dragInTeach('o14', [37, 21]);
+    await dragInTeach('o15', [29, -17]);
+    await dragInTeach('o16', [-19, 33]);
+    await dragInTeach('o17', [23, 27]);
+    await dragInTeach('o18', [31, 41]);
+    await dragInTeach('o20', [40, 40]);
+    // Class ink: a stroke, and a dot. k1 and k2.
+    await window.keyboard.press('b');
+    await swatch(window, 'Pen colour', 'Red').click();
+    await swatch(window, 'Pen width', 'Fine').click();
+    await drag([80, 440], [160, 420], [250, 450]);
+    await swatch(window, 'Pen colour', 'Green').click();
+    await swatch(window, 'Pen width', 'Medium').click();
+    await drag([300, 440]);
+    // One of each thing the Shape tool draws in class: o21 to o25.
+    const kindInClass = (name: string) => strip.getByRole('group', { name: 'Shape kind' }).getByRole('button', { name, exact: true });
+    await window.keyboard.press('u');
+    await kindInClass('Rectangle').click();
+    await drag([80, 480], [150, 520]);
+    await kindInClass('Ellipse').click();
+    await drag([180, 475], [250, 525]);
+    await kindInClass('Line').click();
+    await drag([280, 520], [350, 480]);
+    await kindInClass('Polygon').click();
+    await drag([380, 470], [450, 530]);
+    await kindInClass('Freeform').click();
+    await drawFreeform([90, 560], [170, 570], [140, 620]);
+    await expect(window.locator('.op-polygon')).toHaveCount(3);
+    // Saved here, to learn where the rectangle was drawn, before it is dragged: one made in class is simply moved.
+    const inClass = (await save()).lesson.pages[1]!.objects;
+    await window.keyboard.press('v');
+    await dragInTeach('o21', [17, 13]);
+
+    // Back in Prep, the ellipse is kept, by dragging its row down to Middle, and the line is locked where it is.
+    await prep(window);
+    await window.keyboard.press('v');
+    expect(await rowsIn(window, 'Class')).toEqual(['Class ink', 'Polygon', 'Polygon', 'Line', 'Ellipse', 'Rectangle']);
+    await dragRow(window, 'Ellipse', layerGroup(window, 'Middle').locator('ul'), 'into');
+    expect(await rowsIn(window, 'Class')).toEqual(['Class ink', 'Polygon', 'Polygon', 'Line', 'Rectangle']);
+    await row('o23').getByRole('button', { name: 'Locked', exact: true }).click();
+
+    // Page 3: a widescreen page. The button and its note, from page 1, are saved to the library as an item,
+    // which is then placed by a click, o26 and o27, and dragged out onto the page, o28 and o29.
+    await window.getByRole('button', { name: 'New landscape page' }).click();
+    await expect(counter(window)).toHaveText('3 / 3');
+    await window.getByRole('button', { name: 'Page', exact: true }).click();
+    await window.getByRole('menuitemradio', { name: 'Widescreen 16:9' }).click();
+    await turnTo(1, 3);
+    await pick('o4', 'o2');
+    await setDisk(window, { folder: 'Library' });
+    await window.locator('header').getByRole('button', { name: 'Library', exact: true }).click();
+    const library = window.getByRole('complementary', { name: 'Library' });
+    await library.getByRole('button', { name: 'Choose Folder…' }).click();
+    await library.getByRole('button', { name: 'Save Selection…' }).click();
+    await library.getByLabel('Name of the new item').fill('Reveal');
+    await window.keyboard.press('Enter');
+    const item = library.getByRole('button', { name: 'Reveal', exact: true });
+    await expect(item).toBeVisible();
+    await window.keyboard.press('Escape');
+    await turnTo(3, 3);
+    await item.click();
+    await expect(window.locator('.op-page .op-shape')).toHaveCount(1);
+    const itemAt = (await item.boundingBox())!;
+    const dropAt = await pointOnScreen(window, 620, 300);
+    await window.mouse.move(itemAt.x + itemAt.width / 2, itemAt.y + itemAt.height / 2);
+    await window.mouse.down();
+    await window.mouse.move((itemAt.x + dropAt[0]) / 2, (itemAt.y + dropAt[1]) / 2, { steps: 3 });
+    await window.mouse.move(...dropAt, { steps: 3 });
+    await window.mouse.up();
+    await expect(window.locator('.op-page .op-shape')).toHaveCount(2);
+    const itemFromTheApp = (await readFolderFile(window, 'Library', 'Reveal.op'))!;
+    await window.locator('header').getByRole('button', { name: 'Library', exact: true }).click();
+
+    // Page 4: a page of a size typed in points, with a line of text on it. o30.
+    await window.keyboard.press('Escape');
+    await window.getByRole('button', { name: 'New portrait page' }).click();
+    await expect(counter(window)).toHaveText('4 / 4');
+    await window.getByRole('button', { name: 'Page', exact: true }).click();
+    await setField(window.getByLabel('Page width'), '500');
+    await setField(window.getByLabel('Page height'), '650');
+    await window.keyboard.press('Escape');
+    await type([60, 80], 'A page of a size that was typed');
+
+    const fromTheApp = await save();
+
+    // What the app shows of each page, while preparing and while teaching: a picture, and the box each object is drawn in.
+    /** A picture of the sheet as the app shows it now, how wide the sheet is, and the box of everything drawn on it. */
+    const seenInTheApp = async (lessonPage: Page): Promise<Seen> => {
+      await window.mouse.move(2, 2);
+      await picturesDrawn(window, lessonPage.objects.filter((object) => object.type === 'image').length);
+      if (lessonPage.background) await expectSharpBackground(window);
+      const box = (await sheet(window).boundingBox())!;
+      expect(box.y + box.height, 'the whole page is in view').toBeLessThanOrEqual(1500);
+      return { width: box.width, png: await sheet(window).screenshot({ scale: 'device' }), boxes: await drawnBoxes(window) };
+    };
+    const inTheApp: Record<Mode, Seen[]> = { prep: [], teach: [] };
+    for (const mode of MODES) {
+      if (mode === 'teach') await teach(window);
+      for (const [index, lessonPage] of fromTheApp.lesson.pages.entries()) {
+        await turnTo(index + 1);
+        inTheApp[mode].push(await seenInTheApp(lessonPage));
+      }
+    }
+    // The locked button still works while teaching: a tap on it shows the note.
+    await turnTo(1);
+    await expect(window.locator('[data-object-id="o2"]')).toBeHidden();
+    await window.locator('[data-object-id="o4"]').click();
+    await expect(window.locator('[data-object-id="o2"]')).toBeVisible();
+    await prep(window);
+
+    // ---- By the tool, from steps ----
+    // Where the pointer decided a number, the steps are given the number the app saved: where a press landed,
+    // the points of a stroke, how far a drag went. Everything else they have to arrive at themselves.
+    const [, second, third, fourth] = fromTheApp.lesson.pages as [Page, Page, Page, Page];
+    expect(fromTheApp.lesson.pages.map((each) => each.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
+    const byId = <T extends LessonObject>(objects: readonly LessonObject[], id: string): T => objects.find((object) => object.id === id) as T;
+    const placeOf = (objects: readonly LessonObject[], id: string): [number, number] => [byId<TextObject>(objects, id).x, byId<TextObject>(objects, id).y];
+    const boxOf = (objects: readonly LessonObject[], id: string): { x: number; y: number; width: number; height: number } => {
+      const { x, y, width, height } = byId<ShapeObject>(objects, id);
+      return { x, y, width, height };
+    };
+    /** The box a polygon of equal sides was dragged in: it fills the box around its corners. */
+    const draggedBox = (objects: readonly LessonObject[], id: string): { x: number; y: number; width: number; height: number } => {
+      const around = boundsAround(byId<PolygonObject>(objects, id).points);
+      return { x: around.left, y: around.top, width: toHundredths(around.width), height: toHundredths(around.height) };
+    };
+    const pointsOf = (objects: readonly LessonObject[], id: string) => byId<InkObject>(objects, id).points;
+    const movedInClass = (id: string): [number, number] => byId(second.objects, id).movedInClass!;
+    // Each kind that was dragged in class was moved, the group together, and the locked one not at all.
+    for (const id of ['o14', 'o15', 'o16', 'o17', 'o18']) expect(movedInClass(id), id).toHaveLength(2);
+    expect(movedInClass('o19')).toEqual(movedInClass('o18'));
+    expect(byId(second.objects, 'o20')).not.toHaveProperty('movedInClass');
+    // The rectangle made in class was dragged too, which simply moved it.
+    const drawnInClass = boxOf(inClass, 'o21');
+    const leftInClass = boxOf(second.objects, 'o21');
+    expect([leftInClass.x - drawnInClass.x, leftInClass.y - drawnInClass.y].every((far) => far > 1)).toBe(true);
+    // The ellipse kept from class is on Middle, where its row was dropped: this many rows from the top.
+    const kept = byId(second.objects, 'o22');
+    expect(kept.layer).toBe('middle');
+    const rowsAboveKept = second.objects.filter((object) => object.layer === 'middle' && object.z > kept.z).length;
+    // The item dragged out of the library went where it was let go: the corner of what it holds.
+    const dropped = [byId<TextObject>(third.objects, 'o28'), byId<ShapeObject>(third.objects, 'o29')];
+    const droppedAt: [number, number] = [Math.min(...dropped.map((each) => each.x)), Math.min(...dropped.map((each) => each.y))];
+    expect(droppedAt.every((place) => place > 100)).toBe(true);
+
+    // The formatting and the look the controls were left at on page 1, which the app gives whatever is made next.
+    const textLeftAt = { fontSize: 14, bold: true, italic: true, align: 'right', color: RED } as const;
+    const lookLeftAt = { fill: null, stroke: GREEN, strokeWidth: 2.5 };
+
+    const steps: Step[] = [
+      // Page 1, each thing as it is when new.
+      { do: 'addText', at: placeOf(born, 'o1'), words: 'Exit test' },
+      { do: 'addText', at: placeOf(born, 'o2'), words: 'Wraps at a width\nand is set in the middle' },
+      { do: 'addText', at: placeOf(born, 'o3'), words: 'Show the note' },
+      { do: 'addShape', box: boxOf(born, 'o4') },
+      { do: 'addShape', shape: 'ellipse', box: boxOf(born, 'o5') },
+      { do: 'addShape', shape: 'line', box: boxOf(born, 'o6') },
+      { do: 'drawStroke', points: pointsOf(born, 'o7') },
+      { do: 'drawStroke', pen: { color: HIGHLIGHTER, width: 14 }, points: pointsOf(born, 'o8') },
+      { do: 'drawStroke', pen: { color: BLUE, width: 6 }, points: pointsOf(born, 'o9') },
+      { do: 'addPicture', file: 'quarters.png' },
+      { do: 'addPicture', file: 'ring.svg' },
+      { do: 'addPolygon', sides: 6, box: draggedBox(born, 'o12') },
+      { do: 'addPolygon', points: byId<PolygonObject>(born, 'o13').points },
+
+      // Changed, as from the controls.
+      { do: 'restyleText', ids: ['o1'], style: { bold: true } },
+      { do: 'restyleText', ids: ['o1'], style: { fontSize: 30 } },
+      { do: 'restyleText', ids: ['o1'], style: { color: RED } },
+      { do: 'sendToLayer', ids: ['o1'], layer: 'upper' },
+      { do: 'setFrameField', id: 'o2', field: 'width', value: 170 },
+      { do: 'restyleText', ids: ['o2'], style: { italic: true } },
+      { do: 'restyleText', ids: ['o2'], style: { align: 'center' } },
+      { do: 'setStartsHidden', id: 'o2', hidden: true },
+      { do: 'restyleText', ids: ['o3'], style: { align: 'right' } },
+      { do: 'restyleText', ids: ['o3'], style: { fontSize: 14 } },
+      { do: 'setAngle', id: 'o3', angle: 12 },
+      { do: 'setTapTarget', button: 'o3', target: 'o8' },
+      { do: 'labelShapes', ids: ['o4'], label: 'Reveal' },
+      { do: 'restyleShapes', ids: ['o4'], style: { fill: PALE_YELLOW } },
+      { do: 'restyleShapes', ids: ['o4'], style: { stroke: RED } },
+      { do: 'restyleShapes', ids: ['o4'], style: { strokeWidth: 3 } },
+      { do: 'setTapTarget', button: 'o4', target: 'o2' },
+      { do: 'restyleShapes', ids: ['o5'], style: { fill: PALE_GREEN } },
+      { do: 'restyleShapes', ids: ['o5'], style: { stroke: null } },
+      { do: 'setAngle', id: 'o5', angle: 30 },
+      { do: 'setStartsHidden', id: 'o5', hidden: true },
+      { do: 'restyleShapes', ids: ['o6'], style: { stroke: PURPLE } },
+      { do: 'restyleShapes', ids: ['o6'], style: { strokeWidth: 4 } },
+      { do: 'flipObject', id: 'o6', across: 'vertical' },
+      { do: 'sendToLayer', ids: ['o6'], layer: 'base' },
+      { do: 'flipObject', id: 'o7', across: 'horizontal' },
+      { do: 'setAngle', id: 'o8', angle: 8 },
+      { do: 'setStartsHidden', id: 'o8', hidden: true },
+      { do: 'setFrameField', id: 'o10', field: 'x', value: 440 },
+      { do: 'setFrameField', id: 'o10', field: 'y', value: 180 },
+      { do: 'setTapTarget', button: 'o10', target: 'o11' },
+      { do: 'setFrameField', id: 'o11', field: 'x', value: 430 },
+      { do: 'setFrameField', id: 'o11', field: 'y', value: 240 },
+      { do: 'setFrameField', id: 'o11', field: 'width', value: 90 },
+      { do: 'setAngle', id: 'o11', angle: 340 },
+      { do: 'setStartsHidden', id: 'o11', hidden: true },
+      { do: 'restyleShapes', ids: ['o12'], style: { fill: PALE_PURPLE } },
+      { do: 'setTapTarget', button: 'o12', target: 'o13' },
+      { do: 'setTapTarget', button: 'o12', target: 'o5' },
+      { do: 'restyleShapes', ids: ['o13'], style: { fill: null } },
+      { do: 'restyleShapes', ids: ['o13'], style: { stroke: GREEN } },
+      { do: 'restyleShapes', ids: ['o13'], style: { strokeWidth: 2.5 } },
+      { do: 'setAngle', id: 'o13', angle: 45 },
+      { do: 'flipObject', id: 'o13', across: 'horizontal' },
+      { do: 'setStartsHidden', id: 'o13', hidden: true },
+      { do: 'groupObjects', ids: ['o5', 'o6', 'o9', 'o10', 'o12'] },
+      ...['o1', 'o4', 'o7', 'o10', 'o12'].map((id): Step => ({ do: 'setLocked', ids: [id], locked: true })),
+
+      // Page 2, as it is prepared.
+      { do: 'addText', page: 2, at: placeOf(second.objects, 'o14'), words: 'Drag me', style: textLeftAt },
+      { do: 'addShape', page: 2, box: boxOf(second.objects, 'o15'), style: lookLeftAt },
+      { do: 'addPicture', page: 2, file: 'quarters.png' },
+      { do: 'addPolygon', page: 2, sides: 3, box: draggedBox(second.objects, 'o17'), style: lookLeftAt },
+      { do: 'addShape', page: 2, box: boxOf(second.objects, 'o18'), style: lookLeftAt },
+      { do: 'addText', page: 2, at: placeOf(second.objects, 'o19'), words: 'With me', style: textLeftAt },
+      { do: 'addShape', page: 2, box: boxOf(second.objects, 'o20'), style: lookLeftAt },
+      { do: 'setFrameField', page: 2, id: 'o16', field: 'x', value: 220 },
+      { do: 'setFrameField', page: 2, id: 'o16', field: 'y', value: 140 },
+      { do: 'groupObjects', page: 2, ids: ['o18', 'o19'] },
+      { do: 'setLocked', page: 2, ids: ['o20'], locked: true },
+
+      // Page 2, in class. A step moves exactly what it names, so the group's two members are both named.
+      { do: 'moveInClass', page: 2, ids: ['o14'], by: movedInClass('o14') },
+      { do: 'moveInClass', page: 2, ids: ['o15'], by: movedInClass('o15') },
+      { do: 'moveInClass', page: 2, ids: ['o16'], by: movedInClass('o16') },
+      { do: 'moveInClass', page: 2, ids: ['o17'], by: movedInClass('o17') },
+      { do: 'moveInClass', page: 2, ids: ['o18', 'o19'], by: movedInClass('o18') },
+      { do: 'drawStroke', page: 2, ink: 'class', pen: { color: RED, width: 1.5 }, points: pointsOf(second.objects, 'k1') },
+      { do: 'drawStroke', page: 2, ink: 'class', pen: { color: GREEN, width: 3 }, points: pointsOf(second.objects, 'k2') },
+      { do: 'addShape', page: 2, inClass: true, box: drawnInClass, style: lookLeftAt },
+      { do: 'addShape', page: 2, inClass: true, shape: 'ellipse', box: boxOf(second.objects, 'o22'), style: lookLeftAt },
+      { do: 'addShape', page: 2, inClass: true, shape: 'line', box: boxOf(second.objects, 'o23'), style: lookLeftAt },
+      { do: 'addPolygon', page: 2, inClass: true, sides: 3, box: draggedBox(second.objects, 'o24'), style: lookLeftAt },
+      { do: 'addPolygon', page: 2, inClass: true, points: byId<PolygonObject>(second.objects, 'o25').points, style: lookLeftAt },
+      { do: 'moveInClass', page: 2, ids: ['o21'], by: [leftInClass.x - drawnInClass.x, leftInClass.y - drawnInClass.y] },
+      { do: 'restackObjects', page: 2, ids: ['o22'], layer: 'middle', index: rowsAboveKept },
+      { do: 'setLocked', page: 2, ids: ['o23'], locked: true },
+
+      // Page 3, and the library.
+      { do: 'addBlankPage', orientation: 'landscape', after: 2 },
+      { do: 'setPageSize', page: 3, size: [960, 540] },
+      { do: 'saveToLibrary', ids: ['o4', 'o2'], name: 'Reveal' },
+      { do: 'placeFromLibrary', page: 3, name: 'Reveal' },
+      { do: 'placeFromLibrary', page: 3, name: 'Reveal', at: droppedAt },
+
+      // Page 4. Its width is typed, and then its height.
+      { do: 'addBlankPage', orientation: 'portrait', after: 3 },
+      { do: 'setPageSize', page: 4, size: [500, 792] },
+      { do: 'setPageSize', page: 4, size: [500, 650] },
+      { do: 'addText', page: 4, at: placeOf(fourth.objects, 'o30'), words: 'A page of a size that was typed', style: textLeftAt },
+    ];
+
+    const pdfFile = testInfo.outputPath('Exit.pdf');
+    const stepsFile = testInfo.outputPath('steps.json');
+    const lessonFile = testInfo.outputPath('built.op');
+    const libraryFolder = testInfo.outputPath('Library');
+    writeFileSync(pdfFile, PDF);
+    writeFileSync(testInfo.outputPath('quarters.png'), quartersPng());
+    writeFileSync(testInfo.outputPath('ring.svg'), ringSvg());
+    writeFileSync(stepsFile, JSON.stringify(steps));
+    const report = JSON.parse(await op('run', stepsFile, '--pdf', pdfFile, '--out', lessonFile, '--library', libraryFolder)) as {
+      steps: StepResult[];
+      lesson: LessonDescription;
+    };
+    // Every step did something: none was passed over.
+    expect(report.steps.filter((step) => step.did === null)).toEqual([]);
+
+    // ---- The same file ----
+    // To the byte: the same lesson.json, with every field of every object in the same order, and the same
+    // PDF and picture files beside it, zipped the same way. Nothing is left out of the comparison, and
+    // nothing is put in order or rounded first. The lesson is compared before the bytes only so that a
+    // difference is reported as the field that differs.
+    const fromTheTool = new Uint8Array(readFileSync(lessonFile));
+    expect(readLessonFile(fromTheTool).lesson).toEqual(fromTheApp.lesson);
+    expect(Buffer.from(fromTheTool).equals(Buffer.from(fromTheApp.bytes)), 'the two files are the same bytes').toBe(true);
+    // So is the item each saved to its library.
+    expect(Buffer.from(readFileSync(`${libraryFolder}/Reveal.op`)).equals(Buffer.from(itemFromTheApp)), 'the two items are the same bytes').toBe(true);
+
+    // ---- One of everything ----
+    expect(whatIsMissingFrom(fromTheApp.lesson)).toEqual([]);
+
+    // ---- The same boxes ----
+    // The tool works its boxes out, from the lesson alone. The app's are read off the screen. Class ink is
+    // drawn all together and has no box of its own. While teaching, what starts hidden is not drawn, and
+    // what was moved in class is drawn as far from where it was prepared as it was moved.
+    for (const mode of MODES) {
+      for (const [index, described] of report.lesson.pages.entries()) {
+        const drawn = inTheApp[mode][index]!.boxes;
+        const expected = described.objects
+          .filter((object) => !(object.type === 'ink' && object.layer === 'class'))
+          .filter((object) => mode === 'prep' || !object.startsHidden);
+        expect(expected.map((object) => object.id).sort(), `what is drawn on page ${index + 1} in ${mode}`).toEqual(Object.keys(drawn).sort());
+        for (const object of expected) {
+          const [dx, dy] = mode === 'teach' ? object.movedInClass : [0, 0];
+          const box = { left: object.box!.left + dx, top: object.box!.top + dy, width: object.box!.width, height: object.box!.height };
+          for (const side of ['left', 'top', 'width', 'height'] as const) {
+            expect(Math.abs(box[side] - drawn[object.id]![side]), `${object.id} ${side} on page ${index + 1} in ${mode}`).toBeLessThan(1 / 64 + 0.001);
+          }
+        }
+      }
+    }
+
+    // ---- The same pictures ----
+    for (const mode of MODES) {
+      for (const [index, seen] of inTheApp[mode].entries()) {
+        const name = `exit-page-${index + 1}-${mode}`;
+        const out = testInfo.outputPath(`${name}.png`);
+        await op('draw', lessonFile, '--page', String(index + 1), '--mode', mode, '--width', String(seen.width), '--out', out);
+        expectSamePicture(testInfo, readFileSync(out), seen.png, name);
+      }
+    }
+
+    // ---- Saved, opened and saved again, unchanged ----
+    // By the app: the file is opened from the disk and saved over itself.
+    await turnTo(4);
+    await setDisk(window, { open: 'Exit.op' });
+    await window.keyboard.press('Meta+o');
+    await expect(counter(window)).toHaveText('1 / 4');
+    await expect(lessonName(window)).toHaveText('Exit');
+    const savedAgain = await save();
+    expect(Buffer.from(savedAgain.bytes).equals(Buffer.from(fromTheApp.bytes)), 'the app saves the file it opened as the same bytes').toBe(true);
+    // By the tool: the file is opened, no step is run, and it is saved beside itself.
+    const noSteps = testInfo.outputPath('no-steps.json');
+    const again = testInfo.outputPath('again.op');
+    writeFileSync(noSteps, '[]');
+    await op('run', noSteps, '--lesson', lessonFile, '--out', again);
+    expect(readFileSync(again).equals(Buffer.from(fromTheTool)), 'the tool saves the file it opened as the same bytes').toBe(true);
+    expect(await op('check', again)).toBe('This is a lesson this version can open.\n');
+  });
+});
+
+/** What the app showed of one page: a picture of it, how wide its sheet was, and the box of each object drawn. */
+interface Seen {
+  width: number;
+  png: Buffer;
+  boxes: Record<string, DrawnBox>;
+}
+
+/**
+ * Draws a stroke as a pen that says how hard it presses would: through each
+ * place on the page in turn, in points, at that pressure. Playwright's own
+ * mouse is a mouse, so Chrome is told directly, through its debugging door.
+ */
+async function strokeWithAPen(window: Window, places: Array<[x: number, y: number, pressure: number]>): Promise<void> {
+  const chrome = await window.context().newCDPSession(window);
+  const send = async (type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', [atX, atY, force]: [number, number, number]): Promise<void> => {
+    const [x, y] = await pointOnScreen(window, atX, atY);
+    await chrome.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen', force });
+  };
+  await send('mousePressed', places[0]!);
+  for (const place of places.slice(1)) await send('mouseMoved', place);
+  await send('mouseReleased', places.at(-1)!);
+  await chrome.detach();
+}
+
+/** Whether the lesson holds a field on some object of a kind, or never can, and then why not. */
+type Held = 'held' | { never: string };
+
+const INK_IS_NO_BUTTON: Held = { never: 'a stroke of ink takes no tap' };
+const INK_STAYS_PUT: Held = { never: 'ink is not dragged while teaching' };
+
+/**
+ * Every field of every kind of object, and whether the lesson holds it. This
+ * does not compile if a kind is added to the format, or a field to a kind,
+ * until it is here: and then it is either in the lesson, or said never to be.
+ */
+const FIELDS: { [T in ObjectType]: Record<keyof Extract<KnownObject, { type: T }>, Held> } = {
+  text: {
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
+    x: 'held', y: 'held', width: 'held', autoWidth: 'held', text: 'held', fontSize: 'held', bold: 'held', italic: 'held', align: 'held', color: 'held', rotation: 'held',
+  },
+  shape: {
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
+    shape: 'held', x: 'held', y: 'held', width: 'held', height: 'held', fill: 'held', stroke: 'held', strokeWidth: 'held', label: 'held', rotation: 'held',
+  },
+  ink: {
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: INK_STAYS_PUT, group: 'held', onTap: INK_IS_NO_BUTTON,
+    color: 'held', width: 'held', points: 'held', rotation: 'held',
+  },
+  image: {
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
+    x: 'held', y: 'held', width: 'held', height: 'held', asset: 'held', rotation: 'held',
+  },
+  polygon: {
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
+    points: 'held', fill: 'held', stroke: 'held', strokeWidth: 'held', rotation: 'held',
+  },
+};
+
+/**
+ * What a lesson that is meant to hold one of everything does not hold, each
+ * as a line that says what is missing. Empty for a lesson that holds it all:
+ * every kind of object with every field it can have, every layer, every kind
+ * of shape, every way of setting text, and the rest of the list at the head
+ * of this file that can be told from the lesson alone.
+ */
+function whatIsMissingFrom(lesson: Lesson): string[] {
+  const missing: string[] = [];
+  const want = (held: boolean, what: string): void => {
+    if (!held) missing.push(what);
+  };
+  const objects = lesson.pages.flatMap((page) => page.objects);
+  const has = (object: LessonObject, field: string): boolean => (object as unknown as Record<string, unknown>)[field] !== undefined;
+
+  for (const [type, fields] of Object.entries(FIELDS)) {
+    const ofType = objects.filter((object) => object.type === type);
+    for (const [field, held] of Object.entries(fields)) {
+      if (held === 'held') want(ofType.some((object) => has(object, field)), `${type} with ${field}`);
+      else want(!ofType.some((object) => has(object, field)), `${type} without ${field}, since ${held.never}`);
+    }
+  }
+  want(objects.every((object) => isKnownObject(object)), 'only kinds of object this version knows');
+
+  for (const layer of LAYERS) want(objects.some((object) => object.layer === layer), `something on the layer ${layer}`);
+  for (const kind of SHAPE_KINDS) want(objects.some((object) => isShapeObject(object) && object.shape === kind), `a shape that is ${kind}`);
+  for (const align of TEXT_ALIGNMENTS) want(objects.some((object) => isTextObject(object) && object.align === align), `text set ${align}`);
+  for (const type of ['ink', 'shape', 'polygon']) want(objects.some((object) => object.type === type && object.layer === 'class'), `${type} made in class`);
+
+  const texts = objects.filter(isTextObject);
+  want(texts.some((object) => object.autoWidth === true) && texts.some((object) => object.autoWidth !== true), 'text that hugs its words, and text that wraps');
+  want(texts.some((object) => object.bold) && texts.some((object) => object.italic), 'bold text and italic text');
+  want(texts.some((object) => object.text.includes('\n')), 'text of more than one line');
+  const painted = objects.filter((object): object is ShapeObject | PolygonObject => object.type === 'shape' || object.type === 'polygon');
+  want(painted.some((object) => object.fill === null) && painted.some((object) => object.fill !== null), 'a fill, and no fill');
+  want(painted.some((object) => object.stroke === null) && painted.some((object) => object.stroke !== null), 'an outline, and no outline');
+  want(objects.some((object) => isShapeObject(object) && object.shape === 'line' && object.width < 0), 'a line that runs to the left');
+  want(objects.some((object) => isInkObject(object) && object.points.some(([, , pressure]) => pressure !== NO_PRESSURE)), "ink with a pen's pressure");
+  want(objects.some((object) => isInkObject(object) && object.points.length === 1), 'a dot of ink');
+  want(objects.some((object) => (object.onTap?.toggle.length ?? 0) > 1), 'a button that shows two things');
+  const pictures = objects.filter((object): object is ImageObject => object.type === 'image');
+  want(new Set(pictures.map((object) => object.asset)).size < pictures.length, 'one file shown by two pictures');
+  want(new Set(pictures.map((object) => object.asset.split('.').pop())).size > 1, 'pictures of two types of file');
+
+  want(lesson.pages.some((page) => page.background !== null) && lesson.pages.some((page) => page.background === null), 'a page from a PDF, and a blank page');
+  want(new Set(lesson.pages.map((page) => page.size.join(' x '))).size === lesson.pages.length, 'pages each of a size of its own');
+  return missing;
+}
