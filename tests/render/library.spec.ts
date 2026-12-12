@@ -672,3 +672,45 @@ test.describe('removing and renaming an item', () => {
     expect(await folderFiles(page, FOLDER)).toEqual(['Arrow.op', 'Button.op']);
   });
 });
+
+/**
+ * An emulated finger: the browser's own touch handling fed with made-up
+ * input. It does not stand in for the classroom panel, which sends one
+ * finger as a mouse.
+ */
+test.describe('placing an item with a finger', () => {
+  test.use({ hasTouch: true });
+
+  /** Drags one finger between two points on screen. */
+  async function fingerDrag(page: Page, from: [number, number], to: [number, number]): Promise<void> {
+    const client = await page.context().newCDPSession(page);
+    const at = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y) }];
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(...from) });
+    for (let step = 1; step <= 10; step++) {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from[0] + ((to[0] - from[0]) * step) / 10, from[1] + ((to[1] - from[1]) * step) / 10) });
+      await page.waitForTimeout(16);
+    }
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await client.detach();
+  }
+
+  test('a drag carries it to the page and does not scroll the panel or the page, and a tap places it as a click does', async ({ page }) => {
+    await writeFolderFile(page, FOLDER, 'Arrow.op', await itemBytes());
+    await openLibrary(page);
+    await secondPage(page);
+    const from = (await item(page, 'Arrow').boundingBox())!;
+    const to = await pointOnScreen(page, 300, 200);
+    await fingerDrag(page, [from.x + from.width / 2, from.y + from.height / 2], to);
+
+    await expect(onPage(page)).toHaveCount(1);
+    expect(await page.locator('.op-viewport').evaluate((area) => area.scrollTop)).toBe(0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Paste/);
+    // The box is 90 by 40, and its middle went under the finger.
+    const placed = await page.locator('.op-page .op-object').evaluate((drawn: HTMLElement) => [parseFloat(drawn.style.left), parseFloat(drawn.style.top)]);
+    expect(placed[0]).toBeCloseTo(300 - 45, 0);
+    expect(placed[1]).toBeCloseTo(200 - 20, 0);
+
+    await item(page, 'Arrow').tap();
+    await expect(onPage(page)).toHaveCount(2);
+  });
+});
