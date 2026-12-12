@@ -35,6 +35,7 @@ import {
   stroke,
   swatch,
   teach,
+  wordsOf,
 } from './helpers/page';
 import { MODES, PICTURE, expectSamePicture, fixtures, pictureName } from './helpers/pictures';
 import { SIDES, drawnBoxes, drawnWithin } from './helpers/seen';
@@ -804,7 +805,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await page.getByRole('button', { name: 'New landscape page' }).click();
     await expect(counter(page)).toHaveText('2 / 2');
     await addText(page, 80, 60, 'Second page');
-    await sheet(page).dblclick({ position: { x: 100, y: 68 } });
+    // On its words, wherever the system's fonts and the way its lines are set put them: the rest of its box takes no press.
+    await wordsOf(page.locator('.op-text', { hasText: 'Second page' })).dblclick();
     await page.keyboard.press('End');
     await page.keyboard.type(' of two');
     await page.keyboard.press('Escape');
