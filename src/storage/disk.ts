@@ -29,7 +29,7 @@ interface WithPickers {
   showDirectoryPicker?(options: FolderPickerOptions): Promise<FileSystemDirectoryHandle>;
 }
 /** Whether a file or folder may be read and changed: yes, no, or only once the teacher has been asked. */
-export type Permission = 'granted' | 'denied' | 'prompt';
+type Permission = 'granted' | 'denied' | 'prompt';
 interface WithPermission {
   queryPermission?(descriptor: { mode: 'readwrite' }): Promise<Permission>;
   requestPermission?(descriptor: { mode: 'readwrite' }): Promise<Permission>;
