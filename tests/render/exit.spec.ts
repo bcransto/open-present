@@ -525,8 +525,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // test pressed and how far it dragged, which it knows without asking the app.
     //
     // To a hundredth of a point. The pointer is put at a fraction of a screen pixel and comes back
-    // within a ten-thousandth of a point of where it was sent. Ink, a polygon's corners and a move
-    // are then saved to the nearest hundredth, which can be half a hundredth away.
+    // within a ten-thousandth of a point of where it was sent. Whatever it made or moved is then
+    // saved to the nearest hundredth, which can be half a hundredth away. A new text box and a
+    // drawn shape are held to being on the hundredths as well: ink and a polygon's corners are
+    // held to it by the format's own tests.
     const near = (actual: number, wanted: number, what: string, within = 0.01): void => {
       expect(Math.abs(actual - wanted), `${what}: ${actual} is to be ${wanted}`).toBeLessThanOrEqual(within);
     };
@@ -534,15 +536,22 @@ test.describe('one of everything, made in the app and by the tool', () => {
       expect(actual, what).toHaveLength(wanted.length);
       wanted.forEach((each, index) => near(actual[index]!, each, `${what} [${index}]`, within));
     };
+    /** What a click or a drag makes is saved on the hundredths of a point, wherever on the screen the pointer was. */
+    const onTheHundredths = (numbers: readonly number[], what: string): void => {
+      for (const each of numbers) expect(toHundredths(each), `${what}: ${each} is saved on the hundredths`).toBe(each);
+    };
     /** A text box's corner for a click: its left edge at the click, and its first line, in the size it was typed in, centred on it. */
-    const typedAt = (objects: readonly LessonObject[], id: string, clicked: [number, number], fontSize: number): void =>
+    const typedAt = (objects: readonly LessonObject[], id: string, clicked: [number, number], fontSize: number): void => {
       nearAll(placeOf(objects, id), [clicked[0], clicked[1] - (fontSize * TEXT_LINE_HEIGHT) / 2], `${id} was typed where the page was clicked`);
+      onTheHundredths(placeOf(objects, id), `where ${id} was typed`);
+    };
     /** A shape's box for a drag: a rectangle or an ellipse between the two points, a line from the first to the second. */
     const drawnAt = (objects: readonly LessonObject[], id: string, from: [number, number], to: [number, number]): void => {
       const { x, y, width, height } = boxOf(objects, id);
       const isLine = byId<ShapeObject>(objects, id).shape === 'line';
       const wanted = isLine ? [from[0], from[1], to[0] - from[0], to[1] - from[1]] : [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])];
       nearAll([x, y, width, height], wanted, `${id} was drawn where the pointer was dragged`);
+      onTheHundredths([x, y, width, height], `the box ${id} was drawn in`);
     };
     /** A stroke goes through each place the pointer was taken to, in order, starting at the first and ending at the last. */
     const strokedThrough = (objects: readonly LessonObject[], id: string, ...places: Array<[number, number]>): void => {
