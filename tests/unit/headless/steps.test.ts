@@ -765,6 +765,20 @@ describe('what is showing while teaching, after buttons are tapped', () => {
     expect(() => shownAfterTaps(lesson, ['o3'])).toThrow(new CommandError('"o3" is hidden at that point, so it cannot be tapped.'));
     expect([...hiddenOn(lesson.pages[0]!, shownAfterTaps(lesson, ['o2', 'o3']))]).toEqual(['o1']);
   });
+
+  it('refuses to make a button of ink, or to have an object show or hide itself, as the app offers neither', () => {
+    const context = fresh();
+    runSteps(context, [...REVEAL, { do: 'drawStroke', points: [[10, 10], [20, 20]] }]);
+    const before = JSON.stringify(context.doc.lesson);
+    const refusals: Array<[Step, string]> = [
+      [{ do: 'setTapTarget', button: 'o4', target: 'o1' }, '"o4" is ink, which takes no tap, so it cannot be a button.'],
+      [{ do: 'setTapTarget', button: 'o2', target: 'o2' }, '"o2" cannot show or hide itself.'],
+    ];
+    for (const [step, message] of refusals) expect(() => runSteps(context, [step]), message).toThrow(message);
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+    // Ink can still be what a button shows.
+    expect(runSteps(context, [{ do: 'setTapTarget', button: 'o2', target: 'o4' }])[0]!.did).toBe('Change Action');
+  });
 });
 
 describe('turning and flipping from steps', () => {

@@ -24,7 +24,7 @@ import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } f
 import { inkTouched, toHundredths } from './ink';
 import type { PenStyle } from './ink';
 import { groupedWith, leftAlone, toBeGrouped } from './groups';
-import { fitPatch, flipPatch, footingOf, movePatch, paintOf } from './kinds';
+import { canHaveTapAction, fitPatch, flipPatch, footingOf, movePatch, paintOf } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
@@ -811,10 +811,13 @@ export function setStartsHidden(page: Page, id: string, hidden: boolean): Comman
 
 /**
  * Adds an object to the ones another shows or hides when tapped, or takes it
- * out. `null` when asked to add a stroke of class ink.
+ * out. `null` when asked to add a stroke of class ink, to add the object
+ * itself, or to add anything to a kind of object that takes no tap, which
+ * its kind says: the Action controls offer none of those. Taking one out is
+ * never stopped, so that a file made elsewhere can be put right.
  */
 export function setTapTarget(page: Page, button: LessonObject, targetId: string, included: boolean): Command | null {
-  if (included && isClassInkOn(page, targetId)) return null;
+  if (included && (!canHaveTapAction(button) || targetId === button.id || isClassInkOn(page, targetId))) return null;
   return updateObject(page.id, button.id, { onTap: withTapTarget(button, targetId, included) }, 'Change Action');
 }
 

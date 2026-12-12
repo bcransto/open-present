@@ -766,6 +766,24 @@ describe('removing, hiding and tap actions', () => {
     run(doc, edit.setTapTarget(page(), byId(page(), 'o5'), 'o2', false));
     expect(byId(page(), 'o5')).not.toHaveProperty('onTap');
   });
+
+  it('gives no action to a stroke of ink, which takes no tap, and has no object show or hide itself', async () => {
+    const { page } = await open();
+    // The Action controls offer neither: no list for a stroke, and no row in the list for the object itself.
+    expect(edit.setTapTarget(page(), byId(page(), 'o10'), 'o2', true)).toBeNull();
+    expect(edit.setTapTarget(page(), byId(page(), 'o5'), 'o5', true)).toBeNull();
+  });
+
+  it('still takes a target out of an action that should never have had it', async () => {
+    const { doc, page } = await open();
+    // As a file made elsewhere could hold them.
+    doc.execute(updateObject('p1', 'o10', { onTap: { toggle: ['o2'] } }, 'Made elsewhere'));
+    doc.execute(updateObject('p1', 'o5', { onTap: { toggle: ['o5'] } }, 'Made elsewhere'));
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o10'), 'o2', false));
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o5'), 'o5', false));
+    expect(byId(page(), 'o10')).not.toHaveProperty('onTap');
+    expect(byId(page(), 'o5')).not.toHaveProperty('onTap');
+  });
 });
 
 describe('locking', () => {

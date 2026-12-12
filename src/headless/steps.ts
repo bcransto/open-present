@@ -14,6 +14,7 @@ import {
   canBeCopied,
   canBeFlipped,
   canBeGrouped,
+  canHaveTapAction,
   canMoveInClass,
   classOffset,
   cleanText,
@@ -84,7 +85,8 @@ import type {
  * teaching, anything moved onto the class layer, and anything done to one
  * stroke of class ink but rubbing it out or keeping it, a copy of what cannot
  * be copied, a cut of something locked, a flip of anything but a line,
- * ink or a polygon, a polygon with a number of sides the app does not offer, and a group with a kind of object from a newer version in it. Where the app tidies
+ * ink or a polygon, a polygon with a number of sides the app does not offer, a group with a kind of object from a newer version in it,
+ * a button made of ink, and a button that shows or hides itself. Where the app tidies
  * what it is given, so does the step: typed words lose their trailing line
  * breaks, a move and a dragged handle stop at the page's edge, and ink is
  * kept on the page.
@@ -817,7 +819,11 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const button = objectOn(page, step.button);
     objectOn(page, step.target);
-    return { did: carryOut(doc, edit.setTapTarget(page, button, step.target, step.included ?? true)) };
+    const adding = step.included ?? true;
+    // The app lists what a button can show only for a kind that takes a tap, and never lists the button itself.
+    if (adding && !canHaveTapAction(button)) throw new CommandError(`"${button.id}" is ${button.type}, which takes no tap, so it cannot be a button.`);
+    if (adding && step.target === button.id) throw new CommandError(`"${button.id}" cannot show or hide itself.`);
+    return { did: carryOut(doc, edit.setTapTarget(page, button, step.target, adding)) };
   },
 
   // ---- Groups ----
