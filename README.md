@@ -262,24 +262,31 @@ is yours: no items come with the app. It is used while preparing, and is not off
   **Change…** at the foot of the panel chooses another. After Chrome has been restarted it has to be
   allowed again, as it does for a lesson's file: the panel says so, with an **Allow** button, and
   Chrome's question has an answer that allows it every time. If the folder has been moved or
-  deleted the panel says that, and another can be chosen. The panel is never just empty.
+  deleted the panel says that, and another can be chosen. While the folder is first being read
+  the panel says it is looking. So the panel is never just empty.
 - **Where the panel is.** In the place of the layers, and the Library button puts the layers back.
   The two are not wanted at once, and each has the whole side of the window while it is there. So
   with the library open, objects are selected on the page, and not by their rows.
 - **Saving.** Select what is to be kept and press **Save Selection…**. It is given a name, which
   starts as the name of the first thing in it, and that is its file's name: `Number line` is
   `Number line.op`. A character a file name cannot hold, such as `/` or `:`, becomes a dash. If an
-  item already has the name, whatever its capitals, you are asked before it is replaced. Saving
-  changes nothing in the lesson.
+  item already has the name, whatever its capitals, you are asked before it is replaced. The
+  folder itself is asked whether the name is free, since the Mac's disk decides which names are
+  one file. A folder of that name inside the library's folder is in the way, and is left alone.
+  A name Chrome will not make a file of is refused with that reason. Saving changes nothing in
+  the lesson.
 - **What an item keeps.** What a copy keeps: see Copy, cut, paste and duplicate. A group is saved
   as a group, a button shows the answer saved with it, and a picture takes its file. Nothing in an
   item is locked, and class ink is never saved.
 - **Placing.** A click on an item puts it on the page where a paste would: with its corner at the
   page's corner, and ten points down and to the right if a copy of it is exactly there already. A
   drag from the panel onto the page puts it where it is let go, with its middle under the pointer,
-  and it is then moved by as little as keeps the whole of it on the page. An outline of its size
-  follows the pointer on the way. `Esc` drops the drag, and so does letting go anywhere but over
-  the page. Either way it is a paste: new objects, selected and ready to be dragged, and one step
+  and it is then moved by as little as keeps the whole of it on the page. An outline the size of
+  what it holds follows the pointer on the way. Let go on the grey beside the page, it is placed
+  and moved onto the page, as a picture file dropped there is. `Esc` drops the drag, and so does
+  a turn of the page under it, and so does letting go anywhere else: over the panels or the top
+  bar. A dropped drag places nothing, wherever the pointer is then let go. Either way it is a
+  paste: new objects, selected and ready to be dragged, and one step
   to undo, named Paste. Both are there because the classroom panel and a pen drag as a mouse does,
   which makes the drag the quick way, and a click is what the keyboard can do.
 - **Renaming and removing.** The pencil under an item renames it, which renames its file. A name
@@ -290,7 +297,9 @@ is yours: no items come with the app. It is used while preparing, and is not off
   panel looks at the folder when it opens and whenever the window is come back to, so what was
   done in Finder shows on the way back. A lesson file there that is no item is shown greyed, with
   the reason: it has more than one page, nothing on its page, was saved by a newer version, or
-  cannot be read. It is not hidden, so that a file seen in Finder is never missing from the panel
+  cannot be read. One that could not be read is tried again at every look, in case what was in
+  the way has gone. A whole lesson put there is read from the disk once, to find that out, but
+  its PDF and pictures are not unpacked. It is not hidden, so that a file seen in Finder is never missing from the panel
   without a word. Files that are not `.op` files, hidden files and folders inside the folder are
   passed over.
 - **An item is a lesson.** Its file opens with File > Open like any other, to be changed and saved
@@ -763,15 +772,24 @@ at the corner, by the editing function `placeObjects`, and then cut to the size 
 So an item holds copies exactly as a paste makes them. `clipOfItem` is `copyObjects` on everything
 on an item's page, and placing it is `pasteObjects`, or `placeObjects` for an item dropped at a
 point. `placeObjects` is a paste told where to land: it shares `copiesOnto` with the rest, and
-lands whole on the page as a dropped picture does. `readLibraryItem` says whether a file is an
-item, and why not. An item's file name (`itemFileName`), and which file a save goes to without
+lands whole on the page by the function a dropped picture is placed by, `wholeOnPage` in
+`src/model/arrange.ts`. What it puts at the point is the corner of the rectangle the clip's
+objects cover, `coveredBy` in `src/model/clipboard.ts`, which the panel also asks for the outline
+of an item being dragged. `readLibraryItem` says whether a file is an item, and why not. It reads
+the file's lesson alone first (`readLessonAlone` in `src/format/lesson-file.ts`), and unpacks the
+files the lesson carries only for one that is an item. An item's file name (`itemFileName`), and which file a save goes to without
 writing over another unasked (`fileForItem`), are there too, and the app and the tool both ask.
 
 `src/storage/library.ts` lists the folder and saves, removes and renames a file in it. It names no
 browser type: it asks for as much of a folder as it uses (`LibraryFolder`), which Chrome's folder
 gives and so does the folder in memory that its unit tests use. A file that has not changed since
 it was last listed is not read again, and its entry is the very one it was, so its picture in the
-panel is not drawn again. A rename writes the new file before it deletes the old. Choosing the
+panel is not drawn again. One that could not be read keeps no such mark, and is tried again. A
+file that will not open is one entry that says so, and not the end of the listing. Whether a name
+is free is asked of the folder itself, by `heldAs`, after the listing has been looked through: a
+disk decides which names are one file, and a folder inside the folder is no file. Only a file
+that a save itself made is ever removed after a failure. A rename writes the new file before it
+deletes the old. Choosing the
 folder and asking to be allowed to use it are in `src/storage/disk.ts` with the Open and Save
 windows. The folder's handle is remembered in `src/storage/kept-folder.ts`, in a browser database
 of its own: it cannot be written as text for local storage, and adding to the autosave's database
@@ -783,7 +801,8 @@ the folder again when asked, and a look that finishes late does not put back wha
 found. The session gives it the selection as an item (`selectionAsItem`) and takes an item to
 place (`placeItem`). `LibraryPanel.svelte` shows it. A press on an item is followed by
 `followPointer`, as a row of the layers is, so a drag from the panel keeps the rules every drag
-keeps. `ItemPicture.svelte` draws an item with `ObjectLayer`, which is what draws a page's
+keeps, and it is dropped when the page or the mode changes under it, as `PageStage` drops a drag
+on the page. `ItemPicture.svelte` draws an item with `ObjectLayer`, which is what draws a page's
 objects, and takes the ids off what it drew: nothing in the panel is an object of the page.
 
 What is grouped with what is worked out in `src/model/groups.ts`, from the page alone, since a
@@ -959,9 +978,13 @@ the library the app uses. It is the same folder of the same files: give it with 
 run saves objects from a lesson as an item, and another places that item in a different lesson,
 with its group, its button's answer and its picture's file. An item is found by its name whatever
 its capitals, as a Mac finds a file. A step never writes over an item that has the name unless it
-says `"replace": true`. The folder is made if it is not there. Items are written to it only once
-every step has been done, as the lesson is, so a run that stops part-way leaves the folder as it
-was. `saveToLibrary` says which file it wrote, as `file`, and the run lists them as
+says `"replace": true`. The folder is made if it is not there, by steps that save to it. Steps
+that begin by placing an item are refused a folder that is not there, which is most likely a
+path mistyped. Items are written only once every step has been done, as the lesson is, so a run
+that stops part-way leaves the folder as it was. The lesson and the items are then saved
+together or not at all: each is written whole beside where it goes, and only when all are
+written are they moved into place, the lesson first. So a replaced item is the old one or the
+new one, never part of either, and a folder that cannot be written costs the lesson too. `saveToLibrary` says which file it wrote, as `file`, and the run lists them as
 `savedToLibrary`. An item is an ordinary lesson, so `check`, `describe` and `draw` work on its
 file. The tool does not rename or remove an item: that is a file to rename or delete.
 
@@ -1059,8 +1082,13 @@ fails.
   and its question, and that Chrome asks again after a restart and stops asking when told to
   allow it every time; a folder on the Mac's disk, where two names that differ only in capitals
   are one file, which is why the rule for a name that is taken is tested by itself; a folder kept
-  in iCloud or on a network drive; and a file changing in Finder while the app reads it. A drag
-  from the panel is made with the mouse and not with a finger or a pen. One item file, kept from
+  in iCloud or on a network drive; and a file changing in Finder while the app reads it. The
+  folder in memory can be told to keep names as a Mac's disk does, and to refuse a name, so the
+  rules for those are tested, but against that stand-in and not a real disk. Which names Chrome
+  refuses in a folder on disk is not known: in its private file system it refuses none that were
+  tried. A drag from the panel is made with the mouse and with one emulated finger, and not with
+  a pen or on the classroom panel. A reading of a file can be held in these tests, to see what
+  the panel shows meanwhile and that a look which finishes late changes nothing. One item file, kept from
   when the library was built, is read by a unit test, as a fixture is: `tests/library/`.
 - **Revealer tests**, in `revealer.spec.ts`, turn the revealer on and off, pull its cover with the
   mouse and with one emulated finger, and reload the window to see that on or off was remembered.
