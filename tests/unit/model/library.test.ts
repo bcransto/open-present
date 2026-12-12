@@ -136,6 +136,28 @@ describe('reading a file from the library folder', () => {
   });
 });
 
+describe('a lesson file in the folder that cannot be an item', () => {
+  /** A zip with a lesson in it and a file whose packed bytes are spoilt, so that unpacking that file fails. */
+  function withASpoiltFile(lesson: object): Uint8Array {
+    const zip = zipSync({ 'lesson.json': strToU8(JSON.stringify(lesson)), 'assets/big.pdf': [new Uint8Array(4000).fill(7), { level: 9 }] });
+    const name = strToU8('assets/big.pdf');
+    const at = zip.findIndex((_, start) => name.every((byte, index) => zip[start + index] === byte));
+    // The first byte of what is packed says how it is packed. This is a way that does not exist.
+    zip[at + name.length] = 0x07;
+    return zip;
+  }
+
+  it('is refused from its lesson alone, without any of the files it carries being unpacked', async () => {
+    const { lesson } = await allObjectsLessonFile();
+    const spoilt = withASpoiltFile(lesson);
+    // Opened as a lesson, every file is unpacked, and this one cannot be.
+    expect(() => readLessonFile(spoilt)).toThrow('it is not a zip archive');
+    expect(readLibraryItem(spoilt)).toEqual({ ok: false, why: 'It is a lesson of 2 pages. A library item has one.' });
+    expect(readLibraryItem(withASpoiltFile({ ...lesson, formatVersion: 99 }))).toEqual({ ok: false, why: 'It was saved by a newer version of OpenPresent.' });
+    expect(readLibraryItem(withASpoiltFile(blankLesson().lesson))).toEqual({ ok: false, why: 'There is nothing on its page to place.' });
+  });
+});
+
 describe('placing a library item', () => {
   it('is a paste of what its page holds: new ids, its links kept, and its files brought along', async () => {
     const item = saved(await picturesLessonFile(), 1, 'Button', 'o8', 'o9');

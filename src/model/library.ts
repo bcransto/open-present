@@ -1,4 +1,4 @@
-import { FORMAT, FORMAT_VERSION, LessonFormatError, clipAssets, clipPage, readLessonFile } from '../format';
+import { FORMAT, FORMAT_VERSION, LessonFormatError, clipAssets, clipPage, readLessonAlone, readLessonFile } from '../format';
 import type { Clip, LessonFile, Page } from '../format';
 import { boundsOfAll, measure } from './arrange';
 import { canBeCopied } from './clipboard';
@@ -71,19 +71,19 @@ export type ItemRead = { ok: true; item: LessonFile } | { ok: false; why: string
  * nothing is thrown for it.
  */
 export function readLibraryItem(bytes: Uint8Array): ItemRead {
-  let opened;
   try {
-    opened = readLessonFile(bytes);
+    // Its lesson alone says whether it can be an item. Only one that can has its files unpacked: the folder
+    // may hold whole lessons, each with a PDF, and those are not unpacked to be told they have twelve pages.
+    const { lesson, readOnly } = readLessonAlone(bytes);
+    // A lesson from a newer build can be shown, but what its objects mean cannot be relied on.
+    if (readOnly) return { ok: false, why: 'It was saved by a newer version of OpenPresent.' };
+    if (lesson.pages.length !== 1) return { ok: false, why: `It is a lesson of ${lesson.pages.length} pages. A library item has one.` };
+    if (!lesson.pages[0]!.objects.some(canBeCopied)) return { ok: false, why: 'There is nothing on its page to place.' };
+    return { ok: true, item: { lesson, assets: readLessonFile(bytes).assets } };
   } catch (error) {
     if (!(error instanceof LessonFormatError)) throw error;
     return { ok: false, why: error.message };
   }
-  // A lesson from a newer build can be shown, but what its objects mean cannot be relied on.
-  if (opened.readOnly) return { ok: false, why: 'It was saved by a newer version of OpenPresent.' };
-  const { lesson, assets } = opened;
-  if (lesson.pages.length !== 1) return { ok: false, why: `It is a lesson of ${lesson.pages.length} pages. A library item has one.` };
-  if (!lesson.pages[0]!.objects.some(canBeCopied)) return { ok: false, why: 'There is nothing on its page to place.' };
-  return { ok: true, item: { lesson, assets } };
 }
 
 /**

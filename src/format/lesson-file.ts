@@ -38,11 +38,16 @@ function notALesson(detail: string): LessonFormatError {
   return new LessonFormatError('not-a-lesson', `This file is not an OpenPresent lesson (${detail}).`);
 }
 
-/** Opens the bytes of a `.op` file. */
-export function readLessonFile(bytes: Uint8Array): OpenedLessonFile {
+/**
+ * The lesson inside the bytes of a `.op` file, with what was unpacked to
+ * find it.
+ *
+ * @param justTheLesson true to unpack `lesson.json` and nothing else
+ */
+function lessonIn(bytes: Uint8Array, justTheLesson: boolean): { opened: OpenedLesson; entries: Record<string, Uint8Array> } {
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipSync(bytes);
+    entries = unzipSync(bytes, justTheLesson ? { filter: (entry) => entry.name === LESSON_ENTRY } : undefined);
   } catch {
     throw notALesson('it is not a zip archive');
   }
@@ -56,8 +61,22 @@ export function readLessonFile(bytes: Uint8Array): OpenedLessonFile {
   } catch {
     throw notALesson('its lesson.json cannot be read');
   }
+  return { opened: parseLesson(raw), entries };
+}
 
-  const opened = parseLesson(raw);
+/**
+ * Opens the lesson in the bytes of a `.op` file and leaves the files it
+ * carries packed: its PDFs and pictures. For whoever needs to know what a
+ * lesson file is before deciding to open it, as the library does of every
+ * lesson file in its folder. It says nothing of files that are missing.
+ */
+export function readLessonAlone(bytes: Uint8Array): OpenedLesson {
+  return lessonIn(bytes, true).opened;
+}
+
+/** Opens the bytes of a `.op` file. */
+export function readLessonFile(bytes: Uint8Array): OpenedLessonFile {
+  const { opened, entries } = lessonIn(bytes, false);
 
   const assets: AssetMap = new Map();
   for (const [name, data] of Object.entries(entries)) {
