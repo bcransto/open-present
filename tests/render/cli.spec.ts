@@ -64,8 +64,9 @@ test.describe('the tool draws a page as the app does', () => {
     for (const [index, lessonPage] of pages.entries()) {
       // Only portrait pages. The app puts those at the top of the window, on
       // whole pixels. It centres a landscape page, which can leave it between
-      // pixels, and its saved picture then has a sliver of the window in it
-      // that no picture of the page alone could match.
+      // pixels, and where depends on how big its page area was: the tool has
+      // to be told that, with --area, as the tests of a landscape page below
+      // tell it. These are told only how wide the saved picture is.
       if (lessonPage.size[0] >= lessonPage.size[1]) continue;
       for (const mode of MODES) {
         test(`${fixture.version} ${fixture.name} page ${index + 1} in ${mode}`, async ({}, testInfo) => {
@@ -155,6 +156,73 @@ for (const windowWidth of [1085, 1093, 997]) {
     }
   });
 }
+
+/**
+ * A landscape page fits whole, and the app puts it in the middle of its page
+ * area. Where that leaves the sheet, to a fraction of a pixel, depends on how
+ * big the page area is, which `--width` does not say. Told the page area's
+ * size with `--area`, the tool has the sheet where the app has it: in windows
+ * of several sizes, since any one could agree by chance, and on a page whose
+ * every edge is slanted.
+ */
+const SLANTED: Lesson = {
+  format: 'openpresent',
+  formatVersion: 2,
+  title: 'Slanted',
+  pages: [
+    {
+      id: 'p1',
+      size: [960, 540],
+      background: null,
+      objects: [
+        { id: 'o1', type: 'polygon', layer: 'middle', z: 0, fill: '#e9e2f5', stroke: '#6b3fa0', strokeWidth: 1.5, points: [[120, 80], [420, 130], [360, 400], [90, 330]], rotation: 7 },
+        { id: 'o2', type: 'shape', shape: 'rect', layer: 'middle', z: 1, x: 520, y: 120, width: 260, height: 150, fill: '#fdf0c4', stroke: '#c0392b', strokeWidth: 2, rotation: 23 },
+        { id: 'o3', type: 'shape', shape: 'line', layer: 'middle', z: 2, x: 480, y: 480, width: 400, height: -90, fill: null, stroke: '#1c2530', strokeWidth: 1 },
+        { id: 'o4', type: 'text', layer: 'middle', z: 3, x: 560, y: 380, width: 200, autoWidth: true, text: 'Turned words', fontSize: 24, bold: false, italic: false, align: 'left', color: '#0b6e8f', rotation: 341 },
+      ],
+    },
+  ],
+};
+
+for (const [width, height] of [[1100, 1400], [1099, 1400], [1100, 1401], [1280, 720], [1437, 811]] as const) {
+  test.describe(`the tool has a landscape page where the app has it, in a window ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor: 2 });
+
+    for (const mode of MODES) {
+      test(`in ${mode}`, async ({ page }, testInfo) => {
+        const lessonFile = testInfo.outputPath('slanted.op');
+        const bytes = writeLessonFile({ lesson: SLANTED, assets: new Map() });
+        writeFileSync(lessonFile, bytes);
+        await fakeDisk(page);
+        await page.goto('./');
+        await openLessonFile(page, 'Slanted', bytes);
+        if (mode === 'teach') await teach(page);
+        await page.evaluate(() => document.fonts.ready);
+        await page.mouse.move(2, 2);
+        const area = (await page.locator('.op-viewport').boundingBox())!;
+        const fromTheApp = await sheet(page).screenshot({ scale: 'device' });
+
+        const out = testInfo.outputPath('slanted.png');
+        await op('draw', lessonFile, '--mode', mode, '--area', `${area.width}x${area.height}`, '--out', out);
+        expectSamePicture(testInfo, readFileSync(out), fromTheApp, `slanted-${mode}-${width}x${height}`);
+      });
+    }
+  });
+}
+
+test('the tool refuses a page area that is no size, and a width given along with one', async ({}, testInfo) => {
+  const out = testInfo.outputPath('never.png');
+  const refused = (...how: string[]): Promise<string | null> =>
+    op('draw', fixtures[0]!.path, '--out', out, ...how).then(
+      () => null,
+      (error: { stderr: string }) => error.stderr,
+    );
+  for (const area of ['552', '552x', 'x1356', '0x1356', '552x0', '552 x 1356', '-552x1356', '5e2x1356']) {
+    expect(await refused(`--area=${area}`), area).toContain('--area must be the width and height of the page area in CSS pixels, both above 0, such as 552x1356.');
+  }
+  expect(await refused('--area', '552x1356', '--width', '520')).toContain('Give --width or --area, not both.');
+  expect(existsSync(out)).toBe(false);
+});
 
 test.describe('the tool says what is in a lesson', () => {
   test('checks a lesson, and says plainly when a file is not one', async ({}, testInfo) => {

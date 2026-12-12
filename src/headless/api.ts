@@ -35,6 +35,11 @@ export interface RunResult {
  * page, 17 with it moved across only, 30 with it moved down only, and none
  * with it where the app has it.
  *
+ * A page that fits whole is also put in the middle of the page area, so the
+ * tool has to be told how big that is as well, to have such a page where the
+ * app has it: see `area` on `show`. A landscape page of slanted edges is held
+ * to the app's that way, in windows of several sizes.
+ *
  * The app's own layout is in `src/App.svelte`. A test in
  * `tests/render/cli.spec.ts` holds these numbers to it.
  */
@@ -81,7 +86,15 @@ export interface Headless {
    * Draws a page, as the app shows it while preparing or while teaching, and
    * resolves once it is fully drawn. The sheet is then `.op-page` on this page.
    *
-   * @param options.width how wide to draw the sheet, in CSS pixels
+   * @param options.width how wide to draw the sheet, in CSS pixels. Give
+   *   this or `area`.
+   * @param options.area how big the app's page area is, in CSS pixels: the
+   *   window less its top bar, and while preparing its panels. The page is
+   *   then drawn as big as the app has it in a page area that size, and in
+   *   the same place: a landscape page fits whole and is put in the middle,
+   *   so where its sheet falls on the screen's pixels depends on how deep
+   *   the area is, which a width alone does not say. A portrait page starts
+   *   at the top whatever the depth, and is drawn whole.
    * @param options.tapped while teaching, the ids of buttons that have been
    *   tapped since the lesson started, in order, wherever in the lesson they
    *   are. The page is drawn as those taps leave it.
@@ -91,7 +104,7 @@ export interface Headless {
    *   part of a lesson, so it is said here and by no step. One pulled
    *   further than the app lets it go is refused.
    */
-  show(options: { page: number; mode: 'prep' | 'teach'; width: number; tapped?: string[]; cover?: number }): Promise<{ width: number; height: number }>;
+  show(options: { page: number; mode: 'prep' | 'teach'; width?: number; area?: [width: number, height: number]; tapped?: string[]; cover?: number }): Promise<{ width: number; height: number }>;
 }
 
 /** Bytes as text, which is how they cross between the page and whatever drives it. */

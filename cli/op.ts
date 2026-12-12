@@ -6,6 +6,7 @@
  *   npm run op -- describe lesson.op
  *   npm run op -- draw lesson.op --page 1 --mode teach --tap o2 --out page-1.png
  *   npm run op -- draw lesson.op --page 1 --mode teach --cover 300 --out page-1.png
+ *   npm run op -- draw lesson.op --page 2 --area 552x1356 --out page-2.png
  *   npm run op -- draw lesson.op --all --out pictures/
  *   npm run op -- run steps.json --pdf worksheet.pdf --out lesson.op --draw pictures/
  *   npm run op -- run steps.json --lesson lesson.op --library "Library folder" --out lesson.op
@@ -54,6 +55,10 @@ How to draw:
   --cover <points>    while teaching, with the revealer on: how far down the page
                       its cover has been pulled. 0 covers the whole page.
   --width 612         how wide the page is drawn, in CSS pixels
+  --area 552x1356     in place of --width: how big the app's page area is, in CSS
+                      pixels. The page is drawn the size and in the place the app
+                      has it in a page area that size, which for a landscape page,
+                      put in the middle of it, depends on how deep the area is.
   --density 2         screen pixels to the CSS pixel`;
 
 /** Something the person running the tool got wrong, to be said plainly without a stack trace. */
@@ -146,11 +151,14 @@ interface HowToDraw {
   tapped: string[];
   /** Where the edge of the revealer's cover is, in points down the page, or `null` with the revealer off. */
   cover: number | null;
-  width: number;
+  /** How wide the sheet is drawn, in CSS pixels, or `null` when the page area's size says. */
+  width: number | null;
+  /** How big the app's page area is, in CSS pixels, or `null` when a width was given. */
+  area: [width: number, height: number] | null;
   density: number;
 }
 
-function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; width?: string; density?: string }): HowToDraw {
+function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; width?: string; area?: string; density?: string }): HowToDraw {
   const mode = values.mode ?? 'prep';
   if (mode !== 'prep' && mode !== 'teach') throw new UsageError('--mode must be prep or teach.');
   const tapped = values.tap ?? [];
@@ -163,7 +171,14 @@ function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; widt
     throw new UsageError('--cover must be a number of points down the page, 0 or more, such as 300 or 412.5.');
   }
   const cover = values.cover === undefined ? null : Number(values.cover);
-  return { mode, tapped, cover, width: wholeNumber(values.width, 612, '--width'), density: wholeNumber(values.density, 2, '--density') };
+  if (values.area !== undefined && values.width !== undefined) throw new UsageError('Give --width or --area, not both.');
+  const sides = values.area === undefined ? null : /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(values.area);
+  if (values.area !== undefined && !(sides && Number(sides[1]) > 0 && Number(sides[2]) > 0)) {
+    throw new UsageError('--area must be the width and height of the page area in CSS pixels, both above 0, such as 552x1356.');
+  }
+  const area: [number, number] | null = sides ? [Number(sides[1]), Number(sides[2])] : null;
+  const width = area ? null : wholeNumber(values.width, 612, '--width');
+  return { mode, tapped, cover, width, area, density: wholeNumber(values.density, 2, '--density') };
 }
 
 const whileWhat = (how: HowToDraw): string => (how.mode === 'teach' ? 'teaching' : 'preparing');
@@ -214,7 +229,22 @@ function saveTogether(files: ReadonlyArray<{ path: string; bytes: Buffer }>): vo
 
 /** A picture of one page of the lesson the bare page has open. */
 async function pictureOf({ call, page }: BarePage, number: number, how: HowToDraw): Promise<Buffer> {
-  await call('show', { page: number, mode: how.mode, width: how.width, tapped: how.tapped, ...(how.cover === null ? {} : { cover: how.cover }) });
+  const size = how.area ? { area: how.area } : { width: how.width! };
+  const show = (): Promise<unknown> => call('show', { page: number, mode: how.mode, ...size, tapped: how.tapped, ...(how.cover === null ? {} : { cover: how.cover }) });
+  await show();
+  if (how.area) {
+    // Told the page area's size, the sheet is to be on the very pixels the app has it on. A sheet that
+    // runs past the hidden window is scrolled into view for its picture, by an amount Chrome puts on
+    // whole screen pixels, which moves a sheet that sits between them. So the window is made big enough
+    // to hold all of it, and the page drawn again there.
+    const stage = (await page.locator('#stage').boundingBox())!;
+    const [width, height] = [Math.ceil(stage.x + stage.width), Math.ceil(stage.y + stage.height)];
+    const window = page.viewportSize()!;
+    if (width > window.width || height > window.height) {
+      await page.setViewportSize({ width: Math.max(width, window.width), height: Math.max(height, window.height) });
+      await show();
+    }
+  }
   return page.locator('.op-page').screenshot();
 }
 
@@ -245,6 +275,7 @@ async function main(): Promise<void> {
       tap: { type: 'string', multiple: true },
       cover: { type: 'string' },
       width: { type: 'string' },
+      area: { type: 'string' },
       density: { type: 'string' },
       lesson: { type: 'string' },
       pdf: { type: 'string' },

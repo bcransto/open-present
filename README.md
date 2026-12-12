@@ -898,6 +898,10 @@ npm run op -- draw lesson.op --page 1 --mode teach --cover 300 --out page-1.png
 ```
 
 ```bash
+npm run op -- draw lesson.op --page 2 --area 552x1356 --out page-2.png
+```
+
+```bash
 npm run op -- draw lesson.op --all --out pictures/
 ```
 
@@ -917,7 +921,10 @@ npm run op -- run steps.json --lesson lesson.op --library "OpenPresent Library" 
   drawn part-way through a lesson. `--cover` draws it with the revealer on and says where the edge
   of its cover is, in points down the page: `--cover 0` is the whole page covered. The cover is no
   part of a lesson, so there is no step for it. One pulled further than the app lets it go, into the
-  strip that is always left, is refused.
+  strip that is always left, is refused. `--width` says how wide the sheet is drawn. `--area`, in
+  its place, says how big the app's page area is, as `552x1356`: the window less its top bar and,
+  while preparing, its panels. The page is then the size and in the place the app has it, which
+  matters to a picture of a landscape page: see below.
 - **run** builds a lesson from a list of steps and saves it. It starts from an empty lesson, from
   one given with `--lesson`, or from a PDF given with `--pdf`, which makes one page for each page
   of the PDF as New from PDF does. With `--draw` it then draws every page into a folder, so a
@@ -1026,10 +1033,15 @@ layout). Its sheet is then on the very pixels the app's is on, and a page full o
 held to the same four pixels as any other. Before that the tool's sheet was in the corner of its
 page, and a slanted page was allowed sixteen. The fixture of polygons outgrew that on Linux, where
 a scrollbar leaves the sheet a width that is no round number of pixels to the point: 40 differed.
-A landscape page is not on the very pixels the app's is on. The app puts one in the middle of
-its page area, and the tool is not told how deep the app's window is, so its sheet can be a
-fraction of a pixel up or down from the app's. No fixture's landscape page is compared for that
-reason, and the exit test compares one only in a window chosen so that the two agree.
+A landscape page is the other hard case. It fits whole, and the app puts it in the middle of
+its page area, so where its sheet falls on the screen's pixels depends on how deep that area
+is, which a width does not say. Given a width alone, the tool's sheet is a fraction of a pixel
+up or down from the app's in most windows, and every edge is smoothed a shade differently: a
+plain page differed in 9,322 pixels. So `draw` can be told the size of the app's page area
+instead, with `--area`, and then has the sheet where the app has it. The same file holds that
+on a landscape page whose every edge is slanted, in windows of five sizes, while preparing
+and while teaching. The fixtures' own landscape pages are still not compared: their saved
+pictures are held only to the app.
 
 The same file draws the polygons and the turned objects in windows of three other widths, to keep
 such sizes covered on every system, and checks that an object turned one degree further still
