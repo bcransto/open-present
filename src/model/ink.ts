@@ -51,6 +51,13 @@ export const NO_PRESSURE = 0.5;
 export const toHundredths = (value: number): number => Math.round(value * 100) / 100;
 const round = toHundredths;
 
+/**
+ * A place or a length as it is saved: to a hundredth of a point, and never
+ * minus nothing, which a number just under nothing rounds to. Whatever writes
+ * a place or a size into a lesson asks here.
+ */
+export const saved = (value: number): number => toHundredths(value) + 0;
+
 /** A point as it is stored: to a hundredth of a point, with pressure from 0 to 1. */
 export function inkPoint(x: number, y: number, pressure: number): InkPoint {
   return [round(x), round(y), round(Math.min(1, Math.max(0, pressure)))];

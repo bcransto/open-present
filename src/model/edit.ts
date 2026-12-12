@@ -21,7 +21,7 @@ import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
-import { inkTouched, toHundredths } from './ink';
+import { inkTouched, saved, toHundredths } from './ink';
 import type { PenStyle } from './ink';
 import { groupedWith, leftAlone, toBeGrouped } from './groups';
 import { canHaveTapAction, fitPatch, flipPatch, footingOf, movePatch, paintOf } from './kinds';
@@ -205,8 +205,8 @@ function measuredAgain(object: LessonObject, patch: ObjectPatch, pageWidth: numb
 export function addText(page: Page, id: string, at: { x: number; y: number }, words: string, style: TextStyle): Command | null {
   if (isBlank(words)) return null;
   // A click is wherever the pointer was on the screen. What is saved is on the hundredths.
-  const x = toHundredths(at.x) + 0;
-  const y = toHundredths(at.y) + 0;
+  const x = saved(at.x);
+  const y = saved(at.y);
   const width = newTextBoxWidth(page.size[0], x);
   const object: TextObject = { id, type: 'text', layer: 'middle', z: nextZ(page, 'middle'), x, y, width, text: words, ...style };
   return addObject(page.id, object, 'Add Text');
@@ -276,7 +276,7 @@ export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBo
   const layer = inClass ? 'class' : 'middle';
   // A drag is wherever the pointer was on the screen. What is saved is on the hundredths.
   const { x, y, width, height } = box;
-  const placed: ShapeBox = { x: toHundredths(x) + 0, y: toHundredths(y) + 0, width: toHundredths(width) + 0, height: toHundredths(height) + 0 };
+  const placed: ShapeBox = { x: saved(x), y: saved(y), width: saved(width), height: saved(height) };
   const shape: ShapeObject = { id, type: 'shape', layer, z: nextZ(page, layer), ...style, ...placed };
   return addObject(page.id, shape, 'Add Shape');
 }
@@ -320,7 +320,7 @@ export function restyleShapes(page: Page, ids: readonly string[], change: Partia
 function asLine(shape: ShapeObject): ObjectPatch {
   if (shape.rotation === undefined) return {};
   const [endX, endY] = turnedAbout([shape.x + shape.width, shape.y + shape.height], [shape.x, shape.y], shape.rotation);
-  return { width: toHundredths(endX - shape.x) + 0, height: toHundredths(endY - shape.y) + 0, rotation: undefined };
+  return { width: saved(endX - shape.x), height: saved(endY - shape.y), rotation: undefined };
 }
 
 /**
@@ -332,7 +332,7 @@ function asBox(line: ShapeObject): ObjectPatch {
   if (line.width >= 0 && line.height >= 0) return {};
   const { left, top, width, height } = shapeBounds(line);
   // An edge worked out from the other end is put back on the hundredths.
-  return { x: toHundredths(left) + 0, y: toHundredths(top) + 0, width, height };
+  return { x: saved(left), y: saved(top), width, height };
 }
 
 /** Sets the label of the shapes among these objects. An empty label removes it. */

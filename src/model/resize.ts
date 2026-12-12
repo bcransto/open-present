@@ -2,7 +2,7 @@ import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
-import { toHundredths } from './ink';
+import { saved } from './ink';
 import { fitPatch, frameOf, resizingOf, turnedBoxOf } from './kinds';
 import type { TurnedBox } from './kinds';
 import type { FrameChange, Resizing } from './kinds';
@@ -81,9 +81,6 @@ const HANDLES: Record<Resizing['by'], readonly Handle[]> = {
   height: ['top', 'bottom'],
   ends: ['start', 'end'],
 };
-
-/** A length as it is saved, to a hundredth of a point, and never minus nothing. */
-const saved = (value: number): number => toHundredths(value) + 0;
 
 /**
  * Whether a drag of one of an object's handles keeps its proportions, given

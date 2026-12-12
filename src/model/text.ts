@@ -1,6 +1,6 @@
 import type { TextAlign, TextObject } from '../format';
 import { KEEP_ON_PAGE } from './arrange';
-import { toHundredths } from './ink';
+import { saved, toHundredths } from './ink';
 import { NARROWEST_TEXT_BOX } from './kinds';
 
 /** The formatting of a text box. It applies to the whole box, not to words inside it. */
@@ -69,7 +69,7 @@ export function placeTextBox(
   pageSize: readonly [number, number],
 ): [x: number, y: number] {
   const [x, y] = keepOnPage(point[0], point[1] - (fontSize * TEXT_LINE_HEIGHT) / 2, pageSize);
-  return [toHundredths(x) + 0, toHundredths(y) + 0];
+  return [saved(x), saved(y)];
 }
 
 /**

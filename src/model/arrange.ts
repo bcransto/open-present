@@ -1,7 +1,7 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import type { Bounds, TextMeasurer } from './geometry';
-import { toHundredths } from './ink';
+import { saved } from './ink';
 import { boundsOf, movePatch } from './kinds';
 
 /** An object and the space it takes up. */
@@ -143,7 +143,7 @@ export function moveOntoPage(position: readonly [number, number], pageSize: read
  */
 export function wholeOnPage(wanted: number, extent: number, most: number): number {
   // Adding 0 makes a zero with a minus sign a plain one, which is what is saved.
-  return toHundredths(Math.max(0, Math.min(wanted, most - extent))) + 0;
+  return saved(Math.max(0, Math.min(wanted, most - extent)));
 }
 
 /**

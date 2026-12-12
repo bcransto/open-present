@@ -2,13 +2,13 @@ import type { Corner, ShapeKind } from '../format';
 import { CommandError } from './command';
 import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
-import { toHundredths } from './ink';
+import { saved, toHundredths } from './ink';
 import { clampToPage, isOutlined, isTooSmallToDraw, shapeFromDrag } from './shape';
 import type { Paint } from './shape';
 
 /** A corner as it is saved: to a hundredth of a point, and never minus nothing. */
 export function corner(x: number, y: number): Corner {
-  return [toHundredths(x) + 0, toHundredths(y) + 0];
+  return [saved(x), saved(y)];
 }
 
 /**
@@ -42,7 +42,7 @@ export function polygonFrame(points: readonly Corner[], rotation: number): { x: 
   const box = polygonBounds(points);
   const [x, y] = drawnCorner(box, rotation);
   // Its size too: the difference of two corners on the hundredths is on them, but for the stray digits the sum leaves.
-  return { ...placed(x, y), width: toHundredths(box.width) + 0, height: toHundredths(box.height) + 0 };
+  return { ...placed(x, y), width: saved(box.width), height: saved(box.height) };
 }
 
 /** A place as it is shown and saved: to a hundredth of a point. */
@@ -84,8 +84,8 @@ export function fittedCorners(
   // Against the size it shows, so that the numbers it shows, typed back, are nothing to do.
   if ((width === box.width || width === shown.width) && (height === box.height || height === shown.height)) {
     // Only a place: from the place it shows, so that the number it shows moves it nowhere.
-    const dx = to.x === undefined ? 0 : toHundredths(to.x - shown.x) + 0;
-    const dy = to.y === undefined ? 0 : toHundredths(to.y - shown.y) + 0;
+    const dx = to.x === undefined ? 0 : saved(to.x - shown.x);
+    const dy = to.y === undefined ? 0 : saved(to.y - shown.y);
     return dx === 0 && dy === 0 ? points : points.map(([x, y]) => corner(x + dx, y + dy));
   }
 
@@ -202,11 +202,11 @@ export function polygonBoxFromDrag(
     dy = (dy < 0 ? -1 : 1) * own.height * scale;
   }
 
-  const left = toHundredths(Math.min(from[0], from[0] + dx)) + 0;
-  const top = toHundredths(Math.min(from[1], from[1] + dy)) + 0;
+  const left = saved(Math.min(from[0], from[0] + dx));
+  const top = saved(Math.min(from[1], from[1] + dy));
   const right = toHundredths(Math.max(from[0], from[0] + dx));
   const bottom = toHundredths(Math.max(from[1], from[1] + dy));
-  return { left, top, width: toHundredths(right - left) + 0, height: toHundredths(bottom - top) + 0 };
+  return { left, top, width: saved(right - left), height: saved(bottom - top) };
 }
 
 /**

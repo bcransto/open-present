@@ -4,7 +4,7 @@ import type { Axis } from './arrange';
 import type { ObjectPatch } from './commands';
 import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
 import type { Bounds, Point, TextMeasurer } from './geometry';
-import { inkBounds, inkPoint, toHundredths } from './ink';
+import { inkBounds, inkPoint, saved, toHundredths } from './ink';
 import { corner, fittedCorners, polygonBounds, polygonFrame } from './polygon';
 import { shapeBounds } from './shape';
 import type { Paint } from './shape';
@@ -154,9 +154,6 @@ const SMALLEST_PICTURE_SIDE = 1;
 
 /** The least the box around a polygon's corners can be made across or down, in points, for the same reason. */
 const SMALLEST_POLYGON_SIDE = 1;
-
-/** A length or a place as it is saved, to a hundredth of a point, and never minus nothing. */
-const saved = (value: number): number => toHundredths(value) + 0;
 
 /**
  * A change with only the numbers that were given, each as `limit` leaves it
