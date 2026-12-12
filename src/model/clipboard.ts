@@ -2,7 +2,7 @@ import { clipObjects, clipPage, isKnownObject } from '../format';
 import type { Clip, LessonObject, Page } from '../format';
 import { boundsOfAll, limitMove, measure, moveOntoPage } from './arrange';
 import { asPrepared, isClassInk } from './in-class';
-import { toHundredths } from './ink';
+import { toHundredths } from './hundredths';
 import type { Bounds, TextMeasurer } from './geometry';
 import { footingOf, positionOf } from './kinds';
 

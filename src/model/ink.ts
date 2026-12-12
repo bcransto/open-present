@@ -2,6 +2,7 @@ import { getStroke } from 'perfect-freehand';
 import type { InkObject, InkPoint } from '../format';
 import { turnedAbout } from './geometry';
 import type { Bounds } from './geometry';
+import { toHundredths } from './hundredths';
 import { clampToPage } from './shape';
 
 /** The colour and width the pen draws with. */
@@ -47,16 +48,7 @@ export const PEN_WIDTHS: ReadonlyArray<{ value: number; name: string }> = [
 /** The pressure recorded for a mouse or a finger, which have none of their own. */
 export const NO_PRESSURE = 0.5;
 
-/** A length as it is stored: to a hundredth of a point. */
-export const toHundredths = (value: number): number => Math.round(value * 100) / 100;
 const round = toHundredths;
-
-/**
- * A place or a length as it is saved: to a hundredth of a point, and never
- * minus nothing, which a number just under nothing rounds to. Whatever writes
- * a place or a size into a lesson asks here.
- */
-export const saved = (value: number): number => toHundredths(value) + 0;
 
 /** A point as it is stored: to a hundredth of a point, with pressure from 0 to 1. */
 export function inkPoint(x: number, y: number, pressure: number): InkPoint {

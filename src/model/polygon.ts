@@ -2,7 +2,7 @@ import type { Corner, ShapeKind } from '../format';
 import { CommandError } from './command';
 import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
-import { saved, toHundredths } from './ink';
+import { saved, toHundredths } from './hundredths';
 import { clampToPage, isOutlined, isTooSmallToDraw, shapeFromDrag } from './shape';
 import type { Paint } from './shape';
 

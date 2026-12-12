@@ -3,7 +3,7 @@ import { keptOnPage } from './arrange';
 import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { Point, TextMeasurer } from './geometry';
-import { toHundredths } from './ink';
+import { toHundredths } from './hundredths';
 import { angleOf, facePatchOf, middleOf, outlineOf, rotationOf, spineOf, turnPatchOf } from './kinds';
 
 /**

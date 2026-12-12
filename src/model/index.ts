@@ -71,8 +71,8 @@ export {
   inkPoint,
   inkTouched,
   strokeTouches,
-  toHundredths,
 } from './ink';
+export { toHundredths } from './hundredths';
 export type { PenHolder, PenStyle, PenStyles } from './ink';
 export { drawOrder, nextZ } from './order';
 export {

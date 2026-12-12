@@ -1,7 +1,7 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import type { Bounds, TextMeasurer } from './geometry';
-import { saved } from './ink';
+import { saved } from './hundredths';
 import { boundsOf, movePatch } from './kinds';
 
 /** An object and the space it takes up. */

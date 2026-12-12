@@ -2,7 +2,7 @@ import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
-import { saved } from './ink';
+import { saved } from './hundredths';
 import { fitPatch, frameOf, resizingOf, turnedBoxOf } from './kinds';
 import type { TurnedBox } from './kinds';
 import type { FrameChange, Resizing } from './kinds';

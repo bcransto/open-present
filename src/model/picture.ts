@@ -1,6 +1,6 @@
 import { wholeOnPage } from './arrange';
 import type { Size } from './geometry';
-import { toHundredths } from './ink';
+import { toHundredths } from './hundredths';
 import type { ShapeBox } from './shape';
 
 /**

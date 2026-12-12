@@ -1,6 +1,6 @@
 import type { TextAlign, TextObject } from '../format';
 import { KEEP_ON_PAGE } from './arrange';
-import { saved, toHundredths } from './ink';
+import { saved, toHundredths } from './hundredths';
 import { NARROWEST_TEXT_BOX } from './kinds';
 
 /** The formatting of a text box. It applies to the whole box, not to words inside it. */
