@@ -32,6 +32,13 @@ export type Addon = Run.Addon<Session>;
 const ADDONS: readonly Run.Listed<Session>[] = [
   // An Epson interactive projector's pens, for a Mac with the projector as a second display.
   { name: 'epson-pens', label: 'Epson Pens', possible: () => 'hid' in navigator, load: async () => (await import('./epson-pens')).default },
+  // A link to a lesson in Google Drive, opened from the Drive folder on this Mac. It needs Chrome's folder picker.
+  {
+    name: 'drive-link',
+    label: 'Drive Links',
+    possible: () => 'showDirectoryPicker' in window,
+    load: async () => (await import('./drive-link')).default,
+  },
 ];
 
 /** The app, as much as is needed to offer add-ons and to run them. */

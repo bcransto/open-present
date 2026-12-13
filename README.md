@@ -441,8 +441,16 @@ the app as its own buttons do and put items in the File menu, and that is all it
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item
 for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
 it is fetched or run, and in a browser where it could not work it is not offered. To take one out
-for good, delete its folder and its line in `src/addons/index.ts`. There is one add-on so far, for the pens of an
-Epson projector. It is for one classroom's setup, and what follows is about that setup only.
+for good, delete its folder and its line in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
+Epson projector, which is for one classroom's setup, and one for links to lessons in Google Drive.
+
+**Links to lessons in Google Drive.** A stopgap while the school decides on a Drive app. A link
+such as `…/open-present/?drive_id=1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq` names a lesson in Drive, and is
+to open it from the Google Drive folder on the Mac, so that Save writes it back there and Drive syncs
+it. So far, with **Turn On Drive Links**, such a link only says which file it names. It is offered
+in Chrome, which has the folder picker it will need.
+
+What follows is about the Epson setup only.
 
 **An Epson projector's pens.** With an Epson interactive projector as a second display beside the
 Mac's own, the Mac gives no pointer for the projector's pens: the cursor does not move and nothing
@@ -686,7 +694,8 @@ src/
 ├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink, the overlay
 ├── tools/       select, text, shape, pen, eraser, hand
 ├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
-│   └── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
+│   ├── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
+│   └── drive-link/  a link to a lesson in Google Drive, opened from the Drive folder on the Mac
 ├── storage/     files on disk, the library's folder, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool
