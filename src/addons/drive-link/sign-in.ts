@@ -25,6 +25,19 @@ export interface Asking extends Sent {
   redirectUri: string;
   /** The school's domain, so Google offers its accounts first. */
   domain?: string;
+  /** Whether Google is to ask which account, rather than take the one already signed in. */
+  chooseAccount?: boolean;
+}
+
+/**
+ * The address Google sends the page back to: the app's own, as the client lists it.
+ * A page opened as `…/index.html` is sent back to `…/`, since Google takes only an address it lists.
+ *
+ * @param origin the page's `location.origin`
+ * @param pathname the page's `location.pathname`
+ */
+export function returnAddress(origin: string, pathname: string): string {
+  return origin + pathname.replace(/index\.html$/, '');
 }
 
 /** Where to send the page to sign in. */
@@ -39,6 +52,7 @@ export function signInUrl(asking: Asking): string {
     include_granted_scopes: 'true',
   });
   if (asking.domain) query.set('hd', asking.domain);
+  if (asking.chooseAccount) query.set('prompt', 'select_account');
   return `${GOOGLE}?${query}`;
 }
 

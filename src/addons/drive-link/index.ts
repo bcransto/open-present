@@ -27,7 +27,7 @@ import { CLIENT_ID, DOMAIN, SCOPE } from './google';
 import { keepMyDrive, keptMyDrive } from './kept-folder';
 import { askedFor } from './link';
 import { findOnThisMac, isLesson } from './on-this-mac';
-import { signInReturned, signInUrl } from './sign-in';
+import { returnAddress, signInReturned, signInUrl } from './sign-in';
 
 // The nonce is kept in this tab while it is at Google. The token is kept in the browser, for every tab.
 const NONCE = 'open-present:drive-link:nonce';
@@ -54,13 +54,16 @@ function keepToken(token: string, seconds: number): void {
   localStorage.setItem(TOKEN, JSON.stringify(kept));
 }
 
-/** Sends the page to Google to sign in, to come back for this file. */
-function signIn(driveId: string): void {
+/**
+ * Sends the page to Google to sign in, to come back for this file.
+ *
+ * @param chooseAccount whether Google is to ask which account, for a teacher signed in with the wrong one
+ */
+function signIn(driveId: string, chooseAccount = false): void {
   const nonce = crypto.randomUUID();
   sessionStorage.setItem(NONCE, nonce);
-  location.assign(
-    signInUrl({ clientId: CLIENT_ID, scope: SCOPE, redirectUri: location.origin + location.pathname, nonce, driveId, domain: DOMAIN }),
-  );
+  const redirectUri = returnAddress(location.origin, location.pathname);
+  location.assign(signInUrl({ clientId: CLIENT_ID, scope: SCOPE, redirectUri, nonce, driveId, domain: DOMAIN, chooseAccount }));
 }
 
 /** What to tell the teacher of a file that is not in My Drive. */
@@ -71,7 +74,7 @@ function said(where: Exclude<Where, { kind: 'signed-out' } | { kind: 'my-drive' 
     case 'not-in-my-drive':
       return `“${where.name}” was shared with you, and is not in a folder of your My Drive. Only lessons in My Drive can be opened from a link.`;
     case 'not-found':
-      return 'Google Drive has no file for this link, or none you can see. Check that you signed in with your school account.';
+      return 'Google Drive has no file for this link, or none you can see. If you signed in with an account other than your school one, choose File > Sign In to Google Again.';
     case 'failed':
       return `The file could not be found in Google Drive: ${where.message}`;
   }
@@ -98,6 +101,20 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
   // Set when the kept folder did not hold the lesson's first folder, and so may not be My Drive.
   let doubtful = false;
   let offered = false;
+  let offeredSignIn = false;
+
+  /** Offers to sign in again, choosing the account, for a teacher whose account cannot see the file. */
+  const offerSignIn = (driveId: string): void => {
+    if (offeredSignIn) return;
+    offeredSignIn = true;
+    addFileMenuItem({
+      label: 'Sign In to Google Again',
+      run: () => {
+        localStorage.removeItem(TOKEN);
+        signIn(driveId, true);
+      },
+    });
+  };
 
   /** Leaves the lesson for the teacher to open from the File menu: after a click, Chrome may ask what it must. */
   const leaveForAClick = (path: string[], message: string): void => {
@@ -163,14 +180,21 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
         return;
       }
 
-      waiting = null;
       // Reloaded, the window already has this lesson back, changes and all.
-      if (session.file && (await session.file.isSameEntry(found.handle))) return;
+      if (session.file && (await session.file.isSameEntry(found.handle))) {
+        waiting = null;
+        return;
+      }
       session.finishEditing();
-      if (session.isDirty && !window.confirm(`“${session.name}” has changes that are not saved.\n\nDiscard them, and open “${name}”?`)) return;
+      // Kept waiting, so that a teacher who stops to save first can still open it from the File menu.
+      if (session.isDirty && !window.confirm(`“${session.name}” has changes that are not saved.\n\nDiscard them, and open “${name}”?`)) {
+        leaveForAClick(path, `“${name}” was not opened. Choose File > Open Linked Lesson when you are ready.`);
+        return;
+      }
       const opened = readLessonFile(await readFile(found.handle));
       if (stopped) return;
       session.open(opened, { handle: found.handle, readOnly: opened.readOnly });
+      waiting = null;
       if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
     } catch (error) {
       const known = error instanceof DiskError || error instanceof LessonFormatError;
@@ -191,6 +215,7 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
       return;
     }
     if (where.kind !== 'my-drive') {
+      if (where.kind === 'not-found') offerSignIn(driveId);
       session.showNotice(said(where));
       return;
     }

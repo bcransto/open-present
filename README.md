@@ -454,7 +454,8 @@ step with Drive. So Save writes it back there, and Drive syncs it.
   file is in My Drive, such as `My Drive/OpenPresent/sample_lesson.op`. It asks for names and folders
   only, never what is in a file. Signing in takes the whole page to Google and back, since a pop-up
   would be blocked when a link is opened. The sign-in is kept in the browser for the hour it lasts,
-  so the next link, in any tab, does not go to Google again.
+  so the next link, in any tab, does not go to Google again. If Drive has no such file for the account
+  signed in, **File > Sign In to Google Again** lets the teacher choose another account.
 - **The My Drive folder.** The first time, the lesson waits for **File > Open Linked Lesson**, which
   asks for the My Drive folder: Google Drive in the sidebar, then My Drive. That is remembered on
   this Mac. After Chrome is restarted, Chrome asks again before the folder is used, and that too

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signInReturned, signInUrl } from '../../../../src/addons/drive-link/sign-in';
+import { returnAddress, signInReturned, signInUrl } from '../../../../src/addons/drive-link/sign-in';
 
 const ASKING = {
   clientId: 'client.apps.googleusercontent.com',
@@ -16,6 +16,16 @@ function answer(url: string, fields: Record<string, string>): string {
 }
 
 describe('signing in to Google', () => {
+  it('is sent back to the app’s own address, without index.html', () => {
+    expect(returnAddress('https://bcransto.github.io', '/open-present/')).toBe('https://bcransto.github.io/open-present/');
+    expect(returnAddress('https://bcransto.github.io', '/open-present/index.html')).toBe('https://bcransto.github.io/open-present/');
+  });
+
+  it('asks Google which account only when told to', () => {
+    expect(new URL(signInUrl(ASKING)).searchParams.get('prompt')).toBeNull();
+    expect(new URL(signInUrl({ ...ASKING, chooseAccount: true })).searchParams.get('prompt')).toBe('select_account');
+  });
+
   it('asks Google for a token for Drive, to be sent back to the app', () => {
     const url = new URL(signInUrl({ ...ASKING, domain: 'school.example' }));
     expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
