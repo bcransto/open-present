@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { whereIs } from '../../../../src/addons/drive-link/drive';
+import { idOf, whereIs } from '../../../../src/addons/drive-link/drive';
 import type { Fetch } from '../../../../src/addons/drive-link/drive';
 
 type Item = { id: string; name: string; parents?: string[]; driveId?: string };
@@ -80,5 +80,56 @@ describe('where a Drive file is', () => {
       { id: 'c', name: 'C', parents: ['b'] },
     ];
     expect(await whereIs('a', 'good', drive(items))).toMatchObject({ kind: 'failed' });
+  });
+});
+
+const FOLDER = 'application/vnd.google-apps.folder';
+type Listed = { id: string; name: string; mimeType: string; parent: string };
+
+/** A Drive that answers searches for a name in a folder, as `idOf` makes them, answering only to the token `good`. */
+function searchable(items: Listed[], queries: string[] = []): Fetch {
+  return async (url, init) => {
+    const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body });
+    if (init.headers.Authorization !== 'Bearer good') return reply(401, { error: { message: 'Invalid Credentials' } });
+    const q = new URL(url).searchParams.get('q')!;
+    queries.push(q);
+    const [, parent, name] = /^'((?:[^'\\]|\\.)*)' in parents and name = '((?:[^'\\]|\\.)*)' and trashed = false$/.exec(q)!;
+    const unquoted = (text: string) => text.replace(/\\(.)/g, '$1');
+    const files = items.filter((item) => item.parent === unquoted(parent!) && item.name === unquoted(name!));
+    return reply(200, { files: files.map(({ id, name, mimeType }) => ({ id, name, mimeType })) });
+  };
+}
+
+const LISTED: Listed[] = [
+  { id: 'science', name: 'Science', mimeType: FOLDER, parent: 'root' },
+  { id: 'lesson', name: 'week 1.op', mimeType: 'application/octet-stream', parent: 'science' },
+  { id: 'odd', name: "it's \\ odd.op", mimeType: 'application/octet-stream', parent: 'root' },
+];
+
+describe('the Drive ID of a file in My Drive', () => {
+  it('is found name by name from the top of My Drive', async () => {
+    expect(await idOf(['Science', 'week 1.op'], 'good', searchable(LISTED))).toEqual({ kind: 'found', id: 'lesson' });
+  });
+
+  it('is found for a name with quotes and backslashes in it', async () => {
+    expect(await idOf(["it's \\ odd.op"], 'good', searchable(LISTED))).toEqual({ kind: 'found', id: 'odd' });
+  });
+
+  it('is missing while Drive does not have the file yet', async () => {
+    expect(await idOf(['Science', 'week 2.op'], 'good', searchable(LISTED))).toEqual({ kind: 'missing' });
+  });
+
+  it('takes a folder only on the way, and a file only at the end', async () => {
+    expect(await idOf(['Science'], 'good', searchable(LISTED))).toEqual({ kind: 'missing' });
+    expect(await idOf(['week 1.op', 'x.op'], 'good', searchable([{ ...LISTED[1]!, parent: 'root' }]))).toEqual({ kind: 'missing' });
+  });
+
+  it('will not choose between two files of the same name', async () => {
+    const twice = [...LISTED, { ...LISTED[1]!, id: 'again' }];
+    expect((await idOf(['Science', 'week 1.op'], 'good', searchable(twice))).kind).toBe('failed');
+  });
+
+  it('says when the token is no good any more', async () => {
+    expect(await idOf(['Science', 'week 1.op'], 'stale', searchable(LISTED))).toEqual({ kind: 'signed-out' });
   });
 });

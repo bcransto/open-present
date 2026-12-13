@@ -21,3 +21,18 @@ export function askedFor(search: string): Asked {
   const id = given.trim();
   return AN_ID.test(id) ? { kind: 'file', id } : { kind: 'not-an-id', given };
 }
+
+/**
+ * A page's query, naming another Drive file, or none. Anything else in it is kept.
+ *
+ * @param search the address's query, `location.search`, with or without its `?`
+ * @param id the file's ID, or `null` for no file
+ * @returns the query with its `?`, or `''` if nothing is left in it
+ */
+export function namingFile(search: string, id: string | null): string {
+  const query = new URLSearchParams(search);
+  if (id === null) query.delete('drive_id');
+  else query.set('drive_id', id);
+  const left = query.toString();
+  return left === '' ? '' : `?${left}`;
+}

@@ -463,6 +463,10 @@ step with Drive. So Save writes it back there, and Drive syncs it.
 - **What it will not open.** A file in a shared drive, or one only shared with you, has no place
   in My Drive. A file Drive for desktop has not brought over yet is not there to open, and Open
   Linked Lesson tries again. Each says so.
+- **The address.** The address names the lesson in the window. A new lesson, or one opened some
+  other way, takes the link off. Saving a lesson in the My Drive folder puts that file's own link
+  on once Drive for desktop has sent it to Drive, which can take a minute; the app asks Drive a few
+  times over about four minutes. Saving never sends the page to Google to sign in.
 
 It is offered in Chrome, which has the folder picker it needs. To take it out, delete
 `src/addons/drive-link/` and its line in `src/addons/index.ts`.

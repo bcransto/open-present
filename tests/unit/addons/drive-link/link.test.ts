@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askedFor } from '../../../../src/addons/drive-link/link';
+import { askedFor, namingFile } from '../../../../src/addons/drive-link/link';
 
 describe('a Drive link', () => {
   it('names a Drive file by its ID', () => {
@@ -24,5 +24,14 @@ describe('a Drive link', () => {
 
   it('allows the space a pasted link can pick up around the ID', () => {
     expect(askedFor('?drive_id=%20abc%20')).toEqual({ kind: 'file', id: 'abc' });
+  });
+});
+
+describe('the address naming a Drive file', () => {
+  it('names the file, or none, and keeps the rest of the query', () => {
+    expect(namingFile('', 'abc')).toBe('?drive_id=abc');
+    expect(namingFile('?drive_id=old', 'new')).toBe('?drive_id=new');
+    expect(namingFile('?drive_id=old', null)).toBe('');
+    expect(namingFile('?a=1&drive_id=old', null)).toBe('?a=1');
   });
 });

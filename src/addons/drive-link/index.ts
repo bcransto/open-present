@@ -16,16 +16,21 @@
  * token is kept in the browser for as long as it lasts, about an hour, so that
  * the next link, in this tab or another, does not go to Google again. It can
  * read only the names and folders of the teacher's Drive files.
+ *
+ * The address names the lesson in the window for as long as it is there. A
+ * new lesson, or one opened some other way, takes the link off; saving one in
+ * the My Drive folder puts that file's own link on, once Drive has it.
  */
 
 import type { Addon } from '..';
 import { LessonFormatError, readLessonFile } from '../../format';
 import { askForFolder, DiskError, folderAccess, readFile } from '../../storage/disk';
-import { whereIs } from './drive';
+import { idOf, whereIs } from './drive';
 import type { Where } from './drive';
 import { CLIENT_ID, DOMAIN, SCOPE } from './google';
 import { keepMyDrive, keptMyDrive } from './kept-folder';
-import { askedFor } from './link';
+import { whenFileChanges } from './file-watch.svelte';
+import { askedFor, namingFile } from './link';
 import { findOnThisMac, isLesson } from './on-this-mac';
 import { returnAddress, signInReturned, signInUrl } from './sign-in';
 
@@ -80,6 +85,15 @@ function said(where: Exclude<Where, { kind: 'signed-out' } | { kind: 'my-drive' 
   }
 }
 
+/** Puts a Drive file's link in the address, or takes it off, leaving the page where it is. */
+function showInAddress(driveId: string | null): void {
+  const search = namingFile(location.search, driveId);
+  if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash);
+}
+
+// How long to wait, in seconds, before each asking of Drive for a lesson just saved: Drive for desktop takes a while to send it.
+const ASK_AGAIN_AFTER = [0, 3, 7, 15, 30, 60, 60, 60];
+
 const CHOOSE = 'In the window that opens, choose Google Drive in the sidebar, then the My Drive folder in it.';
 
 /** Shows the window for choosing the My Drive folder. Resolves to `null` if it is closed without a choice. */
@@ -102,6 +116,46 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
   let doubtful = false;
   let offered = false;
   let offeredSignIn = false;
+  // The Drive ID of the lesson the link was for, and its file, once it is open in the window.
+  let linkId: string | null = null;
+  let linked: FileSystemFileHandle | null = null;
+  // Goes up each time the window's file changes, so that a slow answer about the file before is dropped.
+  let turn = 0;
+
+  /** Keeps the address in step with the window's lesson, once it is saved as or opened from another file. */
+  const follow = async (file: FileSystemFileHandle | null): Promise<void> => {
+    const mine = ++turn;
+    const current = (): boolean => !stopped && mine === turn;
+    try {
+      if (file && linked && (await file.isSameEntry(linked))) return;
+      if (!current()) return;
+      linked = null;
+      showInAddress(null);
+      if (!file) return;
+
+      // A file in the My Drive folder on this Mac has a link of its own. Saving never sends the page to Google.
+      const myDrive = await keptMyDrive();
+      const path = myDrive ? await myDrive.resolve(file) : null;
+      if (!path || path.length === 0) return;
+      for (const seconds of ASK_AGAIN_AFTER) {
+        await new Promise((done) => setTimeout(done, seconds * 1000));
+        const token = keptToken();
+        if (!current() || !token) return;
+        const known = await idOf(path, token, (url, init) => fetch(url, init));
+        if (!current()) return;
+        if (known.kind === 'found') {
+          linked = file;
+          showInAddress(known.id);
+          return;
+        }
+        if (known.kind !== 'missing') return;
+      }
+    } catch (error) {
+      // The address is only a convenience. Without it the lesson is saved all the same.
+      console.warn('The address could not be kept in step with the lesson.', error);
+    }
+  };
+  const stopWatching = whenFileChanges(session, (file) => void follow(file));
 
   /** Offers to sign in again, choosing the account, for a teacher whose account cannot see the file. */
   const offerSignIn = (driveId: string): void => {
@@ -183,6 +237,8 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
       // Reloaded, the window already has this lesson back, changes and all.
       if (session.file && (await session.file.isSameEntry(found.handle))) {
         waiting = null;
+        linked = session.file;
+        showInAddress(linkId);
         return;
       }
       session.finishEditing();
@@ -193,7 +249,10 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
       }
       const opened = readLessonFile(await readFile(found.handle));
       if (stopped) return;
+      linked = found.handle;
       session.open(opened, { handle: found.handle, readOnly: opened.readOnly });
+      // A new lesson may have taken the link off while this one waited.
+      showInAddress(linkId);
       waiting = null;
       if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
     } catch (error) {
@@ -225,6 +284,7 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
       return;
     }
     session.dismissNotice();
+    linkId = driveId;
     await openFromThisMac(where.path, false);
   };
 
@@ -254,6 +314,7 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
 
   return () => {
     stopped = true;
+    stopWatching();
   };
 };
 
