@@ -440,15 +440,31 @@ is a folder in `src/addons/`, and nothing outside that folder knows what is in i
 the app as its own buttons do and put items in the File menu, and that is all it is given. An
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item
 for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
-it is fetched or run, and in a browser where it could not work it is not offered. To take one out
+it is fetched or run, and in a browser where it could not work it is not offered. Add-ons start once
+the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
 for good, delete its folder and its line in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
 Epson projector, which is for one classroom's setup, and one for links to lessons in Google Drive.
 
-**Links to lessons in Google Drive.** A stopgap while the school decides on a Drive app. A link
-such as `…/open-present/?drive_id=1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq` names a lesson in Drive, and is
-to open it from the Google Drive folder on the Mac, so that Save writes it back there and Drive syncs
-it. So far, with **Turn On Drive Links**, such a link only says which file it names. It is offered
-in Chrome, which has the folder picker it will need.
+**Links to lessons in Google Drive.** A stopgap while the school decides on a Drive app. With
+**Turn On Drive Links**, a link such as `…/open-present/?drive_id=1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq`
+opens that lesson from the Google Drive folder on the Mac, which Google Drive for desktop keeps in
+step with Drive. So Save writes it back there, and Drive syncs it.
+
+- **Signing in.** The link signs in to Google with the school account, and asks Drive where the
+  file is in My Drive, such as `My Drive/OpenPresent/sample_lesson.op`. It asks for names and folders
+  only, never what is in a file. Signing in takes the whole page to Google and back, since a pop-up
+  would be blocked when a link is opened. The sign-in is kept in the browser for the hour it lasts,
+  so the next link, in any tab, does not go to Google again.
+- **The My Drive folder.** The first time, the lesson waits for **File > Open Linked Lesson**, which
+  asks for the My Drive folder: Google Drive in the sidebar, then My Drive. That is remembered on
+  this Mac. After Chrome is restarted, Chrome asks again before the folder is used, and that too
+  waits for Open Linked Lesson, since Chrome only asks after a click.
+- **What it will not open.** A file in a shared drive, or one only shared with you, has no place
+  in My Drive. A file Drive for desktop has not brought over yet is not there to open, and Open
+  Linked Lesson tries again. Each says so.
+
+It is offered in Chrome, which has the folder picker it needs. To take it out, delete
+`src/addons/drive-link/` and its line in `src/addons/index.ts`.
 
 What follows is about the Epson setup only.
 

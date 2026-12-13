@@ -10,3 +10,6 @@ export const CLIENT_ID = '416243307203-3j9h11sn2qh4et7rngfr47liqjfg9cae.apps.goo
 
 /** Drive files' names and folders, and never what is in them. */
 export const SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
+
+/** The school's Google domain, so that Google offers its accounts first. Only they can sign in to the client. */
+export const DOMAIN = 'carlisle.k12.ma.us';

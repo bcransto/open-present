@@ -49,12 +49,18 @@
   }
 
   onMount(() => {
-    void autosaver.start();
     // Add-ons are extras for one setup or another, each off until it is turned on. The app is whole without them.
-    const stopAddons = startAddons({
-      session,
-      showFileMenuItems: (items) => (fileMenuExtras = items),
-      storage: () => localStorage,
+    // They start once this window's lesson is back, so that bringing it back does not undo what one of them did,
+    // such as a lesson it opened or a notice it showed.
+    let stopAddons = (): void => {};
+    let closed = false;
+    void autosaver.start().finally(() => {
+      if (closed) return;
+      stopAddons = startAddons({
+        session,
+        showFileMenuItems: (items) => (fileMenuExtras = items),
+        storage: () => localStorage,
+      });
     });
 
     // Store the copy at once when the window is hidden or closed, because the
@@ -126,6 +132,7 @@
 
     return () => {
       stopShortcuts();
+      closed = true;
       stopAddons();
       window.removeEventListener('dragover', refuseDrop);
       window.removeEventListener('drop', refuseDrop);
