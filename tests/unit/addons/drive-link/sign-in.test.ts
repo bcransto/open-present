@@ -3,7 +3,7 @@ import { returnAddress, signInReturned, signInUrl } from '../../../../src/addons
 
 const ASKING = {
   clientId: 'client.apps.googleusercontent.com',
-  scope: 'https://www.googleapis.com/auth/drive.metadata.readonly',
+  scope: 'https://www.googleapis.com/auth/drive.file',
   redirectUri: 'https://bcransto.github.io/open-present/',
   nonce: 'n-1',
   driveId: 'file-1',
@@ -24,6 +24,16 @@ describe('signing in to Google', () => {
   it('asks Google which account only when told to', () => {
     expect(new URL(signInUrl(ASKING)).searchParams.get('prompt')).toBeNull();
     expect(new URL(signInUrl({ ...ASKING, chooseAccount: true })).searchParams.get('prompt')).toBe('select_account');
+  });
+
+  it('names the account Drive said chose the file, unless Google is to ask which', () => {
+    expect(new URL(signInUrl(ASKING)).searchParams.get('login_hint')).toBeNull();
+    expect(new URL(signInUrl({ ...ASKING, account: '1234' })).searchParams.get('login_hint')).toBe('1234');
+    expect(new URL(signInUrl({ ...ASKING, account: '1234', chooseAccount: true })).searchParams.get('login_hint')).toBeNull();
+  });
+
+  it('asks for no more than the scope it is given', () => {
+    expect(new URL(signInUrl(ASKING)).searchParams.get('include_granted_scopes')).toBeNull();
   });
 
   it('asks Google for a token for Drive, to be sent back to the app', () => {

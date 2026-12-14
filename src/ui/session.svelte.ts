@@ -63,6 +63,7 @@ import type {
 } from '../model';
 import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
+import type { Elsewhere } from './elsewhere';
 import type { EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
 /** What a session has to be given, because it cannot work it out from the lesson. */
@@ -93,6 +94,8 @@ export class Session implements Workspace {
   #notice = $state<string | null>(null);
   /** The file on disk the lesson is saved as, once it has been saved or opened. */
   #file = $state.raw<FileSystemFileHandle | null>(null);
+  /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
+  #elsewhere = $state.raw<Elsewhere | null>(null);
   #stopListening: () => void;
 
   #mode = $state<Mode>('prep');
@@ -158,12 +161,12 @@ export class Session implements Workspace {
   /**
    * Replaces the lesson in the window with another.
    *
-   * @param source where it came from: the file it is saved as, if any, and the
+   * @param source where it came from: the file it is saved as, if any, or the place an add-on keeps it, and the
    *   page to start on, which is the first unless a session is being restored
    */
   open(
     file: LessonFile,
-    source: DocumentOptions & { handle?: FileSystemFileHandle | null; pageIndex?: number; mode?: Mode } = {},
+    source: DocumentOptions & { handle?: FileSystemFileHandle | null; elsewhere?: Elsewhere | null; pageIndex?: number; mode?: Mode } = {},
   ): void {
     this.finishEditing();
     if (source.mode) this.setMode(source.mode);
@@ -173,6 +176,7 @@ export class Session implements Workspace {
     this.#highlightId = null;
     this.#ignoringLocks = false;
     this.#file = source.handle ?? null;
+    this.#elsewhere = source.handle ? null : (source.elsewhere ?? null);
     this.#pageIds = file.lesson.pages.map((page) => page.id);
     this.#pageId = this.#pageIds[Math.min(Math.max(0, source.pageIndex ?? 0), this.#pageIds.length - 1)]!;
     this.#selection = [];
@@ -187,9 +191,24 @@ export class Session implements Workspace {
     return this.#file;
   }
 
+  /** Where the lesson is kept instead of in a file on this Mac, or `null` if it is kept in a file or nowhere yet. */
+  get elsewhere(): Elsewhere | null {
+    return this.#elsewhere;
+  }
+
+  /**
+   * Says where the lesson in the window is kept, without opening it again: for an add-on
+   * that finds the lesson it keeps already back in the window, changes and all.
+   */
+  keepElsewhere(elsewhere: Elsewhere): void {
+    this.#file = null;
+    this.#elsewhere = elsewhere;
+  }
+
   /** The lesson's name: its file's name without the extension, or its title if it has no file yet. */
   get name(): string {
-    return this.#file ? titleFromFileName(this.#file.name) : this.lesson.title;
+    const fileName = this.#file?.name ?? this.#elsewhere?.name;
+    return fileName === undefined ? this.lesson.title : titleFromFileName(fileName);
   }
 
   /** True when the lesson has changes that are not in its file, or has no file. */
@@ -208,9 +227,15 @@ export class Session implements Workspace {
     this.#doc.retitle(title);
   }
 
-  /** Records that the lesson has just been written to this file. */
+  /** Records that the lesson has just been written to this file, which is where it is kept from now on. */
   markSaved(handle: FileSystemFileHandle): void {
     this.#file = handle;
+    this.#elsewhere = null;
+    this.#doc.markSaved();
+  }
+
+  /** Records that the lesson has just been saved where an add-on keeps it. */
+  markSavedElsewhere(): void {
     this.#doc.markSaved();
   }
 

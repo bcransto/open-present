@@ -2,6 +2,8 @@ import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
 import { blankLesson, fileNameFor, titleFromFileName } from '../model';
 import { DiskError, chooseFileToOpen, chooseWhereToSave, readFile, writeFile } from '../storage/disk';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
+import { ElsewhereError } from './elsewhere';
+import type { Elsewhere } from './elsewhere';
 import type { Session } from './session.svelte';
 
 /**
@@ -63,10 +65,11 @@ export class Files {
     }
   }
 
-  /** Saves to the lesson's own file, or asks where to put it if it has none yet. */
+  /** Saves to the lesson's own file, or to where an add-on keeps it, or asks where to put it if it has neither yet. */
   async save(): Promise<void> {
-    const handle = this.#session.file;
-    if (handle) await this.#saveTo(handle);
+    const { file, elsewhere } = this.#session;
+    if (file) await this.#saveTo(file);
+    else if (elsewhere) await this.#saveElsewhere(elsewhere);
     else await this.saveAs();
   }
 
@@ -94,6 +97,20 @@ export class Files {
       session.markSaved(handle);
     } catch (error) {
       this.#report(error, DiskError, 'This lesson could not be saved.');
+    }
+  }
+
+  async #saveElsewhere(elsewhere: Elsewhere): Promise<void> {
+    const session = this.#session;
+    session.finishEditing();
+    if (this.#refuseReadOnly()) return;
+    try {
+      session.retitle(titleFromFileName(elsewhere.name));
+      await elsewhere.save(writeLessonFile({ lesson: session.lesson, assets: session.assets }));
+      // Saved as a file on this Mac in the meantime, the lesson is kept there now.
+      if (session.elsewhere === elsewhere) session.markSavedElsewhere();
+    } catch (error) {
+      this.#report(error, ElsewhereError, 'This lesson could not be saved.');
     }
   }
 

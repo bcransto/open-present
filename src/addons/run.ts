@@ -21,6 +21,13 @@ export interface Host<S> {
   session: S;
   /** Puts an item in the File menu, which is there for as long as the add-on is on. */
   addFileMenuItem(item: MenuItem): void;
+  /**
+   * Stores the window's lesson in the browser now, changes and all, as it is stored when the window closes.
+   * For an add-on about to send the page somewhere it will come back from.
+   *
+   * @returns false if it could not be stored, so that leaving the page would lose it
+   */
+  keepLesson(): Promise<boolean>;
 }
 
 /** Starts an add-on. What it gives back stops it again, and leaves nothing of it behind. */
@@ -34,6 +41,11 @@ export interface Listed<S> {
   label: string;
   /** True in a browser where the add-on could work. Elsewhere it is not offered. */
   possible(): boolean;
+  /**
+   * True when the page was opened in a way that only this add-on answers, such as from Google Drive.
+   * The add-on is then turned on without being asked for, and that is remembered.
+   */
+  wanted?(): boolean;
   load(): Promise<Addon<S>>;
 }
 
@@ -44,6 +56,8 @@ export interface AddonsIn<S> {
   showFileMenuItems(items: readonly MenuItem[]): void;
   /** Gives the browser's local storage: `() => localStorage`. */
   storage: () => KeptOnThisMac;
+  /** Stores the window's lesson in the browser now. Resolves to false if it could not be stored. */
+  keepLesson(): Promise<boolean>;
 }
 
 interface Running<S> {
@@ -92,6 +106,7 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     if (stopped || !addon.on || addon.stop) return;
     addon.stop = start({
       session: app.session,
+      keepLesson: () => app.keepLesson(),
       addFileMenuItem: (item) => {
         addon.items.push(item);
         show();
@@ -113,7 +128,14 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     remember();
   };
 
-  for (const addon of all) if (wasOn.includes(addon.listed.name)) void turnOn(addon);
+  let asked = false;
+  for (const addon of all) {
+    const on = wasOn.includes(addon.listed.name);
+    if (!on && !addon.listed.wanted?.()) continue;
+    void turnOn(addon);
+    asked ||= !on;
+  }
+  if (asked) remember();
   show();
 
   return () => {

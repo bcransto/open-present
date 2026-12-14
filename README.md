@@ -437,38 +437,48 @@ covered.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
-the app as its own buttons do and put items in the File menu, and that is all it is given. An
+the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to, and
+put items in the File menu, and that is all it is given. An
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item
 for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
-it is fetched or run, and in a browser where it could not work it is not offered. Add-ons start once
+it is fetched or run, and in a browser where it could not work it is not offered. One add-on is
+turned on without being asked for: Google Drive's, when Drive itself opens the app. Add-ons start once
 the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
 for good, delete its folder and its line in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
-Epson projector, which is for one classroom's setup, and one for links to lessons in Google Drive.
+Epson projector, which is for one classroom's setup, and one for lessons kept in Google Drive.
 
-**Links to lessons in Google Drive.** A stopgap while the school decides on a Drive app. With
-**Turn On Drive Links**, a link such as `…/open-present/?drive_id=1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq`
-opens that lesson from the Google Drive folder on the Mac, which Google Drive for desktop keeps in
-step with Drive. So Save writes it back there, and Drive syncs it.
+**Lessons in Google Drive.** For a school that keeps its lessons in Google Drive. With the Google
+Drive add-on on, a lesson is opened straight from Drive in the browser and Save sends it back to the
+same Drive file. Nothing of it is kept on the Mac, and Google Drive for desktop is not needed.
 
-- **Signing in.** The link signs in to Google with the school account, and asks Drive where the
-  file is in My Drive, such as `My Drive/OpenPresent/sample_lesson.op`. It asks for names and folders
-  only, never what is in a file. Signing in takes the whole page to Google and back, since a pop-up
-  would be blocked when a link is opened. The sign-in is kept in the browser for the hour it lasts,
-  so the next link, in any tab, does not go to Google again. If Drive has no such file for the account
-  signed in, **File > Sign In to Google Again** lets the teacher choose another account.
-- **The My Drive folder.** The first time, the lesson waits for **File > Open Linked Lesson**, which
-  asks for the My Drive folder: Google Drive in the sidebar, then My Drive. That is remembered on
-  this Mac. After Chrome is restarted, Chrome asks again before the folder is used, and that too
-  waits for Open Linked Lesson, since Chrome only asks after a click.
-- **What it will not open.** A file in a shared drive, or one only shared with you, has no place
-  in My Drive. A file Drive for desktop has not brought over yet is not there to open, and Open
-  Linked Lesson tries again. Each says so.
-- **The address.** The address names the lesson in the window. A new lesson, or one opened some
-  other way, takes the link off. Saving a lesson in the My Drive folder puts that file's own link
-  on once Drive for desktop has sent it to Drive, which can take a minute; the app asks Drive a few
-  times over about four minutes. Saving never sends the page to Google to sign in.
+- **Opening.** In Google Drive, right-click a lesson and choose **Open with > OpenPresent**. That
+  needs the OpenPresent app installed from the Google Workspace Marketplace for the account. Drive
+  opens the app with the file named in the address, and that turns the add-on on in this browser
+  without its being asked for. The address then shows the lesson as
+  `…/open-present/?drive_id=1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq`, which can be reloaded or kept as
+  a bookmark. A lesson in a shared drive, or one shared with the teacher, opens the same way.
+- **Signing in.** The app signs in to Google with the school account. It asks for the files the
+  teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
+  back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for
+  the hour it lasts. If Drive has no such file for the account signed in, **File > Sign In to
+  Google Again** lets the teacher choose another account.
+- **Saving.** Save sends the lesson to its Drive file, leaving its name, its folder and who it is
+  shared with as they are. If the file was changed in Drive after it was opened here, by a
+  colleague or in another window, the teacher is asked before it is replaced. If the hour's sign-in
+  has run out, the page goes to Google and back first, with the lesson's changes stored in the
+  browser meanwhile, and is then saved. **Save As** puts the lesson in a file on this Mac, and from
+  then on it is kept there and not in Drive.
+- **Reloading.** A reload opens the lesson from Drive again. One with changes that were not saved
+  comes back with them, still the Drive file's.
+- **What it will not do.** A link to a lesson the teacher has never opened with Open with >
+  OpenPresent is not opened: Google lets the app see only those files, and the notice says to open
+  it from Drive. A new lesson cannot be started from Drive yet. Opening and saving need the network.
+- **The address.** The address names the lesson in the window for as long as it is kept in Drive.
+  A new lesson, or one opened or saved some other way, takes the link off.
 
-It is offered in Chrome, which has the folder picker it needs. To take it out, delete
+The sign-in is the "OpenPresent" client in the school's Google Cloud project (`google.ts`), and
+only the school's accounts can use it. Google gives the app a file opened with Open with only when
+that client is in the same project as the Drive app's own settings. To take the add-on out, delete
 `src/addons/drive-link/` and its line in `src/addons/index.ts`.
 
 What follows is about the Epson setup only.
@@ -716,7 +726,7 @@ src/
 ├── tools/       select, text, shape, pen, eraser, hand
 ├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
 │   ├── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
-│   └── drive-link/  a link to a lesson in Google Drive, opened from the Drive folder on the Mac
+│   └── drive-link/  a lesson opened from Google Drive and saved back there
 ├── storage/     files on disk, the library's folder, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool
@@ -1386,7 +1396,7 @@ Not built: two Epson pens writing at the same time. They take turns.
 Not built: dragging one corner of a finished polygon to reshape it. A polygon is resized whole, by
 the box around it.
 
-Not planned yet: Google Drive storage, an installable offline app, an MCP server for Claude to
+Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), starting a new lesson from Drive, an installable offline app, an MCP server for Claude to
 read and edit lessons (the command line tool is how Claude builds lessons for now), importing
 `.flipchart` files, export to standalone HTML, and browsers other than Chrome.
 

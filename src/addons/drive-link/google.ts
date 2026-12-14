@@ -8,8 +8,12 @@
 
 export const CLIENT_ID = '416243307203-3j9h11sn2qh4et7rngfr47liqjfg9cae.apps.googleusercontent.com';
 
-/** Drive files' names and folders, and never what is in them. */
-export const SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
+/**
+ * The files the teacher opens with OpenPresent from Drive, to read and to save, and no others.
+ * Drive gives that only to the app it lists under Open with, so this client and the Drive
+ * app's settings have to be in the same Google Cloud project.
+ */
+export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 /** The school's Google domain, so that Google offers its accounts first. Only they can sign in to the client. */
 export const DOMAIN = 'carlisle.k12.ma.us';

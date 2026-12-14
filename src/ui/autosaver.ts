@@ -77,6 +77,23 @@ export class Autosaver {
     return this.#writing;
   }
 
+  /**
+   * Stores the copy now, and says whether it is there: for when the page is about to be
+   * sent somewhere it will come back from, and the lesson must be here when it does.
+   */
+  async keep(): Promise<boolean> {
+    clearTimeout(this.#timer);
+    const autosave = this.#autosave;
+    if (!autosave) return false;
+    let kept = true;
+    this.#writing = this.#writing.then(() => this.#store(autosave)).catch((error: unknown) => {
+      kept = false;
+      console.warn('The lesson could not be autosaved.', error);
+    });
+    await this.#writing;
+    return kept;
+  }
+
   async #store(autosave: Autosave): Promise<void> {
     const session = this.#session;
     // A blank lesson nobody has touched is not worth bringing back, and a
