@@ -94,20 +94,36 @@ describe('add-ons', () => {
     expect(pens.log).toEqual(['fetched', 'started', 'stopped']);
   });
 
-  it('are turned on without being asked for when the page was opened for them, which is remembered', async () => {
+  it('that the address asks for run in a page opened for them, with no item to turn them on or off, and nothing remembered', async () => {
     const drive = { ...addon('Drive'), wanted: () => true };
-    const other = { ...addon('Other'), wanted: () => false };
+    const pens = addon('Pens');
     const kept = storage();
     const window = app(kept);
-    startAddons(window.in, [drive, other]);
+    startAddons(window.in, [drive, pens]);
     await new Promise((resolve) => setTimeout(resolve));
     expect(drive.log).toEqual(['fetched', 'started']);
-    expect(other.log).toEqual([]);
-    expect(window.menu()).toEqual(["Drive's item", 'Turn Off Drive', 'Turn On Other']);
-    expect(kept.kept['openpresent.addons']).toBe('["Drive"]');
+    expect(window.menu()).toEqual(["Drive's item", 'Turn On Pens']);
+    expect(kept.kept).toEqual({});
+
+    await window.choose('Turn On Pens');
+    expect(kept.kept['openpresent.addons']).toBe('["Pens"]');
   });
 
-  it('are not turned on for a page opened for them where they could not work', async () => {
+  it('that the address asks for are not fetched in any other page, though one was turned on in an earlier version', async () => {
+    const drive = { ...addon('Drive'), wanted: () => false };
+    const pens = addon('Pens');
+    const kept = storage({ 'openpresent.addons': '["Drive","Pens"]' });
+    const window = app(kept);
+    startAddons(window.in, [drive, pens]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(drive.log).toEqual([]);
+    expect(window.menu()).toEqual(["Pens's item", 'Turn Off Pens']);
+
+    await window.choose('Turn Off Pens');
+    expect(kept.kept['openpresent.addons']).toBe('[]');
+  });
+
+  it('are not started for a page opened for them where they could not work', async () => {
     const drive = { ...addon('Drive', false), wanted: () => true };
     const kept = storage();
     startAddons(app(kept).in, [drive]);

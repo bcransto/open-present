@@ -6,9 +6,10 @@
  * entry in `ADDONS` below.
  *
  * An add-on is off until it is turned on, with an item the File menu has for
- * it in any browser where it could work. That is remembered on this Mac. One
- * may also say that the page was opened for it, as from Google Drive, and is
- * then turned on without being asked for.
+ * it in any browser where it could work. That is remembered on this Mac.
+ * The other kind is asked for by the page's address, as Google Drive's is: it
+ * runs in a page opened for it and in no other, with nothing in the File menu
+ * to turn it on or off.
  * Until then nothing of the add-on is fetched or run, and where it could not
  * work it is not offered at all.
  *
@@ -36,23 +37,28 @@ const ADDONS: readonly Run.Listed<Session>[] = [
   // An Epson interactive projector's pens, for a Mac with the projector as a second display.
   { name: 'epson-pens', label: 'Epson Pens', possible: () => 'hid' in navigator, load: async () => (await import('./epson-pens')).default },
   // A lesson opened from Google Drive, with Open with > OpenPresent or a link, and saved back there.
-  // It keeps the name it was first remembered by.
+  // It runs only in a page opened for one, so anyone else never meets it.
   {
     name: 'drive-link',
     label: 'Google Drive',
     possible: () => true,
-    wanted: openedFromDrive,
+    wanted: openedForDrive,
     load: async () => (await import('./drive-link')).default,
   },
 ];
 
 /**
- * True if Google Drive opened the page, with Open with > OpenPresent: Drive puts a `state` in the address
- * that says what to do. What it says is read by the add-on, once it is fetched.
+ * True if the page was opened for a lesson in Google Drive. Google Drive opens it with a `state` that says what
+ * to do, the app's own link has a `drive_id`, and Google sends the page back from signing in with its answer
+ * after the `#`. What each says is read by the add-on, once it is fetched.
  */
-function openedFromDrive(): boolean {
+function openedForDrive(): boolean {
+  const query = new URLSearchParams(location.search);
+  if (query.has('drive_id')) return true;
+  const answer = new URLSearchParams(location.hash.replace(/^#/, ''));
+  if (answer.has('state') && (answer.has('access_token') || answer.has('error'))) return true;
   try {
-    const state: unknown = JSON.parse(new URLSearchParams(location.search).get('state') ?? 'null');
+    const state: unknown = JSON.parse(query.get('state') ?? 'null');
     return typeof state === 'object' && state !== null && typeof (state as { action?: unknown }).action === 'string';
   } catch {
     return false;

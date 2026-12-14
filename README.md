@@ -441,20 +441,21 @@ the app as its own buttons do, keep a lesson somewhere of its own that Save then
 put items in the File menu, and that is all it is given. An
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item
 for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
-it is fetched or run, and in a browser where it could not work it is not offered. One add-on is
-turned on without being asked for: Google Drive's, when Drive itself opens the app. Add-ons start once
+it is fetched or run, and in a browser where it could not work it is not offered. Google Drive's
+add-on is of another kind, asked for by the page's address: it runs in a page opened for a lesson
+in Drive and in no other, and has nothing in the File menu to turn it on or off. Add-ons start once
 the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
 for good, delete its folder and its line in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
 Epson projector, which is for one classroom's setup, and one for lessons kept in Google Drive.
 
-**Lessons in Google Drive.** For a school that keeps its lessons in Google Drive. With the Google
-Drive add-on on, a lesson is opened straight from Drive in the browser and Save sends it back to the
-same Drive file. Nothing of it is kept on the Mac, and Google Drive for desktop is not needed.
+**Lessons in Google Drive.** For a school that keeps its lessons in Google Drive. A lesson is
+opened straight from Drive in the browser and Save sends it back to the same Drive file. Nothing of
+it is kept on the Mac, and Google Drive for desktop is not needed. The add-on that does it runs only
+in a page opened for a lesson in Drive, so anyone who opens the app any other way never meets it.
 
 - **Opening.** In Google Drive, right-click a lesson and choose **Open with > OpenPresent**. That
   needs the OpenPresent app installed from the Google Workspace Marketplace for the account. Drive
-  opens the app with the file named in the address, and that turns the add-on on in this browser
-  without its being asked for. The address then shows the lesson as
+  opens the app with the file named in the address. The address then shows the lesson as
   `…/open-present/?drive_id=1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq`, which can be reloaded or kept as
   a bookmark. A lesson in a shared drive, or one shared with the teacher, opens the same way.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
