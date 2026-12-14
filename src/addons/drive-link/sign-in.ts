@@ -27,6 +27,8 @@ export interface Asking extends Sent {
   domain?: string;
   /** Whether Google is to ask which account, rather than take the one already signed in. */
   chooseAccount?: boolean;
+  /** Google's ID for the account to sign in with, or its email address, when it is known: Drive says who chose the file. */
+  account?: string;
 }
 
 /**
@@ -49,10 +51,10 @@ export function signInUrl(asking: Asking): string {
     response_type: 'token',
     scope: asking.scope,
     state: JSON.stringify(sent),
-    include_granted_scopes: 'true',
   });
   if (asking.domain) query.set('hd', asking.domain);
   if (asking.chooseAccount) query.set('prompt', 'select_account');
+  else if (asking.account) query.set('login_hint', asking.account);
   return `${GOOGLE}?${query}`;
 }
 

@@ -49,7 +49,7 @@ function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: strin
       // Fetching an add-on takes a moment.
       await new Promise((resolve) => setTimeout(resolve));
     },
-    in: { session: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept },
+    in: { session: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept, keepLesson: async () => true },
   };
 }
 
@@ -92,6 +92,28 @@ describe('add-ons', () => {
     expect(window.menu()).toEqual(["Pens's item", 'Turn Off Pens', 'Turn On Other']);
     stop();
     expect(pens.log).toEqual(['fetched', 'started', 'stopped']);
+  });
+
+  it('are turned on without being asked for when the page was opened for them, which is remembered', async () => {
+    const drive = { ...addon('Drive'), wanted: () => true };
+    const other = { ...addon('Other'), wanted: () => false };
+    const kept = storage();
+    const window = app(kept);
+    startAddons(window.in, [drive, other]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(drive.log).toEqual(['fetched', 'started']);
+    expect(other.log).toEqual([]);
+    expect(window.menu()).toEqual(["Drive's item", 'Turn Off Drive', 'Turn On Other']);
+    expect(kept.kept['openpresent.addons']).toBe('["Drive"]');
+  });
+
+  it('are not turned on for a page opened for them where they could not work', async () => {
+    const drive = { ...addon('Drive', false), wanted: () => true };
+    const kept = storage();
+    startAddons(app(kept).in, [drive]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(drive.log).toEqual([]);
+    expect(kept.kept).toEqual({});
   });
 
   it('are not offered or fetched where they could not work, and stay as they were left for a browser where they can', async () => {

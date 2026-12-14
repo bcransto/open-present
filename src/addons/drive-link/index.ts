@@ -1,42 +1,45 @@
 /**
- * The add-on that opens a lesson from a Google Drive link.
+ * The add-on that opens a lesson from Google Drive, and saves it back there.
  *
- * A link such as `…/open-present/?drive_id=1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq`
- * names a lesson in the teacher's Drive. It is a stopgap while the school
- * decides on the Drive app: the lesson is to be opened from the Google Drive
- * folder on this Mac, so that Save writes it back there and Drive syncs it.
+ * The teacher chooses Open with > OpenPresent on a lesson in Drive, and Drive
+ * opens the app with the file's ID in the address (`link.ts`). The add-on
+ * signs in to Google (`sign-in.ts`), fetches the lesson from Drive and opens
+ * it, and Save sends it back to the same Drive file (`drive.ts`). Nothing of
+ * it is kept on this Mac, so it works wherever the app does. Save As puts the
+ * lesson in a file on this Mac as ever, and from then on it is kept there.
  *
- * It signs in to Google, asks Drive where the file is in My Drive
- * (`drive.ts`), and opens it from the My Drive folder on this Mac
- * (`on-this-mac.ts`), which the teacher chooses once. Chrome lets that folder
- * be chosen, and after a restart lets it be used again, only after a click, so
- * then the lesson waits for File > Open Linked Lesson.
+ * Signing in sends the whole page to Google and back, since a pop-up would be
+ * blocked when a link is opened. The token is for the files the teacher has
+ * opened with OpenPresent and no others. It is kept in this tab for as long as
+ * it lasts, about an hour. A lesson saved after that goes to Google and back
+ * first, with its changes stored in the browser meanwhile, and is then saved.
  *
- * Signing in sends the whole page to Google and back (`sign-in.ts`). The
- * token is kept in the browser for as long as it lasts, about an hour, so that
- * the next link, in this tab or another, does not go to Google again. It can
- * read only the names and folders of the teacher's Drive files.
+ * Before saving, Drive is asked whether the file has changed since it was
+ * opened here, and the teacher is asked before someone else's saving is
+ * replaced.
  *
- * The address names the lesson in the window for as long as it is there. A
- * new lesson, or one opened some other way, takes the link off; saving one in
- * the My Drive folder puts that file's own link on, once Drive has it.
+ * The address names the lesson in the window, as `?drive_id=…`, for as long as
+ * it is kept in Drive. A new lesson, or one opened or saved some other way,
+ * takes that off.
  */
 
 import type { Addon } from '..';
-import { LessonFormatError, readLessonFile } from '../../format';
-import { askForFolder, DiskError, folderAccess, readFile } from '../../storage/disk';
-import { idOf, whereIs } from './drive';
-import type { Where } from './drive';
+import { LessonFormatError, readLessonFile, writeLessonFile } from '../../format';
+import { titleFromFileName } from '../../model';
+import { ElsewhereError } from '../../ui/elsewhere';
+import type { Elsewhere } from '../../ui/elsewhere';
+import { about, contents, replace } from './drive';
+import type { DriveFile, Fetch, Refusal } from './drive';
 import { CLIENT_ID, DOMAIN, SCOPE } from './google';
-import { keepMyDrive, keptMyDrive } from './kept-folder';
-import { whenFileChanges } from './file-watch.svelte';
-import { askedFor, namingFile } from './link';
-import { findOnThisMac, isLesson } from './on-this-mac';
+import { whenKeptElsewhere } from './lesson-watch.svelte';
+import { askedFor, isLesson, namingFile } from './link';
 import { returnAddress, signInReturned, signInUrl } from './sign-in';
 
-// The nonce is kept in this tab while it is at Google. The token is kept in the browser, for every tab.
+// All kept in this tab only. A token in the browser's shared storage could be read by any other site at the same address.
 const NONCE = 'open-present:drive-link:nonce';
 const TOKEN = 'open-present:drive-link:token';
+const ACCOUNT = 'open-present:drive-link:account';
+const OPEN = 'open-present:drive-link:open';
 
 interface Kept {
   token: string;
@@ -44,9 +47,16 @@ interface Kept {
   until: number;
 }
 
+/** The Drive file of the lesson in this tab, kept so that a reload, or a trip to Google, finds the lesson still its own. */
+interface Open {
+  file: DriveFile;
+  /** Set when the page went to Google in the middle of saving, so that the lesson is saved when it comes back. */
+  saveOnReturn?: boolean;
+}
+
 function keptToken(): string | null {
   try {
-    const kept = JSON.parse(localStorage.getItem(TOKEN) ?? 'null') as Kept | null;
+    const kept = JSON.parse(sessionStorage.getItem(TOKEN) ?? 'null') as Kept | null;
     return kept && typeof kept.token === 'string' && kept.until > Date.now() ? kept.token : null;
   } catch {
     return null;
@@ -56,7 +66,23 @@ function keptToken(): string | null {
 function keepToken(token: string, seconds: number): void {
   // A minute is taken off, so that a token is not used just as it ends.
   const kept: Kept = { token, until: Date.now() + (seconds - 60) * 1000 };
-  localStorage.setItem(TOKEN, JSON.stringify(kept));
+  sessionStorage.setItem(TOKEN, JSON.stringify(kept));
+}
+
+function keptOpen(): Open | null {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(OPEN) ?? 'null') as Open | null;
+    const file = kept?.file;
+    const whole = file && typeof file.id === 'string' && typeof file.name === 'string' && typeof file.mimeType === 'string';
+    return whole ? kept : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepOpen(open: Open | null): void {
+  if (open) sessionStorage.setItem(OPEN, JSON.stringify(open));
+  else sessionStorage.removeItem(OPEN);
 }
 
 /**
@@ -68,21 +94,8 @@ function signIn(driveId: string, chooseAccount = false): void {
   const nonce = crypto.randomUUID();
   sessionStorage.setItem(NONCE, nonce);
   const redirectUri = returnAddress(location.origin, location.pathname);
-  location.assign(signInUrl({ clientId: CLIENT_ID, scope: SCOPE, redirectUri, nonce, driveId, domain: DOMAIN, chooseAccount }));
-}
-
-/** What to tell the teacher of a file that is not in My Drive. */
-function said(where: Exclude<Where, { kind: 'signed-out' } | { kind: 'my-drive' }>): string {
-  switch (where.kind) {
-    case 'shared-drive':
-      return `“${where.name}” is in a shared drive. Only lessons in My Drive can be opened from a link.`;
-    case 'not-in-my-drive':
-      return `“${where.name}” was shared with you, and is not in a folder of your My Drive. Only lessons in My Drive can be opened from a link.`;
-    case 'not-found':
-      return 'Google Drive has no file for this link, or none you can see. If you signed in with an account other than your school one, choose File > Sign In to Google Again.';
-    case 'failed':
-      return `The file could not be found in Google Drive: ${where.message}`;
-  }
+  const account = sessionStorage.getItem(ACCOUNT) ?? undefined;
+  location.assign(signInUrl({ clientId: CLIENT_ID, scope: SCOPE, redirectUri, nonce, driveId, domain: DOMAIN, chooseAccount, account }));
 }
 
 /** Puts a Drive file's link in the address, or takes it off, leaving the page where it is. */
@@ -91,71 +104,20 @@ function showInAddress(driveId: string | null): void {
   if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash);
 }
 
-// How long to wait, in seconds, before each asking of Drive for a lesson just saved: Drive for desktop takes a while to send it.
-const ASK_AGAIN_AFTER = [0, 3, 7, 15, 30, 60, 60, 60];
+const drive: Fetch = (url, init) => fetch(url, init as RequestInit);
 
-const CHOOSE = 'In the window that opens, choose Google Drive in the sidebar, then the My Drive folder in it.';
+const NOT_FOUND =
+  'Google Drive has no file for this link that OpenPresent may open. In Google Drive, right-click the lesson and choose Open with > OpenPresent. If you signed in with an account other than your school one, choose File > Sign In to Google Again.';
+const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
 
-/** Shows the window for choosing the My Drive folder. Resolves to `null` if it is closed without a choice. */
-async function chooseMyDrive(): Promise<FileSystemDirectoryHandle | null> {
-  const show = (window as unknown as { showDirectoryPicker(options: { id: string; mode: 'readwrite' }): Promise<FileSystemDirectoryHandle> })
-    .showDirectoryPicker;
-  try {
-    return await show.call(window, { id: 'openpresent-drive-link', mode: 'readwrite' });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return null;
-    throw error;
-  }
-}
-
-const driveLink: Addon = ({ session, addFileMenuItem }) => {
+const driveLink: Addon = ({ session, addFileMenuItem, keepLesson }) => {
   let stopped = false;
-  // The path in My Drive of the lesson the link is for, while it waits to be opened.
-  let waiting: string[] | null = null;
-  // Set when the kept folder did not hold the lesson's first folder, and so may not be My Drive.
-  let doubtful = false;
-  let offered = false;
+  // The lesson in the window, while it is kept in Drive: its file there, and what the session saves it with.
+  let open: { file: DriveFile; elsewhere: Elsewhere } | null = null;
+  // The file a link asked for that has not been opened, for the File menu to open.
+  let waiting: string | null = null;
+  let offeredOpen = false;
   let offeredSignIn = false;
-  // The Drive ID of the lesson the link was for, and its file, once it is open in the window.
-  let linkId: string | null = null;
-  let linked: FileSystemFileHandle | null = null;
-  // Goes up each time the window's file changes, so that a slow answer about the file before is dropped.
-  let turn = 0;
-
-  /** Keeps the address in step with the window's lesson, once it is saved as or opened from another file. */
-  const follow = async (file: FileSystemFileHandle | null): Promise<void> => {
-    const mine = ++turn;
-    const current = (): boolean => !stopped && mine === turn;
-    try {
-      if (file && linked && (await file.isSameEntry(linked))) return;
-      if (!current()) return;
-      linked = null;
-      showInAddress(null);
-      if (!file) return;
-
-      // A file in the My Drive folder on this Mac has a link of its own. Saving never sends the page to Google.
-      const myDrive = await keptMyDrive();
-      const path = myDrive ? await myDrive.resolve(file) : null;
-      if (!path || path.length === 0) return;
-      for (const seconds of ASK_AGAIN_AFTER) {
-        await new Promise((done) => setTimeout(done, seconds * 1000));
-        const token = keptToken();
-        if (!current() || !token) return;
-        const known = await idOf(path, token, (url, init) => fetch(url, init));
-        if (!current()) return;
-        if (known.kind === 'found') {
-          linked = file;
-          showInAddress(known.id);
-          return;
-        }
-        if (known.kind !== 'missing') return;
-      }
-    } catch (error) {
-      // The address is only a convenience. Without it the lesson is saved all the same.
-      console.warn('The address could not be kept in step with the lesson.', error);
-    }
-  };
-  const stopWatching = whenFileChanges(session, (file) => void follow(file));
 
   /** Offers to sign in again, choosing the account, for a teacher whose account cannot see the file. */
   const offerSignIn = (driveId: string): void => {
@@ -163,152 +125,225 @@ const driveLink: Addon = ({ session, addFileMenuItem }) => {
     offeredSignIn = true;
     addFileMenuItem({
       label: 'Sign In to Google Again',
-      run: () => {
-        localStorage.removeItem(TOKEN);
+      run: async () => {
+        if (session.isDirty && !(await keepLesson()) && !window.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
+        sessionStorage.removeItem(TOKEN);
+        sessionStorage.removeItem(ACCOUNT);
         signIn(driveId, true);
       },
     });
   };
 
-  /** Leaves the lesson for the teacher to open from the File menu: after a click, Chrome may ask what it must. */
-  const leaveForAClick = (path: string[], message: string): void => {
-    waiting = path;
-    if (!offered) {
-      offered = true;
-      addFileMenuItem({ label: 'Open Linked Lesson', run: () => openWaiting() });
-    }
-    session.showNotice(message);
+  /** Leaves the lesson for the teacher to open from the File menu. */
+  const leaveWaiting = (driveId: string): void => {
+    waiting = driveId;
+    if (offeredOpen) return;
+    offeredOpen = true;
+    addFileMenuItem({
+      label: 'Open Linked Lesson',
+      run: () => {
+        if (!waiting) session.showNotice('There is no linked lesson waiting to be opened in this window.');
+        else start(waiting);
+      },
+    });
   };
 
-  const openWaiting = async (): Promise<void> => {
-    if (!waiting) {
-      session.showNotice('There is no linked lesson waiting to be opened in this window.');
-      return;
-    }
-    await openFromThisMac(waiting, true);
+  /** Opens the file a link asks for, signing in first if need be. */
+  const start = (driveId: string): void => {
+    const token = keptToken();
+    if (token) void openFromDrive(driveId, token, false);
+    else signIn(driveId);
   };
 
   /**
-   * Opens a lesson from the My Drive folder on this Mac, so that Save writes it back there.
-   *
-   * @param clicked whether this follows a click, so that Chrome may ask for the folder
+   * Sends the page to Google in the middle of saving, with the lesson stored in the browser, to be saved when it is back.
+   * It never comes back from here: the page goes.
    */
-  const openFromThisMac = async (path: string[], clicked: boolean): Promise<void> => {
-    const name = path[path.length - 1]!;
+  const signInToSave = async (current: { file: DriveFile }): Promise<never> => {
+    if (!(await keepLesson())) {
+      throw new ElsewhereError(`You need to sign in to Google again, and this browser cannot hold “${current.file.name}” while you do. ${SAVE_AS}`);
+    }
+    keepOpen({ file: current.file, saveOnReturn: true });
+    sessionStorage.removeItem(TOKEN);
+    signIn(current.file.id);
+    return new Promise<never>(() => {});
+  };
+
+  /** What to tell the teacher when Drive would not save. */
+  const notSaved = (name: string, why: Exclude<Refusal, { kind: 'signed-out' }>): ElsewhereError =>
+    why.kind === 'not-found'
+      ? new ElsewhereError(`“${name}” is no longer in Google Drive, or you may no longer open it. ${SAVE_AS}`)
+      : new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why.message} ${SAVE_AS}`);
+
+  /**
+   * Saves the window's lesson over its Drive file.
+   *
+   * @param mayLeave whether the page may go to Google for a new token. It may not when it has just been.
+   */
+  const save = async (bytes: Uint8Array, mayLeave: boolean): Promise<void> => {
+    const current = open;
+    if (!current) throw new ElsewhereError(`This lesson is no longer kept in Google Drive. ${SAVE_AS}`);
+    const { name } = current.file;
+    const signedOut = (): Promise<never> => {
+      if (mayLeave) return signInToSave(current);
+      throw new ElsewhereError(`Google signed you in, but Drive would not take it, so “${name}” was not saved. ${SAVE_AS}`);
+    };
+
+    const token = keptToken();
+    if (!token) return signedOut();
+    const now = await about(current.file.id, token, drive);
+    if (now.kind === 'signed-out') return signedOut();
+    if (now.kind !== 'file') throw notSaved(name, now);
+    if (!now.file.canEdit) throw new ElsewhereError(`You may look at “${name}” in Google Drive, but not change it. ${SAVE_AS}`);
+    const changed = now.file.revision !== current.file.revision;
+    if (changed && !window.confirm(`“${name}” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?`)) {
+      throw new ElsewhereError(`“${name}” was not saved. ${SAVE_AS}`);
+    }
+
+    const saved = await replace(current.file, bytes, token, drive);
+    if (saved.kind === 'signed-out') return signedOut();
+    if (saved.kind !== 'saved') throw notSaved(name, saved);
+    // The lesson may have been put somewhere else while it was sent.
+    if (open !== current) return;
+    current.file = saved.file;
+    keepOpen({ file: saved.file });
+  };
+
+  /** Says the window's lesson is this Drive file's, and gives what the session is to save it with. */
+  const keptIn = (file: DriveFile): Elsewhere => {
+    const elsewhere: Elsewhere = { name: file.name, save: (bytes) => save(bytes, true) };
+    open = { file, elsewhere };
+    keepOpen({ file });
+    return elsewhere;
+  };
+
+  /** Saves the lesson that was on its way to Drive when the page went to Google. */
+  const saveAfterSigningIn = async (): Promise<void> => {
+    const current = open;
+    if (!current) return;
     try {
-      let folder = doubtful ? null : await keptMyDrive();
-      if (folder) {
-        let access = await folderAccess(folder);
-        if (access === 'prompt' && clicked) access = await askForFolder(folder);
-        if (access === 'prompt') {
-          leaveForAClick(path, `To open “${name}”, choose File > Open Linked Lesson, and allow the app to use your My Drive folder.`);
-          return;
-        }
-        // Refused, so the folder is asked for again.
-        if (access === 'denied') folder = null;
-      }
-      if (!folder) {
-        if (!clicked) {
-          leaveForAClick(path, `To open “${name}”, choose File > Open Linked Lesson. ${CHOOSE} It is asked for only once.`);
-          return;
-        }
-        folder = await chooseMyDrive();
-        if (!folder) return;
-        doubtful = false;
-        await keepMyDrive(folder);
-      }
-      if (stopped) return;
-
-      const found = await findOnThisMac(folder, path);
-      if (found.kind === 'missing') {
-        if (found.folders.length === 0 && folder.name !== 'My Drive') {
-          doubtful = true;
-          leaveForAClick(path, `“${folder.name}” does not seem to be your My Drive folder. Choose File > Open Linked Lesson to choose again. ${CHOOSE}`);
-        } else {
-          const where = ['My Drive', ...found.folders].join('/');
-          leaveForAClick(
-            path,
-            `“${found.name}” is not in ${where} on this Mac yet. Google Drive may still be bringing it over: choose File > Open Linked Lesson in a moment.`,
-          );
-        }
-        return;
-      }
-
-      // Reloaded, the window already has this lesson back, changes and all.
-      if (session.file && (await session.file.isSameEntry(found.handle))) {
-        waiting = null;
-        linked = session.file;
-        showInAddress(linkId);
-        return;
-      }
       session.finishEditing();
-      // Kept waiting, so that a teacher who stops to save first can still open it from the File menu.
-      if (session.isDirty && !window.confirm(`“${session.name}” has changes that are not saved.\n\nDiscard them, and open “${name}”?`)) {
-        leaveForAClick(path, `“${name}” was not opened. Choose File > Open Linked Lesson when you are ready.`);
-        return;
-      }
-      const opened = readLessonFile(await readFile(found.handle));
-      if (stopped) return;
-      linked = found.handle;
-      session.open(opened, { handle: found.handle, readOnly: opened.readOnly });
-      // A new lesson may have taken the link off while this one waited.
-      showInAddress(linkId);
-      waiting = null;
-      if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
+      session.retitle(titleFromFileName(current.file.name));
+      await save(writeLessonFile({ lesson: session.lesson, assets: session.assets }), false);
+      if (stopped || open !== current) return;
+      session.markSavedElsewhere();
+      session.showNotice(`“${current.file.name}” is saved in Google Drive.`);
     } catch (error) {
-      const known = error instanceof DiskError || error instanceof LessonFormatError;
-      if (!known) console.error(error);
-      session.showNotice(known ? (error as Error).message : `“${name}” could not be opened from the Google Drive folder on this Mac.`);
+      if (!(error instanceof ElsewhereError)) console.error(error);
+      session.showNotice(error instanceof ElsewhereError ? error.message : `“${current.file.name}” could not be saved to Google Drive.`);
     }
   };
 
-  const find = async (driveId: string, token: string, justSignedIn: boolean): Promise<void> => {
-    session.showNotice('Looking for the file in Google Drive…');
-    const where = await whereIs(driveId, token, (url, init) => fetch(url, init));
+  const openFromDrive = async (driveId: string, token: string, justSignedIn: boolean): Promise<void> => {
+    session.showNotice('Opening the lesson from Google Drive…');
+    const found = await about(driveId, token, drive);
     if (stopped) return;
-    if (where.kind === 'signed-out') {
-      localStorage.removeItem(TOKEN);
+    if (found.kind === 'signed-out') {
+      sessionStorage.removeItem(TOKEN);
       // A token just had from Google that does not work will not work the next time either.
-      if (justSignedIn) session.showNotice('Google signed you in, but Drive would not take it. Try the link again.');
+      if (justSignedIn) session.showNotice('Google signed you in, but Drive would not take it. Try opening the lesson again.');
       else signIn(driveId);
       return;
     }
-    if (where.kind !== 'my-drive') {
-      if (where.kind === 'not-found') offerSignIn(driveId);
-      session.showNotice(said(where));
+    if (found.kind === 'not-found') {
+      offerSignIn(driveId);
+      session.showNotice(NOT_FOUND);
       return;
     }
-    const name = where.path[where.path.length - 1]!;
-    if (!isLesson(name)) {
-      session.showNotice(`“${name}” is not an OpenPresent lesson.`);
+    if (found.kind === 'failed') {
+      session.showNotice(`The lesson could not be opened from Google Drive: ${found.message}`);
       return;
     }
-    session.dismissNotice();
-    linkId = driveId;
-    await openFromThisMac(where.path, false);
+    const { file } = found;
+    if (!isLesson(file.name)) {
+      session.showNotice(`“${file.name}” is not an OpenPresent lesson.`);
+      return;
+    }
+
+    // Reloaded, or back from Google, the window already has this lesson, with changes that Drive has not.
+    const was = keptOpen();
+    if (was && was.file.id === driveId && session.isDirty && !session.file) {
+      // It is still the file as it was opened, so that someone else's saving since is asked about.
+      session.keepElsewhere(keptIn({ ...file, revision: was.file.revision }));
+      showInAddress(driveId);
+      session.dismissNotice();
+      if (was.saveOnReturn) await saveAfterSigningIn();
+      return;
+    }
+
+    const got = await contents(driveId, token, drive);
+    if (stopped) return;
+    if (got.kind !== 'bytes') {
+      session.showNotice(got.kind === 'failed' ? `“${file.name}” could not be opened from Google Drive: ${got.message}` : NOT_FOUND);
+      return;
+    }
+    try {
+      const opened = readLessonFile(got.bytes);
+      session.finishEditing();
+      if (session.isDirty && !window.confirm(`“${session.name}” has changes that are not saved.\n\nDiscard them, and open “${file.name}”?`)) {
+        leaveWaiting(driveId);
+        session.showNotice(`“${file.name}” was not opened. Choose File > Open Linked Lesson when you are ready.`);
+        return;
+      }
+      session.open(opened, { elsewhere: keptIn(file), readOnly: opened.readOnly });
+      showInAddress(driveId);
+      waiting = null;
+      if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
+    } catch (error) {
+      if (!(error instanceof LessonFormatError)) console.error(error);
+      session.showNotice(error instanceof LessonFormatError ? `${file.name}: ${error.message}` : `“${file.name}” could not be opened.`);
+    }
   };
+
+  // A new lesson, or one opened or saved some other way, is not the Drive file's any more.
+  const stopWatching = whenKeptElsewhere(session, () => {
+    if (stopped || !open || session.elsewhere === open.elsewhere) return;
+    open = null;
+    keepOpen(null);
+    showInAddress(null);
+  });
+
+  // An earlier version kept its token where every tab could read it.
+  try {
+    localStorage.removeItem(TOKEN);
+  } catch {
+    // Without the browser's storage there is nothing of it to take away.
+  }
 
   const returned = signInReturned(location.hash, sessionStorage.getItem(NONCE));
   if (returned.kind !== 'none') {
-    // The token is not left in the address, and the link is put back as it was, so a reload opens it again.
+    // The token is not left in the address, and the link is put back, so a reload opens it again.
     sessionStorage.removeItem(NONCE);
-    const link = returned.kind === 'not-asked' ? location.search : `?drive_id=${encodeURIComponent(returned.driveId)}`;
+    const link = returned.kind === 'not-asked' ? location.search : namingFile(location.search, returned.driveId);
     history.replaceState(history.state, '', location.pathname + link);
   }
 
+  // What was kept of a lesson this tab had from Drive is for that lesson's link only. Under any other address
+  // the lesson in the window may be another by now, and must never be taken for the Drive file's.
+  const asked = returned.kind === 'none' ? askedFor(location.search) : null;
+  const named = returned.kind === 'signed-in' || returned.kind === 'refused' ? returned.driveId : asked?.kind === 'file' ? asked.id : null;
+  if (keptOpen()?.file.id !== named) keepOpen(null);
+
   if (returned.kind === 'signed-in') {
     keepToken(returned.token, returned.seconds);
-    void find(returned.driveId, returned.token, true);
+    void openFromDrive(returned.driveId, returned.token, true);
   } else if (returned.kind === 'refused') {
-    session.showNotice(`You were not signed in to Google (${returned.error}), so the lesson in this link cannot be found.`);
-  } else {
-    const asked = askedFor(location.search);
+    offerSignIn(returned.driveId);
+    session.showNotice(`You were not signed in to Google (${returned.error}), so the lesson cannot be opened from Google Drive.`);
+  } else if (asked) {
     if (asked.kind === 'file') {
-      const token = keptToken();
-      if (token) void find(asked.id, token, false);
-      else signIn(asked.id);
+      // Drive says who chose the file, so that Google signs in that account where there are several.
+      if (asked.account) sessionStorage.setItem(ACCOUNT, asked.account);
+      showInAddress(asked.id);
+      start(asked.id);
     } else if (asked.kind === 'not-an-id') {
       session.showNotice(`This link’s drive_id, “${asked.given}”, is not a Google Drive file’s ID.`);
+    } else if (asked.kind === 'new') {
+      showInAddress(null);
+      session.showNotice('A new lesson cannot be started from Google Drive yet. Make it here, save it on this Mac, and put the file in Google Drive.');
+    } else if (asked.kind === 'not-understood') {
+      showInAddress(null);
+      session.showNotice('Google Drive opened OpenPresent without saying which lesson to open.');
     }
   }
 

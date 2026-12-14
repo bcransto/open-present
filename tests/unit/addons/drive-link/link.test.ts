@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askedFor, namingFile } from '../../../../src/addons/drive-link/link';
+import { askedFor, isLesson, namingFile } from '../../../../src/addons/drive-link/link';
 
 describe('a Drive link', () => {
   it('names a Drive file by its ID', () => {
@@ -24,6 +24,52 @@ describe('a Drive link', () => {
 
   it('allows the space a pasted link can pick up around the ID', () => {
     expect(askedFor('?drive_id=%20abc%20')).toEqual({ kind: 'file', id: 'abc' });
+  });
+});
+
+/** The address Drive opens the app with. */
+function fromDrive(state: unknown): string {
+  return `?${new URLSearchParams({ state: typeof state === 'string' ? state : JSON.stringify(state) })}`;
+}
+
+describe('what Google Drive opens the app with', () => {
+  it('names the file chosen with Open with, and who chose it', () => {
+    expect(askedFor(fromDrive({ ids: ['abc_D-9'], action: 'open', userId: '1234', resourceKeys: {} }))).toEqual({ kind: 'file', id: 'abc_D-9', account: '1234' });
+    expect(askedFor(fromDrive({ ids: ['abc'], action: 'open' }))).toEqual({ kind: 'file', id: 'abc' });
+  });
+
+  it('opens the first of several files', () => {
+    expect(askedFor(fromDrive({ ids: ['one', 'two'], action: 'open' }))).toMatchObject({ kind: 'file', id: 'one' });
+  });
+
+  it('is read before the app’s own link', () => {
+    expect(askedFor(`${fromDrive({ ids: ['one'], action: 'open' })}&drive_id=two`)).toMatchObject({ id: 'one' });
+  });
+
+  it('says when a new lesson is asked for', () => {
+    expect(askedFor(fromDrive({ action: 'create', folderId: 'f', userId: '1234' }))).toEqual({ kind: 'new' });
+  });
+
+  it('says when it names no file to open', () => {
+    expect(askedFor(fromDrive('{not json'))).toEqual({ kind: 'not-understood' });
+    expect(askedFor(fromDrive('null'))).toEqual({ kind: 'not-understood' });
+    expect(askedFor(fromDrive({ action: 'open', ids: [] }))).toEqual({ kind: 'not-understood' });
+    expect(askedFor(fromDrive({ action: 'open', ids: ['a/b'] }))).toEqual({ kind: 'not-understood' });
+    expect(askedFor(fromDrive({ action: 'share', ids: ['abc'] }))).toEqual({ kind: 'not-understood' });
+  });
+
+  it('is taken off the address when the file is named the app’s own way', () => {
+    expect(namingFile(`${fromDrive({ ids: ['one'], action: 'open' })}&x=1`, 'one')).toBe('?x=1&drive_id=one');
+    expect(namingFile(fromDrive({ action: 'create' }), null)).toBe('');
+  });
+});
+
+describe('a lesson’s name in Drive', () => {
+  it('ends in .op, in either case', () => {
+    expect(isLesson('Cells.op')).toBe(true);
+    expect(isLesson('CELLS.OP')).toBe(true);
+    expect(isLesson('Cells.pdf')).toBe(false);
+    expect(isLesson('op')).toBe(false);
   });
 });
 
