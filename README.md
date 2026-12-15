@@ -739,13 +739,17 @@ it has something to say by them, and which an action takes off and may put back.
 the object carries, and last if it carries none. That says where a field sits, and nothing of the
 numbers in other fields. A field taken off and put back is where it was among the others, and not
 moved to the end, when the fields of this sort that the object carries sit together, after its
-other fields, in that order. Then a lock and an unlock, or two flips, which put every number back
-too, leave the lesson saved as the same text. A turn and a turn back put `rotation` back where it
-was, and can leave the object's place a hundredth of a point off, which is the turn's own rounding.
+other fields, in that order. Then a lock and an unlock, which change no number, leave the lesson
+saved as the same text. So do two flips wherever they put every number back, which is everywhere
+but for a turned picture that a flip has to bring back onto the page: see what is said of turning,
+above. A turn and a turn back put `rotation` back where it was, and can leave the object's place a
+hundredth of a point off, which is the turn's own rounding, or a long way off when either turn is
+brought back onto the page.
 Where those fields do not sit so, a field that is taken off and put back goes to its place in the
-order and stays there after. A text box the app has just made is one such: its `autoWidth` is
-after its `width`, among its other fields, and unticked and ticked again it is with the fields at
-the end. A file from before this rule is another, and can hold these fields in the order they
+order and stays there after. A text box from an older file, or one written by hand, is one such: its
+`autoWidth` can be after its `width`, among its other fields, and unticked and ticked again it is
+with the fields at the end. The app itself makes a box without the field and puts it at the end.
+A file from before this rule is another case, and can hold these fields in the order they
 were once put on. The order is `OPTIONAL_IN_ORDER` in
 `src/model/commands.ts`, which does not compile if the format gains such a field with no place in it.
 

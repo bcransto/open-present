@@ -74,7 +74,7 @@ describe('a field that is taken off an object and put back', () => {
     }
   });
 
-  it('goes to its place with the fields at the end when it was among the object\'s other fields, as a new text box has autoWidth', () => {
+  it('goes to its place with the fields at the end when it was among the object\'s other fields, as a text box from an older file has autoWidth', () => {
     const words = { id: 'o1', type: 'text', layer: 'middle', z: 0, x: 40, y: 60, width: 100, autoWidth: true, text: 'Words', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530', hidden: true } as LessonObject;
     const { doc, page } = openWith(words);
     const fields = (): string => Object.keys(byId(page(), 'o1')).slice(-4).join(',');
