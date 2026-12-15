@@ -416,6 +416,23 @@ describe('a picture', () => {
     }
   });
 
+  it('carries no angle after a flip that leaves it upright, as nothing upright does', () => {
+    // An angle a file may hold that is a hair from upright: the other way round, on the hundredths, is no angle at all.
+    for (const rotation of [0.004, 359.997]) {
+      const patch = flipPatch({ ...picture, x: 100, y: 100, width: 50, height: 40, rotation } as LessonObject, 'horizontal')!;
+      expect(patch, String(rotation)).toEqual({ x: 100, y: 100, rotation: undefined, flipHorizontal: true });
+      expect('rotation' in patch && patch.rotation === undefined, String(rotation)).toBe(true);
+    }
+  });
+
+  it('is never put at a nought with a minus sign, which is not what is saved', () => {
+    // Turned 30 degrees and two hundredths tall, its corner goes a hundredth to the left: from 0.006, to nothing.
+    const patch = flipPatch({ ...picture, x: 0.006, y: 0.004, width: 0.02, height: 0.02, rotation: 30 } as LessonObject, 'horizontal') as { x: number; y: number };
+    expect(Object.is(patch.x, 0)).toBe(true);
+    const back = flipPatch({ ...picture, x: 0.004, y: 0.006, width: 0.02, height: 0.02, rotation: 330 } as LessonObject, 'horizontal') as { x: number; y: number };
+    expect(Object.is(back.y, 0)).toBe(true);
+  });
+
   it('is turned half-way round by a flip each way, which is what the two mirrorings together come to', () => {
     const turned = { ...picture, ...turnPatchOf(picture, 30, page, noText)! } as LessonObject;
     const across = { ...turned, ...flipPatch(turned, 'horizontal')! } as LessonObject;

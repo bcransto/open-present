@@ -515,9 +515,10 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       const sine = Math.sin(((clockwise ? rotation : otherWay) * Math.PI) / 180);
       const [left, down] = [toHundredths(object.height * sine), toHundredths(object.width * sine)];
       return {
-        x: toHundredths(clockwise ? object.x - left : object.x + left),
-        y: toHundredths(clockwise ? object.y + down : object.y - down),
-        rotation: otherWay,
+        x: saved(clockwise ? object.x - left : object.x + left),
+        y: saved(clockwise ? object.y + down : object.y - down),
+        // An angle a hair from upright can come to none the other way round, and an upright picture carries no angle.
+        rotation: otherWay === 0 ? undefined : otherWay,
         ...mirrored,
       };
     },
