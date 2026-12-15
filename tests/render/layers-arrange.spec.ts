@@ -138,7 +138,46 @@ test.describe('the layers panel', () => {
     await expect(shapeNamed(page, 'C')).toContainClass('is-selected');
   });
 
-  test('Shift and a click on a row selects every row from the one selected last to it, through the layers between', async ({ page }) => {
+  test('Shift and a click on a row keeps all of a selection that was not chosen by its rows: a group clicked on the page, a box, Select All', async ({ page }) => {
+    // Five in a line across the page. Top first, their rows are T, S, R, Q, P.
+    for (const [index, label] of ['P', 'Q', 'R', 'S', 'T'].entries()) await addShape(page, label, [60 + index * 80, 100], [120 + index * 80, 160]);
+    const selectedRows = () => layers(page).locator('.row.selected .name').allTextContents();
+    await selectRows(page, 'Q', 'R', 'S');
+    await page.keyboard.press('Meta+g');
+
+    // A click on S on the page selects its whole group. The range runs from the far end of it, whichever way.
+    await clickPage(page, 20, 300);
+    await clickPage(page, 330, 130);
+    expect(await selectedRows()).toEqual(['S', 'R', 'Q']);
+    await rowButton(page, 'P').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['S', 'R', 'Q', 'P']);
+    await clickPage(page, 20, 300);
+    await clickPage(page, 170, 130);
+    await rowButton(page, 'T').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['T', 'S', 'R', 'Q']);
+    // And the next range runs from that same end.
+    await rowButton(page, 'P').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['Q', 'P']);
+
+    // A box round Q and R, once they are in no group.
+    await selectRows(page, 'Q', 'R', 'S');
+    await page.keyboard.press('Shift+Meta+g');
+    await clickPage(page, 20, 300);
+    await drag(page, [130, 80], [290, 180]);
+    expect(await selectedRows()).toEqual(['R', 'Q']);
+    await rowButton(page, 'T').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['T', 'S', 'R', 'Q']);
+
+    // Select All, and a click among them: from the end that is furthest, and the lower of two as far.
+    await page.keyboard.press('Meta+a');
+    await rowButton(page, 'S').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['S', 'R', 'Q', 'P']);
+    await page.keyboard.press('Meta+a');
+    await rowButton(page, 'R').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['R', 'Q', 'P']);
+  });
+
+  test('Shift and a click on a row selects every row from the one the selection was chosen by to it, through the layers between', async ({ page }) => {
     await threeShapes(page);
     await addText(page, 120, 420, 'Words');
     // Ink is on Upper, above them all, and A goes down to Base: three layers, top to bottom Ink, Words, C, B, A.

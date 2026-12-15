@@ -144,31 +144,53 @@ describe('the rows of the layers panel', () => {
     expect(rowsOn(stacked).map((object) => object.id)).toEqual(['c1', 'u2', 'u1', 'm4', 'm3', 'm2', 'm1', 'b2', 'b1']);
   });
 
-  it('are selected from the row selected last to the row clicked, across layers, whichever is higher', () => {
-    expect(rowRange(stacked, ['u1'], 'm1')).toEqual(['m1', 'm2', 'm3', 'm4', 'u1']);
-    expect(rowRange(stacked, ['m1'], 'u1')).toEqual(['u1', 'm4', 'm3', 'm2', 'm1']);
+  /** The ids a Shift and a click selects, in the order the panel lists them. */
+  const ranged = (selection: string[], clicked: string, anchor: string | null): string[] | undefined => rowRange(stacked, selection, clicked, anchor)?.ids;
+
+  it('are selected from the row the selection was last chosen by to the row clicked, across layers, whichever is higher', () => {
+    expect(rowRange(stacked, ['u1'], 'm1', 'u1')).toEqual({ from: 'u1', ids: ['u1', 'm4', 'm3', 'm2', 'm1'] });
+    expect(rowRange(stacked, ['m1'], 'u1', 'm1')).toEqual({ from: 'm1', ids: ['u1', 'm4', 'm3', 'm2', 'm1'] });
   });
 
   it('hold a locked object and a kind from a newer build, as a row selects either on purpose', () => {
-    expect(rowRange(stacked, ['c1'], 'm4')).toEqual(['m4', 'u1', 'u2', 'c1']);
+    expect(ranged(['c1'], 'm4', 'c1')).toEqual(['c1', 'u2', 'u1', 'm4']);
   });
 
-  it('keep the row the range runs from last, so that the next range runs from it too and takes the place of this one', () => {
-    const first = rowRange(stacked, ['b2', 'm3'], 'm1');
-    expect(first).toEqual(['m1', 'm2', 'm3']);
-    expect(rowRange(stacked, first, 'u1')).toEqual(['u1', 'm4', 'm3']);
+  it('run from that row whatever order the selection is in, and take the place of what was selected', () => {
+    // Chosen by rows: m3, then b2 added, then m3 clicked with Command twice, which leaves it the row chosen last.
+    expect(ranged(['b2', 'm3'], 'm1', 'm3')).toEqual(['m3', 'm2', 'm1']);
+    expect(ranged(['m3', 'b2'], 'm1', 'm3')).toEqual(['m3', 'm2', 'm1']);
+    // The next range runs from the same row, the other way, and takes the place of the first.
+    expect(rowRange(stacked, ['m3', 'm2', 'm1'], 'u1', 'm3')).toEqual({ from: 'm3', ids: ['u1', 'm4', 'm3'] });
+  });
+
+  it('run from the selected row furthest from the one clicked when the selection was not chosen by its rows, so that all of it is kept', () => {
+    // A group of m3, m2 and m1, selected by a click on m3 on the page, which puts the one clicked first.
+    const group = ['m3', 'm1', 'm2'];
+    expect(rowRange(stacked, group, 'b1', null)).toEqual({ from: 'm3', ids: ['m3', 'm2', 'm1', 'b2', 'b1'] });
+    expect(rowRange(stacked, group, 'u1', null)).toEqual({ from: 'm1', ids: ['u1', 'm4', 'm3', 'm2', 'm1'] });
+    // A box or Select All, which give what is selected in the order the page holds it.
+    expect(ranged(['m2', 'b1', 'm1', 'u1', 'm3', 'b2', 'm4'], 'c1', null)).toEqual(['c1', 'u2', 'u1', 'm4', 'm3', 'm2', 'm1', 'b2', 'b1']);
+    // A click among them runs from the furthest end, and from the lower end when both are as far.
+    expect(rowRange(stacked, ['u1', 'm4', 'm3', 'm2', 'm1'], 'm4', null)).toEqual({ from: 'm1', ids: ['m4', 'm3', 'm2', 'm1'] });
+    expect(rowRange(stacked, group, 'm2', null)).toEqual({ from: 'm1', ids: ['m2', 'm1'] });
+  });
+
+  it('run from the furthest selected row too when the row last chosen is no longer selected, or has gone', () => {
+    expect(rowRange(stacked, ['m3', 'm2'], 'b2', 'u1')).toEqual({ from: 'm3', ids: ['m3', 'm2', 'm1', 'b2'] });
+    expect(rowRange(stacked, ['m3', 'm2'], 'b2', 'gone')).toEqual({ from: 'm3', ids: ['m3', 'm2', 'm1', 'b2'] });
   });
 
   it('are the one row clicked when the range has nowhere to run from', () => {
-    expect(rowRange(stacked, [], 'm2')).toEqual(['m2']);
+    expect(rowRange(stacked, [], 'm2', null)).toEqual({ from: 'm2', ids: ['m2'] });
     // Class ink has no row of its own, and nor has an object that has gone.
-    expect(rowRange(stacked, ['k1'], 'm2')).toEqual(['m2']);
-    expect(rowRange(stacked, ['gone'], 'm2')).toEqual(['m2']);
-    expect(rowRange(stacked, ['m2'], 'm2')).toEqual(['m2']);
+    expect(rowRange(stacked, ['k1'], 'm2', 'k1')).toEqual({ from: 'm2', ids: ['m2'] });
+    expect(rowRange(stacked, ['gone'], 'm2', null)).toEqual({ from: 'm2', ids: ['m2'] });
+    expect(rowRange(stacked, ['m2'], 'm2', 'm2')).toEqual({ from: 'm2', ids: ['m2'] });
   });
 
   it('are none when the row clicked is no row of the page', () => {
-    expect(rowRange(stacked, ['m2'], 'k1')).toEqual([]);
-    expect(rowRange(stacked, ['m2'], 'gone')).toEqual([]);
+    expect(rowRange(stacked, ['m2'], 'k1', 'm2')).toBeNull();
+    expect(rowRange(stacked, ['m2'], 'gone', null)).toBeNull();
   });
 });

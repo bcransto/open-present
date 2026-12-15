@@ -139,6 +139,12 @@ export class Session implements Workspace {
   /** Who pressed last: the hand on the mouse, or a holder that an add-on has named. */
   #penHolder = $state<PenHolder>(HAND);
   #selection = $state.raw<readonly string[]>([]);
+  /**
+   * The row the selection was last chosen by, in the Layers panel, with the selection that left.
+   * It holds only for that very selection: anything else that selects puts a new list in its place,
+   * and the row is then no longer what chose it. Shift and a click on a row asks for it.
+   */
+  #chosenBy: { row: string; selection: readonly string[] } | null = null;
   #editing = $state.raw<{ handle: EditingHandle; objectId: string | null } | null>(null);
   /** The formatting of the box being typed in, which is not in the lesson yet. */
   #draftStyle = $state.raw<TextStyle | null>(null);
@@ -561,17 +567,26 @@ export class Session implements Workspace {
    * active, so this finishes any typing and goes to the Select tool.
    *
    * @param how `only` to select the row's object in place of what was selected, `toggle` to add it to
-   *   the selection or take it out, or `range` to select every row from the one selected last to
-   *   this one. Which rows those are is the model's to say: see `rowRange`.
+   *   the selection or take it out, or `range` to select every row from the one the selection was
+   *   last chosen by to this one. Which rows those are is the model's to say: see `rowRange`.
    */
   selectRow(id: string, how: 'only' | 'toggle' | 'range'): void {
     if (this.#mode === 'teach') return;
     this.finishEditing();
     this.#tool = 'select';
-    if (how === 'range') this.#selection = rowRange(this.page, this.#selection, id);
-    else if (how === 'only') this.#selection = [id];
-    else if (this.#selection.includes(id)) this.#selection = this.#selection.filter((other) => other !== id);
-    else this.#selection = [...this.#selection, id];
+    // The row this selection is chosen by, for the next range to run from. A row taken out chooses none.
+    let chosenBy: string | null = id;
+    if (how === 'range') {
+      const range = rowRange(this.page, this.#selection, id, this.#chosenBy?.selection === this.#selection ? this.#chosenBy.row : null);
+      if (!range) return;
+      this.#selection = range.ids;
+      chosenBy = range.from;
+    } else if (how === 'only') this.#selection = [id];
+    else if (this.#selection.includes(id)) {
+      this.#selection = this.#selection.filter((other) => other !== id);
+      chosenBy = null;
+    } else this.#selection = [...this.#selection, id];
+    this.#chosenBy = chosenBy === null ? null : { row: chosenBy, selection: this.#selection };
   }
 
   /**

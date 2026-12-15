@@ -395,10 +395,13 @@ Class. New text, shapes, polygons and pictures go on Middle, and ink drawn in Pr
 Layers panel to reorder it or move it to another layer.
 
 A click on a row selects its object, whatever tool is in hand. Command and a click adds one row to
-what is selected, or takes it out. Shift and a click selects every row from the one selected last to
+what is selected, or takes it out. Shift and a click selects every row from the one the selection was last chosen by, a row clicked
+alone or with Command, to
 the one clicked, both included, through whatever layers lie between, in place of what was selected:
 click one row, scroll, and Shift-click another. Shift and a click on a third row runs from the same
-first row again. A locked object between the two is selected with the rest, as its own row selects
+first row again. When what is selected was not chosen by its rows, as after a click on the page, a
+dragged box or Select All, the range runs from the selected row furthest from the one clicked, so
+all of what was selected is kept, and a group clicked on the page stays whole. A locked object between the two is selected with the rest, as its own row selects
 it. The class ink row is not among them: it is not selected at all.
 
 The class layer holds what was made while teaching: class ink, and shapes and polygons drawn in Teach. It is
@@ -646,7 +649,7 @@ With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page
 
 With the Select tool, Shift and a click adds an object to the selection or takes it out, and Shift
 and a dragged box adds whatever the box touches. In the Layers panel, Command and a click adds a row
-or takes it out, and Shift and a click selects every row from the one selected last to the one clicked. In Prep, Option held while what is selected is
+or takes it out, and Shift and a click selects every row from the one clicked before it to the one clicked: see Layers. In Prep, Option held while what is selected is
 dragged leaves it where it is and drags a copy, and Command held drags it with no pull into line with anything: see Lining up. With the
 Shape tool, holding Shift draws a square, a circle, a line at a multiple of 45 degrees, or a
 polygon whose sides are all the same length.

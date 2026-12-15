@@ -71,25 +71,43 @@ export function rowsOn(page: Page): LessonObject[] {
   return drawOrder(page.objects.filter((object) => !isClassInk(object))).reverse();
 }
 
+/** What Shift and a click on a row selects. */
+export interface RowRange {
+  /** The row the range runs from, which the next Shift and a click runs from too. */
+  from: string;
+  /** The ids of every row from that one to the one clicked, both included, in the order the panel lists them. */
+  ids: string[];
+}
+
 /**
- * The ids of what Shift and a click on a row selects: every row from the one
- * selected last to the one clicked, both included, through whatever layers
- * lie between. It takes the place of what was selected. A row selects its
- * object on purpose, so a locked object between the two is among them.
+ * What Shift and a click on a row selects: every row from the one the range
+ * runs from to the one clicked, both included, through whatever layers lie
+ * between. It takes the place of what was selected. A row selects its object
+ * on purpose, so a locked object between the two is among them.
  *
- * They are given from the row clicked back to the row the range runs from,
- * which is so left the one selected last: Shift and a click on another row
- * then runs from the same row again. With nowhere to run from, because
- * nothing is selected or what was selected last has no row, it is the row
- * clicked alone. None if the row clicked is no row of the page.
+ * The range runs from the row the selection was last chosen by, a row clicked
+ * alone or with Command, while that row is still selected. When the
+ * selection was not chosen by its rows, as after a click on the page, a
+ * dragged box or Select All, there is no such row, and the range runs from
+ * the selected row furthest from the one clicked, so that all of what was
+ * selected is kept. The order the selection is in says nothing of either: a
+ * click on one of a group puts that one first, and a box gives the order the
+ * page holds. Of two rows as far, it is the lower. With nothing selected
+ * that has a row, it is the row clicked alone.
  *
- * @param selection the ids of what is selected now, in the order they were selected
+ * @param selection the ids of what is selected now
+ * @param chosenBy the row the selection was last chosen by, or `null` if it was not chosen by its rows
+ * @returns `null` if the row clicked is no row of the page
  */
-export function rowRange(page: Page, selection: readonly string[], clicked: string): string[] {
+export function rowRange(page: Page, selection: readonly string[], clicked: string, chosenBy: string | null): RowRange | null {
   const rows = rowsOn(page).map((object) => object.id);
   const to = rows.indexOf(clicked);
-  if (to < 0) return [];
-  const from = rows.indexOf(selection.at(-1) ?? clicked);
-  if (from < 0) return [clicked];
-  return from < to ? rows.slice(from, to + 1).reverse() : rows.slice(to, from + 1);
+  if (to < 0) return null;
+  const selected = selection.map((id) => rows.indexOf(id)).filter((row) => row >= 0);
+  const chosen = chosenBy !== null && selection.includes(chosenBy) ? rows.indexOf(chosenBy) : -1;
+  const away = (row: number): number => Math.abs(row - to);
+  // The furthest, and of two as far the lower, which is the later row.
+  const furthest = selected.reduce((best, row) => (away(row) > away(best) || (away(row) === away(best) && row > best) ? row : best), to);
+  const from = chosen >= 0 ? chosen : furthest;
+  return { from: rows[from]!, ids: rows.slice(Math.min(from, to), Math.max(from, to) + 1) };
 }
