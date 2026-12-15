@@ -9,6 +9,8 @@
   let { session }: { session: Session } = $props();
 
   const count = $derived(session.selection.length);
+  // Asked once for both buttons, and again only when the page, the selection or the locks change: answering measures the text selected.
+  const canCentre = $derived(session.canCentreSelection);
 
   // An object that changes is replaced by a fresh copy, so this follows it.
   const only = $derived(session.onlySelected);
@@ -265,8 +267,8 @@
           type="button"
           class="toggle"
           aria-label={centring.name}
-          title={session.canCentreSelection ? centring.name : 'Nothing that is selected can be moved'}
-          disabled={!session.canCentreSelection}
+          title={canCentre ? centring.name : 'Nothing that is selected can be moved'}
+          disabled={!canCentre}
           onclick={() => session.centreSelection(centring.value)}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d={centring.icon} /></svg>
