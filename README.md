@@ -666,6 +666,11 @@ drag while it lasts.
 Option changes what a letter types: on a Mac, Option and R types ®. So `⌥R` is told by where the
 key is on the keyboard, the place a US keyboard has its R, and not by what it typed.
 
+`\` is the other way about: it is told by what the key types, with no other key held. That suits a
+keyboard that has a backslash key of its own, as a US or a British one has. On a layout that types
+a backslash only with Option or Shift held, such as a German or a French one, the shortcut cannot
+be pressed, and the buttons at the panels' edges are the way to hide and show them.
+
 Every shortcut is defined in [`src/keymap.ts`](src/keymap.ts) and nowhere else. Tooltips and
 menus read their key names from it, and a test checks that the table above matches it.
 
@@ -963,7 +968,7 @@ calls the editing function `turnObject` when the pointer lifts. A typed angle ca
 a flip button `flipObject`.
 
 A turn of anything that saves an angle is exact, because nothing but the angle changes: ink and
-polygons among them. A flip is exact for a line, for ink and for a polygon, and for a picture that is not turned; a turned picture's corner is put on the hundredths, so two flips leave it within a hundredth of a point. A line is the one thing whose points a turn moves. A
+polygons among them. A flip is exact for a line, for ink, for a polygon and for a picture: two flips the same way put each back exactly as it was. For a picture that is turned, exactly means its `x`, `y` and `rotation`, where its place was on the hundredths, as whatever places a picture puts it. One flip of a turned picture puts its corner on the hundredths, so the rectangle it covers can move by up to half a hundredth of a point, and the second flip takes that back. A line is the one thing whose points a turn moves. A
 quarter turn of a line leaves it exactly as long, and four of them, or one there and back, leave it
 within a hundredth of a point of where it began: it is turned about its middle put on the
 hundredths, and a middle half-way between two can be put on either. Any other turn puts its ends on
