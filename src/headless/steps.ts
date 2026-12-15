@@ -449,12 +449,12 @@ function locksFor(step: { locks?: Locks }): Locks {
 }
 
 /**
- * Refuses a step that would move, size or delete an object that is locked,
- * while locks hold. The app passes over one, and its padlock shows why. A
- * step that named one would otherwise leave the lesson not as asked, and say
- * nothing.
+ * Refuses a step that would move, size, delete or type in an object that is
+ * locked, while locks hold. The app passes over one, and its padlock shows
+ * why. A step that named one would otherwise leave the lesson not as asked,
+ * and say nothing.
  *
- * @param what what cannot be done to it, as in "cannot be moved"
+ * @param what what cannot be done to it, as in "cannot be moved" or "cannot be typed in"
  * @param locks whether locks hold for the step, which the editing function is told too
  */
 function refuseLocked(objects: readonly LessonObject[], what: string, locks: Locks): void {

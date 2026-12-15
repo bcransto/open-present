@@ -1206,22 +1206,25 @@ change the colour of a text box whose size, saved by an older version or written
 outside the limit, and the size is left as it is.
 
 A lock holds for a step as it does in the app. A step that would move, size, turn, flip, restack,
-delete, cut or rub out a locked object can say `"locks": "ignored"`, which is Ignore Locks being
+delete, cut, rub out or type in a locked object can say `"locks": "ignored"`, which is Ignore Locks being
 on while it is done: the object is changed and is locked still.
 
 ```json
 { "do": "moveObjects", "ids": ["o4"], "by": [12, 0], "locks": "ignored" }
 ```
 
-The steps that take it are those whose editing function is told of locks: `moveObjects`,
-`alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject`, `turnObject`, `setAngle`,
-`flipObject`, `restackObjects`, `sendToLayer`, `shiftObjects`, `deleteObjects`, `cutObjects`
-and `eraseStrokes`. Whether a lock holds is asked of `isLocked` in `src/model/locks.ts` by those
-functions, for the tool as for the app. `editText` takes it too. A locked text box is not typed
-in, in the app, because a press on it finds no box: the page asks `isLocked` what a press lands
-on. The editing function is not told of locks, so the step asks `isLocked` itself: it refuses to
-change the words or the formatting of a locked box, or to empty it, and with locks ignored does
-each, as typing with Ignore Locks on does. `"locks": "kept"` says what a step with nothing there says, and any other word is refused. So is a `moveInClass` step that says
+The steps that take it are `moveObjects`, `alignObjects`, `distributeObjects`, `setFrameField`,
+`resizeObject`, `turnObject`, `setAngle`, `flipObject`, `restackObjects`, `sendToLayer`,
+`shiftObjects`, `deleteObjects`, `cutObjects`, `eraseStrokes` and `editText`. For all but the
+last the editing function is told of locks, and asks `isLocked` in `src/model/locks.ts` whether
+one holds, for the tool as for the app. `editText` is the other way about. In the app, typing in
+a locked text box cannot be started while locks hold, because a press on it finds no box: the
+page asks `isLocked` what a press lands on. The editing function is not told of locks, so the
+step asks `isLocked` itself: it refuses to change the words or the formatting of a locked box,
+or to empty it, and with locks ignored does each, as typing with Ignore Locks on does. The app
+has one exception the tool does not: typing that was started while it could be is finished
+whatever the lock then says. So a box locked by its padlock while it is being typed in, or one
+begun with Ignore Locks on and finished with it off, keeps what was typed. `"locks": "kept"` says what a step with nothing there says, and any other word is refused. So is a `moveInClass` step that says
 anything of locks: Ignore Locks is not there while teaching, and a lock always holds.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
