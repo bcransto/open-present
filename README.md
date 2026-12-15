@@ -248,12 +248,16 @@ A drag with the Select tool lines things up too. When what is dragged comes with
 screen of lining up with something that stays where it is, or with the page, it is pulled the rest
 of the way, and a thin line shows what it is lined up with. It is lined up by its edges and its
 middle, across the page and down it, with the edges and the middle of each other object and of the
-page. Several objects dragged together are one box, the rectangle they cover between them, and a
+page. Ink is the exception: nothing is lined up with a stroke of ink, since a page of handwriting
+would pull a drag every way at once, though a stroke that is dragged is lined up with the rest. Several objects dragged together are one box, the rectangle they cover between them, and a
 turned object is the rectangle it covers as it is drawn. Nothing is ever lined up with a thing that
 is being dragged with it. A copy dragged with Option held is lined up with everything, the object
-it is a copy of among them. Hold Command to drag with no pull and no lines: it can be pressed or
+it is a copy of among them, but is never pulled back exactly onto that object, where no copy would
+be made: the way it was dragged further is left as it was. Hold Command to drag with no pull and no lines: it can be pressed or
 let go at any time before the pointer lifts. The pull is as far on screen however big the page is
-drawn. It never takes an object further off the page than a drag may, and it is for Prep alone:
+drawn. It never takes an object further off the page than a drag may, which is decided across the page
+and down it each by itself, so an object held at the page's edge one way is still lined up the
+other. And it is for Prep alone:
 nothing is pulled while teaching, and the arrow keys move by their own steps.
 
 **Copy, cut, paste and duplicate.** In Prep, `⌘C` copies what is selected, `⌘X` cuts it, `⌘V`
@@ -867,9 +871,10 @@ says which of them Shift and a click selects. The page view has an overlay
 done and is no part of the lesson: the selection box, the handles of the one selected object, the
 copies that a drag with Option held is about to leave, the lines that show what a drag is lined up with, the corners of a polygon being drawn, and the revealer's cover.
 Where a drag is pulled to, and those lines, are worked out with no screen by `alignDragged` in
-`src/model/snap.ts`, from the rectangle that is dragged and the rectangles of what stays. How near
+`src/model/snap.ts`, from the rectangle that is dragged and the rectangles of what stays. Which
+objects those are is `linedUpWith` beside it. How near
 is near enough is `SNAP_DISTANCE` there, in screen pixels, and nowhere else. `Carry` in
-`src/tools/carry.ts` asks it during a drag, and the overlay only draws what it is given.
+`src/tools/carry.ts` tells it what the drag moves and asks it during the drag, and the overlay only draws what it is given.
 With nothing selected and the revealer off it is empty, which is why no saved picture of a page
 changed when it was added.
 

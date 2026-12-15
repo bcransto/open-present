@@ -78,8 +78,8 @@ export {
   strokeTouches,
 } from './ink';
 export { toHundredths } from './hundredths';
-export { SNAP_DISTANCE, alignDragged } from './snap';
-export type { AlignmentLine } from './snap';
+export { SNAP_DISTANCE, alignDragged, linedUpWith } from './snap';
+export type { AlignmentLine, Dragged } from './snap';
 export type { PenHolder, PenStyle, PenStyles } from './ink';
 export { drawOrder, nextZ } from './order';
 export {

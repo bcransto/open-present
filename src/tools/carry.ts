@@ -1,6 +1,6 @@
 import type { LessonObject, Page } from '../format';
-import { alignDragged, boundsOfAll, canBeCopied, edit, footingOf, isClassInk, isLocked, limitMove, measure } from '../model';
-import type { AlignmentLine, Bounds, Locks, NewCopyId } from '../model';
+import { alignDragged, boundsOfAll, canBeCopied, edit, footingOf, isLocked, limitMove, linedUpWith, measure } from '../model';
+import type { Dragged, Locks, NewCopyId } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Workspace } from './types';
 
@@ -9,12 +9,6 @@ interface Held {
   objects: LessonObject[];
   elements: HTMLElement[];
   footings: Array<[x: number, y: number]>;
-}
-
-/** What a drag is lined up by: the rectangle everything dragged covers together, and the rectangle of each thing that stays. */
-interface Frames {
-  box: Bounds;
-  still: Bounds[];
 }
 
 /** How a move is to be shown. */
@@ -41,10 +35,11 @@ interface Showing {
  * a locked object is, though it would not have moved.
  *
  * A drag can also be pulled into line with whatever stays where it is, and
- * with the page: where to, and the lines that show it, are the model's to say,
- * in `alignDragged`. What stays is everything on the page that this drag does
- * not move, which for a drag of copies includes the objects copied. The arrow
- * keys do not ask for it: they move by steps of their own.
+ * with the page: where to, what with, and the lines that show it, are the
+ * model's to say, in `alignDragged` and `linedUpWith`. This only tells it what
+ * the drag moves, which for a drag of copies is nothing on the page: the
+ * objects copied stay. The arrow keys do not ask for it: they move by steps
+ * of their own.
  */
 export class Carry {
   readonly #workspace: Workspace;
@@ -58,8 +53,8 @@ export class Carry {
   readonly #moved: Held = { objects: [], elements: [], footings: [] };
   /** What a drag that leaves copies makes copies of. */
   readonly #copied: Held = { objects: [], elements: [], footings: [] };
-  /** What each of those two is lined up by, worked out when it is first asked for: `null` if there is nothing to line up. */
-  readonly #frames = new Map<Held, Frames | null>();
+  /** What the model is told of a drag of each of those two, worked out when it is first asked for: `null` if there is nothing to line up. */
+  readonly #dragged = new Map<Held, Dragged | null>();
   /** How far everything would move if saved now, in points. */
   #by: [dx: number, dy: number] = [0, 0];
   /** True if saving now would leave copies that far off, and move nothing. */
@@ -97,15 +92,15 @@ export class Carry {
    * `copying`, shows it where it was and copies of it moved by that amount.
    * The move is cut short so that ten points of each object stay on the page,
    * which is where saving it will leave them: the editing functions cut it
-   * short the same way. With `aligning` it is then pulled into line, if it is
+   * short the same way. With `aligning` it is also pulled into line, if it is
    * near to lining up, and the lines that show it are drawn.
    */
   showMoved(wanted: readonly [dx: number, dy: number], { copying = false, aligning = false }: Showing = {}): void {
     const held = copying ? this.#copied : this.#moved;
     this.#copying = copying;
-    const limited = limitMove(held.footings, wanted, this.#page.size);
-    const lined = aligning ? this.#linedUp(held, limited) : null;
-    this.#by = lined?.by ?? limited;
+    const dragged = aligning ? this.#draggedFor(held) : null;
+    const lined = dragged ? alignDragged(dragged, this.#page.size, wanted, this.#view.scale) : null;
+    this.#by = lined?.by ?? limitMove(held.footings, wanted, this.#page.size);
     this.#view.overlay.showAlignmentLines(lined?.lines ?? []);
     // The separate `translate` property, which the page drawer leaves alone.
     const moved = copying ? '' : `${this.#by[0]}px ${this.#by[1]}px`;
@@ -116,32 +111,19 @@ export class Carry {
     this.#view.overlay.showHandlesMoved(held.elements.length > 0 ? this.#by : [0, 0]);
   }
 
-  /**
-   * A move pulled into line with what stays where it is, and the lines that show it. `null` if
-   * there is nothing to line up, or if the pull would take an object further off the page than a
-   * drag may: the move is then left as it was.
-   */
-  #linedUp(held: Held, limited: [dx: number, dy: number]): { by: [dx: number, dy: number]; lines: AlignmentLine[] } | null {
-    const frames = this.#framesFor(held);
-    if (!frames) return null;
-    const lined = alignDragged(frames.box, frames.still, this.#page.size, limited, this.#view.scale);
-    const kept = limitMove(held.footings, lined.by, this.#page.size);
-    return kept[0] === lined.by[0] && kept[1] === lined.by[1] ? lined : null;
-  }
-
-  /** What a drag of these objects is lined up by. Text is measured for it, so it is worked out once, and only if asked for. */
-  #framesFor(held: Held): Frames | null {
-    const known = this.#frames.get(held);
+  /** What the model is told of a drag of these objects. Text is measured for it, so it is worked out once, and only if asked for. */
+  #draggedFor(held: Held): Dragged | null {
+    const known = this.#dragged.get(held);
     if (known !== undefined) return known;
     const measureText = this.#view.measureText;
-    // What this drag moves. A drag of copies moves none of the objects on the page.
-    const moving = new Set(held === this.#moved ? held.objects : []);
-    const dragged = measure(held.objects, this.#page, measureText);
-    // Class ink is no object to line up with: it is drawn all together, and is never picked up.
-    const staying = this.#page.objects.filter((object) => !moving.has(object) && !isClassInk(object));
-    const frames = dragged.length === 0 ? null : { box: boundsOfAll(dragged), still: measure(staying, this.#page, measureText).map((each) => each.bounds) };
-    this.#frames.set(held, frames);
-    return frames;
+    const covered = measure(held.objects, this.#page, measureText);
+    const leavesCopies = held === this.#copied;
+    const dragged =
+      covered.length === 0
+        ? null
+        : { box: boundsOfAll(covered), footings: held.footings, still: linedUpWith(this.#page, leavesCopies ? [] : held.objects, measureText), leavesCopies };
+    this.#dragged.set(held, dragged);
+    return dragged;
   }
 
   /** Shows everything where the lesson says it is again, and changes nothing. */

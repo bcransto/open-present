@@ -16,6 +16,7 @@ import { dragOnPage, openLessonFile, pointOnScreen, selectedIds, teach, undoButt
 /**
  * One page. A box `o1`, a box `o2` down and to the right of it, a small box `o3` further down and
  * right, and a box `o4` turned 30 degrees, which covers the rectangle from 80, 400 to 186.6, 484.6.
+ * And a stroke of ink `o9`, to the right, from 200 to 230 down the page.
  * No two of them line up in any way. Everything is in the top of the page, which is all of a
  * portrait page that shows without scrolling.
  */
@@ -35,6 +36,7 @@ function lesson(): Lesson {
           { id: 'o2', type: 'shape', layer: 'middle', z: 1, shape: 'rect', x: 300, y: 300, width: 80, height: 60, ...look, label: 'B' },
           { id: 'o3', type: 'shape', layer: 'middle', z: 2, shape: 'rect', x: 400, y: 440, width: 60, height: 40, ...look, label: 'C' },
           { id: 'o4', type: 'shape', layer: 'middle', z: 3, shape: 'rect', x: 100, y: 400, width: 100, height: 40, ...look, label: 'Turned', rotation: 30 },
+          { id: 'o9', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 6, points: [[450, 200, 0.5], [500, 230, 0.5]] },
         ],
       },
     ],
@@ -69,7 +71,7 @@ test.beforeEach(async ({ page }) => {
   await fakeDisk(page);
   await page.goto('./');
   await openLessonFile(page, 'Lines', writeLessonFile({ lesson: lesson(), assets: new Map() }));
-  await expect(page.locator('.op-object[data-object-id]')).toHaveCount(4);
+  await expect(page.locator('.op-object[data-object-id]')).toHaveCount(5);
 });
 
 test.describe('a drag that comes near to lining up', () => {
@@ -152,7 +154,34 @@ test.describe('a drag that comes near to lining up', () => {
     await page.mouse.up();
     await page.keyboard.up('Alt');
     await expectAt(page, 'o1', [100, 100]);
-    await expectAt(page, 'o5', [100, 200]);
+    await expectAt(page, 'o10', [100, 200]);
+  });
+
+  test('still leaves a copy when Option and a drag go only a little way, beside what it is a copy of and never on it', async ({ page }) => {
+    await page.keyboard.down('Alt');
+    // Three across and two down: near enough to be pulled back both ways, which would leave nothing.
+    await dragOnPage(page, [[160, 125], [163, 127]], { release: false });
+    // Lined up with A down the page, and as far across as it was dragged.
+    expect(await shownLines(page)).toEqual([[100, 100, 223, 100], [100, 125, 223, 125], [100, 150, 223, 150]]);
+    await page.mouse.up();
+    await page.keyboard.up('Alt');
+    await expect(page.locator('.op-object[data-object-id]')).toHaveCount(6);
+    await expectAt(page, 'o1', [100, 100]);
+    await expectAt(page, 'o10', [103, 100]);
+    await expect(undoButton(page)).toHaveAttribute('title', 'Undo Duplicate (⌘Z)');
+  });
+
+  test('is never pulled to a stroke of ink, though a stroke that is dragged is pulled to other things', async ({ page }) => {
+    // The top of A would be at 202, two from the top of the stroke, and nothing else is near.
+    await dragOnPage(page, [[160, 125], [170, 227]], { release: false });
+    await expect(lines(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expectAt(page, 'o1', [110, 202]);
+
+    // The stroke, dragged until its top is two from the top of B.
+    await dragOnPage(page, [[475, 215], [475, 313]], { release: false });
+    await expect(lines(page)).not.toHaveCount(0);
+    await page.mouse.up();
   });
 
   test('shows no line once the drag is dropped with Esc, and moves nothing', async ({ page }) => {

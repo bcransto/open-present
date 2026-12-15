@@ -1,5 +1,8 @@
+import { isInkObject } from '../format';
+import type { LessonObject, Page } from '../format';
+import { limitMove, measure } from './arrange';
 import type { Axis } from './arrange';
-import type { Bounds } from './geometry';
+import type { Bounds, TextMeasurer } from './geometry';
 
 /**
  * How near a dragged thing must come to lining up before it is pulled the rest of the way, in
@@ -36,19 +39,50 @@ type Run = readonly [start: number, extent: number];
 const stopsOf = ([start, extent]: Run): number[] => [start, start + extent / 2, start + extent];
 
 /**
- * How much further to move along one direction so that one of the moving box's three places
- * meets one of the places of something that stays: the least that does, or nothing if none is
- * within reach.
+ * How far to move along one direction so that one of the moving box's three places meets one of
+ * the places of something that stays: the move nearest to the one wanted, or the one wanted if none
+ * is within reach of it. It is worked out from where the box began, as the place to meet less the
+ * place that meets it, and not by adding to the move wanted: so a pull back to where the box
+ * began is no distance at all, and not a hair from it.
+ *
+ * @param began the box where it was picked up, along this direction
  */
-function pull(moving: Run, still: readonly Run[], within: number): number {
-  let least: number | null = null;
-  for (const stop of stopsOf(moving)) {
+function pulled(began: Run, wanted: number, still: readonly Run[], within: number): number {
+  let best = wanted;
+  let least = Infinity;
+  for (const stop of stopsOf(began)) {
     for (const place of still.flatMap(stopsOf)) {
-      const apart = place - stop;
-      if (Math.abs(apart) <= within && (least === null || Math.abs(apart) < Math.abs(least))) least = apart;
+      const apart = Math.abs(place - stop - wanted);
+      if (apart <= within && apart < least) [best, least] = [place - stop, apart];
     }
   }
-  return least ?? 0;
+  return best;
+}
+
+/** What is being dragged, and what it may be lined up with. */
+export interface Dragged {
+  /** The rectangle everything dragged covers together, as it is drawn, where it was when it was picked up. */
+  box: Bounds;
+  /** The point of each object dragged that a drag keeps on the page, where it was then: see `limitMove`. */
+  footings: ReadonlyArray<readonly [x: number, y: number]>;
+  /** The rectangles of what stays where it is and is lined up with: see `linedUpWith`. */
+  still: readonly Bounds[];
+  /** True for a drag that leaves copies, which must end somewhere other than on what they are copies of. */
+  leavesCopies: boolean;
+}
+
+/**
+ * The rectangles of what a drag is lined up with: every object on the page that stays where it is,
+ * but ink. A stroke of ink is a scribble or a word of handwriting, and a page can hold hundreds:
+ * each would offer three places to line up with across and three down, and a drag would be pulled
+ * every way at once. A stroke that is dragged is still lined up with everything else.
+ *
+ * @param moving the objects the drag moves. For a drag that leaves copies that is none: what is copied stays
+ */
+export function linedUpWith(page: Page, moving: readonly LessonObject[], measureText: TextMeasurer): Bounds[] {
+  const moved = new Set(moving);
+  const staying = page.objects.filter((object) => !moved.has(object) && !isInkObject(object));
+  return measure(staying, page, measureText).map((each) => each.bounds);
 }
 
 /**
@@ -61,14 +95,18 @@ function pull(moving: Run, still: readonly Run[], within: number): number {
  * stays and of the page. The nearest within reach wins. A line is drawn for every way the box
  * lines up where it ends, whether that pulled it or not, and one line serves for everything on it.
  *
- * @param moving the box being dragged, where it was when it was picked up
- * @param still the boxes of what stays where it is, which never includes anything being dragged
- * @param wanted how far the drag would move the box with no pull
+ * The drag is first cut short as any drag is, so that ten points of each object stay on the page.
+ * A pull that would take one further than that is not made, and that is decided for each direction
+ * by itself: a box held at the page's edge across is still lined up down the page.
+ *
+ * A copy is not pulled back exactly onto what it is a copy of, where it could not be seen and
+ * would not be made. It may line up with it one way: the way the drag went further is left as it was.
+ *
+ * @param wanted how far the pointer has gone, which is how far the box would move with no pull and no page edge
  * @param scale how many screen pixels a point is drawn as, so that the reach is the same on screen
  */
 export function alignDragged(
-  moving: Bounds,
-  still: readonly Bounds[],
+  { box: moving, footings, still, leavesCopies }: Dragged,
   pageSize: readonly [number, number],
   wanted: readonly [dx: number, dy: number],
   scale: number,
@@ -79,8 +117,14 @@ export function alignDragged(
   const across = (box: Bounds): Run => [box.left, box.width];
   const down = (box: Bounds): Run => [box.top, box.height];
 
-  const dx = wanted[0] + pull([moving.left + wanted[0], moving.width], all.map(across), within);
-  const dy = wanted[1] + pull([moving.top + wanted[1], moving.height], all.map(down), within);
+  const cut = limitMove(footings, wanted, pageSize);
+  const lined: [number, number] = [pulled(across(moving), cut[0], all.map(across), within), pulled(down(moving), cut[1], all.map(down), within)];
+  const allowed = limitMove(footings, lined, pageSize);
+  let [dx, dy] = [allowed[0] === lined[0] ? lined[0] : cut[0], allowed[1] === lined[1] ? lined[1] : cut[1]];
+  if (leavesCopies && dx === 0 && dy === 0) {
+    if (Math.abs(cut[0]) >= Math.abs(cut[1])) dx = cut[0];
+    else dy = cut[1];
+  }
   const moved: Bounds = { ...moving, left: moving.left + dx, top: moving.top + dy };
 
   /** The lines that run one way: `along` is the direction they are placed in, `length` the one they run in. */
