@@ -734,7 +734,7 @@ Where those fields do not sit so, a field that is taken off and put back goes to
 order and stays there after. A text box the app has just made is one such: its `autoWidth` is
 after its `width`, among its other fields, and unticked and ticked again it is with the fields at
 the end. A file from before this rule is another, and can hold these fields in the order they
-were once put on. The order is `PLACE_AMONG_OPTIONAL` in
+were once put on. The order is `OPTIONAL_IN_ORDER` in
 `src/model/commands.ts`, which does not compile if the format gains such a field with no place in it.
 
 A picture is an object of type `image`: its `x` and `y`, its `width` and `height`, and `asset`,

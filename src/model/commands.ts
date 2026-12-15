@@ -189,28 +189,23 @@ type OptionalField = KnownObject extends infer Kind ? (Kind extends unknown ? { 
  * end. And of a file from before this rule, which can hold these fields in the order they were
  * once put on. Nothing reads a lesson by the order of its fields: the order only decides whether
  * two files are the same bytes.
- *
- * Each is given its place by a number, lowest first. It does not compile if a field that may be
- * absent is added to the format and not given one here.
  */
-const PLACE_AMONG_OPTIONAL: Record<OptionalField, number> = {
-  label: 0,
-  autoWidth: 1,
-  rotation: 2,
-  flipHorizontal: 3,
-  flipVertical: 4,
-  group: 5,
-  hidden: 6,
-  locked: 7,
-  onTap: 8,
-  movedInClass: 9,
-};
+const OPTIONAL_IN_ORDER = everyOptionalField(['label', 'autoWidth', 'rotation', 'flipHorizontal', 'flipVertical', 'group', 'hidden', 'locked', 'onTap', 'movedInClass']);
 
-/** An object with a field it did not carry put on, in its place: see `PLACE_AMONG_OPTIONAL`. */
+/**
+ * A list of the fields that may be absent, as it is given. It does not compile if one is left out,
+ * so a field of that sort added to the format has to be given a place. A list, so that no two can
+ * share a place.
+ */
+function everyOptionalField<const Fields extends readonly OptionalField[]>(fields: Fields & ([OptionalField] extends [Fields[number]] ? unknown : never)): readonly string[] {
+  return fields;
+}
+
+/** An object with a field it did not carry put on, in its place: see `OPTIONAL_IN_ORDER`. */
 function withFieldPutOn(object: Record<string, unknown>, field: string, value: unknown): Record<string, unknown> {
-  const places: Record<string, number | undefined> = PLACE_AMONG_OPTIONAL;
-  const place = places[field];
-  const after = place === undefined ? undefined : Object.keys(object).find((other) => (places[other] ?? -1) > place);
+  const place = OPTIONAL_IN_ORDER.indexOf(field);
+  // A field that is not of this sort has no place, and goes last. Nor is it what another is put before.
+  const after = place < 0 ? undefined : Object.keys(object).find((other) => OPTIONAL_IN_ORDER.indexOf(other) > place);
   if (after === undefined) return { ...object, [field]: value };
   return Object.fromEntries(Object.entries(object).flatMap((entry) => (entry[0] === after ? [[field, value], entry] : [entry])));
 }
@@ -227,7 +222,7 @@ export function updateObject(pageId: string, id: string, patch: ObjectPatch, lab
 
     // A copy with the changes made. A field that is already there keeps its
     // place, one set to `undefined` is taken out, and a new one goes last, or
-    // to its place among the fields that come and go: see `PLACE_AMONG_OPTIONAL`.
+    // to its place among the fields that come and go: see `OPTIONAL_IN_ORDER`.
     let changed: Record<string, unknown> = { ...object };
     for (const [key, value] of Object.entries(changes)) {
       if (value === undefined) delete changed[key];

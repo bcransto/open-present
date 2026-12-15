@@ -88,6 +88,14 @@ describe('a field that is taken off an object and put back', () => {
     expect(fields()).toBe('align,color,autoWidth,hidden');
   });
 
+  it('is put after a field that is of no such sort, whatever that field is called', () => {
+    // A name every object answers to without carrying it: it has no place, and nothing is put before it for having one.
+    const odd = { ...picture, toString: 'kept', locked: true } as unknown as LessonObject;
+    const { doc, page } = openWith(odd);
+    run(doc, edit.setStartsHidden(page(), 'o1', true));
+    expect(Object.keys(byId(page(), 'o1')).slice(-3)).toEqual(['toString', 'hidden', 'locked']);
+  });
+
   it('goes last when none of the fields that come after it is there, as any new field does', () => {
     const { doc, page } = openWith(picture);
     run(doc, edit.setLocked(page(), ['o1'], true));
