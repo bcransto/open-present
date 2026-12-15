@@ -558,7 +558,10 @@ function lookFrom<T extends object>(
   what: string,
   refused: (given: Partial<T>) => string | null,
 ): Partial<T> {
-  const look = given ?? {};
+  if (given === undefined) return {};
+  // A number or a list would otherwise stop the run with an error that says nothing of the step.
+  if (typeof given !== 'object' || given === null || Array.isArray(given)) throw new CommandError(`${what} must be in braces, with any of: ${namesIn(has).join(', ')}.`);
+  const look = given;
   for (const name of Object.keys(look)) {
     if (!Object.hasOwn(has, name)) throw new CommandError(`${what} has no "${name}". It has: ${namesIn(has).join(', ')}.`);
   }

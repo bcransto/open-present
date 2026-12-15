@@ -866,6 +866,18 @@ describe('a step for each thing a person can do in the app', () => {
     expect(did(context, [{ do: 'drawStroke', ink: 'class', pen: { color: '#ffd60a80', width: 14 }, points: [[1, 1], [20, 20]] }])).toEqual(['Draw']);
   });
 
+  it('refuses a look that is not a set of names and values, in words', () => {
+    const attempt = (step: object) => () => runSteps(fresh(), [step as Step]);
+    expect(attempt({ do: 'addText', at: [10, 10], words: 'Joules', style: 5 })).toThrow(
+      'Step 1 (addText) could not be done. style must be in braces, with any of: fontSize, bold, italic, align, color.',
+    );
+    expect(attempt({ do: 'drawStroke', pen: true, points: [[1, 1], [20, 20]] })).toThrow('Step 1 (drawStroke) could not be done. pen must be in braces, with any of: color, width.');
+    expect(attempt({ do: 'addShape', box: { x: 10, y: 10, width: 50, height: 50 }, style: ['#c0392b'] })).toThrow(
+      'Step 1 (addShape) could not be done. style must be in braces, with any of: fill, stroke, strokeWidth.',
+    );
+    expect(attempt({ do: 'addText', at: [10, 10], words: 'Joules', style: null })).toThrow('style must be in braces');
+  });
+
   it('works on shapes and ink a lesson already holds in looks the app never gives, and leaves them as they are', () => {
     const lesson = blankLesson();
     const shape: ShapeObject = { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', fill: '#FDF0C480', stroke: '#0B6E8F', strokeWidth: 77.3, x: 40, y: 40, width: 100, height: 60 };
