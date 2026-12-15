@@ -63,7 +63,7 @@ import type {
 } from '../model';
 import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
-import type { Elsewhere } from './elsewhere';
+import type { Elsewhere, KeepNew } from './elsewhere';
 import type { EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
 /** What a session has to be given, because it cannot work it out from the lesson. */
@@ -96,6 +96,8 @@ export class Session implements Workspace {
   #file = $state.raw<FileSystemFileHandle | null>(null);
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
   #elsewhere = $state.raw<Elsewhere | null>(null);
+  /** An add-on's way of keeping a lesson that is kept nowhere yet, if one has offered it. */
+  #keepNew: KeepNew | null = null;
   #stopListening: () => void;
 
   #mode = $state<Mode>('prep');
@@ -203,6 +205,16 @@ export class Session implements Workspace {
   keepElsewhere(elsewhere: Elsewhere): void {
     this.#file = null;
     this.#elsewhere = elsewhere;
+  }
+
+  /** What Save does with a lesson that is kept nowhere yet, in place of asking for a file on this Mac, or `null`. */
+  get keepNew(): KeepNew | null {
+    return this.#keepNew;
+  }
+
+  /** Has Save give a lesson that is kept nowhere yet to an add-on, or with `null` ask for a file on this Mac again. */
+  offerToKeepNew(keep: KeepNew | null): void {
+    this.#keepNew = keep;
   }
 
   /** The lesson's name: its file's name without the extension, or its title if it has no file yet. */

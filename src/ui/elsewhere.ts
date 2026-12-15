@@ -18,6 +18,12 @@ export interface Elsewhere {
   save(bytes: Uint8Array): Promise<void>;
 }
 
+/**
+ * An add-on's way of keeping a lesson that is kept nowhere yet, which Save then uses in place of asking
+ * for a file on this Mac. It asks the teacher whatever it must, and tells them itself if it could not.
+ */
+export type KeepNew = () => Promise<void>;
+
 /** Saving elsewhere failed for a reason worth telling the teacher. `message` is fit to show. */
 export class ElsewhereError extends Error {
   constructor(message: string, cause?: unknown) {

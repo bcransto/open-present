@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { about, contents, replace } from '../../../../src/addons/drive-link/drive';
+import { about, contents, create, replace } from '../../../../src/addons/drive-link/drive';
 import type { Fetch } from '../../../../src/addons/drive-link/drive';
 
 type Asked = Parameters<Fetch>[1] & { url: string };
@@ -116,5 +116,42 @@ describe('saving over a Drive file', () => {
     expect(await replace(file, BYTES, 'token', ended.fetch)).toEqual({ kind: 'signed-out' });
     const gone = driveSaying(answer(404));
     expect(await replace(file, BYTES, 'token', gone.fetch)).toEqual({ kind: 'not-found' });
+  });
+});
+
+describe('making a new file in a Drive folder', () => {
+  const text = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes);
+
+  it('tells Drive its name and folder, sends it where Drive says, and gives the file as it is now', async () => {
+    const drive = driveSaying(answer(200, {}, { Location: 'https://upload.example/session-2' }), answer(200, { ...CELLS, id: 'file-2', name: 'Atoms.op' }));
+    expect(await create('Atoms.op', 'folder-1', BYTES, 'token', drive.fetch)).toMatchObject({ kind: 'saved', file: { id: 'file-2', name: 'Atoms.op' } });
+    const [start, sent] = drive.asked;
+    expect(start!.method).toBe('POST');
+    expect(start!.url).toContain('https://www.googleapis.com/upload/drive/v3/files?');
+    expect(start!.url).toContain('uploadType=resumable');
+    expect(start!.url).toContain('supportsAllDrives=true');
+    expect(start!.headers['Content-Type']).toBe('application/json; charset=UTF-8');
+    expect(JSON.parse(text(start!.body))).toEqual({ name: 'Atoms.op', parents: ['folder-1'] });
+    expect(sent).toMatchObject({ url: 'https://upload.example/session-2', method: 'PUT', body: BYTES });
+  });
+
+  it('sends the file and its name together when Drive gives nowhere to send it', async () => {
+    const drive = driveSaying(answer(200), answer(200, CELLS));
+    expect(await create('Atoms.op', 'folder-1', BYTES, 'token', drive.fetch)).toMatchObject({ kind: 'saved' });
+    const sent = drive.asked[1]!;
+    expect(sent.url).toContain('uploadType=multipart');
+    const boundary = /boundary=(.+)$/.exec(sent.headers['Content-Type']!)![1]!;
+    const parts = text(sent.body).split(`--${boundary}`);
+    expect(parts).toHaveLength(4);
+    expect(parts[1]).toContain('{"name":"Atoms.op","parents":["folder-1"]}');
+    expect(parts[2]!.endsWith(`\r\n\r\n${text(BYTES)}\r\n`)).toBe(true);
+    expect(parts[3]).toBe('--');
+  });
+
+  it('says when Drive would not make it', async () => {
+    const refused = driveSaying(answer(403, { error: { message: 'Insufficient permissions for the specified parent.' } }));
+    expect(await create('Atoms.op', 'folder-1', BYTES, 'token', refused.fetch)).toEqual({ kind: 'failed', message: 'Insufficient permissions for the specified parent.' });
+    const ended = driveSaying(answer(401));
+    expect(await create('Atoms.op', 'folder-1', BYTES, 'token', ended.fetch)).toEqual({ kind: 'signed-out' });
   });
 });

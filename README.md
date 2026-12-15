@@ -442,22 +442,30 @@ put items in the File menu, and that is all it is given. An
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item
 for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
 it is fetched or run, and in a browser where it could not work it is not offered. Google Drive's
-add-on is of another kind, asked for by the page's address: it runs in a page opened for a lesson
-in Drive and in no other, and has nothing in the File menu to turn it on or off. Add-ons start once
+add-on is of another kind, asked for by the page's address: opening a lesson from Drive turns it
+on, which is remembered on this Mac, and until then the File menu has nothing for it. Once on, the
+menu has **Turn Off Google Drive**. Add-ons start once
 the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
 for good, delete its folder and its line in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
 Epson projector, which is for one classroom's setup, and one for lessons kept in Google Drive.
 
 **Lessons in Google Drive.** For a school that keeps its lessons in Google Drive. A lesson is
 opened straight from Drive in the browser and Save sends it back to the same Drive file. Nothing of
-it is kept on the Mac, and Google Drive for desktop is not needed. The add-on that does it runs only
-in a page opened for a lesson in Drive, so anyone who opens the app any other way never meets it.
+it is kept on the Mac, and Google Drive for desktop is not needed. The add-on that does it is turned
+on the first time a lesson is opened from Drive in a browser, so anyone who never does never meets it.
 
 - **Opening.** In Google Drive, right-click a lesson and choose **Open with > OpenPresent**. That
   needs the OpenPresent app installed from the Google Workspace Marketplace for the account. Drive
   opens the app with the file named in the address. The address then shows the lesson as
   `…/open-present/?drive_id=1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq`, which can be reloaded or kept as
   a bookmark. A lesson in a shared drive, or one shared with the teacher, opens the same way.
+- **Opening from inside the app.** Once the add-on is on, **File > Open from Google Drive…** shows
+  Google's own window for choosing in Drive, with My Drive and the shared drives, and opens the
+  lesson chosen there. **File > Open** opens a file on this Mac, as ever.
+- **Saving a new lesson.** Once the add-on is on, Save asks a lesson that is kept nowhere yet for
+  its name, and then for a folder in Google's window, and makes the file in that folder. From then
+  on Save sends the lesson to that file. **File > Save to Google Drive…** does the same for any
+  lesson, as a new file. **Save As** keeps a lesson on this Mac, as ever.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for
@@ -471,15 +479,23 @@ in a page opened for a lesson in Drive, so anyone who opens the app any other wa
   then on it is kept there and not in Drive.
 - **Reloading.** A reload opens the lesson from Drive again. One with changes that were not saved
   comes back with them, still the Drive file's.
-- **What it will not do.** A link to a lesson the teacher has never opened with Open with >
-  OpenPresent is not opened: Google lets the app see only those files, and the notice says to open
-  it from Drive. A new lesson cannot be started from Drive yet. Opening and saving need the network.
+- **A link to a lesson not yet opened here.** Google lets the app see only the files the teacher
+  has opened with it. A link to any other lesson, such as one a colleague sent, shows Google's
+  window with that lesson in it, and choosing it there opens it. After that the link opens it
+  directly.
+- **What it will not do.** Drive's own New > OpenPresent starts nothing yet: a new lesson is
+  started in the app and saved to Drive. The top of My Drive itself may not be offered as a folder
+  to save in. Two lessons of one name can be saved in one folder, as Drive allows. Opening and
+  saving need the network.
 - **The address.** The address names the lesson in the window for as long as it is kept in Drive.
   A new lesson, or one opened or saved some other way, takes the link off.
 
 The sign-in is the "OpenPresent" client in the school's Google Cloud project (`google.ts`), and
 only the school's accounts can use it. Google gives the app a file opened with Open with only when
-that client is in the same project as the Drive app's own settings. To take the add-on out, delete
+that client is in the same project as the Drive app's own settings. Google's window for choosing
+needs the Google Picker API turned on in that project, and an API key, also in `google.ts`, that
+is restricted to the Picker API and to the websites `https://bcransto.github.io/*` and
+`https://docs.google.com/*`. Google's window is fetched from Google when it is first shown. To take the add-on out, delete
 `src/addons/drive-link/` and its line in `src/addons/index.ts`.
 
 What follows is about the Epson setup only.
@@ -1397,7 +1413,7 @@ Not built: two Epson pens writing at the same time. They take turns.
 Not built: dragging one corner of a finished polygon to reshape it. A polygon is resized whole, by
 the box around it.
 
-Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), starting a new lesson from Drive, an installable offline app, an MCP server for Claude to
+Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), Drive's own New > OpenPresent, an installable offline app, an MCP server for Claude to
 read and edit lessons (the command line tool is how Claude builds lessons for now), importing
 `.flipchart` files, export to standalone HTML, and browsers other than Chrome.
 
