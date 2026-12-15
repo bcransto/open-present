@@ -30,13 +30,13 @@ export function blankPage(id: string, orientation: Orientation): Page {
   return { id, size: [width, height], background: null, objects: [] };
 }
 
-/** A new lesson: one empty portrait page and no assets. */
-export function blankLesson(title = 'Untitled Lesson'): LessonFile {
+/** A new lesson: one empty portrait page and no assets. It has a title only until it is saved, and then has its file's name. */
+export function blankLesson(): LessonFile {
   return {
     lesson: {
       format: FORMAT,
       formatVersion: FORMAT_VERSION,
-      title,
+      title: 'Untitled Lesson',
       pages: [blankPage('p1', 'portrait')],
     },
     assets: new Map(),

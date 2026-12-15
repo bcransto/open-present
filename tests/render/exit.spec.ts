@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page as Window } from '@playwright/test';
 import { LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isInkObject, isKnownObject, isShapeObject, isTextObject, readLessonFile } from '../../src/format';
@@ -44,6 +44,10 @@ import { op } from './helpers/tool';
  * with every object in the same box and the same picture of every page,
  * while preparing and while teaching. And the file must come through being
  * saved, opened and saved again unchanged.
+ *
+ * Both save the lesson under one name, which is not the PDF's, and the tool
+ * is told no title: the files are the same only if it titles a lesson by
+ * its file's name, as Save does.
  *
  * `cli.spec.ts` holds the tool to the app a step at a time: its last test
  * fails if there is a kind of step it does not use. This one goes by the
@@ -137,6 +141,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
   const RED = '#c0392b';
   const GREEN = '#1e7b34';
   const BLUE = '#0b6e8f';
+  // What the lesson is saved as, by both. Not the PDF's name, which is what a lesson from a PDF is called until it is saved.
+  const LESSON_TITLE = 'One of everything';
+  const LESSON_FILE = `${LESSON_TITLE}.op`;
+
   const PURPLE = '#6b3fa0';
   const PALE_GREEN = '#dff2e1';
   const PALE_YELLOW = '#fdf0c4';
@@ -204,7 +212,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     const save = async (): Promise<{ bytes: Uint8Array; lesson: Lesson }> => {
       await window.keyboard.press('Escape');
       await saveToDisk(window);
-      const bytes = (await readDiskFile(window, 'Exit.op'))!;
+      const bytes = (await readDiskFile(window, LESSON_FILE))!;
       return { bytes, lesson: readLessonFile(bytes).lesson };
     };
     /** Drags an object while teaching, from its middle, by an amount in screen pixels. A text box is dragged by the middle of its words. */
@@ -226,11 +234,11 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // ---- In the app, by hand ----
     await fakeDisk(window);
     await window.goto('./');
-    // The PDF's name is the lesson's, and so its file's: Exit. The tool is given a PDF of the same name
-    // below. The two files are the same bytes only because of that. A lesson's title is in its file, the
-    // app sets it to the name the file is saved under, and the tool does not: it keeps the PDF's name
-    // whatever --out says. So this test does not hold that the tool titles a lesson as the app would.
+    // The lesson is saved under a name that is not the PDF's. A lesson's title is in its file, and Save
+    // sets it to the name the file is saved under. The tool is given the same PDF and the same name for
+    // its file below, and no title: the two files are the same bytes only if it titles a lesson as Save does.
     await importPdf(window, 'Exit.pdf', PDF);
+    await setDisk(window, { saveAs: LESSON_FILE });
     await expect(counter(window)).toHaveText('1 / 2');
     await expect(window.locator('canvas.op-background')).toBeVisible();
 
@@ -342,7 +350,6 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await expect(window.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Group/);
     // And one of each kind is locked, by its padlock. The rectangle is a button, which must still work in Teach.
     for (const id of ['o1', 'o4', 'o7', 'o10', 'o12']) await row(id).getByRole('button', { name: 'Locked', exact: true }).click();
-
     // Page 2, as it is prepared: o14 to o20.
     await window.keyboard.press('Escape');
     await window.keyboard.press('PageDown');
@@ -759,7 +766,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
 
     const pdfFile = testInfo.outputPath('Exit.pdf');
     const stepsFile = testInfo.outputPath('steps.json');
-    const lessonFile = testInfo.outputPath('built.op');
+    const lessonFile = testInfo.outputPath(LESSON_FILE);
     const libraryFolder = testInfo.outputPath('Library');
     writeFileSync(pdfFile, PDF);
     writeFileSync(testInfo.outputPath('quarters.png'), quartersPng());
@@ -871,15 +878,16 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // ---- Saved, opened and saved again, unchanged ----
     // By the app: the file is opened from the disk and saved over itself.
     await turnTo(4);
-    await setDisk(window, { open: 'Exit.op' });
+    await setDisk(window, { open: LESSON_FILE });
     await window.keyboard.press('Meta+o');
     await expect(counter(window)).toHaveText('1 / 4');
-    await expect(lessonName(window)).toHaveText('Exit');
+    await expect(lessonName(window)).toHaveText(LESSON_TITLE);
     const savedAgain = await save();
     expect(Buffer.from(savedAgain.bytes).equals(Buffer.from(fromTheApp.bytes)), 'the app saves the file it opened as the same bytes').toBe(true);
-    // By the tool: the file is opened, no step is run, and it is saved beside itself.
+    // By the tool: the file is opened, no step is run, and it is saved under its own name in another folder.
     const noSteps = testInfo.outputPath('no-steps.json');
-    const again = testInfo.outputPath('again.op');
+    const again = testInfo.outputPath('again', LESSON_FILE);
+    mkdirSync(testInfo.outputPath('again'));
     writeFileSync(noSteps, '[]');
     await op('run', noSteps, '--lesson', lessonFile, '--out', again);
     expect(readFileSync(again).equals(Buffer.from(fromTheTool)), 'the tool saves the file it opened as the same bytes').toBe(true);

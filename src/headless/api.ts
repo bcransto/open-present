@@ -50,10 +50,11 @@ export const PAGE_AREA_IN_THE_APP = {
 
 export interface Headless {
   /** Starts a new lesson: one empty portrait page. */
-  create(title?: string): void;
+  create(): void;
   /**
    * Starts a new lesson from the bytes of a PDF, as New from PDF does in the
-   * app: one page for each page of the PDF, and named after the file.
+   * app: one page for each page of the PDF, and named after the PDF until it
+   * is saved.
    *
    * @param fileName the PDF's file name, such as `Energy Transfer.pdf`
    */
@@ -80,8 +81,15 @@ export interface Headless {
   libraryFile(name: string, fileNames: string[]): string | null;
   /** What is in the open lesson, with the box every object covers. */
   describe(): LessonDescription;
-  /** The open lesson as the bytes of a `.op` file. */
-  save(): Base64;
+  /**
+   * The open lesson as the bytes of a `.op` file, saved as the app's Save
+   * saves one: its title becomes the name of the file it is saved as, by the
+   * function the app asks. A lesson has no title of its own to keep, in the
+   * app or here.
+   *
+   * @param fileName the name of the file it is being saved as, such as `Energy Transfer.op`
+   */
+  save(fileName: string): Base64;
   /**
    * Draws a page, as the app shows it while preparing or while teaching, and
    * resolves once it is fully drawn. The sheet is then `.op-page` on this page.

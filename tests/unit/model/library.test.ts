@@ -116,7 +116,7 @@ describe('reading a file from the library folder', () => {
   });
 
   it('takes any lesson of one page for an item, whoever made it', () => {
-    const { lesson } = blankLesson('By hand');
+    const { lesson } = blankLesson();
     const box: LessonObject = { id: 'o1', type: 'shape', shape: 'rect', layer: 'middle', z: 0, x: 40, y: 40, width: 50, height: 50, fill: null, stroke: '#000000', strokeWidth: 1 };
     const file: LessonFile = { lesson: { ...lesson, pages: [{ ...lesson.pages[0]!, objects: [box] }] }, assets: new Map() };
     expect(readLibraryItem(writeLessonFile(file))).toMatchObject({ ok: true });

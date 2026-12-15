@@ -218,7 +218,7 @@ for (const count of SIZES) {
     const lessonFile = `${outDir}ink-${count}.op`;
     writeFileSync(stepsFile, JSON.stringify(inkLesson(count)));
     const started = Date.now();
-    await op('run', stepsFile, '--out', lessonFile, '--title', `Ink ${count}`);
+    await op('run', stepsFile, '--out', lessonFile);
     const building = Date.now() - started;
     const bytes = new Uint8Array(readFileSync(lessonFile));
     const { lesson } = readLessonFile(bytes);

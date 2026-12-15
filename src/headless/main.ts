@@ -1,5 +1,5 @@
 import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
-import { COVER_STRIP, CommandError, LessonDocument, blankLesson, furthestCoverEdge, hiddenOn, itemFileName, takenAs } from '../model';
+import { COVER_STRIP, CommandError, LessonDocument, blankLesson, furthestCoverEdge, hiddenOn, itemFileName, takenAs, titleFromFileName } from '../model';
 import type { StoredPicture } from '../model';
 import { PAGE_GUTTER, fitPage } from '../view/fit';
 import { PageView } from '../view/page-view';
@@ -30,8 +30,8 @@ function settle(): void {
 settle();
 
 const headless: Headless = {
-  create(title) {
-    doc = new LessonDocument(blankLesson(title));
+  create() {
+    doc = new LessonDocument(blankLesson());
     settle();
   },
 
@@ -86,7 +86,9 @@ const headless: Headless = {
     return describeLesson(doc.lesson, view.measureText);
   },
 
-  save() {
+  save(fileName) {
+    // The lesson's title follows the name of its file, as when the app saves it.
+    doc.retitle(titleFromFileName(fileName));
     return toBase64(writeLessonFile({ lesson: doc.lesson, assets: doc.assets }));
   },
 

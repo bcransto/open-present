@@ -31,10 +31,6 @@ describe('blankLesson', () => {
     expect(assets.size).toBe(0);
   });
 
-  it('takes a title', () => {
-    expect(blankLesson('Waves').lesson.title).toBe('Waves');
-  });
-
   it('survives a save and reopen', () => {
     const file = blankLesson();
     expect(readLessonFile(writeLessonFile(file)).lesson).toEqual(file.lesson);

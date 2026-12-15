@@ -323,6 +323,56 @@ test.describe('the tool says what is in a lesson', () => {
  * file to the byte, every object in the same box, and the same picture of the
  * page, while preparing and while teaching.
  */
+test.describe('the tool titles a lesson by the name of its file, as the app\'s Save does', () => {
+  const titleOf = (path: string): string => readLessonFile(new Uint8Array(readFileSync(path))).lesson.title;
+  const steps = (testInfo: TestInfo, list: Step[]): string => {
+    const stepsFile = testInfo.outputPath('steps.json');
+    writeFileSync(stepsFile, JSON.stringify(list));
+    return stepsFile;
+  };
+
+  test('a new lesson, one started from a lesson, and one started from a PDF', async ({}, testInfo) => {
+    const stepsFile = steps(testInfo, [{ do: 'addText', at: [60, 50], words: 'Joules' }]);
+
+    const first = testInfo.outputPath('Energy Transfer.op');
+    const report = JSON.parse(await op('run', stepsFile, '--out', first)) as { lesson: LessonDescription };
+    expect(titleOf(first)).toBe('Energy Transfer');
+    // What the run prints is the lesson as it was saved.
+    expect(report.lesson.title).toBe('Energy Transfer');
+
+    // Saved under another name, a lesson takes that name, as with Save As. Nothing else about it changes.
+    const second = testInfo.outputPath('Forces.op');
+    await op('run', steps(testInfo, []), '--lesson', first, '--out', second);
+    expect(titleOf(second)).toBe('Forces');
+    const lessonIn = (path: string): Lesson => readLessonFile(new Uint8Array(readFileSync(path))).lesson;
+    expect({ ...lessonIn(second), title: 'Energy Transfer' }).toEqual(lessonIn(first));
+
+    // Saved under the name it has, it is the file it was, to the byte.
+    mkdirSync(testInfo.outputPath('again'));
+    const again = testInfo.outputPath('again', 'Energy Transfer.op');
+    await op('run', steps(testInfo, []), '--lesson', first, '--out', again);
+    expect(readFileSync(again).equals(readFileSync(first)), 'opened and saved under its own name, the file is the same bytes').toBe(true);
+
+    // New from PDF names a lesson after the PDF, until it is saved: then it has its file's name.
+    const pdfFile = testInfo.outputPath('Worksheet.pdf');
+    writeFileSync(pdfFile, buildPdf([{ width: 612, height: 792, gray: 0.95, text: 'Worksheet' }]));
+    const third = testInfo.outputPath('Motion.op');
+    await op('run', steps(testInfo, []), '--pdf', pdfFile, '--out', third);
+    expect(titleOf(third)).toBe('Motion');
+  });
+
+  test('and has no other way to give one a title, as the app has none', async ({}, testInfo) => {
+    const out = testInfo.outputPath('Named.op');
+    const failure = await op('run', steps(testInfo, []), '--out', out, '--title', 'Something else').then(
+      () => null,
+      (error: { stderr: string; code: number }) => error,
+    );
+    expect(failure?.code).toBe(1);
+    expect(failure?.stderr).toContain("Unknown option '--title'");
+    expect(existsSync(out)).toBe(false);
+  });
+});
+
 test.describe('a lesson built by the tool is the lesson the app builds', () => {
   // Tall enough that the whole page is in view, so the app's picture is of all of it.
   test.use({ viewport: { width: 1100, height: 1400 }, deviceScaleFactor: 2 });
@@ -332,11 +382,14 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
     await fakeDisk(page);
     await page.goto('./');
     const action = page.getByRole('region', { name: 'Action' });
+    // Saved under a name of its own, which is then the lesson's title. The tool saves under the same name
+    // below, and the two files are the same bytes only if it titles its lesson the same way.
+    await setDisk(page, { saveAs: 'The joule.op' });
     const save = async (): Promise<Uint8Array> => {
       await page.keyboard.press('Escape');
       await page.keyboard.press('Meta+s');
       await expect(page.locator('header .state')).toHaveCount(0);
-      return (await readDiskFile(page, 'Untitled Lesson.op'))!;
+      return (await readDiskFile(page, 'The joule.op'))!;
     };
 
     await addText(page, 60, 50, 'What is energy measured in?');
@@ -386,7 +439,7 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
       { do: 'undo' },
     ];
     const stepsFile = testInfo.outputPath('steps.json');
-    const lessonFile = testInfo.outputPath('built.op');
+    const lessonFile = testInfo.outputPath('The joule.op');
     writeFileSync(stepsFile, JSON.stringify(steps));
     const report = JSON.parse(await op('run', stepsFile, '--out', lessonFile)) as { steps: StepResult[]; lesson: LessonDescription };
 
@@ -1173,7 +1226,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
 
     const pdfFile = testInfo.outputPath('Forces.pdf');
     const stepsFile = testInfo.outputPath('steps.json');
-    const lessonFile = testInfo.outputPath('built.op');
+    // Under the name the app saved it, since a lesson is titled by its file's name.
+    const lessonFile = testInfo.outputPath('Forces.op');
     const pictures = testInfo.outputPath('pictures');
     const libraryFolder = testInfo.outputPath('Library');
     writeFileSync(pdfFile, PDF);

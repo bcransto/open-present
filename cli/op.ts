@@ -38,9 +38,11 @@ const USAGE = `Usage:
       Draws one page to a picture, as the app shows it while preparing or teaching.
   op draw <lesson.op> --all --out <folder> [how to draw]
       Draws every page, to page-1.png, page-2.png and so on in the folder.
-  op run <steps.json> --out <lesson.op> [--lesson <start.op> | --pdf <start.pdf>] [--title <title>] [--library <folder>] [--draw <folder>] [how to draw]
+  op run <steps.json> --out <lesson.op> [--lesson <start.op> | --pdf <start.pdf>] [--library <folder>] [--draw <folder>] [how to draw]
       Runs a list of steps and saves the result. It starts from an empty lesson, from
       a lesson given, or from a PDF, which gives one page for each of its pages.
+      The lesson is titled by the name of the file it is saved as, as the app's
+      Save titles it: Energy Transfer.op holds the lesson Energy Transfer.
       A picture that a step adds is read from the file the step names, looked
       for from the folder the list of steps is in.
       With --library, steps can save objects to that folder as library items and
@@ -279,7 +281,6 @@ async function main(): Promise<void> {
       density: { type: 'string' },
       lesson: { type: 'string' },
       pdf: { type: 'string' },
-      title: { type: 'string' },
       draw: { type: 'string' },
       library: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
@@ -361,7 +362,7 @@ async function main(): Promise<void> {
         const { call } = await open(1);
         if (start) await call('open', start.toString('base64'));
         else if (pdf) await call('createFromPdf', pdf.toString('base64'), basename(values.pdf!));
-        else await call('create', values.title);
+        else await call('create');
         // The library items the steps name, read from the library folder, each once. Which file holds an
         // item of a name is for the page to say, as the app says it.
         let library: Record<string, string> | null = null;
@@ -375,7 +376,7 @@ async function main(): Promise<void> {
           }
         }
         const { results, saved: savedToLibrary } = await call('run', steps, pictureFiles, library);
-        const saved = await call('save');
+        const saved = await call('save', basename(out));
         // The lesson and the items the steps saved to the library are saved together, or not at all: a lesson
         // that says it placed an item the folder never got, or the other way about, would be out of step.
         // The lesson is moved into place first, as it is what the run was for. Everything is on disk before
