@@ -1407,10 +1407,10 @@ fails.
   when the library was built, is read by a unit test, as a fixture is: `tests/library/`.
 - **Revealer tests**, in `revealer.spec.ts`, turn the revealer on and off, pull its cover with the
   mouse and with one emulated finger, and reload the window to see that on or off was remembered.
-- **Panel tests**, in `panels.spec.ts`, hide and show each side panel by its button and both by
-  their key, measure the page area each time, and reload the window to see what was remembered.
   No test puts two fingers on the cover. The one about scrolling over it turns the mouse's wheel,
   which is how the classroom panel sends two fingers, and says so in its name.
+- **Panel tests**, in `panels.spec.ts`, hide and show each side panel by its button and both by
+  their key, measure the page area each time, and reload the window to see what was remembered.
 - **Epson pen tests**, in `epson-pens.spec.ts`, put a stand-in where Chrome's reader of USB devices
   is, and feed it reports as the projector sends them. From the report on it is the app's own
   code, so they prove that a pen draws where it is put, taps buttons and menus, keeps its own
