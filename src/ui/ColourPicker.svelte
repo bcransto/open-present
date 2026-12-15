@@ -1,39 +1,11 @@
-<script lang="ts" module>
-  export interface NamedColour {
-    value: string;
-    name: string;
-  }
-
-  /** Strong colours, for text and outlines. */
-  export const STRONG_COLOURS: NamedColour[] = [
-    { value: '#1c2530', name: 'Ink' },
-    { value: '#c0392b', name: 'Red' },
-    { value: '#b35c00', name: 'Orange' },
-    { value: '#1e7b34', name: 'Green' },
-    { value: '#0b6e8f', name: 'Blue' },
-    { value: '#6b3fa0', name: 'Purple' },
-    { value: '#7a8490', name: 'Grey' },
-    { value: '#ffffff', name: 'White' },
-  ];
-
-  /** Pale colours, for filling a shape that has a label or sits over print. */
-  export const FILL_COLOURS: NamedColour[] = [
-    { value: '#d6ecf3', name: 'Pale blue' },
-    { value: '#dff2e1', name: 'Pale green' },
-    { value: '#fdf0c4', name: 'Pale yellow' },
-    { value: '#fde2de', name: 'Pale red' },
-    { value: '#e9e2f5', name: 'Pale purple' },
-    { value: '#ffffff', name: 'White' },
-    { value: '#7a8490', name: 'Grey' },
-    { value: '#1c2530', name: 'Ink' },
-  ];
-</script>
-
 <script lang="ts">
+  import { STRONG_COLOURS } from '../model';
+  import type { NamedColour } from '../model';
+
   interface Props {
     /** The colour in use, as a hex string, or `null` for none. */
     value: string | null;
-    colours?: NamedColour[];
+    colours?: readonly NamedColour[];
     /** Offers "None" as a choice. */
     allowNone?: boolean;
     /** The id of the element that names this group, such as its row label. */

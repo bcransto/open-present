@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
-import { fakeDisk, readDiskFile, setDisk, writeDiskFile } from './helpers/disk';
+import type { ShapeObject } from '../../src/format';
+import { isPickedColour } from '../../src/model';
+import { fakeDisk, readDiskFile, saveToDisk, setDisk, writeDiskFile } from './helpers/disk';
 import { clickPage, drag, expectTool, placeOf, prep, sheet, teach, toolButton, undoButton } from './helpers/page';
 
 /** Shapes saved on the page, not counting one that is being drawn. */
@@ -217,6 +219,21 @@ test.describe('a drawn shape', () => {
     await width.fill('');
     await width.press('Enter');
     await expect(width).toHaveValue('0');
+  });
+
+  test('takes Another colour as # and six hex digits in small letters, which is all a colour control gives', async ({ page }) => {
+    // Chrome's colour window cannot be driven from a test. Its field is handed a colour in capitals, as nothing
+    // but a script can hand it one, and tells the app it changed, as the window does when a colour is chosen.
+    for (const group of ['Fill', 'Outline']) {
+      await page.getByRole('group', { name: group }).getByLabel('Another colour').evaluate((field: HTMLInputElement) => {
+        field.value = '#AB12CD';
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+    await saveToDisk(page);
+    const [shape] = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!).lesson.pages[0]!.objects as ShapeObject[];
+    expect([shape!.fill, shape!.stroke]).toEqual(['#ab12cd', '#ab12cd']);
+    expect([shape!.fill, shape!.stroke].every(isPickedColour)).toBe(true);
   });
 
   test('can be deleted, and brought back', async ({ page }) => {

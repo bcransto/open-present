@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isShapeObject } from '../format';
-  import { OUTLINE_WIDTH_STEP, WIDEST_OUTLINE, outlineWidthFrom } from '../model';
-  import ColourPicker, { FILL_COLOURS } from './ColourPicker.svelte';
+  import { FILL_COLOURS, OUTLINE_WIDTH_STEP, WIDEST_OUTLINE, outlineWidthFrom } from '../model';
+  import ColourPicker from './ColourPicker.svelte';
   import PolygonSides from './PolygonSides.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
   import type { Session } from './session.svelte';
