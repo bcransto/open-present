@@ -315,13 +315,17 @@ function textHeld(text: TextObject, page: Page, measureText: TextMeasurer): Held
 const FLIP_FIELD = { horizontal: 'flipHorizontal', vertical: 'flipVertical' } as const satisfies Record<Axis, keyof ImageObject>;
 
 /**
- * The ways a picture is drawn mirrored within its own box: left to right
- * (`horizontal`), top to bottom (`vertical`), both or neither. A field that
- * is absent or `false` means it is not. Whatever draws a picture, or says
- * what a lesson holds, asks here.
+ * The ways an object is drawn mirrored within its own box: left to right
+ * (`horizontal`), top to bottom (`vertical`), both or neither. Only a picture
+ * ever is, by its two fields, where absent or `false` means it is not. Every
+ * other kind is never mirrored, whatever fields it carries: a flipped line,
+ * stroke or polygon has its points where the flip left them, and a kind from
+ * a newer build is not this build's to read. Whatever draws a picture, or
+ * says what a lesson holds, asks here.
  */
-export function mirroredAcross(picture: ImageObject): Axis[] {
-  return (['horizontal', 'vertical'] satisfies Axis[]).filter((across) => picture[FLIP_FIELD[across]] === true);
+export function mirroredAcross(object: LessonObject): Axis[] {
+  if (!isKnownObject(object) || object.type !== 'image') return [];
+  return (['horizontal', 'vertical'] satisfies Axis[]).filter((across) => object[FLIP_FIELD[across]] === true);
 }
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };

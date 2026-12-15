@@ -346,6 +346,15 @@ describe('a picture', () => {
     expect(flipPatch({ ...picture, flipVertical: false } as LessonObject, 'vertical')).toEqual({ flipVertical: true });
   });
 
+  it('is asked of any object, and only a picture is ever mirrored, whatever fields another kind carries', async () => {
+    const { text, shape, line, ink } = await oneOfEach();
+    for (const object of [text, shape, line, ink, star]) {
+      expect(mirroredAcross(object), object.type).toEqual([]);
+      // A field this build keeps and does not read on that kind, or one a newer build wrote on a kind of its own.
+      expect(mirroredAcross({ ...object, flipHorizontal: true, flipVertical: true } as LessonObject), object.type).toEqual([]);
+    }
+  });
+
   it('is flipped as it is seen when it is turned: mirrored in its own box and turned the other way by as much, about its middle', () => {
     const turned = { ...picture, ...turnPatchOf(picture, 90, page, noText)! } as LessonObject;
     // On its side it covers 65 to 215 across and 35 to 235 down. Mirrored left to right, it is on its other side in the same place.

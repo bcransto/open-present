@@ -1,4 +1,4 @@
-import { clipAssets, isInkObject, isKnownObject, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
+import { clipAssets, isInkObject, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
 import type { InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
@@ -1147,7 +1147,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         group: object.group ?? null,
         showsOrHides: [...tapTargets(object)],
         turned: rotationOf(object),
-        mirrored: isKnownObject(object) && object.type === 'image' ? mirroredAcross(object) : [],
+        mirrored: mirroredAcross(object),
         box: boundsOf(object, page, measureText),
       })),
     })),
