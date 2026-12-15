@@ -776,6 +776,14 @@ describe('a step for each thing a person can do in the app', () => {
     ]);
   });
 
+  it('refuses a label with a line break in it, which the app\'s label field cannot hold', () => {
+    const context = built();
+    expect(() => runSteps(context, [{ do: 'labelShapes', ids: ['o2'], label: 'Tap\nme' }])).toThrow(
+      'Step 1 (labelShapes) could not be done. label must be on one line: the app gives a label no line break.',
+    );
+    expect(object<ShapeObject>(context, 'o2').label).toBe('Reveal');
+  });
+
   it('refuses ink in a colour or of a width the pen is not offered in, and says which it is', () => {
     const context = built();
     const attempt = (pen: object) => () => runSteps(context, [{ do: 'drawStroke', pen, points: [[1, 1], [20, 20]] }]);

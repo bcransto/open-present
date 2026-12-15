@@ -90,6 +90,7 @@ export {
   isOutlined,
   isTooSmallToDraw,
   labelColourOn,
+  labelRefused,
   outlineWidthFrom,
   paintRefused,
   shapeBounds,

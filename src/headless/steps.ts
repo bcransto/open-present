@@ -33,6 +33,7 @@ import {
   itemFileName,
   itemNameOf,
   keepsProportions,
+  labelRefused,
   libraryItemOf,
   objectName,
   paintRefused,
@@ -140,7 +141,7 @@ export type Step =
   | { do: 'addShape'; page?: number; box: ShapeBox; shape?: ShapeKind; style?: Partial<Omit<ShapeStyle, 'shape'>>; inClass?: boolean }
   /** Changes the fill and outline of the shapes and polygons among these objects, and the kind of the shapes. */
   | { do: 'restyleShapes'; page?: number; ids: string[]; style: Partial<ShapeStyle> }
-  /** Sets the label of shapes. An empty label takes it off. */
+  /** Sets the label of shapes. An empty label takes it off. A label is one line, as the label field is. */
   | { do: 'labelShapes'; page?: number; ids: string[]; label: string }
 
   // ---- Polygons ----
@@ -657,6 +658,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   labelShapes({ doc }, step) {
     const page = pageFor(doc, step.page);
     objectsOn(page, step.ids);
+    // The label field is one line. What is no words at all is the format's to refuse.
+    const why = typeof step.label === 'string' ? labelRefused(step.label) : null;
+    if (why !== null) throw new CommandError(why);
     return { did: carryOut(doc, edit.labelShapes(page, step.ids, step.label)) };
   },
 

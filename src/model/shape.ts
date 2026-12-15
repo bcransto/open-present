@@ -61,6 +61,16 @@ export function paintRefused(given: Readonly<Partial<Record<keyof Paint, unknown
 
 export const DEFAULT_SHAPE_STYLE: Readonly<ShapeStyle> = { shape: 'rect', ...DEFAULT_PAINT };
 
+/**
+ * Why a label is not what the label field gives, in words for whoever asked
+ * for it, or `null` if it is. The field is one line, and Chrome takes the
+ * line breaks out of anything put in it, so a label never has one. A lesson
+ * saved with one keeps it.
+ */
+export function labelRefused(label: string): string | null {
+  return /[\r\n]/.test(label) ? 'label must be on one line: the app gives a label no line break.' : null;
+}
+
 /** The size of a shape's label, in points. The format has no field for it. */
 export const SHAPE_LABEL_FONT_SIZE = 14;
 

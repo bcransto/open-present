@@ -10,6 +10,7 @@ import {
   isInvisibleShape,
   isTooSmallToDraw,
   labelColourOn,
+  labelRefused,
   outlineWidthFrom,
   paintRefused,
   shapeBounds,
@@ -207,5 +208,15 @@ describe('paintRefused', () => {
       expect(paintRefused({ fill: value })).toBe(`fill ${colour}`);
       expect(paintRefused({ stroke: value })).toBe(`stroke ${colour}`);
     }
+  });
+});
+
+describe('labelRefused', () => {
+  it('refuses nothing the label field gives: words on one line, or nothing, which takes a label off', () => {
+    for (const label of ['Reveal', '', '  Tap me  ', 'One\ttwo']) expect(labelRefused(label)).toBeNull();
+  });
+
+  it('refuses a label with a line break in it, which the label field cannot hold', () => {
+    for (const label of ['One\ntwo', 'One\r\ntwo', 'One\r', '\n']) expect(labelRefused(label)).toBe('label must be on one line: the app gives a label no line break.');
   });
 });

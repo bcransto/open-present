@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import type { ShapeObject } from '../../src/format';
-import { isPickedColour } from '../../src/model';
+import { isPickedColour, labelRefused } from '../../src/model';
 import { fakeDisk, readDiskFile, saveToDisk, setDisk, writeDiskFile } from './helpers/disk';
 import { clickPage, drag, expectTool, placeOf, prep, sheet, teach, toolButton, undoButton } from './helpers/page';
 
@@ -267,6 +267,18 @@ test.describe('a drawn shape', () => {
     await page.getByLabel('Label').fill('');
     await page.getByLabel('Label').press('Enter');
     await expect(label).toHaveText('');
+  });
+
+  test('has a label on one line, whatever is put in the label field', async ({ page }) => {
+    // Typing cannot put a line break in the field. A script hands it one, as a paste of two lines would.
+    await page.getByLabel('Label').evaluate((field: HTMLInputElement) => {
+      field.value = 'Tap\nme\r\nnow';
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await saveToDisk(page);
+    const [shape] = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!).lesson.pages[0]!.objects as ShapeObject[];
+    expect(shape!.label).toBe('Tapmenow');
+    expect(labelRefused(shape!.label!)).toBeNull();
   });
 
   test('has a label that can be read on a dark fill', async ({ page }) => {
