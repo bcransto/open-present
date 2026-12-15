@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { fakeDisk } from './helpers/disk';
-import { expectTool, placeOf, sheet, stroke, toolButton, viewport } from './helpers/page';
+import { expectTool, placeOf, sheet, stroke, teach, toolButton, viewport } from './helpers/page';
 
 /**
  * An Epson projector's pens reach the app as USB reports that Chrome reads,
@@ -178,6 +178,9 @@ async function penStroke(page: Page, which: 1 | 2, ...points: Array<[number, num
 const ink = (page: Page) => page.locator('.op-ink');
 const colourOf = (page: Page, nth: number): Promise<string> =>
   ink(page).nth(nth).locator('path').evaluate((path) => getComputedStyle(path).fill);
+/** What was drawn while teaching, which is kept apart from what the lesson was prepared with. */
+const classInk = (page: Page) => page.locator('.op-class-ink path:not(.op-ink-drawing)');
+const classColourOf = (page: Page, nth: number): Promise<string> => classInk(page).nth(nth).evaluate((path) => getComputedStyle(path).fill);
 const preset = (page: Page, name: string) => page.getByRole('group', { name: 'Pen colour' }).getByRole('button', { name });
 const BLACK = 'rgb(28, 37, 48)';
 const RED = 'rgb(192, 57, 43)';
@@ -329,6 +332,75 @@ test.describe("an Epson projector's pens", () => {
     await pressButton(page, 2, 400, 300);
     await expectTool(page, 'Select');
     await pen(page, 2, 'near', 400, 300);
+  });
+
+  test('while teaching, take the next colour at a click of the button, each pen its own, and come round to the first again', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('b');
+    await pressButton(page, 1, 400, 300);
+    await letGo(page, 1, 400, 300);
+    // The click waits to see that no second follows, and then the presets show the pen's new colour.
+    await expect(preset(page, 'Red')).toHaveAttribute('aria-pressed', 'true');
+    await penStroke(page, 1, [100, 100], [300, 100]);
+    await penStroke(page, 2, [100, 200], [300, 200]);
+    await expect(classInk(page)).toHaveCount(2);
+    expect(await classColourOf(page, 0)).toBe(RED);
+    expect(await classColourOf(page, 1)).toBe(BLACK);
+    // Nothing was undone, and the tool is as it was.
+    await expectTool(page, 'Pen');
+
+    // Four more clicks, each left to be a single one, come round to black.
+    for (const name of ['Blue', 'Green', 'Highlighter', 'Black']) {
+      await pressButton(page, 1, 400, 300);
+      await letGo(page, 1, 400, 300);
+      await expect(preset(page, name)).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+
+  test('while teaching, swap the pen and the arrow at two clicks of the button, and change no colour', async ({ page }) => {
+    await teach(page);
+    await expectTool(page, 'Select');
+    await pressButton(page, 1, 400, 300);
+    await letGo(page, 1, 400, 300);
+    await pressButton(page, 1, 400, 300);
+    await letGo(page, 1, 400, 300);
+    await expectTool(page, 'Pen');
+    // Long enough for a single click to have been taken, had one been.
+    await page.waitForTimeout(600);
+    await expect(preset(page, 'Black')).toHaveAttribute('aria-pressed', 'true');
+    await penStroke(page, 1, [100, 100], [300, 100]);
+    expect(await classColourOf(page, 0)).toBe(BLACK);
+
+    await pressButton(page, 1, 400, 300);
+    await letGo(page, 1, 400, 300);
+    await pressButton(page, 1, 400, 300);
+    await letGo(page, 1, 400, 300);
+    await expectTool(page, 'Select');
+  });
+
+  test('while teaching, undo when the button is held, without waiting for it to be let go, and keep the tool', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(classInk(page)).toHaveCount(1);
+    await pressButton(page, 1, 400, 300);
+    await expect(classInk(page)).toHaveCount(0);
+    await letGo(page, 1, 400, 300);
+    await expectTool(page, 'Pen');
+  });
+
+  test('while teaching, rub out with the button held as when preparing', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(classInk(page)).toHaveCount(1);
+    const box = (await sheet(page).boundingBox())!;
+    await pressButton(page, 1, box.x + 200, box.y + 140);
+    await pen(page, 1, 'held', box.x + 200, box.y + 200);
+    await pen(page, 1, 'held', box.x + 200, box.y + 260);
+    await letGo(page, 1, box.x + 200, box.y + 260);
+    await expect(classInk(page)).toHaveCount(0);
+    await expectTool(page, 'Pen');
   });
 
   test('press nothing with the touch the projector makes up when the button is clicked over a button', async ({ page }) => {

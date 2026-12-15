@@ -532,8 +532,14 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   same thing, and neither went anywhere: two quick strokes are not one.
 - **The button on a pen's side.** Held while the pen is swept over the page, the pen rubs out
   instead, whatever tool is in hand, and is that tool again when the button is let go. The pen
-  need not touch the screen for this. Clicked, the button undoes. Held for half a second with the
-  pen kept still, it swaps the Pen tool for Select, or any other tool for the Pen. The projector
+  need not touch the screen for this. That is so in both modes, and the rest depends on the mode.
+  In **Prep**: clicked, the button undoes. Held for half a second with the pen kept still, it
+  swaps the Pen tool for Select, or any other tool for the Pen. In **Teach**: clicked once, it
+  gives that pen its next colour, in the order of the presets and round to the first again.
+  Clicked twice, it swaps the Pen tool for Select, or any other tool for the Pen. Held for half a
+  second with the pen kept still, it undoes. A single click takes effect four tenths of a second
+  after it, which is how long a second click is waited for. Between the two clicks of a double
+  click a pen that is touching the screen has to be lifted from it. The projector
   only sees the button while the pen is within a few inches of the screen, so none of this works
   from across the room. And while the button is pressed the projector reports a touch whether
   there is one or not, so the app cannot tell a pen that is touching from one that is near: a
@@ -1299,7 +1305,8 @@ fails.
 - **Epson pen tests**, in `epson-pens.spec.ts`, put a stand-in where Chrome's reader of USB devices
   is, and feed it reports as the projector sends them. From the report on it is the app's own
   code, so they prove that a pen draws where it is put, taps buttons and menus, keeps its own
-  colour, and that the button on its side rubs out, undoes, swaps tools, and drops a stroke it is
+  colour, and that the button on its side rubs out, undoes, swaps tools, changes the colour while
+  teaching, and drops a stroke it is
   pressed in the middle of. They also unplug the stand-in and plug it in after the window has
   opened, refuse it the displays, turn the add-on on and off from the File menu, and move the
   real mouse while a pen is at the screen. They do not prove anything about a real projector: that

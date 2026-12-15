@@ -24,7 +24,7 @@ function board(): { rules: PenRules<string>; seen: string[] } {
     {
       press: () => {},
       erasing: (on) => void seen.push(on ? 'rub out' : 'rubbed out'),
-      button: (did) => void seen.push(did),
+      button: (did, pen) => void seen.push(pen === 1 ? did : `${did} pen${pen}`),
       escape: () => void seen.push('escape'),
     },
     (from) => from === 'page',
@@ -186,6 +186,24 @@ describe('the button on a pen, with no stroke under way', () => {
     rules.take(at(1, 900, 10, 'held'), 20);
     rules.take(at(1, 900, 10, 'near'), 30);
     expect(seen.filter((line) => !line.startsWith('pointermove'))).toEqual([]);
+  });
+});
+
+describe('the button on a pen, saying whose it is', () => {
+  it('names the pen that clicked, and the pen that held, by the clock or by a report', () => {
+    const { rules, seen } = board();
+    rules.take(at(2, 10, 10, 'near'), 0);
+    rules.take(at(2, 10, 10, 'held'), 10);
+    rules.take(at(2, 10, 10, 'near'), 150);
+    rules.take(at(2, 10, 10, 'gone'), 160);
+    rules.take(at(2, 10, 10, 'near'), 1000);
+    rules.take(at(2, 10, 10, 'held'), 1010);
+    rules.wake(1010 + LONG_PRESS);
+    rules.take(at(2, 10, 10, 'gone'), 1700);
+    rules.take(at(2, 10, 10, 'near'), 2000);
+    rules.take(at(2, 10, 10, 'held'), 2010);
+    rules.take(at(2, 10, 10, 'held'), 2010 + LONG_PRESS);
+    expect(seen.filter((line) => line.endsWith('pen2') && !line.startsWith('pointer'))).toEqual(['click pen2', 'long pen2', 'long pen2']);
   });
 });
 
