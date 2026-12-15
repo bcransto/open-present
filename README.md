@@ -724,12 +724,17 @@ One sort of field has a place of its own when it is put on: the ones an object c
 it has something to say by them, and which an action takes off and may put back. In order they are
 `label`, `autoWidth`, `rotation`, `flipHorizontal`, `flipVertical`, `group`, `hidden`, `locked`,
 `onTap` and `movedInClass`. One that is put on goes just before the first of those after it that
-the object carries, and last if it carries none. So a lock and an unlock, a turn and a turn back,
-or two flips leave the lesson saved as the same text, with the field where it was among the
-others, and not moved to the end. That is so of an object whose fields of this sort are in that
-order to begin with, as every one this version puts on is. A file from before this was so can
-hold them in the order they were once put on, and there a field that is taken off and put back
-goes to its place in the order and stays there after. The order is `PLACE_AMONG_OPTIONAL` in
+the object carries, and last if it carries none. That says where a field sits, and nothing of the
+numbers in other fields. A field taken off and put back is where it was among the others, and not
+moved to the end, when the fields of this sort that the object carries sit together, after its
+other fields, in that order. Then a lock and an unlock, or two flips, which put every number back
+too, leave the lesson saved as the same text. A turn and a turn back put `rotation` back where it
+was, and can leave the object's place a hundredth of a point off, which is the turn's own rounding.
+Where those fields do not sit so, a field that is taken off and put back goes to its place in the
+order and stays there after. A text box the app has just made is one such: its `autoWidth` is
+after its `width`, among its other fields, and unticked and ticked again it is with the fields at
+the end. A file from before this rule is another, and can hold these fields in the order they
+were once put on. The order is `PLACE_AMONG_OPTIONAL` in
 `src/model/commands.ts`, which does not compile if the format gains such a field with no place in it.
 
 A picture is an object of type `image`: its `x` and `y`, its `width` and `height`, and `asset`,

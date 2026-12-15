@@ -175,13 +175,20 @@ type OptionalField = KnownObject extends infer Kind ? (Kind extends unknown ? { 
  * turn, a mirroring, a group. One that is put on goes just before the first of those after it in
  * this order that the object carries, and last if it carries none of them, as any new field does.
  *
- * So taking such a field off and putting it back leaves it where it was among the others, and an
- * action and the one that undoes it, such as two flips or a lock and an unlock, leave the lesson
- * saved as the same text. That holds for an object whose fields of this sort are in this order to
- * begin with, which every one this build has put on is. A file from before this was so can hold
- * them in the order they were once put on, and there the field goes to its place by this order
- * and not back to where it was. Nothing reads a lesson by the order of its fields: the order only
- * decides whether two files are the same bytes.
+ * This says where a field sits, and nothing of the numbers in other fields. Taking such a field
+ * off and putting it back leaves it where it was when the fields of this sort that the object
+ * carries sit together, after its other fields, in this order. Then an action and the one that
+ * undoes it leave the lesson saved as the same text if they also put every number back: two flips
+ * do, and a lock and an unlock, which change no number. A turn and a turn back put `rotation` back
+ * where it was, and can leave the object's place a hundredth off, which is the turn's rounding and
+ * no matter of order.
+ *
+ * Where those fields do not sit so, the field goes to its place by this order and not back to
+ * where it was. That is so of a text box the app has just made, which has `autoWidth` after its
+ * `width`, among its other fields: unticked and ticked again, `autoWidth` is with the fields at the
+ * end. And of a file from before this rule, which can hold these fields in the order they were
+ * once put on. Nothing reads a lesson by the order of its fields: the order only decides whether
+ * two files are the same bytes.
  *
  * Each is given its place by a number, lowest first. It does not compile if a field that may be
  * absent is added to the format and not given one here.

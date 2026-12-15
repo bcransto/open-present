@@ -74,6 +74,20 @@ describe('a field that is taken off an object and put back', () => {
     }
   });
 
+  it('goes to its place with the fields at the end when it was among the object\'s other fields, as a new text box has autoWidth', () => {
+    const words = { id: 'o1', type: 'text', layer: 'middle', z: 0, x: 40, y: 60, width: 100, autoWidth: true, text: 'Words', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530', hidden: true } as LessonObject;
+    const { doc, page } = openWith(words);
+    const fields = (): string => Object.keys(byId(page(), 'o1')).slice(-4).join(',');
+    expect(fields()).toBe('italic,align,color,hidden');
+    run(doc, edit.setFitsWidth(page(), byId(page(), 'o1'), false, measureText));
+    run(doc, edit.setFitsWidth(page(), byId(page(), 'o1'), true, measureText));
+    expect(fields()).toBe('align,color,autoWidth,hidden');
+    // From there it is where it was, every time.
+    run(doc, edit.setFitsWidth(page(), byId(page(), 'o1'), false, measureText));
+    run(doc, edit.setFitsWidth(page(), byId(page(), 'o1'), true, measureText));
+    expect(fields()).toBe('align,color,autoWidth,hidden');
+  });
+
   it('goes last when none of the fields that come after it is there, as any new field does', () => {
     const { doc, page } = openWith(picture);
     run(doc, edit.setLocked(page(), ['o1'], true));
