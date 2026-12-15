@@ -378,16 +378,32 @@ test.describe('the tool titles a lesson by the name of its file, as the app\'s S
     expect(titleOf(third)).toBe('Motion');
   });
 
-  test('by all of the name before its last dot, whatever comes after, as Save does', async ({}, testInfo) => {
+  test('by all of the name before its .op, with the spaces at its ends left off, and Untitled Lesson where that leaves nothing', async ({}, testInfo) => {
     const titled = async (name: string): Promise<string> => {
       await op('run', steps(testInfo, []), '--out', testInfo.outputPath(name));
       return titleOf(testInfo.outputPath(name));
     };
     expect(await titled('Chapter 1.2.op')).toBe('Chapter 1.2');
-    // The tool takes any name for its file. What follows the last dot is left off, though it is not `op`.
-    expect(await titled('notes.txt')).toBe('notes');
-    expect(await titled('Chapter 1.2')).toBe('Chapter 1');
-    expect(await titled('Energy')).toBe('Energy');
+    expect(await titled('  Spaced out  .op')).toBe('Spaced out');
+    expect(await titled('.op')).toBe('Untitled Lesson');
+    expect(await titled('  .op')).toBe('Untitled Lesson');
+    // The ending is a lesson's in capitals too, as it is to the library and to the Mac.
+    expect(await titled('Loud.OP')).toBe('Loud');
+  });
+
+  test('and saves under no name that does not end in .op, before a step is run', async ({}, testInfo) => {
+    // The step would fail if it were run: the refusal comes first.
+    const stepsFile = steps(testInfo, [{ do: 'deleteObjects', ids: ['o9'] }]);
+    for (const name of ['notes.txt', 'Chapter 1.2', 'Energy', 'Energy.op.txt', 'op']) {
+      const out = testInfo.outputPath(name);
+      const failure = await op('run', stepsFile, '--out', out).then(
+        () => null,
+        (error: { stderr: string; code: number }) => error,
+      );
+      expect(failure?.code, name).toBe(1);
+      expect(failure?.stderr, name).toContain(`A lesson is saved in a file whose name ends in .op. ${out} does not.`);
+      expect(existsSync(out), name).toBe(false);
+    }
   });
 
   test('and has no other way to give one a title, as the app has none', async ({}, testInfo) => {

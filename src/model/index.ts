@@ -55,7 +55,7 @@ export { copiesOf } from './references';
 export type { NewCopyId } from './references';
 export type { Orientation } from './blank';
 export { lessonFromPdf, titleFromFileName } from './from-pdf';
-export { LESSON_EXTENSION, fileNameFor } from './file-name';
+export { LESSON_EXTENSION, fileNameFor, isLessonFileName } from './file-name';
 export { FILL_COLOURS, STRONG_COLOURS, isPickedColour } from './colour';
 export type { NamedColour } from './colour';
 export { clipOfItem, fileForItem, isItemFile, itemFileName, itemNameOf, libraryItemOf, readLibraryItem, takenAs } from './library';

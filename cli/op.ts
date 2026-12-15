@@ -28,6 +28,7 @@ import type { Page } from '@playwright/test';
 import { createServer } from 'vite';
 import type { Headless } from '../src/headless/api';
 import type { Step } from '../src/headless/steps';
+import { LESSON_EXTENSION, isLessonFileName } from '../src/model/file-name.ts';
 
 const USAGE = `Usage:
   op check <lesson.op>
@@ -41,8 +42,8 @@ const USAGE = `Usage:
   op run <steps.json> --out <lesson.op> [--lesson <start.op> | --pdf <start.pdf>] [--library <folder>] [--draw <folder>] [how to draw]
       Runs a list of steps and saves the result. It starts from an empty lesson, from
       a lesson given, or from a PDF, which gives one page for each of its pages.
-      The lesson is titled by the name of the file it is saved as, as the app's
-      Save titles it: Energy Transfer.op holds the lesson Energy Transfer.
+      The file's name must end in .op. The lesson is titled by the rest of it, as
+      the app's Save titles it: Energy Transfer.op holds the lesson Energy Transfer.
       A picture that a step adds is read from the file the step names, looked
       for from the folder the list of steps is in.
       With --library, steps can save objects to that folder as library items and
@@ -342,6 +343,8 @@ async function main(): Promise<void> {
       if (!Array.isArray(steps)) throw new UsageError(`${file} must hold a list of steps.`);
       const out = values.out;
       if (!out) throw new UsageError('Say where to save the lesson, with --out.');
+      // Refused before anything is run. The app's Save window gives a lesson's file this ending, and its Open window offers no other.
+      if (!isLessonFileName(basename(out))) throw new UsageError(`A lesson is saved in a file whose name ends in ${LESSON_EXTENSION}. ${out} does not.`);
       if (values.lesson && values.pdf) throw new UsageError('Give --lesson or --pdf to start from, not both.');
       // The picture files the steps add, read from beside the list of steps, each once.
       const pictureFiles: Record<string, string> = {};

@@ -17,7 +17,9 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // cli/op.ts is run by Node as it is, which finds another .ts file only by its whole name.
+    "allowImportingTsExtensions": true
   },
   "include": ["vite.config.ts", "playwright.config.ts", "cli/**/*.ts", "tests/**/*.ts"],
   "exclude": ["tests/render"]

@@ -4,7 +4,7 @@ import { boundsOfAll, measure } from './arrange';
 import { canBeCopied } from './clipboard';
 import { LessonDocument } from './document';
 import { copyObjects, placeObjects } from './edit';
-import { LESSON_EXTENSION, forFileName } from './file-name';
+import { LESSON_EXTENSION, forFileName, isLessonFileName } from './file-name';
 import { titleFromFileName } from './from-pdf';
 import type { TextMeasurer } from './geometry';
 
@@ -125,7 +125,7 @@ export function itemNameOf(fileName: string): string {
  * is not its own, such as `._Arrow.op`.
  */
 export function isItemFile(fileName: string): boolean {
-  return !fileName.startsWith('.') && fileName.toLowerCase().endsWith(LESSON_EXTENSION);
+  return !fileName.startsWith('.') && isLessonFileName(fileName);
 }
 
 /**
