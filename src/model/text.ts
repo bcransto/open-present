@@ -21,6 +21,19 @@ export const DEFAULT_TEXT_STYLE: Readonly<TextStyle> = {
   color: '#1c2530',
 };
 
+/** The smallest and the largest text can be made, in points. A lesson file can hold text of any size above nothing. */
+export const SMALLEST_TEXT_SIZE = 4;
+export const LARGEST_TEXT_SIZE = 400;
+
+/**
+ * The size a typed number makes text: a whole number of points, no smaller
+ * and no larger than text can be made. The size field asks here, so this is
+ * every size the app gives.
+ */
+export function textSizeFrom(typed: number): number {
+  return Math.min(LARGEST_TEXT_SIZE, Math.max(SMALLEST_TEXT_SIZE, Math.round(typed)));
+}
+
 export function textStyleOf(object: TextObject): TextStyle {
   const { fontSize, bold, italic, align, color } = object;
   return { fontSize, bold, italic, align, color };

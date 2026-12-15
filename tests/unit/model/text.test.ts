@@ -3,6 +3,8 @@ import { validateObject } from '../../../src/format';
 import type { LessonObject, Page, TextObject } from '../../../src/format';
 import {
   DEFAULT_TEXT_STYLE,
+  LARGEST_TEXT_SIZE,
+  SMALLEST_TEXT_SIZE,
   TEXT_LINE_HEIGHT,
   cleanText,
   drawOrder,
@@ -11,6 +13,7 @@ import {
   newTextBoxWidth,
   nextZ,
   placeTextBox,
+  textSizeFrom,
   textStyleOf,
 } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
@@ -169,5 +172,22 @@ describe('nextZ', () => {
 
   it('is 0 for an empty layer', () => {
     expect(nextZ(page, 'base')).toBe(0);
+  });
+});
+
+describe('textSizeFrom', () => {
+  it('gives a typed size as a whole number of points', () => {
+    expect(textSizeFrom(18)).toBe(18);
+    expect(textSizeFrom(17.6)).toBe(18);
+    expect(textSizeFrom(17.4)).toBe(17);
+  });
+
+  it('keeps a size from the smallest text can be to the largest', () => {
+    expect([SMALLEST_TEXT_SIZE, LARGEST_TEXT_SIZE]).toEqual([4, 400]);
+    expect(textSizeFrom(1)).toBe(4);
+    expect(textSizeFrom(-30)).toBe(4);
+    expect(textSizeFrom(3.6)).toBe(4);
+    expect(textSizeFrom(9999)).toBe(400);
+    expect(textSizeFrom(400.4)).toBe(400);
   });
 });

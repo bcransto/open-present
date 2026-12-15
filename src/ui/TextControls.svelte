@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TextAlign } from '../format';
+  import { LARGEST_TEXT_SIZE, SMALLEST_TEXT_SIZE, textSizeFrom } from '../model';
   import ColourPicker from './ColourPicker.svelte';
   import type { Session } from './session.svelte';
 
@@ -13,15 +14,11 @@
     { value: 'right', name: 'Align right', lines: 'M4 5h12M9 8.5h7M4 12h12M9 15.5h7' },
   ];
 
-  const MIN_SIZE = 4;
-  const MAX_SIZE = 400;
-
   function sizeChanged(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
-    const size = Math.round(Number(input.value));
-    if (input.value.trim() !== '' && Number.isFinite(size)) {
-      session.setTextStyle({ fontSize: Math.min(MAX_SIZE, Math.max(MIN_SIZE, size)) });
-    }
+    const typed = Number(input.value);
+    // What size a typed number comes to is the model's to say.
+    if (input.value.trim() !== '' && Number.isFinite(typed)) session.setTextStyle({ fontSize: textSizeFrom(typed) });
     // Show what was applied, whatever was typed.
     input.value = String(session.textStyle.fontSize);
   }
@@ -48,8 +45,8 @@
       id="text-size"
       type="number"
       inputmode="numeric"
-      min={MIN_SIZE}
-      max={MAX_SIZE}
+      min={SMALLEST_TEXT_SIZE}
+      max={LARGEST_TEXT_SIZE}
       step="1"
       value={style.fontSize}
       onchange={sizeChanged}

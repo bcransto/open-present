@@ -106,12 +106,15 @@ export {
 } from './polygon';
 export {
   DEFAULT_TEXT_STYLE,
+  LARGEST_TEXT_SIZE,
+  SMALLEST_TEXT_SIZE,
   cleanText,
   hugWidth,
   isBlank,
   keepOnPage,
   newTextBoxWidth,
   placeTextBox,
+  textSizeFrom,
   textStyleOf,
 } from './text';
 export type { TextStyle } from './text';
