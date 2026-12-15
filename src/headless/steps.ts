@@ -54,6 +54,7 @@ import type {
   FrameField,
   Handle,
   LessonDocument,
+  Locks,
   NewCopyId,
   Orientation,
   Paint,
@@ -96,6 +97,15 @@ import type {
  * what it is given, so does the step: typed words lose their trailing line
  * breaks, a move and a dragged handle stop at the page's edge, and ink is
  * kept on the page.
+ *
+ * A locked object is left where it is by a step, as by the app, unless the
+ * step says `"locks": "ignored"`, which is Ignore Locks in the app: the step
+ * then does to a locked object what it does to any other, and the object is
+ * still locked afterwards. Every step that moves, sizes, turns, flips,
+ * reorders, deletes, cuts or rubs out takes it. Whether a lock holds is one
+ * rule, `isLocked` in the model, which is asked here and by the editing
+ * functions with the same word. Locks always hold while teaching, so
+ * `moveInClass` does not take it.
  */
 export type Step =
   // ---- Pages ----
@@ -122,7 +132,7 @@ export type Step =
    */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
   /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. */
-  | { do: 'editText'; page?: number; id: string; words: string; style?: Partial<TextStyle> }
+  | { do: 'editText'; page?: number; id: string; words: string; style?: Partial<TextStyle>; locks?: Locks }
   /** Changes the formatting of the text boxes among these objects. */
   | { do: 'restyleText'; page?: number; ids: string[]; style: Partial<TextStyle> }
   /** Sets whether a text box hugs its words or wraps at its width. */
@@ -177,7 +187,7 @@ export type Step =
    */
   | { do: 'drawStroke'; page?: number; ink?: InkKind; pen?: Partial<PenStyle>; points: PenPlace[] }
   /** Rubs out strokes, of either kind of ink. */
-  | { do: 'eraseStrokes'; page?: number; ids: string[] }
+  | { do: 'eraseStrokes'; page?: number; ids: string[]; locks?: Locks }
   /** Clears all the class ink from a page, and nothing else on its class layer. */
   | { do: 'wipeClassInk'; page?: number }
   /** Takes a page back to how it was prepared: what was moved in class goes back, and the class layer is emptied. */
@@ -185,7 +195,7 @@ export type Step =
 
   // ---- Moving and arranging ----
   /** Moves objects together by one amount, as dragging them does. */
-  | { do: 'moveObjects'; page?: number; ids: string[]; by: [dx: number, dy: number] }
+  | { do: 'moveObjects'; page?: number; ids: string[]; by: [dx: number, dy: number]; locks?: Locks }
   /**
    * Moves text boxes, shapes, pictures and polygons together by one amount
    * while teaching, as dragging them then does. Where they were prepared is left as it is. One
@@ -193,11 +203,11 @@ export type Step =
    */
   | { do: 'moveInClass'; page?: number; ids: string[]; by: [dx: number, dy: number] }
   /** Lines objects up with each other by an edge or by their centres. */
-  | { do: 'alignObjects'; page?: number; ids: string[]; how: Alignment }
+  | { do: 'alignObjects'; page?: number; ids: string[]; how: Alignment; locks?: Locks }
   /** Spaces three or more objects out evenly. */
-  | { do: 'distributeObjects'; page?: number; ids: string[]; axis: Axis }
+  | { do: 'distributeObjects'; page?: number; ids: string[]; axis: Axis; locks?: Locks }
   /** Sets one of the numbers typed to place or size an object. */
-  | { do: 'setFrameField'; page?: number; id: string; field: FrameField; value: number }
+  | { do: 'setFrameField'; page?: number; id: string; field: FrameField; value: number; locks?: Locks }
   /**
    * Resizes an object by dragging one of its handles to a point on the page.
    * A rectangle, an ellipse or a polygon has `top-left`, `top`, `top-right`,
@@ -208,22 +218,22 @@ export type Step =
    * proportions, or an end a line's direction. Left out, it is as a drag with
    * no key held: kept for a picture, and not for anything else.
    */
-  | { do: 'resizeObject'; page?: number; id: string; handle: Handle; to: [x: number, y: number]; keepProportions?: boolean }
+  | { do: 'resizeObject'; page?: number; id: string; handle: Handle; to: [x: number, y: number]; keepProportions?: boolean; locks?: Locks }
 
   // ---- Turning and flipping ----
   /**
    * Turns an object about its middle by an amount, in degrees clockwise, as
    * dragging its turning handle does. Anything but class ink can be turned.
    */
-  | { do: 'turnObject'; page?: number; id: string; by: number }
+  | { do: 'turnObject'; page?: number; id: string; by: number; locks?: Locks }
   /**
    * Turns a text box, a rectangle, an ellipse, a picture, a polygon, a stroke
    * of ink or a line to an angle, in degrees clockwise, as typing one does. A line's angle is the
    * way it runs from its start to its end.
    */
-  | { do: 'setAngle'; page?: number; id: string; angle: number }
+  | { do: 'setAngle'; page?: number; id: string; angle: number; locks?: Locks }
   /** Flips a line, a stroke of ink or a polygon left to right (`horizontal`) or top to bottom (`vertical`). */
-  | { do: 'flipObject'; page?: number; id: string; across: Axis }
+  | { do: 'flipObject'; page?: number; id: string; across: Axis; locks?: Locks }
 
   // ---- Layers and order ----
   /**
@@ -231,15 +241,15 @@ export type Step =
    * panel does. `index` counts from 0 at the top. Moving something off the
    * class layer is how it is kept, and class ink can be moved all at once.
    */
-  | { do: 'restackObjects'; page?: number; ids: string[]; layer: PreparedLayer; index: number }
+  | { do: 'restackObjects'; page?: number; ids: string[]; layer: PreparedLayer; index: number; locks?: Locks }
   /** Moves objects to the top of another layer. */
-  | { do: 'sendToLayer'; page?: number; ids: string[]; layer: PreparedLayer }
+  | { do: 'sendToLayer'; page?: number; ids: string[]; layer: PreparedLayer; locks?: Locks }
   /** Moves objects up or down within their layer: one place, or all the way. */
-  | { do: 'shiftObjects'; page?: number; ids: string[]; shift: StackShift }
+  | { do: 'shiftObjects'; page?: number; ids: string[]; shift: StackShift; locks?: Locks }
 
   // ---- Removing, locking, hiding and tap actions ----
   /** Removes objects, and takes them off anything that showed or hid them. */
-  | { do: 'deleteObjects'; page?: number; ids: string[] }
+  | { do: 'deleteObjects'; page?: number; ids: string[]; locks?: Locks }
   /** Locks objects, so that they cannot be moved, sized or deleted until unlocked, or unlocks them. */
   | { do: 'setLocked'; page?: number; ids: string[]; locked: boolean }
   /** Sets whether an object is hidden when the lesson starts. */
@@ -263,7 +273,7 @@ export type Step =
    */
   | { do: 'copyObjects'; page?: number; ids: string[] }
   /** Cuts objects, as ⌘X does: copies them and removes them from the page. */
-  | { do: 'cutObjects'; page?: number; ids: string[] }
+  | { do: 'cutObjects'; page?: number; ids: string[]; locks?: Locks }
   /**
    * Pastes what the steps last copied or cut onto a page, as ⌘V does: in the
    * same place, or ten points down and to the right of an object of the same
@@ -363,6 +373,23 @@ type NotAStep = 'asOne' | 'moveEach' | 'strokesTouched' | 'placeObjects';
 /** Every step there has to be: one for each editing function, undo and redo, and the two for the library. */
 type StepName = Exclude<keyof typeof edit, NotAStep> | 'undo' | 'redo' | 'saveToLibrary' | 'placeFromLibrary';
 
+/** The last thing a function is told, whether or not it has to be told it. */
+type LastTold<F> = F extends (...told: infer All) => unknown ? (Required<All> extends [...unknown[], infer Last] ? Last : never) : never;
+
+/** The editing functions that are told whether locks hold: each ends with it. */
+type ToldOfLocks = { [K in keyof typeof edit]: [LastTold<(typeof edit)[K]>] extends [never] ? never : [LastTold<(typeof edit)[K]>] extends [Locks] ? K : never }[keyof typeof edit];
+
+/** The steps that can say locks are ignored. */
+type TakesLocks = { [K in Step['do']]: 'locks' extends keyof StepOf<K> ? K : never }[Step['do']];
+
+/**
+ * Every editing function that is told whether locks hold has a step that can
+ * say they are ignored. This does not compile if one is added without, or
+ * loses its `locks`.
+ */
+const everyStepToldOfLocksTakesThem: [Exclude<ToldOfLocks, NotAStep>] extends [TakesLocks] ? true : never = true;
+void everyStepToldOfLocksTakesThem;
+
 /** The page a step is about: the one it names, counting from 1, or the first. */
 function pageFor(doc: LessonDocument, number = 1): Page {
   const page = doc.lesson.pages[number - 1];
@@ -412,14 +439,24 @@ function preparedLayer(layer: unknown): PreparedLayer {
 }
 
 /**
- * Refuses a step that would move, size or delete an object that is locked.
- * The app passes over one, and its padlock shows why. A step that named one
- * would otherwise leave the lesson not as asked, and say nothing.
+ * Whether locks hold for a step: they do unless it says `"locks": "ignored"`,
+ * as they do in the app unless Ignore Locks is on.
+ */
+function locksFor(step: { locks?: Locks }): Locks {
+  return step.locks === undefined ? 'kept' : oneOf(step.locks, namesIn(LOCKS), 'locks');
+}
+
+/**
+ * Refuses a step that would move, size or delete an object that is locked,
+ * while locks hold. The app passes over one, and its padlock shows why. A
+ * step that named one would otherwise leave the lesson not as asked, and say
+ * nothing.
  *
  * @param what what cannot be done to it, as in "cannot be moved"
+ * @param locks whether locks hold for the step, which the editing function is told too
  */
-function refuseLocked(objects: readonly LessonObject[], what: string): void {
-  const locked = objects.find((object) => isLocked(object, 'kept'));
+function refuseLocked(objects: readonly LessonObject[], what: string, locks: Locks): void {
+  const locked = objects.find((object) => isLocked(object, locks));
   if (locked) throw new CommandError(`"${locked.id}" is locked, so it cannot be ${what}.`);
 }
 
@@ -536,6 +573,7 @@ const PAINT_LOOK: Record<keyof Paint, true> = { fill: true, stroke: true, stroke
 const SHAPE_LOOK: Record<keyof ShapeStyle, true> = { shape: true, ...PAINT_LOOK };
 const PEN_LOOK: Record<keyof PenStyle, true> = { color: true, width: true };
 const ORIENTATIONS: Record<Orientation, true> = { portrait: true, landscape: true };
+const LOCKS: Record<Locks, true> = { kept: true, ignored: true };
 const INK_KINDS: Record<InkKind, true> = { permanent: true, class: true };
 const PREPARED_LAYERS: Record<PreparedLayer, true> = { base: true, middle: true, upper: true };
 const ALIGNMENTS: Record<Alignment, true> = { left: true, center: true, right: true, top: true, middle: true, bottom: true };
@@ -623,7 +661,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const text = textOn(page, step.id);
     const words = cleanText(step.words);
     // A box left with nothing to see is removed, and a locked one cannot be.
-    if (isBlank(words)) refuseLocked([text], 'deleted');
+    if (isBlank(words)) refuseLocked([text], 'deleted', locksFor(step));
     // The box keeps the formatting it has, but for what the step changes.
     const style: TextStyle = { ...textStyleOf(text), ...lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused) };
     // Measured as the box will be drawn. Only a box that hugs its words keeps the result.
@@ -703,14 +741,15 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   eraseStrokes({ doc }, step) {
     const page = pageFor(doc, step.page);
+    const locks = locksFor(step);
     // The eraser only ever takes ink. A step that named a text box must not rub that out.
     for (const id of step.ids) {
       const object = page.objects.find((each) => each.id === id);
       if (!object) throw new CommandError(`There is no stroke "${id}" on this page.`);
       if (!isInkObject(object)) throw new CommandError(`"${id}" is not ink.`);
-      refuseLocked([object], 'rubbed out');
+      refuseLocked([object], 'rubbed out', locks);
     }
-    return { did: carryOut(doc, edit.eraseStrokes(page, new Set(step.ids))) };
+    return { did: carryOut(doc, edit.eraseStrokes(page, new Set(step.ids), locks)) };
   },
 
   wipeClassInk({ doc }, step) {
@@ -725,15 +764,18 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   moveObjects({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
-    refuseLocked(objectsOn(page, step.ids), 'moved');
+    const locks = locksFor(step);
+    refuseLocked(objectsOn(page, step.ids), 'moved', locks);
     // Cut short at the page's edge as a drag is, which the editing function does itself.
-    return { did: carryOut(doc, edit.moveObjects(page, step.ids, step.by[0], step.by[1], measureText)) };
+    return { did: carryOut(doc, edit.moveObjects(page, step.ids, step.by[0], step.by[1], measureText, locks)) };
   },
 
   moveInClass({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
+    // Ignore Locks is for preparing. The editing function is not told of locks at all: it always keeps them.
+    if ('locks' in step) throw new CommandError('Locks always hold while teaching: a move in class cannot ignore them.');
     const objects = objectsOn(page, step.ids);
-    refuseLocked(objects, 'moved');
+    refuseLocked(objects, 'moved', 'kept');
     // While teaching, a drag picks up only some kinds of object, and never ink.
     const left = objects.find((object) => !canMoveInClass(object));
     if (left) throw new CommandError(`"${left.id}" is ${left.type}, which is not moved while teaching.`);
@@ -743,16 +785,18 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   alignObjects({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
-    refuseLocked(objectsOn(page, step.ids), 'moved');
+    const locks = locksFor(step);
+    refuseLocked(objectsOn(page, step.ids), 'moved', locks);
     const how = oneOf(step.how, namesIn(ALIGNMENTS), 'how');
-    return { did: carryOut(doc, edit.alignObjects(page, step.ids, how, measureText)) };
+    return { did: carryOut(doc, edit.alignObjects(page, step.ids, how, measureText, locks)) };
   },
 
   distributeObjects({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
-    refuseLocked(objectsOn(page, step.ids), 'moved');
+    const locks = locksFor(step);
+    refuseLocked(objectsOn(page, step.ids), 'moved', locks);
     const axis = oneOf(step.axis, namesIn(AXES), 'axis');
-    return { did: carryOut(doc, edit.distributeObjects(page, step.ids, axis, measureText)) };
+    return { did: carryOut(doc, edit.distributeObjects(page, step.ids, axis, measureText, locks)) };
   },
 
   setFrameField({ doc, measureText }, step) {
@@ -762,8 +806,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // The app shows a field only for a number the object's kind has: no height for a text box, none at all for ink.
     const now = frameOf(object)?.[field];
     if (now === null || now === undefined) throw new CommandError(`"${step.id}" has no ${field} to set.`);
-    refuseLocked([object], field === 'x' || field === 'y' ? 'moved' : 'resized');
-    return { did: carryOut(doc, edit.setFrameField(page, object, field, step.value, measureText)) };
+    const locks = locksFor(step);
+    refuseLocked([object], field === 'x' || field === 'y' ? 'moved' : 'resized', locks);
+    return { did: carryOut(doc, edit.setFrameField(page, object, field, step.value, measureText, locks)) };
   },
 
   resizeObject({ doc, measureText }, step) {
@@ -774,9 +819,10 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const has = handlesOf(object, page, measureText).map((each) => each.handle);
     if (has.length === 0) throw new CommandError(`"${step.id}" is ${object.type}, which is not resized by dragging.`);
     if (!has.includes(handle)) throw new CommandError(`"${step.id}" has no ${handle} handle. It has: ${has.join(', ')}.`);
-    refuseLocked([object], 'resized');
+    const locks = locksFor(step);
+    refuseLocked([object], 'resized', locks);
     // Kept on the page and no smaller than it can be, as a drag is, which the editing function does itself.
-    const command = edit.resizeObject(page, object, handle, step.to, step.keepProportions ?? keepsProportions(object, false), measureText);
+    const command = edit.resizeObject(page, object, handle, step.to, step.keepProportions ?? keepsProportions(object, false), measureText, locks);
     return { did: carryOut(doc, command) };
   },
 
@@ -785,8 +831,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   turnObject({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     const object = objectOn(page, step.id);
-    refuseLocked([object], 'turned');
-    return { did: carryOut(doc, edit.turnObject(page, object, degrees(step.by, 'by'), measureText)) };
+    const locks = locksFor(step);
+    refuseLocked([object], 'turned', locks);
+    return { did: carryOut(doc, edit.turnObject(page, object, degrees(step.by, 'by'), measureText, locks)) };
   },
 
   setAngle({ doc, measureText }, step) {
@@ -794,8 +841,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const object = objectOn(page, step.id);
     // The app shows an angle to type only for an object that has one.
     if (angleOf(object) === null) throw new CommandError(`"${step.id}" is ${object.type}, which has no angle to set.`);
-    refuseLocked([object], 'turned');
-    return { did: carryOut(doc, edit.setAngle(page, object, degrees(step.angle, 'angle'), measureText)) };
+    const locks = locksFor(step);
+    refuseLocked([object], 'turned', locks);
+    return { did: carryOut(doc, edit.setAngle(page, object, degrees(step.angle, 'angle'), measureText, locks)) };
   },
 
   flipObject({ doc, measureText }, step) {
@@ -804,8 +852,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const object = objectOn(page, step.id);
     // The app offers a flip only where it shows: for a line, a stroke of ink or a polygon.
     if (!canBeFlipped(object)) throw new CommandError(`"${step.id}" is a kind of object that is not flipped.`);
-    refuseLocked([object], 'flipped');
-    return { did: carryOut(doc, edit.flipObject(page, object, across, measureText)) };
+    const locks = locksFor(step);
+    refuseLocked([object], 'flipped', locks);
+    return { did: carryOut(doc, edit.flipObject(page, object, across, measureText, locks)) };
   },
 
   // ---- Layers and order ----
@@ -813,28 +862,32 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   restackObjects({ doc }, step) {
     const page = pageFor(doc, step.page);
     // The class ink's row in the layers panel drags all of it down at once, to keep it.
-    refuseLocked(objectsOn(page, step.ids, 'allowed'), 'reordered');
-    return { did: carryOut(doc, edit.restackObjects(page, step.ids, preparedLayer(step.layer), step.index)) };
+    const locks = locksFor(step);
+    refuseLocked(objectsOn(page, step.ids, 'allowed'), 'reordered', locks);
+    return { did: carryOut(doc, edit.restackObjects(page, step.ids, preparedLayer(step.layer), step.index, locks)) };
   },
 
   sendToLayer({ doc }, step) {
     const page = pageFor(doc, step.page);
-    refuseLocked(objectsOn(page, step.ids), 'moved to another layer');
-    return { did: carryOut(doc, edit.sendToLayer(page, step.ids, preparedLayer(step.layer))) };
+    const locks = locksFor(step);
+    refuseLocked(objectsOn(page, step.ids), 'moved to another layer', locks);
+    return { did: carryOut(doc, edit.sendToLayer(page, step.ids, preparedLayer(step.layer), locks)) };
   },
 
   shiftObjects({ doc }, step) {
     const page = pageFor(doc, step.page);
-    refuseLocked(objectsOn(page, step.ids), 'reordered');
-    return { did: carryOut(doc, edit.shiftObjects(page, step.ids, oneOf(step.shift, namesIn(SHIFTS), 'shift'))) };
+    const locks = locksFor(step);
+    refuseLocked(objectsOn(page, step.ids), 'reordered', locks);
+    return { did: carryOut(doc, edit.shiftObjects(page, step.ids, oneOf(step.shift, namesIn(SHIFTS), 'shift'), locks)) };
   },
 
   // ---- Removing, locking, hiding and tap actions ----
 
   deleteObjects({ doc }, step) {
     const page = pageFor(doc, step.page);
-    refuseLocked(objectsOn(page, step.ids), 'deleted');
-    return { did: carryOut(doc, edit.deleteObjects(page, step.ids)) };
+    const locks = locksFor(step);
+    refuseLocked(objectsOn(page, step.ids), 'deleted', locks);
+    return { did: carryOut(doc, edit.deleteObjects(page, step.ids, locks)) };
   },
 
   setLocked({ doc }, step) {
@@ -891,8 +944,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const objects = objectsOn(page, step.ids);
     refuseUncopyable(objects);
-    refuseLocked(objects, 'cut');
-    const cut = edit.cutObjects(page, step.ids, doc.assets);
+    const locks = locksFor(step);
+    refuseLocked(objects, 'cut', locks);
+    const cut = edit.cutObjects(page, step.ids, doc.assets, locks);
     if (!cut) return { did: null };
     // As in the app: what was cut is on the clipboard only once it is off the page.
     const text = serializeClip(cut.clip);

@@ -673,6 +673,74 @@ describe('a step for each thing a person can do in the app', () => {
     expect(JSON.stringify(context.doc.lesson)).toBe(before);
   });
 
+  describe('with locks ignored, as Ignore Locks has them in the app', () => {
+    /** The reveal lesson with a line `o4` and a stroke of ink `o5`, and then these objects locked. */
+    const withLocked = (ids: string[]): StepContext => {
+      const context = built();
+      runSteps(context, [
+        { do: 'addShape', shape: 'line', box: { x: 300, y: 300, width: 100, height: 50 } },
+        { do: 'drawStroke', points: [[400, 500], [450, 540]] },
+        ...(ids.length > 0 ? [{ do: 'setLocked', ids, locked: true } as const] : []),
+      ]);
+      return context;
+    };
+    // Each step, and what it leaves locked: the objects it names that are still on the page.
+    const cases: Array<[step: Step, locked: string[], stillThere?: string[]]> = [
+      [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [5, 5] }, ['o2']],
+      [{ do: 'alignObjects', ids: ['o1', 'o2'], how: 'top' }, ['o2']],
+      [{ do: 'distributeObjects', ids: ['o1', 'o2', 'o4'], axis: 'vertical' }, ['o2']],
+      [{ do: 'setFrameField', id: 'o2', field: 'x', value: 5 }, ['o2']],
+      [{ do: 'setFrameField', id: 'o2', field: 'width', value: 50 }, ['o2']],
+      [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [300, 0] }, ['o2']],
+      [{ do: 'turnObject', id: 'o2', by: 30 }, ['o2']],
+      [{ do: 'setAngle', id: 'o2', angle: 30 }, ['o2']],
+      [{ do: 'flipObject', id: 'o4', across: 'horizontal' }, ['o4']],
+      [{ do: 'sendToLayer', ids: ['o2'], layer: 'base' }, ['o2']],
+      [{ do: 'shiftObjects', ids: ['o2'], shift: 'front' }, ['o2']],
+      [{ do: 'restackObjects', ids: ['o1', 'o2'], layer: 'base', index: 0 }, ['o1', 'o2']],
+      [{ do: 'deleteObjects', ids: ['o2'] }, ['o2'], []],
+      [{ do: 'cutObjects', ids: ['o1', 'o2'] }, ['o2'], []],
+      [{ do: 'eraseStrokes', ids: ['o5'] }, ['o5'], []],
+      [{ do: 'editText', id: 'o3', words: '  ' }, ['o3'], []],
+    ];
+
+    for (const [step, locked, stillThere = locked] of cases) {
+      it(`${step.do}${step.do === 'setFrameField' ? ` of ${step.field}` : ''} does to a locked object what it does to any other, and leaves it locked`, () => {
+        // Kept, as they are unless a step says otherwise, the locks refuse it.
+        const kept = withLocked(locked);
+        const before = JSON.stringify(kept.doc.lesson);
+        expect(() => runSteps(kept, [step])).toThrow(' is locked, so it cannot be ');
+        expect(() => runSteps(kept, [{ ...step, locks: 'kept' } as Step])).toThrow(' is locked, so it cannot be ');
+        expect(JSON.stringify(kept.doc.lesson)).toBe(before);
+
+        // Ignored, the step does what it would have done had the objects been unlocked, then locked again.
+        const ignored = withLocked(locked);
+        const [result] = runSteps(ignored, [{ ...step, locks: 'ignored' } as Step]);
+        expect(result!.did).not.toBeNull();
+        const unlocked = withLocked([]);
+        runSteps(unlocked, [step, ...(stillThere.length > 0 ? [{ do: 'setLocked', ids: stillThere, locked: true } as const] : [])]);
+        // The same lesson, field for field. The order of an object's fields can differ, since it was locked first here.
+        expect(ignored.doc.lesson).toEqual(unlocked.doc.lesson);
+      });
+    }
+
+    it('refuses a word for locks that is neither kept nor ignored', () => {
+      const context = withLocked(['o2']);
+      expect(() => runSteps(context, [{ do: 'moveObjects', ids: ['o2'], by: [5, 5], locks: 'off' as 'ignored' }])).toThrow(
+        'Step 1 (moveObjects) could not be done. locks must be one of: kept, ignored.',
+      );
+    });
+
+    it('never moves a locked object in class: locks always hold while teaching, as in the app', () => {
+      const context = withLocked(['o2']);
+      const before = JSON.stringify(context.doc.lesson);
+      expect(() => runSteps(context, [{ do: 'moveInClass', ids: ['o2'], by: [5, 5], locks: 'ignored' } as Step])).toThrow(
+        'Step 1 (moveInClass) could not be done. Locks always hold while teaching: a move in class cannot ignore them.',
+      );
+      expect(JSON.stringify(context.doc.lesson)).toBe(before);
+    });
+  });
+
   it('duplicates, moves, resizes and deletes pages', () => {
     const context = built();
     const results = runSteps(context, [
