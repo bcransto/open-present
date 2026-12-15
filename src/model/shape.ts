@@ -23,6 +23,20 @@ export const DEFAULT_PAINT: Readonly<Paint> = {
   strokeWidth: 1.5,
 };
 
+/** The widest an outline can be made, in points. A lesson file can hold a wider one. */
+export const WIDEST_OUTLINE = 40;
+/** An outline is made as wide as a number of these, in points: on the halves of a point. */
+export const OUTLINE_WIDTH_STEP = 0.5;
+
+/**
+ * The width a typed number makes an outline: on the halves of a point, from
+ * nothing, which is no outline to see, to the widest it can be made. The
+ * width field asks here, so this is every width the app gives.
+ */
+export function outlineWidthFrom(typed: number): number {
+  return Math.min(WIDEST_OUTLINE, Math.max(0, Math.round(typed / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP));
+}
+
 export const DEFAULT_SHAPE_STYLE: Readonly<ShapeStyle> = { shape: 'rect', ...DEFAULT_PAINT };
 
 /** The size of a shape's label, in points. The format has no field for it. */

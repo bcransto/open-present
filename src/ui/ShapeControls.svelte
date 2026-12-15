@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isShapeObject } from '../format';
+  import { OUTLINE_WIDTH_STEP, WIDEST_OUTLINE, outlineWidthFrom } from '../model';
   import ColourPicker, { FILL_COLOURS } from './ColourPicker.svelte';
   import PolygonSides from './PolygonSides.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
@@ -20,14 +21,11 @@
   const isLine = $derived(firstPainted ? isShapeObject(firstPainted) && firstPainted.shape === 'line' : session.shapeToDraw === 'line');
   const hasShape = $derived(session.selectedShapes.length > 0);
 
-  const MAX_WIDTH = 40;
-
   function widthChanged(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
-    const width = Number(input.value);
-    if (input.value.trim() !== '' && Number.isFinite(width)) {
-      session.setPaint({ strokeWidth: Math.min(MAX_WIDTH, Math.max(0, Math.round(width * 2) / 2)) });
-    }
+    const typed = Number(input.value);
+    // What width a typed number comes to is the model's to say.
+    if (input.value.trim() !== '' && Number.isFinite(typed)) session.setPaint({ strokeWidth: outlineWidthFrom(typed) });
     // Show what was applied, whatever was typed.
     input.value = String(session.paint.strokeWidth);
   }
@@ -90,8 +88,8 @@
       type="number"
       inputmode="decimal"
       min="0"
-      max={MAX_WIDTH}
-      step="0.5"
+      max={WIDEST_OUTLINE}
+      step={OUTLINE_WIDTH_STEP}
       value={paint.strokeWidth}
       onchange={widthChanged}
       onkeydown={leaveOnEnter}

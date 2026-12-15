@@ -205,6 +205,20 @@ test.describe('a drawn shape', () => {
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Shape/);
   });
 
+  test('has an outline from 0 to 40 points wide, in halves of a point, whatever is typed', async ({ page }) => {
+    const width = page.getByLabel('Width', { exact: true });
+    for (const [typed, comes] of [['99', '40'], ['1.3', '1.5'], ['2.2', '2'], ['-3', '0']] as const) {
+      await width.fill(typed);
+      await width.press('Enter');
+      await expect(width).toHaveValue(comes);
+      expect((await drawnAs(shapes(page))).strokeWidth).toBe(comes);
+    }
+    // Nothing typed changes nothing.
+    await width.fill('');
+    await width.press('Enter');
+    await expect(width).toHaveValue('0');
+  });
+
   test('can be deleted, and brought back', async ({ page }) => {
     await page.keyboard.press('Delete');
     await expect(shapes(page)).toHaveCount(0);

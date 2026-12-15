@@ -79,12 +79,15 @@ export { drawOrder, nextZ } from './order';
 export {
   DEFAULT_PAINT,
   DEFAULT_SHAPE_STYLE,
+  OUTLINE_WIDTH_STEP,
   SHAPE_LABEL_FONT_SIZE,
+  WIDEST_OUTLINE,
   clampToPage,
   isInvisibleShape,
   isOutlined,
   isTooSmallToDraw,
   labelColourOn,
+  outlineWidthFrom,
   shapeBounds,
   shapeFromDrag,
 } from './shape';

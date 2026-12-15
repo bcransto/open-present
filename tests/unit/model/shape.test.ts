@@ -3,10 +3,13 @@ import { validateObject } from '../../../src/format';
 import type { ShapeObject } from '../../../src/format';
 import {
   DEFAULT_SHAPE_STYLE,
+  OUTLINE_WIDTH_STEP,
+  WIDEST_OUTLINE,
   clampToPage,
   isInvisibleShape,
   isTooSmallToDraw,
   labelColourOn,
+  outlineWidthFrom,
   shapeBounds,
   shapeFromDrag,
 } from '../../../src/model';
@@ -161,5 +164,23 @@ describe('labelColourOn', () => {
     expect(labelColourOn('#0b6e8f')).toBe('#ffffff');
     expect(labelColourOn('#c0392b')).toBe('#ffffff');
     expect(labelColourOn('#000000ff')).toBe('#ffffff');
+  });
+});
+
+describe('outlineWidthFrom', () => {
+  it('gives a typed width on the halves of a point', () => {
+    expect(OUTLINE_WIDTH_STEP).toBe(0.5);
+    expect(outlineWidthFrom(3)).toBe(3);
+    expect(outlineWidthFrom(2.5)).toBe(2.5);
+    expect(outlineWidthFrom(1.3)).toBe(1.5);
+    expect(outlineWidthFrom(2.2)).toBe(2);
+  });
+
+  it('keeps a width from nothing to the widest an outline can be', () => {
+    expect(WIDEST_OUTLINE).toBe(40);
+    expect(outlineWidthFrom(0)).toBe(0);
+    expect(outlineWidthFrom(-3)).toBe(0);
+    expect(outlineWidthFrom(40.2)).toBe(40);
+    expect(outlineWidthFrom(99)).toBe(40);
   });
 });
