@@ -38,6 +38,9 @@ export type Axis = 'horizontal' | 'vertical';
 /** How much of an object must stay on the page so it can always be found again, in points. */
 export const KEEP_ON_PAGE = 10;
 
+/** How far putting a place on the hundredths can move it, in points: half a hundredth, and a hair for the sums. */
+const ROUNDED_BY = 0.005 + 1e-9;
+
 const right = (bounds: Bounds): number => bounds.left + bounds.width;
 const bottom = (bounds: Bounds): number => bounds.top + bounds.height;
 
@@ -186,17 +189,29 @@ export function wholeOnPage(wanted: number, extent: number, most: number): numbe
  * what it did. So nothing is moved that still reaches the page: only what
  * begins more than ten points short of the right or the bottom edge, or
  * ends before the left or the top one.
+ *
+ * And only what the change itself carried there. An object can rest a hair
+ * past the limit already: a drag is put on the hundredths after it is cut
+ * short, and a turned object's rectangle is not on them. A change that
+ * leaves it no further past than it was, to the half hundredth that putting
+ * a place on the hundredths can cost, is left alone. Otherwise a flip of a
+ * picture at the page's edge, which moves its rectangle by thousandths,
+ * would be brought back by a whole hundredth that the flip back could not
+ * take off.
  */
 export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page, measureText: TextMeasurer): ObjectPatch {
   const changed = { ...object, ...patch } as LessonObject;
   const covered = boundsOf(changed, page, measureText);
-  if (!covered) return patch;
-  const back = (from: number, extent: number, size: number): number => {
-    if (from > size - KEEP_ON_PAGE) return size - KEEP_ON_PAGE - from;
-    return from + extent < 0 ? KEEP_ON_PAGE - (from + extent) : 0;
+  const was = boundsOf(object, page, measureText);
+  if (!covered || !was) return patch;
+  /** How far a rectangle is past where it may be along one side of the page: past the far limit, or short of the near edge. */
+  const past = (from: number, extent: number, size: number): number => Math.max(from - (size - KEEP_ON_PAGE), -(from + extent), 0);
+  const back = (from: number, extent: number, size: number, before: number): number => {
+    if (past(from, extent, size) <= before + ROUNDED_BY) return 0;
+    return from > size - KEEP_ON_PAGE ? size - KEEP_ON_PAGE - from : KEEP_ON_PAGE - (from + extent);
   };
-  const dx = back(covered.left, covered.width, page.size[0]);
-  const dy = back(covered.top, covered.height, page.size[1]);
+  const dx = back(covered.left, covered.width, page.size[0], past(was.left, was.width, page.size[0]));
+  const dy = back(covered.top, covered.height, page.size[1], past(was.top, was.height, page.size[1]));
   return dx === 0 && dy === 0 ? patch : { ...patch, ...movePatch(changed, dx, dy) };
 }
 

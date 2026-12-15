@@ -84,6 +84,38 @@ describe('a field that is taken off an object and put back', () => {
   });
 });
 
+describe('a turned picture resting against the edge of the page', () => {
+  it('is exactly back after two flips, though a drag left it a hair past where a drag stops', () => {
+    const { doc, page } = open();
+    run(doc, updateObject(page().id, 'o1', { x: 382.83, y: 439.62, width: 11.97, height: 26.31, rotation: 222.87 }));
+    run(doc, edit.moveObjects(page(), ['o1'], 5000, 5000, measureText));
+    const rested = byId(page(), 'o1');
+    expect(rested).toMatchObject({ x: 610.77, y: 809.43 });
+    for (const way of ['vertical', 'horizontal'] as const) {
+      run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
+      run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
+      expect(byId(page(), 'o1'), way).toEqual(rested);
+    }
+  });
+
+  it('is exactly back whatever picture it is, pushed into whichever corner of the page', () => {
+    // The same numbers every run: a small generator of its own, not the clock's.
+    let seed = 20261215;
+    const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const hundredths = (from: number, to: number): number => Math.round((from + next() * (to - from)) * 100) / 100;
+    for (let round = 0; round < 2000; round++) {
+      const { doc, page } = open();
+      run(doc, updateObject(page().id, 'o1', { x: hundredths(50, 500), y: hundredths(50, 700), width: hundredths(5, 120), height: hundredths(5, 120), rotation: hundredths(0.01, 359.99) }));
+      run(doc, edit.moveObjects(page(), ['o1'], round % 2 === 0 ? 5000 : -5000, round % 4 < 2 ? 5000 : -5000, measureText));
+      const rested = byId(page(), 'o1');
+      const way = round % 3 === 0 ? 'horizontal' : 'vertical';
+      run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
+      run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
+      expect(byId(page(), 'o1'), `${JSON.stringify(rested)} ${way}`).toEqual(rested);
+    }
+  });
+});
+
 describe('a picture, carried by the editing actions', () => {
   it('is selected on the page, moved as a drag or the arrow keys move it, and kept on the page', () => {
     const { doc, page } = open();
