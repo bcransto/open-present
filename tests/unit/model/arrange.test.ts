@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LessonObject } from '../../../src/format';
 import {
   alignMoves,
+  centreMoves,
   boundsOfAll,
   distributeMoves,
   limitMove,
@@ -93,6 +94,42 @@ describe('alignMoves', () => {
   it('needs two or more objects', () => {
     expect(alignMoves([scattered[0]!], 'left')).toEqual([]);
     expect(alignMoves([], 'left')).toEqual([]);
+  });
+});
+
+describe('centreMoves', () => {
+  /** Together the scattered boxes cover 10 to 210 across and 20 to 160 down, so their middle is at 110, 90. */
+  const page: [number, number] = [600, 800];
+
+  it('moves them all by one amount across, so that the middle of what they cover is the middle of the page', () => {
+    const moves = centreMoves(scattered, page, 'horizontal');
+    expect(moves).toEqual(scattered.map(({ id }) => ({ id, dx: 190, dy: 0 })));
+    const after = boundsOfAll(moved(scattered, moves));
+    expect(after.left + after.width / 2).toBe(300);
+    expect(after.top).toBe(20);
+  });
+
+  it('moves them all by one amount down, and not across', () => {
+    expect(centreMoves(scattered, page, 'vertical')).toEqual(scattered.map(({ id }) => ({ id, dx: 0, dy: 310 })));
+  });
+
+  it('centres one by itself', () => {
+    expect(centreMoves([scattered[1]!], page, 'horizontal')).toEqual([{ id: 'b', dx: 190, dy: 0 }]);
+  });
+
+  it('puts the amount on the hundredths, so that what is on them stays as far apart', () => {
+    // The middle of what they cover is at 55.125, which is 244.875 from the middle of the page.
+    const items = [box('a', 10.25, 0, 40, 10), box('b', 60, 0, 40, 10)];
+    expect(centreMoves(items, page, 'horizontal')).toEqual([
+      { id: 'a', dx: 244.88, dy: 0 },
+      { id: 'b', dx: 244.88, dy: 0 },
+    ]);
+  });
+
+  it('has nothing to do when they are there already, to within a hair, or there are none', () => {
+    expect(centreMoves([box('a', 280, 0, 40, 10)], page, 'horizontal')).toEqual([]);
+    expect(centreMoves([box('a', 280.004, 0, 40, 10)], page, 'horizontal')).toEqual([]);
+    expect(centreMoves([], page, 'vertical')).toEqual([]);
   });
 });
 
