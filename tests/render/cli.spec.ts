@@ -378,6 +378,18 @@ test.describe('the tool titles a lesson by the name of its file, as the app\'s S
     expect(titleOf(third)).toBe('Motion');
   });
 
+  test('by all of the name before its last dot, whatever comes after, as Save does', async ({}, testInfo) => {
+    const titled = async (name: string): Promise<string> => {
+      await op('run', steps(testInfo, []), '--out', testInfo.outputPath(name));
+      return titleOf(testInfo.outputPath(name));
+    };
+    expect(await titled('Chapter 1.2.op')).toBe('Chapter 1.2');
+    // The tool takes any name for its file. What follows the last dot is left off, though it is not `op`.
+    expect(await titled('notes.txt')).toBe('notes');
+    expect(await titled('Chapter 1.2')).toBe('Chapter 1');
+    expect(await titled('Energy')).toBe('Energy');
+  });
+
   test('and has no other way to give one a title, as the app has none', async ({}, testInfo) => {
     const out = testInfo.outputPath('Named.op');
     const failure = await op('run', steps(testInfo, []), '--out', out, '--title', 'Something else').then(

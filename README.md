@@ -1091,9 +1091,11 @@ npm run op -- run steps.json --lesson lesson.op --library "OpenPresent Library" 
 - **run** builds a lesson from a list of steps and saves it. It starts from an empty lesson, from
   one given with `--lesson`, or from a PDF given with `--pdf`, which makes one page for each page
   of the PDF as New from PDF does. The lesson is titled by the name of the file it is saved as,
-  less its `.op`, by the function Save in the app asks (`titleFromFileName`): `--out "The joule.op"`
-  saves a lesson called The joule, whatever it was called when it was opened and whatever the
-  PDF was called. There is no option for a title, because the app has no way to give a lesson one
+  less its last dot and what follows it, by the function Save in the app asks
+  (`titleFromFileName`): `--out "The joule.op"` saves a lesson called The joule, whatever it was
+  called when it was opened and whatever the PDF was called. The tool saves under any name it is
+  given, so that is so whether or not what follows the dot is `op`: `--out "Chapter 1.2"` saves a
+  lesson called Chapter 1. There is no option for a title, because the app has no way to give a lesson one
   that is not its file's name: `--title` is refused. With `--draw` it then draws every page into a folder, so a
   lesson can be built and looked at in one go. With `--library` it is given the folder the library
   is kept in, for the steps that save items there and place items from it.
