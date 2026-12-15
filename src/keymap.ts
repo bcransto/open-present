@@ -125,6 +125,9 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'revealer.toggle', key: 'r', option: true, teaching: true },
   // Hides both side panels, while preparing, or shows them again. Figma has Command with this key for
   // the same thing. Here it is the key alone: with Command it is a password manager's on many Macs.
+  // It is told by what the key types, with nothing else held, so on a layout that types a backslash
+  // only with Option or Shift, as a German or a French one does, it cannot be pressed. The buttons at
+  // the panels' edges are there for that.
   { action: 'panels.toggle', key: '\\', teaching: false },
   // Finishes a text box and returns to Select.
   { action: 'escape', key: 'Escape', whileTyping: true },
