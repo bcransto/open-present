@@ -842,6 +842,8 @@ points wide in halves of a point: `outlineWidthFrom` in `src/model/shape.ts`. A 
 six hex digits in small letters, which is what a swatch holds and what Another colour gives:
 `isPickedColour` in `src/model/colour.ts`, where the colours on the swatches are too. The pen has
 five colours and four widths and no others: `PEN_COLOURS` and `PEN_WIDTHS` in `src/model/ink.ts`.
+A pen remembered on this Mac is asked the same, so one left by a version with other colours or
+widths is not kept, and its holder starts with the pen every lesson starts with.
 A label is on one line. Beside each is what the tool asks of a step, `textStyleRefused`,
 `paintRefused`, `penRefused` and `labelRefused`, which says in words what is wrong with a look
 the controls would never give. These are rules for making and changing, not for reading: the
