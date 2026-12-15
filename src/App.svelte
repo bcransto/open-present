@@ -5,12 +5,14 @@
   import LayersPanel from './ui/LayersPanel.svelte';
   import LibraryPanel from './ui/LibraryPanel.svelte';
   import Notice from './ui/Notice.svelte';
+  import PanelEdge from './ui/PanelEdge.svelte';
   import PageStage from './ui/PageStage.svelte';
   import ToolStrip from './ui/ToolStrip.svelte';
   import TopBar from './ui/TopBar.svelte';
   import { startAddons } from './addons';
   import type { MenuItem } from './addons';
-  import { pensAsLeft, rememberPens, rememberRevealer, revealerWasOn } from './storage/remembered';
+  import { withBothPanelsToggled, withPanelToggled } from './panels';
+  import { panelsAsLeft, pensAsLeft, rememberPanels, rememberPens, rememberRevealer, revealerWasOn } from './storage/remembered';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
@@ -40,6 +42,17 @@
   const library = new Library(session);
   // The library takes the place of the layers while it is open, so that neither crowds the other.
   let libraryOpen = $state(false);
+  // Which of the two panels beside the page show while preparing, as they were last left on this Mac.
+  let panels = $state.raw(panelsAsLeft(() => localStorage));
+
+  /**
+   * What the Library button does: shows the library, or the layers again if the library is showing.
+   * Either is asked to be seen, so the left panel is shown if it was hidden.
+   */
+  function toggleLibrary(): void {
+    libraryOpen = !(libraryOpen && panels.left);
+    panels = { ...panels, left: true };
+  }
   // What the File menu has for add-ons: an item to turn each on or off, and whatever those that are on have put there.
   let fileMenuExtras = $state.raw<readonly MenuItem[]>([]);
 
@@ -86,6 +99,7 @@
         'tool.hand': () => session.setTool('hand'),
         'ink.clear': () => session.clearClassInk(),
         'revealer.toggle': () => session.toggleRevealer(),
+        'panels.toggle': () => (panels = withBothPanelsToggled(panels)),
         escape: () => session.escape(),
         'selection.all': () => session.selectAll(),
         'selection.delete': () => session.deleteSelection(),
@@ -156,6 +170,7 @@
   // Whether the revealer is on is remembered on this Mac, apart from any lesson.
   $effect(() => rememberRevealer(session.revealer, () => localStorage));
   $effect(() => rememberPens(session.pens, () => localStorage));
+  $effect(() => rememberPanels(panels, () => localStorage));
 
   // The window's title, which Chrome shows in the app window's title bar.
   $effect(() => {
@@ -166,19 +181,26 @@
 
 <!-- Pixelmator Pro's arrangement: layers on the left, the page in the centre,
      then the controls for the active tool, with the tools down the right edge.
+     Either panel can be hidden, which leaves a narrow strip to show it again by.
      While teaching, both panels go, and the page has the room. -->
-<div class="window" data-mode={session.mode}>
-  <TopBar {session} {files} {fileMenuExtras} {libraryOpen} ontogglelibrary={() => (libraryOpen = !libraryOpen)} />
+<div class="window" data-mode={session.mode} data-left={panels.left ? 'shown' : 'hidden'} data-right={panels.right ? 'shown' : 'hidden'}>
+  <TopBar {session} {files} {fileMenuExtras} libraryOpen={libraryOpen && panels.left} ontogglelibrary={toggleLibrary} />
   {#if session.mode === 'prep'}
-    {#if libraryOpen}
-      <LibraryPanel {session} {library} view={() => pageView} />
-    {:else}
-      <LayersPanel {session} />
+    {#if panels.left}
+      {#if libraryOpen}
+        <LibraryPanel {session} {library} view={() => pageView} />
+      {:else}
+        <LayersPanel {session} />
+      {/if}
     {/if}
+    <PanelEdge side="left" shown={panels.left} ontoggle={() => (panels = withPanelToggled(panels, 'left'))} />
   {/if}
   <PageStage bind:this={stage} {session} onview={(view) => (pageView = view)} ondropfile={(file, at) => void pictures.add(file, at)} />
   {#if session.mode === 'prep'}
-    <ControlsPanel {session} />
+    <PanelEdge side="right" shown={panels.right} ontoggle={() => (panels = withPanelToggled(panels, 'right'))} />
+    {#if panels.right}
+      <ControlsPanel {session} />
+    {/if}
   {/if}
   <ToolStrip {session} {pictures} />
   <Notice {session} />
@@ -186,16 +208,29 @@
 
 <style>
   .window {
+    /* How wide each panel's column is: the panel, or the strip that is left of it while it is hidden. */
+    --left: 240px;
+    --right: 260px;
+
     height: 100%;
     display: grid;
     grid-template:
       'bar bar bar bar' 44px
       'layers stage controls tools' minmax(0, 1fr)
-      / 240px minmax(0, 1fr) 260px 48px;
+      / var(--left) minmax(0, 1fr) var(--right) 48px;
     user-select: none;
   }
 
+  .window[data-left='hidden'] {
+    --left: 14px;
+  }
+
+  .window[data-right='hidden'] {
+    --right: 14px;
+  }
+
   .window[data-mode='teach'] {
-    grid-template-columns: 0 minmax(0, 1fr) 0 48px;
+    --left: 0;
+    --right: 0;
   }
 </style>

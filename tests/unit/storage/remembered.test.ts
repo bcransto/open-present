@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PENS } from '../../../src/model';
-import { pensAsLeft, rememberPens, rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
+import { BOTH_PANELS } from '../../../src/panels';
+import { panelsAsLeft, pensAsLeft, rememberPanels, rememberPens, rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
 /** A stand-in for the browser's local storage, which shows what is in it. */
@@ -112,5 +113,44 @@ describe('what each pen draws with, as remembered on this Mac', () => {
   it('does without the browser’s storage where a page may not use it', () => {
     expect(pensAsLeft(refused)).toEqual(DEFAULT_PENS);
     expect(() => rememberPens(DEFAULT_PENS, refused)).not.toThrow();
+  });
+});
+
+describe('which side panels show, as remembered on this Mac', () => {
+  it('is both when nothing has been remembered', () => {
+    expect(panelsAsLeft(() => storage())).toEqual(BOTH_PANELS);
+  });
+
+  it('is what was remembered, each side by itself', () => {
+    const kept = storage();
+    rememberPanels({ left: false, right: true }, () => kept);
+    expect(panelsAsLeft(() => kept)).toEqual({ left: false, right: true });
+    expect(kept.held).toEqual({ 'openpresent.panels': '["left"]' });
+
+    rememberPanels({ left: false, right: false }, () => kept);
+    expect(panelsAsLeft(() => kept)).toEqual({ left: false, right: false });
+
+    rememberPanels({ left: true, right: false }, () => kept);
+    expect(panelsAsLeft(() => kept)).toEqual({ left: true, right: false });
+  });
+
+  it('leaves nothing behind once both show again, and leaves whatever else is kept there alone', () => {
+    const kept = storage({ 'openpresent.revealer': 'on' });
+    rememberPanels({ left: false, right: false }, () => kept);
+    rememberPanels(BOTH_PANELS, () => kept);
+    expect(kept.held).toEqual({ 'openpresent.revealer': 'on' });
+  });
+
+  it('shows a panel unless what was remembered says plainly that it is hidden', () => {
+    for (const value of ['', 'not json', 'null', '"left"', '{"left":false}', '[7, "LEFT", "middle"]']) {
+      expect(panelsAsLeft(() => storage({ 'openpresent.panels': value })), value).toEqual(BOTH_PANELS);
+    }
+    expect(panelsAsLeft(() => storage({ 'openpresent.panels': '["right", 7, "right"]' }))).toEqual({ left: true, right: false });
+  });
+
+  it('does without the browser’s storage where a page may not use it', () => {
+    expect(panelsAsLeft(refused)).toEqual(BOTH_PANELS);
+    expect(() => rememberPanels({ left: false, right: false }, refused)).not.toThrow();
+    expect(() => rememberPanels(BOTH_PANELS, refused)).not.toThrow();
   });
 });

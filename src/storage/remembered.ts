@@ -1,7 +1,8 @@
 /**
  * What the app remembers on this Mac that belongs to no lesson and to no one
  * window: whether the revealer is on, the colour and width each holder of a
- * pen draws with, and which add-ons have been turned on.
+ * pen draws with, which of the side panels are hidden, and which add-ons
+ * have been turned on.
  *
  * It is kept in the browser's local storage, which every window of the app
  * shares and which outlasts them all. The autosaved copy of a lesson would
@@ -20,8 +21,12 @@
 
 import { DEFAULT_PENS, penRefused } from '../model';
 import type { PenStyle, PenStyles } from '../model';
+import { BOTH_PANELS } from '../panels';
+import type { PanelSide, PanelsShown } from '../panels';
 
 const ADDONS_KEY = 'openpresent.addons';
+/** The sides whose panel is hidden, as a list. While both show nothing is kept. */
+const PANELS_KEY = 'openpresent.panels';
 const PENS_KEY = 'openpresent.pens';
 const REVEALER_KEY = 'openpresent.revealer';
 /** What is kept while the revealer is on. While it is off nothing is kept, and anything else found there counts as off. */
@@ -108,6 +113,39 @@ export function rememberPens(pens: PenStyles, storage: () => KeptOnThisMac): voi
     storage().setItem(PENS_KEY, JSON.stringify(pens));
   } catch {
     // Nothing to be done: they will not be remembered.
+  }
+}
+
+/**
+ * Which side panels showed when one was last hidden or shown, in any window
+ * on this Mac. A panel shows unless what was kept says plainly that it is
+ * hidden: so both show with nothing kept, or with something that cannot be read.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function panelsAsLeft(storage: () => KeptOnThisMac): PanelsShown {
+  try {
+    const hidden: unknown = JSON.parse(storage().getItem(PANELS_KEY) ?? '[]');
+    if (!Array.isArray(hidden)) return BOTH_PANELS;
+    return { left: !hidden.includes('left'), right: !hidden.includes('right') };
+  } catch {
+    // Without the browser's storage, or with something unreadable in it, both panels show.
+    return BOTH_PANELS;
+  }
+}
+
+/**
+ * Remembers which side panels show, for the next window that starts.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function rememberPanels(shown: PanelsShown, storage: () => KeptOnThisMac): void {
+  const hidden = (['left', 'right'] satisfies PanelSide[]).filter((side) => !shown[side]);
+  try {
+    if (hidden.length > 0) storage().setItem(PANELS_KEY, JSON.stringify(hidden));
+    else storage().removeItem(PANELS_KEY);
+  } catch {
+    // Nothing to be done: it will not be remembered.
   }
 }
 

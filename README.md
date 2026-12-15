@@ -33,6 +33,15 @@ an ordinary Chrome tab at <https://bcransto.github.io/open-present/>.
 active tool or the selected object are on the right, and the tools run down the right edge. The
 Library button in the top bar puts the library where the layers are, and puts the layers back.
 
+Either panel can be hidden, to give the page the room. Each has a small button at its edge, on the
+side the page is: at the top right corner of the left panel, and the top left corner of the right
+one. It hides its own panel and leaves the other as it is. A hidden panel leaves a narrow strip
+down that side of the window, and a click anywhere on the strip shows the panel again. `\` hides
+both panels while either shows, and shows both once neither does. The page is drawn at the size
+its new room allows. Which panels show is remembered on this Mac, for the next window that starts,
+and is no part of a lesson. The Library button shows the left panel if it was hidden, since it asks
+to see what is in it. While teaching there are no panels, and Prep finds them as they were left.
+
 **Pages.** A portrait page fits the width of the window and scrolls. A landscape page fits whole.
 A page from a PDF takes its size from the PDF, which is kept inside the lesson and drawn from at
 full sharpness.
@@ -587,6 +596,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `H`                  | Hand, to scroll a portrait page by dragging                |
 | `C`                  | Clear the class ink on this page                           |
 | `⌥R`                 | Turn the revealer on or off (Teach only)                   |
+| `\`                  | Hide both side panels, or show them again (Prep only)      |
 | `Esc`                | Finish a text box, or clear the selection; back to Select  |
 | `←` `↑` `Page Up`    | Previous page                                              |
 | `→` `↓` `Page Down`  | Next page                                                  |
@@ -766,6 +776,7 @@ src/
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool
 ├── keymap.ts    every shortcut
+├── panels.ts    which of the two side panels show, and what the key for both does
 └── main.ts
 cli/             the command line tool
 tests/
@@ -839,6 +850,13 @@ lifts. Turning the revealer on or off drops whatever gesture is under way, as ch
 does. Whether it is on is remembered by `src/storage/remembered.ts`, in the browser's local
 storage: one value for every window of the app, read when a window starts and written when its
 switch is turned. A window that is already open is not told when another turns it.
+
+Which of the two side panels show is the window's own, held in `src/App.svelte`, and what hiding
+one or both leaves is said in `src/panels.ts`. The button at a panel's edge is
+`src/ui/PanelEdge.svelte`. A panel that shows keeps its width, and the page area with it: the
+button lies over the panel's own top corner, so the page is drawn exactly as it was before there
+were buttons. A hidden panel's column is the narrow strip. Which panels show is remembered as the
+revealer is, by `src/storage/remembered.ts`: the sides that are hidden, and nothing while both show.
 
 What is painted with a fill and an outline is one question, which each kind answers in the table
 of kinds: `paintOf` in `src/model/kinds.ts`. A shape and a polygon say yes. The Shape controls show
@@ -1371,6 +1389,8 @@ fails.
   when the library was built, is read by a unit test, as a fixture is: `tests/library/`.
 - **Revealer tests**, in `revealer.spec.ts`, turn the revealer on and off, pull its cover with the
   mouse and with one emulated finger, and reload the window to see that on or off was remembered.
+- **Panel tests**, in `panels.spec.ts`, hide and show each side panel by its button and both by
+  their key, measure the page area each time, and reload the window to see what was remembered.
   No test puts two fingers on the cover. The one about scrolling over it turns the mouse's wheel,
   which is how the classroom panel sends two fingers, and says so in its name.
 - **Epson pen tests**, in `epson-pens.spec.ts`, put a stand-in where Chrome's reader of USB devices

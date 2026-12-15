@@ -19,6 +19,7 @@ export type ShortcutAction =
   | 'tool.hand'
   | 'ink.clear'
   | 'revealer.toggle'
+  | 'panels.toggle'
   | 'escape'
   | 'selection.all'
   | 'selection.delete'
@@ -122,6 +123,9 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'ink.clear', key: 'c' },
   // Turns the revealer on or off, while teaching: the cover that is pulled down over a page.
   { action: 'revealer.toggle', key: 'r', option: true, teaching: true },
+  // Hides both side panels, while preparing, or shows them again. Figma has Command with this key for
+  // the same thing. Here it is the key alone: with Command it is a password manager's on many Macs.
+  { action: 'panels.toggle', key: '\\', teaching: false },
   // Finishes a text box and returns to Select.
   { action: 'escape', key: 'Escape', whileTyping: true },
   // In a text box, Cmd+A selects the text, as usual.

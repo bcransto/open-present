@@ -61,6 +61,17 @@ describe('the keymap', () => {
     expect(keyFor('revealer.toggle')).toBe('⌥R');
   });
 
+  it('hides or shows both side panels with the backslash key, while preparing only, and not while typing', () => {
+    expect(actionFor(press('\\'), PREP)).toBe('panels.toggle');
+    expect(actionFor(press('\\'), SELECTED)).toBe('panels.toggle');
+    expect(actionFor(press('\\'), TYPING)).toBeNull();
+    expect(actionFor(press('\\'), TEACH)).toBeNull();
+    // With Command it is left alone: on many Macs that is a password manager's key.
+    expect(actionFor(press('\\', { metaKey: true }), PREP)).toBeNull();
+    expect(actionFor(press('|', { shiftKey: true, code: 'Backslash' }), PREP)).toBeNull();
+    expect(keyFor('panels.toggle')).toBe('\\');
+  });
+
   it('leaves the keys for copy, cut and paste to the browser, which raises a clipboard event for each', () => {
     for (const context of [PREP, SELECTED, TYPING, TEACH]) {
       for (const key of ['c', 'x', 'v']) expect(actionFor(press(key, { metaKey: true }), context), key).toBeNull();
@@ -331,6 +342,7 @@ describe('shortcuts as shown to a person', () => {
       'tool.hand': true,
       'ink.clear': true,
       'revealer.toggle': true,
+      'panels.toggle': true,
       escape: true,
       'selection.all': true,
       'selection.delete': true,
