@@ -286,6 +286,80 @@ test('a locked text box is not typed in, by a double click or with the Text tool
   await expect(words).toHaveCount(0);
 });
 
+test.describe('typing in a text box is finished, and what was typed is kept, when a lock is changed', () => {
+  const words = (page: Page): Locator => page.locator('[data-object-id="o3"]');
+  const editor = (page: Page): Locator => page.locator('.op-text-editor');
+
+  /** Starts typing in the box of free words, and replaces them. */
+  async function typeOver(page: Page, text: string): Promise<void> {
+    await page.keyboard.press('t');
+    await clickAt(page, 420, 110);
+    await expect(editor(page)).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(text);
+  }
+
+  test('by the padlock of the box being typed in, which is then locked', async ({ page }) => {
+    await typeOver(page, 'Typed then locked');
+    await padlock(page, 'Free words').click();
+
+    await expect(editor(page)).toHaveCount(0);
+    await expect(words(page)).toHaveText('Typed then locked');
+    await expect(padlock(page, 'Typed then locked')).toHaveAttribute('aria-pressed', 'true');
+    // Finished, so a key is the app's again and types nothing.
+    await page.keyboard.type('x');
+    await expect(words(page)).toHaveText('Typed then locked');
+  });
+
+  test('by the padlock of another object', async ({ page }) => {
+    await typeOver(page, 'Typed beside a lock');
+    await padlock(page, 'Backdrop').click();
+
+    await expect(editor(page)).toHaveCount(0);
+    await expect(words(page)).toHaveText('Typed beside a lock');
+    await expect(padlock(page, 'Backdrop')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('by Ignore Locks going on, and by its going off while a locked box is typed in', async ({ page }) => {
+    await typeOver(page, 'Typed first');
+    await ignoreLocks(page).click();
+    await expect(editor(page)).toHaveCount(0);
+    await expect(words(page)).toHaveText('Typed first');
+    await expect(ignoreLocks(page)).toHaveAttribute('aria-pressed', 'true');
+
+    // Locked, the box is typed in only because locks are ignored. Holding them again ends that.
+    await padlock(page, 'Typed first').click();
+    await typeOver(page, 'Typed while ignored');
+    await ignoreLocks(page).click();
+    await expect(editor(page)).toHaveCount(0);
+    await expect(ignoreLocks(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(words(page)).toHaveText('Typed while ignored');
+    await expect(padlock(page, 'Typed while ignored')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.type('x');
+    await expect(words(page)).toHaveText('Typed while ignored');
+  });
+
+  test('by the Page menu locking or unlocking everything', async ({ page }) => {
+    await typeOver(page, 'Typed, then all locked');
+    await choose(page, 'Lock Everything on This Page');
+    await expect(editor(page)).toHaveCount(0);
+    await expect(words(page)).toHaveText('Typed, then all locked');
+    expect(await lockedRows(page)).toContain('Typed, then all locked');
+  });
+
+  test('and each is undone by itself: the typing, and the lock', async ({ page }) => {
+    await typeOver(page, 'Typed then locked');
+    await padlock(page, 'Free words').click();
+    await expect(editor(page)).toHaveCount(0);
+
+    await page.keyboard.press('Meta+z');
+    await expect(padlock(page, 'Typed then locked')).toHaveAttribute('aria-pressed', 'false');
+    await expect(words(page)).toHaveText('Typed then locked');
+    await page.keyboard.press('Meta+z');
+    await expect(words(page)).toHaveText('Free words');
+  });
+});
+
 test('a locked button still fires while teaching', async ({ page }) => {
   await teach(page);
   const answer = page.locator('.op-text').filter({ hasText: 'The answer' });

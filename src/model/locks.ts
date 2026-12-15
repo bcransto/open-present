@@ -14,7 +14,7 @@ export type Locks = 'kept' | 'ignored';
  * So does the page, of what a press lands on, which is why typing in a
  * locked text box cannot be started while locks hold: the tool's step for
  * typing asks for the same reason. Typing already under way is not asked
- * about: it is finished whatever the lock has since become.
+ * about, and need not be: the app finishes it before it changes a lock.
  */
 export function isLocked(object: LessonObject, locks: Locks): boolean {
   return locks === 'kept' && object.locked === true;

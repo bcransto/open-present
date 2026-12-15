@@ -885,13 +885,21 @@ export class Session implements Workspace {
     return this.#ignoringLocks ? 'ignored' : 'kept';
   }
 
-  /** Ignores locks while preparing, so that locked objects can be picked up and moved, or holds them again. */
+  /**
+   * Ignores locks while preparing, so that locked objects can be picked up and moved, or holds them again.
+   *
+   * Whatever changes a lock, here and below, first finishes a text box that is being typed in, and
+   * keeps what was typed. So typing never goes on under a lock that was not there when it began: a
+   * box locked while it is typed in, or one begun with locks ignored and then held again.
+   */
   ignoreLocks(ignoring: boolean): void {
+    this.finishEditing();
     if (this.#mode === 'prep') this.#ignoringLocks = ignoring;
   }
 
   /** Locks an object, or unlocks it. */
   setLocked(id: string, locked: boolean): void {
+    this.finishEditing();
     this.#do(edit.setLocked(this.page, [id], locked));
   }
 
@@ -907,6 +915,7 @@ export class Session implements Workspace {
 
   /** Locks everything on the page in view, or unlocks it all. Class ink has no padlock, and is left as it is. */
   lockPage(locked: boolean): void {
+    this.finishEditing();
     this.#do(this.#lockPage(locked));
   }
 

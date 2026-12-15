@@ -417,7 +417,9 @@ can be restyled, but the row cannot be dragged to another layer or another place
 padlock on the row locks and unlocks it. The Page menu locks or unlocks
 everything on the page at once. **Ignore Locks**, beside the Prep and Teach switch, lets locked
 objects be picked up and moved for a while without unlocking them, and goes off by itself on the
-way into Teach. In Teach a locked object is never dragged, and a finger's drag that starts on it
+way into Teach. A click on a padlock, either of the Page menu's two items or Ignore Locks finishes
+a text box that is being typed in, keeping what was typed, before it changes any lock: the typing
+is one step to undo and the lock is another. In Teach a locked object is never dragged, and a finger's drag that starts on it
 scrolls the page, but a locked button still works when tapped.
 
 **Two kinds of ink.** Ink drawn in Prep is permanent ink, on Upper: each stroke is an object you
@@ -1284,9 +1286,10 @@ a locked text box cannot be started while locks hold, because a press on it find
 page asks `isLocked` what a press lands on. The editing function is not told of locks, so the
 step asks `isLocked` itself: it refuses to change the words or the formatting of a locked box,
 or to empty it, and with locks ignored does each, as typing with Ignore Locks on does. The app
-has one exception the tool does not: typing that was started while it could be is finished
-whatever the lock then says. So a box locked by its padlock while it is being typed in, or one
-begun with Ignore Locks on and finished with it off, keeps what was typed. `"locks": "kept"` says what a step with nothing there says, and any other word is refused. So is a `moveInClass` step that says
+never has typing under way meet a lock that was not there when it began: whatever changes a lock
+in the app first finishes the typing, and keeps what was typed. So a box locked by its padlock
+while it is being typed in, or one begun with Ignore Locks on when that is turned off, is
+finished there and then with its words as they were typed. `"locks": "kept"` says what a step with nothing there says, and any other word is refused. So is a `moveInClass` step that says
 anything of locks: Ignore Locks is not there while teaching, and a lock always holds.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
