@@ -283,6 +283,10 @@ export class SelectTool implements Tool {
    * the pointer lifts: what counts is whether it is held then, and what is
    * shown changes with it, so the page always shows what letting go would leave.
    *
+   * The drag is pulled into line with what stays where it is, and with the
+   * page, when it comes near to lining up: see `Carry`. While Command is held
+   * it is not, and that key too can change at any time.
+   *
    * @param clickSelects what to select in place of everything else if the press ends without moving
    */
   #drag(pointer: PagePointer, clickSelects: readonly string[] | null): Gesture {
@@ -293,6 +297,9 @@ export class SelectTool implements Tool {
     /** How far the pointer has gone on the page since the press, in points. */
     let gone: [dx: number, dy: number] = [0, 0];
     let copying = false;
+    /** False while Command is held, which leaves the drag where the pointer has it. */
+    let aligning = true;
+    const show = (): void => carry.showMoved(gone, { copying, aligning });
 
     return {
       get scrollsAtEdge() {
@@ -306,13 +313,18 @@ export class SelectTool implements Tool {
         // has gone on screen once the page has scrolled under it.
         const [x, y] = view.pagePoint(event.clientX, event.clientY);
         gone = [x - pointer.point[0], y - pointer.point[1]];
-        carry.showMoved(gone, copying);
+        show();
       },
 
       option(held) {
         copying = held;
         // Nothing shows until the press has become a drag.
-        if (moved) carry.showMoved(gone, copying);
+        if (moved) show();
+      },
+
+      command(held) {
+        aligning = !held;
+        if (moved) show();
       },
 
       up() {

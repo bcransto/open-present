@@ -242,6 +242,7 @@ export class Workbench {
       },
       option: (held) => gesture.option?.(held),
       shift: (held) => gesture.shift?.(held),
+      command: (held) => gesture.command?.(held),
       up: (event) => {
         over();
         gesture.up?.(event);

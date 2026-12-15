@@ -172,6 +172,12 @@ export interface Gesture {
    * move for the key to change.
    */
   shift?(held: boolean): void;
+  /**
+   * Command was pressed or let go while the gesture is under way, for a
+   * gesture that Command changes: a drag of objects, which is not pulled into
+   * line with anything while it is held. Told as `option` is.
+   */
+  command?(held: boolean): void;
   /** The pointer lifted. Finish what was started. */
   up?(event: PointerEvent): void;
   /**

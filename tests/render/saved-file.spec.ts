@@ -124,12 +124,17 @@ async function drawTheLesson(page: Page): Promise<void> {
   await selectRows(page, 'Reveal');
   await action(page).getByRole('list').getByLabel('Energy cannot').check();
 
-  // A move by an awkward amount, so the saved numbers are not round ones.
+  // A move by an awkward amount, so the saved numbers are not round ones. Command is held for it and
+  // for the next, as it is to drag with no pull into line: the move is as far as the pointer goes.
+  await page.keyboard.down('Meta');
   await stroke(page, [115, 251], [128, 263]);
+  await page.keyboard.up('Meta');
 
   // Two objects moved together, then lined up. Three spaced evenly.
   await selectRows(page, 'Reveal', 'Ellipse');
+  await page.keyboard.down('Meta');
   await stroke(page, [120, 262], [127, 258]);
+  await page.keyboard.up('Meta');
   await arrange(page).getByRole('button', { name: 'Align top edges' }).click();
   await selectRows(page, 'Reveal', 'Ellipse', 'Line');
   await arrange(page).getByRole('button', { name: 'Distribute vertically' }).click();

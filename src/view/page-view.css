@@ -220,6 +220,21 @@
   fill: var(--accent, #0b6e8f);
 }
 
+/* The lines that show what a drag is lined up with. A hair wide on screen whatever the page's size,
+   and in a colour of their own, so that they are not taken for the outline of what is selected. */
+.op-alignment-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.op-alignment-lines line {
+  stroke: #d6336c;
+  stroke-width: calc(1px / var(--op-scale, 1));
+}
+
 /* The handles the one selected object is resized by. They are held together
    so that they can be shown moved along with the object while it is dragged. */
 .op-handles {

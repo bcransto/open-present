@@ -148,14 +148,14 @@ test.describe('a turned object on the page', () => {
   });
 
   test('is dragged while preparing, and keeps its angle', async ({ page }) => {
-    await dragOnPage(page, [[428, 185], [398, 235]]);
+    await dragOnPage(page, [[428, 185], [398, 235]], { command: true });
     expect(await object<ShapeObject>(page, 'o2')).toMatchObject({ x: 370, y: 150, rotation: 45, width: 160 });
     expect(await drawnTurned(page, 'o2')).toBe(45);
   });
 
   test('stops at the left of the page by the rectangle it covers, not by its own corner', async ({ page }) => {
     // It covers from 343.43 across, so that is as far left as it can go.
-    await dragOnPage(page, [[428, 185], [20, 185]]);
+    await dragOnPage(page, [[428, 185], [20, 185]], { command: true });
     expect((await object<ShapeObject>(page, 'o2')).x).toBeCloseTo(56.57, 1);
   });
 
@@ -167,7 +167,7 @@ test.describe('a turned object on the page', () => {
 
     // The copy is on top and selected, so it is the copy that is dragged off with Option.
     await page.keyboard.down('Alt');
-    await dragOnPage(page, [[438, 195], [338, 255]]);
+    await dragOnPage(page, [[438, 195], [338, 255]], { command: true });
     await page.keyboard.up('Alt');
     await expect(objects(page)).toHaveCount(8);
 
@@ -496,7 +496,7 @@ test.describe('a turned object while teaching', () => {
   test('is drawn turned, is dragged where it is drawn, and goes back when the page is reset', async ({ page }) => {
     await teach(page);
     expect(await drawnTurned(page, 'o2')).toBe(45);
-    await dragOnPage(page, [[428, 185], [398, 235]]);
+    await dragOnPage(page, [[428, 185], [398, 235]], { command: true });
     expect(await drawnTurned(page, 'o2')).toBe(45);
     const before = await middleOf(page, element(page, 'o2'));
     expect(before[0]).toBeCloseTo(398.28, 0);

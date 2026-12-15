@@ -138,14 +138,17 @@ export async function rowsIn(page: Page, name: LayerTitle): Promise<string[]> {
  *
  * @param options.shift hold Shift from just after the press
  * @param options.release `false` leaves the button held down at the end
+ * @param options.command hold Command from before the press, so that an object dragged is pulled into
+ *   line with nothing and is left exactly as far as the pointer went
  */
 export async function drag(
   page: Page,
   from: [number, number],
   to: [number, number],
-  options: { shift?: boolean; release?: boolean } = {},
+  options: { shift?: boolean; release?: boolean; command?: boolean } = {},
 ): Promise<void> {
   const box = (await sheet(page).boundingBox())!;
+  if (options.command) await page.keyboard.down('Meta');
   await page.mouse.move(box.x + from[0], box.y + from[1]);
   await page.mouse.down();
   if (options.shift) await page.keyboard.down('Shift');
@@ -153,6 +156,7 @@ export async function drag(
   await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 3 });
   if (options.release !== false) await page.mouse.up();
   if (options.shift && options.release !== false) await page.keyboard.up('Shift');
+  if (options.command && options.release !== false) await page.keyboard.up('Meta');
 }
 
 /** Where an element is on screen, relative to the sheet's top-left. */
@@ -220,13 +224,17 @@ export async function pointOnScreen(page: Page, x: number, y: number): Promise<[
  *
  * @param options.shift hold Shift from before the press
  * @param options.release `false` leaves the button held down at the end
+ * @param options.command hold Command from before the press, so that an object dragged is pulled into
+ *   line with nothing and is left exactly as far as the pointer went. With `release: false` it is
+ *   still held at the end, for the caller to let go
  */
 export async function dragOnPage(
   page: Page,
   points: Array<[number, number]>,
-  options: { shift?: boolean; release?: boolean } = {},
+  options: { shift?: boolean; release?: boolean; command?: boolean } = {},
 ): Promise<void> {
   if (options.shift) await page.keyboard.down('Shift');
+  if (options.command) await page.keyboard.down('Meta');
   let last = points[0]!;
   await page.mouse.move(...(await pointOnScreen(page, ...last)));
   await page.mouse.down();
@@ -237,6 +245,7 @@ export async function dragOnPage(
   }
   if (options.release !== false) await page.mouse.up();
   if (options.shift) await page.keyboard.up('Shift');
+  if (options.command && options.release !== false) await page.keyboard.up('Meta');
 }
 
 /** The ids of the objects drawn as selected, in order of their ids. */

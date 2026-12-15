@@ -244,6 +244,18 @@ amount, so each stays where it was among the others: it is the space they cover 
 centred. A locked object takes no part in any of these: the others are lined up, spaced out or
 centred without it. Each is one step to undo.
 
+A drag with the Select tool lines things up too. When what is dragged comes within six pixels on
+screen of lining up with something that stays where it is, or with the page, it is pulled the rest
+of the way, and a thin line shows what it is lined up with. It is lined up by its edges and its
+middle, across the page and down it, with the edges and the middle of each other object and of the
+page. Several objects dragged together are one box, the rectangle they cover between them, and a
+turned object is the rectangle it covers as it is drawn. Nothing is ever lined up with a thing that
+is being dragged with it. A copy dragged with Option held is lined up with everything, the object
+it is a copy of among them. Hold Command to drag with no pull and no lines: it can be pressed or
+let go at any time before the pointer lifts. The pull is as far on screen however big the page is
+drawn. It never takes an object further off the page than a drag may, and it is for Prep alone:
+nothing is pulled while teaching, and the arrow keys move by their own steps.
+
 **Copy, cut, paste and duplicate.** In Prep, `⌘C` copies what is selected, `⌘X` cuts it, `⌘V`
 pastes, and `⌘D` duplicates what is selected without touching the clipboard. What is copied goes on
 the Mac's own clipboard, so it can be pasted on another page, or in another window that has a
@@ -633,7 +645,7 @@ With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page
 With the Select tool, Shift and a click adds an object to the selection or takes it out, and Shift
 and a dragged box adds whatever the box touches. In the Layers panel, Command and a click adds a row
 or takes it out, and Shift and a click selects every row from the one selected last to the one clicked. In Prep, Option held while what is selected is
-dragged leaves it where it is and drags a copy. With the
+dragged leaves it where it is and drags a copy, and Command held drags it with no pull into line with anything: see Lining up. With the
 Shape tool, holding Shift draws a square, a circle, a line at a multiple of 45 degrees, or a
 polygon whose sides are all the same length.
 
@@ -848,7 +860,11 @@ and `boxSelection` beside it says what a box selects. The rows themselves are a 
 says which of them Shift and a click selects. The page view has an overlay
 (`src/view/overlay.ts`) above everything on the page, for what is shown while something is being
 done and is no part of the lesson: the selection box, the handles of the one selected object, the
-copies that a drag with Option held is about to leave, the corners of a polygon being drawn, and the revealer's cover.
+copies that a drag with Option held is about to leave, the lines that show what a drag is lined up with, the corners of a polygon being drawn, and the revealer's cover.
+Where a drag is pulled to, and those lines, are worked out with no screen by `alignDragged` in
+`src/model/snap.ts`, from the rectangle that is dragged and the rectangles of what stays. How near
+is near enough is `SNAP_DISTANCE` there, in screen pixels, and nowhere else. `Carry` in
+`src/tools/carry.ts` asks it during a drag, and the overlay only draws what it is given.
 With nothing selected and the revealer off it is empty, which is why no saved picture of a page
 changed when it was added.
 
@@ -1411,6 +1427,9 @@ fails.
   which is how the classroom panel sends two fingers, and says so in its name.
 - **Panel tests**, in `panels.spec.ts`, hide and show each side panel by its button and both by
   their key, measure the page area each time, and reload the window to see what was remembered.
+- **Alignment line tests**, in `alignment-lines.spec.ts`, drag objects near to lining up with
+  another object and with the page, and look at where they are shown, the lines drawn and where
+  they are left: one object, several, a turned one and a copy, with Command held and without.
 - **Epson pen tests**, in `epson-pens.spec.ts`, put a stand-in where Chrome's reader of USB devices
   is, and feed it reports as the projector sends them. From the report on it is the app's own
   code, so they prove that a pen draws where it is put, taps buttons and menus, keeps its own

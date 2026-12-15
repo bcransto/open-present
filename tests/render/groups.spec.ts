@@ -183,7 +183,7 @@ test.describe('a drag of one member', () => {
   });
 
   test('leaves a locked member where it is', async ({ page }) => {
-    await dragOnPage(page, [[160, 355], [180, 395]]);
+    await dragOnPage(page, [[160, 355], [180, 395]], { command: true });
     const after = await saved(page);
     expect([at(after, 'o5'), at(after, 'o6'), at(after, 'o7')]).toEqual([[120, 360], [260, 370], [360, 320]]);
     expect(groupsOf(after, 'o5', 'o6', 'o7')).toEqual(['g2', 'g2', 'g2']);
@@ -204,7 +204,7 @@ test.describe('a row in the layers panel', () => {
     await expectSelected(page, 'o9');
     await expect(handles(page)).not.toHaveCount(0);
 
-    await dragOnPage(page, [[400, 152], [400, 172]]);
+    await dragOnPage(page, [[400, 152], [400, 172]], { command: true });
     await expectSelected(page, 'o9');
     const after = await saved(page);
     expect([at(after, 'o8'), at(after, 'o9'), at(after, 'o10')]).toEqual([[360, 120], [380, 160], [370, 215]]);
@@ -362,7 +362,7 @@ test.describe('copies of a group', () => {
 
   test('dragged off with Option held, are selected and are a group of their own', async ({ page }) => {
     await page.keyboard.down('Alt');
-    await dragOnPage(page, [[240, 190], [240, 290]]);
+    await dragOnPage(page, [[240, 190], [240, 290]], { command: true });
     await page.keyboard.up('Alt');
     await expect(objects(page)).toHaveCount(14);
     await expectSelected(page, 'o12', 'o13', 'o14');
@@ -423,7 +423,7 @@ test.describe('while teaching, a drag of one member', () => {
   });
 
   test('leaves a locked member where it is, and a drag that starts on it moves nothing', async ({ page }) => {
-    await dragOnPage(page, [[160, 355], [180, 395]]);
+    await dragOnPage(page, [[160, 355], [180, 395]], { command: true });
     let after = await saved(page);
     expect(movedInClass(after, 'o5', 'o6', 'o7')).toEqual([[20, 40], [20, 40], undefined]);
 

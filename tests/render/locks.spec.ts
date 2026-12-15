@@ -50,13 +50,18 @@ async function clickAt(page: Page, x: number, y: number): Promise<void> {
   await page.mouse.click(...(await onScreen(page, x, y)));
 }
 
-/** Presses at one place on the page, drags to another and lets go. Both are in points. */
+/**
+ * Presses at one place on the page, drags to another and lets go. Both are in points. Command is held
+ * the while, so that what is dragged is pulled into line with nothing and is left as far as the pointer went.
+ */
 async function dragOnPage(page: Page, from: [number, number], to: [number, number]): Promise<void> {
+  await page.keyboard.down('Meta');
   await page.mouse.move(...(await onScreen(page, ...from)));
   await page.mouse.down();
   await page.mouse.move(...(await onScreen(page, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 3 });
   await page.mouse.move(...(await onScreen(page, ...to)), { steps: 3 });
   await page.mouse.up();
+  await page.keyboard.up('Meta');
 }
 
 /** The ids of the objects drawn as selected. */

@@ -133,7 +133,7 @@ test.describe('copy and paste', () => {
     expect(await selectedIds(page)).toEqual(['o6', 'o7']);
 
     // Dragging one of them moves both, and the originals stay.
-    await dragOnPage(page, [[150, 140], [250, 340]]);
+    await dragOnPage(page, [[150, 140], [250, 340]], { command: true });
     await expectAt(page, 'o6', [210, 310]);
     await expectAt(page, 'o7', [410, 320]);
     await expectAt(page, 'o1', [100, 100]);
@@ -146,7 +146,7 @@ test.describe('copy and paste', () => {
     await clipboardKey(page, 'v');
     await expect(objects(page)).toHaveCount(7);
     // Clear of the originals, so that each button can be tapped on its own.
-    await dragOnPage(page, [[150, 140], [250, 340]]);
+    await dragOnPage(page, [[150, 140], [250, 340]], { command: true });
     await expectAt(page, 'o6', [210, 310]);
 
     await teach(page);
@@ -245,7 +245,7 @@ test.describe('copy and paste', () => {
     await expectAt(page, 'o6', [310, 260]);
     expect(await selectedIds(page)).toEqual(['o6']);
 
-    await dragOnPage(page, [[370, 290], [370, 390]]);
+    await dragOnPage(page, [[370, 290], [370, 390]], { command: true });
     await expectAt(page, 'o6', [310, 360]);
     await expectAt(page, 'o4', [300, 250]);
     const lesson = await saved(page, 'Clips');

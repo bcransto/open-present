@@ -1,4 +1,4 @@
-import type { Bounds } from '../model';
+import type { AlignmentLine, Bounds } from '../model';
 
 /** Something an object is resized by, and where it is on the page, in points. */
 export interface ShownHandle {
@@ -110,6 +110,8 @@ export class Overlay {
   #cover: HTMLDivElement | null = null;
   /** The corners of a polygon being drawn, and the line to the next, while there are any. */
   #guide: SVGSVGElement | null = null;
+  /** The lines that show what a drag is lined up with, while there are any. */
+  #lines: SVGSVGElement | null = null;
 
   constructor(surface: HTMLElement) {
     this.#element = document.createElement('div');
@@ -308,6 +310,35 @@ export class Overlay {
   }
 
   /**
+   * Shows the lines that say what a drag is lined up with, each where the model put it on the
+   * page, in points, or takes them away when given none. They take no press.
+   */
+  showAlignmentLines(lines: readonly AlignmentLine[]): void {
+    if (lines.length === 0) {
+      this.#lines?.remove();
+      this.#lines = null;
+      return;
+    }
+    if (!this.#lines) {
+      // The drawing overflows this one-point svg, as a shape's does.
+      this.#lines = document.createElementNS(SVG, 'svg');
+      this.#lines.setAttribute('class', 'op-alignment-lines');
+      this.#lines.setAttribute('width', '1');
+      this.#lines.setAttribute('height', '1');
+      this.#lines.setAttribute('aria-hidden', 'true');
+      this.#element.append(this.#lines);
+    }
+    this.#lines.replaceChildren(
+      ...lines.map(({ runs, at, from, to }) => {
+        const line = document.createElementNS(SVG, 'line');
+        const ends = runs === 'vertical' ? { x1: at, y1: from, x2: at, y2: to } : { x1: from, y1: at, x2: to, y2: at };
+        for (const [name, value] of Object.entries(ends)) line.setAttribute(name, String(value));
+        return line;
+      }),
+    );
+  }
+
+  /**
    * Shows the revealer's cover over a part of the page, or takes it away
    * when given `null`. Unlike the rest of what is here, the cover takes a
    * press anywhere on it, so that nothing under it does.
@@ -344,6 +375,7 @@ export class Overlay {
     this.showHandles(null);
     this.showCopies(null);
     this.showPolygonGuide(null);
+    this.showAlignmentLines([]);
     this.showCover(null);
   }
 }

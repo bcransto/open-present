@@ -358,7 +358,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // A locked object is moved without its lock being taken off: with Ignore Locks on, the title is dragged by its words.
     const beforeTheDrag = (await save()).lesson.pages[0]!.objects;
     await window.getByRole('button', { name: 'Ignore Locks', exact: true }).click();
+    // Command is held, as it is to drag with no pull into line, so the move is as far as the pointer goes.
+    await window.keyboard.down('Meta');
     await drag([100, 100], [112, 107]);
+    await window.keyboard.up('Meta');
     await window.getByRole('button', { name: 'Ignore Locks', exact: true }).click();
 
     // Page 2, as it is prepared: o14 to o20.

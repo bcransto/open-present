@@ -66,8 +66,12 @@ async function seenAt(page: Page, drawn: Locator): Promise<[number, number]> {
   return [Math.round((box.x - originX) / scale), Math.round((box.y - originY) / scale)];
 }
 
-/** Drags on the page through these places, in points, with Option held from before the press. */
-async function optionDrag(page: Page, points: Array<[number, number]>, options: { release?: boolean } = {}): Promise<void> {
+/**
+ * Drags on the page through these places, in points, with Option held from before the press.
+ *
+ * @param options.command hold Command too, so that the copy is pulled into line with nothing: see `dragOnPage`
+ */
+async function optionDrag(page: Page, points: Array<[number, number]>, options: { release?: boolean; command?: boolean } = {}): Promise<void> {
   await page.keyboard.down('Alt');
   await dragOnPage(page, points, options);
   if (options.release !== false) await page.keyboard.up('Alt');
@@ -89,7 +93,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('Option and drag', () => {
   test('leaves the object where it is and a copy where it was let go, selected, as one step', async ({ page }) => {
-    await optionDrag(page, [[160, 275], [310, 335]]);
+    await optionDrag(page, [[160, 275], [310, 335]], { command: true });
 
     await expect(objects(page)).toHaveCount(6);
     await expectAt(page, 'o3', [100, 250]);
@@ -99,7 +103,7 @@ test.describe('Option and drag', () => {
     await expect(undoButton(page)).toHaveAttribute('title', 'Undo Duplicate (⌘Z)');
 
     // The copy is not exactly on anything, and can be dragged on at once.
-    await dragOnPage(page, [[310, 335], [330, 355]]);
+    await dragOnPage(page, [[310, 335], [330, 355]], { command: true });
     await expectAt(page, 'o6', [270, 330]);
 
     await page.keyboard.press('Meta+z');
@@ -110,7 +114,7 @@ test.describe('Option and drag', () => {
   });
 
   test('shows, while it is under way, the object staying put and its copy under the pointer', async ({ page }) => {
-    await optionDrag(page, [[160, 275], [310, 335]], { release: false });
+    await optionDrag(page, [[160, 275], [310, 335]], { release: false, command: true });
 
     expect(await seenAt(page, element(page, 'o3'))).toEqual([100, 250]);
     await expect(shownCopies(page)).toHaveCount(1);
@@ -121,13 +125,14 @@ test.describe('Option and drag', () => {
     await expect(undoButton(page)).toBeDisabled();
 
     await page.mouse.up();
+    await page.keyboard.up('Meta');
     await page.keyboard.up('Alt');
     await expect(shownCopies(page)).toHaveCount(0);
     await expectAt(page, 'o6', [250, 310]);
   });
 
   test('pressed part-way through a drag, with the pointer still, changes the move to a copy, and let go changes it back', async ({ page }) => {
-    await dragOnPage(page, [[160, 275], [310, 335]], { release: false });
+    await dragOnPage(page, [[160, 275], [310, 335]], { release: false, command: true });
     expect(await seenAt(page, element(page, 'o3'))).toEqual([250, 310]);
     await expect(shownCopies(page)).toHaveCount(0);
 
@@ -142,15 +147,17 @@ test.describe('Option and drag', () => {
 
     // Let go without Option: it was a move after all.
     await page.mouse.up();
+    await page.keyboard.up('Meta');
     await expect(objects(page)).toHaveCount(5);
     await expectAt(page, 'o3', [250, 310]);
     await expect(undoButton(page)).toHaveAttribute('title', 'Undo Move (⌘Z)');
   });
 
   test('pressed with the pointer still and held until it lifts leaves a copy', async ({ page }) => {
-    await dragOnPage(page, [[160, 275], [310, 335]], { release: false });
+    await dragOnPage(page, [[160, 275], [310, 335]], { release: false, command: true });
     await page.keyboard.down('Alt');
     await page.mouse.up();
+    await page.keyboard.up('Meta');
     await page.keyboard.up('Alt');
 
     await expect(objects(page)).toHaveCount(6);
@@ -176,10 +183,11 @@ test.describe('Option and drag', () => {
 
   test('copies a locked object selected with the rest, as ⌘D does, and its copy is not locked', async ({ page }) => {
     await selectRows(page, 'Other', 'Locked');
-    await optionDrag(page, [[160, 275], [160, 375]], { release: false });
+    await optionDrag(page, [[160, 275], [160, 375]], { release: false, command: true });
     // Both copies show, though a plain drag would leave the locked one behind.
     await expect(shownCopies(page)).toHaveCount(2);
     await page.mouse.up();
+    await page.keyboard.up('Meta');
     await page.keyboard.up('Alt');
 
     await expect(objects(page)).toHaveCount(7);
@@ -191,7 +199,7 @@ test.describe('Option and drag', () => {
     expect(written.find((each) => each.id === 'o7')).not.toHaveProperty('locked');
 
     // The copy of the locked one takes a press, and is dragged like any other.
-    await dragOnPage(page, [[360, 375], [380, 395]]);
+    await dragOnPage(page, [[360, 375], [380, 395]], { command: true });
     await expectAt(page, 'o7', [320, 370]);
   });
 
@@ -271,7 +279,7 @@ test.describe('Option and drag', () => {
     await expect(notice(page)).toContainText('read-only');
     await notice(page).getByRole('button', { name: 'Dismiss' }).click();
 
-    await optionDrag(page, [[160, 275], [310, 335]]);
+    await optionDrag(page, [[160, 275], [310, 335]], { command: true });
     await expect(notice(page)).toContainText('read-only');
     await expect(objects(page)).toHaveCount(5);
     await expect(shownCopies(page)).toHaveCount(0);

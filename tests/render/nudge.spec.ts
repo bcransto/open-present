@@ -283,9 +283,12 @@ test.describe('a held arrow cut short', () => {
     await page.mouse.down();
     // Repeats while the pointer is at work do nothing: it has the objects.
     await hold(page, 'ArrowDown', 3);
+    await page.keyboard.up('ArrowDown');
+    // Command held leaves the drag exactly as far as the pointer goes, pulled into line with nothing.
+    await page.keyboard.down('Meta');
     await page.mouse.move(toX, toY, { steps: 4 });
     await page.mouse.up();
-    await page.keyboard.up('ArrowDown');
+    await page.keyboard.up('Meta');
     await expectAt(page, 'o1', [140, 105]);
     await page.keyboard.press('Meta+z');
     await expectAt(page, 'o1', [100, 105]);

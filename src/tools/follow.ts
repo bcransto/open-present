@@ -1,35 +1,35 @@
 import { isTextTarget } from '../text-target';
 import type { Drawing, Dropped, Gesture } from './types';
 
-type HeldKey = 'option' | 'shift';
+type HeldKey = 'option' | 'shift' | 'command';
 
 /**
- * Keeps track of whether Option and Shift are held while something is being
- * followed, and tells it when either changes. A key can change with the
+ * Keeps track of whether Option, Shift and Command are held while something is being
+ * followed, and tells it when any of them changes. A key can change with the
  * pointer still, so the keys themselves are listened for. A key let go while
  * another window had the keyboard is never heard, so every event from the
- * pointer is asked too. Both start as not held.
+ * pointer is asked too. All start as not held.
  *
  * @param tell called with a key and whether it is now held, only when that has changed
  */
 function heldKeys(tell: (key: HeldKey, held: boolean) => void) {
-  const held: Record<HeldKey, boolean> = { option: false, shift: false };
+  const held: Record<HeldKey, boolean> = { option: false, shift: false, command: false };
   const keyIs = (key: HeldKey, now: boolean): void => {
     if (now === held[key]) return;
     held[key] = now;
     tell(key, now);
   };
-  /** Which of the two keys a key event is about, if either. */
-  const keyOf = (event: KeyboardEvent): HeldKey | null => (event.key === 'Alt' ? 'option' : event.key === 'Shift' ? 'shift' : null);
+  const named: Record<string, HeldKey | undefined> = { Alt: 'option', Shift: 'shift', Meta: 'command' };
   return {
-    /** Puts both keys right, going by an event from the pointer. */
+    /** Puts the keys right, going by an event from the pointer. */
     fromPointer(event: PointerEvent): void {
       keyIs('option', event.altKey);
       keyIs('shift', event.shiftKey);
+      keyIs('command', event.metaKey);
     },
-    /** Takes note of a key going down or coming up, if it is one of the two. */
+    /** Takes note of a key going down or coming up, if it is one of them. */
     fromKey(event: KeyboardEvent, down: boolean): void {
-      const key = keyOf(event);
+      const key = named[event.key];
       if (key) keyIs(key, down);
     },
   };
@@ -45,7 +45,7 @@ function heldKeys(tell: (key: HeldKey, held: boolean) => void) {
  *   - the gesture ends exactly once: finished, when the pointer lifts, or
  *     dropped, when the browser takes the pointer away or Esc is pressed;
  *   - Esc pressed while a gesture is under way drops it and does nothing else;
- *   - the gesture is told when Option or Shift is pressed or let go, even
+ *   - the gesture is told when Option, Shift or Command is pressed or let go, even
  *     with the pointer still. A key let go while another window had the
  *     keyboard is never heard, so every event from the pointer is asked too,
  *     and the gesture is put right before it hears of the move or the lift.

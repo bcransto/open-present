@@ -87,6 +87,8 @@ test.beforeEach(async ({ page }) => {
 test.describe('while preparing, an object dragged to the edge of the page area', () => {
   test('scrolls a portrait page while it is held at the bottom, stays under the pointer, and lands where it is let go', async ({ page }) => {
     const { bottom } = await pageArea(page);
+    // Command held leaves the object exactly under the pointer, pulled into line with nothing it passes.
+    await page.keyboard.down('Meta');
     const [x] = await pressAt(page, 160, 125);
     await holdAt(page, x, bottom - 6);
 
@@ -98,6 +100,7 @@ test.describe('while preparing, an object dragged to the edge of the page area',
     await expect(undoButton(page)).toBeDisabled();
 
     await page.mouse.up();
+    await page.keyboard.up('Meta');
     const scrolled = await scrolledTo(page);
     // Where on the page the pointer was let go: it pressed 25 points down the object, so that is where the object is.
     const [, sheetTop] = await pointOnScreen(page, 0, 0);

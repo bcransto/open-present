@@ -92,13 +92,13 @@ test.describe('the Select tool, while preparing', () => {
     // The button is under the label's box, to the right of its word.
     await clickAt(page, 300, 161);
     expect(await selectedIds(page)).toEqual(['o1']);
-    await dragOnPage(page, [[300, 161], [300, 261]]);
+    await dragOnPage(page, [[300, 161], [300, 261]], { command: true });
     expect(await saved<ShapeObject>(page, 'o1')).toMatchObject({ x: 260, y: 230 });
     expect(await saved<TextObject>(page, 'o2')).toMatchObject({ x: 100, y: 150 });
   });
 
   test('drags a text box by its words', async ({ page }) => {
-    await dragOnPage(page, [[120, 161], [150, 211]]);
+    await dragOnPage(page, [[120, 161], [150, 211]], { command: true });
     expect(await saved<TextObject>(page, 'o2')).toMatchObject({ x: 130, y: 200 });
   });
 
