@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isShapeObject } from '../format';
-  import { FILL_COLOURS, OUTLINE_WIDTH_STEP, WIDEST_OUTLINE, outlineWidthFrom } from '../model';
+  import { FILL_COLOURS, NARROWEST_OUTLINE, OUTLINE_WIDTH_STEP, WIDEST_OUTLINE, outlineWidthFrom } from '../model';
   import ColourPicker from './ColourPicker.svelte';
   import PolygonSides from './PolygonSides.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
@@ -87,7 +87,7 @@
       id="shape-width"
       type="number"
       inputmode="decimal"
-      min="0"
+      min={NARROWEST_OUTLINE}
       max={WIDEST_OUTLINE}
       step={OUTLINE_WIDTH_STEP}
       value={paint.strokeWidth}

@@ -5,6 +5,7 @@ import {
   DEFAULT_TEXT_STYLE,
   LARGEST_TEXT_SIZE,
   SMALLEST_TEXT_SIZE,
+  TEXT_SIZE_STEP,
   TEXT_LINE_HEIGHT,
   cleanText,
   drawOrder,
@@ -184,7 +185,7 @@ describe('textSizeFrom', () => {
   });
 
   it('keeps a size from the smallest text can be to the largest', () => {
-    expect([SMALLEST_TEXT_SIZE, LARGEST_TEXT_SIZE]).toEqual([4, 400]);
+    expect([SMALLEST_TEXT_SIZE, LARGEST_TEXT_SIZE, TEXT_SIZE_STEP]).toEqual([4, 400, 1]);
     expect(textSizeFrom(1)).toBe(4);
     expect(textSizeFrom(-30)).toBe(4);
     expect(textSizeFrom(3.6)).toBe(4);

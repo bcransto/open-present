@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { TextAlign } from '../format';
-  import { LARGEST_TEXT_SIZE, SMALLEST_TEXT_SIZE, textSizeFrom } from '../model';
+  import { LARGEST_TEXT_SIZE, SMALLEST_TEXT_SIZE, TEXT_SIZE_STEP, textSizeFrom } from '../model';
   import ColourPicker from './ColourPicker.svelte';
   import type { Session } from './session.svelte';
 
@@ -47,7 +47,7 @@
       inputmode="numeric"
       min={SMALLEST_TEXT_SIZE}
       max={LARGEST_TEXT_SIZE}
-      step="1"
+      step={TEXT_SIZE_STEP}
       value={style.fontSize}
       onchange={sizeChanged}
       onkeydown={leaveOnEnter}

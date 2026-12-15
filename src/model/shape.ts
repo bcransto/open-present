@@ -26,6 +26,8 @@ export const DEFAULT_PAINT: Readonly<Paint> = {
 
 /** The widest an outline can be made, in points. A lesson file can hold a wider one. */
 export const WIDEST_OUTLINE = 40;
+/** The narrowest an outline can be made, in points: nothing, which is no outline to see. */
+export const NARROWEST_OUTLINE = 0;
 /** An outline is made as wide as a number of these, in points: on the halves of a point. */
 export const OUTLINE_WIDTH_STEP = 0.5;
 
@@ -35,7 +37,7 @@ export const OUTLINE_WIDTH_STEP = 0.5;
  * width field asks here, so this is every width the app gives.
  */
 export function outlineWidthFrom(typed: number): number {
-  return Math.min(WIDEST_OUTLINE, Math.max(0, Math.round(typed / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP));
+  return Math.min(WIDEST_OUTLINE, Math.max(NARROWEST_OUTLINE, Math.round(typed / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP));
 }
 
 /**
@@ -54,7 +56,7 @@ export function paintRefused(given: Readonly<Partial<Record<keyof Paint, unknown
   }
   const { strokeWidth } = given;
   if ('strokeWidth' in given && !(typeof strokeWidth === 'number' && outlineWidthFrom(strokeWidth) === strokeWidth)) {
-    return `strokeWidth must be from 0 to ${WIDEST_OUTLINE} in halves of a point, which are the widths the app makes an outline.`;
+    return `strokeWidth must be from ${NARROWEST_OUTLINE} to ${WIDEST_OUTLINE} in halves of a point, which are the widths the app makes an outline.`;
   }
   return null;
 }

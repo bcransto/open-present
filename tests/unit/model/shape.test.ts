@@ -6,6 +6,7 @@ import {
   DEFAULT_SHAPE_STYLE,
   OUTLINE_WIDTH_STEP,
   WIDEST_OUTLINE,
+  NARROWEST_OUTLINE,
   clampToPage,
   isInvisibleShape,
   isTooSmallToDraw,
@@ -180,7 +181,7 @@ describe('outlineWidthFrom', () => {
   });
 
   it('keeps a width from nothing to the widest an outline can be', () => {
-    expect(WIDEST_OUTLINE).toBe(40);
+    expect([NARROWEST_OUTLINE, WIDEST_OUTLINE]).toEqual([0, 40]);
     expect(outlineWidthFrom(0)).toBe(0);
     expect(outlineWidthFrom(-3)).toBe(0);
     expect(outlineWidthFrom(40.2)).toBe(40);
