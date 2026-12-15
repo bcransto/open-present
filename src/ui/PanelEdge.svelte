@@ -35,7 +35,10 @@
 
 <style>
   .edge {
-    z-index: 1;
+    /* Positioned, which is what draws it over its panel's corner, as it comes after the panel. It is given no
+       stacking order: with one, Chrome drew the page beside it a hair differently, and the kept pictures of
+       a page no longer matched. */
+    position: relative;
     display: grid;
     align-self: start;
     place-items: start center;

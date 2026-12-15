@@ -197,10 +197,11 @@
   {/if}
   <PageStage bind:this={stage} {session} onview={(view) => (pageView = view)} ondropfile={(file, at) => void pictures.add(file, at)} />
   {#if session.mode === 'prep'}
-    <PanelEdge side="right" shown={panels.right} ontoggle={() => (panels = withPanelToggled(panels, 'right'))} />
     {#if panels.right}
       <ControlsPanel {session} />
     {/if}
+    <!-- Each edge comes after its panel, so that it is drawn over that panel's corner with no stacking order. -->
+    <PanelEdge side="right" shown={panels.right} ontoggle={() => (panels = withPanelToggled(panels, 'right'))} />
   {/if}
   <ToolStrip {session} {pictures} />
   <Notice {session} />
