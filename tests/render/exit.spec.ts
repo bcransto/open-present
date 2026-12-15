@@ -47,7 +47,9 @@ import { op } from './helpers/tool';
  *
  * Both save the lesson under one name, which is not the PDF's, and the tool
  * is told no title: the files are the same only if it titles a lesson by
- * its file's name, as Save does.
+ * its file's name, as Save does. And one locked object is moved with its
+ * lock on: in the app with Ignore Locks, by the tool with a step that says
+ * locks are ignored.
  *
  * `cli.spec.ts` holds the tool to the app a step at a time: its last test
  * fails if there is a kind of step it does not use. This one goes by the
@@ -350,6 +352,12 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await expect(window.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /^Undo Group/);
     // And one of each kind is locked, by its padlock. The rectangle is a button, which must still work in Teach.
     for (const id of ['o1', 'o4', 'o7', 'o10', 'o12']) await row(id).getByRole('button', { name: 'Locked', exact: true }).click();
+    // A locked object is moved without its lock being taken off: with Ignore Locks on, the title is dragged by its words.
+    const beforeTheDrag = (await save()).lesson.pages[0]!.objects;
+    await window.getByRole('button', { name: 'Ignore Locks', exact: true }).click();
+    await drag([100, 100], [112, 107]);
+    await window.getByRole('button', { name: 'Ignore Locks', exact: true }).click();
+
     // Page 2, as it is prepared: o14 to o20.
     await window.keyboard.press('Escape');
     await window.keyboard.press('PageDown');
@@ -507,7 +515,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     // Where the pointer decided a number, the steps are given the number the app saved: where a press landed,
     // the points of a stroke, how far a drag went. Each of those is first held to what the pointer did.
     // Everything else the steps have to arrive at themselves.
-    const [, second, third, fourth] = fromTheApp.lesson.pages as [Page, Page, Page, Page];
+    const [first, second, third, fourth] = fromTheApp.lesson.pages as [Page, Page, Page, Page];
     expect(fromTheApp.lesson.pages.map((each) => each.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
     const byId = <T extends LessonObject>(objects: readonly LessonObject[], id: string): T => objects.find((object) => object.id === id) as T;
     const placeOf = (objects: readonly LessonObject[], id: string): [number, number] => [byId<TextObject>(objects, id).x, byId<TextObject>(objects, id).y];
@@ -610,6 +618,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
     drawnAt(second.objects, 'o18', [80, 240], [150, 285]);
     typedAt(second.objects, 'o19', [162, 262], 14);
     drawnAt(second.objects, 'o20', [320, 240], [390, 285]);
+    // The title went as far as it was dragged with Ignore Locks on, and is locked still.
+    const draggedLocked: [number, number] = [placeOf(first.objects, 'o1')[0] - placeOf(beforeTheDrag, 'o1')[0], placeOf(first.objects, 'o1')[1] - placeOf(beforeTheDrag, 'o1')[1]];
+    nearAll(draggedLocked, [12, 7], 'o1 was moved, locked, as far as it was dragged');
+    expect(byId(first.objects, 'o1').locked).toBe(true);
     // In class. A drag of so many screen pixels is a move of that many points at the size the page then was.
     const draggedInClass: Record<string, [number, number]> = { o14: [37, 21], o15: [29, -17], o16: [-19, 33], o17: [23, 27], o18: [31, 41], o19: [31, 41] };
     for (const [id, [across, down]] of Object.entries(draggedInClass)) {
@@ -713,6 +725,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'setStartsHidden', id: 'o13', hidden: true },
       { do: 'groupObjects', ids: ['o5', 'o6', 'o9', 'o10', 'o12'] },
       ...['o1', 'o4', 'o7', 'o10', 'o12'].map((id): Step => ({ do: 'setLocked', ids: [id], locked: true })),
+      { do: 'moveObjects', ids: ['o1'], by: draggedLocked, locks: 'ignored' },
 
       // Page 2, as it is prepared.
       { do: 'addText', page: 2, at: placeOf(second.objects, 'o14'), words: 'Drag me', style: textLeftAt },
