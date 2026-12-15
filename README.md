@@ -210,9 +210,12 @@ with the object and stays where it is left. If it would be off the page it is on
 the object instead. An angle can also be typed in the Arrange controls, in degrees clockwise: any
 number is taken, so -30 is 330. An object that hangs over the edge of the page, and would be turned
 or flipped right off it, is brought back until ten points of it are on the page, as a drag would
-leave it. Only a turn or a flip that itself carries it further off does that: an object resting
-against the limit, which a drag can leave half a hundredth of a point past it, is not moved by a
-flip that takes it no further, so two flips there put it back exactly too. Text boxes, rectangles, ellipses, lines, polygons, pictures and permanent ink can all
+leave it. There is an allowance for rounding and for nothing else: an object resting against the
+limit can be a hair past it, since places are put on the hundredths, and one that is no more than
+a hundredth of a point past after a turn or a flip is left where it is. So two flips of a picture
+resting there put it back exactly too. The allowance is measured from the limit, so it does not
+gather: however many small turns are made at the edge, the object is never more than that
+hundredth past, and one that begins off the page is brought back by the first turn or flip. Text boxes, rectangles, ellipses, lines, polygons, pictures and permanent ink can all
 be turned.
 
 A text box, a rectangle, an ellipse, a picture, a polygon and a stroke of ink each keep the angle they are turned to, and

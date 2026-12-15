@@ -27,7 +27,9 @@ function shortestWay(degrees: number): number {
  * build. Its size is never changed, and its middle stays where it is, unless
  * the turn would leave it where it could not be found: an object whose
  * middle is beyond the edge of the page can be turned right off it. One
- * like that is brought back onto the page, as `keptOnPage` says.
+ * like that is brought back onto the page, as `keptOnPage` says: to the
+ * limit a drag stops at, or left within the hundredth of it that rounding
+ * is allowed.
  *
  * The amount is taken to a hundredth of a degree, which is what an angle is
  * saved to. So the angle a turn leaves is exactly the angle before it and the
@@ -51,7 +53,7 @@ export function turnPatch(object: LessonObject, degrees: number, page: Page, mea
  * hair off. Its ends are put on the angle instead.
  *
  * As with a turn by an amount, an object this would leave off the page is
- * brought back onto it.
+ * brought back onto it, by the same rule.
  */
 export function facePatch(object: LessonObject, angle: number, page: Page, measureText: TextMeasurer): ObjectPatch | null {
   const patch = facePatchOf(object, toHundredths(angle), page, measureText);

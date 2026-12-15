@@ -735,7 +735,8 @@ export function setAngle(
  * `null` for a kind of object that is not flipped, for one that is locked,
  * and when flipping leaves it as it was, as a level line flipped top to
  * bottom is. One that the flip would leave off the page is brought back
- * onto it.
+ * onto it, with the allowance for rounding that `keptOnPage` gives and no
+ * more.
  */
 export function flipObject(page: Page, object: LessonObject, across: Axis, measureText: TextMeasurer, locks: Locks = 'kept'): Command | null {
   if (isLocked(object, locks) || isClassInk(object)) return null;
