@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isKnownObject, isObjectType, isShapeObject } from '../../../src/format';
-import type { LessonObject, Page } from '../../../src/format';
+import type { ImageObject, LessonObject, Page } from '../../../src/format';
 import {
   angleOf,
   boundsOf,
@@ -12,6 +12,7 @@ import {
   flipPatch,
   frameOf,
   middleOf,
+  mirroredAcross,
   movePatch,
   objectKind,
   objectName,
@@ -327,8 +328,63 @@ describe('a picture', () => {
     expect(fitPatch(picture, { height: 0.5 })).toEqual({ width: 1.33, height: 1 });
   });
 
-  it('is not flipped: a mirror image of a picture would have to be saved, and nothing in the file says it', () => {
-    expect(canBeFlipped(picture)).toBe(false);
+  it('is flipped by a field that says it is drawn mirrored, which it carries only while it is', () => {
+    expect(canBeFlipped(picture)).toBe(true);
+    expect(mirroredAcross(picture as ImageObject)).toEqual([]);
+    expect(flipPatch(picture, 'horizontal')).toEqual({ flipHorizontal: true });
+    expect(flipPatch(picture, 'vertical')).toEqual({ flipVertical: true });
+
+    const across = { ...picture, flipHorizontal: true } as LessonObject;
+    expect(mirroredAcross(across as ImageObject)).toEqual(['horizontal']);
+    // Flipped back, it carries no field at all, as it did before it was ever flipped.
+    expect(flipPatch(across, 'horizontal')).toEqual({ flipHorizontal: undefined });
+    // Each way is said by itself: one flipped both ways carries both.
+    expect(flipPatch(across, 'vertical')).toEqual({ flipVertical: true });
+    expect(mirroredAcross({ ...across, flipVertical: true } as ImageObject)).toEqual(['horizontal', 'vertical']);
+    // A file may say false, which is read as it means.
+    expect(mirroredAcross({ ...picture, flipHorizontal: false, flipVertical: false } as ImageObject)).toEqual([]);
+    expect(flipPatch({ ...picture, flipVertical: false } as LessonObject, 'vertical')).toEqual({ flipVertical: true });
+  });
+
+  it('is flipped as it is seen when it is turned: mirrored in its own box and turned the other way by as much, about its middle', () => {
+    const turned = { ...picture, ...turnPatchOf(picture, 90, page, noText)! } as LessonObject;
+    // On its side it covers 65 to 215 across and 35 to 235 down. Mirrored left to right, it is on its other side in the same place.
+    const flipped = { ...turned, ...flipPatch(turned, 'horizontal')! } as LessonObject;
+    expect(flipped).toMatchObject({ x: 65, y: 235, rotation: 270, flipHorizontal: true });
+    expect(middleOf(flipped, page, noText)).toEqual([140, 135]);
+    expect(boundsOf(flipped, page, noText)).toEqual(boundsOf(turned, page, noText));
+    expect({ ...flipped, ...flipPatch(flipped, 'horizontal')! }).toEqual(turned);
+
+    // Top to bottom is the same turn the other way, and the other field.
+    expect(flipPatch(turned, 'vertical')).toEqual({ x: 65, y: 235, rotation: 270, flipVertical: true });
+  });
+
+  it('keeps its corner and its angle when it is upside down, where turning it the other way is no turn at all', () => {
+    const upsideDown = { ...picture, ...turnPatchOf(picture, 180, page, noText)! } as LessonObject;
+    expect(flipPatch(upsideDown, 'horizontal')).toEqual({ flipHorizontal: true });
+  });
+
+  it('is where it was, and as it was, after two flips the same way, at any angle', () => {
+    for (const angle of [0, 20, 45, 90, 123.45, 180, 211.37, 270, 359.99]) {
+      const turned = (angle === 0 ? picture : { ...picture, ...turnPatchOf(picture, angle, page, noText)! }) as LessonObject;
+      for (const way of ['horizontal', 'vertical'] as const) {
+        const once = { ...turned, ...flipPatch(turned, way)! } as LessonObject;
+        // Its middle stays, to within the hundredth of a point its corner is saved to.
+        const [wasX, wasY] = middleOf(turned, page, noText)!;
+        const [x, y] = middleOf(once, page, noText)!;
+        expect(Math.max(Math.abs(x - wasX), Math.abs(y - wasY)), `${angle} ${way}`).toBeLessThanOrEqual(0.005 + 1e-9);
+        const twice = { ...once, ...flipPatch(once, way)! } as LessonObject;
+        expect(JSON.stringify(twice), `${angle} ${way}`).toBe(JSON.stringify(turned));
+      }
+    }
+  });
+
+  it('is turned half-way round by a flip each way, which is what the two mirrorings together come to', () => {
+    const turned = { ...picture, ...turnPatchOf(picture, 30, page, noText)! } as LessonObject;
+    const across = { ...turned, ...flipPatch(turned, 'horizontal')! } as LessonObject;
+    const both = { ...across, ...flipPatch(across, 'vertical')! } as LessonObject;
+    // Its box is where it began, at the angle it began at: only the picture in it is the other way up.
+    expect(both).toEqual({ ...turned, flipHorizontal: true, flipVertical: true });
   });
 });
 

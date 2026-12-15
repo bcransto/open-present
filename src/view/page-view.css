@@ -444,6 +444,20 @@ line.op-shape-outline {
   user-select: none;
 }
 
+/* A picture that is mirrored has its file drawn the other way round inside its box, about the box's
+   middle, left to right, top to bottom, or both. The box itself is not mirrored: it is where it was. */
+.op-image.is-mirrored-across img {
+  scale: -1 1;
+}
+
+.op-image.is-mirrored-down img {
+  scale: 1 -1;
+}
+
+.op-image.is-mirrored-across.is-mirrored-down img {
+  scale: -1 -1;
+}
+
 /* A picture with nothing to show: a plain box of its size, crossed corner to
    corner, so that it can still be seen, picked up and put right. */
 .op-image.is-empty {

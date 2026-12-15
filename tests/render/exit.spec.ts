@@ -91,6 +91,8 @@ import { op } from './helpers/tool';
  *                                              rectangle, o8 ink, o11
  *                                              picture, o13 polygon
  *   A flip (which only moves points)         o6 line, o7 ink, o13 polygon   yes   yes
+ *   A flip of a picture, which is saved:     o11, turned, left to right,    yes   yes
+ *     `flipHorizontal`, `flipVertical`         and o16, top to bottom
  *   `hidden` on each kind                    o2, o5, o8, o11, o13           yes   yes
  *   `locked` on each kind                    o1, o4, o7, o10, o12, and      yes   yes
  *                                              o23 on Class
@@ -324,7 +326,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await pick('o8');
     await setField(arrange.getByLabel('Angle'), '8');
     await action.getByLabel('Hidden when the lesson starts').check();
-    // The pictures, put where they are wanted. The first is a button that shows the second, which is turned and hidden.
+    // The pictures, put where they are wanted. The first is a button that shows the second, which is turned, flipped and hidden.
     await pick('o10');
     await setField(arrange.getByLabel('X', { exact: true }), '440');
     await setField(arrange.getByLabel('Y', { exact: true }), '180');
@@ -334,6 +336,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await setField(arrange.getByLabel('Y', { exact: true }), '240');
     await setField(arrange.getByLabel('W', { exact: true }), '90');
     await setField(arrange.getByLabel('Angle'), '340');
+    await arrange.getByRole('button', { name: 'Flip left to right' }).click();
     await action.getByLabel('Hidden when the lesson starts').check();
     // The polygons. The first is a button that shows two things. The second has no fill, and is turned, flipped and hidden.
     await pick('o12');
@@ -376,6 +379,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await pick('o16');
     await setField(arrange.getByLabel('X', { exact: true }), '220');
     await setField(arrange.getByLabel('Y', { exact: true }), '140');
+    await arrange.getByRole('button', { name: 'Flip top to bottom' }).click();
     await pick('o18', 'o19');
     await window.keyboard.press('Meta+g');
     await row('o20').getByRole('button', { name: 'Locked', exact: true }).click();
@@ -713,6 +717,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'setFrameField', id: 'o11', field: 'y', value: 240 },
       { do: 'setFrameField', id: 'o11', field: 'width', value: 90 },
       { do: 'setAngle', id: 'o11', angle: 340 },
+      { do: 'flipObject', id: 'o11', across: 'horizontal' },
       { do: 'setStartsHidden', id: 'o11', hidden: true },
       { do: 'restyleShapes', ids: ['o12'], style: { fill: PALE_PURPLE } },
       { do: 'setTapTarget', button: 'o12', target: 'o13' },
@@ -737,6 +742,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'addShape', page: 2, box: boxOf(second.objects, 'o20'), style: lookLeftAt },
       { do: 'setFrameField', page: 2, id: 'o16', field: 'x', value: 220 },
       { do: 'setFrameField', page: 2, id: 'o16', field: 'y', value: 140 },
+      { do: 'flipObject', page: 2, id: 'o16', across: 'vertical' },
       { do: 'groupObjects', page: 2, ids: ['o18', 'o19'] },
       { do: 'setLocked', page: 2, ids: ['o20'], locked: true },
 
@@ -959,7 +965,7 @@ const FIELDS: { [T in ObjectType]: Record<keyof Extract<KnownObject, { type: T }
   },
   image: {
     id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
-    x: 'held', y: 'held', width: 'held', height: 'held', asset: 'held', rotation: 'held',
+    x: 'held', y: 'held', width: 'held', height: 'held', asset: 'held', rotation: 'held', flipHorizontal: 'held', flipVertical: 'held',
   },
   polygon: {
     id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',

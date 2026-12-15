@@ -24,6 +24,34 @@ const picture = (id: string, asset: string, fields: Partial<ImageObject> = {}): 
 /** The element drawn for an object, by its id. */
 const drawn = (page: Page, id: string) => page.locator(`[data-object-id="${id}"]`);
 
+/** The four flat colours of the test picture, as its file has them: red and green above, blue and yellow below. */
+const QUARTERS = { red: [192, 57, 43], green: [30, 123, 52], blue: [11, 110, 143], yellow: [242, 194, 48] } as const;
+
+/** Which of the test picture's colours is drawn at a place on the page in view, in points, or the colour itself if it is none of them. */
+async function colourAt(page: Page, x: number, y: number): Promise<string> {
+  const [left, top] = await pointOnScreen(page, x, y);
+  const shot = await page.screenshot({ clip: { x: Math.round(left), y: Math.round(top), width: 1, height: 1 } });
+  const [red, green, blue] = await page.evaluate(async (png) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d')!;
+    canvas.drawImage(bitmap, 0, 0);
+    return [...canvas.getImageData(0, 0, 1, 1).data];
+  }, shot.toString('base64'));
+  const near = Object.entries(QUARTERS).find(([, colour]) => Math.abs(colour[0] - red!) + Math.abs(colour[1] - green!) + Math.abs(colour[2] - blue!) < 12);
+  return near ? near[0] : `rgb(${red}, ${green}, ${blue})`;
+}
+
+/**
+ * The colours drawn in the four quarters of a rectangle of the page in view, given in points as its
+ * left, top, width and height: top-left, top-right, bottom-left, bottom-right. Each is read a quarter
+ * of the way in from its corner, clear of the middle and of any handle on a corner or a side.
+ */
+async function quartersDrawn(page: Page, [left, top, width, height]: readonly [number, number, number, number]): Promise<string[]> {
+  const colours: string[] = [];
+  for (const down of [0.25, 0.75]) for (const across of [0.25, 0.75]) colours.push(await colourAt(page, left + width * across, top + height * down));
+  return colours;
+}
+
 test.beforeEach(async ({ page }) => {
   await fakeDisk(page);
   await page.goto('./');
@@ -518,9 +546,82 @@ test.describe('a picture, worked on as a rectangle is', () => {
     await expect(arrange.getByLabel('H', { exact: true })).toHaveValue('75');
     await arrange.getByLabel('Angle').fill('90');
     await arrange.getByLabel('Angle').press('Enter');
-    // It is not flipped: there are no flip buttons for it.
-    await expect(arrange.getByRole('button', { name: 'Flip left to right' })).toHaveCount(0);
     expect(await pictureNow(page)).toMatchObject({ width: 100, height: 75, rotation: 90 });
+  });
+
+  test('is flipped left to right and top to bottom by the Flip buttons, in its own box, and the file says which', async ({ page }) => {
+    await openWithOne(page);
+    // The file's quarters as they come: red and green above, blue and yellow below. The picture covers 60 to 260 across and 80 to 230 down.
+    expect(await quartersDrawn(page, [60, 80, 200, 150])).toEqual(['red', 'green', 'blue', 'yellow']);
+    await drawn(page, 'o1').click();
+    const arrange = page.getByRole('region', { name: 'Arrange' });
+
+    await arrange.getByRole('button', { name: 'Flip left to right' }).click();
+    expect(await quartersDrawn(page, [60, 80, 200, 150])).toEqual(['green', 'red', 'yellow', 'blue']);
+    expect(await pictureNow(page)).toEqual(picture('o1', (await pictureNow(page)).asset, { flipHorizontal: true }));
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Flip/);
+
+    await arrange.getByRole('button', { name: 'Flip top to bottom' }).click();
+    expect(await quartersDrawn(page, [60, 80, 200, 150])).toEqual(['yellow', 'blue', 'green', 'red']);
+    expect(await pictureNow(page)).toMatchObject({ x: 60, y: 80, width: 200, height: 150, flipHorizontal: true, flipVertical: true });
+
+    // Flipped back left to right, only the other way is left, and the file carries no word of the first.
+    await arrange.getByRole('button', { name: 'Flip left to right' }).click();
+    expect(await quartersDrawn(page, [60, 80, 200, 150])).toEqual(['blue', 'yellow', 'red', 'green']);
+    const now = await pictureNow(page);
+    expect(now.flipVertical).toBe(true);
+    expect('flipHorizontal' in now).toBe(false);
+
+    await undoButton(page).click();
+    await undoButton(page).click();
+    await undoButton(page).click();
+    expect(await quartersDrawn(page, [60, 80, 200, 150])).toEqual(['red', 'green', 'blue', 'yellow']);
+  });
+
+  test('that the file says is mirrored is drawn so on opening, in Prep and in Teach, and a copy of it is too', async ({ page }) => {
+    await openWithOne(page, { flipHorizontal: true, flipVertical: true });
+    expect(await quartersDrawn(page, [60, 80, 200, 150])).toEqual(['yellow', 'blue', 'green', 'red']);
+
+    // A copy, ten points down and to the right, is mirrored as its original is: seen where it stands clear of it.
+    await drawn(page, 'o1').click();
+    await page.keyboard.press('Meta+d');
+    await picturesDrawn(page, 2);
+    await page.keyboard.press('Escape');
+    expect(await colourAt(page, 265, 235)).toBe('red');
+    expect(await colourAt(page, 265, 120)).toBe('blue');
+    await undoButton(page).click();
+
+    await teach(page);
+    expect(await quartersDrawn(page, [60, 80, 200, 150])).toEqual(['yellow', 'blue', 'green', 'red']);
+  });
+
+  test('is mirrored in its own box before the box is turned, so a turned picture is flipped as it is seen on the page', async ({ page }) => {
+    // On its side, a quarter turn about its corner at 420, 300: it covers 300 to 420 across and 300 to 380 down,
+    // with the file's top edge down its right side.
+    await openWithOne(page, { x: 420, y: 300, width: 80, height: 120, rotation: 90 });
+    const covered = [300, 300, 120, 80] as const;
+    expect(await quartersDrawn(page, covered)).toEqual(['blue', 'red', 'yellow', 'green']);
+
+    await drawn(page, 'o1').click();
+    await page.getByRole('region', { name: 'Arrange' }).getByRole('button', { name: 'Flip left to right' }).click();
+    // What was on the left of the page is on the right, in the same place on the page.
+    expect(await quartersDrawn(page, covered)).toEqual(['red', 'blue', 'green', 'yellow']);
+    // It is saved as mirrored in its own box and turned the other way by as much, about the same middle.
+    expect(await pictureNow(page)).toMatchObject({ x: 300, y: 380, rotation: 270, flipHorizontal: true });
+
+    await page.getByRole('region', { name: 'Arrange' }).getByRole('button', { name: 'Flip top to bottom' }).click();
+    expect(await quartersDrawn(page, covered)).toEqual(['green', 'yellow', 'red', 'blue']);
+    expect(await pictureNow(page)).toMatchObject({ x: 420, y: 300, rotation: 90, flipHorizontal: true, flipVertical: true });
+  });
+
+  test('is not flipped while it is locked, and is with Ignore Locks on', async ({ page }) => {
+    await openWithOne(page, { locked: true });
+    await page.getByRole('complementary', { name: 'Layers' }).locator('.row .pick').click();
+    const flip = page.getByRole('region', { name: 'Arrange' }).getByRole('button', { name: 'Flip left to right' });
+    await expect(flip).toBeDisabled();
+    await page.getByRole('button', { name: 'Ignore Locks', exact: true }).click();
+    await flip.click();
+    expect(await pictureNow(page)).toMatchObject({ locked: true, flipHorizontal: true });
   });
 
   test('is dragged while teaching, which keeps where it was prepared, unless it is locked', async ({ page }) => {

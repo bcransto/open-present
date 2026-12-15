@@ -723,11 +723,14 @@ export function setAngle(
 }
 
 /**
- * Flips a line, a stroke of ink or a polygon within the box around it, left
- * to right (`horizontal`) or top to bottom (`vertical`), as one step. `null`
- * for a kind of object that is not flipped, for one that is locked, and when
- * flipping leaves it as it was, as a level line flipped top to bottom is.
- * One that the flip would leave off the page is brought back onto it.
+ * Flips a line, a stroke of ink, a polygon or a picture within the box
+ * around it, left to right (`horizontal`) or top to bottom (`vertical`), as
+ * one step. What a flip does to each is its kind's to say: the first three
+ * have their points mirrored, and a picture saves that it is drawn mirrored.
+ * `null` for a kind of object that is not flipped, for one that is locked,
+ * and when flipping leaves it as it was, as a level line flipped top to
+ * bottom is. One that the flip would leave off the page is brought back
+ * onto it.
  */
 export function flipObject(page: Page, object: LessonObject, across: Axis, measureText: TextMeasurer, locks: Locks = 'kept'): Command | null {
   if (isLocked(object, locks) || isClassInk(object)) return null;

@@ -1,5 +1,5 @@
 import { isKnownObject } from '../format';
-import type { KnownObject, LessonObject, ObjectType, Page, ShapeKind, TextObject, Turned } from '../format';
+import type { ImageObject, KnownObject, LessonObject, ObjectType, Page, ShapeKind, TextObject, Turned } from '../format';
 import type { Axis } from './arrange';
 import type { ObjectPatch } from './commands';
 import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
@@ -112,6 +112,8 @@ interface Kind<T extends KnownObject> {
    * The change that flips one as it is seen on the page, about its middle:
    * `horizontal` for left to right, `vertical` for top to bottom. `null` for
    * a kind that is not flipped: one whose mirror image is itself, or is not wanted.
+   * A kind that is its points has them mirrored. A picture, which has none,
+   * saves that it is drawn mirrored.
    */
   flip(object: T, across: Axis): ObjectPatch | null;
 }
@@ -309,6 +311,19 @@ function textHeld(text: TextObject, page: Page, measureText: TextMeasurer): Held
   return { box: { left: text.x, top: text.y, width: size.width, height: size.height }, hold: textHold(text, size) };
 }
 
+/** The field of a picture that says it is drawn mirrored each way. */
+const FLIP_FIELD = { horizontal: 'flipHorizontal', vertical: 'flipVertical' } as const satisfies Record<Axis, keyof ImageObject>;
+
+/**
+ * The ways a picture is drawn mirrored within its own box: left to right
+ * (`horizontal`), top to bottom (`vertical`), both or neither. A field that
+ * is absent or `false` means it is not. Whatever draws a picture, or says
+ * what a lesson holds, asks here.
+ */
+export function mirroredAcross(picture: ImageObject): Axis[] {
+  return (['horizontal', 'vertical'] satisfies Axis[]).filter((across) => picture[FLIP_FIELD[across]] === true);
+}
+
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
 
 /** What to call each shape a shape object can be. */
@@ -458,8 +473,26 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     angle: (object) => object.rotation ?? 0,
     turn: turnedByAngle,
     face: facedByAngle,
-    // A mirror image would have to be saved with the picture, and the format has no field for it.
-    flip: () => null,
+    /*
+     * A picture has no points to mirror, so that it is mirrored is a field of
+     * its own, which it carries only while it is: flipped again, the field
+     * goes. Seen on the page, a mirror image of a turned picture is the
+     * picture mirrored in its own box and turned the other way by as much,
+     * with its middle where it was, as for a stroke of ink. A picture is
+     * turned about its corner, so the corner has to go round its middle to
+     * leave it there: from the angle it has to the same angle the other way
+     * is a turn back by twice the angle.
+     */
+    flip(object, across) {
+      const field = FLIP_FIELD[across];
+      // Absent means not mirrored, so a picture drawn as its file has it carries no field at all.
+      const mirrored: ObjectPatch = { [field]: object[field] === true ? undefined : true };
+      const rotation = object.rotation ?? 0;
+      // Upright or upside down, the other way round is the same angle, and nothing but the field changes.
+      if (fullTurn(-rotation) === rotation) return mirrored;
+      const middle = turnedAbout([object.x + object.width / 2, object.y + object.height / 2], [object.x, object.y], rotation);
+      return { ...turnedByAngle(object, toHundredths(-2 * rotation), middle), ...mirrored };
+    },
   },
   polygon: {
     name: () => 'Polygon',
@@ -761,15 +794,16 @@ export function facePatchOf(object: LessonObject, angle: number, page: Page, mea
 
 /**
  * The change that flips an object as it is seen on the page, about its
- * middle: left to right (`horizontal`) or top to bottom (`vertical`). `null`
- * if it is not flipped: a text box, a rectangle, an ellipse, a picture, and
- * a kind from a newer build.
+ * middle: left to right (`horizontal`) or top to bottom (`vertical`). A line,
+ * a stroke of ink and a polygon have their points mirrored. A picture has
+ * none, and saves that it is drawn mirrored. `null` if it is not flipped: a
+ * text box, a rectangle, an ellipse, and a kind from a newer build.
  */
 export function flipPatch(object: LessonObject, across: Axis): ObjectPatch | null {
   return isKnownObject(object) ? kindOf(object).flip(object, across) : null;
 }
 
-/** True if the object can be flipped: a line, a stroke of ink or a polygon. */
+/** True if the object can be flipped: a line, a stroke of ink, a polygon or a picture. */
 export function canBeFlipped(object: LessonObject): boolean {
   return flipPatch(object, 'horizontal') !== null;
 }

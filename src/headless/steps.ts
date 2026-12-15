@@ -1,4 +1,4 @@
-import { clipAssets, isInkObject, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
+import { clipAssets, isInkObject, isKnownObject, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
 import type { InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
@@ -35,6 +35,7 @@ import {
   keepsProportions,
   labelRefused,
   libraryItemOf,
+  mirroredAcross,
   objectName,
   paintRefused,
   penRefused,
@@ -90,7 +91,7 @@ import type {
  * teaching, anything moved onto the class layer, and anything done to one
  * stroke of class ink but rubbing it out or keeping it, a copy of what cannot
  * be copied, a cut of something locked, a flip of anything but a line,
- * ink or a polygon, a polygon with a number of sides the app does not offer, a group with a kind of object from a newer version in it,
+ * ink, a polygon or a picture, a polygon with a number of sides the app does not offer, a group with a kind of object from a newer version in it,
  * a button made of ink, a button that shows or hides itself, and a look the app's
  * controls never give: text of a size or in a colour, a fill, an outline or its width,
  * or ink in a colour or of a width, that the model says no control does. Where the app tidies
@@ -234,7 +235,7 @@ export type Step =
    * way it runs from its start to its end.
    */
   | { do: 'setAngle'; page?: number; id: string; angle: number; locks?: Locks }
-  /** Flips a line, a stroke of ink or a polygon left to right (`horizontal`) or top to bottom (`vertical`). */
+  /** Flips a line, a stroke of ink, a polygon or a picture left to right (`horizontal`) or top to bottom (`vertical`). */
   | { do: 'flipObject'; page?: number; id: string; across: Axis; locks?: Locks }
 
   // ---- Layers and order ----
@@ -857,7 +858,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const across = oneOf(step.across, namesIn(AXES), 'across');
     const object = objectOn(page, step.id);
-    // The app offers a flip only where it shows: for a line, a stroke of ink or a polygon.
+    // The app offers a flip only where it shows: for a line, a stroke of ink, a polygon or a picture.
     if (!canBeFlipped(object)) throw new CommandError(`"${step.id}" is a kind of object that is not flipped.`);
     const locks = locksFor(step);
     refuseLocked([object], 'flipped', locks);
@@ -1101,6 +1102,12 @@ export interface LessonDescription {
       /** How far it is turned, in degrees clockwise: 0 if it is not, and for a line, which keeps no angle. */
       turned: number;
       /**
+       * The ways a picture is drawn mirrored within its box: `horizontal` for left to right, `vertical`
+       * for top to bottom. Empty for one that is not, and for every other kind: a flipped line, stroke
+       * or polygon has its points where the flip left them, and nothing else says it was flipped.
+       */
+      mirrored: Axis[];
+      /**
        * The rectangle it covers where it was prepared, in points: the upright
        * rectangle around it as it is drawn, turned if it is. `null` for a kind from a newer version.
        */
@@ -1130,6 +1137,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         group: object.group ?? null,
         showsOrHides: [...tapTargets(object)],
         turned: rotationOf(object),
+        mirrored: isKnownObject(object) && object.type === 'image' ? mirroredAcross(object) : [],
         box: boundsOf(object, page, measureText),
       })),
     })),

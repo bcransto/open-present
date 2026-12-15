@@ -801,7 +801,7 @@ export class Session implements Workspace {
     if (object) this.#do(edit.setAngle(this.page, object, angle, this.#measureText, this.locks));
   }
 
-  /** Flips the selected line or stroke of ink left to right or top to bottom, when exactly one is selected. */
+  /** Flips the selected object left to right or top to bottom, when exactly one is selected and it is of a kind that is flipped. */
   flipSelection(across: Axis): void {
     const object = this.onlySelected;
     if (object) this.#do(edit.flipObject(this.page, object, across, this.#measureText, this.locks));

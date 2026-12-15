@@ -204,6 +204,8 @@ const CHECKS: Record<ObjectType, KindCheck> = {
     wantNumber(value, 'height', path, report, { above: 0 });
     wantAsset(value, 'asset', path, report);
     if (value.rotation !== undefined) checkRotation(value.rotation, at(path, 'rotation'), report);
+    if (value.flipHorizontal !== undefined) wantBoolean(value, 'flipHorizontal', path, report);
+    if (value.flipVertical !== undefined) wantBoolean(value, 'flipVertical', path, report);
   },
   polygon(value, path, report) {
     checkCorners(value.points, at(path, 'points'), report);

@@ -25,6 +25,7 @@ export {
   footingOf,
   frameOf,
   middleOf,
+  mirroredAcross,
   movePatch,
   objectKind,
   objectName,

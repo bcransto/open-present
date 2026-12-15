@@ -314,6 +314,29 @@ test.describe('saving to the library', () => {
     await expect(page.locator('[data-object-id]')).toHaveCount(5);
   });
 
+  test('keeps a flipped picture flipped: in the item’s file, in its small picture in the panel, and where it is placed', async ({ page }) => {
+    await pick(page, 'o5');
+    await page.getByRole('region', { name: 'Arrange' }).getByRole('button', { name: 'Flip left to right' }).click();
+    await expect(page.locator('.op-page [data-object-id="o5"]')).toContainClass('is-mirrored-across');
+
+    await openLibrary(page);
+    await pick(page, 'o5');
+    await saveSelection(page, 'Mirrored');
+    const [saved] = (await itemFile(page, 'Mirrored.op')).lesson.pages[0]!.objects as [ImageObject];
+    expect(saved).toMatchObject({ flipHorizontal: true });
+    expect('flipVertical' in saved).toBe(false);
+    // The panel draws the item with what draws a page, so its picture is mirrored the same way.
+    await expect(item(page, 'Mirrored').locator('.op-image')).toContainClass('is-mirrored-across');
+    await expect(item(page, 'Mirrored').locator('.op-image')).not.toContainClass('is-mirrored-down');
+
+    await secondPage(page);
+    await item(page, 'Mirrored').click();
+    await expect(onPage(page)).toHaveCount(1);
+    await expect(onPage(page)).toContainClass('is-mirrored-across');
+    const [placed] = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects as [ImageObject];
+    expect(placed).toMatchObject({ type: 'image', flipHorizontal: true });
+  });
+
   test('gives the file a name a file can have', async ({ page }) => {
     await openLibrary(page);
     await pick(page, 'o3');

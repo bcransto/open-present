@@ -1066,6 +1066,7 @@ describe('saying what is in a lesson', () => {
       group: null,
       showsOrHides: ['o6'],
       turned: 0,
+      mirrored: [],
       box: { left: 100, top: 320, width: 110, height: 34 },
     });
     expect(first.o6).toMatchObject({ name: 'The answer is 42 joules', startsHidden: true });
@@ -1107,6 +1108,37 @@ describe('a picture, from steps', () => {
     const context = withAPicture();
     runSteps(context, [{ do: 'setFrameField', id: 'o1', field: 'width', value: 100 }]);
     expect(pictureOn(context)).toMatchObject({ width: 100, height: 75 });
+  });
+
+  it('is flipped by the step that flips a line, which saves that it is mirrored, and the lesson is described as saying so', () => {
+    const context = withAPicture();
+    const before = JSON.stringify(context.doc.lesson);
+    const results = runSteps(context, [
+      { do: 'flipObject', id: 'o1', across: 'horizontal' },
+      { do: 'setAngle', id: 'o1', angle: 90 },
+      { do: 'flipObject', id: 'o1', across: 'vertical' },
+    ]);
+    expect(results.map((result) => result.did)).toEqual(['Flip', 'Turn', 'Flip']);
+    expect(pictureOn(context)).toMatchObject({ flipHorizontal: true, flipVertical: true, rotation: 270 });
+    expect(describeLesson(context.doc.lesson, measureText).pages[0]!.objects[0]).toMatchObject({ turned: 270, mirrored: ['horizontal', 'vertical'] });
+    expect(validateLesson(context.doc.lesson)).toMatchObject({ ok: true });
+
+    // Flipped back each way and turned back, nothing of it is left in the file.
+    runSteps(context, [
+      { do: 'flipObject', id: 'o1', across: 'vertical' },
+      { do: 'setAngle', id: 'o1', angle: 0 },
+      { do: 'flipObject', id: 'o1', across: 'horizontal' },
+    ]);
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+    expect(describeLesson(context.doc.lesson, measureText).pages[0]!.objects[0]).toMatchObject({ turned: 0, mirrored: [] });
+  });
+
+  it('is not flipped while it is locked, unless the step says locks are ignored', () => {
+    const context = withAPicture();
+    runSteps(context, [{ do: 'setLocked', ids: ['o1'], locked: true }]);
+    expect(() => runSteps(context, [{ do: 'flipObject', id: 'o1', across: 'horizontal' }])).toThrow('"o1" is locked, so it cannot be flipped.');
+    runSteps(context, [{ do: 'flipObject', id: 'o1', across: 'horizontal', locks: 'ignored' }]);
+    expect(pictureOn(context)).toMatchObject({ flipHorizontal: true, locked: true });
   });
 
   it('is added by the name of its file, which whoever runs the steps has put in the lesson', () => {

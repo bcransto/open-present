@@ -329,6 +329,16 @@ describe('a picture', () => {
     }
   });
 
+  it('may be mirrored left to right, top to bottom or both, each said by a field that is true or false', () => {
+    for (const fields of [{ flipHorizontal: true }, { flipVertical: true }, { flipHorizontal: true, flipVertical: true, rotation: 30 }, { flipHorizontal: false, flipVertical: false }]) {
+      expect(validateObject(picture(fields)), JSON.stringify(fields)).toMatchObject({ ok: true });
+    }
+    for (const value of ['horizontal', 1, null]) {
+      expect(whatIsWrong(picture({ flipHorizontal: value })), String(value)).toEqual(['flipHorizontal must be true or false']);
+      expect(whatIsWrong(picture({ flipVertical: value })), String(value)).toEqual(['flipVertical must be true or false']);
+    }
+  });
+
   const damaged: Array<[name: string, fields: Record<string, unknown>, wrong: string]> = [
     ['no place across', { x: undefined }, 'x must be a number'],
     ['a place that is not finite', { y: Infinity }, 'y must be a number'],

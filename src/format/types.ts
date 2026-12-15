@@ -193,6 +193,23 @@ export interface ImageObject extends ObjectBase {
   asset: string;
   /** How far the picture is turned, about its top-left corner. See `Turned`. */
   rotation?: number;
+  /**
+   * True if the picture is drawn mirrored left to right within its own box:
+   * what its file has on the left is drawn on the right. Absent means
+   * `false`, and a picture that is not mirrored is saved without the field.
+   *
+   * A line, a stroke of ink and a polygon are flipped by moving their
+   * points. A picture has none, so that it is mirrored has to be said. Its
+   * box is where it was: `x`, `y`, `width` and `height` are the box before
+   * it is mirrored, as they are the box before it is turned, and it is
+   * mirrored in the box first and the box is turned after.
+   *
+   * A build from before this field keeps it, as it keeps any it does not
+   * know, and draws the picture as its file has it.
+   */
+  flipHorizontal?: boolean;
+  /** True if the picture is drawn mirrored top to bottom within its own box. Otherwise as `flipHorizontal`. */
+  flipVertical?: boolean;
 }
 
 /** A corner of a polygon: a point on the page. */

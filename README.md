@@ -122,7 +122,7 @@ it goes where it was dropped, and is then moved by as little as keeps the whole 
 After that a picture is an object like a rectangle: it is selected, dragged, nudged, locked, hidden
 at the start, put on any layer, lined up, copied, turned and deleted the same way, it can be a
 button, and unless it is locked it can be dragged while teaching. It has no colours to set. It is
-resized by its corners: see Resizing. It is not flipped.
+resized by its corners: see Resizing. It is flipped as a line is: see Turning and flipping.
 
 An SVG is always drawn as a picture and never made part of the page, so nothing inside one can run
 or fetch anything. A picture whose file is missing from the lesson, or cannot be drawn, shows as an
@@ -223,10 +223,10 @@ on that angle, so a line typed 0 or 90 is exactly level or upright. Its handle s
 the line at right angles to it: above a line that runs from left to right. A selected line has no
 box round it. It shows its two ends and a pale band along it.
 
-A line, a stroke of ink or a polygon can also be flipped, left to right or top to bottom, with two buttons in
+A line, a stroke of ink, a polygon or a picture can also be flipped, left to right or top to bottom, with two buttons in
 the Arrange controls. It is flipped as it is seen on the page, about its middle, and twice puts it
-back exactly. A polygon is flipped by mirroring its corners, so nothing in the file says that it was. A text box is not flipped, and a rectangle or an ellipse is its own mirror image, so
-those are not offered it. Nor is a picture: the lesson file has nowhere to say that one is a mirror image.
+back exactly. A polygon is flipped by mirroring its corners, so nothing in the file says that it was. A picture's file is left as it is: the lesson says that the picture is a mirror image, and it is drawn as one, on the page, in a thumbnail and in the library. A picture in a group is flipped alone, picked by its row in the Layers panel, and where it is in the group does not change. A text box is not flipped, and a rectangle or an ellipse is its own mirror image, so
+those are not offered it.
 
 A turned object is picked up, boxed, dragged, copied, rubbed out and typed in where it is drawn.
 Its resize handles are on its turned corners and sides, and the side opposite the one dragged
@@ -690,6 +690,16 @@ kept as it came under the SHA-256 of its contents, with `png`, `jpg`, `webp`, `g
 it. Saving keeps a file only while something in the lesson names it, so the file of a picture that
 has been deleted does not stay. A lesson that names a file it does not hold opens with a warning.
 
+A picture that is flipped carries `flipHorizontal: true` if it is a mirror image left to right,
+`flipVertical: true` if top to bottom, or both. They say how the picture's file is drawn inside
+its box, before the box is turned, and move nothing: `x`, `y`, `width` and `height` mean what they
+did. Flipping a picture that is turned changes its `rotation` to the angle the other way, and its
+`x` and `y` so that its middle stays put, since that is how a turned thing looks in a mirror. The
+two fields were added to version 2 without moving the version. A picture that is not flipped has
+neither, a flip back takes the field off, and `false` is never written, so a lesson with no flipped
+picture is saved exactly as before. A copy of the app from before the fields keeps them when it
+saves, through a move, a resize, a turn and a copy, and draws the picture unflipped.
+
 A polygon is an object of type `polygon`: `points`, its corners, each `[x, y]`, three or more, in
 the order its sides join them, with the last joined to the first; and `fill`, `stroke` and
 `strokeWidth`, as a rectangle has them, where `null` is no fill or no outline. That is all: it has
@@ -919,7 +929,7 @@ calls the editing function `turnObject` when the pointer lifts. A typed angle ca
 a flip button `flipObject`.
 
 A turn of anything that saves an angle is exact, because nothing but the angle changes: ink and
-polygons among them. A flip is exact for a line, for ink and for a polygon. A line is the one thing whose points a turn moves. A
+polygons among them. A flip is exact for a line, for ink and for a polygon, and for a picture that is not turned; a turned picture's corner is put on the hundredths, so two flips leave it within a hundredth of a point. A line is the one thing whose points a turn moves. A
 quarter turn of a line leaves it exactly as long, and four of them, or one there and back, leave it
 within a hundredth of a point of where it began: it is turned about its middle put on the
 hundredths, and a middle half-way between two can be put on either. Any other turn puts its ends on
@@ -1108,7 +1118,7 @@ npm run op -- run steps.json --lesson lesson.op --library "OpenPresent Library" 
 
 - **check** says whether a file is a lesson this version can open.
 - **describe** prints each page and object, with the box every object covers where it was
-  prepared, and how far it has been moved in class.
+  prepared, how far it has been moved in class, and for a picture the ways it is flipped.
 - **draw** makes a picture of one page, or with `--all` of every page, as it is while preparing or
   while teaching. While teaching, whatever was moved in class is drawn where it was moved to. `--tap` names a button that has been tapped, once for each tap, so a page can be
   drawn part-way through a lesson. `--cover` draws it with the revealer on and says where the edge
@@ -1169,7 +1179,7 @@ the function's own name, one each for `undo` and `redo`, and two for the library
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
-| `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a picture, a polygon, a stroke of ink or a line to an `"angle"`, and flip a line, a stroke or a polygon `"across"` `horizontal` (left to right) or `vertical` |
+| `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a picture, a polygon, a stroke of ink or a line to an `"angle"`, and flip a line, a stroke, a polygon or a picture `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
 | `groupObjects`, `ungroupObjects` | make one group of two or more objects, with whatever any of them was grouped with, and take objects and the rest of their groups out of them |
@@ -1216,7 +1226,7 @@ height for a text box, a handle an object does not have, a tap on a button that 
 a resize or a deletion of an object that is locked, typing in a text box that is locked, a `style` or a `pen` that is not in braces, `null` included, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
-before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a button made of a stroke of ink, a button that shows or hides itself, a flip of anything but a line, ink or a polygon, a turn
+before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a button made of a stroke of ink, a button that shows or hides itself, a flip of anything but a line, ink, a polygon or a picture, a turn
 or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12 or in a box a drag would draw nothing in, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink and a polygon's corners are kept on the page. A polygon given fewer than three corners is not drawn, and the
 step says it did nothing, as the app draws nothing.

@@ -111,13 +111,65 @@ describe('a picture, carried by the editing actions', () => {
     expect(byId(page(), 'o1')).toEqual(picture);
   });
 
-  it('is turned by its handle or to a typed angle, about its middle, and is not flipped', () => {
+  it('is turned by its handle or to a typed angle, about its middle', () => {
     const { doc, page } = open();
     run(doc, edit.turnObject(page(), byId(page(), 'o1'), 90, measureText));
     expect(byId(page(), 'o1')).toMatchObject({ x: 215, y: 35, rotation: 90 });
     run(doc, edit.setAngle(page(), byId(page(), 'o1'), 0, measureText));
     expect(byId(page(), 'o1')).toEqual(picture);
-    expect(edit.flipObject(page(), byId(page(), 'o1'), 'horizontal', measureText)).toBeNull();
+  });
+
+  it('is flipped left to right and top to bottom, as one step each, and flipped back carries nothing of it', () => {
+    const { doc, page } = open();
+    const saved = JSON.stringify(doc.lesson);
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal', measureText));
+    expect(byId(page(), 'o1')).toEqual({ ...picture, flipHorizontal: true });
+    expect(doc.undoLabel).toBe('Flip');
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'vertical', measureText));
+    expect(byId(page(), 'o1')).toEqual({ ...picture, flipHorizontal: true, flipVertical: true });
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal', measureText));
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'vertical', measureText));
+    // Byte for byte what it was before it was ever flipped.
+    expect(JSON.stringify(doc.lesson)).toBe(saved);
+  });
+
+  it('is flipped where it is drawn when it is turned, and not while it is locked unless locks are ignored', () => {
+    const { doc, page } = open();
+    run(doc, edit.turnObject(page(), byId(page(), 'o1'), 90, measureText));
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'vertical', measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 65, y: 235, rotation: 270, flipVertical: true });
+
+    run(doc, edit.setLocked(page(), ['o1'], true));
+    expect(edit.flipObject(page(), byId(page(), 'o1'), 'vertical', measureText)).toBeNull();
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'vertical', measureText, 'ignored'));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 215, y: 35, rotation: 90, locked: true });
+    expect(byId(page(), 'o1').flipVertical).toBeUndefined();
+  });
+
+  it('keeps how it is flipped when it is moved, sized, turned, copied, duplicated with its page, and pasted from a clip', () => {
+    const { doc, page } = open();
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal', measureText));
+    run(doc, edit.moveObjects(page(), ['o1'], 10, 10, measureText));
+    run(doc, edit.setFrameField(page(), byId(page(), 'o1'), 'width', 100, measureText));
+    run(doc, edit.turnObject(page(), byId(page(), 'o1'), 30, measureText));
+    run(doc, edit.duplicateObjects(page(), ['o1'], ids(doc), measureText));
+    run(doc, edit.dragCopies(page(), ['o1'], 40, 0, ids(doc), measureText));
+    const clip = parseClip(serializeClip(edit.copyObjects(page(), ['o1'], noFiles)!));
+    if (!clip.ok) throw new Error('The clip did not read back.');
+    run(doc, edit.pasteObjects(page(), clip.clip, ids(doc), measureText));
+    run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
+    const pictures = doc.lesson.pages.flatMap((each) => each.objects).filter((object) => object.type === 'image') as ImageObject[];
+    expect(pictures).toHaveLength(8);
+    for (const each of pictures) expect(each, each.id).toMatchObject({ flipHorizontal: true, rotation: 30, width: 100 });
+    for (const each of pictures) expect(each.flipVertical, each.id).toBeUndefined();
+  });
+
+  it('is flipped by itself when it is in a group, as its row selects it by itself', () => {
+    const { doc, page } = open();
+    run(doc, edit.groupObjects(page(), ['o1', 'o2'], () => doc.newId('g')));
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'horizontal', measureText));
+    expect(byId(page(), 'o1')).toMatchObject({ x: 40, y: 60, flipHorizontal: true, group: 'g1' });
+    expect(byId<ShapeObject>(page(), 'o2')).toEqual({ ...box, group: 'g1' });
   });
 
   it('is placed by typed numbers, and a typed width or height takes the other with it', () => {

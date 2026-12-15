@@ -1,4 +1,5 @@
 import type { ImageObject } from '../format';
+import { mirroredAcross } from '../model';
 import { createObjectElement } from './object-element';
 import type { PictureSources } from './picture-sources';
 
@@ -6,7 +7,7 @@ import type { PictureSources } from './picture-sources';
  * Makes the element for a picture, to be placed in the page surface:
  *
  *   div.op-image   the box the picture fills, which takes the clicks
- *   └── img        the picture's file, stretched to the box
+ *   └── img        the picture's file, stretched to the box, and mirrored in it if the picture is
  *
  * The `img` is there only while there is a file to draw. Without one the box
  * is marked `is-empty`, and shows as a plain box of the picture's size.
@@ -17,13 +18,19 @@ export function createImageElement(): HTMLDivElement {
 
 /**
  * Puts a picture's element where the picture is, at its size, and points it
- * at the picture's file. Its angle is drawn by the object layer.
+ * at the picture's file. Its angle is drawn by the object layer, which turns
+ * the box. A picture that is mirrored is marked so, each way by itself, and
+ * the page's stylesheet mirrors the file inside the box: so it is mirrored
+ * in its own box first, and turned with the box after.
  */
 export function styleImage(element: HTMLElement, image: ImageObject, sources: PictureSources): void {
   element.style.left = `${image.x}px`;
   element.style.top = `${image.y}px`;
   element.style.width = `${image.width}px`;
   element.style.height = `${image.height}px`;
+  const mirrored = mirroredAcross(image);
+  element.classList.toggle('is-mirrored-across', mirrored.includes('horizontal'));
+  element.classList.toggle('is-mirrored-down', mirrored.includes('vertical'));
 
   // The same file as before is left as it is, so that a move or a resize does not load it again.
   if (element.dataset.asset === image.asset) return;
