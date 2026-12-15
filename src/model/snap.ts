@@ -12,8 +12,12 @@ import type { Bounds, TextMeasurer } from './geometry';
  */
 export const SNAP_DISTANCE = 6;
 
-/** Two places closer than this are the same place, in points: half of the hundredth a place is saved to. */
-const SAME_PLACE = 0.005;
+/**
+ * Two places no further apart than this are the same place, in points: half of the hundredth a
+ * place is saved to, and a hair for the sums. A move is put on the hundredths, so what it lines up
+ * can be left half a hundredth from what it is lined up with, and is lined up all the same.
+ */
+const SAME_PLACE = 0.005 + 1e-9;
 
 /** A line that shows what a dragged thing is lined up with. In points, on the page. */
 export interface AlignmentLine {
@@ -42,8 +46,10 @@ const stopsOf = ([start, extent]: Run): number[] => [start, start + extent / 2, 
  * How far to move along one direction so that one of the moving box's three places meets one of
  * the places of something that stays: the move nearest to the one wanted, or the one wanted if none
  * is within reach of it. It is worked out from where the box began, as the place to meet less the
- * place that meets it, and not by adding to the move wanted: so a pull back to where the box
- * began is no distance at all, and not a hair from it.
+ * place that meets it. That is not yet the move that is made: it can be a hair from a whole
+ * hundredth, and a pull back to where the box began a hair from no distance, the more so for a box
+ * round several objects, whose far edge is a sum. `limitMove` puts it on the hundredths, and says
+ * whether it is any distance at all.
  *
  * @param began the box where it was picked up, along this direction
  */
@@ -99,8 +105,11 @@ export function linedUpWith(page: Page, moving: readonly LessonObject[], measure
  * A pull that would take one further than that is not made, and that is decided for each direction
  * by itself: a box held at the page's edge across is still lined up down the page.
  *
- * A copy is not pulled back exactly onto what it is a copy of, where it could not be seen and
- * would not be made. It may line up with it one way: the way the drag went further is left as it was.
+ * The move that comes of it is `limitMove`'s, on the hundredths, as every drag's is. A copy is
+ * not pulled back onto what it is a copy of, where it could not be seen and would not be made:
+ * when the pull would leave no distance at all, the way the drag went further is left as it was,
+ * and the copy may still line up with its original the other way. If the drag itself went no
+ * distance, it stays none, and no copy is made.
  *
  * @param wanted how far the pointer has gone, which is how far the box would move with no pull and no page edge
  * @param scale how many screen pixels a point is drawn as, so that the reach is the same on screen
@@ -120,7 +129,10 @@ export function alignDragged(
   const cut = limitMove(footings, wanted, pageSize);
   const lined: [number, number] = [pulled(across(moving), cut[0], all.map(across), within), pulled(down(moving), cut[1], all.map(down), within)];
   const allowed = limitMove(footings, lined, pageSize);
-  let [dx, dy] = [allowed[0] === lined[0] ? lined[0] : cut[0], allowed[1] === lined[1] ? lined[1] : cut[1]];
+  // A pull is made where the page's edge does not cut it short: where the move that would be saved is the pull itself, on the hundredths.
+  const made = (way: 0 | 1): number => (Math.abs(allowed[way] - lined[way]) <= SAME_PLACE ? allowed[way] : cut[way]);
+  let [dx, dy] = [made(0), made(1)];
+  // No distance is `limitMove`'s to say, and it says it of all three of these: so this is the very case in which no copy would be made.
   if (leavesCopies && dx === 0 && dy === 0) {
     if (Math.abs(cut[0]) >= Math.abs(cut[1])) dx = cut[0];
     else dy = cut[1];
@@ -133,11 +145,11 @@ export function alignDragged(
     const mine = stopsOf(along(moved));
     for (const other of all) {
       for (const at of stopsOf(along(other))) {
-        if (!mine.some((stop) => Math.abs(stop - at) < SAME_PLACE)) continue;
+        if (!mine.some((stop) => Math.abs(stop - at) <= SAME_PLACE)) continue;
         const ends = [moved, other].map(length);
         const from = Math.min(...ends.map(([start]) => start));
         const to = Math.max(...ends.map(([start, extent]) => start + extent));
-        const same = lines.find((line) => Math.abs(line.at - at) < SAME_PLACE);
+        const same = lines.find((line) => Math.abs(line.at - at) <= SAME_PLACE);
         if (same) [same.from, same.to] = [Math.min(same.from, from), Math.max(same.to, to)];
         else lines.push({ runs, at, from, to });
       }

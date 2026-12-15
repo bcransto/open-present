@@ -202,8 +202,18 @@ export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page,
 }
 
 /**
- * Cuts a drag short so that none of the objects being moved leaves the page.
+ * How far a drag moves what is dragged: as far as wanted, cut short so that
+ * none of the objects being moved leaves the page, and put on the hundredths.
  * They all move by the same amount, so they keep their places among themselves.
+ *
+ * A drag moves by whole hundredths of a point because that is all that is
+ * saved of one: every place is saved to a hundredth. So this is also where it
+ * is decided that a drag has gone no distance, which is when it answers
+ * `[0, 0]`, exactly. Whatever asks whether anything moved asks that of what
+ * comes from here: a move, a drag of copies, and a drag pulled into line. A
+ * drag of less than half a hundredth, or a pull back to within a hair of
+ * where things began, is then no move and makes no copy, and nothing has to
+ * compare two sums of floating-point numbers to find that out.
  *
  * @param positions the x and y of each object before the drag
  */
@@ -218,5 +228,5 @@ export function limitMove(
     // An object already past an edge is not dragged further out, and can come back.
     return Math.min(Math.max(wanted, Math.min(least, 0)), Math.max(most, 0));
   };
-  return positions.length === 0 ? [delta[0], delta[1]] : [limit(delta[0], 0), limit(delta[1], 1)];
+  return positions.length === 0 ? [saved(delta[0]), saved(delta[1])] : [saved(limit(delta[0], 0)), saved(limit(delta[1], 1))];
 }

@@ -518,7 +518,8 @@ export function moveEach(page: Page, moves: readonly Move[], label: string, meas
  * Moves these objects together by one amount, as dragging them does. The move
  * is cut short as a drag is, so that ten points of each object stay on the
  * page: of the object itself, or of the rectangle it covers if it is turned,
- * which `footingOf` says. `null` if nothing moves.
+ * which `footingOf` says. `null` if nothing moves: a move of no distance,
+ * which `limitMove` says, and that is less than half a hundredth each way.
  */
 export function moveObjects(
   page: Page,
@@ -1001,8 +1002,9 @@ export function duplicateObjects(page: Page, ids: readonly string[], newId: NewC
  * stay on the page. A locked object is copied with the rest, as duplicating
  * copies it, though a plain drag would leave it behind.
  *
- * `null` if none of them can be copied, and for no distance at all: a copy
- * left exactly on its original could not be seen to be there.
+ * `null` if none of them can be copied, and for no distance at all, which
+ * `limitMove` says as it does for a move: a copy left exactly on its original
+ * could not be seen to be there.
  *
  * @param newId gives an id nothing in the lesson has, for an object (`o`) or a group (`g`). It is asked once
  *   for each object copied, from the bottom one up, and then once for each group among them.

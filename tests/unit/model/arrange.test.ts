@@ -183,6 +183,13 @@ describe('limitMove', () => {
     expect(limitMove(positions, [900, 900], page)).toEqual([302, 382]);
   });
 
+  it('is a move by whole hundredths of a point, which is what is saved, and no distance at all when it is less than half of one', () => {
+    expect(limitMove([[100, 100]], [12.3449, -0.0051], page)).toEqual([12.34, -0.01]);
+    expect(limitMove([[100, 100]], [0.004, 5.684e-14], page)).toEqual([0, 0]);
+    expect(limitMove([[100, 100]], [-0.004, -5.684e-14], page)).toEqual([0, 0]);
+    expect(limitMove([], [0.004, 3.14159], page)).toEqual([0, 3.14]);
+  });
+
   it('lets an object that is already off the page come back, and no further out', () => {
     expect(limitMove([[-40, 100]], [-10, 0], page)).toEqual([0, 0]);
     expect(limitMove([[-40, 100]], [60, 0], page)).toEqual([60, 0]);

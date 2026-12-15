@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LessonObject, Page } from '../../../src/format';
-import { SNAP_DISTANCE, alignDragged, linedUpWith } from '../../../src/model';
+import { SNAP_DISTANCE, alignDragged, boundsOfAll, edit, linedUpWith } from '../../../src/model';
 import type { Bounds } from '../../../src/model';
 import { measureText } from '../../helpers/editing';
 
@@ -141,6 +141,83 @@ describe('lining a drag up', () => {
     expect(alignDragged(dragged([held], true), PAGE, nowhere(0, 0), 1).by).toEqual([0, 0]);
     // Something moved may be pulled back to where it began: that is only no move.
     expect(alignDragged(dragged([box(100, 500, 80, 40), box(300, 100, 80, 40)]), PAGE, nowhere(3, 2), 1).by).toEqual([0, 0]);
+  });
+});
+
+/**
+ * Two rectangles whose box, taken together, has a far edge one step of a floating-point number from
+ * the far edge of the rectangle that makes it. A pull back to where they began then comes out a
+ * hair from no distance, and not no distance, unless a move is decided by what is saved of it.
+ */
+describe('several objects dragged together, pulled back to where they began', () => {
+  const rect = (id: string, x: number, y: number, width: number, height: number): LessonObject => ({ id, type: 'shape', layer: 'middle', z: 0, shape: 'rect', x, y, width, height, fill: null, stroke: '#000000', strokeWidth: 1 });
+  const o1 = rect('o1', 446.45, 264.73, 106.21, 187.57);
+  const o2 = rect('o2', 215.59, 156.53, 71.44, 46.43);
+  const o3 = rect('o3', 700, 264.73, 30, 187.57);
+  const page: Page = { id: 'p1', size: [1000, 800], background: null, objects: [o1, o2, o3] };
+  const bounds = (object: LessonObject): Bounds => {
+    const { x, y, width, height } = object as LessonObject & { x: number; y: number; width: number; height: number };
+    return box(x, y, width, height);
+  };
+  const both = {
+    box: boundsOfAll([o1, o2].map((object) => ({ id: object.id, bounds: bounds(object) }))),
+    footings: [[446.45, 264.73], [215.59, 156.53]] as Array<[number, number]>,
+  };
+  const newId = (() => {
+    let next = 10;
+    return () => `o${next++}`;
+  })();
+
+  it('are not left as copies exactly on what they are copies of', () => {
+    const { by } = alignDragged({ ...both, still: [o1, o2, o3].map(bounds), leavesCopies: true }, page.size, [0.7, 5.4], 1);
+    // Pulled back across, and left as far down as they were dragged.
+    expect(by).toEqual([0, 5.4]);
+    const made = edit.dragCopies(page, ['o1', 'o2'], by[0], by[1], newId, measureText);
+    expect(made).not.toBeNull();
+  });
+
+  it('make no copies when the drag comes to less than is saved, by whatever road', () => {
+    expect(edit.dragCopies(page, ['o1', 'o2'], 0, 5.684e-14, newId, measureText)).toBeNull();
+    expect(edit.dragCopies(page, ['o1', 'o2'], 0.004, -0.004, newId, measureText)).toBeNull();
+  });
+
+  it('are not moved at all, and leave no step to undo, when a move is pulled back to where it began', () => {
+    const { by } = alignDragged({ ...both, still: [bounds(o3)], leavesCopies: false }, page.size, [0, 3], 1);
+    expect(by).toEqual([0, 0]);
+    expect(edit.moveObjects(page, ['o1', 'o2'], by[0], by[1], measureText)).toBeNull();
+    expect(edit.moveObjects(page, ['o1', 'o2'], 0, 5.684e-14, measureText)).toBeNull();
+  });
+
+  it('never end as copies on their originals, whatever two rectangles they are and however little they are dragged', () => {
+    // The same numbers every run: a small generator of its own, not the clock's.
+    let seed = 20261215;
+    const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const hundredths = (from: number, to: number): number => Math.round((from + next() * (to - from)) * 100) / 100;
+    for (let round = 0; round < 4000; round++) {
+      const pair = ['a', 'b'].map((id) => rect(id, hundredths(50, 700), hundredths(50, 500), hundredths(20, 200), hundredths(20, 200)));
+      const on: Page = { id: 'p1', size: [1000, 800], background: null, objects: pair };
+      const wanted: [number, number] = [hundredths(-6, 6) / 1.3, hundredths(-6, 6) / 1.3];
+      const dragged = {
+        box: boundsOfAll(pair.map((object) => ({ id: object.id, bounds: bounds(object) }))),
+        footings: pair.map((object) => [bounds(object).left, bounds(object).top] as [number, number]),
+        still: pair.map(bounds),
+        leavesCopies: true,
+      };
+      const { by } = alignDragged(dragged, on.size, wanted, 1);
+      const what = `${JSON.stringify(pair.map(bounds))} by ${wanted}`;
+      expect(by.map((each) => Math.round(each * 100) / 100 + 0), what).toEqual(by);
+      const dragWentSomewhere = Math.round(wanted[0] * 100) !== 0 || Math.round(wanted[1] * 100) !== 0;
+      expect(by[0] !== 0 || by[1] !== 0, what).toBe(dragWentSomewhere);
+      const made = edit.dragCopies(on, ['a', 'b'], by[0], by[1], newId, measureText);
+      expect(made !== null, what).toBe(dragWentSomewhere);
+    }
+  });
+
+  it('end on whole hundredths wherever they are pulled to', () => {
+    for (const wanted of [[0.7, 5.4], [0, 3], [251.3, 2.9], [-213.1, -155.7]] as Array<[number, number]>) {
+      const { by } = alignDragged({ ...both, still: [bounds(o3)], leavesCopies: false }, page.size, wanted, 1);
+      expect(by.map((each) => Math.round(each * 100) / 100 + 0), String(wanted)).toEqual(by);
+    }
   });
 });
 

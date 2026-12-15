@@ -880,6 +880,10 @@ Where a drag is pulled to, and those lines, are worked out with no screen by `al
 objects those are is `linedUpWith` beside it. How near
 is near enough is `SNAP_DISTANCE` there, in screen pixels, and nowhere else. `Carry` in
 `src/tools/carry.ts` tells it what the drag moves and asks it during the drag, and the overlay only draws what it is given.
+How far any drag moves things is `limitMove` in `src/model/arrange.ts`: as far as wanted, cut short at the page's edge, and put
+on the hundredths, since that is all that is saved of a move. It is the one place that says a drag went no distance, and a
+move, a drag of copies and a drag pulled into line all go by it: a drag of less than half a hundredth of a point moves
+nothing, makes no copy and leaves no step to undo.
 With nothing selected and the revealer off it is empty, which is why no saved picture of a page
 changed when it was added.
 
