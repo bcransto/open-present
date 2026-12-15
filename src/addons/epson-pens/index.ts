@@ -9,14 +9,25 @@
  * Here is everything the pens do to the app: whose colour is drawn in, what
  * the button on a pen's side does, and the item in the File menu. Reading the
  * pens and sending their presses to the page is `epson-pens.ts`.
+ *
+ * The button on a pen's side, with no stroke under way:
+ *
+ *                              preparing              teaching
+ *   held, the pen swept along  rubs out               rubs out
+ *   clicked                    undoes                 the pen's next colour
+ *   clicked twice              undoes twice           swaps Pen and Select
+ *   held still                 swaps Pen and Select   undoes
  */
 
 import { flushSync } from 'svelte';
 import type { Addon } from '..';
-import { HAND } from '../../model';
+import { HAND, PEN_COLOURS } from '../../model';
 import type { ToolId } from '../../tools/types';
 import { EpsonPens } from './epson-pens';
 import type { Connected } from './epson-pens';
+import type { PenNumber } from './epson';
+import { PenClicks } from './pen-clicks';
+import type { Clicked } from './pen-clicks';
 
 const CONNECTED: Record<Connected, string> = {
   both: 'Both Epson pens are connected.',
@@ -30,6 +41,38 @@ const UNPLACED =
 
 const epsonPens: Addon = ({ session, addFileMenuItem }) => {
   let toolBeforeErasing: ToolId | null = null;
+  const swapPenAndSelect = (): void => session.setTool(session.tool === 'pen' ? 'select' : 'pen');
+
+  /** Gives a pen the colour after the one it draws in, and after the last the first again. */
+  const nextColour = (pen: PenNumber): void => {
+    // The colour is this pen's, and the presets then show it.
+    session.setPenHolder(`epson-${pen}`);
+    const now = PEN_COLOURS.findIndex((colour) => colour.value === session.pen.color);
+    session.setPen({ color: PEN_COLOURS[(now + 1) % PEN_COLOURS.length]!.value });
+  };
+
+  // While teaching, a click waits to see whether a second follows it.
+  const clicks = new PenClicks();
+  let clickTimer: ReturnType<typeof setTimeout> | null = null;
+  const clicked = ({ pen, times }: Clicked): void => {
+    // A click that was waiting when teaching ended is dropped.
+    if (session.mode !== 'teach') return;
+    if (times === 2) swapPenAndSelect();
+    else nextColour(pen);
+  };
+  const waitForClick = (): void => {
+    if (clickTimer !== null) clearTimeout(clickTimer);
+    clickTimer = null;
+    const at = clicks.dueAt;
+    if (at === null) return;
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      const single = clicks.due(performance.now());
+      if (single) clicked(single);
+      waitForClick();
+    }, Math.max(0, at - performance.now()));
+  };
+
   const pens = new EpsonPens({
     // Each pen draws in its own colour, so the session is told which one is about to press.
     press: (pen) => session.setPenHolder(`epson-${pen}`),
@@ -47,10 +90,20 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
         toolBeforeErasing = null;
       }
     },
-    // A click of the button undoes, and a long press swaps the pen for the arrow and back.
-    button: (did) => {
-      if (did === 'click') session.undo();
-      else session.setTool(session.tool === 'pen' ? 'select' : 'pen');
+    button: (did, pen) => {
+      if (session.mode !== 'teach') {
+        // Preparing, a click of the button undoes, and a long press swaps the pen for the arrow and back.
+        if (did === 'click') session.undo();
+        else swapPenAndSelect();
+        return;
+      }
+      // Teaching, a long press undoes. A click is the pen's next colour, and two are the swap.
+      if (did === 'long') {
+        session.undo();
+        return;
+      }
+      for (const known of clicks.take(pen, performance.now())) clicked(known);
+      waitForClick();
     },
     // Pressed part way through a stroke, the button is the Esc key.
     escape: () => session.escape(),
@@ -75,6 +128,8 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
 
   return () => {
     pens.stop();
+    clicks.lose();
+    waitForClick();
     window.removeEventListener('pointerdown', handPressed, true);
     session.setPenHolder(HAND);
   };

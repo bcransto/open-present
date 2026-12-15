@@ -143,9 +143,13 @@ not know of it:
 - `epson.ts` reads the 7-byte report: which pen, tip, side button, in range, and where from 0
   to 1.
 - `pen-button.ts` tells the side button's uses apart by time and by how far the pen goes, since
-  the tip says nothing while the button is held: let go soon is a click (undo), held half a
-  second is a long press (swap Pen and Select), and gone more than 30 pixels is a drag (rub
-  out, touching or not).
+  the tip says nothing while the button is held: let go soon is a click, held half a second is a
+  long press, and gone more than 30 pixels is a drag (rub out, touching or not). What a click
+  and a long press do depends on the mode, and is in `index.ts`: preparing, a click undoes and a
+  long press swaps Pen and Select. Teaching, a click is the pen's next colour, two clicks swap
+  Pen and Select, and a long press undoes.
+- `pen-clicks.ts` tells one click from two, while teaching: a click waits 400 milliseconds
+  (`DOUBLE_CLICK`) for a second by the same pen.
 - `place.ts` puts that in the window: onto the projector's display, then less the window's corner.
 - `pen-rules.ts` decides which of the two files around it is given each report. One pen at a
   time: while one is pressed or has its button held, the other is ignored whole, and must lift
@@ -182,6 +186,12 @@ hand by itself: the pens are `epson-1` and `epson-2` because the add-on calls th
    half a second the wrong wait, or if a pen feels dead for a moment after its button is used:
    that would be `LIFTED`. Whether a pen held quite still keeps sending reports is not known.
    If it does not, a button held still for more than two seconds is given up as silent.
+   **And the button while teaching, as changed on 2026-12-14** (issue 20), not tried on the
+   projector either: click once for the pen's next colour, twice to swap Pen and Select, and
+   hold still half a second to undo. Say if 400 milliseconds (`DOUBLE_CLICK`) is the wrong wait
+   for a second click, or if two clicks with the pen resting on the wall are taken for one:
+   after the first the pen rests until its tip has been up for `LIFTED`, so a pen that stays on
+   the wall has its second click swallowed.
 1. **Which physical pen is report 1 and which is report 2.** The app does not need to know, since
    each keeps whatever colour it is given, but the notes should say.
 2. **Taps.** Whether `STEADY` (6 pixels) and the double-tap reach in `pen-pointer.ts` suit a hand

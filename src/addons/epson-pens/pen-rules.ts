@@ -69,8 +69,8 @@ export interface PensDo {
    * out.
    */
   erasing(on: boolean): void;
-  /** Told when a pen's button was clicked, or held with the pen kept still. */
-  button(did: Exclude<ButtonDid, 'drag'>): void;
+  /** Told when a pen's button was clicked, or held with the pen kept still, and which pen's it was. */
+  button(did: Exclude<ButtonDid, 'drag'>, pen: PenNumber): void;
   /** Told when a pen's button was pressed part way through a stroke, after the stroke has been dropped. */
   escape(): void;
 }
@@ -150,7 +150,7 @@ export class PenRules<T> {
       // The button has just been let go, or the pen taken away with it held.
       this.#pointer.take({ ...pen, tip: false }, now);
       if (pen.inRange) this.#resting.set(pen.pen, null);
-      if (did === 'click' || did === 'long') this.#does.button(did);
+      if (did === 'click' || did === 'long') this.#does.button(did, pen.pen);
       return;
     }
     this.#heard = { pen, at: now };
@@ -159,7 +159,7 @@ export class PenRules<T> {
       return;
     }
     this.#pointer.take({ ...pen, tip: false }, now);
-    if (did === 'long') this.#does.button(did);
+    if (did === 'long') this.#does.button(did, pen.pen);
   }
 
   /** When `wake` next has something to do, if it will. */
@@ -172,8 +172,9 @@ export class PenRules<T> {
 
   /** Does what the clock alone brings about: a button held long enough, and a pen gone silent. */
   wake(now: number): void {
-    if (!this.#button.held) return;
-    if (this.#button.due(now) === 'long') this.#does.button('long');
+    const holder = this.#button.heldBy;
+    if (holder === null) return;
+    if (this.#button.due(now) === 'long') this.#does.button('long', holder);
     const heard = this.#heard;
     if (!heard || now - heard.at < SILENT) return;
     // The pen went without saying so. Whatever it does next, it starts again.
