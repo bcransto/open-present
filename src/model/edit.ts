@@ -29,7 +29,7 @@ import { canHaveTapAction, fitPatch, flipPatch, footingOf, movePatch, paintOf } 
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked, unlockedOn } from './locks';
 import type { Locks } from './locks';
-import { findObject } from './lookup';
+import { findObject, objectsOn } from './lookup';
 import { drawOrder, nextZ } from './order';
 import { pictureBox } from './picture';
 import type { StoredPicture } from './picture';
@@ -80,12 +80,6 @@ export function asOne(label: string, commands: readonly Command[]): Command | nu
   const [only] = commands;
   if (!only) return null;
   return commands.length === 1 ? only : batch(label, commands);
-}
-
-/** The objects with these ids, in the order they sit on the page. */
-function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
-  const wanted = new Set(ids);
-  return page.objects.filter((object) => wanted.has(object.id));
 }
 
 const idsOf = (objects: readonly LessonObject[]): string[] => objects.map((object) => object.id);

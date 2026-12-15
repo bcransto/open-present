@@ -43,7 +43,7 @@ export { handlesOf, keepsProportions, resizePatch } from './resize';
 export { PICTURE_MARGIN, pictureBox } from './picture';
 export type { StoredPicture } from './picture';
 export type { Handle } from './resize';
-export { isLocked } from './locks';
+export { isLocked, unlockedOn } from './locks';
 export type { Locks } from './locks';
 export { boxSelection, canBeSelectedOnPage, rowRange, rowsOn, selectableOn, wholeGroups } from './selection';
 export { canBeGrouped, groupedWith, leftAlone, movedTogetherInClass, toBeGrouped } from './groups';

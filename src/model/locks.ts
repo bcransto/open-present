@@ -1,4 +1,5 @@
 import type { LessonObject, Page } from '../format';
+import { objectsOn } from './lookup';
 
 /**
  * Whether locks hold. They always do, but for a moment while preparing when
@@ -26,6 +27,5 @@ export function isLocked(object: LessonObject, locks: Locks): boolean {
  * out takes them from here, so that what a button offers and what its action does are the same.
  */
 export function unlockedOn(page: Page, ids: readonly string[], locks: Locks): LessonObject[] {
-  const wanted = new Set(ids);
-  return page.objects.filter((object) => wanted.has(object.id) && !isLocked(object, locks));
+  return objectsOn(page, ids).filter((object) => !isLocked(object, locks));
 }

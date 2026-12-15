@@ -13,6 +13,12 @@ export function findObject(page: Page, id: string | null): LessonObject | undefi
   return id === null ? undefined : page.objects.find((object) => object.id === id);
 }
 
+/** The objects with these ids on a page, in the order they sit on the page. An id that nothing there has is passed over. */
+export function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
+  const wanted = new Set(ids);
+  return page.objects.filter((object) => wanted.has(object.id));
+}
+
 /** A page's own id and the ids of everything on it. */
 export function idsOnPage(page: Page): string[] {
   return [page.id, ...page.objects.map((object) => object.id)];

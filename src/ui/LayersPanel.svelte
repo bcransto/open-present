@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LAYERS } from '../format';
   import type { LessonObject, PreparedLayer } from '../format';
-  import { hasAction, isClassInk, isLocked, movedInClassOn, objectKind, objectName, rowsOn } from '../model';
+  import { hasAction, isClassInk, movedInClassOn, objectKind, objectName, rowsOn, unlockedOn } from '../model';
   import { followPointer } from '../tools/follow';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
@@ -63,8 +63,7 @@
    */
   function draggedWith(id: string): string[] {
     const selected = session.selection;
-    const rows = new Set(selected.includes(id) ? selected : [id]);
-    return session.page.objects.filter((object) => rows.has(object.id) && !isLocked(object, session.locks)).map((object) => object.id);
+    return unlockedOn(session.page, selected.includes(id) ? selected : [id], session.locks).map((object) => object.id);
   }
 
   function rowPressed(event: PointerEvent, ids: string[]): void {
