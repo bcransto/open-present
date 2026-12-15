@@ -710,6 +710,9 @@ describe('a step for each thing a person can do in the app', () => {
     expect(attempt({ do: 'movePage', page: 1, to: 2 })).toThrow('A page can be moved to a place from 1 to 1.');
     expect(attempt({ do: 'movePage', page: 1, to: 0 })).toThrow('A page can be moved to a place from 1 to 1.');
     expect(attempt({ do: 'setPageSize', page: 1, size: [10, 540] })).toThrow('A page can be from 72 to 3600 points each way.');
+    expect(attempt({ do: 'addBlankPage', orientation: 'sideways' as 'portrait' })).toThrow(
+      'Step 1 (addBlankPage) could not be done. orientation must be one of: portrait, landscape.',
+    );
     expect(context.doc.lesson.pages).toHaveLength(1);
   });
 

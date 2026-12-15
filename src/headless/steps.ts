@@ -535,6 +535,7 @@ const TEXT_LOOK: Record<keyof TextStyle, true> = { fontSize: true, bold: true, i
 const PAINT_LOOK: Record<keyof Paint, true> = { fill: true, stroke: true, strokeWidth: true };
 const SHAPE_LOOK: Record<keyof ShapeStyle, true> = { shape: true, ...PAINT_LOOK };
 const PEN_LOOK: Record<keyof PenStyle, true> = { color: true, width: true };
+const ORIENTATIONS: Record<Orientation, true> = { portrait: true, landscape: true };
 const INK_KINDS: Record<InkKind, true> = { permanent: true, class: true };
 const PREPARED_LAYERS: Record<PreparedLayer, true> = { base: true, middle: true, upper: true };
 const ALIGNMENTS: Record<Alignment, true> = { left: true, center: true, right: true, top: true, middle: true, bottom: true };
@@ -569,9 +570,10 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   // ---- Pages ----
 
   addBlankPage({ doc }, step) {
+    const orientation = step.orientation === undefined ? 'portrait' : oneOf(step.orientation, namesIn(ORIENTATIONS), 'orientation');
     const id = doc.newId('p');
     const index = step.after ?? doc.lesson.pages.length;
-    return { did: carryOut(doc, edit.addBlankPage(id, step.orientation ?? 'portrait', index)), id };
+    return { did: carryOut(doc, edit.addBlankPage(id, orientation, index)), id };
   },
 
   deletePage({ doc }, step) {
