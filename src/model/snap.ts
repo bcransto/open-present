@@ -16,6 +16,10 @@ export const SNAP_DISTANCE = 6;
  * Two places no further apart than this are the same place, in points: half of the hundredth a
  * place is saved to, and a hair for the sums. A move is put on the hundredths, so what it lines up
  * can be left half a hundredth from what it is lined up with, and is lined up all the same.
+ *
+ * That reaches both ways. One place of the moving box, its middle say, can so be within reach of
+ * two places of things that stay which are a hundredth apart, and a line is then shown for each.
+ * Drawn a hair wide and a hundredth of a point apart, the two look like one, and both are true.
  */
 const SAME_PLACE = 0.005 + 1e-9;
 
@@ -132,7 +136,7 @@ export function alignDragged(
   // A pull is made where the page's edge does not cut it short: where the move that would be saved is the pull itself, on the hundredths.
   const made = (way: 0 | 1): number => (Math.abs(allowed[way] - lined[way]) <= SAME_PLACE ? allowed[way] : cut[way]);
   let [dx, dy] = [made(0), made(1)];
-  // No distance is `limitMove`'s to say, and it says it of all three of these: so this is the very case in which no copy would be made.
+  // Both are moves that came from `limitMove`, the pulled one or the cut one, so nought is exactly no distance: the very case in which `dragCopies` would make no copy.
   if (leavesCopies && dx === 0 && dy === 0) {
     if (Math.abs(cut[0]) >= Math.abs(cut[1])) dx = cut[0];
     else dy = cut[1];

@@ -217,8 +217,16 @@ export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page,
 
 /**
  * How far a drag moves what is dragged: as far as wanted, cut short so that
- * none of the objects being moved leaves the page, and put on the hundredths.
- * They all move by the same amount, so they keep their places among themselves.
+ * none of the objects being moved leaves the page, and then put on the
+ * hundredths. They all move by the same amount, so they keep their places
+ * among themselves.
+ *
+ * The move is put on the hundredths after it is cut short, so it can end as
+ * much as half a hundredth of a point past where it was cut: for an object
+ * whose own place is not on the hundredths, which is a turned one, kept on
+ * the page by the rectangle it covers, and one from a file older than the
+ * hundredths. Ten points of each stay on the page to within that, and
+ * `keptOnPage` knows of it.
  *
  * A drag moves by whole hundredths of a point because that is all that is
  * saved of one: every place is saved to a hundredth. So this is also where it
