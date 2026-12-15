@@ -323,6 +323,35 @@ test.describe('the tool says what is in a lesson', () => {
  * file to the byte, every object in the same box, and the same picture of the
  * page, while preparing and while teaching.
  */
+test('the tool refuses a step a value the app\'s controls would never give, says the limit, and saves nothing', async ({}, testInfo) => {
+  const lessonFile = testInfo.outputPath('built.op');
+  const refused = async (...steps: Step[]): Promise<string> => {
+    const stepsFile = testInfo.outputPath('steps.json');
+    writeFileSync(stepsFile, JSON.stringify(steps));
+    const failure = await op('run', stepsFile, '--out', lessonFile).then(
+      () => null,
+      (error: { stderr: string; code: number }) => error,
+    );
+    expect(failure?.code).toBe(1);
+    expect(existsSync(lessonFile)).toBe(false);
+    return failure!.stderr;
+  };
+  const box = { x: 60, y: 60, width: 120, height: 40 };
+  expect(await refused({ do: 'addText', at: [60, 50], words: 'Joules', style: { fontSize: 500 } })).toContain(
+    'Step 1 (addText) could not be done. fontSize must be a whole number from 4 to 400, which are the sizes the app makes text.',
+  );
+  expect(await refused({ do: 'addShape', box, style: { strokeWidth: 99 } })).toContain(
+    'Step 1 (addShape) could not be done. strokeWidth must be from 0 to 40 in halves of a point, which are the widths the app makes an outline.',
+  );
+  expect(await refused({ do: 'addShape', box }, { do: 'restyleShapes', ids: ['o1'], style: { fill: '#C0392B' } })).toContain(
+    'Step 2 (restyleShapes) could not be done. fill must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.',
+  );
+  // A locked object is moved only by a step that says locks are ignored, and by no other word.
+  const locked: Step[] = [{ do: 'addShape', box }, { do: 'setLocked', ids: ['o1'], locked: true }];
+  expect(await refused(...locked, { do: 'moveObjects', ids: ['o1'], by: [10, 0] })).toContain('Step 3 (moveObjects) could not be done. "o1" is locked, so it cannot be moved.');
+  expect(await refused(...locked, { do: 'moveObjects', ids: ['o1'], by: [10, 0], locks: 'off' as 'ignored' })).toContain('Step 3 (moveObjects) could not be done. locks must be one of: kept, ignored.');
+});
+
 test.describe('the tool titles a lesson by the name of its file, as the app\'s Save does', () => {
   const titleOf = (path: string): string => readLessonFile(new Uint8Array(readFileSync(path))).lesson.title;
   const steps = (testInfo: TestInfo, list: Step[]): string => {
