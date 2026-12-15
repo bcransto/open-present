@@ -1,7 +1,7 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
 import type { Bounds, TextMeasurer } from './geometry';
-import { saved } from './hundredths';
+import { saved, toHundredths } from './hundredths';
 import { boundsOf, movePatch } from './kinds';
 
 /** An object and the space it takes up. */
@@ -87,6 +87,20 @@ export function alignMoves(items: readonly Measured[], how: Alignment): Move[] {
       }
     }),
   );
+}
+
+/**
+ * The moves that put objects in the middle of their page, across it (`horizontal`) or down it
+ * (`vertical`). They move as one block, by one amount, so each stays where it was among the others:
+ * it is the space they cover together that is centred. The amount is put on the hundredths, so that
+ * objects whose places are on them stay exactly as far apart. None if they are there already.
+ */
+export function centreMoves(items: readonly Measured[], pageSize: readonly [number, number], axis: Axis): Move[] {
+  if (items.length === 0) return [];
+  const all = boundsOfAll(items);
+  const dx = axis === 'horizontal' ? toHundredths(pageSize[0] / 2 - (all.left + all.width / 2)) : 0;
+  const dy = axis === 'vertical' ? toHundredths(pageSize[1] / 2 - (all.top + all.height / 2)) : 0;
+  return withoutStandstill(items.map(({ id }) => ({ id, dx, dy })));
 }
 
 /**

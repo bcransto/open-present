@@ -888,6 +888,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await arrange.getByRole('button', { name: 'Align top edges' }).click();
     await selectRows(page, 'Reveal', 'Ellipse', 'Line');
     await arrange.getByRole('button', { name: 'Distribute horizontally' }).click();
+    await arrange.getByRole('button', { name: 'Centre on the page horizontally' }).click();
 
     // Sent to another layer, sent to the back, and dropped among the ink by its row.
     await selectRows(page, 'Line');
@@ -1212,6 +1213,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'moveObjects', ids: ['o1'], by: [0, 1] },
       { do: 'alignObjects', ids: ['o3', 'o4'], how: 'top' },
       { do: 'distributeObjects', ids: ['o3', 'o4', 'o5'], axis: 'horizontal' },
+      { do: 'centreOnPage', ids: ['o3', 'o4', 'o5'], axis: 'horizontal' },
       { do: 'sendToLayer', ids: ['o5'], layer: 'base' },
       { do: 'shiftObjects', ids: ['o4'], shift: 'back' },
       { do: 'restackObjects', ids: ['o1'], layer: 'upper', index: rowsAbove },
@@ -1301,7 +1303,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     expect(report.steps.map((step) => step.did)).toEqual([
       'Add Text', 'Add Text', 'Add Shape', 'Add Shape', 'Add Shape', 'Draw', 'Draw',
       'Change Text', 'Change Text', 'Resize', 'Change Width', 'Change Width', 'Hide at Start', 'Change Label', 'Change Shape', 'Change Shape', 'Change Action', 'Move', 'Resize', 'Resize', 'Resize', 'Resize',
-      'Move', 'Move', 'Move', 'Align', 'Distribute', 'Change Layer', 'Reorder', 'Reorder',
+      'Move', 'Move', 'Move', 'Align', 'Distribute', 'Centre on Page', 'Change Layer', 'Reorder', 'Reorder',
       'Change Text', 'Undo Change Text', 'Redo Change Text',
       'Add Shape', 'Change Action', 'Delete',
       'Add Page', 'Add Text', 'Edit Text',

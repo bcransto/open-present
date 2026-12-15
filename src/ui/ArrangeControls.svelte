@@ -9,6 +9,8 @@
   let { session }: { session: Session } = $props();
 
   const count = $derived(session.selection.length);
+  /** How many of the selected objects a lock does not hold: those that centring on the page would move. */
+  const free = $derived(session.selectedObjects.filter((object) => !isLocked(object, session.locks)).length);
 
   // An object that changes is replaced by a fresh copy, so this follows it.
   const only = $derived(session.onlySelected);
@@ -54,6 +56,11 @@
     { value: 'top', name: 'Align top edges', icon: 'M3 4h14M6 7h3v9H6zM11 7h3v5h-3z' },
     { value: 'middle', name: 'Align vertical centres', icon: 'M3 10h14M6 5h3v10H6zM11 7h3v6h-3z' },
     { value: 'bottom', name: 'Align bottom edges', icon: 'M3 16h14M6 4h3v9H6zM11 8h3v5h-3z' },
+  ];
+
+  const centrings: Array<{ value: Axis; name: string; icon: string }> = [
+    { value: 'horizontal', name: 'Centre on the page horizontally', icon: 'M3 2h14v16H3zM10 2v5M10 13v5M6 7h8v6H6z' },
+    { value: 'vertical', name: 'Centre on the page vertically', icon: 'M3 2h14v16H3zM3 10h4M13 10h4M7 6h6v8H7z' },
   ];
 
   const flips: Array<{ value: Axis; name: string; icon: string }> = [
@@ -247,6 +254,24 @@
           onclick={() => session.alignSelection(alignment.value)}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d={alignment.icon} /></svg>
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="row">
+    <span class="label" id="arrange-centre-label">On page</span>
+    <div class="group" role="group" aria-labelledby="arrange-centre-label">
+      {#each centrings as centring (centring.value)}
+        <button
+          type="button"
+          class="toggle"
+          aria-label={centring.name}
+          title={free < 1 ? 'What is selected is locked, so it stays where it is' : centring.name}
+          disabled={free < 1}
+          onclick={() => session.centreSelection(centring.value)}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d={centring.icon} /></svg>
         </button>
       {/each}
     </div>

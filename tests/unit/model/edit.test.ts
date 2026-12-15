@@ -8,11 +8,14 @@ import {
   LessonDocument,
   addObject,
   boundsOf,
+  boundsOfAll,
   edit,
   hiddenOn,
   hugWidth,
+  measure,
   resizePage,
   textStyleOf,
+  toHundredths,
   updateObject,
 } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
@@ -677,6 +680,72 @@ describe('moving and arranging', () => {
     expect(edit.alignObjects(page(), ['o7'], 'left', measureText)).toBeNull();
   });
 
+  /** Where the middle of the space these objects cover is, across and down the page. */
+  const middleOfAll = (page: Page, ids: readonly string[]): [number, number] => {
+    const all = boundsOfAll(measure(ids.map((id) => byId(page, id)), page, measureText));
+    return [all.left + all.width / 2, all.top + all.height / 2];
+  };
+
+  it('centres one object on the page, across it or down it, and moves it no other way', async () => {
+    const { doc, page } = await open();
+    const [width, height] = page().size;
+    const { y } = byId<ShapeObject>(page(), 'o7');
+
+    run(doc, edit.centreOnPage(page(), ['o7'], 'horizontal', measureText));
+    expect(middleOfAll(page(), ['o7'])[0]).toBeCloseTo(width / 2, 2);
+    expect(byId<ShapeObject>(page(), 'o7').y).toBe(y);
+    expect(doc.undoLabel).toBe('Centre on Page');
+
+    const { x } = byId<ShapeObject>(page(), 'o7');
+    run(doc, edit.centreOnPage(page(), ['o7'], 'vertical', measureText));
+    expect(middleOfAll(page(), ['o7'])[1]).toBeCloseTo(height / 2, 2);
+    expect(byId<ShapeObject>(page(), 'o7').x).toBe(x);
+  });
+
+  it('centres several objects as one block, each as far from the others as it was', async () => {
+    const { doc, page } = await open();
+    const ids = ['o1', 'o7', 'o12'];
+    const before = ids.map((id) => byId<ShapeObject>(page(), id));
+
+    run(doc, edit.centreOnPage(page(), ids, 'horizontal', measureText));
+    expect(middleOfAll(page(), ids)[0]).toBeCloseTo(page().size[0] / 2, 2);
+    const after = ids.map((id) => byId<ShapeObject>(page(), id));
+    const moved = after.map((object, index) => toHundredths(object.x - before[index]!.x));
+    expect(new Set(moved).size).toBe(1);
+    expect(moved[0]).not.toBe(0);
+    expect(after.map((object) => object.y)).toEqual(before.map((object) => object.y));
+    // One step, undone all together.
+    doc.undo();
+    expect(ids.map((id) => byId<ShapeObject>(page(), id).x)).toEqual(before.map((object) => object.x));
+  });
+
+  it('centres a turned object by the rectangle it covers as it is drawn', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.setAngle(page(), byId(page(), 'o7'), 30, measureText));
+    run(doc, edit.centreOnPage(page(), ['o7'], 'horizontal', measureText));
+    run(doc, edit.centreOnPage(page(), ['o7'], 'vertical', measureText));
+    const [across, down] = middleOfAll(page(), ['o7']);
+    expect(across).toBeCloseTo(page().size[0] / 2, 1);
+    expect(down).toBeCloseTo(page().size[1] / 2, 1);
+    expect(byId<ShapeObject>(page(), 'o7').rotation).toBe(30);
+  });
+
+  it('centres the members of a group together, as the group', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.groupObjects(page(), ['o1', 'o12'], () => 'g9'));
+    const apart = byId<ShapeObject>(page(), 'o12').x - byId<ShapeObject>(page(), 'o1').x;
+    run(doc, edit.centreOnPage(page(), ['o1', 'o12'], 'horizontal', measureText));
+    expect(middleOfAll(page(), ['o1', 'o12'])[0]).toBeCloseTo(page().size[0] / 2, 2);
+    expect(byId<ShapeObject>(page(), 'o12').x - byId<ShapeObject>(page(), 'o1').x).toBeCloseTo(apart, 2);
+  });
+
+  it('has nothing to centre when the objects already are, or there are none', async () => {
+    const { doc, page } = await open();
+    expect(edit.centreOnPage(page(), [], 'horizontal', measureText)).toBeNull();
+    run(doc, edit.centreOnPage(page(), ['o1', 'o7'], 'vertical', measureText));
+    expect(edit.centreOnPage(page(), ['o1', 'o7'], 'vertical', measureText)).toBeNull();
+  });
+
   it('spaces three objects out evenly, and has nothing to do for two', async () => {
     const { doc, page } = await open();
     run(doc, edit.distributeObjects(page(), ['o1', 'o5', 'o9'], 'vertical', measureText));
@@ -1022,6 +1091,25 @@ describe('locking', () => {
 
     run(doc, edit.alignObjects(page(), ['o4', 'o7', 'o12'], 'right', measureText, 'ignored'));
     expect(byId<ShapeObject>(page(), 'o7').x + 170).toBe(510);
+  });
+
+  it('centres objects without a locked one among them, unless locks are ignored', async () => {
+    const { doc, page } = await open();
+    const middle = page().size[0] / 2;
+    lock(doc, 'o7');
+    const { x } = byId<ShapeObject>(page(), 'o7');
+    expect(edit.centreOnPage(page(), ['o7'], 'horizontal', measureText)).toBeNull();
+
+    // The block is what is left: o12 alone goes to the middle, and o7 stays.
+    run(doc, edit.centreOnPage(page(), ['o7', 'o12'], 'horizontal', measureText));
+    expect(byId<ShapeObject>(page(), 'o12').x + 30).toBeCloseTo(middle, 2);
+    expect(byId<ShapeObject>(page(), 'o7').x).toBe(x);
+    doc.undo();
+
+    run(doc, edit.centreOnPage(page(), ['o7', 'o12'], 'horizontal', measureText, 'ignored'));
+    const both = boundsOfAll(measure([byId(page(), 'o7'), byId(page(), 'o12')], page(), measureText));
+    expect(both.left + both.width / 2).toBeCloseTo(middle, 2);
+    expect(byId<ShapeObject>(page(), 'o7').x).not.toBe(x);
   });
 
   it('spaces objects out without a locked one among them, unless locks are ignored', async () => {

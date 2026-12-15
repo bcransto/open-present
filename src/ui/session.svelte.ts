@@ -845,6 +845,11 @@ export class Session implements Workspace {
     this.#do(edit.alignObjects(this.page, this.#selection, how, this.#measureText, this.locks));
   }
 
+  /** Puts the selected objects, as one block, in the middle of the page: across it or down it. */
+  centreSelection(axis: Axis): void {
+    this.#do(edit.centreOnPage(this.page, this.#selection, axis, this.#measureText, this.locks));
+  }
+
   /** Spaces the selected objects out evenly. */
   distributeSelection(axis: Axis): void {
     this.#do(edit.distributeObjects(this.page, this.#selection, axis, this.#measureText, this.locks));

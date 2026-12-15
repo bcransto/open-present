@@ -1,7 +1,7 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
+import { alignMoves, centreMoves, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -600,6 +600,22 @@ export function alignObjects(
   locks: Locks = 'kept',
 ): Command | null {
   return moveEach(page, alignMoves(measure(unlockedOn(page, ids, locks), page, measureText), how), 'Align', measureText);
+}
+
+/**
+ * Puts these objects in the middle of the page, across it or down it, as one block: see `centreMoves`.
+ * `null` if they are there already, or there are none. A locked one takes no part: the others are
+ * centred as the block they make without it.
+ */
+export function centreOnPage(
+  page: Page,
+  ids: readonly string[],
+  axis: Axis,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
+  const moves = centreMoves(measure(unlockedOn(page, ids, locks), page, measureText), page.size, axis);
+  return moveEach(page, moves, 'Centre on Page', measureText);
 }
 
 /**

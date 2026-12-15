@@ -338,6 +338,7 @@ describe('a step for each thing a person can do in the app', () => {
       { do: 'moveObjects', ids: ['k1'], by: [5, 5] },
       { do: 'alignObjects', ids: ['o1', 'k1'], how: 'left' },
       { do: 'distributeObjects', ids: ['o1', 'o2', 'k1'], axis: 'vertical' },
+      { do: 'centreOnPage', ids: ['o1', 'k1'], axis: 'horizontal' },
       { do: 'shiftObjects', ids: ['k1'], shift: 'back' },
       { do: 'deleteObjects', ids: ['k1'] },
       { do: 'setLocked', ids: ['k1'], locked: true },
@@ -348,6 +349,24 @@ describe('a step for each thing a person can do in the app', () => {
       expect(() => runSteps(context, [step]), step.do).toThrow('"k1" is class ink, which is only rubbed out, cleared or kept.');
     }
     expect(JSON.stringify(context.doc.lesson)).toBe(before);
+  });
+
+  it('centres objects on the page as one block', () => {
+    const context = built();
+    const page = context.doc.lesson.pages[0]!;
+    const apart = object<ShapeObject>(context, 'o3').x - object<ShapeObject>(context, 'o2').x;
+    expect(did(context, [{ do: 'centreOnPage', ids: ['o2', 'o3'], axis: 'horizontal' }])).toEqual(['Centre on Page']);
+    const described = describeLesson(context.doc.lesson, measureText).pages[0]!.objects;
+    const [button, answer] = ['o2', 'o3'].map((id) => described.find((each) => each.id === id)!.box!);
+    const left = Math.min(button!.left, answer!.left);
+    const right = Math.max(button!.left + button!.width, answer!.left + answer!.width);
+    expect((left + right) / 2).toBeCloseTo(page.size[0] / 2, 2);
+    expect(object<ShapeObject>(context, 'o3').x - object<ShapeObject>(context, 'o2').x).toBeCloseTo(apart, 2);
+    // There already, so there is nothing to do.
+    expect(did(context, [{ do: 'centreOnPage', ids: ['o2', 'o3'], axis: 'horizontal' }])).toEqual([null]);
+    expect(() => runSteps(context, [{ do: 'centreOnPage', ids: ['o2'], axis: 'diagonal' as 'vertical' }])).toThrow(
+      'axis must be one of: horizontal, vertical.',
+    );
   });
 
   it('spaces objects out evenly', () => {
@@ -665,6 +684,7 @@ describe('a step for each thing a person can do in the app', () => {
       [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [5, 5] }, '"o2" is locked, so it cannot be moved.'],
       [{ do: 'alignObjects', ids: ['o1', 'o2'], how: 'left' }, '"o2" is locked, so it cannot be moved.'],
       [{ do: 'distributeObjects', ids: ['o1', 'o2', 'o3'], axis: 'vertical' }, '"o2" is locked, so it cannot be moved.'],
+      [{ do: 'centreOnPage', ids: ['o1', 'o2'], axis: 'horizontal' }, '"o2" is locked, so it cannot be moved.'],
       [{ do: 'setFrameField', id: 'o2', field: 'x', value: 5 }, '"o2" is locked, so it cannot be moved.'],
       [{ do: 'setFrameField', id: 'o2', field: 'width', value: 50 }, '"o2" is locked, so it cannot be resized.'],
       [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [300, 0] }, '"o2" is locked, so it cannot be resized.'],
@@ -695,6 +715,7 @@ describe('a step for each thing a person can do in the app', () => {
       [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [5, 5] }, ['o2']],
       [{ do: 'alignObjects', ids: ['o1', 'o2'], how: 'top' }, ['o2']],
       [{ do: 'distributeObjects', ids: ['o1', 'o2', 'o4'], axis: 'vertical' }, ['o2']],
+      [{ do: 'centreOnPage', ids: ['o1', 'o2'], axis: 'vertical' }, ['o2']],
       [{ do: 'setFrameField', id: 'o2', field: 'x', value: 5 }, ['o2']],
       [{ do: 'setFrameField', id: 'o2', field: 'width', value: 50 }, ['o2']],
       [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [300, 0] }, ['o2']],

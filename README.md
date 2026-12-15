@@ -236,6 +236,14 @@ and that rectangle is what a drag keeps on the page. A turn itself is not stoppe
 edge: it keeps the object's middle where it is. One object is turned at a time, and nothing is
 turned or flipped in Teach. Class ink is never turned.
 
+**Lining up.** In Prep, the Arrange controls line up two or more selected objects by an edge or by
+their centres, and space three or more out evenly. Two buttons beside those, **On page**, put what
+is selected in the middle of the page, across it or down it. One object is centred by the rectangle
+it covers as it is drawn, turned or not. Several, or a group, are moved as one block, by one
+amount, so each stays where it was among the others: it is the space they cover together that is
+centred. A locked object takes no part in any of these: the others are lined up, spaced out or
+centred without it. Each is one step to undo.
+
 **Copy, cut, paste and duplicate.** In Prep, `⌘C` copies what is selected, `⌘X` cuts it, `⌘V`
 pastes, and `⌘D` duplicates what is selected without touching the clipboard. What is copied goes on
 the Mac's own clipboard, so it can be pasted on another page, or in another window that has a
@@ -1178,7 +1186,7 @@ the function's own name, one each for `undo` and `redo`, and two for the library
 | `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag from one corner of the box to the other draws one; with `"inClass": true` while teaching |
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
 | `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
-| `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, type a position or size, and drag a handle to a point |
+| `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `centreOnPage`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, put in the middle of the page along an `"axis"`, `horizontal` (across it) or `vertical`, type a position or size, and drag a handle to a point |
 | `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a picture, a polygon, a stroke of ink or a line to an `"angle"`, and flip a line, a stroke, a polygon or a picture `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
@@ -1251,7 +1259,7 @@ on while it is done: the object is changed and is locked still.
 { "do": "moveObjects", "ids": ["o4"], "by": [12, 0], "locks": "ignored" }
 ```
 
-The steps that take it are `moveObjects`, `alignObjects`, `distributeObjects`, `setFrameField`,
+The steps that take it are `moveObjects`, `alignObjects`, `distributeObjects`, `centreOnPage`, `setFrameField`,
 `resizeObject`, `turnObject`, `setAngle`, `flipObject`, `restackObjects`, `sendToLayer`,
 `shiftObjects`, `deleteObjects`, `cutObjects`, `eraseStrokes` and `editText`. For all but the
 last the editing function is told of locks, and asks `isLocked` in `src/model/locks.ts` whether

@@ -554,6 +554,55 @@ test.describe('several objects at once', () => {
     same((await places()).map((place) => place.top + place.height / 2), 260);
   });
 
+  test('centre on the page moves them as one block to the middle of it, across or down, as one step', async ({ page }) => {
+    const sheetSize = await sheetBox(page);
+    const places = async () => Promise.all(['A', 'B', 'C'].map((label) => placeOf(page, shapeNamed(page, label))));
+    const before = await places();
+    await page.keyboard.press('Meta+a');
+
+    await arrange(page).getByRole('button', { name: 'Centre on the page horizontally' }).click();
+    const across = await places();
+    // Together they ran from 80 to 460: the middle of that is now the middle of the page.
+    expect((across[0]!.left + across[2]!.right) / 2).toBeCloseTo(sheetSize.width / 2, 0);
+    const moved = across[0]!.left - before[0]!.left;
+    expect(Math.abs(moved)).toBeGreaterThan(1);
+    for (const [index, place] of across.entries()) {
+      expect(place.left - before[index]!.left).toBeCloseTo(moved, 0);
+      expect(place.top).toBeCloseTo(before[index]!.top, 0);
+    }
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Centre on Page/);
+
+    await arrange(page).getByRole('button', { name: 'Centre on the page vertically' }).click();
+    const down = await places();
+    expect((Math.min(...down.map((place) => place.top)) + Math.max(...down.map((place) => place.bottom))) / 2).toBeCloseTo(sheetSize.height / 2, 0);
+    for (const [index, place] of down.entries()) expect(place.left).toBeCloseTo(across[index]!.left, 0);
+
+    await undoButton(page).click();
+    await undoButton(page).click();
+    expect((await places()).map((place) => Math.round(place.left))).toEqual(before.map((place) => Math.round(place.left)));
+  });
+
+  test('centre on the page takes one object or more, and leaves a locked one where it is', async ({ page }) => {
+    const centre = arrange(page).getByRole('button', { name: 'Centre on the page horizontally' });
+    const sheetSize = await sheetBox(page);
+    await rowButton(page, 'A').click();
+    await expect(centre).toBeEnabled();
+    await centre.click();
+    const a = await placeOf(page, shapeNamed(page, 'A'));
+    expect(a.left + a.width / 2).toBeCloseTo(sheetSize.width / 2, 0);
+
+    await row(page, 'B').getByRole('button', { name: 'Lock' }).click();
+    const b = await placeOf(page, shapeNamed(page, 'B'));
+    await rowButton(page, 'B').click();
+    await expect(centre).toBeDisabled();
+    await expect(centre).toHaveAttribute('title', 'What is selected is locked, so it stays where it is');
+    await rowButton(page, 'C').click({ modifiers: ['Meta'] });
+    await centre.click();
+    const c = await placeOf(page, shapeNamed(page, 'C'));
+    expect(c.left + c.width / 2).toBeCloseTo(sheetSize.width / 2, 0);
+    expect((await placeOf(page, shapeNamed(page, 'B'))).left).toBeCloseTo(b.left, 0);
+  });
+
   test('distribute makes the gaps between them equal, leaving the two at the ends alone', async ({ page }) => {
     await page.keyboard.press('Meta+a');
     await arrange(page).getByRole('button', { name: 'Distribute horizontally' }).click();

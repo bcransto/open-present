@@ -207,6 +207,8 @@ export type Step =
   | { do: 'moveInClass'; page?: number; ids: string[]; by: [dx: number, dy: number] }
   /** Lines objects up with each other by an edge or by their centres. */
   | { do: 'alignObjects'; page?: number; ids: string[]; how: Alignment; locks?: Locks }
+  /** Puts objects, as one block, in the middle of the page: across it (`horizontal`) or down it (`vertical`). */
+  | { do: 'centreOnPage'; page?: number; ids: string[]; axis: Axis; locks?: Locks }
   /** Spaces three or more objects out evenly. */
   | { do: 'distributeObjects'; page?: number; ids: string[]; axis: Axis; locks?: Locks }
   /** Sets one of the numbers typed to place or size an object. */
@@ -797,6 +799,14 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     refuseLocked(objectsOn(page, step.ids), 'moved', locks);
     const how = oneOf(step.how, namesIn(ALIGNMENTS), 'how');
     return { did: carryOut(doc, edit.alignObjects(page, step.ids, how, measureText, locks)) };
+  },
+
+  centreOnPage({ doc, measureText }, step) {
+    const page = pageFor(doc, step.page);
+    const locks = locksFor(step);
+    refuseLocked(objectsOn(page, step.ids), 'moved', locks);
+    const axis = oneOf(step.axis, namesIn(AXES), 'axis');
+    return { did: carryOut(doc, edit.centreOnPage(page, step.ids, axis, measureText, locks)) };
   },
 
   distributeObjects({ doc, measureText }, step) {
