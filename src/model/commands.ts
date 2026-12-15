@@ -166,6 +166,48 @@ export function removeObjects(
   });
 }
 
+/** A field that some kind of object may carry or not. */
+type OptionalField = KnownObject extends infer Kind ? (Kind extends unknown ? { [Field in keyof Kind]-?: object extends Pick<Kind, Field> ? Field : never }[keyof Kind] : never) : never;
+
+/**
+ * The fields an object carries only while it has something to say by them, in the order they are
+ * written among themselves. These are the ones an action takes off and may put back: a lock, a
+ * turn, a mirroring, a group. One that is put on goes just before the first of those after it in
+ * this order that the object carries, and last if it carries none of them, as any new field does.
+ *
+ * So taking such a field off and putting it back leaves it where it was among the others, and an
+ * action and the one that undoes it, such as two flips or a lock and an unlock, leave the lesson
+ * saved as the same text. That holds for an object whose fields of this sort are in this order to
+ * begin with, which every one this build has put on is. A file from before this was so can hold
+ * them in the order they were once put on, and there the field goes to its place by this order
+ * and not back to where it was. Nothing reads a lesson by the order of its fields: the order only
+ * decides whether two files are the same bytes.
+ *
+ * Each is given its place by a number, lowest first. It does not compile if a field that may be
+ * absent is added to the format and not given one here.
+ */
+const PLACE_AMONG_OPTIONAL: Record<OptionalField, number> = {
+  label: 0,
+  autoWidth: 1,
+  rotation: 2,
+  flipHorizontal: 3,
+  flipVertical: 4,
+  group: 5,
+  hidden: 6,
+  locked: 7,
+  onTap: 8,
+  movedInClass: 9,
+};
+
+/** An object with a field it did not carry put on, in its place: see `PLACE_AMONG_OPTIONAL`. */
+function withFieldPutOn(object: Record<string, unknown>, field: string, value: unknown): Record<string, unknown> {
+  const places: Record<string, number | undefined> = PLACE_AMONG_OPTIONAL;
+  const place = places[field];
+  const after = place === undefined ? undefined : Object.keys(object).find((other) => (places[other] ?? -1) > place);
+  if (after === undefined) return { ...object, [field]: value };
+  return Object.fromEntries(Object.entries(object).flatMap((entry) => (entry[0] === after ? [[field, value], entry] : [entry])));
+}
+
 /** Changes some fields of one object: moving it, restyling it, editing its text, changing its layer. */
 export function updateObject(pageId: string, id: string, patch: ObjectPatch, label = 'Change Object'): Command {
   const changes = patch as Record<string, unknown>;
@@ -177,11 +219,13 @@ export function updateObject(pageId: string, id: string, patch: ObjectPatch, lab
     if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
 
     // A copy with the changes made. A field that is already there keeps its
-    // place, a new one goes last, and one set to `undefined` is taken out.
-    const changed: Record<string, unknown> = { ...object };
+    // place, one set to `undefined` is taken out, and a new one goes last, or
+    // to its place among the fields that come and go: see `PLACE_AMONG_OPTIONAL`.
+    let changed: Record<string, unknown> = { ...object };
     for (const [key, value] of Object.entries(changes)) {
       if (value === undefined) delete changed[key];
-      else changed[key] = value;
+      else if (key in changed) changed[key] = value;
+      else changed = withFieldPutOn(changed, key, value);
     }
     assertValid(validateObject(changed), 'The change');
 

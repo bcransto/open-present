@@ -711,9 +711,21 @@ is while the box is left alone, moved, restyled or typed in, and is taken off wh
 given another width, or is told to fit its words and then not to.
 
 Where `autoWidth` comes among a box's fields depends on how the box came to hug its words. It is
-after `width` in a box from when a new box hugged them, and last in one that was ticked to. A
+after `width` in a box from when a new box hugged them, and in one that was ticked to it is where the next paragraph says. A
 changed field keeps its place, a new one goes last, and nothing reads a lesson by the order of its
 fields: the order only decides whether two files are the same bytes.
+
+One sort of field has a place of its own when it is put on: the ones an object carries only while
+it has something to say by them, and which an action takes off and may put back. In order they are
+`label`, `autoWidth`, `rotation`, `flipHorizontal`, `flipVertical`, `group`, `hidden`, `locked`,
+`onTap` and `movedInClass`. One that is put on goes just before the first of those after it that
+the object carries, and last if it carries none. So a lock and an unlock, a turn and a turn back,
+or two flips leave the lesson saved as the same text, with the field where it was among the
+others, and not moved to the end. That is so of an object whose fields of this sort are in that
+order to begin with, as every one this version puts on is. A file from before this was so can
+hold them in the order they were once put on, and there a field that is taken off and put back
+goes to its place in the order and stays there after. The order is `PLACE_AMONG_OPTIONAL` in
+`src/model/commands.ts`, which does not compile if the format gains such a field with no place in it.
 
 A picture is an object of type `image`: its `x` and `y`, its `width` and `height`, and `asset`,
 the path of its file inside the lesson file. The kind was added to version 2 without moving the

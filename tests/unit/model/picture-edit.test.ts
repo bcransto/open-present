@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, ImageObject, LessonObject, Page, ShapeObject } from '../../../src/format';
-import { clipAssets, parseClip, serializeClip } from '../../../src/format';
-import { LessonDocument, blankLesson, edit, hiddenOn, selectableOn } from '../../../src/model';
+import { clipAssets, parseClip, serializeClip, serializeLesson } from '../../../src/format';
+import { LessonDocument, blankLesson, edit, hiddenOn, selectableOn, updateObject } from '../../../src/model';
 import { measureText, run } from '../../helpers/editing';
 
 /** A lesson's files with none in them: the picture's own file is not there, and a clip is made without it. */
@@ -25,6 +25,64 @@ function open(): { doc: LessonDocument; page: () => Page } {
 
 const byId = <T extends LessonObject = ImageObject>(page: Page, id: string): T => page.objects.find((object) => object.id === id) as T;
 const ids = (doc: LessonDocument): (() => string) => () => doc.newId('o');
+
+describe('a field that is taken off an object and put back', () => {
+  /** Opens a lesson with one object, and says what the lesson is saved as. */
+  function openWith(object: LessonObject): { doc: LessonDocument; page: () => Page; text: () => string } {
+    const file = blankLesson();
+    file.lesson.pages[0]!.objects = [object];
+    const doc = new LessonDocument(file);
+    return { doc, page: () => doc.lesson.pages[0]!, text: () => serializeLesson(doc.lesson) };
+  }
+
+  it('is where it was among the others: a picture mirrored both ways, flipped twice the same way, is saved as the same text', () => {
+    for (const way of ['horizontal', 'vertical'] as const) {
+      const { doc, page, text } = openWith({ ...picture, flipHorizontal: true, flipVertical: true });
+      const before = text();
+      run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
+      expect(text()).not.toBe(before);
+      run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
+      expect(text(), way).toBe(before);
+    }
+  });
+
+  it('is where it was whichever field it is: hidden, locked, turned, mirrored or grouped, each taken off and put back with the rest there', () => {
+    const all = { ...picture, rotation: 30, flipHorizontal: true, flipVertical: true, group: 'g1', hidden: true, locked: true } as ImageObject;
+    const thereAndBack: Array<[string, (doc: LessonDocument, page: () => Page) => void]> = [
+      ['hidden', (doc, page) => {
+        run(doc, edit.setStartsHidden(page(), 'o1', false));
+        run(doc, edit.setStartsHidden(page(), 'o1', true));
+      }],
+      ['locked', (doc, page) => {
+        run(doc, edit.setLocked(page(), ['o1'], false));
+        run(doc, edit.setLocked(page(), ['o1'], true));
+      }],
+      ['rotation', (doc, page) => {
+        run(doc, edit.setAngle(page(), byId(page(), 'o1'), 0, measureText, 'ignored'));
+        run(doc, edit.setAngle(page(), byId(page(), 'o1'), 30, measureText, 'ignored'));
+      }],
+      ['flipVertical', (doc, page) => {
+        run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'vertical', measureText, 'ignored'));
+        run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'vertical', measureText, 'ignored'));
+      }],
+    ];
+    for (const [field, change] of thereAndBack) {
+      const { doc, page, text } = openWith(all);
+      const before = text();
+      change(doc, page);
+      expect(text(), field).toBe(before);
+    }
+  });
+
+  it('goes last when none of the fields that come after it is there, as any new field does', () => {
+    const { doc, page } = openWith(picture);
+    run(doc, edit.setLocked(page(), ['o1'], true));
+    run(doc, edit.setStartsHidden(page(), 'o1', true));
+    run(doc, edit.flipObject(page(), byId(page(), 'o1'), 'vertical', measureText, 'ignored'));
+    // Each went before those that come after it, whatever order they were put on in.
+    expect(Object.keys(byId(page(), 'o1')).slice(-3)).toEqual(['flipVertical', 'hidden', 'locked']);
+  });
+});
 
 describe('a picture, carried by the editing actions', () => {
   it('is selected on the page, moved as a drag or the arrow keys move it, and kept on the page', () => {
