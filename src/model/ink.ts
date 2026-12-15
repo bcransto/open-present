@@ -45,6 +45,23 @@ export const PEN_WIDTHS: ReadonlyArray<{ value: number; name: string }> = [
   { value: 14, name: 'Marker' },
 ];
 
+/**
+ * Why a colour and a width are not what the pen is offered in, in words for
+ * whoever asked for them, or `null` if they are. The pen has no field to
+ * type in and no colour window: it draws in the colours and widths above,
+ * and in no others.
+ *
+ * Only what is given is looked at. And this is for ink being drawn: a lesson
+ * that was saved with ink of another colour or width is opened, worked on
+ * and saved as it is.
+ */
+export function penRefused(given: Readonly<Partial<Record<keyof PenStyle, unknown>>>): string | null {
+  const listed = (presets: ReadonlyArray<{ value: string | number; name: string }>): string => presets.map(({ value, name }) => `${value} (${name})`).join(', ');
+  if ('color' in given && !PEN_COLOURS.some((colour) => colour.value === given.color)) return `color must be one of the pen's colours: ${listed(PEN_COLOURS)}.`;
+  if ('width' in given && !PEN_WIDTHS.some((width) => width.value === given.width)) return `width must be one of the pen's widths: ${listed(PEN_WIDTHS)}.`;
+  return null;
+}
+
 /** The pressure recorded for a mouse or a finger, which have none of their own. */
 export const NO_PRESSURE = 0.5;
 

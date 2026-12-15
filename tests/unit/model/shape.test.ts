@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { validateObject } from '../../../src/format';
 import type { ShapeObject } from '../../../src/format';
 import {
+  DEFAULT_PAINT,
   DEFAULT_SHAPE_STYLE,
   OUTLINE_WIDTH_STEP,
   WIDEST_OUTLINE,
@@ -10,6 +11,7 @@ import {
   isTooSmallToDraw,
   labelColourOn,
   outlineWidthFrom,
+  paintRefused,
   shapeBounds,
   shapeFromDrag,
 } from '../../../src/model';
@@ -182,5 +184,28 @@ describe('outlineWidthFrom', () => {
     expect(outlineWidthFrom(-3)).toBe(0);
     expect(outlineWidthFrom(40.2)).toBe(40);
     expect(outlineWidthFrom(99)).toBe(40);
+  });
+});
+
+describe('paintRefused', () => {
+  it('refuses nothing the shape controls give', () => {
+    expect(paintRefused(DEFAULT_PAINT)).toBeNull();
+    expect(paintRefused({})).toBeNull();
+    expect(paintRefused({ fill: null, stroke: null })).toBeNull();
+    expect(paintRefused({ fill: '#fdf0c4', stroke: '#ab12cd' })).toBeNull();
+    for (const typed of [-3, 0, 0.2, 1.3, 2.5, 39.8, 40, 99]) expect(paintRefused({ strokeWidth: outlineWidthFrom(typed) })).toBeNull();
+  });
+
+  it('refuses a width the width field never gives, and says which widths it does', () => {
+    const widths = 'strokeWidth must be from 0 to 40 in halves of a point, which are the widths the app makes an outline.';
+    for (const strokeWidth of [40.5, 99, 1.3, 2.25, -0.5, Number.NaN, '3', null]) expect(paintRefused({ strokeWidth })).toBe(widths);
+  });
+
+  it('refuses a fill or an outline in a colour no colour control gives, and says what one is', () => {
+    const colour = 'must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.';
+    for (const value of ['#FDF0C4', '#fdf0c480', 'yellow', undefined]) {
+      expect(paintRefused({ fill: value })).toBe(`fill ${colour}`);
+      expect(paintRefused({ stroke: value })).toBe(`stroke ${colour}`);
+    }
   });
 });

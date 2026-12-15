@@ -733,6 +733,88 @@ describe('a step for each thing a person can do in the app', () => {
     expect(objects(context)).toHaveLength(3);
   });
 
+  it('refuses text of a size or a colour the app never gives, whichever step asks, and says what it gives', () => {
+    const context = built();
+    const attempt = (step: Step) => () => runSteps(context, [step]);
+    const sizes = 'could not be done. fontSize must be a whole number from 4 to 400, which are the sizes the app makes text.';
+    expect(attempt({ do: 'addText', at: [0, 0], words: 'Hi', style: { fontSize: 500 } })).toThrow(`Step 1 (addText) ${sizes}`);
+    expect(attempt({ do: 'editText', id: 'o1', words: 'Hi', style: { fontSize: 17.6 } })).toThrow(`Step 1 (editText) ${sizes}`);
+    expect(attempt({ do: 'restyleText', ids: ['o1'], style: { fontSize: 3 } })).toThrow(`Step 1 (restyleText) ${sizes}`);
+    const colours = 'color must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b.';
+    expect(attempt({ do: 'addText', at: [0, 0], words: 'Hi', style: { color: '#C0392B' } })).toThrow(colours);
+    expect(attempt({ do: 'editText', id: 'o1', words: 'Hi', style: { color: '#c0392b80' } })).toThrow(colours);
+    expect(attempt({ do: 'restyleText', ids: ['o1'], style: { color: '#C0392B' } })).toThrow(colours);
+    // A look that is refused changes nothing, even where no text box is named to change.
+    expect(attempt({ do: 'restyleText', ids: ['o2'], style: { fontSize: 500 } })).toThrow(sizes);
+    expect(objects(context)).toHaveLength(3);
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ text: 'What is energy measured in?', fontSize: 18, color: '#1c2530' });
+    // The smallest and the largest the app gives are taken.
+    expect(did(context, [{ do: 'restyleText', ids: ['o1'], style: { fontSize: 4 } }, { do: 'restyleText', ids: ['o1'], style: { fontSize: 400 } }])).toEqual([
+      'Change Text',
+      'Change Text',
+    ]);
+  });
+
+  it('refuses a fill, an outline or an outline\'s width the app never gives, for a shape and for a polygon', () => {
+    const context = built();
+    const attempt = (step: Step) => () => runSteps(context, [step]);
+    const box = { x: 0, y: 0, width: 50, height: 50 };
+    const widths = 'could not be done. strokeWidth must be from 0 to 40 in halves of a point, which are the widths the app makes an outline.';
+    expect(attempt({ do: 'addShape', box, style: { strokeWidth: 99 } })).toThrow(`Step 1 (addShape) ${widths}`);
+    expect(attempt({ do: 'restyleShapes', ids: ['o2'], style: { strokeWidth: 1.3 } })).toThrow(`Step 1 (restyleShapes) ${widths}`);
+    expect(attempt({ do: 'addPolygon', sides: 5, box, style: { strokeWidth: 40.5 } })).toThrow(`Step 1 (addPolygon) ${widths}`);
+    const colour = 'must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.';
+    expect(attempt({ do: 'addShape', box, style: { fill: '#FDF0C4' } })).toThrow(`fill ${colour}`);
+    expect(attempt({ do: 'restyleShapes', ids: ['o2'], style: { stroke: '#0b6e8f80' } })).toThrow(`stroke ${colour}`);
+    expect(attempt({ do: 'addPolygon', sides: 5, box, style: { fill: '#fdf0c480' } })).toThrow(`fill ${colour}`);
+    expect(objects(context)).toHaveLength(3);
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 });
+    // No outline, and the widest the app gives, are taken.
+    expect(did(context, [{ do: 'restyleShapes', ids: ['o2'], style: { strokeWidth: 0 } }, { do: 'restyleShapes', ids: ['o2'], style: { strokeWidth: 40 } }])).toEqual([
+      'Change Shape',
+      'Change Shape',
+    ]);
+  });
+
+  it('refuses ink in a colour or of a width the pen is not offered in, and says which it is', () => {
+    const context = built();
+    const attempt = (pen: object) => () => runSteps(context, [{ do: 'drawStroke', pen, points: [[1, 1], [20, 20]] }]);
+    expect(attempt({ color: '#123456' })).toThrow(
+      "Step 1 (drawStroke) could not be done. color must be one of the pen's colours: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green), #ffd60a80 (Highlighter).",
+    );
+    expect(attempt({ width: 77 })).toThrow("Step 1 (drawStroke) could not be done. width must be one of the pen's widths: 1.5 (Fine), 3 (Medium), 6 (Thick), 14 (Marker).");
+    expect(objects(context)).toHaveLength(3);
+    expect(did(context, [{ do: 'drawStroke', ink: 'class', pen: { color: '#ffd60a80', width: 14 }, points: [[1, 1], [20, 20]] }])).toEqual(['Draw']);
+  });
+
+  it('works on shapes and ink a lesson already holds in looks the app never gives, and leaves them as they are', () => {
+    const lesson = blankLesson();
+    const shape: ShapeObject = { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', fill: '#FDF0C480', stroke: '#0B6E8F', strokeWidth: 77.3, x: 40, y: 40, width: 100, height: 60 };
+    const ink: InkObject = { id: 'o2', type: 'ink', layer: 'upper', z: 0, color: '#123456', width: 2.2, points: [[300, 300, 0.5], [320, 330, 0.5]] };
+    lesson.lesson.pages[0]!.objects.push(shape, ink);
+    const context: StepContext = { ...fresh(), doc: new LessonDocument(lesson) };
+    expect(did(context, [
+      { do: 'restyleShapes', ids: ['o1'], style: { shape: 'ellipse' } },
+      { do: 'labelShapes', ids: ['o1'], label: 'Kept' },
+      { do: 'moveObjects', ids: ['o1', 'o2'], by: [10, 0] },
+    ])).toEqual(['Change Shape', 'Change Label', 'Move']);
+    expect(object<ShapeObject>(context, 'o1')).toEqual({ ...shape, shape: 'ellipse', label: 'Kept', x: 50 });
+    expect(object<InkObject>(context, 'o2')).toMatchObject({ color: '#123456', width: 2.2 });
+  });
+
+  it('works on text a lesson already holds at a size and in a colour the app never gives, and leaves them as they are', () => {
+    const lesson = blankLesson();
+    const held: TextObject = { id: 'o1', type: 'text', layer: 'middle', z: 0, x: 40, y: 40, width: 300, text: 'Huge', fontSize: 500.5, bold: false, italic: false, align: 'left', color: '#C0392B80' };
+    lesson.lesson.pages[0]!.objects.push(held);
+    const context: StepContext = { ...fresh(), doc: new LessonDocument(lesson) };
+    expect(did(context, [
+      { do: 'editText', id: 'o1', words: 'Still huge' },
+      { do: 'restyleText', ids: ['o1'], style: { bold: true } },
+      { do: 'moveObjects', ids: ['o1'], by: [10, 0] },
+    ])).toEqual(['Edit Text', 'Change Text', 'Move']);
+    expect(object<TextObject>(context, 'o1')).toEqual({ ...held, x: 50, text: 'Still huge', bold: true });
+  });
+
   it('refuses an object that is not on the page, whichever step names it', () => {
     const context = built();
     const missing = 'There is no object "o9" on this page.';

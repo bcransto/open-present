@@ -35,12 +35,15 @@ import {
   keepsProportions,
   libraryItemOf,
   objectName,
+  paintRefused,
+  penRefused,
   polygonFromDrag,
   readLibraryItem,
   rotationOf,
   takenAs,
   tapTargets,
   textStyleOf,
+  textStyleRefused,
 } from '../model';
 import type {
   Alignment,
@@ -86,7 +89,9 @@ import type {
  * stroke of class ink but rubbing it out or keeping it, a copy of what cannot
  * be copied, a cut of something locked, a flip of anything but a line,
  * ink or a polygon, a polygon with a number of sides the app does not offer, a group with a kind of object from a newer version in it,
- * a button made of ink, and a button that shows or hides itself. Where the app tidies
+ * a button made of ink, a button that shows or hides itself, and a look the app's
+ * controls never give: text of a size or in a colour, a fill, an outline or its width,
+ * or ink in a colour or of a width, that the model says no control does. Where the app tidies
  * what it is given, so does the step: typed words lose their trailing line
  * breaks, a move and a dragged handle stop at the page's edge, and ink is
  * kept on the page.
@@ -109,7 +114,10 @@ export type Step =
    * Types a text box with its top-left corner at a point, kept on the page as
    * a click keeps it. It wraps at the width a new box is given, as one typed
    * in the app does: half its page, or as far as the page's right edge.
-   * `setFitsWidth` makes it hug its words.
+   * `setFitsWidth` makes it hug its words. Its `style`, here and in the two
+   * steps below, is what the text controls give and no more: a size that is a
+   * whole number from 4 to 400, and a colour as `#` and six hex digits in
+   * small letters. `textStyleRefused` in the model says so.
    */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
   /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. */
@@ -123,7 +131,11 @@ export type Step =
   /**
    * Draws a shape. `box` is where it is and how big, as the file holds it. It
    * goes on Middle, as drawn while preparing, or with `inClass` on the class
-   * layer, as drawn while teaching.
+   * layer, as drawn while teaching. Its `style`, and that of a polygon and of
+   * `restyleShapes`, is what the shape controls give and no more: a fill and
+   * an outline that are each `null` or a colour as `#` and six hex digits in
+   * small letters, and an outline from 0 to 40 points wide in halves of a
+   * point. `paintRefused` in the model says so.
    */
   | { do: 'addShape'; page?: number; box: ShapeBox; shape?: ShapeKind; style?: Partial<Omit<ShapeStyle, 'shape'>>; inClass?: boolean }
   /** Changes the fill and outline of the shapes and polygons among these objects, and the kind of the shapes. */
@@ -159,6 +171,8 @@ export type Step =
    * Draws a stroke with the pen, through these places in order. `permanent`
    * ink goes on Upper, as drawn while preparing. `class` ink goes on the class
    * layer, as drawn while teaching. A place given no pressure gets a mouse's.
+   * Its `pen` is one of the pen's colours and one of its widths, and no
+   * other: `penRefused` in the model says which they are.
    */
   | { do: 'drawStroke'; page?: number; ink?: InkKind; pen?: Partial<PenStyle>; points: PenPlace[] }
   /** Rubs out strokes, of either kind of ink. */
@@ -493,14 +507,26 @@ function degrees(value: unknown, what: string): number {
 
 /**
  * Part of a look, as a step gave it, with nothing in it but what that look
- * has. A misspelt name would otherwise be saved into the lesson as a field
- * that means nothing.
+ * has, and nothing the app's controls never give. A misspelt name would
+ * otherwise be saved into the lesson as a field that means nothing, and a
+ * size or a colour that no control gives would make a lesson the app could
+ * not have made.
+ *
+ * @param refused the model's rule for this look: why a part of it is not what the controls give, or `null`
  */
-function lookFrom<T extends object>(given: Partial<T> | undefined, has: Record<keyof T & string, true>, what: string): Partial<T> {
-  for (const name of Object.keys(given ?? {})) {
+function lookFrom<T extends object>(
+  given: Partial<T> | undefined,
+  has: Record<keyof T & string, true>,
+  what: string,
+  refused: (given: Partial<T>) => string | null,
+): Partial<T> {
+  const look = given ?? {};
+  for (const name of Object.keys(look)) {
     if (!Object.hasOwn(has, name)) throw new CommandError(`${what} has no "${name}". It has: ${namesIn(has).join(', ')}.`);
   }
-  return given ?? {};
+  const why = refused(look);
+  if (why !== null) throw new CommandError(why);
+  return look;
 }
 
 // Each of these has to name every one, or it does not compile.
@@ -583,7 +609,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // As when typing in the app: a box with nothing to see in it is not kept, and takes no id.
     if (isBlank(words)) return { did: null };
     const page = pageFor(doc, step.page);
-    const style: TextStyle = { ...DEFAULT_TEXT_STYLE, ...lookFrom(step.style, TEXT_LOOK, 'style') };
+    const style: TextStyle = { ...DEFAULT_TEXT_STYLE, ...lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused) };
     const [x, y] = step.at;
     const id = doc.newId('o');
     return { did: carryOut(doc, edit.addText(page, id, { x, y }, words, style)), id };
@@ -596,7 +622,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // A box left with nothing to see is removed, and a locked one cannot be.
     if (isBlank(words)) refuseLocked([text], 'deleted');
     // The box keeps the formatting it has, but for what the step changes.
-    const style: TextStyle = { ...textStyleOf(text), ...lookFrom(step.style, TEXT_LOOK, 'style') };
+    const style: TextStyle = { ...textStyleOf(text), ...lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused) };
     // Measured as the box will be drawn. Only a box that hugs its words keeps the result.
     const width = hugWidth(measureText({ ...text, ...style, text: words }, page.size[0]).width);
     return { did: carryOut(doc, edit.editText(page, text, words, style, width)) };
@@ -605,7 +631,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   restyleText({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     objectsOn(page, step.ids);
-    return { did: carryOut(doc, edit.restyleText(page, step.ids, lookFrom(step.style, TEXT_LOOK, 'style'), measureText)) };
+    return { did: carryOut(doc, edit.restyleText(page, step.ids, lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused), measureText)) };
   },
 
   setFitsWidth({ doc, measureText }, step) {
@@ -617,7 +643,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   addShape({ doc }, step) {
     const page = pageFor(doc, step.page);
-    const style: ShapeStyle = { ...DEFAULT_SHAPE_STYLE, ...lookFrom(step.style, PAINT_LOOK, 'style'), ...(step.shape ? { shape: step.shape } : {}) };
+    const style: ShapeStyle = { ...DEFAULT_SHAPE_STYLE, ...lookFrom(step.style, PAINT_LOOK, 'style', paintRefused), ...(step.shape ? { shape: step.shape } : {}) };
     const id = doc.newId('o');
     return { did: carryOut(doc, edit.addShape(page, id, style, step.box, step.inClass ?? false)), id };
   },
@@ -625,7 +651,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   restyleShapes({ doc }, step) {
     const page = pageFor(doc, step.page);
     objectsOn(page, step.ids);
-    return { did: carryOut(doc, edit.restyleShapes(page, step.ids, lookFrom(step.style, SHAPE_LOOK, 'style'))) };
+    return { did: carryOut(doc, edit.restyleShapes(page, step.ids, lookFrom(step.style, SHAPE_LOOK, 'style', paintRefused))) };
   },
 
   labelShapes({ doc }, step) {
@@ -638,7 +664,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   addPolygon({ doc }, step) {
     const page = pageFor(doc, step.page);
-    const paint: Paint = { ...DEFAULT_PAINT, ...lookFrom(step.style, PAINT_LOOK, 'style') };
+    const paint: Paint = { ...DEFAULT_PAINT, ...lookFrom(step.style, PAINT_LOOK, 'style', paintRefused) };
     const places = cornersGiven(step, page.size);
     // As when drawing in the app: fewer than three corners is no polygon, and takes no id.
     if (cornersFrom(places, page.size).length < 3) return { did: null };
@@ -661,7 +687,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   drawStroke({ doc }, step) {
     const page = pageFor(doc, step.page);
     const kind = step.ink === undefined ? 'permanent' : oneOf(step.ink, namesIn(INK_KINDS), 'ink');
-    const pen: PenStyle = { ...DEFAULT_PEN, ...lookFrom(step.pen, PEN_LOOK, 'pen') };
+    const pen: PenStyle = { ...DEFAULT_PEN, ...lookFrom(step.pen, PEN_LOOK, 'pen', penRefused) };
     // Recorded as the pen records them: kept on the page, and one point for each place.
     const points: InkPoint[] = [];
     for (const [x, y, pressure] of step.points) addPenPoint(points, [x, y], pressure ?? NO_PRESSURE, page.size);

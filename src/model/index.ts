@@ -73,6 +73,7 @@ export {
   inkPath,
   inkPoint,
   inkTouched,
+  penRefused,
   strokeTouches,
 } from './ink';
 export { toHundredths } from './hundredths';
@@ -90,6 +91,7 @@ export {
   isTooSmallToDraw,
   labelColourOn,
   outlineWidthFrom,
+  paintRefused,
   shapeBounds,
   shapeFromDrag,
 } from './shape';
@@ -121,6 +123,7 @@ export {
   placeTextBox,
   textSizeFrom,
   textStyleOf,
+  textStyleRefused,
 } from './text';
 export type { TextStyle } from './text';
 export { TEXT_LINE_HEIGHT } from './text-hold';

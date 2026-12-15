@@ -15,6 +15,7 @@ import {
   placeTextBox,
   textSizeFrom,
   textStyleOf,
+  textStyleRefused,
 } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
 
@@ -189,5 +190,25 @@ describe('textSizeFrom', () => {
     expect(textSizeFrom(3.6)).toBe(4);
     expect(textSizeFrom(9999)).toBe(400);
     expect(textSizeFrom(400.4)).toBe(400);
+  });
+});
+
+describe('textStyleRefused', () => {
+  it('refuses nothing the text controls give', () => {
+    expect(textStyleRefused(DEFAULT_TEXT_STYLE)).toBeNull();
+    expect(textStyleRefused({})).toBeNull();
+    expect(textStyleRefused({ bold: true, italic: true, align: 'right' })).toBeNull();
+    for (const typed of [-5, 0, 3.9, 4, 17.5, 18, 399.6, 400, 5000]) expect(textStyleRefused({ fontSize: textSizeFrom(typed) })).toBeNull();
+    expect(textStyleRefused({ color: '#c0392b' })).toBeNull();
+  });
+
+  it('refuses a size the size field never gives, and says which sizes it does', () => {
+    const sizes = 'fontSize must be a whole number from 4 to 400, which are the sizes the app makes text.';
+    for (const fontSize of [3, 401, 500, 17.6, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, '18', null]) expect(textStyleRefused({ fontSize })).toBe(sizes);
+  });
+
+  it('refuses a colour no colour control gives, and says what one is', () => {
+    const colours = 'color must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b.';
+    for (const color of ['#C0392B', '#c0392b80', 'red', null]) expect(textStyleRefused({ color })).toBe(colours);
   });
 });

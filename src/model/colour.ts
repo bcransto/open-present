@@ -30,6 +30,9 @@ export const FILL_COLOURS: readonly NamedColour[] = [
 
 const PICKED_COLOUR = /^#[0-9a-f]{6}$/;
 
+/** What such a colour is, in words for whoever gave one that is not. */
+export const A_PICKED_COLOUR = 'a colour as the app gives one: # and six hex digits in small letters, such as #c0392b';
+
 /**
  * True for a colour as a colour control gives one: `#` and six hex digits,
  * in small letters. Every swatch above is one, and so is whatever Another

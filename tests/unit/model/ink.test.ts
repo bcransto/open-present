@@ -11,6 +11,7 @@ import {
   inkPath,
   inkPoint,
   movePatch,
+  penRefused,
   positionOf,
   inkMiddle,
   inkTouched,
@@ -263,5 +264,24 @@ describe('rubbing out a turned stroke', () => {
 
   it('is in the middle of the box round its points that it turns', () => {
     expect(inkMiddle([[100, 200, 0.5], [300, 260, 0.5], [120, 180, 0.5]])).toEqual([200, 220]);
+  });
+});
+
+describe('penRefused', () => {
+  it('refuses none of the colours and widths the pen is offered in', () => {
+    expect(penRefused(DEFAULT_PEN)).toBeNull();
+    expect(penRefused({})).toBeNull();
+    for (const { value } of PEN_COLOURS) expect(penRefused({ color: value })).toBeNull();
+    for (const { value } of PEN_WIDTHS) expect(penRefused({ width: value })).toBeNull();
+  });
+
+  it('refuses any other colour, and says which the pen has', () => {
+    const colours = "color must be one of the pen's colours: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green), #ffd60a80 (Highlighter).";
+    for (const color of ['#6b3fa0', '#C0392B', '#ffd60a', 'red', null]) expect(penRefused({ color })).toBe(colours);
+  });
+
+  it('refuses any other width, and says which the pen has', () => {
+    const widths = "width must be one of the pen's widths: 1.5 (Fine), 3 (Medium), 6 (Thick), 14 (Marker).";
+    for (const width of [2, 77, 0, -3, '3', null]) expect(penRefused({ width })).toBe(widths);
   });
 });

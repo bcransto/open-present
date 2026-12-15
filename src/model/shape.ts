@@ -1,4 +1,5 @@
 import type { ShapeKind, ShapeObject } from '../format';
+import { A_PICKED_COLOUR, isPickedColour } from './colour';
 import type { Bounds } from './geometry';
 import { saved } from './hundredths';
 
@@ -35,6 +36,27 @@ export const OUTLINE_WIDTH_STEP = 0.5;
  */
 export function outlineWidthFrom(typed: number): number {
   return Math.min(WIDEST_OUTLINE, Math.max(0, Math.round(typed / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP));
+}
+
+/**
+ * Why a fill and an outline are not what the shape controls give, in words
+ * for whoever asked for them, or `null` if they are. A fill and an outline
+ * are each a colour a colour control gives, or none.
+ *
+ * Only what is given is looked at, so that a change to one thing is not
+ * refused for another that the shape already has. And this is for a look
+ * being made or changed: a lesson that was saved with more than the controls
+ * give is opened, worked on and saved as it is.
+ */
+export function paintRefused(given: Readonly<Partial<Record<keyof Paint, unknown>>>): string | null {
+  for (const name of ['fill', 'stroke'] as const) {
+    if (name in given && !(given[name] === null || isPickedColour(given[name]))) return `${name} must be ${A_PICKED_COLOUR}, or null for none.`;
+  }
+  const { strokeWidth } = given;
+  if ('strokeWidth' in given && !(typeof strokeWidth === 'number' && outlineWidthFrom(strokeWidth) === strokeWidth)) {
+    return `strokeWidth must be from 0 to ${WIDEST_OUTLINE} in halves of a point, which are the widths the app makes an outline.`;
+  }
+  return null;
 }
 
 export const DEFAULT_SHAPE_STYLE: Readonly<ShapeStyle> = { shape: 'rect', ...DEFAULT_PAINT };
