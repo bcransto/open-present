@@ -1179,7 +1179,7 @@ dragging an item out of the library, so it is reached through `placeFromLibrary`
 
 A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
 height for a text box, a handle an object does not have, a tap on a button that is hidden, a move,
-a resize or a deletion of an object that is locked, a move of ink while teaching, anything moved
+a resize or a deletion of an object that is locked, typing in a text box that is locked, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
 before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a button made of a stroke of ink, a button that shows or hides itself, a flip of anything but a line, ink or a polygon, a turn
@@ -1210,9 +1210,12 @@ on while it is done: the object is changed and is locked still.
 The steps that take it are those whose editing function is told of locks: `moveObjects`,
 `alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject`, `turnObject`, `setAngle`,
 `flipObject`, `restackObjects`, `sendToLayer`, `shiftObjects`, `deleteObjects`, `cutObjects`
-and `eraseStrokes`, and `editText`, which may then empty a locked text box and so remove it.
-Whether a lock holds is asked of `src/model/locks.ts` by those functions, for the tool as for the
-app. `"locks": "kept"` says what a step with nothing there says, and any other word is refused. So is a `moveInClass` step that says
+and `eraseStrokes`. Whether a lock holds is asked of `isLocked` in `src/model/locks.ts` by those
+functions, for the tool as for the app. `editText` takes it too. A locked text box is not typed
+in, in the app, because a press on it finds no box: the page asks `isLocked` what a press lands
+on. The editing function is not told of locks, so the step asks `isLocked` itself: it refuses to
+change the words or the formatting of a locked box, or to empty it, and with locks ignored does
+each, as typing with Ignore Locks on does. `"locks": "kept"` says what a step with nothing there says, and any other word is refused. So is a `moveInClass` step that says
 anything of locks: Ignore Locks is not there while teaching, and a lock always holds.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the

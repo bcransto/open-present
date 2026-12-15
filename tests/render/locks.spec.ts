@@ -242,6 +242,45 @@ test.describe('Ignore Locks', () => {
   });
 });
 
+test('a locked text box is not typed in, by a double click or with the Text tool, unless locks are ignored', async ({ page }) => {
+  const words = page.locator('[data-object-id="o3"]');
+  const editor = page.locator('.op-text-editor');
+  await padlock(page, 'Free words').click();
+  await expect(padlock(page, 'Free words')).toHaveAttribute('aria-pressed', 'true');
+
+  // A double click lands on the page, not on the box.
+  await page.mouse.dblclick(...(await onScreen(page, 420, 110)));
+  await expect(editor).toHaveCount(0);
+  // The Text tool starts a new box there, which is left empty and so is not kept.
+  await page.keyboard.press('t');
+  await clickAt(page, 420, 110);
+  await expect(editor).toHaveCount(1);
+  await expect(editor).toHaveText('');
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(words).toHaveText('Free words');
+  await expect(page.locator('.op-object')).toHaveCount(5);
+
+  // With locks ignored the box is typed in, and is locked still.
+  await ignoreLocks(page).click();
+  await page.keyboard.press('t');
+  await clickAt(page, 420, 110);
+  await expect(editor).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Other words');
+  await page.keyboard.press('Escape');
+  await expect(words).toHaveText('Other words');
+  await expect(padlock(page, 'Other words')).toHaveAttribute('aria-pressed', 'true');
+  // And emptied, which removes it.
+  await page.keyboard.press('t');
+  await clickAt(page, 420, 110);
+  await expect(editor).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Escape');
+  await expect(words).toHaveCount(0);
+});
+
 test('a locked button still fires while teaching', async ({ page }) => {
   await teach(page);
   const answer = page.locator('.op-text').filter({ hasText: 'The answer' });

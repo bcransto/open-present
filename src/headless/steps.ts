@@ -102,10 +102,12 @@ import type {
  * step says `"locks": "ignored"`, which is Ignore Locks in the app: the step
  * then does to a locked object what it does to any other, and the object is
  * still locked afterwards. Every step that moves, sizes, turns, flips,
- * reorders, deletes, cuts or rubs out takes it. Whether a lock holds is one
- * rule, `isLocked` in the model, which is asked here and by the editing
- * functions with the same word. Locks always hold while teaching, so
- * `moveInClass` does not take it.
+ * reorders, deletes, cuts or rubs out takes it, and so does `editText`: a
+ * locked text box is typed in only with locks ignored. Whether a lock holds
+ * is one rule, `isLocked` in the model, which is asked here and by the
+ * editing functions with the same word, and for typing by the page, of what
+ * a press lands on. Locks always hold while teaching, so `moveInClass` does
+ * not take it.
  */
 export type Step =
   // ---- Pages ----
@@ -131,7 +133,7 @@ export type Step =
    * small letters. `textStyleRefused` in the model says so.
    */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
-  /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. */
+  /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. A locked box is typed in only with locks ignored. */
   | { do: 'editText'; page?: number; id: string; words: string; style?: Partial<TextStyle>; locks?: Locks }
   /** Changes the formatting of the text boxes among these objects. */
   | { do: 'restyleText'; page?: number; ids: string[]; style: Partial<TextStyle> }
@@ -663,8 +665,9 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const text = textOn(page, step.id);
     const words = cleanText(step.words);
-    // A box left with nothing to see is removed, and a locked one cannot be.
-    if (isBlank(words)) refuseLocked([text], 'deleted', locksFor(step));
+    // A press on a locked box finds no box in the app, so there is no typing in one: the page asks `isLocked` what a
+    // press lands on, and this asks it too. The editing function is not told of locks, since it has only what was typed.
+    refuseLocked([text], 'typed in', locksFor(step));
     // The box keeps the formatting it has, but for what the step changes.
     const style: TextStyle = { ...textStyleOf(text), ...lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused) };
     // Measured as the box will be drawn. Only a box that hugs its words keeps the result.

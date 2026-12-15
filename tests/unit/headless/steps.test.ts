@@ -149,13 +149,19 @@ describe('a step for each thing a person can do in the app', () => {
     expect(() => runSteps(context, [{ do: 'editText', id: 'o2', words: 'No' }])).toThrow('"o2" is not a text box.');
   });
 
-  it('refuses to empty a text box that is locked, since that would delete it', () => {
+  it('refuses to type in a text box that is locked, as a press on one in the app finds no box, unless locks are ignored', () => {
     const context = built();
     runSteps(context, [{ do: 'setLocked', ids: ['o3'], locked: true }]);
-    expect(() => runSteps(context, [{ do: 'editText', id: 'o3', words: '  ' }])).toThrow('"o3" is locked, so it cannot be deleted.');
-    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3']);
-    // Its words can still be changed, as restyling it can.
-    expect(did(context, [{ do: 'editText', id: 'o3', words: 'The watt' }])).toEqual(['Edit Text']);
+    const refusal = 'Step 1 (editText) could not be done. "o3" is locked, so it cannot be typed in.';
+    expect(() => runSteps(context, [{ do: 'editText', id: 'o3', words: 'The watt' }])).toThrow(refusal);
+    expect(() => runSteps(context, [{ do: 'editText', id: 'o3', words: 'The joule', style: { italic: true } }])).toThrow(refusal);
+    expect(() => runSteps(context, [{ do: 'editText', id: 'o3', words: '  ' }])).toThrow(refusal);
+    expect(object<TextObject>(context, 'o3')).toMatchObject({ text: 'The joule', italic: false, locked: true });
+
+    expect(did(context, [{ do: 'editText', id: 'o3', words: 'The watt', locks: 'ignored' }])).toEqual(['Edit Text']);
+    expect(object<TextObject>(context, 'o3')).toMatchObject({ text: 'The watt', locked: true });
+    expect(did(context, [{ do: 'editText', id: 'o3', words: '  ', locks: 'ignored' }])).toEqual(['Delete Text']);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
   });
 
   it('changes the formatting of text boxes, and measures again the ones that hug their words', () => {
