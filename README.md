@@ -835,6 +835,19 @@ of kinds: `paintOf` in `src/model/kinds.ts`. A shape and a polygon say yes. The 
 for whatever answers, and `restyleShapes` changes it. The kind of shape, rectangle, ellipse or
 line, is only a shape's to change.
 
+What a control can give is said in the model, once, and the control and the command line tool
+both ask it. A size of text is a whole number from 4 to 400: `textSizeFrom` in
+`src/model/text.ts` makes one of whatever is typed in the Size field. An outline is from 0 to 40
+points wide in halves of a point: `outlineWidthFrom` in `src/model/shape.ts`. A colour is `#` and
+six hex digits in small letters, which is what a swatch holds and what Another colour gives:
+`isPickedColour` in `src/model/colour.ts`, where the colours on the swatches are too. The pen has
+five colours and four widths and no others: `PEN_COLOURS` and `PEN_WIDTHS` in `src/model/ink.ts`.
+A label is on one line. Beside each is what the tool asks of a step, `textStyleRefused`,
+`paintRefused`, `penRefused` and `labelRefused`, which says in words what is wrong with a look
+the controls would never give. These are rules for making and changing, not for reading: the
+format allows more, and a lesson that holds a size of 500 or a pen of another colour opens, is
+drawn and is saved as it is.
+
 A polygon's corners are worked out in `src/model/polygon.ts` with no screen: those of one with
 equal sides fitted to a box (`regularPolygon`), the box a drag makes for it
 (`polygonBoxFromDrag`), the polygon a drag draws or that it draws none (`polygonFromDrag`, which the
@@ -1077,7 +1090,11 @@ npm run op -- run steps.json --lesson lesson.op --library "OpenPresent Library" 
   matters to a picture of a landscape page: see below.
 - **run** builds a lesson from a list of steps and saves it. It starts from an empty lesson, from
   one given with `--lesson`, or from a PDF given with `--pdf`, which makes one page for each page
-  of the PDF as New from PDF does. With `--draw` it then draws every page into a folder, so a
+  of the PDF as New from PDF does. The lesson is titled by the name of the file it is saved as,
+  less its `.op`, by the function Save in the app asks (`titleFromFileName`): `--out "The joule.op"`
+  saves a lesson called The joule, whatever it was called when it was opened and whatever the
+  PDF was called. There is no option for a title, because the app has no way to give a lesson one
+  that is not its file's name: `--title` is refused. With `--draw` it then draws every page into a folder, so a
   lesson can be built and looked at in one go. With `--library` it is given the folder the library
   is kept in, for the steps that save items there and place items from it.
 
@@ -1169,6 +1186,34 @@ before anything has been copied, a library step with no library folder given, an
 or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12 or in a box a drag would draw nothing in, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the page's edge, and ink and a polygon's corners are kept on the page. A polygon given fewer than three corners is not drawn, and the
 step says it did nothing, as the app draws nothing.
+
+A step is also refused a look that the app's controls never give, with the limit said in the
+refusal. A `fontSize` is a whole number from 4 to 400. A `color`, a `fill` and a `stroke` are `#`
+and six hex digits in small letters, such as `#c0392b`, and a `fill` or a `stroke` may be `null`
+for none. A `strokeWidth` is from 0 to 40 in halves of a point. The pen's `color` and `width` in
+a `drawStroke` step are one of the pen's own: the refusal lists them. A `label` has no line
+break, and the `orientation` of a new page is `portrait` or `landscape`. The limits are the
+model's, the ones the controls ask: see Where things are. Here the tool does not tidy as a
+field does, turning 500 into 400: a field shows the teacher what it made of what was typed, and
+a list of steps has nowhere to show it. Only what a step gives is looked at, so a step may
+change the colour of a text box whose size, saved by an older version or written by hand, is
+outside the limit, and the size is left as it is.
+
+A lock holds for a step as it does in the app. A step that would move, size, turn, flip, restack,
+delete, cut or rub out a locked object can say `"locks": "ignored"`, which is Ignore Locks being
+on while it is done: the object is changed and is locked still.
+
+```json
+{ "do": "moveObjects", "ids": ["o4"], "by": [12, 0], "locks": "ignored" }
+```
+
+The steps that take it are those whose editing function is told of locks: `moveObjects`,
+`alignObjects`, `distributeObjects`, `setFrameField`, `resizeObject`, `turnObject`, `setAngle`,
+`flipObject`, `restackObjects`, `sendToLayer`, `shiftObjects`, `deleteObjects`, `cutObjects`
+and `eraseStrokes`, and `editText`, which may then empty a locked text box and so remove it.
+Whether a lock holds is asked of `src/model/locks.ts` by those functions, for the tool as for the
+app. `"locks": "kept"` says what a step with nothing there says, and any other word is refused. So is a `moveInClass` step that says
+anything of locks: Ignore Locks is not there while teaching, and a lock always holds.
 
 `tests/render/cli.spec.ts` holds the tool to its word. Its pictures of fixture pages must be the
 very pictures the app is checked against. And a lesson that uses every kind of step, built once in
@@ -1269,9 +1314,13 @@ fails.
   tool is not handed the app's mistake to agree with. A new text box's place and a drawn
   shape's box are also held to being on the hundredths of a point themselves.
 
+  Both save the lesson under one name that is not the PDF's, and the tool is told no title, so
+  the files are the same only if the tool titles a lesson as Save does. One locked object is
+  moved with its lock on: with Ignore Locks in the app, and by a step that says locks are
+  ignored. No step gives a value the app's controls would not.
+
   It does not hold: a page part-way through a sequenced reveal, which is not built; a label
-  on a line, which the app does not offer; that the tool gives a lesson the title the app
-  would, since both files are named alike on purpose; Chrome's own windows for a file and a
+  on a line, which the app does not offer; Chrome's own windows for a file and a
   folder, and a folder on the Mac's disk; the classroom panel; and the Epson pens. Pressure
   is given by telling Chrome that a pen pressed, not by a pen.
 
