@@ -18,7 +18,7 @@
  * next opened.
  */
 
-import { DEFAULT_PENS } from '../model';
+import { DEFAULT_PENS, penRefused } from '../model';
 import type { PenStyle, PenStyles } from '../model';
 
 const ADDONS_KEY = 'openpresent.addons';
@@ -62,12 +62,16 @@ export function rememberRevealer(on: boolean, storage: () => KeptOnThisMac): voi
   }
 }
 
-/** A colour and width as they were kept, or null if what was kept is not one. */
+/**
+ * A colour and width as they were kept, or null if what was kept is not one
+ * the pen has: something unreadable, or a colour or width that an earlier
+ * version offered and this one does not. The model says which the pen has.
+ */
 function penStyle(kept: unknown): PenStyle | null {
   if (typeof kept !== 'object' || kept === null) return null;
   const { color, width } = kept as Record<string, unknown>;
-  if (typeof color !== 'string' || typeof width !== 'number' || !Number.isFinite(width) || width <= 0) return null;
-  return { color, width };
+  if (penRefused({ color, width }) !== null) return null;
+  return { color, width } as PenStyle;
 }
 
 /**

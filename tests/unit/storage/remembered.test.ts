@@ -88,6 +88,18 @@ describe('what each pen draws with, as remembered on this Mac', () => {
     expect(pensAsLeft(() => kept)).toEqual(pens);
   });
 
+  it('starts as new for a holder whose kept style is not one the pen has, as an older version might have left, and keeps the rest', () => {
+    const kept = storage({
+      'openpresent.pens': JSON.stringify({
+        hand: { color: '#6b3fa0', width: 3 },
+        'epson-1': { color: '#c0392b', width: 2 },
+        'epson-2': { color: '#C0392B', width: 3 },
+        'epson-3': { color: '#1e7b34', width: 14 },
+      }),
+    });
+    expect(pensAsLeft(() => kept)).toEqual({ ...DEFAULT_PENS, 'epson-3': { color: '#1e7b34', width: 14 } });
+  });
+
   it('starts as new for a holder whose kept style cannot be read, and keeps the rest', () => {
     const kept = storage({
       'openpresent.pens': JSON.stringify({ hand: { color: '#0b6e8f', width: 1.5 }, 'epson-1': { color: 7, width: 3 }, 'epson-2': { color: '#000', width: -1 } }),
