@@ -114,6 +114,56 @@ export function replace(
   });
 }
 
+/**
+ * Makes a new file in a folder.
+ *
+ * As with saving over one, Drive is first asked for an address to send the file to. Should it give
+ * none, the file and what it is called are sent together in the one asking.
+ *
+ * @param folderId the folder's ID, as the teacher chose it
+ * @returns the file as Drive knows it
+ */
+export function create(name: string, folderId: string, bytes: Uint8Array, token: string, fetch: Fetch): Promise<{ kind: 'saved'; file: DriveFile } | Refusal> {
+  return orRefusal(async () => {
+    const to = `${UPLOAD}?supportsAllDrives=true&fields=${FIELDS}`;
+    const called = new TextEncoder().encode(JSON.stringify({ name, parents: [folderId] }));
+    const start = await ask(`${to}&uploadType=resumable`, token, fetch, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': LESSON_TYPE, 'X-Upload-Content-Length': String(bytes.byteLength) },
+      body: called,
+    });
+    const where = start.headers.get('Location');
+    const sent = where
+      ? await ask(where, token, fetch, { method: 'PUT', headers: { 'Content-Type': LESSON_TYPE }, body: bytes })
+      : await ask(`${to}&uploadType=multipart`, token, fetch, {
+          method: 'POST',
+          headers: { 'Content-Type': `multipart/related; boundary=${BOUNDARY}` },
+          body: joined(
+            new TextEncoder().encode(`--${BOUNDARY}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`),
+            called,
+            new TextEncoder().encode(`\r\n--${BOUNDARY}\r\nContent-Type: ${LESSON_TYPE}\r\n\r\n`),
+            bytes,
+            new TextEncoder().encode(`\r\n--${BOUNDARY}--`),
+          ),
+        });
+    return { kind: 'saved', file: fileIn(await sent.json().catch(() => null)) };
+  });
+}
+
+// What a lesson file is sent as. Drive knows it for a lesson by its name's ending.
+const LESSON_TYPE = 'application/octet-stream';
+const BOUNDARY = 'openpresent-lesson-boundary';
+
+function joined(...parts: Uint8Array[]): Uint8Array {
+  const whole = new Uint8Array(parts.reduce((length, part) => length + part.byteLength, 0));
+  let at = 0;
+  for (const part of parts) {
+    whole.set(part, at);
+    at += part.byteLength;
+  }
+  return whole;
+}
+
 /** Asks Drive for something, and has its answer, or throws what Drive said instead. */
 async function ask(
   url: string,

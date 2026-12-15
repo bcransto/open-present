@@ -94,7 +94,7 @@ describe('add-ons', () => {
     expect(pens.log).toEqual(['fetched', 'started', 'stopped']);
   });
 
-  it('that the address asks for run in a page opened for them, with no item to turn them on or off, and nothing remembered', async () => {
+  it('that the address asks for are turned on by a page opened for them, which is remembered, and can then be turned off', async () => {
     const drive = { ...addon('Drive'), wanted: () => true };
     const pens = addon('Pens');
     const kept = storage();
@@ -102,25 +102,29 @@ describe('add-ons', () => {
     startAddons(window.in, [drive, pens]);
     await new Promise((resolve) => setTimeout(resolve));
     expect(drive.log).toEqual(['fetched', 'started']);
-    expect(window.menu()).toEqual(["Drive's item", 'Turn On Pens']);
-    expect(kept.kept).toEqual({});
+    expect(window.menu()).toEqual(["Drive's item", 'Turn Off Drive', 'Turn On Pens']);
+    expect(kept.kept['openpresent.addons']).toBe('["Drive"]');
 
-    await window.choose('Turn On Pens');
-    expect(kept.kept['openpresent.addons']).toBe('["Pens"]');
+    await window.choose('Turn Off Drive');
+    expect(drive.log).toEqual(['fetched', 'started', 'stopped']);
+    expect(window.menu()).toEqual(['Turn On Pens']);
+    expect(kept.kept['openpresent.addons']).toBe('[]');
   });
 
-  it('that the address asks for are not fetched in any other page, though one was turned on in an earlier version', async () => {
-    const drive = { ...addon('Drive'), wanted: () => false };
-    const pens = addon('Pens');
-    const kept = storage({ 'openpresent.addons': '["Drive","Pens"]' });
-    const window = app(kept);
-    startAddons(window.in, [drive, pens]);
+  it('that the address asks for are not offered until a page is opened for them, and stay on in the next window', async () => {
+    const never = { ...addon('Drive'), wanted: () => false };
+    const first = app(storage());
+    startAddons(first.in, [never]);
     await new Promise((resolve) => setTimeout(resolve));
-    expect(drive.log).toEqual([]);
-    expect(window.menu()).toEqual(["Pens's item", 'Turn Off Pens']);
+    expect(never.log).toEqual([]);
+    expect(first.menu()).toEqual([]);
 
-    await window.choose('Turn Off Pens');
-    expect(kept.kept['openpresent.addons']).toBe('[]');
+    const drive = { ...addon('Drive'), wanted: () => false };
+    const next = app(storage({ 'openpresent.addons': '["Drive"]' }));
+    startAddons(next.in, [drive]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(drive.log).toEqual(['fetched', 'started']);
+    expect(next.menu()).toEqual(["Drive's item", 'Turn Off Drive']);
   });
 
   it('are not started for a page opened for them where they could not work', async () => {

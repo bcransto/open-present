@@ -7,9 +7,9 @@
  *
  * An add-on is off until it is turned on, with an item the File menu has for
  * it in any browser where it could work. That is remembered on this Mac.
- * The other kind is asked for by the page's address, as Google Drive's is: it
- * runs in a page opened for it and in no other, with nothing in the File menu
- * to turn it on or off.
+ * The other kind is asked for by the page's address, as Google Drive's is: a
+ * page opened for it turns it on, and until then the File menu has nothing
+ * for it.
  * Until then nothing of the add-on is fetched or run, and where it could not
  * work it is not offered at all.
  *
@@ -37,7 +37,7 @@ const ADDONS: readonly Run.Listed<Session>[] = [
   // An Epson interactive projector's pens, for a Mac with the projector as a second display.
   { name: 'epson-pens', label: 'Epson Pens', possible: () => 'hid' in navigator, load: async () => (await import('./epson-pens')).default },
   // A lesson opened from Google Drive, with Open with > OpenPresent or a link, and saved back there.
-  // It runs only in a page opened for one, so anyone else never meets it.
+  // Opening a lesson from Drive turns it on, so anyone who never does never meets it.
   {
     name: 'drive-link',
     label: 'Google Drive',

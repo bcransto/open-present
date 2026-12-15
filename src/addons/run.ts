@@ -43,8 +43,8 @@ export interface Listed<S> {
   possible(): boolean;
   /**
    * For an add-on that the page's address asks for, such as from Google Drive: true when this page was opened for it.
-   * Such an add-on runs in a page opened for it and in no other. It has no item in the File menu to turn it
-   * on or off, and nothing is remembered of it.
+   * Such an add-on is turned on by a page opened for it, which is remembered, and is not offered in the File menu
+   * until then. Once on, the menu has an item to turn it off.
    */
   wanted?(): boolean;
   load(): Promise<Addon<S>>;
@@ -78,22 +78,22 @@ interface Running<S> {
 export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): () => void {
   const wasOn = addonsTurnedOn(app.storage);
   const all: Running<S>[] = addons.filter((listed) => listed.possible()).map((listed) => ({ listed, on: false, items: [], stop: null }));
-  /** True for an add-on the teacher turns on and off, and not one the page's address asks for. */
-  const switched = (addon: Running<S>): boolean => !addon.listed.wanted;
+  /** True for an add-on that has an item in the File menu now: one the page's address asks for has none until it is on. */
+  const offered = (addon: Running<S>): boolean => addon.on || !addon.listed.wanted;
   let stopped = false;
 
   const show = (): void => {
     app.showFileMenuItems(
       all.flatMap((addon) => [
         ...addon.items,
-        ...(switched(addon) ? [{ label: `${addon.on ? 'Turn Off' : 'Turn On'} ${addon.listed.label}`, run: () => choose(addon) }] : []),
+        ...(offered(addon) ? [{ label: `${addon.on ? 'Turn Off' : 'Turn On'} ${addon.listed.label}`, run: () => choose(addon) }] : []),
       ]),
     );
   };
   const remember = (): void => {
     // An add-on that cannot work in this browser stays as it was left, for a browser where it can.
     const elsewhere = addonsTurnedOn(app.storage).filter((name) => !all.some((addon) => addon.listed.name === name));
-    rememberAddons([...elsewhere, ...all.filter((addon) => addon.on && switched(addon)).map((addon) => addon.listed.name)], app.storage);
+    rememberAddons([...elsewhere, ...all.filter((addon) => addon.on).map((addon) => addon.listed.name)], app.storage);
   };
   const turnOn = async (addon: Running<S>): Promise<void> => {
     if (addon.on) return;
@@ -134,9 +134,15 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     remember();
   };
 
+  let asked = false;
   for (const addon of all) {
-    if (addon.listed.wanted ? addon.listed.wanted() : wasOn.includes(addon.listed.name)) void turnOn(addon);
+    const on = wasOn.includes(addon.listed.name);
+    if (!on && !addon.listed.wanted?.()) continue;
+    void turnOn(addon);
+    asked ||= !on;
   }
+  // A page opened for an add-on turns it on for the next window too.
+  if (asked) remember();
   show();
 
   return () => {

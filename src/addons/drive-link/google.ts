@@ -17,3 +17,15 @@ export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 /** The school's Google domain, so that Google offers its accounts first. Only they can sign in to the client. */
 export const DOMAIN = 'carlisle.k12.ma.us';
+
+/**
+ * The Google Cloud project's number, which the window for choosing in Drive is given: a file chosen
+ * there is then one the app may open. It is the number the client's ID starts with.
+ */
+export const PROJECT_NUMBER = '416243307203';
+
+/**
+ * The key for Google's window for choosing in Drive. It is not a secret either: it works only from
+ * the app's own address, and only for that window.
+ */
+export const API_KEY = 'AIzaSyCn-VbhbotQf_PiZMnGcVk_apVlMmgU9FU';

@@ -65,11 +65,12 @@ export class Files {
     }
   }
 
-  /** Saves to the lesson's own file, or to where an add-on keeps it, or asks where to put it if it has neither yet. */
+  /** Saves to the lesson's own file, or to where an add-on keeps it. A lesson with neither yet is given to an add-on that keeps new ones, or else is asked a file for. */
   async save(): Promise<void> {
     const { file, elsewhere } = this.#session;
     if (file) await this.#saveTo(file);
     else if (elsewhere) await this.#saveElsewhere(elsewhere);
+    else if (this.#session.keepNew) await this.#session.keepNew();
     else await this.saveAs();
   }
 
