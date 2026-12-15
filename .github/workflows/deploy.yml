@@ -1,9 +1,11 @@
 name: Test and deploy
 
+# The tests run once for a change, when it reaches main, and what they pass is published.
+# They do not also run on a pull request: a change that fails here is not published, and
+# main is put right. To try a branch before it is merged, run the workflow on it by hand.
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
     inputs:
       new_pictures:

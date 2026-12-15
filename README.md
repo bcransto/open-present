@@ -1314,6 +1314,10 @@ fails.
 
 ### The render tests on Linux
 
+GitHub runs the tests once for a change, when it reaches `main`, and publishes the app only if they
+pass. They do not also run on a pull request; to try a branch before it is merged, run the
+**Test and deploy** workflow on it by hand, which publishes nothing from a branch.
+
 GitHub runs the render tests on Linux, where the fonts are other fonts: a word is another width,
 a line wraps in another place, and a scrollbar leaves the page at another scale. A test that
 passes on the Mac has failed there five times. So run them on Linux here before pushing:
