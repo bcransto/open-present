@@ -653,7 +653,7 @@ With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page
 
 With the Select tool, Shift and a click adds an object to the selection or takes it out, and Shift
 and a dragged box adds whatever the box touches. In the Layers panel, Command and a click adds a row
-or takes it out, and Shift and a click selects every row from the one clicked before it to the one clicked: see Layers. In Prep, Option held while what is selected is
+or takes it out, and Shift and a click selects every row from the one the selection was last chosen by to the one clicked, or from the furthest selected row when it was not chosen by its rows: see Layers. In Prep, Option held while what is selected is
 dragged leaves it where it is and drags a copy, and Command held drags it with no pull into line with anything: see Lining up. With the
 Shape tool, holding Shift draws a square, a circle, a line at a multiple of 45 degrees, or a
 polygon whose sides are all the same length.

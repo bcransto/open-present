@@ -129,7 +129,8 @@
 
   /**
    * A click on a row selects its object alone. With Command it adds the object to the selection, or
-   * takes it out. With Shift it selects every row from the one selected last to this one.
+   * takes it out. With Shift it selects every row from the one the range runs from to this one: which
+   * row that is, is the model's to say, in `rowRange`.
    */
   function rowClicked(event: MouseEvent, id: string): void {
     if (justDropped) return;
