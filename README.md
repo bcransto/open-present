@@ -365,6 +365,13 @@ a held pen stretches the handwriting. To write further down, scroll with two fin
 Class. New text, shapes, polygons and pictures go on Middle, and ink drawn in Prep goes on Upper. Drag a row in the
 Layers panel to reorder it or move it to another layer.
 
+A click on a row selects its object, whatever tool is in hand. Command and a click adds one row to
+what is selected, or takes it out. Shift and a click selects every row from the one selected last to
+the one clicked, both included, through whatever layers lie between, in place of what was selected:
+click one row, scroll, and Shift-click another. Shift and a click on a third row runs from the same
+first row again. A locked object between the two is selected with the rest, as its own row selects
+it. The class ink row is not among them: it is not selected at all.
+
 The class layer holds what was made while teaching: class ink, and shapes and polygons drawn in Teach. It is
 filled only in class, and nothing is moved onto it. In Prep it is a group at the top of the Layers
 panel. A shape or a polygon on it has a row of its own and is an ordinary object: it can be selected, moved,
@@ -606,7 +613,8 @@ object stay on the page. An arrow held down keeps nudging, and the whole move is
 With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page Down` always do.
 
 With the Select tool, Shift and a click adds an object to the selection or takes it out, and Shift
-and a dragged box adds whatever the box touches. In Prep, Option held while what is selected is
+and a dragged box adds whatever the box touches. In the Layers panel, Command and a click adds a row
+or takes it out, and Shift and a click selects every row from the one selected last to the one clicked. In Prep, Option held while what is selected is
 dragged leaves it where it is and drags a copy. With the
 Shape tool, holding Shift draws a square, a circle, a line at a multiple of 45 degrees, or a
 polygon whose sides are all the same length.
@@ -806,7 +814,9 @@ page, not on the screen. How fast it scrolls is one plain function, `edgeScrollS
 
 What can be selected on the page, as against by its row in the Layers panel, is one rule:
 `canBeSelectedOnPage` in `src/model/selection.ts`. Select All and the selection box both ask it,
-and `boxSelection` beside it says what a box selects. The page view has an overlay
+and `boxSelection` beside it says what a box selects. The rows themselves are a rule there too:
+`rowsOn` gives the objects that have a row, in the order the Layers panel lists them, and `rowRange`
+says which of them Shift and a click selects. The page view has an overlay
 (`src/view/overlay.ts`) above everything on the page, for what is shown while something is being
 done and is no part of the lesson: the selection box, the handles of the one selected object, the
 copies that a drag with Option held is about to leave, the corners of a polygon being drawn, and the revealer's cover.

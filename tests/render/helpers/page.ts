@@ -55,10 +55,10 @@ export const layers = (page: Page): Locator => page.getByRole('complementary', {
 export const layerRow = (page: Page, name: string): Locator =>
   layers(page).locator('.row').filter({ has: page.locator('.name', { hasText: name }) });
 
-/** Selects objects by their rows in the layers panel: the first by a click, the rest by Shift-click. */
+/** Selects objects by their rows in the layers panel: the first by a click, the rest by Command and a click, which adds one row. */
 export async function selectRows(page: Page, ...names: string[]): Promise<void> {
   await layerRow(page, names[0]!).locator('.pick').click();
-  for (const name of names.slice(1)) await layerRow(page, name).locator('.pick').click({ modifiers: ['Shift'] });
+  for (const name of names.slice(1)) await layerRow(page, name).locator('.pick').click({ modifiers: ['Meta'] });
 }
 
 /** Clicks the page at a point, in screen pixels from the sheet's top-left. */

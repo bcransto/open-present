@@ -163,10 +163,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
 
     /** An object's row in the Layers panel. */
     const row = (id: string) => layers(window).locator(`[data-row-id="${id}"]`);
-    /** Selects objects by their rows: the first by a click, the rest by Shift and a click. */
+    /** Selects objects by their rows: the first by a click, the rest by Command and a click. */
     const pick = async (...ids: string[]): Promise<void> => {
       await row(ids[0]!).locator('.pick').click();
-      for (const id of ids.slice(1)) await row(id).locator('.pick').click({ modifiers: ['Shift'] });
+      for (const id of ids.slice(1)) await row(id).locator('.pick').click({ modifiers: ['Meta'] });
     };
     /** Presses at a place on the page in view, drags through the rest and lets go. Places are in points. */
     const drag = async (...places: Array<[number, number]>): Promise<void> => {

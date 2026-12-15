@@ -127,14 +127,53 @@ test.describe('the layers panel', () => {
     await expect(rowButton(page, 'A')).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('Shift and a click on a row adds it to the selection, or takes it out', async ({ page }) => {
+  test('Command and a click on a row adds it to the selection, or takes it out', async ({ page }) => {
     await threeShapes(page);
-    await selectRows(page, 'A', 'B');
+    await selectRows(page, 'A', 'C');
     await expect(page.locator('.op-shape.is-selected')).toHaveCount(2);
+    await expect(shapeNamed(page, 'B')).not.toContainClass('is-selected');
 
-    await rowButton(page, 'A').click({ modifiers: ['Shift'] });
+    await rowButton(page, 'A').click({ modifiers: ['Meta'] });
     await expect(page.locator('.op-shape.is-selected')).toHaveCount(1);
-    await expect(shapeNamed(page, 'B')).toContainClass('is-selected');
+    await expect(shapeNamed(page, 'C')).toContainClass('is-selected');
+  });
+
+  test('Shift and a click on a row selects every row from the one selected last to it, through the layers between', async ({ page }) => {
+    await threeShapes(page);
+    await addText(page, 120, 420, 'Words');
+    // Ink is on Upper, above them all, and A goes down to Base: three layers, top to bottom Ink, Words, C, B, A.
+    await page.keyboard.press('b');
+    await drag(page, [100, 520], [260, 540]);
+    await rowButton(page, 'A').click();
+    await arrange(page).getByRole('button', { name: 'Base' }).click();
+    const selectedRows = () => layers(page).locator('.row.selected .name').allTextContents();
+
+    await rowButton(page, 'Ink').click();
+    await rowButton(page, 'B').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['Ink', 'Words', 'C', 'B']);
+
+    // The range still runs from the row it began at, and the new one takes the place of the old, upwards or downwards.
+    await rowButton(page, 'A').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['Ink', 'Words', 'C', 'B', 'A']);
+    await rowButton(page, 'Words').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['Ink', 'Words']);
+
+    // From a row lower down, up to one above it.
+    await rowButton(page, 'A').click();
+    await rowButton(page, 'C').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['C', 'B', 'A']);
+    await expect(page.locator('.op-object.is-selected')).toHaveCount(3);
+
+    // Command and a click still adds one row, and the next range runs from it.
+    await rowButton(page, 'Ink').click({ modifiers: ['Meta'] });
+    expect(await selectedRows()).toEqual(['Ink', 'C', 'B', 'A']);
+    await rowButton(page, 'Words').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['Ink', 'Words']);
+
+    // With nothing selected there is nowhere to run from: the row alone.
+    await page.keyboard.press('Escape');
+    await rowButton(page, 'B').click({ modifiers: ['Shift'] });
+    expect(await selectedRows()).toEqual(['B']);
   });
 
   test('a click on a row works from any tool, and leaves Select active', async ({ page }) => {
@@ -465,12 +504,12 @@ test.describe('several objects at once', () => {
     await expect(spread).toBeDisabled();
 
     // With two there is nothing to space out: both stay where they are.
-    await rowButton(page, 'B').click({ modifiers: ['Shift'] });
+    await rowButton(page, 'B').click({ modifiers: ['Meta'] });
     await expect(align).toBeEnabled();
     await expect(spread).toBeDisabled();
     await expect(spread).toHaveAttribute('title', 'Select three or more objects to space them evenly');
 
-    await rowButton(page, 'C').click({ modifiers: ['Shift'] });
+    await rowButton(page, 'C').click({ modifiers: ['Meta'] });
     await expect(spread).toBeEnabled();
     await expect(spread).toHaveAttribute('title', 'Distribute horizontally');
   });

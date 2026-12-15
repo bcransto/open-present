@@ -6,6 +6,7 @@ import { isClassInk } from './in-class';
 import { touchesBox } from './kinds';
 import { isLocked } from './locks';
 import type { Locks } from './locks';
+import { drawOrder } from './order';
 
 /**
  * True if the object can be selected on the page itself, as against by its
@@ -58,4 +59,37 @@ export function wholeGroups(page: Page, ids: readonly string[], locks: Locks): s
   const named = new Set(ids);
   const rest = groupedWith(page, ids).filter((object) => !named.has(object.id) && canBeSelectedOnPage(object, locks));
   return [...ids, ...rest.map((object) => object.id)];
+}
+
+/**
+ * The objects that have a row of their own in the layers panel, in the order
+ * the panel lists them: top first, through the class layer, Upper, Middle
+ * and Base. That is every object but a stroke of class ink: a page can hold
+ * thousands of those, and the panel has one row for them all.
+ */
+export function rowsOn(page: Page): LessonObject[] {
+  return drawOrder(page.objects.filter((object) => !isClassInk(object))).reverse();
+}
+
+/**
+ * The ids of what Shift and a click on a row selects: every row from the one
+ * selected last to the one clicked, both included, through whatever layers
+ * lie between. It takes the place of what was selected. A row selects its
+ * object on purpose, so a locked object between the two is among them.
+ *
+ * They are given from the row clicked back to the row the range runs from,
+ * which is so left the one selected last: Shift and a click on another row
+ * then runs from the same row again. With nowhere to run from, because
+ * nothing is selected or what was selected last has no row, it is the row
+ * clicked alone. None if the row clicked is no row of the page.
+ *
+ * @param selection the ids of what is selected now, in the order they were selected
+ */
+export function rowRange(page: Page, selection: readonly string[], clicked: string): string[] {
+  const rows = rowsOn(page).map((object) => object.id);
+  const to = rows.indexOf(clicked);
+  if (to < 0) return [];
+  const from = rows.indexOf(selection.at(-1) ?? clicked);
+  if (from < 0) return [clicked];
+  return from < to ? rows.slice(from, to + 1).reverse() : rows.slice(to, from + 1);
 }

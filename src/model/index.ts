@@ -44,7 +44,7 @@ export type { StoredPicture } from './picture';
 export type { Handle } from './resize';
 export { isLocked } from './locks';
 export type { Locks } from './locks';
-export { boxSelection, canBeSelectedOnPage, selectableOn, wholeGroups } from './selection';
+export { boxSelection, canBeSelectedOnPage, rowRange, rowsOn, selectableOn, wholeGroups } from './selection';
 export { canBeGrouped, groupedWith, leftAlone, movedTogetherInClass, toBeGrouped } from './groups';
 export { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge } from './revealer';
 export { restack, shiftInStack, stackOf } from './stack';

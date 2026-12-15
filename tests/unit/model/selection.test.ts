@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LessonObject, Page, TextObject } from '../../../src/format';
-import { boxSelection, canBeSelectedOnPage, selectableOn } from '../../../src/model';
+import { boxSelection, canBeSelectedOnPage, rowRange, rowsOn, selectableOn } from '../../../src/model';
 import type { Bounds, TextMeasurer } from '../../../src/model';
 import { wordsAcross } from '../../helpers/editing';
 
@@ -113,5 +113,62 @@ describe('what a box dragged on the page selects', () => {
     // The two letters are drawn 20 wide, though 250 is the width saved.
     expect(boxSelection(withWords, box(310, 605, 5, 5), measureText, 'kept')).toEqual(['o5']);
     expect(boxSelection(withWords, box(330, 605, 100, 5), measureText, 'kept')).toEqual([]);
+  });
+});
+
+describe('the rows of the layers panel', () => {
+  /**
+   * Seven rows in three layers, top first: `u2`, `u1` on Upper, `m3`, `m2`,
+   * `m1` on Middle and `b2`, `b1` on Base. The page holds them in no order,
+   * with a stroke of class ink `k1` and a shape drawn in class `c1` beside them.
+   */
+  const stacked: Page = deepFreeze({
+    id: 'p1',
+    size: [612, 792],
+    background: null,
+    objects: [
+      shape('m2', 0, 0, { z: 1 }),
+      shape('b1', 0, 0, { layer: 'base', z: 0 }),
+      shape('u2', 0, 0, { layer: 'upper', z: 5, locked: true }),
+      ink('k1', 'class'),
+      shape('m1', 0, 0, { z: 0 }),
+      shape('c1', 0, 0, { layer: 'class', z: 1 }),
+      shape('u1', 0, 0, { layer: 'upper', z: 2 }),
+      shape('m3', 0, 0, { z: 2 }),
+      shape('b2', 0, 0, { layer: 'base', z: 1 }),
+      { ...star, id: 'm4', z: 3 },
+    ],
+  });
+
+  it('are every object but a stroke of class ink, top first through the four layers', () => {
+    expect(rowsOn(stacked).map((object) => object.id)).toEqual(['c1', 'u2', 'u1', 'm4', 'm3', 'm2', 'm1', 'b2', 'b1']);
+  });
+
+  it('are selected from the row selected last to the row clicked, across layers, whichever is higher', () => {
+    expect(rowRange(stacked, ['u1'], 'm1')).toEqual(['m1', 'm2', 'm3', 'm4', 'u1']);
+    expect(rowRange(stacked, ['m1'], 'u1')).toEqual(['u1', 'm4', 'm3', 'm2', 'm1']);
+  });
+
+  it('hold a locked object and a kind from a newer build, as a row selects either on purpose', () => {
+    expect(rowRange(stacked, ['c1'], 'm4')).toEqual(['m4', 'u1', 'u2', 'c1']);
+  });
+
+  it('keep the row the range runs from last, so that the next range runs from it too and takes the place of this one', () => {
+    const first = rowRange(stacked, ['b2', 'm3'], 'm1');
+    expect(first).toEqual(['m1', 'm2', 'm3']);
+    expect(rowRange(stacked, first, 'u1')).toEqual(['u1', 'm4', 'm3']);
+  });
+
+  it('are the one row clicked when the range has nowhere to run from', () => {
+    expect(rowRange(stacked, [], 'm2')).toEqual(['m2']);
+    // Class ink has no row of its own, and nor has an object that has gone.
+    expect(rowRange(stacked, ['k1'], 'm2')).toEqual(['m2']);
+    expect(rowRange(stacked, ['gone'], 'm2')).toEqual(['m2']);
+    expect(rowRange(stacked, ['m2'], 'm2')).toEqual(['m2']);
+  });
+
+  it('are none when the row clicked is no row of the page', () => {
+    expect(rowRange(stacked, ['m2'], 'k1')).toEqual([]);
+    expect(rowRange(stacked, ['m2'], 'gone')).toEqual([]);
   });
 });

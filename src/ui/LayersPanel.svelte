@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LAYERS } from '../format';
   import type { LessonObject, PreparedLayer } from '../format';
-  import { drawOrder, hasAction, isClassInk, isLocked, movedInClassOn, objectKind, objectName } from '../model';
+  import { hasAction, isClassInk, isLocked, movedInClassOn, objectKind, objectName, rowsOn } from '../model';
   import { followPointer } from '../tools/follow';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
@@ -16,18 +16,17 @@
     { layer: 'base', name: 'Base' },
   ];
 
-  // The objects in each layer, top first. An object that changes is replaced
-  // by a fresh copy, so each row below follows its own object and no other.
-  // A page can hold thousands of strokes, so they are put in order once for all the layers.
+  // The objects in each layer, top first, in the order the model gives their rows. An object that
+  // changes is replaced by a fresh copy, so each row below follows its own object and no other.
+  // A page can hold thousands of strokes, so the rows are put in order once for all the layers.
   const stacks = $derived.by(() => {
-    const topFirst = drawOrder(session.page.objects).reverse();
-    return new Map(LAYERS.map((layer) => [layer, topFirst.filter((object) => object.layer === layer)]));
+    const rows = rowsOn(session.page);
+    return new Map(LAYERS.map((layer) => [layer, rows.filter((object) => object.layer === layer)]));
   });
   // A page can hold thousands of strokes of class ink, so they are one row,
   // dragged and cleared together. Everything else made in class has a row of its own.
-  const classLayer = $derived(stacks.get('class') ?? []);
-  const classInk = $derived(classLayer.filter(isClassInk).map((stroke) => stroke.id));
-  const madeInClass = $derived(classLayer.filter((object) => !isClassInk(object)));
+  const classInk = $derived(session.page.objects.filter(isClassInk).map((stroke) => stroke.id));
+  const madeInClass = $derived(stacks.get('class') ?? []);
   const background = $derived(session.page.background);
   // What was dragged while teaching. It is drawn here where it was prepared,
   // and somewhere else while teaching, so the panel says so: otherwise the
@@ -128,9 +127,13 @@
     };
   }
 
+  /**
+   * A click on a row selects its object alone. With Command it adds the object to the selection, or
+   * takes it out. With Shift it selects every row from the one selected last to this one.
+   */
   function rowClicked(event: MouseEvent, id: string): void {
     if (justDropped) return;
-    session.selectRow(id, event.shiftKey || event.metaKey);
+    session.selectRow(id, event.shiftKey ? 'range' : event.metaKey ? 'toggle' : 'only');
   }
 </script>
 

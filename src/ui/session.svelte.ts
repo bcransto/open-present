@@ -35,6 +35,7 @@ import {
   libraryItemOf,
   pageInViewAfter,
   paintOf,
+  rowRange,
   selectableOn,
   textStyleOf,
   toBeGrouped,
@@ -559,13 +560,16 @@ export class Session implements Workspace {
    * Selects from the layers panel. A row can be chosen whatever tool is
    * active, so this finishes any typing and goes to the Select tool.
    *
-   * @param add true to add the object to the selection, or take it out, instead of replacing it
+   * @param how `only` to select the row's object in place of what was selected, `toggle` to add it to
+   *   the selection or take it out, or `range` to select every row from the one selected last to
+   *   this one. Which rows those are is the model's to say: see `rowRange`.
    */
-  selectRow(id: string, add: boolean): void {
+  selectRow(id: string, how: 'only' | 'toggle' | 'range'): void {
     if (this.#mode === 'teach') return;
     this.finishEditing();
     this.#tool = 'select';
-    if (!add) this.#selection = [id];
+    if (how === 'range') this.#selection = rowRange(this.page, this.#selection, id);
+    else if (how === 'only') this.#selection = [id];
     else if (this.#selection.includes(id)) this.#selection = this.#selection.filter((other) => other !== id);
     else this.#selection = [...this.#selection, id];
   }
