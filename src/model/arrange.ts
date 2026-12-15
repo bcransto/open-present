@@ -3,6 +3,8 @@ import type { ObjectPatch } from './commands';
 import type { Bounds, TextMeasurer } from './geometry';
 import { saved, toHundredths } from './hundredths';
 import { boundsOf, movePatch } from './kinds';
+import { isLocked } from './locks';
+import type { Locks } from './locks';
 
 /** An object and the space it takes up. */
 export interface Measured {
@@ -87,6 +89,17 @@ export function alignMoves(items: readonly Measured[], how: Alignment): Move[] {
       }
     }),
   );
+}
+
+/**
+ * What centring these objects on their page would place, with the space each takes up: those that
+ * no lock holds and that this build can place. Empty when there is nothing to centre. The buttons
+ * that centre ask this, so that they are offered only when one of them could move something, and
+ * the editing function centres exactly these.
+ */
+export function toBeCentred(page: Page, ids: readonly string[], measureText: TextMeasurer, locks: Locks): Measured[] {
+  const named = new Set(ids);
+  return measure(page.objects.filter((object) => named.has(object.id) && !isLocked(object, locks)), page, measureText);
 }
 
 /**

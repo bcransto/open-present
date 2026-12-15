@@ -1,7 +1,7 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, centreMoves, distributeMoves, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
+import { alignMoves, centreMoves, distributeMoves, toBeCentred, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -614,8 +614,7 @@ export function centreOnPage(
   measureText: TextMeasurer,
   locks: Locks = 'kept',
 ): Command | null {
-  const moves = centreMoves(measure(unlockedOn(page, ids, locks), page, measureText), page.size, axis);
-  return moveEach(page, moves, 'Centre on Page', measureText);
+  return moveEach(page, centreMoves(toBeCentred(page, ids, measureText, locks), page.size, axis), 'Centre on Page', measureText);
 }
 
 /**

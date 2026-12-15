@@ -9,8 +9,6 @@
   let { session }: { session: Session } = $props();
 
   const count = $derived(session.selection.length);
-  /** How many of the selected objects a lock does not hold: those that centring on the page would move. */
-  const free = $derived(session.selectedObjects.filter((object) => !isLocked(object, session.locks)).length);
 
   // An object that changes is replaced by a fresh copy, so this follows it.
   const only = $derived(session.onlySelected);
@@ -267,8 +265,8 @@
           type="button"
           class="toggle"
           aria-label={centring.name}
-          title={free < 1 ? 'What is selected is locked, so it stays where it is' : centring.name}
-          disabled={free < 1}
+          title={session.canCentreSelection ? centring.name : 'Nothing that is selected can be moved'}
+          disabled={!session.canCentreSelection}
           onclick={() => session.centreSelection(centring.value)}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d={centring.icon} /></svg>

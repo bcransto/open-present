@@ -634,7 +634,7 @@ test.describe('several objects at once', () => {
     const b = await placeOf(page, shapeNamed(page, 'B'));
     await rowButton(page, 'B').click();
     await expect(centre).toBeDisabled();
-    await expect(centre).toHaveAttribute('title', 'What is selected is locked, so it stays where it is');
+    await expect(centre).toHaveAttribute('title', 'Nothing that is selected can be moved');
     await rowButton(page, 'C').click({ modifiers: ['Meta'] });
     await centre.click();
     const c = await placeOf(page, shapeNamed(page, 'C'));

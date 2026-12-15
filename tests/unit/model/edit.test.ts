@@ -15,6 +15,7 @@ import {
   measure,
   resizePage,
   textStyleOf,
+  toBeCentred,
   toHundredths,
   updateObject,
 } from '../../../src/model';
@@ -1110,6 +1111,22 @@ describe('locking', () => {
     const both = boundsOfAll(measure([byId(page(), 'o7'), byId(page(), 'o12')], page(), measureText));
     expect(both.left + both.width / 2).toBeCloseTo(middle, 2);
     expect(byId<ShapeObject>(page(), 'o7').x).not.toBe(x);
+  });
+
+  it('says whether there is anything to centre: something no lock holds, of a kind this build can place', async () => {
+    const { doc, page } = await open();
+    expect(toBeCentred(page(), [], measureText, 'kept').length > 0).toBe(false);
+    expect(toBeCentred(page(), ['o7'], measureText, 'kept').length > 0).toBe(true);
+    lock(doc, 'o7');
+    expect(toBeCentred(page(), ['o7'], measureText, 'kept').length > 0).toBe(false);
+    expect(toBeCentred(page(), ['o7'], measureText, 'ignored').map((each) => each.id)).toEqual(['o7']);
+    expect(toBeCentred(page(), ['o7', 'o12'], measureText, 'kept').length > 0).toBe(true);
+
+    // A kind from a newer build is not locked, and is not this build's to place: there is nothing to move.
+    run(doc, addObject(page().id, { id: 'o99', type: 'star', layer: 'middle', z: 50, points: 5 } as unknown as LessonObject));
+    expect(toBeCentred(page(), ['o99'], measureText, 'kept').length > 0).toBe(false);
+    expect(edit.centreOnPage(page(), ['o99'], 'horizontal', measureText)).toBeNull();
+    expect(toBeCentred(page(), ['o99', 'o12'], measureText, 'kept').length > 0).toBe(true);
   });
 
   it('spaces objects out without a locked one among them, unless locks are ignored', async () => {

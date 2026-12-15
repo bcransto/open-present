@@ -38,6 +38,7 @@ import {
   rowRange,
   selectableOn,
   textStyleOf,
+  toBeCentred,
   toBeGrouped,
   wholeGroups,
 } from '../model';
@@ -858,6 +859,11 @@ export class Session implements Workspace {
   /** Lines the selected objects up with each other. */
   alignSelection(how: Alignment): void {
     this.#do(edit.alignObjects(this.page, this.#selection, how, this.#measureText, this.locks));
+  }
+
+  /** True when something selected could be centred on the page: whether it could is the model's to say. */
+  get canCentreSelection(): boolean {
+    return toBeCentred(this.page, this.#selection, this.#measureText, this.locks).length > 0;
   }
 
   /** Puts the selected objects, as one block, in the middle of the page: across it or down it. */
