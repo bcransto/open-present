@@ -27,7 +27,7 @@ import type { PenStyle } from './ink';
 import { groupedWith, leftAlone, toBeGrouped } from './groups';
 import { canHaveTapAction, fitPatch, flipPatch, footingOf, movePatch, paintOf } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
-import { isLocked } from './locks';
+import { isLocked, unlockedOn } from './locks';
 import type { Locks } from './locks';
 import { findObject } from './lookup';
 import { drawOrder, nextZ } from './order';
@@ -89,11 +89,6 @@ function objectsOn(page: Page, ids: readonly string[]): LessonObject[] {
 }
 
 const idsOf = (objects: readonly LessonObject[]): string[] => objects.map((object) => object.id);
-
-/** The objects with these ids that the hand may move, size or delete, in the order they sit on the page. */
-function unlockedOn(page: Page, ids: readonly string[], locks: Locks): LessonObject[] {
-  return objectsOn(page, ids).filter((object) => !isLocked(object, locks));
-}
 
 /**
  * Removes objects from a page, as one step. A group of one is no group: an

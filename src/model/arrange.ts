@@ -3,7 +3,7 @@ import type { ObjectPatch } from './commands';
 import type { Bounds, TextMeasurer } from './geometry';
 import { saved, toHundredths } from './hundredths';
 import { boundsOf, movePatch } from './kinds';
-import { isLocked } from './locks';
+import { unlockedOn } from './locks';
 import type { Locks } from './locks';
 
 /** An object and the space it takes up. */
@@ -98,8 +98,7 @@ export function alignMoves(items: readonly Measured[], how: Alignment): Move[] {
  * the editing function centres exactly these.
  */
 export function toBeCentred(page: Page, ids: readonly string[], measureText: TextMeasurer, locks: Locks): Measured[] {
-  const named = new Set(ids);
-  return measure(page.objects.filter((object) => named.has(object.id) && !isLocked(object, locks)), page, measureText);
+  return measure(unlockedOn(page, ids, locks), page, measureText);
 }
 
 /**

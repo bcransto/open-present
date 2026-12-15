@@ -1,4 +1,4 @@
-import type { LessonObject } from '../format';
+import type { LessonObject, Page } from '../format';
 
 /**
  * Whether locks hold. They always do, but for a moment while preparing when
@@ -18,4 +18,14 @@ export type Locks = 'kept' | 'ignored';
  */
 export function isLocked(object: LessonObject, locks: Locks): boolean {
   return locks === 'kept' && object.locked === true;
+}
+
+/**
+ * The objects with these ids that the hand may move, size or delete, in the order they sit on the
+ * page: those that no lock holds. Whatever acts on several objects and leaves the locked ones
+ * out takes them from here, so that what a button offers and what its action does are the same.
+ */
+export function unlockedOn(page: Page, ids: readonly string[], locks: Locks): LessonObject[] {
+  const wanted = new Set(ids);
+  return page.objects.filter((object) => wanted.has(object.id) && !isLocked(object, locks));
 }
