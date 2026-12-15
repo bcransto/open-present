@@ -190,14 +190,23 @@ export function wholeOnPage(wanted: number, extent: number, most: number): numbe
  * begins more than ten points short of the right or the bottom edge, or
  * ends before the left or the top one.
  *
- * And only what the change itself carried there. An object can rest a hair
- * past the limit already: a drag is put on the hundredths after it is cut
- * short, and a turned object's rectangle is not on them. A change that
- * leaves it no further past than it was, to the half hundredth that putting
- * a place on the hundredths can cost, is left alone. Otherwise a flip of a
- * picture at the page's edge, which moves its rectangle by thousandths,
- * would be brought back by a whole hundredth that the flip back could not
- * take off.
+ * There is an allowance for rounding, and for nothing else. An object can
+ * rest a hair past the limit: a drag is put on the hundredths after it is
+ * cut short, which can leave it half a hundredth of a point past. A change
+ * that puts its own place on the hundredths can cost half a hundredth more.
+ * So one that was within half a hundredth of the limit, or inside it, and is
+ * left no more than half a hundredth further past than it was, is left
+ * alone: at most a hundredth past in all. Without that, a flip of a picture
+ * resting at the page's edge, which moves its rectangle by thousandths, would
+ * be brought back by a whole hundredth that the flip back could not take off.
+ *
+ * The allowance is measured from the limit and not from wherever the object
+ * was, so it does not gather: however many small turns are made at the edge,
+ * the object is never more than a hundredth past, and the next change that
+ * would take it further brings it back to the limit. One that was further
+ * past than rounding leaves anything, as one that begins off the page is, is
+ * brought back by any change that does not itself leave it within that
+ * hundredth.
  */
 export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page, measureText: TextMeasurer): ObjectPatch {
   const changed = { ...object, ...patch } as LessonObject;
@@ -207,7 +216,7 @@ export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page,
   /** How far a rectangle is past where it may be along one side of the page: past the far limit, or short of the near edge. */
   const past = (from: number, extent: number, size: number): number => Math.max(from - (size - KEEP_ON_PAGE), -(from + extent), 0);
   const back = (from: number, extent: number, size: number, before: number): number => {
-    if (past(from, extent, size) <= before + ROUNDED_BY) return 0;
+    if (past(from, extent, size) <= Math.min(before, ROUNDED_BY) + ROUNDED_BY) return 0;
     return from > size - KEEP_ON_PAGE ? size - KEEP_ON_PAGE - from : KEEP_ON_PAGE - (from + extent);
   };
   const dx = back(covered.left, covered.width, page.size[0], past(was.left, was.width, page.size[0]));

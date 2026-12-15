@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, ImageObject, LessonObject, Page, ShapeObject } from '../../../src/format';
 import { clipAssets, parseClip, serializeClip, serializeLesson } from '../../../src/format';
-import { LessonDocument, blankLesson, edit, hiddenOn, selectableOn, updateObject } from '../../../src/model';
+import { LessonDocument, blankLesson, boundsOf, edit, hiddenOn, selectableOn, updateObject } from '../../../src/model';
 import { measureText, run } from '../../helpers/editing';
 
 /** A lesson's files with none in them: the picture's own file is not there, and a clip is made without it. */
@@ -113,6 +113,56 @@ describe('a turned picture resting against the edge of the page', () => {
       run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
       expect(byId(page(), 'o1'), `${JSON.stringify(rested)} ${way}`).toEqual(rested);
     }
+  });
+});
+
+describe('ten points of an object stay on the page, however many small changes are made at its edge', () => {
+  /** A blank Letter page, 612 across, with this one object on it. */
+  function openWith(object: LessonObject): { doc: LessonDocument; page: () => Page; right: () => number } {
+    const file = blankLesson();
+    file.lesson.pages[0]!.objects = [object];
+    const doc = new LessonDocument(file);
+    const page = (): Page => doc.lesson.pages[0]!;
+    // How far past the place a drag stops at, 602, the rectangle it covers begins.
+    return { doc, page, right: () => boundsOf(page().objects[0]!, page(), measureText)!.left - 602 };
+  }
+  /** What putting a place on the hundredths can cost twice over, which is as far past as anything may rest. */
+  const within = 0.01 + 1e-9;
+
+  it('holds a picture typed round by a hundredth of a degree at a time, through half a turn', () => {
+    const { doc, page, right } = openWith({ ...picture, x: 300, y: 300, width: 20, height: 20, rotation: 180 });
+    run(doc, edit.moveObjects(page(), ['o1'], 5000, 0, measureText));
+    expect(right()).toBeLessThanOrEqual(within);
+    for (let hundredths = 17999; hundredths >= 0; hundredths--) {
+      const turned = edit.setAngle(page(), page().objects[0]!, hundredths / 100, measureText);
+      if (turned) doc.execute(turned);
+    }
+    expect(byId(page(), 'o1').rotation).toBeUndefined();
+    expect(right()).toBeLessThanOrEqual(within);
+  });
+
+  it('holds a level stroke of ink turned by a hundredth of a degree nine thousand times', () => {
+    const { doc, page, right } = openWith({ id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 2, points: [[300, 300, 0.5], [340, 300, 0.5]] });
+    run(doc, edit.moveObjects(page(), ['o1'], 5000, 0, measureText));
+    for (let turn = 0; turn < 9000; turn++) doc.execute(edit.turnObject(page(), page().objects[0]!, 0.01, measureText)!);
+    expect(right()).toBeLessThanOrEqual(within);
+  });
+
+  it('holds a thin polygon turned by a tenth of a degree nine hundred times', () => {
+    const { doc, page, right } = openWith({ id: 'o1', type: 'polygon', layer: 'middle', z: 0, points: [[300, 300], [305, 300], [305, 301], [300, 301]], fill: null, stroke: '#1c2530', strokeWidth: 1 });
+    run(doc, edit.moveObjects(page(), ['o1'], 5000, 0, measureText));
+    for (let turn = 0; turn < 900; turn++) doc.execute(edit.turnObject(page(), page().objects[0]!, 0.1, measureText)!);
+    expect(right()).toBeLessThanOrEqual(within);
+  });
+
+  it('brings back onto the page one that begins off it, when it is flipped or turned', () => {
+    const off = { ...picture, x: 700, y: 60, width: 200, height: 150 };
+    const flipped = openWith(off);
+    run(flipped.doc, edit.flipObject(flipped.page(), flipped.page().objects[0]!, 'horizontal', measureText));
+    expect(byId(flipped.page(), 'o1')).toMatchObject({ x: 602, flipHorizontal: true });
+    const turned = openWith(off);
+    run(turned.doc, edit.turnObject(turned.page(), turned.page().objects[0]!, 180, measureText));
+    expect(turned.right()).toBeLessThanOrEqual(within);
   });
 });
 
