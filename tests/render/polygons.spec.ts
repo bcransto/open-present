@@ -226,7 +226,7 @@ test.describe('a polygon, worked on as a rectangle is', () => {
     await expect(page.locator('.op-polygon')).toHaveCount(2);
     expect(await selectedIds(page)).toEqual(['o2']);
     await page.keyboard.down('Alt');
-    await dragOnPage(page, [[110, 210], [310, 410]]);
+    await dragOnPage(page, [[110, 210], [310, 410]], { command: true });
     await page.keyboard.up('Alt');
     await expect(page.locator('.op-polygon')).toHaveCount(3);
     const objects = (await objectsNow(page)) as PolygonObject[];

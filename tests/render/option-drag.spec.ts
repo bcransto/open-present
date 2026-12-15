@@ -168,7 +168,7 @@ test.describe('Option and drag', () => {
 
   test('copies everything selected, and a copied button shows the answer copied with it', async ({ page }) => {
     await selectRows(page, 'Reveal', 'The answer');
-    await optionDrag(page, [[160, 125], [180, 185]]);
+    await optionDrag(page, [[160, 125], [180, 185]], { command: true });
 
     await expect(objects(page)).toHaveCount(7);
     await expectAt(page, 'o6', [120, 160]);

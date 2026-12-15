@@ -193,9 +193,10 @@ test.describe('the handles of the one selected object', () => {
   });
 
   test('go with the object while it is dragged, and stay with it after', async ({ page }) => {
-    await dragOnPage(page, [[200, 150], [260, 190]], { release: false });
+    await dragOnPage(page, [[200, 150], [260, 190]], { release: false, command: true });
     await expect.poll(async () => (await handlePlaces(page))['top-left']).toEqual([160, 140]);
     await page.mouse.up();
+    await page.keyboard.up('Meta');
     await expect.poll(async () => (await handlePlaces(page))['top-left']).toEqual([160, 140]);
     expect((await handlePlaces(page))['bottom-right']).toEqual([360, 240]);
 
@@ -204,11 +205,12 @@ test.describe('the handles of the one selected object', () => {
   });
 
   test('go back with the object when a drag is dropped with Esc', async ({ page }) => {
-    await dragOnPage(page, [[200, 150], [260, 190]], { release: false });
+    await dragOnPage(page, [[200, 150], [260, 190]], { release: false, command: true });
     await expect.poll(async () => (await handlePlaces(page))['top-left']).toEqual([160, 140]);
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await handlePlaces(page))['top-left']).toEqual([100, 100]);
     await page.mouse.up();
+    await page.keyboard.up('Meta');
   });
 
   test('go with the object while an arrow key is held, and stay with it after', async ({ page }) => {

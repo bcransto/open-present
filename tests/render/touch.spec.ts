@@ -123,11 +123,12 @@ test.describe('a finger', () => {
     await page.keyboard.press('Escape');
     const before = (await page.locator('.op-text').boundingBox())!;
 
-    await fingerDrag(page, [230, 300], [290, 430]);
+    // It is let go well short of half-way down the page, where the box's edge would be pulled into line with the page's middle.
+    await fingerDrag(page, [230, 300], [290, 380]);
 
     const after = (await page.locator('.op-text').boundingBox())!;
     expect(after.x - before.x).toBeCloseTo(60, -1);
-    expect(after.y - before.y).toBeCloseTo(130, -1);
+    expect(after.y - before.y).toBeCloseTo(80, -1);
     expect(await scrollTop(page)).toBe(0);
   });
 

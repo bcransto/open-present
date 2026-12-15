@@ -218,7 +218,7 @@ test.describe('Ignore Locks', () => {
   test('lets a locked object be dragged, and goes off on the way into Teach with the lock still set', async ({ page }) => {
     await ignoreLocks(page).click();
     await expect(ignoreLocks(page)).toHaveAttribute('aria-pressed', 'true');
-    await dragOnPage(page, [160, 125], [260, 175]);
+    await dragOnPage(page, [160, 125], [260, 175], true);
     await expectAt(page, 'o2', [200, 150]);
     await expectAt(page, 'o1', [60, 60]);
 

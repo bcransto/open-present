@@ -223,7 +223,7 @@ test.describe('a turned stroke of ink on the page', () => {
   });
 
   test('is dragged, duplicated and flipped turned', async ({ page }) => {
-    await dragOnPage(page, [[380, 290], [390, 310]]);
+    await dragOnPage(page, [[380, 290], [390, 310]], { command: true });
     const moved = await object<InkObject>(page, 'o5');
     expect(moved.rotation).toBe(90);
     expect(moved.points).toEqual([[330, 320, 0.5], [390, 360, 0.5], [450, 320, 0.5]]);

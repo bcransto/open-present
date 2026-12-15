@@ -113,7 +113,7 @@ test.describe('a click on one member of a group', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.op-text-editor')).toHaveCount(0);
 
-    await dragOnPage(page, [[130, 152], [160, 192]]);
+    await dragOnPage(page, [[130, 152], [160, 192]], { command: true });
     let after = await saved(page);
     expect([at(after, 'o2'), at(after, 'o3'), at(after, 'o4')]).toEqual([[130, 160], [150, 180], [140, 255]]);
 
@@ -169,7 +169,7 @@ test.describe('a box, and Select All', () => {
 
 test.describe('a drag of one member', () => {
   test('moves the whole group, as one step, and leaves everything else where it was', async ({ page }) => {
-    await dragOnPage(page, [[240, 190], [270, 230]]);
+    await dragOnPage(page, [[240, 190], [270, 230]], { command: true });
     await expectSelected(page, 'o2', 'o3', 'o4');
     await expect(undoButton(page)).toHaveAttribute('title', 'Undo Move (⌘Z)');
 

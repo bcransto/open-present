@@ -397,7 +397,7 @@ test.describe('a line', () => {
     await drag(page, [100, 200], [300, 260]);
     const before = await placeOf(page, shapes(page));
 
-    await drag(page, [200, 230], [260, 330]);
+    await drag(page, [200, 230], [260, 330], { command: true });
 
     const after = await placeOf(page, shapes(page));
     expect(after.x - before.x).toBeCloseTo(60, 0);
