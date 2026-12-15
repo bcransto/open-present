@@ -311,18 +311,6 @@ test.describe('the tool says what is in a lesson', () => {
   });
 });
 
-/**
- * The exit test for phase 1.5.
- *
- * A small lesson is built twice: once in the app, with the mouse and the
- * keyboard, and once by the tool, from a list of steps. It has a question, a
- * button, and an answer that starts hidden and that the button shows. Two
- * objects are lined up, and one change is made and undone.
- *
- * The two must be the same lesson in every way that can be checked: the same
- * file to the byte, every object in the same box, and the same picture of the
- * page, while preparing and while teaching.
- */
 test('the tool refuses a step a value the app\'s controls would never give, says the limit, and saves nothing', async ({}, testInfo) => {
   const lessonFile = testInfo.outputPath('built.op');
   const refused = async (...steps: Step[]): Promise<string> => {
@@ -402,6 +390,18 @@ test.describe('the tool titles a lesson by the name of its file, as the app\'s S
   });
 });
 
+/**
+ * The exit test for phase 1.5.
+ *
+ * A small lesson is built twice: once in the app, with the mouse and the
+ * keyboard, and once by the tool, from a list of steps. It has a question, a
+ * button, and an answer that starts hidden and that the button shows. Two
+ * objects are lined up, and one change is made and undone.
+ *
+ * The two must be the same lesson in every way that can be checked: the same
+ * file to the byte, every object in the same box, and the same picture of the
+ * page, while preparing and while teaching.
+ */
 test.describe('a lesson built by the tool is the lesson the app builds', () => {
   // Tall enough that the whole page is in view, so the app's picture is of all of it.
   test.use({ viewport: { width: 1100, height: 1400 }, deviceScaleFactor: 2 });
