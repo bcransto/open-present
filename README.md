@@ -972,7 +972,7 @@ calls the editing function `turnObject` when the pointer lifts. A typed angle ca
 a flip button `flipObject`.
 
 A turn of anything that saves an angle is exact, because nothing but the angle changes: ink and
-polygons among them. A flip is exact for a line, for ink, for a polygon and for a picture: two flips the same way put each back exactly as it was. For a picture that is turned, exactly means its `x`, `y` and `rotation`, where its place was on the hundredths, as whatever places a picture puts it. One flip of a turned picture puts its corner on the hundredths, so the rectangle it covers can move by up to half a hundredth of a point, and the second flip takes that back. A line is the one thing whose points a turn moves. A
+polygons among them. A flip is exact for a line, for ink, for a polygon and for a picture: two flips the same way put each back exactly as it was. For a picture that is turned, exactly means its `x`, `y` and `rotation`, where its place was on the hundredths, as whatever places a picture puts it. One flip of a turned picture puts its corner on the hundredths, so the rectangle it covers can move by up to half a hundredth of a point, and the second flip takes that back: how far the corner goes is worked out from the size of the angle alone and put on the hundredths, and the flip back takes off the very amount the flip put on, at any angle and for any size. A line is the one thing whose points a turn moves. A
 quarter turn of a line leaves it exactly as long, and four of them, or one there and back, leave it
 within a hundredth of a point of where it began: it is turned about its middle put on the
 hundredths, and a middle half-way between two can be put on either. Any other turn puts its ends on

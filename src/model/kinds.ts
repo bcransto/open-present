@@ -483,19 +483,43 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
      * goes. Seen on the page, a mirror image of a turned picture is the
      * picture mirrored in its own box and turned the other way by as much,
      * with its middle where it was, as for a stroke of ink. A picture is
-     * turned about its corner, so the corner has to go round its middle to
-     * leave it there: from the angle it has to the same angle the other way
-     * is a turn back by twice the angle.
+     * turned about its corner, so the corner has to move to leave the middle
+     * there: turned clockwise by an angle, it goes left by the height times
+     * the sine of the angle and down by the width times it, and turned the
+     * other way, right and up by as much.
+     *
+     * A flip and the flip that undoes it are the same change backwards, and
+     * are worked out so that they cannot differ. How far the corner goes is
+     * worked out from the size of the angle alone, whichever way the picture
+     * is turned, and put on the hundredths, and only then is it given its
+     * direction. So the flip back takes off the very amounts this one put
+     * on, and a picture whose place is on the hundredths, as every place
+     * the app gives one is, comes back exactly. Working it out afresh from
+     * where the first flip left the corner does not do that: at an angle
+     * whose sine is a half, a size in hundredths puts the corner on half a
+     * hundredth, and a rounding there and a rounding back need not agree.
+     *
+     * One flip leaves the middle within half a hundredth of where it was,
+     * each way, which is the rounding of the corner.
      */
     flip(object, across) {
       const field = FLIP_FIELD[across];
       // Absent means not mirrored, so a picture drawn as its file has it carries no field at all.
       const mirrored: ObjectPatch = { [field]: object[field] === true ? undefined : true };
       const rotation = object.rotation ?? 0;
+      const otherWay = fullTurn(-rotation);
       // Upright or upside down, the other way round is the same angle, and nothing but the field changes.
-      if (fullTurn(-rotation) === rotation) return mirrored;
-      const middle = turnedAbout([object.x + object.width / 2, object.y + object.height / 2], [object.x, object.y], rotation);
-      return { ...turnedByAngle(object, toHundredths(-2 * rotation), middle), ...mirrored };
+      if (otherWay === rotation) return mirrored;
+      // Clockwise by less than half a turn, or the other way by less than half a turn: the size of the angle is the same for both.
+      const clockwise = rotation < 180;
+      const sine = Math.sin(((clockwise ? rotation : otherWay) * Math.PI) / 180);
+      const [left, down] = [toHundredths(object.height * sine), toHundredths(object.width * sine)];
+      return {
+        x: toHundredths(clockwise ? object.x - left : object.x + left),
+        y: toHundredths(clockwise ? object.y + down : object.y - down),
+        rotation: otherWay,
+        ...mirrored,
+      };
     },
   },
   polygon: {

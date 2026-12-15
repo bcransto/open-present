@@ -388,6 +388,34 @@ describe('a picture', () => {
     }
   });
 
+  it('is exactly back after two flips at the angles whose sines are a half, whatever hundredths its place and size are on', () => {
+    // Half of a size in hundredths can put the corner on half a hundredth, where a rounding there and a rounding back need not agree.
+    const awkward = { ...picture, x: 243.64, y: 320.75, width: 34.21, height: 42.31, rotation: 30 } as LessonObject;
+    const twice = { ...awkward, ...flipPatch(awkward, 'vertical')! } as LessonObject;
+    expect({ ...twice, ...flipPatch(twice, 'vertical')! }).toEqual(awkward);
+
+    // The same numbers every run: a small generator of its own, not the clock's.
+    let seed = 20261215;
+    const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const hundredths = (from: number, to: number): number => Math.round((from + next() * (to - from)) * 100) / 100;
+    for (const angle of [30, 150, 210, 330, 45, 60, 89.99, 90, 123.45, 270, 0.01, 359.99]) {
+      for (let round = 0; round < 500; round++) {
+        const turned = { ...picture, x: hundredths(0, 600), y: hundredths(0, 700), width: hundredths(5, 300), height: hundredths(5, 300), rotation: angle } as LessonObject;
+        const way = round % 2 === 0 ? 'horizontal' : 'vertical';
+        const once = { ...turned, ...flipPatch(turned, way)! } as LessonObject;
+        const [wasX, wasY] = middleOf(turned, page, noText)!;
+        const [x, y] = middleOf(once, page, noText)!;
+        expect(Math.max(Math.abs(x - wasX), Math.abs(y - wasY)), `${JSON.stringify(turned)} ${way}`).toBeLessThanOrEqual(0.005 + 1e-9);
+        // And back, and there and back four times more: it is where it began every time.
+        let now = once;
+        for (let flips = 1; flips < 10; flips++) {
+          now = { ...now, ...flipPatch(now, way)! } as LessonObject;
+          if (flips % 2 === 1) expect(JSON.stringify(now), `${JSON.stringify(turned)} ${way} after ${flips + 1} flips`).toBe(JSON.stringify(turned));
+        }
+      }
+    }
+  });
+
   it('is turned half-way round by a flip each way, which is what the two mirrorings together come to', () => {
     const turned = { ...picture, ...turnPatchOf(picture, 30, page, noText)! } as LessonObject;
     const across = { ...turned, ...flipPatch(turned, 'horizontal')! } as LessonObject;
