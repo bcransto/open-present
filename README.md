@@ -1185,7 +1185,7 @@ dragging an item out of the library, so it is reached through `placeFromLibrary`
 
 A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
 height for a text box, a handle an object does not have, a tap on a button that is hidden, a move,
-a resize or a deletion of an object that is locked, typing in a text box that is locked, a move of ink while teaching, anything moved
+a resize or a deletion of an object that is locked, typing in a text box that is locked, a `style` or a `pen` that is not in braces, `null` included, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
 before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a button made of a stroke of ink, a button that shows or hides itself, a flip of anything but a line, ink or a polygon, a turn

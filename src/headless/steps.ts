@@ -561,7 +561,8 @@ function lookFrom<T extends object>(
   refused: (given: Partial<T>) => string | null,
 ): Partial<T> {
   if (given === undefined) return {};
-  // A number or a list would otherwise stop the run with an error that says nothing of the step.
+  // A number or `true` would otherwise stop the run with an error that is not in words, and a list or some
+  // words would be refused for having no "0". `null` is refused with them: it is no look.
   if (typeof given !== 'object' || given === null || Array.isArray(given)) throw new CommandError(`${what} must be in braces, with any of: ${namesIn(has).join(', ')}.`);
   const look = given;
   for (const name of Object.keys(look)) {
