@@ -437,8 +437,9 @@ covered.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
-the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to, and
-put items in the File menu, and that is all it is given. An
+the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to
+(`src/ui/elsewhere.ts`), offer to keep a lesson that is kept nowhere yet, which Save then uses in
+place of asking for a file on this Mac, and put items in the File menu, and that is all it is given. An
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item
 for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
 it is fetched or run, and in a browser where it could not work it is not offered. Google Drive's
@@ -477,6 +478,9 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   has run out, the page goes to Google and back first, with the lesson's changes stored in the
   browser meanwhile, and is then saved. **Save As** puts the lesson in a file on this Mac, and from
   then on it is kept there and not in Drive.
+- **A lesson with changes in the window.** A lesson from Drive is not opened over changes that are
+  not saved without asking. If the teacher keeps them, the lesson from Drive waits, and **File >
+  Open Linked Lesson** opens it when they are ready. The item is in the menu only then.
 - **Reloading.** A reload opens the lesson from Drive again. One with changes that were not saved
   comes back with them, still the Drive file's.
 - **A link to a lesson not yet opened here.** Google lets the app see only the files the teacher
