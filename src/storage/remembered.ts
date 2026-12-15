@@ -76,8 +76,9 @@ function penStyle(kept: unknown): PenStyle | null {
 
 /**
  * The colour and width each holder of a pen drew with when one was last
- * changed, in any window on this Mac. A holder with nothing kept, or with
- * something that cannot be read, has the pen every lesson starts with.
+ * changed, in any window on this Mac. A holder with nothing kept, with
+ * something that cannot be read, or with a colour or width the pen does not
+ * have, by the model's rule, has the pen every lesson starts with.
  *
  * @param storage gives the browser's local storage: `() => localStorage`
  */
