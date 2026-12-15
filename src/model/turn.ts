@@ -27,9 +27,9 @@ function shortestWay(degrees: number): number {
  * build. Its size is never changed, and its middle stays where it is, unless
  * the turn would leave it where it could not be found: an object whose
  * middle is beyond the edge of the page can be turned right off it. One
- * like that is brought back onto the page, as `keptOnPage` says: to the
- * limit a drag stops at, or left within the hundredth of it that rounding
- * is allowed.
+ * like that is brought back until ten points of it are on the page, or left
+ * within the hundredth past the limit that rounding is allowed. What the
+ * limit is differs between the edges, and `keptOnPage` says how.
  *
  * The amount is taken to a hundredth of a degree, which is what an angle is
  * saved to. So the angle a turn leaves is exactly the angle before it and the

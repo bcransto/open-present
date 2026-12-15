@@ -209,13 +209,25 @@ any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. The ha
 with the object and stays where it is left. If it would be off the page it is on the other side of
 the object instead. An angle can also be typed in the Arrange controls, in degrees clockwise: any
 number is taken, so -30 is 330. An object that hangs over the edge of the page, and would be turned
-or flipped right off it, is brought back until ten points of it are on the page, as a drag would
-leave it. There is an allowance for rounding and for nothing else: an object resting against the
-limit can be a hair past it, since places are put on the hundredths, and one that is no more than
-a hundredth of a point past after a turn or a flip is left where it is. So two flips of a picture
-resting there put it back exactly too. The allowance is measured from the limit, so it does not
-gather: however many small turns are made at the edge, the object is never more than that
-hundredth past, and one that begins off the page is brought back by the first turn or flip. Text boxes, rectangles, ellipses, lines, polygons, pictures and permanent ink can all
+or flipped right off it, is brought back until ten points of it are on the page. At the right and
+the bottom that is where a drag stops, with the rectangle the object covers beginning ten points
+short of the edge. At the left and the top it is not: a drag stops there with the rectangle's
+corner at the page's edge, while a turn or a flip moves nothing that still reaches the page, only
+what would end before the edge, and that it brings in until ten points show. There is an allowance
+for rounding and for nothing else, since places are put on the hundredths. An object that was
+within half a hundredth of a point of the limit, or inside it, and that a turn or a flip leaves no
+more than half a hundredth further past than it was, is left where it is: never more than a
+hundredth past in all. Anything else past the limit is brought back. The allowance is measured from
+the limit, so it does not gather: however many small turns are made at the edge, the object is
+never more than that hundredth past. At the right and the bottom that is all but a hundredth of
+the ten points still showing. At the left and the top the limit is the page's edge itself, so an
+object can be left ending as much as a hundredth of a point before it, with nothing of it showing,
+and stays so until a change that would take it further brings it in. One that begins further off
+the page than that is on it again, to within the hundredth, after the first turn or flip. Two
+flips of a picture resting against the limit put it back exactly when neither flip has to bring it
+back, which is so of one within half a hundredth of the limit, as a drag leaves it. One that small
+turns have left further past, up to the hundredth, can be carried over it by a flip and brought
+back, and the second flip then ends a hundredth of a point from where the first began. Text boxes, rectangles, ellipses, lines, polygons, pictures and permanent ink can all
 be turned.
 
 A text box, a rectangle, an ellipse, a picture, a polygon and a stroke of ink each keep the angle they are turned to, and

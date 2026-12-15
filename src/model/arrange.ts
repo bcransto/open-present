@@ -190,6 +190,12 @@ export function wholeOnPage(wanted: number, extent: number, most: number): numbe
  * begins more than ten points short of the right or the bottom edge, or
  * ends before the left or the top one.
  *
+ * So the limit is not the same all round. At the right and the bottom it is
+ * where a drag stops, ten points showing. At the left and the top a drag
+ * stops with the rectangle's corner at the page's edge, and the limit here
+ * is further out: the rectangle ending at that edge. What is past either is
+ * brought in until ten points show.
+ *
  * There is an allowance for rounding, and for nothing else. An object can
  * rest a hair past the limit: a drag is put on the hundredths after it is
  * cut short, which can leave it half a hundredth of a point past. A change
@@ -199,11 +205,18 @@ export function wholeOnPage(wanted: number, extent: number, most: number): numbe
  * alone: at most a hundredth past in all. Without that, a flip of a picture
  * resting at the page's edge, which moves its rectangle by thousandths, would
  * be brought back by a whole hundredth that the flip back could not take off.
+ * With it, two flips put back exactly a picture within half a hundredth of
+ * the limit, as a drag leaves it. One that turns have left nearer the whole
+ * hundredth can still be carried over it by a flip, brought back, and end a
+ * hundredth from where it began.
  *
  * The allowance is measured from the limit and not from wherever the object
  * was, so it does not gather: however many small turns are made at the edge,
  * the object is never more than a hundredth past, and the next change that
- * would take it further brings it back to the limit. One that was further
+ * would take it further brings it back. A hundredth past is not always
+ * something showing: at the right and the bottom it is ten points less a
+ * hundredth on the page, and at the left and the top it is the object ending
+ * a hundredth before the page's edge, with nothing on it. One that was further
  * past than rounding leaves anything, as one that begins off the page is, is
  * brought back by any change that does not itself leave it within that
  * hundredth.
