@@ -423,7 +423,7 @@ test.describe('while teaching, a drag of one member', () => {
   });
 
   test('leaves a locked member where it is, and a drag that starts on it moves nothing', async ({ page }) => {
-    await dragOnPage(page, [[160, 355], [180, 395]], { command: true });
+    await dragOnPage(page, [[160, 355], [180, 395]]);
     let after = await saved(page);
     expect(movedInClass(after, 'o5', 'o6', 'o7')).toEqual([[20, 40], [20, 40], undefined]);
 

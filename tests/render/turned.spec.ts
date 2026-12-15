@@ -155,7 +155,7 @@ test.describe('a turned object on the page', () => {
 
   test('stops at the left of the page by the rectangle it covers, not by its own corner', async ({ page }) => {
     // It covers from 343.43 across, so that is as far left as it can go.
-    await dragOnPage(page, [[428, 185], [20, 185]], { command: true });
+    await dragOnPage(page, [[428, 185], [20, 185]]);
     expect((await object<ShapeObject>(page, 'o2')).x).toBeCloseTo(56.57, 1);
   });
 
@@ -496,7 +496,7 @@ test.describe('a turned object while teaching', () => {
   test('is drawn turned, is dragged where it is drawn, and goes back when the page is reset', async ({ page }) => {
     await teach(page);
     expect(await drawnTurned(page, 'o2')).toBe(45);
-    await dragOnPage(page, [[428, 185], [398, 235]], { command: true });
+    await dragOnPage(page, [[428, 185], [398, 235]]);
     expect(await drawnTurned(page, 'o2')).toBe(45);
     const before = await middleOf(page, element(page, 'o2'));
     expect(before[0]).toBeCloseTo(398.28, 0);
