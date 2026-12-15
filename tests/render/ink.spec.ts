@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
-import { clickPage, counter, expectTool, layers, modeButton, placeOf, prep, rowsIn, sheet, stroke, teach, toolButton, undoButton, viewport } from './helpers/page';
+import { clickPage, counter, drag, expectTool, layers, modeButton, placeOf, prep, rowsIn, sheet, stroke, teach, toolButton, undoButton, viewport } from './helpers/page';
 
 /** Strokes of permanent ink, which are objects. */
 const ink = (page: Page) => page.locator('.op-ink');
@@ -527,7 +527,8 @@ test.describe('permanent ink is an ordinary object', () => {
 
   test('it can be selected, dragged and deleted', async ({ page }) => {
     const before = await placeOf(page, ink(page).locator('path'));
-    await stroke(page, [200, 200], [260, 300]);
+    // Command is held so that the stroke is left as far as the pointer went, and is not pulled into line with the page.
+    await drag(page, [200, 200], [260, 300], { command: true });
 
     await expect(ink(page)).toContainClass('is-selected');
     const after = await placeOf(page, ink(page).locator('path'));
