@@ -35,9 +35,25 @@ import type { BoxHandle } from './resize';
  * that shows, on the page, which can put what shows as much as half a
  * hundredth of a point from where it was, each way. The next crop starts by
  * putting the whole picture's corner back on the hundredths, which takes
- * exactly that off again: see `cornerKept` and `cornerBack`. A cropped picture that has since been
- * resized or turned has a whole that need not be on the hundredths, and the
- * next crop puts it there, once.
+ * exactly that off again: see `cornerKept` and `cornerBack`.
+ *
+ * A cropped picture that has since been resized, or whose crop was written by
+ * hand, has a whole that need not be on the hundredths, and the next crop
+ * puts it there, once. What that can cost, each way on the page, if the
+ * picture's own numbers are on the hundredths:
+ *
+ * - Upright, less than a hundredth of a point. The whole's length is rounded
+ *   by up to half a hundredth, and a place in the picture moves by no more
+ *   than its share of that. The side that the place is measured from is
+ *   rounded by up to half a hundredth more.
+ * - Turned, less than 0.0242. Those two, a hundredth along each of the
+ *   picture's own sides, come to 0.01414 at most along one of the page's, at
+ *   45 degrees. The whole's corner is put on the hundredths, and then the
+ *   corner of the part that shows: half a hundredth each.
+ *
+ * One that has been turned since, and not resized, still has a whole whose
+ * size is on the hundredths, so only those last two count: a hundredth. From
+ * then on the whole stays where it was put, so more crops add nothing.
  */
 
 /** The sides of the part of a picture that shows, in points from the top-left corner of the whole of it as it is seen. */

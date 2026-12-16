@@ -243,6 +243,31 @@ describe('a crop that is changed again', () => {
     }
   });
 
+  it('after it was resized moves what shows by no more than the rounding can, however many crops follow', () => {
+    let seed = 11;
+    const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const hundredths = (value: number): number => Math.round(value * 100) / 100;
+    for (let turn = 0; turn < 4000; turn++) {
+      const rotation = turn % 2 === 0 ? undefined : hundredths(random() * 359);
+      // Any box on the hundredths round any part of the file, which is what a resize leaves.
+      const start = with_({
+        x: 50000, y: 50000, width: hundredths(1 + random() * 500), height: hundredths(1 + random() * 500),
+        crop: { x: random() * 0.5, y: random() * 0.5, width: 0.02 + random() * 0.45, height: 0.02 + random() * 0.45 },
+        ...(rotation !== undefined && { rotation }), ...(random() < 0.5 && { flipHorizontal: true }), ...(random() < 0.5 && { flipVertical: true }),
+      });
+      // The whole of one can be very big. On a page this size none of it is ever brought back onto it.
+      const lesson = openWith(start, [100000, 100000]);
+      for (let each = 0; each < 4; each++) {
+        const whole = wholePictureOf(lesson.now())!;
+        const handle = CROP_HANDLES[Math.floor(random() * CROP_HANDLES.length)]!;
+        const command = edit.cropPicture(lesson.page(), lesson.now(), cropDragged(whole, whole.shows, handle, [random() * whole.width, random() * whole.height]), measureText);
+        if (command) lesson.doc.execute(command);
+        // A hundredth each way, and turned, as the head of model/crop.ts works out, less than two and a half.
+        expect(apart(start, lesson.now()), JSON.stringify(start)).toBeLessThan(rotation === undefined ? 0.01 + 1e-9 : 0.0242);
+      }
+    }
+  });
+
   it('does not drift: after hundreds of crops of pictures at all angles, each is back where it began', () => {
     // The same numbers every time, so that a failure can be looked at.
     let seed = 7;
