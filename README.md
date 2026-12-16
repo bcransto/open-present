@@ -1247,7 +1247,8 @@ npm run op -- run steps.json --lesson lesson.op --library "OpenPresent Library" 
 
 - **check** says whether a file is a lesson this version can open.
 - **describe** prints each page and object, with the box every object covers where it was
-  prepared, how far it has been moved in class, and for a picture the ways it is flipped.
+  prepared, how far it has been moved in class, and for a picture the ways it is flipped and the part
+  of it that shows if it is cropped.
 - **draw** makes a picture of one page, or with `--all` of every page, as it is while preparing or
   while teaching. While teaching, whatever was moved in class is drawn where it was moved to. `--tap` names a button that has been tapped, once for each tap, so a page can be
   drawn part-way through a lesson. `--cover` draws it with the revealer on and says where the edge
@@ -1296,8 +1297,8 @@ Objects are numbered as they are made: `o1`, `o2` and so on, and strokes of clas
 it says otherwise, with `"page": 2`. A step that deletes, copies, moves or sizes a page has to say
 which.
 
-There is a step for every function in `src/model/edit.ts` that is something a person does, under
-the function's own name, one each for `undo` and `redo`, and two for the library:
+There is a step for every function in `src/model/edit.ts` that is something a person does, but for
+one, under the function's own name, one each for `undo` and `redo`, and two for the library:
 
 | Steps | What they do |
 | --- | --- |
@@ -1314,6 +1315,10 @@ the function's own name, one each for `undo` and `redo`, and two for the library
 | `groupObjects`, `ungroupObjects` | make one group of two or more objects, with whatever any of them was grouped with, and take objects and the rest of their groups out of them |
 | `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects`, `dragCopies` | copy or cut objects, paste what was last copied or cut onto a page, duplicate objects in place, and drag copies of objects as far as `"by"`, as a drag with Option held does |
 | `saveToLibrary`, `placeFromLibrary` | save objects to the library as an item of a `"name"`, as Save Selection does, and put the item of a `"name"` on a page: where a paste lands, as a click on it does, or with the top-left corner of it all `"at"` a point, as a drag leaves it |
+
+One thing a person does has no step: cropping a picture, which is judged by eye. The tool draws a
+cropped picture as the app does, carries its crop through every other step, and says in `describe`
+which part of it shows.
 
 There is no step for selecting. A step names the objects it acts on by their ids, and selecting,
 by a click, a box or Select All, changes nothing in a lesson. So a step acts on exactly the

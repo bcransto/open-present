@@ -1,5 +1,5 @@
 import { clipAssets, isInkObject, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
-import type { InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
+import type { Crop, InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
   DEFAULT_PAINT,
@@ -20,6 +20,7 @@ import {
   cleanText,
   clipOfItem,
   cornersFrom,
+  cropOf,
   edit,
   fileForItem,
   frameOf,
@@ -1126,6 +1127,11 @@ export interface LessonDescription {
        */
       mirrored: Axis[];
       /**
+       * The part of a picture that shows, as fractions of the whole as its file has it, or `null` if the
+       * whole of it does, as it is for every other kind. The `box` is that part's.
+       */
+      cropped: Crop | null;
+      /**
        * The rectangle it covers where it was prepared, in points: the upright
        * rectangle around it as it is drawn, turned if it is. `null` for a kind from a newer version.
        */
@@ -1156,6 +1162,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         showsOrHides: [...tapTargets(object)],
         turned: rotationOf(object),
         mirrored: mirroredAcross(object),
+        cropped: cropOf(object),
         box: boundsOf(object, page, measureText),
       })),
     })),

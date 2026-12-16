@@ -1088,6 +1088,7 @@ describe('saying what is in a lesson', () => {
       showsOrHides: ['o6'],
       turned: 0,
       mirrored: [],
+      cropped: null,
       box: { left: 100, top: 320, width: 110, height: 34 },
     });
     expect(first.o6).toMatchObject({ name: 'The answer is 42 joules', startsHidden: true });
@@ -1152,6 +1153,19 @@ describe('a picture, from steps', () => {
     ]);
     expect(JSON.stringify(context.doc.lesson)).toBe(before);
     expect(describeLesson(context.doc.lesson, measureText).pages[0]!.objects[0]).toMatchObject({ turned: 0, mirrored: [] });
+  });
+
+  it('that is cropped is described as saying which part of it shows, with the box of that part, and carries its crop through every step', () => {
+    const context = withAPicture();
+    const described = () => describeLesson(context.doc.lesson, measureText).pages[0]!.objects[0]!;
+    expect(described().cropped).toBeNull();
+    // There is no step that crops, so the lesson is given one that is cropped already.
+    const crop = { x: 0.25, y: 0, width: 0.5, height: 1 };
+    context.doc.execute(updateObject(context.doc.lesson.pages[0]!.id, 'o1', { crop }));
+    const { x, y, width, height } = pictureOn(context);
+    expect(described()).toMatchObject({ cropped: crop, box: { left: x, top: y, width, height } });
+    runSteps(context, [{ do: 'flipObject', id: 'o1', across: 'horizontal' }, { do: 'setAngle', id: 'o1', angle: 90 }, { do: 'duplicateObjects', ids: ['o1'] }]);
+    expect(describeLesson(context.doc.lesson, measureText).pages[0]!.objects.map((object) => object.cropped)).toEqual([crop, crop]);
   });
 
   it('is not flipped while it is locked, unless the step says locks are ignored', () => {
