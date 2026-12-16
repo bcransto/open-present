@@ -196,12 +196,18 @@ export class PenRules<T> {
     if (this.#erasing) this.#rubbedOut(heard.pen, now);
   }
 
-  /** Gives up whatever the pens were in the middle of, as when the projector is unplugged. */
+  /**
+   * Gives up whatever the pens were in the middle of, as when the projector
+   * is unplugged. A pen that was pressed or had its button held must lift
+   * before it is listened to again, and so must any that had to already:
+   * what is given up is not taken up again part way through a touch.
+   */
   lose(): void {
+    const busy = this.busy;
+    if (busy !== null) this.#resting.set(busy, null);
     this.#pointer.lose();
     this.#button.lose();
     this.#heard = null;
-    this.#resting.clear();
     if (this.#erasing) {
       this.#erasing = false;
       this.#does.erasing(false);

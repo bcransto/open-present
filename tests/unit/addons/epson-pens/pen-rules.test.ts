@@ -344,3 +344,41 @@ describe('a pen that is another window’s to answer to', () => {
     expect(only(front.seen, 'pointerdown')).toEqual([]);
   });
 });
+
+describe('giving up what the pens were in the middle of', () => {
+  it('leaves both pens having to lift, the one that was drawing and one that touched out of turn', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.take(at(2, 300, 10, 'down'), 10);
+    rules.lose();
+    expect(seen.at(-1)).toBe('pointercancel pen1 10,10');
+    rules.take(at(1, 60, 10, 'down'), 20);
+    rules.take(at(2, 350, 10, 'down'), 30);
+    expect(only(seen, 'pointerdown')).toHaveLength(1);
+
+    rules.take(at(1, 60, 10, 'gone'), 40);
+    rules.take(at(1, 60, 10, 'down'), 50);
+    expect(only(seen, 'pointerdown')).toHaveLength(2);
+  });
+
+  it('leaves a pen that was touching out of sight having to lift, whatever the other pen says meanwhile', () => {
+    const { rules, seen } = board();
+    // A hidden tab gives up at every report it hears.
+    rules.lose();
+    rules.elsewhere(at(1, 10, 10, 'down'), 0);
+    rules.lose();
+    rules.elsewhere(at(2, 300, 10, 'near'), 10);
+    rules.take(at(1, 60, 10, 'down'), 20);
+    expect(only(seen, 'pointerdown')).toEqual([]);
+  });
+
+  it('leaves a pen whose button was held having to lift', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'held'), 10);
+    rules.lose();
+    rules.take(at(1, 10, 10, 'near'), 20);
+    rules.take(at(1, 10, 10, 'down'), 45);
+    expect(seen.filter((line) => !line.startsWith('pointermove'))).toEqual([]);
+  });
+});
