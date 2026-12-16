@@ -613,8 +613,9 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 - **A colour each.** Each of the two pens keeps its own colour and width, and so does the mouse.
   A preset changes only whoever tapped it, and the presets show those of whoever pressed last.
   These are remembered on this Mac.
-- **One at a time.** While one pen is down, or has its button held, the other is not listened to
-  at all, tip or button. If it was touching meanwhile, it must lift and start again.
+- **One at a time.** While one pen is down in a window, or has its button held, that window does
+  not listen to the other at all, tip or button. If it was touching meanwhile, it must lift and
+  start again. Two windows side by side can each have a pen of their own.
 - **What a pen cannot do.** Chrome keeps some things for a real mouse or keyboard: the windows for
   opening and saving a file, adding a picture and starting from a PDF, the colour picker's own
   window (its swatches work), and typing. A pen shows no tooltip. Those are done at the Mac.
@@ -623,8 +624,11 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   worked out from the window's edges, which is right for an app window with only a title bar.
 - **Which window answers.** Only one does, however many lessons are open: the tab that is showing,
   in a window on the projector, with the pen over it. Where two windows on the projector overlap
-  it is the one that came to the front last. A tab behind another, and a window on another
-  display, are left alone. A stroke ends if its tab stops showing. Chrome cannot say what another
+  it is the one that came to the front last. If neither has been in front since its lesson was
+  loaded, as when Chrome brings its windows back, the app cannot know which is on top and takes
+  one of them: click the one on top with the mouse to settle it. A tab behind another, and a
+  window on another display, are left alone. A stroke under way is dropped, not kept, if its tab
+  stops showing. Chrome cannot say what another
   app's window covers, so a pen used on one that partly covers OpenPresent still reaches the
   lesson beneath.
 - **Which display is the projector.** Its name says so if it has "Epson" in it. If not, the app
