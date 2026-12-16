@@ -273,3 +273,29 @@ export async function addPictureFile(page: Page, name: string, bytes: Uint8Array
   const mimeType = PICTURE_MEDIA_TYPES[name.slice(name.lastIndexOf('.') + 1)] ?? 'application/octet-stream';
   await page.locator('input[type="file"][aria-label="Picture to add to the page"]').setInputFiles({ name, mimeType, buffer: Buffer.from(bytes) });
 }
+
+/**
+ * Drops a file on the app at a point on screen, as dragging it in from Finder
+ * and letting go there does: the file is carried over the point, then dropped.
+ *
+ * A made-up drag cannot show the pointer the app asks for on the way over, so
+ * that is not checked here.
+ *
+ * @returns whether the app dealt with the drop itself. If it did not, Chrome would open the file in place of the app.
+ */
+export async function dropFile(page: Page, at: [x: number, y: number], name: string, type: string, bytes: Uint8Array): Promise<boolean> {
+  return page.evaluate(
+    ([[x, y], fileName, fileType, data]) => {
+      const carried = new DataTransfer();
+      carried.items.add(new File([new Uint8Array(data)], fileName, { type: fileType }));
+      const under = document.elementFromPoint(x, y)!;
+      const event = (kind: string): DragEvent => new DragEvent(kind, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: carried });
+      const over = event('dragover');
+      under.dispatchEvent(over);
+      const drop = event('drop');
+      under.dispatchEvent(drop);
+      return over.defaultPrevented && drop.defaultPrevented;
+    },
+    [at, name, type, Array.from(bytes)] as const,
+  );
+}

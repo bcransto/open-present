@@ -8,6 +8,7 @@ import { flatPng, quartersPng, ringSvg } from '../helpers/picture-files';
 import { fakeDisk, readDiskFile, saveToDisk, setDisk, writeDiskFile } from './helpers/disk';
 import {
   counter,
+  dropFile,
   expectTool,
   layerRow,
   lessonName,
@@ -355,6 +356,18 @@ test.describe('double-clicking a picture', () => {
 });
 
 test.describe('a crop handle', () => {
+  test('stays as far from the pointer as it was when it was pressed', async ({ page }) => {
+    await openOne(page);
+    await doubleClick(page, 160, 155);
+    const [x, y] = await handlePlace(page, 'left');
+    // Pressed off its middle, and dragged 50 points from there.
+    await page.mouse.move(...(await pointOnScreen(page, x + 6, y + 4)));
+    await page.mouse.down();
+    await page.mouse.move(...(await pointOnScreen(page, x + 56, y + 4)), { steps: 4 });
+    await page.mouse.up();
+    expect((await handlePlace(page, 'left'))[0]).toBeCloseTo(x + 50, 1);
+  });
+
   test('stops at the picture\'s edge and short of the one opposite', async ({ page }) => {
     await openOne(page);
     await doubleClick(page, 160, 155);
@@ -444,6 +457,45 @@ test.describe('a crop that is under way', () => {
     expect('crop' in (await pictureNow(page))).toBe(false);
   });
 
+  test('leaves the whole of a group selected when it is dropped by Esc or kept by a click on the page', async ({ page }) => {
+    const ends: Array<[string, () => Promise<void>]> = [
+      ['Esc', () => page.keyboard.press('Escape')],
+      ['a click on the page', async () => page.mouse.click(...(await pointOnScreen(page, 400, 500)))],
+    ];
+    for (const [what, end] of ends) {
+      await openOne(page, { group: 'g1' }, rectangle({ group: 'g1' }));
+      await doubleClick(page, 160, 155);
+      await pull(page, 'left', [50, 0]);
+      expect(await selectedIds(page), what).toEqual(['o1']);
+      await end();
+      await expect(cropping(page), what).toHaveCount(0);
+      expect(await selectedIds(page), what).toEqual(['o1', 'o9']);
+    }
+  });
+
+  test('is drawn above whatever else is on the page, and its handles are pressed before that', async ({ page }) => {
+    // Over the left side of the picture, and on the layer above.
+    await openOne(page, {}, rectangle({ layer: 'upper', x: 30, y: 120, width: 60, height: 70 }));
+    expect(await colourAt(page, 75, 130)).toBe('rgb(223, 242, 225)');
+    await doubleClick(page, 160, 155);
+    expect(await colourAt(page, 75, 130)).toBe('red');
+    await pull(page, 'left', [50, 0]);
+    expect(await colourAt(page, 75, 130)).toMatch(DIM_RED);
+    await page.keyboard.press('Enter');
+    expectLeftCroppedBy50(await pictureNow(page));
+  });
+
+  test('is one step to undo, with a double-click on the picture part-way and more cropped after it', async ({ page }) => {
+    await cropUnderWay(page);
+    await doubleClick(page, 180, 180);
+    await pull(page, 'bottom', [0, -30]);
+    await page.keyboard.press('Enter');
+    expect((await pictureNow(page)).crop).toMatchObject({ width: expect.closeTo(0.75, 2), height: expect.closeTo(0.8, 2) });
+    await undoButton(page).click();
+    await expect(undoButton(page)).toBeDisabled();
+    expect('crop' in (await pictureNow(page))).toBe(false);
+  });
+
   test('is kept by a click elsewhere on the page or beside it, which does nothing else', async ({ page }) => {
     for (const [x, y] of [[400, 110], [400, 500], [-8, 300]] as const) {
       await cropUnderWay(page, rectangle());
@@ -474,6 +526,19 @@ test.describe('a crop that is under way', () => {
     expectLeftCroppedBy50(now);
     await undoButton(page).click();
     await expect(undoButton(page)).toHaveAttribute('title', /^Undo Crop/);
+  });
+
+  test('is kept by a press on something that does not take the keyboard', async ({ page }) => {
+    await cropUnderWay(page);
+    await page.getByRole('complementary', { name: 'Layers' }).getByRole('heading').first().click();
+    expectLeftCroppedBy50(await pictureNow(page));
+  });
+
+  test('is kept when a picture file is dropped on the page, with no press and no key', async ({ page }) => {
+    await cropUnderWay(page);
+    await dropFile(page, await pointOnScreen(page, 400, 500), 'flat.png', 'image/png', flatPng(40, 30));
+    await picturesDrawn(page, 2);
+    expectLeftCroppedBy50(await pictureNow(page));
   });
 
   /** Presses a button and lets it go a moment later, as a hand does, so that whatever the press changes has been drawn by then. */

@@ -267,8 +267,6 @@ export class Workbench {
     // The double-click that finished a drawing did that and nothing else, whatever tool finishing left in hand.
     if (this.#endedByPress) return;
     if (this.#editing.element || this.#view.overlay.isCover(event.target)) return;
-    // Nor is one made while something is being done over several presses: its presses were for that.
-    if (this.#drawing) return;
     const drawing = this.#tool.doubleClick?.(this.#pointer(event), this.#drawingOver);
     if (drawing) this.#followDrawing(drawing);
   };
