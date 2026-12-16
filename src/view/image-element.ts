@@ -1,5 +1,5 @@
 import type { ImageObject } from '../format';
-import { mirroredAcross } from '../model';
+import { cropOf, mirroredAcross } from '../model';
 import { createObjectElement } from './object-element';
 import type { PictureSources } from './picture-sources';
 
@@ -7,7 +7,8 @@ import type { PictureSources } from './picture-sources';
  * Makes the element for a picture, to be placed in the page surface:
  *
  *   div.op-image   the box the picture fills, which takes the clicks
- *   └── img        the picture's file, stretched to the box, and mirrored in it if the picture is
+ *   └── img        the picture's file, stretched to the box, and mirrored in it if the picture is.
+ *                  Of a cropped picture, the whole of it, with only the part that shows in the box
  *
  * The `img` is there only while there is a file to draw. Without one the box
  * is marked `is-empty`, and shows as a plain box of the picture's size.
@@ -22,6 +23,13 @@ export function createImageElement(): HTMLDivElement {
  * the box. A picture that is mirrored is marked so, each way by itself, and
  * the page's stylesheet mirrors the file inside the box: so it is mirrored
  * in its own box first, and turned with the box after.
+ *
+ * A picture that is cropped is marked so too, with the part of it that shows
+ * given to the stylesheet as fractions. The box is that part's, so the whole
+ * file is drawn as much bigger than the box as it takes for the part to fill
+ * it, and the box shows no more than itself. All of that is in proportion to
+ * the box, so a crop is drawn the same at any size and in any copy of this
+ * element.
  */
 export function styleImage(element: HTMLElement, image: ImageObject, sources: PictureSources): void {
   element.style.left = `${image.x}px`;
@@ -31,6 +39,12 @@ export function styleImage(element: HTMLElement, image: ImageObject, sources: Pi
   const mirrored = mirroredAcross(image);
   element.classList.toggle('is-mirrored-across', mirrored.includes('horizontal'));
   element.classList.toggle('is-mirrored-down', mirrored.includes('vertical'));
+  const crop = cropOf(image);
+  element.classList.toggle('is-cropped', crop !== null);
+  for (const part of ['x', 'y', 'width', 'height'] as const) {
+    if (crop) element.style.setProperty(`--op-crop-${part}`, String(crop[part]));
+    else element.style.removeProperty(`--op-crop-${part}`);
+  }
 
   // The same file as before is left as it is, so that a move or a resize does not load it again.
   if (element.dataset.asset === image.asset) return;

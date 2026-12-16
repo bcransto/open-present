@@ -473,6 +473,23 @@ line.op-shape-outline {
   scale: -1 -1;
 }
 
+/* A picture that is cropped. Its box is the part that shows, which image-element.ts gives here as
+   fractions of the whole, as its file has it. The whole file is drawn round that, and the box cuts
+   it off at its edges. It is mirrored about the middle of the box, as any picture is, which is the
+   middle of the part that shows and not of the whole file. */
+.op-image.is-cropped {
+  overflow: clip;
+}
+
+.op-image.is-cropped img {
+  position: absolute;
+  left: calc(-100% * var(--op-crop-x) / var(--op-crop-width));
+  top: calc(-100% * var(--op-crop-y) / var(--op-crop-height));
+  width: calc(100% / var(--op-crop-width));
+  height: calc(100% / var(--op-crop-height));
+  transform-origin: calc(100% * (var(--op-crop-x) + var(--op-crop-width) / 2)) calc(100% * (var(--op-crop-y) + var(--op-crop-height) / 2));
+}
+
 /* A picture with nothing to show: a plain box of its size, crossed corner to
    corner, so that it can still be seen, picked up and put right. */
 .op-image.is-empty {
