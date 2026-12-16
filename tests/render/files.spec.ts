@@ -325,6 +325,26 @@ test.describe('unsaved changes', () => {
     await expect(lessonState(page)).toHaveCount(0);
   });
 
+  test('the word Edited has its room kept, so that nothing beside it moves as it comes and goes', async ({ page }) => {
+    await addText(page, 200, 150, 'Kinetic energy');
+    await setDisk(page, { saveAs: 'Energy.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    const undo = page.getByRole('button', { name: 'Undo' });
+    const place = (await undo.boundingBox())!;
+
+    // A number typed and not yet entered changes the lesson as the mouse goes down on Undo. Undo must still be under the mouse when it comes up.
+    await selectRows(page, 'Kinetic energy');
+    await page.getByRole('region', { name: 'Arrange' }).getByLabel('X', { exact: true }).fill('300');
+    await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2);
+    await page.mouse.down();
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(await undo.boundingBox()).toEqual(place);
+    await page.mouse.up();
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(await undo.boundingBox()).toEqual(place);
+  });
+
   test('a lesson just made from a PDF counts as unsaved', async ({ page }) => {
     await importPdf(page, 'Energy Transfer.pdf', PDF);
     await expect(counter(page)).toHaveText('1 / 3');

@@ -45,6 +45,11 @@
         <span class="state">Read-only</span>
       {:else if session.isDirty}
         <span class="state">Edited</span>
+      {:else}
+        <!-- The word's room is kept while it is not there. Whatever is under way, such as a crop or a number
+             typed in a field, is saved as the mouse goes down on a button. The word then appears, and if it pushed
+             Undo along, Undo would be gone from under the mouse before the mouse came up, and would not be clicked. -->
+        <span class="room" aria-hidden="true">Edited</span>
       {/if}
     </div>
     <button
@@ -183,10 +188,15 @@
     font-weight: 600;
   }
 
-  .state {
+  .state,
+  .room {
     flex: none;
     font-size: 0.8125rem;
     color: var(--text-muted);
+  }
+
+  .room {
+    visibility: hidden;
   }
 
   .actions {

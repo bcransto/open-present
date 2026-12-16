@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { addAsset, readLessonFile, writeLessonFile } from '../../src/format';
 import type { AssetMap, ImageObject, LessonObject, ShapeObject } from '../../src/format';
 import { wholePictureOf } from '../../src/model';
@@ -474,6 +474,64 @@ test.describe('a crop that is under way', () => {
     expectLeftCroppedBy50(now);
     await undoButton(page).click();
     await expect(undoButton(page)).toHaveAttribute('title', /^Undo Crop/);
+  });
+
+  /** Presses a button and lets it go a moment later, as a hand does, so that whatever the press changes has been drawn by then. */
+  async function pressSlowly(page: Page, button: Locator): Promise<void> {
+    const { x, y, width, height } = (await button.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    await page.mouse.up();
+  }
+
+  test('is kept and then undone by one click on Undo, in a lesson with no unsaved changes', async ({ page }) => {
+    // Just opened, with nothing to undo until the crop is kept.
+    await cropUnderWay(page);
+    await expect(undoButton(page)).toBeDisabled();
+    await pressSlowly(page, undoButton(page));
+    await expect(undoButton(page)).toBeDisabled();
+    await expect(redoButton(page)).toHaveAttribute('title', /^Redo Crop/);
+    expect('crop' in (await pictureNow(page))).toBe(false);
+    await redoButton(page).click();
+    expectLeftCroppedBy50(await pictureNow(page));
+
+    // Changed, saved, and then cropped.
+    await openOne(page);
+    await page.mouse.click(...(await pointOnScreen(page, 160, 155)));
+    await page.keyboard.press('ArrowDown');
+    await saveToDisk(page);
+    await doubleClick(page, 160, 155);
+    await pull(page, 'left', [50, 0]);
+    await pressSlowly(page, undoButton(page));
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Move/);
+    expect('crop' in (await pictureNow(page))).toBe(false);
+  });
+
+  test('is kept by one click on Redo, which has nothing to bring back after a crop that changed something', async ({ page }) => {
+    const openWithRedo = async (): Promise<void> => {
+      await openOne(page);
+      await page.mouse.click(...(await pointOnScreen(page, 160, 155)));
+      await page.keyboard.press('ArrowDown');
+      await undoButton(page).click();
+      await doubleClick(page, 160, 155);
+    };
+    await openWithRedo();
+    await pull(page, 'left', [50, 0]);
+    await pressSlowly(page, redoButton(page));
+    await expect(redoButton(page)).toBeDisabled();
+    expectLeftCroppedBy50(await pictureNow(page));
+
+    // Just opened, with Redo grey all along.
+    await cropUnderWay(page);
+    await pressSlowly(page, redoButton(page));
+    expectLeftCroppedBy50(await pictureNow(page));
+
+    // With nothing changed by the crop, Redo still has what it had.
+    await openWithRedo();
+    await pressSlowly(page, redoButton(page));
+    await expect(undoButton(page)).toHaveAttribute('title', /^Undo Move/);
+    expect((await pictureNow(page)).y).toBe(81);
   });
 
   test('is kept when the keyboard is moved to a button or a field with Tab', async ({ page }) => {
