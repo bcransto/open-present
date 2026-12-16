@@ -1,7 +1,7 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, centreMoves, distributeMoves, toBeCentred, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
+import { alignMoves, centreMoves, cropKeptOnPage, distributeMoves, toBeCentred, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -422,8 +422,8 @@ export function addPicture(
  *
  * `null` for anything but a picture, for one that is locked, and when the
  * part is the one that shows already. A picture hanging over the edge of the
- * page whose part on the page is cropped away is brought back onto it, as
- * one that is turned off it is: see `keptOnPage`.
+ * page is moved only if the crop leaves too little of it on the page to be
+ * found: see `cropKeptOnPage`.
  */
 export function cropPicture(
   page: Page,
@@ -434,7 +434,7 @@ export function cropPicture(
 ): Command | null {
   if (isLocked(object, locks)) return null;
   const patch = cropPatch(object, shows);
-  return patch && updateObject(page.id, object.id, keptOnPage(object, patch, page, measureText), 'Crop');
+  return patch && updateObject(page.id, object.id, cropKeptOnPage(object, patch, page, measureText), 'Crop');
 }
 
 // ---- Ink ----

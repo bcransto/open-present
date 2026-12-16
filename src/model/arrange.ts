@@ -238,6 +238,41 @@ export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page,
 }
 
 /**
+ * A crop of a picture, with the move added that brings back onto the page one
+ * it leaves too little of there to be found: the least that puts ten points
+ * of what shows on the page, across and down, or the whole of it if it is
+ * less than that. The crop as it is, for any other.
+ *
+ * It is not `keptOnPage`, because a crop is to leave what shows where it was,
+ * and a turn and a flip need not. That one looks at where a rectangle begins,
+ * so a strip five points wide, all of it on the page and flush with the right
+ * edge, is past its limit. This one asks how much is on the page. So a part
+ * that is all there never moves, and cropped back to the whole it is where it
+ * was. Nor does a picture move along a side of the page that it has no less
+ * on than before: one cropped from the bottom is not moved across.
+ *
+ * The same hundredth is allowed for rounding as there: half for the picture,
+ * which can rest that far over the edge already, and half for putting the
+ * corner of a turned one on the hundredths.
+ */
+export function cropKeptOnPage(picture: LessonObject, crop: ObjectPatch, page: Page, measureText: TextMeasurer): ObjectPatch {
+  const cropped = { ...picture, ...crop } as LessonObject;
+  const covered = boundsOf(cropped, page, measureText);
+  const was = boundsOf(picture, page, measureText);
+  if (!covered || !was) return crop;
+  /** How much of a rectangle is on the page along one side of it. Less than nothing, for one that is off it. */
+  const onPage = (from: number, extent: number, size: number): number => Math.min(from + extent, size) - Math.max(from, 0);
+  const back = (from: number, extent: number, size: number, before: number): number => {
+    const needed = Math.min(KEEP_ON_PAGE, extent);
+    if (onPage(from, extent, size) >= Math.min(needed, before) - 2 * ROUNDED_BY) return 0;
+    return from > size - needed ? size - needed - from : needed - (from + extent);
+  };
+  const dx = back(covered.left, covered.width, page.size[0], onPage(was.left, was.width, page.size[0]));
+  const dy = back(covered.top, covered.height, page.size[1], onPage(was.top, was.height, page.size[1]));
+  return dx === 0 && dy === 0 ? crop : { ...crop, ...movePatch(cropped, dx, dy) };
+}
+
+/**
  * How far a drag moves what is dragged: as far as wanted, cut short so that
  * none of the objects being moved leaves the page, and then put on the
  * hundredths. They all move by the same amount, so they keep their places

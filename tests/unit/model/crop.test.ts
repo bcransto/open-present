@@ -144,6 +144,53 @@ describe('cropping a picture', () => {
     crop(lesson, 'left', [100, 0]);
     expect(lesson.now()).toMatchObject({ x: 602, width: 100, crop: { x: 0.5, width: 0.5 } });
   });
+
+  it('does not move a part that is all on the page, however thin it is and however near the edge', () => {
+    // Flush with the right edge of the page, and then with the bottom: cropped to its last 5 points.
+    for (const [fields, handle, by, left] of [
+      [{ x: 412 }, 'left', [195, 0], { x: 607, width: 5 }],
+      [{ y: 642 }, 'top', [0, 145], { y: 787, height: 5 }],
+      [{ x: 0 }, 'right', [-195, 0], { x: 0, width: 5 }],
+      [{ x: 412, flipHorizontal: true }, 'left', [195, 0], { x: 607, width: 5 }],
+    ] as const) {
+      const lesson = openWith(with_(fields));
+      const before = lesson.text();
+      crop(lesson, handle, by);
+      expect(lesson.now()).toMatchObject(left);
+      // So cropped back to the whole it is where it was.
+      crop(lesson, handle, [-by[0], -by[1]]);
+      expect(lesson.text()).toBe(before);
+    }
+    // Turned a quarter, its box runs to the left of its corner and down, and its top side is at the page's right edge.
+    const turned = openWith(with_({ x: 612, rotation: 90 }));
+    crop(turned, 'bottom', [0, -145]);
+    expect(turned.now()).toMatchObject({ x: 612, y: 260, height: 5 });
+    // At an angle the corner is rounded, which can put a part that was on the page a hair over its edge.
+    for (let angle = 1; angle < 90; angle += 1.37) {
+      const reach = boundsOf(with_({ x: 0, rotation: angle }), openWith().page(), measureText)!;
+      const start = with_({ x: Math.floor((612 - reach.left - reach.width) * 100) / 100, rotation: angle });
+      const lesson = openWith(start);
+      crop(lesson, 'left', [196, 0]);
+      crop(lesson, 'bottom', [0, -146]);
+      expect(apart(start, lesson.now()), `${angle} degrees`).toBeLessThan(0.0051);
+    }
+  });
+
+  it('brings a picture back by the least that shows ten points of it, or all of what is left if that is less', () => {
+    const thin = openWith(with_({ x: 590 }));
+    // Six points of it are left, two of them on the page, and then all six.
+    run(thin.doc, edit.cropPicture(thin.page(), thin.now(), { left: 20, top: 0, right: 26, bottom: 150 }, measureText));
+    expect(thin.now()).toMatchObject({ x: 606, width: 6 });
+    const tall = openWith(with_({ y: 780 }));
+    crop(tall, 'top', [0, 5]);
+    expect(tall.now()).toMatchObject({ y: 782, height: 145 });
+  });
+
+  it('leaves where it is across one that is cropped up or down, however little of it is on the page', () => {
+    const lesson = openWith(with_({ x: 608 }));
+    crop(lesson, 'bottom', [0, -50]);
+    expect(lesson.now()).toMatchObject({ x: 608, height: 100 });
+  });
 });
 
 describe('a crop handle', () => {
