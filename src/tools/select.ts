@@ -5,11 +5,10 @@ import type { TextMeasurer, TextSize } from '../model';
 import { TURN_HANDLE } from '../view/overlay';
 import type { PageView } from '../view/page-view';
 import { Carry } from './carry';
+import { cropPicture } from './cropping';
+import { DRAG_THRESHOLD } from './follow';
 import type { TextEditing } from './text-editing';
-import type { Gesture, PagePointer, Tool, Workspace } from './types';
-
-/** How far the pointer must travel before a press becomes a drag, in screen pixels. */
-const DRAG_THRESHOLD = 3;
+import type { Drawing, Gesture, PagePointer, Tool, Workspace } from './types';
 
 /**
  * The Select tool, as it works while preparing a lesson. While teaching, the
@@ -17,7 +16,7 @@ const DRAG_THRESHOLD = 3;
  *
  * A click selects one object. Shift and a click adds an object to the
  * selection, or takes it out. A drag moves everything that is selected, and a
- * double-click on a text box edits it. A drag with Option held leaves
+ * double-click on a text box edits it, and on a picture crops it. A drag with Option held leaves
  * everything where it is and drags copies.
  *
  * A drag that starts on an empty part of the page area draws a box, and
@@ -73,9 +72,12 @@ export class SelectTool implements Tool {
     return this.#drag(pointer, amongSeveral ? clicked : null);
   }
 
-  doubleClick(pointer: PagePointer): void {
+  doubleClick(pointer: PagePointer, over: () => void): Drawing | void {
     const object = this.#objectAt(pointer);
-    if (object && isTextObject(object)) this.#editing.startExisting(object, pointer);
+    if (!object) return;
+    if (isTextObject(object)) this.#editing.startExisting(object, pointer);
+    // Only a picture is cropped. Anything else gives back nothing.
+    else return cropPicture(this.#workspace, this.#view, object, over) ?? undefined;
   }
 
   #objectAt(pointer: PagePointer): LessonObject | undefined {

@@ -122,13 +122,60 @@ it goes where it was dropped, and is then moved by as little as keeps the whole 
 After that a picture is an object like a rectangle: it is selected, dragged, nudged, locked, hidden
 at the start, put on any layer, lined up, copied, turned and deleted the same way, it can be a
 button, and unless it is locked it can be dragged while teaching. It has no colours to set. It is
-resized by its corners: see Resizing. It is flipped as a line is: see Turning and flipping.
+resized by its corners: see Resizing. It is flipped as a line is: see Turning and flipping. It is
+cropped with a double-click: see Cropping.
 
 An SVG is always drawn as a picture and never made part of the page, so nothing inside one can run
 or fetch anything. A picture whose file is missing from the lesson, or cannot be drawn, shows as an
 empty box of its size, crossed corner to corner, which can still be picked up, moved and deleted.
 An SVG that says what its own proportions are keeps them when its box is pulled out of proportion:
 it is drawn in the middle of the box, where a PNG or a JPEG would be stretched to fill it.
+
+**Cropping a picture.** In Prep, with the Select tool, a double-click on a picture crops it. Eight
+black handles appear, at the corners and the sides of the part that shows, in place of the white ones
+it is resized by. The whole picture is seen meanwhile, with what is cropped away dimmed, even where
+it runs over the edge of the page. Dragging a handle crops that side, or brings back what was
+cropped off it. What still shows stays just where it was on the page and as big as it was, however
+the picture is turned, flipped, stretched or cropped already. `Return` keeps the crop, and so does a
+click anywhere but on the picture. `Esc` drops it and leaves the picture as it was. However many
+handles were dragged it is one step to undo, and a crop that changes nothing is none.
+
+The picture's file is kept whole in the lesson, so a double-click later shows all of it again, to be
+cropped another way or not at all. One cropped back to its edges is saved as if it had never been
+cropped. A lesson with a cropped picture is therefore no smaller, and whoever has the file can see
+what was cropped away.
+
+- **The handles.** One stops at the edge of the picture, and a point short of the side opposite, so
+  two cannot be dragged past each other. It does not stop at the edge of the page, since what was
+  cropped away can lie past it. A crop is not pulled into line with anything, and Shift and Option do
+  nothing to it. If the part that was on the page is all cropped away, the picture is brought back
+  until ten points of it are on the page. A press that moves less than three pixels is no drag. On a
+  small picture the handles are smaller. `Esc` while one is held puts that handle back and goes on
+  cropping. A press on the picture that misses the handles does nothing, on what shows or on what is
+  dimmed: it does not move the picture.
+- **What else keeps a crop.** Anything else that is done: a press on a button or in a panel, turning
+  the page, choosing a tool, going to Teach, saving, opening another lesson, moving the keyboard on
+  with `Tab`, and any shortcut. The crop is kept first, and then that does what it does to the picture
+  as cropped. So `⌘Z` takes back the crop that was being made, the whole of it, and `⇧⌘Z` brings it
+  again; `Delete` deletes the picture, and Undo gives it back cropped; an arrow key nudges it; and a
+  copy of it is cropped. A handle still held then goes back to where that drag began.
+- **Which pictures.** One at a time, whatever else is selected. A picture in a group is cropped alone,
+  and stays in it. After `Return`, `Esc` or a click on the page what is selected is what a click on the
+  picture would select, its whole group. After anything else it is the picture alone, so that a
+  button or `Delete` acts on what was being cropped and not on its group. A locked picture takes no
+  double-click, unless Ignore Locks is on. One that starts hidden is shown plainly while it is
+  cropped. One whose file is missing or cannot be drawn is not cropped, since there is nothing to see,
+  and keeps any crop it has. Nothing is cropped in Teach. A picture moved in class keeps how far it was
+  moved, and a picture found on the class layer of a file made elsewhere is cropped like any other.
+- **Afterwards** a cropped picture is an object the size of what shows. It is picked up, moved, sized,
+  turned, flipped, lined up and tapped by that, and drawn cropped in Teach, in the library's small
+  pictures and by the command line tool. Every copy of it is cropped as it is: pasted, duplicated,
+  dragged with Option, placed from the library, or on a duplicated page, and its whole file goes with
+  it. Only a picture is cropped. The page of a PDF behind a page is not one, and is not cropped.
+- **An SVG that keeps its own proportions** is cropped as it is drawn, with the room at its sides
+  counted as part of it. Squashed with Shift after it is cropped, it is drawn in its own proportions
+  in the middle of where the whole of it would be, as one that is not cropped is, so another part of it
+  can show. Resized as usual, it shows the same part.
 
 **Polygons.** The Shape tool draws a polygon in two ways, chosen beside the rectangle, the ellipse
 and the line, in Prep and in Teach.
@@ -697,6 +744,9 @@ neither does anything else: `Esc` leaves the Shape tool in hand. Those two keys 
 table, or in the keymap, because they belong to the drawing while it lasts, as `Esc` belongs to a
 drag while it lasts.
 
+While a picture is being cropped, `Return` keeps the crop and `Esc` drops it, for the same reason and
+in the same way. Any other shortcut keeps the crop and then does what the table says.
+
 Option changes what a letter types: on a Mac, Option and R types ®. So `⌥R` is told by where the
 key is on the keyboard, the place a US keyboard has its R, and not by what it typed.
 
@@ -944,8 +994,25 @@ pointer's event. Each of its presses is a gesture like any other, followed by `f
 only the pointer that pressed counts, and `Esc` while a press is held drops that press alone. A
 tool starts one from `begin`, which `Workbench` asks before `pointerDown`. From then until it ends,
 every press on the page goes to the drawing. `drawFreeform` in `src/tools/freeform.ts` is the one
-there is. Where the next corner goes, and which press finishes a polygon, are worked out in
+that draws. Where the next corner goes, and which press finishes a polygon, are worked out in
 `src/model/polygon.ts` with no screen.
+
+Cropping a picture is the other thing done over several presses, so it is a `Drawing` too and is
+followed by the same function: `cropPicture` in `src/tools/cropping.ts`, which a double-click starts.
+It differs in one way. A polygon half drawn is dropped by whatever overtakes it, and a crop is kept.
+So the window is told of a crop as it is told of a text box being typed in (`beginCropping` in
+`src/ui/session.svelte.ts`), and `finishEditing`, which everything that leaves a page, a tool or a
+lesson already calls, keeps it. A press or the keyboard going elsewhere keeps it, before whatever it
+went to acts, and so does any shortcut, before it runs. If something changes the page under it all the same, it is
+dropped as a drawing is, because it was worked out from a picture that may no longer be so. What is
+seen meanwhile is `src/view/crop-frame.ts`, which stands in for the picture's own element as the text
+editor does for a text box.
+
+Everything a crop does is worked out in `src/model/crop.ts` with no screen: where the whole picture is
+round the part that shows (`wholePictureOf`), what dragging a handle shows (`cropDragged`), and the
+change that saves it (`cropPatch`), with how it is rounded. The editing function is `cropPicture`. It
+all works in the whole picture's own frame, upright and the way round it is seen, so a turn or a flip
+makes no difference until the last step, which turns the part that shows into fractions of the file.
 
 `Workbench` in `src/tools/workbench.ts` starts every gesture on the page, and scrolls the page
 under one held near the top or bottom of the page area if the gesture says `scrollsAtEdge`. The
@@ -1469,6 +1536,11 @@ fails.
   once however many times a picture is placed, made smaller when it is too big, refused when it
   is not a picture. A drop is a made-up one, since a test cannot drag a file in from Finder. It
   shows the app takes the file and places it, and not what the pointer looks like on the way over.
+- **Cropping tests**, in `crop.spec.ts`, look at the colours on the page to see that a cropped picture
+  shows the right part of its file, upright, flipped and turned, and that what shows does not move
+  when it is cropped. They crop with the mouse, and once each with a made-up pen and a made-up finger,
+  and go through everything that keeps a crop or drops one. How a crop is rounded, and that it does not
+  drift, is held by `tests/unit/model/crop.test.ts`. They measure the page, and have no saved pictures.
 - **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
   and compares the text of the file with a copy kept from when what the app saves was last changed
   on purpose: in phase 3, when how a new text box and a shape are saved was settled. The head of

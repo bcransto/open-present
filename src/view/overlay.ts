@@ -73,11 +73,11 @@ const PULLS_AT: Record<string, number> = {
 const CURSORS: Record<number, string> = { 0: 'ew-resize', 45: 'nwse-resize', 90: 'ns-resize', 135: 'nesw-resize' };
 
 /**
- * The cursor to show over a handle of a turned object: the one for the
+ * The cursor to show over a handle, of either sort, of a turned object: the one for the
  * direction it now pulls in. Nothing for an object that is not turned, whose
  * handles have the cursors the stylesheet gives them.
  */
-function cursorFor(handle: string, turned: number): string {
+export function cursorFor(handle: string, turned: number): string {
   const pull = PULLS_AT[handle];
   if (turned === 0 || pull === undefined) return '';
   return CURSORS[(Math.round((pull + turned) / 45) * 45) % 180]!;

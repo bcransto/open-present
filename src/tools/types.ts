@@ -27,6 +27,12 @@ export interface EditingHandle {
   restyle(style: TextStyle): void;
 }
 
+/** A picture that is being cropped. The workspace holds one while it is. */
+export interface CroppingHandle {
+  /** Saves the crop, if it changed what shows, and ends the cropping. */
+  commit(): void;
+}
+
 /**
  * What a tool can see and do in the window. The Svelte session provides it, so
  * tools stay plain TypeScript.
@@ -65,7 +71,14 @@ export interface Workspace {
   beginEditing(handle: EditingHandle, objectId: string | null, style: TextStyle): void;
   /** Called by the handle once its box has been saved or discarded. */
   endEditing(): void;
-  /** Saves the open edit, if there is one. */
+  /**
+   * Starts the cropping of a picture, which is then the one object selected.
+   * Whatever is open already, a text edit or another crop, is saved first.
+   */
+  beginCropping(handle: CroppingHandle, objectId: string): void;
+  /** Called once the crop has been saved or dropped. */
+  endCropping(): void;
+  /** Saves the open edit, if there is one: a text box being typed in, or a picture being cropped. */
   finishEditing(): void;
 
   /** The formatting in force: the open edit's, else the selected box's, else the default for new boxes. */
@@ -191,7 +204,8 @@ export interface Gesture {
 }
 
 /**
- * Something drawn over several presses: a polygon, corner by corner. It is
+ * Something done over several presses: a polygon drawn corner by corner, or a
+ * picture cropped by its handles. It is
  * under way from the press that starts it until it is finished or dropped,
  * with the pointer up or down, and nothing reaches the lesson before it is
  * finished. The tool only says what happens. Following it is done in one
@@ -238,10 +252,19 @@ export interface Tool {
    * over several presses. The press itself is then handed to the drawing as
    * its first, and `pointerDown` is not asked.
    *
-   * @param over for the drawing to call when one of its own presses has ended
-   *   it, before it changes the lesson: a press that finished it, or its only
-   *   press being dropped, which leaves nothing of it. It is then no longer under way
+   * @param over for the drawing to call when it has ended itself, before it
+   *   changes the lesson: by one of its presses that finished it, by its only
+   *   press being dropped, which leaves nothing of it, or because it was kept
+   *   by what was done next. It is then no longer under way, and a press of it
+   *   that is still held is dropped
    */
   begin?(pointer: PagePointer, over: () => void): Drawing | void;
-  doubleClick?(pointer: PagePointer): void;
+  /**
+   * A double-click on the page area. Gives back a drawing if it starts one,
+   * as a double-click on a picture starts cropping it. The two presses that
+   * made the double-click were not the drawing's: its first is the next.
+   *
+   * @param over as for `begin`
+   */
+  doubleClick?(pointer: PagePointer, over: () => void): Drawing | void;
 }

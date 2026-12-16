@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte';
 import { clipAssets, isShapeObject, isTextObject, parseClip, serializeClip } from '../format';
 import type {
   AssetMap,
@@ -66,7 +67,7 @@ import type {
 import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
 import type { Elsewhere, KeepNew } from './elsewhere';
-import type { EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
+import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
 /** What a session has to be given, because it cannot work it out from the lesson. */
 export interface SessionOptions {
@@ -147,6 +148,8 @@ export class Session implements Workspace {
    */
   #chosenBy: { row: string; selection: readonly string[] } | null = null;
   #editing = $state.raw<{ handle: EditingHandle; objectId: string | null } | null>(null);
+  /** The picture being cropped, if one is. It and a text box being typed in are never both open. */
+  #cropping = $state.raw<{ handle: CroppingHandle; objectId: string } | null>(null);
   /** The formatting of the box being typed in, which is not in the lesson yet. */
   #draftStyle = $state.raw<TextStyle | null>(null);
   /** The formatting the next new text box starts with. */
@@ -954,9 +957,9 @@ export class Session implements Workspace {
     return this.#editing !== null;
   }
 
-  /** The saved box being edited, if the edit is not of a new box. */
+  /** The saved object that is being edited in place: a text box typed in, if it is not a new one, or a picture being cropped. */
   get editingObjectId(): string | null {
-    return this.#editing?.objectId ?? null;
+    return this.#editing?.objectId ?? this.#cropping?.objectId ?? null;
   }
 
   beginEditing(handle: EditingHandle, objectId: string | null, style: TextStyle): void {
@@ -973,6 +976,32 @@ export class Session implements Workspace {
 
   finishEditing(): void {
     this.#editing?.handle.commit();
+    this.keepCrop();
+  }
+
+  // ---- Cropping a picture ----
+
+  beginCropping(handle: CroppingHandle, objectId: string): void {
+    this.finishEditing();
+    this.#cropping = { handle, objectId };
+    this.#selection = [objectId];
+    // The window is brought up to date here and now. A crop is dropped when the page changes under it, and
+    // the page can have changed just before it began, by a typed number its field then applied: that is not under it.
+    flushSync();
+  }
+
+  endCropping(): void {
+    this.#cropping = null;
+  }
+
+  /**
+   * Saves the crop of a picture that is being cropped, if one is, and leaves
+   * a text box being typed in alone. A shortcut that does its work while a
+   * text box is typed in, or leaves the box its key, still keeps a crop
+   * before it does anything: see `App`.
+   */
+  keepCrop(): void {
+    this.#cropping?.handle.commit();
   }
 
   /** True when the text controls have something to act on. */

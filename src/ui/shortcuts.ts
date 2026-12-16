@@ -35,10 +35,12 @@ const CLIPBOARD_EVENTS: readonly ClipboardEventName[] = ['copy', 'cut', 'paste']
  * @param context what the window is doing. While a text box on the page is
  *   being typed in, it says so, and single-key shortcuts stay off wherever the
  *   keyboard focus happens to be.
+ * @param before told when a shortcut is about to run, so that whatever the
+ *   window has open that a shortcut is not for can be finished first
  * @param released told when the key of the shortcut that ran last is let go,
  *   or that is cut short
  */
-export function listenForShortcuts(handlers: ShortcutHandlers, context: () => KeyContext, released: () => void): () => void {
+export function listenForShortcuts(handlers: ShortcutHandlers, context: () => KeyContext, before: () => void, released: () => void): () => void {
   /** The key whose shortcut ran last, until it is let go. */
   let down: string | null = null;
   const letGo = (): void => {
@@ -60,6 +62,7 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
     if (!action) return;
     event.preventDefault();
     down = event.key;
+    before();
     handlers[action]();
   };
   const onKeyUp = (event: KeyboardEvent): void => {
@@ -74,6 +77,7 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
     if (!action || !event.clipboardData) return;
     // The app's own copy or paste takes the place of the browser's. A copy that puts nothing on the clipboard leaves it as it was.
     event.preventDefault();
+    before();
     handlers[action](event.clipboardData);
   };
 

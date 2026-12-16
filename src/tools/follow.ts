@@ -1,6 +1,9 @@
 import { isTextTarget } from '../text-target';
 import type { Drawing, Dropped, Gesture } from './types';
 
+/** How far the pointer must travel before a press on an object or a handle becomes a drag, in screen pixels. */
+export const DRAG_THRESHOLD = 3;
+
 type HeldKey = 'option' | 'shift' | 'command';
 
 /**

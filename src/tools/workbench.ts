@@ -23,7 +23,8 @@ import type { Drawing, Gesture, PagePointer, Tool, ToolId, Workspace } from './t
  * that started it: another pointer pressing meanwhile starts nothing.
  *
  * A tool can also start a drawing that is made over several presses, as a
- * polygon is drawn corner by corner. While one is under way every press on
+ * polygon is drawn corner by corner, and a picture is cropped by its handles.
+ * While one is under way every press on
  * the page is the drawing's, and each is followed to its lift as a gesture.
  * The drawing is followed between them too, until it is finished or dropped.
  *
@@ -176,12 +177,19 @@ export class Workbench {
     }
 
     const tool = this.#tool;
-    const drawing = tool.begin?.(pointer, () => this.#drawing?.ended());
+    const drawing = tool.begin?.(pointer, this.#drawingOver);
     if (!drawing) return tool.pointerDown(pointer);
     this.#followDrawing(drawing);
     // The press that started it is its first.
     return drawing.press(pointer);
   }
+
+  /** For a drawing to say that it has ended itself. A press of its own that is still held goes with it. */
+  #drawingOver = (): void => {
+    if (!this.#drawing) return;
+    this.#gesture?.drop();
+    this.#drawing.ended();
+  };
 
   /**
    * Follows a drawing made over several presses until it is finished or
@@ -259,7 +267,10 @@ export class Workbench {
     // The double-click that finished a drawing did that and nothing else, whatever tool finishing left in hand.
     if (this.#endedByPress) return;
     if (this.#editing.element || this.#view.overlay.isCover(event.target)) return;
-    this.#tool.doubleClick?.(this.#pointer(event));
+    // Nor is one made while something is being done over several presses: its presses were for that.
+    if (this.#drawing) return;
+    const drawing = this.#tool.doubleClick?.(this.#pointer(event), this.#drawingOver);
+    if (drawing) this.#followDrawing(drawing);
   };
 
   #pointer(event: MouseEvent): PagePointer {

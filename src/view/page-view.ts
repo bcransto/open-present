@@ -147,7 +147,7 @@ export class PageView {
   /**
    * The object whose handles show: the selected object, when there is just
    * the one and it is there to be resized and turned. That is while preparing
-   * with the Select tool, and not while it is being typed in. A locked object
+   * with the Select tool, and not while it is being typed in or cropped. A locked object
    * shows none unless locks are being ignored, and neither does a kind from a
    * newer build. Several objects are not resized or turned together, so
    * several selected show none.

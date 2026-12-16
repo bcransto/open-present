@@ -13,7 +13,7 @@ import { createTextElement, drawTextObject } from './text-box';
 export interface ObjectLayerState {
   /** Ids of the selected objects. */
   selection: readonly string[];
-  /** The object being edited in place, which is hidden while its editor stands in for it. */
+  /** The object being edited in place, a text box typed in or a picture being cropped, which is hidden while its editor stands in for it. */
   editingId: string | null;
   /** True while teaching, when an object is drawn as far from its own place as it has been moved in class. */
   teaching: boolean;
@@ -229,6 +229,11 @@ export class ObjectLayer {
   /** The element drawn for an object, if it is on the page being shown. */
   elementFor(id: string): HTMLElement | undefined {
     return this.#drawn.get(id)?.element;
+  }
+
+  /** The file of a picture as it is drawn on the page, or `null` if there is none: it is no picture, or its file is missing or cannot be drawn. */
+  pictureDrawnFor(id: string): HTMLImageElement | null {
+    return this.elementFor(id)?.querySelector('img') ?? null;
   }
 
   /** Removes every element, for when another page is shown. */
