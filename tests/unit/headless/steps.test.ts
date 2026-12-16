@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8 } from 'fflate';
 import { parseClip, validateLesson, writeLessonFile } from '../../../src/format';
-import type { InkObject, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
+import type { ImageObject, InkObject, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
 import { describeLesson, runSteps, shownAfterTaps } from '../../../src/headless/steps';
 import type { Step, StepContext } from '../../../src/headless/steps';
 import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn, readLibraryItem, updateObject } from '../../../src/model';
@@ -1162,7 +1162,7 @@ describe('a picture, from steps', () => {
     // There is no step that crops, so the lesson is given one that is cropped already.
     const crop = { x: 0.25, y: 0, width: 0.5, height: 1 };
     context.doc.execute(updateObject(context.doc.lesson.pages[0]!.id, 'o1', { crop }));
-    const { x, y, width, height } = pictureOn(context);
+    const { x, y, width, height } = pictureOn(context) as ImageObject;
     expect(described()).toMatchObject({ cropped: crop, box: { left: x, top: y, width, height } });
     runSteps(context, [{ do: 'flipObject', id: 'o1', across: 'horizontal' }, { do: 'setAngle', id: 'o1', angle: 90 }, { do: 'duplicateObjects', ids: ['o1'] }]);
     expect(describeLesson(context.doc.lesson, measureText).pages[0]!.objects.map((object) => object.cropped)).toEqual([crop, crop]);
