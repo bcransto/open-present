@@ -337,6 +337,30 @@ test.describe('saving to the library', () => {
     expect(placed).toMatchObject({ type: 'image', flipHorizontal: true });
   });
 
+  test('keeps a cropped picture cropped: in the item’s file, in its small picture in the panel, and where it is placed', async ({ page }) => {
+    await onPage(page).and(page.locator('[data-object-id="o5"]')).dblclick();
+    const handle = (await page.locator('.op-crop-handle[data-handle="right"]').boundingBox())!;
+    const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 15, y, { steps: 3 });
+    await page.mouse.up();
+    // Opening the library is a press elsewhere, which keeps the crop.
+    await openLibrary(page);
+    await expect(page.locator('.op-page [data-object-id="o5"]')).toContainClass('is-cropped');
+    await saveSelection(page, 'Cropped');
+    const [saved] = (await itemFile(page, 'Cropped.op')).lesson.pages[0]!.objects as [ImageObject];
+    expect(saved.crop).toMatchObject({ x: 0, y: 0, height: 1 });
+    expect(saved.crop!.width).toBeLessThan(1);
+    await expect(item(page, 'Cropped').locator('.op-image')).toContainClass('is-cropped');
+
+    await secondPage(page);
+    await item(page, 'Cropped').click();
+    await expect(onPage(page)).toHaveCount(1);
+    const [placed] = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects as [ImageObject];
+    expect(placed).toMatchObject({ type: 'image', width: saved.width, height: saved.height, crop: saved.crop });
+  });
+
   test('gives the file a name a file can have', async ({ page }) => {
     await openLibrary(page);
     await pick(page, 'o3');
