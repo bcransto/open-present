@@ -166,10 +166,12 @@ export class PenRules<T> {
    * Takes the latest from a pen that is not this window's to answer to. If it
    * is touching or has its button pressed, it must lift before it is listened
    * to here: a pen drawn in from outside the window starts nothing at its edge.
+   * It has lifted only once its tip has been up for `LIFTED`, here as in
+   * `take`: a button let go over this window may have been held in another.
    */
-  elsewhere(pen: PenPlaced): void {
+  elsewhere(pen: PenPlaced, now: number): void {
     if (pen.inRange && (pen.tip || pen.barrel)) this.#resting.set(pen.pen, null);
-    else this.#resting.delete(pen.pen);
+    else this.#stillResting(pen, now);
   }
 
   /** When `wake` next has something to do, if it will. */

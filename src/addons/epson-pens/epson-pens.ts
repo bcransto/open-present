@@ -348,7 +348,7 @@ export class EpsonPens {
       this.#lose();
       this.#leave();
       // Placed or not, a pen that is touching now must lift before it is listened to here.
-      this.#rules.elsewhere({ ...report, clientX: 0, clientY: 0 });
+      this.#rules.elsewhere({ ...report, clientX: 0, clientY: 0 }, performance.now());
       return;
     }
     const now = performance.now();
@@ -365,7 +365,7 @@ export class EpsonPens {
       this.#turns.over(pen.pen, busy(), now);
     } else {
       if (busy()) this.#lose();
-      this.#rules.elsewhere(pen);
+      this.#rules.elsewhere(pen, now);
     }
     if (!over || !pen.inRange) this.#turns.gone(pen.pen);
     this.#setAlarm();

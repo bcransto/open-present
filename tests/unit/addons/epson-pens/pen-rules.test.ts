@@ -4,6 +4,8 @@ import { DRAG, LONG_PRESS } from '../../../../src/addons/epson-pens/pen-button';
 import type { Surface } from '../../../../src/addons/epson-pens/pen-pointer';
 import { LIFTED, PenRules, SILENT } from '../../../../src/addons/epson-pens/pen-rules';
 import type { PenPlaced } from '../../../../src/addons/epson-pens/pen-rules';
+import { PenTurns } from '../../../../src/addons/epson-pens/pen-turns';
+import type { Said } from '../../../../src/addons/epson-pens/pen-turns';
 
 /**
  * A stand-in for the page and the app together. The page is everything left
@@ -276,5 +278,69 @@ describe('a hold of the button', () => {
     expect(seen.slice(-2)).toEqual(['pointercancel pen1 10,10', 'rubbed out']);
     expect(rules.busy).toBeNull();
     expect(rules.wakeAt).toBeNull();
+  });
+});
+
+describe('a pen that is another window’s to answer to', () => {
+  it('is not listened to here until its tip has been up long enough to have really lifted', () => {
+    const { rules, seen } = board();
+    rules.elsewhere(at(1, 10, 10, 'held'), 0);
+    // The button is let go with the tip on the wall, and the projector makes up a lift.
+    rules.elsewhere(at(1, 10, 10, 'near'), 100);
+    rules.take(at(1, 10, 10, 'down'), 125);
+    rules.take(at(1, 60, 10, 'down'), 135);
+    expect(seen).toEqual([]);
+
+    rules.elsewhere(at(1, 10, 10, 'near'), 200);
+    rules.take(at(1, 10, 10, 'near'), 200 + LIFTED);
+    rules.take(at(1, 10, 10, 'down'), 210 + LIFTED);
+    expect(only(seen, 'pointerdown')).toHaveLength(1);
+  });
+
+  it('is listened to here at once if it never touched, or has left the screen', () => {
+    const { rules, seen } = board();
+    rules.elsewhere(at(1, 10, 10, 'near'), 0);
+    rules.take(at(1, 10, 10, 'down'), 10);
+    expect(only(seen, 'pointerdown')).toHaveLength(1);
+    rules.elsewhere(at(2, 10, 10, 'down'), 20);
+    rules.take(at(1, 10, 10, 'gone'), 30);
+    rules.elsewhere(at(2, 10, 10, 'gone'), 40);
+    rules.take(at(2, 10, 10, 'down'), 50);
+    expect(only(seen, 'pointerdown')).toHaveLength(2);
+  });
+
+  it('leaves no dot in the window in front when it rubs out from the one beneath and its button is let go over the front one', () => {
+    // The front window covers the part left of 500. Each is told at once what the other says.
+    const windows = [
+      { ...board(), covers: (x: number) => x < 500, turns: new PenTurns('front', 2, (said: Said) => windows[1]!.turns.heard(said, now)) },
+      { ...board(), covers: () => true, turns: new PenTurns('beneath', 1, (said: Said) => windows[0]!.turns.heard(said, now)) },
+    ];
+    let now = 0;
+    const report = (pen: PenPlaced, when: number): void => {
+      now = when;
+      for (const { rules, turns, covers } of windows) {
+        const busy = (): boolean => rules.busy === pen.pen;
+        const over = busy() || covers(pen.clientX);
+        if (over) turns.over(pen.pen, busy(), now);
+        if (over && turns.ours(pen.pen, now)) {
+          rules.take(pen, now);
+          turns.over(pen.pen, busy(), now);
+        } else rules.elsewhere(pen, now);
+        if (!over || !pen.inRange) turns.gone(pen.pen);
+      }
+    };
+    const [front, beneath] = windows as [(typeof windows)[0], (typeof windows)[0]];
+    report(at(1, 800, 10, 'near'), 0);
+    report(at(1, 800, 10, 'held'), 10);
+    report(at(1, 600, 10, 'held'), 20);
+    report(at(1, 300, 10, 'held'), 30);
+    expect(beneath.seen).toContain('rub out');
+    report(at(1, 300, 10, 'near'), 40);
+    report(at(1, 300, 10, 'near'), 50);
+    report(at(1, 300, 10, 'down'), 65);
+    report(at(1, 300, 10, 'down'), 75);
+    report(at(1, 300, 10, 'gone'), 85);
+    expect(beneath.seen.at(-1)).toBe('rubbed out');
+    expect(only(front.seen, 'pointerdown')).toEqual([]);
   });
 });
