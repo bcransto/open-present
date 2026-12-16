@@ -132,33 +132,41 @@ An SVG that says what its own proportions are keeps them when its box is pulled 
 it is drawn in the middle of the box, where a PNG or a JPEG would be stretched to fill it.
 
 **Cropping a picture.** In Prep, with the Select tool, a double-click on a picture crops it. Eight
-black handles appear, at the corners and the sides of the part that shows, in place of the white ones
-it is resized by. The whole picture is seen meanwhile, with what is cropped away dimmed, even where
-it runs over the edge of the page. Dragging a handle crops that side, or brings back what was
-cropped off it. What still shows stays just where it was on the page and as big as it was, however
-the picture is turned, flipped, stretched or cropped already. `Return` keeps the crop, and so does a
-click anywhere but on the picture. `Esc` drops it and leaves the picture as it was. However many
-handles were dragged it is one step to undo, and a crop that changes nothing is none.
+black handles appear, at the corners and the sides of the part that shows, in place of the white
+ones it is resized by. The whole picture is seen meanwhile, with what is cropped away dimmed, even
+where it runs over the edge of the page. Anything else that hangs over the edge is seen in full
+meanwhile too. Dragging a handle crops that side, or brings back what was cropped off it. What still
+shows stays just where it was on the page and as big as it was, however the picture is turned,
+flipped, stretched or cropped already. `Return` keeps the crop, and so does a click anywhere but on
+the picture. `Esc` drops it and leaves the picture as it was. However many handles were dragged it
+is one step to undo, and a crop that changes nothing is none.
 
 The picture's file is kept whole in the lesson, so a double-click later shows all of it again, to be
 cropped another way or not at all. One cropped back to its edges is saved as if it had never been
-cropped. A lesson with a cropped picture is therefore no smaller, and whoever has the file can see
-what was cropped away.
+cropped, where it was before, unless a crop had to bring it back onto the page, as below. A lesson
+with a cropped picture is therefore no smaller, and whoever has the file can see what was cropped
+away.
 
 - **The handles.** One stops at the edge of the picture, and a point short of the side opposite, so
   two cannot be dragged past each other. It does not stop at the edge of the page, since what was
-  cropped away can lie past it. A crop is not pulled into line with anything, and Shift and Option do
-  nothing to it. If the part that was on the page is all cropped away, the picture is brought back
-  until ten points of it are on the page. A press that moves less than three pixels is no drag. On a
-  small picture the handles are smaller. `Esc` while one is held puts that handle back and goes on
-  cropping. A press on the picture that misses the handles does nothing, on what shows or on what is
-  dimmed: it does not move the picture.
+  cropped away can lie past it. A crop is not pulled into line with anything, and Shift and Option
+  do nothing to it. A part that is all on the page never moves, however thin it is. The one time a
+  crop moves a picture is when it hangs over the edge of the page and the crop leaves less than ten
+  points of it there. Then it is brought back until ten points are, or all of it if what shows is
+  smaller than that. It stays where that put it, even when it is cropped back to its edges. A press
+  that moves less than three pixels is no drag. On a small picture the handles are smaller. `Esc`
+  while one is held puts that handle back and goes on cropping. A press on the picture that misses
+  the handles does nothing, on what shows or on what is dimmed: it does not move the picture.
 - **What else keeps a crop.** Anything else that is done: a press on a button or in a panel, turning
   the page, choosing a tool, going to Teach, saving, opening another lesson, moving the keyboard on
-  with `Tab`, and any shortcut. The crop is kept first, and then that does what it does to the picture
-  as cropped. So `⌘Z` takes back the crop that was being made, the whole of it, and `⇧⌘Z` brings it
-  again; `Delete` deletes the picture, and Undo gives it back cropped; an arrow key nudges it; and a
-  copy of it is cropped. A handle still held then goes back to where that drag began.
+  with `Tab`, and any shortcut. The crop is kept first, and then that does what it does to the
+  picture as cropped. So `⌘Z` takes back the crop that was being made, the whole of it, and `⇧⌘Z`
+  brings it again; `Delete` deletes the picture, and Undo gives it back cropped; an arrow key nudges
+  it; and a copy of it is cropped. A handle still held then goes back to where that drag began. The
+  Undo button does as `⌘Z` does, even if it was grey until the crop was kept. Redo has nothing to
+  bring back once a crop has changed something, as after any change. Closing the window or loading
+  it again is not among these: a crop that has not been kept is lost with it, as words still being
+  typed in a text box are.
 - **Which pictures.** One at a time, whatever else is selected. A picture in a group is cropped alone,
   and stays in it. After `Return`, `Esc` or a click on the page what is selected is what a click on the
   picture would select, its whole group. After anything else it is the picture alone, so that a
@@ -854,14 +862,18 @@ turns, lines up or picks up a picture goes by that box and knows nothing of the 
 a picture and cropping it do. The file inside the lesson is kept whole.
 
 The fractions are saved as they are worked out, and are not rounded. It is the points that are
-rounded: the whole picture, and the part of it that shows, are put on the hundredths of a point,
-and the fractions say exactly where one is in the other. So however often a picture is cropped it
-does not drift, and one cropped back to the whole is saved as the same text as before it was ever
-cropped, if its numbers were on the hundredths, as every one the app gives is. A crop of a picture
-that is turned puts the corner of what shows on the hundredths, so what shows can be as much as
-half a hundredth of a point from where it was, each way, and no more however many crops are made.
-One more hundredth can be put on once, by the first crop after a cropped picture has been resized or
-turned, when the whole of it is put on the hundredths again.
+rounded: the whole picture, and the part of it that shows, are put on the hundredths of a point, and
+the fractions say exactly where one is in the other. So however often a picture is cropped it does
+not drift, and one cropped back to the whole is saved as the same text as before it was ever
+cropped, if its numbers were on the hundredths, as every one the app gives is, and no crop had to
+bring it back onto the page. A crop of a picture that is turned puts the corner of what shows on the
+hundredths, so what shows can be as much as half a hundredth of a point from where it was, each way,
+and no more however many crops are made. The first crop after a cropped picture has been resized or
+turned puts the whole of it on the hundredths again, which can move what shows a little more, once:
+by less than a hundredth of a point each way for an upright picture, no more than a hundredth for
+one that has only been turned, and less than a fortieth of a point for a turned one that has been
+resized. However many crops follow, it comes to no more than that. `src/model/crop.ts` shows how
+those are worked out.
 
 The field was added to version 2 without moving the version. A picture that is not cropped has no
 such field, one cropped back to the whole loses it, and a crop that is the whole picture is never
