@@ -717,4 +717,65 @@ test.describe("an Epson projector's pens, with more than one lesson open", () =>
     await penStroke(page, 1, [100, 200], [300, 200]);
     await expect(ink(page)).toHaveCount(0);
   });
+
+  test('go at once to the window beneath when the one that had the pen is hidden', async ({ page }) => {
+    const second = await another(page);
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    await comesToFront(second);
+    for (const one of [page, second]) await pen(one, 1, 'near', box.x + 100, box.y + 200);
+    // Long enough for the two to have heard each other: the second has the pen.
+    await page.waitForTimeout(50);
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(0);
+
+    await pen(second, 1, 'near', box.x + 100, box.y + 300);
+    await page.waitForTimeout(50);
+    // It is hidden, and hears nothing more from the pen.
+    await show(second, 'hidden');
+    await page.waitForTimeout(50);
+    await penStroke(page, 1, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('drop the stroke under way as soon as another window turns out to have the pen', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    const drawing = page.locator('.op-ink-drawing');
+    await pen(page, 1, 'down', box.x + 100, box.y + 200);
+    await pen(page, 1, 'down', box.x + 200, box.y + 200);
+    await expect(drawing).toHaveCount(1);
+    // Another window had begun as well, and what it said arrives only now. No report follows it.
+    await page.evaluate(() => {
+      const other = new BroadcastChannel('openpresent.epson-pens');
+      other.postMessage({ window: 'another', pen: 1, over: true, busy: true, front: Date.now() + 60_000 });
+    });
+    await expect(drawing).toHaveCount(0);
+    await pen(page, 1, 'gone', box.x + 200, box.y + 200);
+    await expect(ink(page)).toHaveCount(0);
+  });
+
+  test('finish a stroke, and rubbing out, carried out of the window and let go there', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    const outside = page.viewportSize()!.width + 50;
+    await pen(page, 1, 'down', box.x + 100, box.y + 200);
+    await pen(page, 1, 'down', box.x + 300, box.y + 200);
+    await pen(page, 1, 'down', outside, box.y + 200);
+    await pen(page, 1, 'near', outside, box.y + 200);
+    await expect(ink(page)).toHaveCount(1);
+    await pen(page, 1, 'gone', outside, box.y + 200);
+
+    await pressButton(page, 1, box.x + 200, box.y + 100);
+    await pen(page, 1, 'held', box.x + 200, box.y + 200);
+    await pen(page, 1, 'held', box.x + 200, box.y + 300);
+    await expectTool(page, 'Eraser');
+    await pen(page, 1, 'held', outside, box.y + 300);
+    await letGo(page, 1, outside, box.y + 300);
+    await expect(ink(page)).toHaveCount(0);
+    await expectTool(page, 'Pen');
+    // Nothing is left under way: the pen draws again.
+    await penStroke(page, 1, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(1);
+  });
 });
