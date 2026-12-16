@@ -10,6 +10,11 @@
  * the projector itself, and where the Mac's displays are, so that the
  * projector's picture can be found on the desktop.
  *
+ * Chrome gives every report to every tab that has opened the projector. Only
+ * one may answer: a tab that is showing, in a window on the projector, with
+ * the pen over it, and of two such windows the one in front. See
+ * `projector.ts` and `pen-turns.ts`.
+ *
  * Chrome's parts are looked up on `navigator` and `window` each time they are
  * wanted, and are described here only as far as they are used. So nothing
  * happens in a browser without them, and a test can put stand-ins there.
@@ -19,9 +24,12 @@ import { EPSON, readPenReport } from './epson';
 import type { PenNumber } from './epson';
 import type { Sent, SentWith, Surface } from './pen-pointer';
 import { PenRules } from './pen-rules';
-import type { PensDo } from './pen-rules';
+import type { PenPlaced, PensDo } from './pen-rules';
+import { PenTurns, isSaid } from './pen-turns';
 import { guessCorner, placeInWindow } from './place';
-import type { DesktopPoint, DisplayBox } from './place';
+import type { DesktopPoint } from './place';
+import { chooseProjector, findProjector, readChosen } from './projector';
+import type { ChosenDisplays, Display } from './projector';
 
 // ---- Chrome's parts, as far as they are used ----
 
@@ -45,9 +53,6 @@ interface Hid {
   requestDevice(options: { filters: Array<{ vendorId: number }> }): Promise<HidDevice[]>;
   addEventListener(type: 'connect' | 'disconnect', listener: (event: { device: HidDevice }) => void): void;
 }
-interface Display extends DisplayBox {
-  label: string;
-}
 interface Displays {
   screens: Display[];
   currentScreen: Display;
@@ -61,6 +66,20 @@ const displays = (): Promise<Displays> | undefined =>
 /** True if a device says it is a pen: the projector's touch screen and its other parts do not. */
 const isPen = (device: HidDevice): boolean =>
   device.vendorId === EPSON && device.collections.some((part) => part.usagePage === 0x0d && part.usage === 0x02);
+
+/** Where the display the teacher chose as the projector is remembered, for every window on this Mac. */
+const CHOSEN_KEY = 'openpresent.epson-pens.display';
+/** What the windows of the app say to each other about the pens goes by this name. */
+const CHANNEL = 'openpresent.epson-pens';
+
+function chosenBefore(): ChosenDisplays {
+  try {
+    return readChosen(localStorage.getItem(CHOSEN_KEY));
+  } catch {
+    // Without the browser's storage nothing is remembered, and the projector is known only by its name.
+    return {};
+  }
+}
 
 /** The pens' pointers are numbered from here, well clear of the mouse and of fingers. */
 const FIRST_POINTER_ID = 9001;
@@ -96,7 +115,7 @@ const FROM_A_MOUSE = [
 const LETTING_GO: readonly string[] = ['pointerup', 'pointercancel', 'mouseup'];
 
 /** What came of asking Chrome for the projector. */
-export type Connected = 'both' | 'one' | 'none' | 'no-displays';
+export type Connected = 'both' | 'one' | 'none' | 'no-displays' | 'which-display';
 
 /** What the app does for the pens, and is told about them. */
 export interface PensNeed extends PensDo {
@@ -106,6 +125,8 @@ export interface PensNeed extends PensDo {
    * can put that right, so the teacher has to be told.
    */
   unplaced(): void;
+  /** Told when a pen is used and none of the displays is known to be the projector, the first time. */
+  whichDisplay(): void;
 }
 
 export class EpsonPens {
@@ -118,6 +139,13 @@ export class EpsonPens {
   /** True once the teacher has been told the pens cannot be placed, until they can be or are unplugged. */
   #toldUnplaced = false;
   #watchingPermission = false;
+  /** The displays the teacher has said are the projector. */
+  #chosen = chosenBefore();
+  /** True once the teacher has been told that no display is known to be the projector. */
+  #toldWhichDisplay = false;
+  /** What the app's other windows are told about the pens, and what they say. */
+  readonly #channel = new BroadcastChannel(CHANNEL);
+  readonly #turns = new PenTurns(crypto.randomUUID(), document.hasFocus() ? Date.now() : 0, (said) => this.#channel.postMessage(said));
   /** Where the window's corner was last known to be exactly, and where the window was then. */
   #corner: { at: DesktopPoint; screenX: number; screenY: number } | null = null;
   /** The keys held, which a mouse's events would carry and the pens' must too. */
@@ -142,7 +170,9 @@ export class EpsonPens {
   stop(): void {
     if (this.#stopping.signal.aborted) return;
     this.#lose();
+    this.#leave();
     this.#stopping.abort();
+    this.#channel.close();
     this.#near.clear();
   }
 
@@ -182,6 +212,7 @@ export class EpsonPens {
     for (const device of picked) await this.#open(device);
     if (this.#opened.size === 0) return 'none';
     if (!(await this.#ready(true))) return 'no-displays';
+    if (!this.#chooseDisplay()) return 'which-display';
     return this.#opened.size >= 2 ? 'both' : 'one';
   }
 
@@ -211,13 +242,13 @@ export class EpsonPens {
    * @returns true if the pens can be placed
    */
   async #ready(asked: boolean): Promise<boolean> {
-    if (this.#opened.size === 0) return false;
+    if (this.#opened.size === 0 || this.#stopping.signal.aborted) return false;
     if (!this.#displays && (asked || (await this.#mayAskForDisplays()))) await this.#findDisplays();
     if (this.#displays) {
       this.#toldUnplaced = false;
       return true;
     }
-    if (!asked && !this.#toldUnplaced) {
+    if (!asked && !this.#toldUnplaced && !this.#stopping.signal.aborted) {
       this.#toldUnplaced = true;
       this.#does.unplaced();
     }
@@ -258,14 +289,43 @@ export class EpsonPens {
   }
 
   /**
+   * Makes sure it is known which display is the projector, as the teacher
+   * asks for the pens. If none says so by its name, it is the one this window
+   * is on.
+   *
+   * @returns false if it is still not known, as when the window is on the Mac's own display
+   */
+  #chooseDisplay(): boolean {
+    const all = this.#displays;
+    if (!all) return false;
+    const chosen = chooseProjector(all.currentScreen, all.screens, this.#chosen);
+    if (chosen && !findProjector(all.screens, {})) {
+      this.#chosen = chosen;
+      try {
+        localStorage.setItem(CHOSEN_KEY, JSON.stringify(chosen));
+      } catch {
+        // It is known until this window closes.
+      }
+    }
+    return findProjector(all.screens, this.#chosen) !== null;
+  }
+
+  /**
    * The display the projector shows, if the window is on it. The pens mean
    * nothing to a window on another display.
    */
   #projector(): Display | null {
     const all = this.#displays;
     if (!all) return null;
+    const projector = findProjector(all.screens, this.#chosen);
+    if (!projector) {
+      if (!this.#toldWhichDisplay) {
+        this.#toldWhichDisplay = true;
+        this.#does.whichDisplay();
+      }
+      return null;
+    }
     const here = all.currentScreen;
-    const projector = all.screens.find((screen) => /epson/i.test(screen.label)) ?? here;
     return projector.left === here.left && projector.top === here.top ? projector : null;
   }
 
@@ -281,18 +341,40 @@ export class EpsonPens {
     if (this.#stopping.signal.aborted) return;
     const report = readPenReport(event.reportId, event.data);
     if (!report) return;
-    const projector = this.#projector();
+    // A tab behind another hears the pens as well, and is not what the teacher is writing on.
+    const projector = document.visibilityState === 'visible' ? this.#projector() : null;
     if (!projector) {
       this.#near.clear();
       this.#lose();
+      this.#leave();
+      // Placed or not, a pen that is touching now must lift before it is listened to here.
+      this.#rules.elsewhere({ ...report, clientX: 0, clientY: 0 });
       return;
     }
     const now = performance.now();
     if (report.inRange) this.#near.set(report.pen, now);
     else this.#near.delete(report.pen);
     const [clientX, clientY] = placeInWindow(report.x, report.y, projector, this.#windowCorner());
-    this.#rules.take({ pen: report.pen, tip: report.tip, barrel: report.barrel, inRange: report.inRange, clientX, clientY }, now);
+    const pen: PenPlaced = { pen: report.pen, tip: report.tip, barrel: report.barrel, inRange: report.inRange, clientX, clientY };
+    const busy = (): boolean => this.#rules.busy === pen.pen;
+    // What was begun in the window may be carried out of it, as with a mouse.
+    const over = busy() || (clientX >= 0 && clientY >= 0 && clientX < window.innerWidth && clientY < window.innerHeight);
+    if (over) this.#turns.over(pen.pen, busy(), now);
+    if (over && this.#turns.ours(pen.pen, now)) {
+      this.#rules.take(pen, now);
+      this.#turns.over(pen.pen, busy(), now);
+    } else {
+      if (busy()) this.#lose();
+      this.#rules.elsewhere(pen);
+    }
+    if (!over || !pen.inRange) this.#turns.gone(pen.pen);
     this.#setAlarm();
+  }
+
+  /** Tells the app's other windows that no pen is over this one. */
+  #leave(): void {
+    this.#turns.gone(1);
+    this.#turns.gone(2);
   }
 
   /**
@@ -363,6 +445,38 @@ export class EpsonPens {
     };
     window.addEventListener('keydown', keys, { capture: true, signal });
     window.addEventListener('keyup', keys, { capture: true, signal });
+    window.addEventListener('focus', () => this.#turns.cameToFront(Date.now()), { signal });
+    // Another tab is in front of this one now, and what a pen was in the middle of here is over.
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'visible') return;
+        this.#near.clear();
+        this.#lose();
+        this.#leave();
+      },
+      { signal },
+    );
+    // The projector may be chosen in another window.
+    window.addEventListener(
+      'storage',
+      (event) => {
+        if (event.key === CHOSEN_KEY || event.key === null) this.#chosen = chosenBefore();
+      },
+      { signal },
+    );
+    this.#channel.addEventListener(
+      'message',
+      (event: MessageEvent<unknown>) => {
+        if (!isSaid(event.data)) return;
+        const now = performance.now();
+        this.#turns.heard(event.data, now);
+        // Two windows may both have begun before either heard the other. One of them gives it up.
+        const busy = this.#rules.busy;
+        if (busy !== null && !this.#turns.ours(busy, now)) this.#lose();
+      },
+      { signal },
+    );
     // A key let go while another window is in front is never heard of.
     window.addEventListener(
       'blur',

@@ -63,6 +63,11 @@ async function fakeProjector(page: Page): Promise<void> {
       height: 32767,
     };
 
+    // The Mac's own display, beside the projector, for a test that asks for one.
+    const own = { label: 'Built-in Display', left: -5000, top: 0, width: 1470, height: 956, isPrimary: true, isInternal: true };
+    const unnamed = localStorage.getItem('projector.unnamed') !== null;
+    if (unnamed) display.label = '';
+
     // How the window is to open, which lasts through a reload.
     if (sessionStorage.getItem('projector.addonOff') === null) localStorage.setItem('openpresent.addons', '["epson-pens"]');
     else if (sessionStorage.getItem('projector.addonOff') === '1') {
@@ -92,7 +97,12 @@ async function fakeProjector(page: Page): Promise<void> {
       getScreenDetails: async () => {
         if (!allowed) throw new DOMException('Permission denied.', 'NotAllowedError');
         state.placed = true;
-        return { screens: [display], currentScreen: display };
+        return {
+          screens: unnamed ? [own, display] : [display],
+          get currentScreen() {
+            return sessionStorage.getItem('projector.onOwnDisplay') === null ? display : own;
+          },
+        };
       },
       __projector: {
         ready: () => state.placed && listeners.size === 2,
@@ -562,5 +572,129 @@ test.describe("an Epson projector's pens, as an add-on", () => {
     // The page is not left waiting for the mouse, so the pen draws.
     await penStroke(page, 1, [100, 100], [200, 100], [300, 100]);
     await expect(ink(page)).toHaveCount(2);
+  });
+});
+
+test.describe("an Epson projector's pens, with more than one lesson open", () => {
+  const ready = (page: Page) => page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+  /** Opens a second window of the app beside the first. Both hear every report a test gives them. */
+  const another = async (page: Page): Promise<Page> => {
+    const second = await page.context().newPage();
+    await fakeDisk(second);
+    await fakeProjector(second);
+    await second.goto('./');
+    await expect(sheet(second)).toBeVisible();
+    await ready(second);
+    return second;
+  };
+  /** Puts a tab behind another, or in front again, as Chrome tells the page of it. */
+  const show = (page: Page, state: 'visible' | 'hidden') =>
+    page.evaluate((now) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => now });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  const comesToFront = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+  const connect = async (page: Page): Promise<void> => {
+    await page.getByRole('button', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: 'Connect Epson Pens…' }).click();
+  };
+
+  test('leave a tab behind another alone, stroke and button', async ({ page }) => {
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(1);
+
+    await show(page, 'hidden');
+    await penStroke(page, 1, [100, 300], [300, 300]);
+    await pressButton(page, 1, 400, 300);
+    await letGo(page, 1, 400, 300);
+    await expect(ink(page)).toHaveCount(1);
+
+    await show(page, 'visible');
+    await penStroke(page, 1, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(2);
+  });
+
+  test('drop the stroke under way when its tab goes behind another, and start none until the pen lifts', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    await pen(page, 1, 'down', box.x + 100, box.y + 200);
+    await pen(page, 1, 'down', box.x + 200, box.y + 200);
+    await show(page, 'hidden');
+    await pen(page, 1, 'down', box.x + 250, box.y + 200);
+    await show(page, 'visible');
+    await penStroke(page, 1, [260, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(0);
+    await penStroke(page, 1, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('do nothing outside the window, and start nothing when drawn in from there', async ({ page }) => {
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(1);
+    const { width, height } = page.viewportSize()!;
+    await pressButton(page, 1, width + 50, height + 50);
+    await letGo(page, 1, width + 50, height + 50);
+    const box = (await sheet(page).boundingBox())!;
+    await pen(page, 1, 'down', width + 50, box.y + 300);
+    await penStroke(page, 1, [300, 300], [100, 300]);
+    await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('draw in the window that came to the front last, of two that overlap', async ({ page }) => {
+    const second = await another(page);
+    for (const one of [page, second]) await one.keyboard.press('b');
+    const both = async (state: PenState, x: number, y: number): Promise<void> => {
+      for (const one of [page, second]) await pen(one, 1, state, x, y);
+    };
+    const box = (await sheet(page).boundingBox())!;
+    const strokeInBoth = async (y: number): Promise<void> => {
+      await both('near', box.x + 100, box.y + y);
+      // As long as a hand takes to bring a pen to the wall, for the two to hear of each other.
+      await page.waitForTimeout(50);
+      for (const x of [100, 200, 300]) await both('down', box.x + x, box.y + y);
+      await both('gone', box.x + 300, box.y + y);
+    };
+    await comesToFront(second);
+    await strokeInBoth(200);
+    await expect(ink(second)).toHaveCount(1);
+    await expect(ink(page)).toHaveCount(0);
+
+    await comesToFront(page);
+    await strokeInBoth(300);
+    await expect(ink(page)).toHaveCount(1);
+    await expect(ink(second)).toHaveCount(1);
+  });
+
+  test('wait to be told which display is the projector when none says so, and never take the Mac’s own', async ({ page }) => {
+    await page.evaluate(() => {
+      localStorage.setItem('projector.unnamed', '1');
+      sessionStorage.setItem('projector.onOwnDisplay', '1');
+    });
+    await page.reload();
+    await expect(sheet(page)).toBeVisible();
+    await ready(page);
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(page.getByText(/None of the displays says it is the projector/)).toBeVisible();
+    await connect(page);
+    await expect(page.getByText(/connected, but none of the displays says it is the projector/)).toBeVisible();
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(0);
+
+    // Connected again on the projector, which another window then knows too.
+    const second = await another(page);
+    await connect(second);
+    await expect(second.getByText('Both Epson pens are connected.')).toBeVisible();
+    await second.keyboard.press('b');
+    await penStroke(second, 1, [100, 200], [300, 200]);
+    await expect(ink(second)).toHaveCount(1);
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(0);
+    await page.evaluate(() => sessionStorage.removeItem('projector.onOwnDisplay'));
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(1);
   });
 });

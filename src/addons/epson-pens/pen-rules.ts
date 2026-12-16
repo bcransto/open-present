@@ -162,6 +162,16 @@ export class PenRules<T> {
     if (did === 'long') this.#does.button(did, pen.pen);
   }
 
+  /**
+   * Takes the latest from a pen that is not this window's to answer to. If it
+   * is touching or has its button pressed, it must lift before it is listened
+   * to here: a pen drawn in from outside the window starts nothing at its edge.
+   */
+  elsewhere(pen: PenPlaced): void {
+    if (pen.inRange && (pen.tip || pen.barrel)) this.#resting.set(pen.pen, null);
+    else this.#resting.delete(pen.pen);
+  }
+
   /** When `wake` next has something to do, if it will. */
   get wakeAt(): number | null {
     if (!this.#button.held || !this.#heard) return null;

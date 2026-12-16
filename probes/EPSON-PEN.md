@@ -151,6 +151,13 @@ not know of it:
 - `pen-clicks.ts` tells one click from two, while teaching: a click waits 400 milliseconds
   (`DOUBLE_CLICK`) for a second by the same pen.
 - `place.ts` puts that in the window: onto the projector's display, then less the window's corner.
+- `projector.ts` says which display is the projector: the one named Epson, or else the one the
+  teacher had the window on when connecting. It is never guessed. Until 2026-12-15 a window with no
+  display named Epson took its own for the projector, and was drawn on wherever it was.
+- `pen-turns.ts` settles which window answers. Chrome gives every report to every tab that has
+  opened the projector, hidden ones too (issue 26). Only a showing tab, in a window on the
+  projector, with the pen over it, takes a pen. Windows that overlap tell each other over a
+  `BroadcastChannel`, and the one that came to the front last has it.
 - `pen-rules.ts` decides which of the two files around it is given each report. One pen at a
   time: while one is pressed or has its button held, the other is ignored whole, and must lift
   before it is listened to if it touched meanwhile. A button pressed part way through a stroke is
@@ -201,6 +208,11 @@ hand by itself: the pens are `epson-1` and `epson-2` because the add-on calls th
    Check a stroke lands under the pen straight after the window opens, in the `--app` window.
 4. **Mirrored, or the projector as the main display.** The driver may give a pointer there, and
    then every press would arrive twice: once from the Mac and once from the app. Not tried.
+
+5. **More than one lesson open, as changed on 2026-12-15** (issue 26). Two tabs in the window on the
+   projector, and a window on the Mac's own display: a stroke and a click of the side button
+   should reach only the tab that is showing on the projector. Note the name the projector's
+   display has on that Mac, and whether the notice about which display it is comes up.
 
 ## Gotchas
 

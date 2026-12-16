@@ -35,7 +35,11 @@ const CONNECTED: Record<Connected, string> = {
   none: 'No Epson pen was connected. Choose Connect Epson Pens again, and pick every EPSON entry in Chrome’s list.',
   'no-displays':
     'The Epson pens are connected, but Chrome was not allowed to see where the displays are, so the pens cannot be placed. Choose Connect Epson Pens again, and allow it.',
+  'which-display':
+    'The Epson pens are connected, but none of the displays says it is the projector. Move this window to the projector, and choose Connect Epson Pens again there.',
 };
+const WHICH_DISPLAY =
+  'None of the displays says it is the projector, so the Epson pens cannot be placed. Move this window to the projector, and choose File > Connect Epson Pens there.';
 const UNPLACED =
   'The Epson pens are there, but Chrome has not been allowed to see where the displays are, so the pens cannot be placed. Choose File > Connect Epson Pens, and allow it.';
 
@@ -108,6 +112,7 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
     // Pressed part way through a stroke, the button is the Esc key.
     escape: () => session.escape(),
     unplaced: () => session.showNotice(UNPLACED),
+    whichDisplay: () => session.showNotice(WHICH_DISPLAY),
   });
 
   addFileMenuItem({

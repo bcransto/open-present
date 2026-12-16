@@ -621,7 +621,16 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 - **Where the window is.** The pens are placed by where the window is on the projector's display.
   The first move of the real mouse over the window says exactly where that is. Until then it is
   worked out from the window's edges, which is right for an app window with only a title bar.
-  The pens are not listened to while the window is on another display.
+- **Which window answers.** Only one does, however many lessons are open: the tab that is showing,
+  in a window on the projector, with the pen over it. Where two windows on the projector overlap
+  it is the one that came to the front last. A tab behind another, and a window on another
+  display, are left alone. A stroke ends if its tab stops showing. Chrome cannot say what another
+  app's window covers, so a pen used on one that partly covers OpenPresent still reaches the
+  lesson beneath.
+- **Which display is the projector.** Its name says so if it has "Epson" in it. If not, the app
+  takes the display the window is on when **File > Connect Epson Pens…** is chosen, and remembers
+  it on this Mac, unless that is the Mac's main display or a laptop's own with another beside it.
+  Until it knows, the pens do nothing, and a notice says what to do.
 
 **Files.** File > Save writes a `.op` file wherever you choose, and later saves go to the same
 file. OpenPresent also keeps a copy of the open lesson in Chrome about a second after every
