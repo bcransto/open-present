@@ -18,6 +18,8 @@ import {
   updateObject,
 } from './commands';
 import type { ObjectPatch } from './commands';
+import { cropPatch } from './crop';
+import type { CropSides } from './crop';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
@@ -409,6 +411,30 @@ export function addPicture(
   if (at) return addObject(page.id, picture, label);
   const [[dx, dy] = [0, 0]] = landing(page, [picture], measureText);
   return addObject(page.id, { ...picture, ...movePatch(picture, dx, dy) }, label);
+}
+
+/**
+ * Crops a picture to the part of it that is to show, as one step: what its
+ * crop handles were left at. What shows stays where it was on the page and as
+ * big as it was, and the file is kept whole, so a later crop can show any of
+ * it again. A picture cropped back to the whole carries no crop. What this
+ * does to the picture is `cropPatch` to say.
+ *
+ * `null` for anything but a picture, for one that is locked, and when the
+ * part is the one that shows already. A picture hanging over the edge of the
+ * page whose part on the page is cropped away is brought back onto it, as
+ * one that is turned off it is: see `keptOnPage`.
+ */
+export function cropPicture(
+  page: Page,
+  object: LessonObject,
+  shows: CropSides,
+  measureText: TextMeasurer,
+  locks: Locks = 'kept',
+): Command | null {
+  if (isLocked(object, locks)) return null;
+  const patch = cropPatch(object, shows);
+  return patch && updateObject(page.id, object.id, keptOnPage(object, patch, page, measureText), 'Crop');
 }
 
 // ---- Ink ----

@@ -206,6 +206,7 @@ const CHECKS: Record<ObjectType, KindCheck> = {
     if (value.rotation !== undefined) checkRotation(value.rotation, at(path, 'rotation'), report);
     if (value.flipHorizontal !== undefined) wantBoolean(value, 'flipHorizontal', path, report);
     if (value.flipVertical !== undefined) wantBoolean(value, 'flipVertical', path, report);
+    if (value.crop !== undefined) checkCrop(value.crop, at(path, 'crop'), report);
   },
   polygon(value, path, report) {
     checkCorners(value.points, at(path, 'points'), report);
@@ -215,6 +216,20 @@ const CHECKS: Record<ObjectType, KindCheck> = {
     if (value.rotation !== undefined) checkRotation(value.rotation, at(path, 'rotation'), report);
   },
 };
+
+/** How far past the picture's far edge a crop may end: what adding two fractions can be out by, and no more. */
+const FRACTIONS_OUT_BY = 1e-9;
+
+/** The part of a picture that shows, as fractions of the whole: within it, and of some size. */
+function checkCrop(value: unknown, path: string, report: Report): void {
+  if (!isFields(value)) return report(path, 'must be an object');
+  wantNumber(value, 'x', path, report, { min: 0 });
+  wantNumber(value, 'y', path, report, { min: 0 });
+  wantNumber(value, 'width', path, report, { above: 0 });
+  wantNumber(value, 'height', path, report, { above: 0 });
+  const past = (from: unknown, size: unknown): boolean => Number(from) + Number(size) > 1 + FRACTIONS_OUT_BY;
+  if (past(value.x, value.width) || past(value.y, value.height)) report(path, 'must lie within the picture, which is 1 across and 1 down');
+}
 
 /** The path of a file kept inside the lesson file: straight inside `assets/`, and nowhere else. */
 function wantAsset(o: Fields, key: string, path: string, report: Report): void {

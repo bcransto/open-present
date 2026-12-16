@@ -20,6 +20,7 @@ export {
   boundsOf,
   canBeFlipped,
   canHaveTapAction,
+  cropOf,
   flipPatch,
   fitPatch,
   footingOf,
@@ -40,6 +41,8 @@ export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
 export { asPrepared, canMoveInClass, classInkOn, classOffset, footingInClass, isClassInk, movedInClassOn } from './in-class';
 export { PASTE_STEP, canBeCopied, coveredBy, landing } from './clipboard';
 export { handlesOf, keepsProportions, resizePatch } from './resize';
+export { CROP_HANDLES, cropDragged, cropHandleAt, cropPatch, pointInPicture, wholePictureOf } from './crop';
+export type { CropHandle, CropSides, WholePicture } from './crop';
 export { PICTURE_MARGIN, pictureBox } from './picture';
 export type { StoredPicture } from './picture';
 export type { Handle } from './resize';

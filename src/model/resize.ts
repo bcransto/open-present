@@ -48,7 +48,7 @@ function frameFor(object: LessonObject, page: Page, measureText: TextMeasurer): 
 }
 
 /** A corner or a side of the box around an object. */
-type BoxHandle = 'top-left' | 'top' | 'top-right' | 'right' | 'bottom-right' | 'bottom' | 'bottom-left' | 'left';
+export type BoxHandle = 'top-left' | 'top' | 'top-right' | 'right' | 'bottom-right' | 'bottom' | 'bottom-left' | 'left';
 
 /** Something to take hold of an object by, to resize it: a corner or a side of its box, or an end of a line. */
 export type Handle = BoxHandle | 'start' | 'end';
@@ -60,7 +60,7 @@ type Point = readonly [x: number, y: number];
  * top is -1, the right or the bottom 1, and 0 is neither. In the order they
  * go round the box, from the top-left.
  */
-const PULLS: Record<BoxHandle, readonly [across: -1 | 0 | 1, down: -1 | 0 | 1]> = {
+export const PULLS: Record<BoxHandle, readonly [across: -1 | 0 | 1, down: -1 | 0 | 1]> = {
   'top-left': [-1, -1],
   top: [0, -1],
   'top-right': [1, -1],

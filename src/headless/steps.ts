@@ -375,8 +375,16 @@ type StepOf<K extends Step['do']> = Extract<Step, { do: K }>;
  */
 type NotAStep = 'asOne' | 'moveEach' | 'strokesTouched' | 'placeObjects';
 
-/** Every step there has to be: one for each editing function, undo and redo, and the two for the library. */
-type StepName = Exclude<keyof typeof edit, NotAStep> | 'undo' | 'redo' | 'saveToLibrary' | 'placeFromLibrary';
+/**
+ * The one thing a person does to a lesson that the tool has no step for:
+ * cropping a picture, which is judged by eye. The tool draws a cropped
+ * picture as the app does, carries its crop through every other step, and
+ * says what part of it shows.
+ */
+type WithNoStep = 'cropPicture';
+
+/** Every step there has to be: one for each editing function but those, undo and redo, and the two for the library. */
+type StepName = Exclude<keyof typeof edit, NotAStep | WithNoStep> | 'undo' | 'redo' | 'saveToLibrary' | 'placeFromLibrary';
 
 /** The last thing a function is told, whether or not it has to be told it. */
 type LastTold<F> = F extends (...told: infer All) => unknown ? (Required<All> extends [...unknown[], infer Last] ? Last : never) : never;
@@ -392,7 +400,7 @@ type TakesLocks = { [K in Step['do']]: 'locks' extends keyof StepOf<K> ? K : nev
  * say they are ignored. This does not compile if one is added without, or
  * loses its `locks`.
  */
-const everyStepToldOfLocksTakesThem: [Exclude<ToldOfLocks, NotAStep>] extends [TakesLocks] ? true : never = true;
+const everyStepToldOfLocksTakesThem: [Exclude<ToldOfLocks, NotAStep | WithNoStep>] extends [TakesLocks] ? true : never = true;
 void everyStepToldOfLocksTakesThem;
 
 /** The page a step is about: the one it names, counting from 1, or the first. */

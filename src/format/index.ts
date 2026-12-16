@@ -16,6 +16,7 @@ export {
 } from './types';
 export type {
   Corner,
+  Crop,
   ImageObject,
   InkObject,
   InkPoint,

@@ -172,7 +172,7 @@ type OptionalField = KnownObject extends infer Kind ? (Kind extends unknown ? { 
 /**
  * The fields an object carries only while it has something to say by them, in the order they are
  * written among themselves. These are the ones an action takes off and may put back: a lock, a
- * turn, a mirroring, a group. One that is put on goes just before the first of those after it in
+ * turn, a mirroring, a crop, a group. One that is put on goes just before the first of those after it in
  * this order that the object carries, and last if it carries none of them, as any new field does.
  *
  * This says where a field sits, and nothing of the numbers in other fields. Taking such a field
@@ -193,7 +193,7 @@ type OptionalField = KnownObject extends infer Kind ? (Kind extends unknown ? { 
  * they were once put on. Nothing reads a lesson by the order of its fields: the order only decides whether
  * two files are the same bytes.
  */
-const OPTIONAL_IN_ORDER = everyOptionalField(['label', 'autoWidth', 'rotation', 'flipHorizontal', 'flipVertical', 'group', 'hidden', 'locked', 'onTap', 'movedInClass']);
+const OPTIONAL_IN_ORDER = everyOptionalField(['label', 'autoWidth', 'rotation', 'flipHorizontal', 'flipVertical', 'crop', 'group', 'hidden', 'locked', 'onTap', 'movedInClass']);
 
 /**
  * A list of the fields that may be absent, as it is given. It does not compile if one is left out,

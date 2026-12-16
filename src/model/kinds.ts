@@ -1,5 +1,5 @@
 import { isKnownObject } from '../format';
-import type { ImageObject, KnownObject, LessonObject, ObjectType, Page, ShapeKind, TextObject, Turned } from '../format';
+import type { Crop, ImageObject, KnownObject, LessonObject, ObjectType, Page, ShapeKind, TextObject, Turned } from '../format';
 import type { Axis } from './arrange';
 import type { ObjectPatch } from './commands';
 import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
@@ -163,8 +163,8 @@ export const NARROWEST_TEXT_BOX = 10;
  */
 const SMALLEST_SHAPE_SIDE = 1;
 
-/** The least a picture can be made across or down, in points, for the same reason. */
-const SMALLEST_PICTURE_SIDE = 1;
+/** The least a picture can be made across or down, in points, for the same reason: by a resize, and by a crop. */
+export const SMALLEST_PICTURE_SIDE = 1;
 
 /** The least the box around a polygon's corners can be made across or down, in points, for the same reason. */
 const SMALLEST_POLYGON_SIDE = 1;
@@ -326,6 +326,18 @@ const FLIP_FIELD = { horizontal: 'flipHorizontal', vertical: 'flipVertical' } as
 export function mirroredAcross(object: LessonObject): Axis[] {
   if (!isKnownObject(object) || object.type !== 'image') return [];
   return (['horizontal', 'vertical'] satisfies Axis[]).filter((across) => object[FLIP_FIELD[across]] === true);
+}
+
+/**
+ * The part of a picture that shows, or `null` if the whole of it does. Only
+ * a picture is ever cropped, whatever fields another kind carries. One whose
+ * file says that the part is the whole, which the app never writes, is not
+ * cropped. Whatever draws a picture, or says what a lesson holds, asks here.
+ */
+export function cropOf(object: LessonObject): Crop | null {
+  if (!isKnownObject(object) || object.type !== 'image' || !object.crop) return null;
+  const { x, y, width, height } = object.crop;
+  return x === 0 && y === 0 && width === 1 && height === 1 ? null : object.crop;
 }
 
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };

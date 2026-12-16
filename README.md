@@ -751,8 +751,8 @@ fields: the order only decides whether two files are the same bytes.
 
 One sort of field has a place of its own when it is put on: the ones an object carries only while
 it has something to say by them, and which an action takes off and may put back. In order they are
-`label`, `autoWidth`, `rotation`, `flipHorizontal`, `flipVertical`, `group`, `hidden`, `locked`,
-`onTap` and `movedInClass`. One that is put on goes just before the first of those after it that
+`label`, `autoWidth`, `rotation`, `flipHorizontal`, `flipVertical`, `crop`, `group`, `hidden`,
+`locked`, `onTap` and `movedInClass`. One that is put on goes just before the first of those after it that
 the object carries, and last if it carries none. That says where a field sits, and nothing of the
 numbers in other fields. A field taken off and put back is where it was among the others, and not
 moved to the end, when the fields of this sort that the object carries sit together, after its
@@ -788,6 +788,37 @@ two fields were added to version 2 without moving the version. A picture that is
 neither, a flip back takes the field off, and `false` is never written, so a lesson with no flipped
 picture is saved exactly as before. A copy of the app from before the fields keeps them when it
 saves, through a move, a resize, a turn and a copy, and draws the picture unflipped.
+
+A picture that is cropped carries `crop`, the part of it that shows, as fractions of the whole:
+
+```json
+{ "crop": { "x": 0.25, "y": 0, "width": 0.5, "height": 0.8 } }
+```
+
+That is the middle half of the picture across, and all but the bottom fifth of it down. `x` and `y`
+are 0 or more, `width` and `height` are more than 0, and the part lies within the picture: anything
+else is refused, as any bad field is. It is a part of the picture as its file has it. A picture is
+cropped first, then mirrored, then turned, so a flip or a turn never changes the crop. `x`, `y`,
+`width` and `height` of the picture are the box of the part that shows. So whatever moves, sizes,
+turns, lines up or picks up a picture goes by that box and knows nothing of the crop. Only drawing
+a picture and cropping it do. The file inside the lesson is kept whole.
+
+The fractions are saved as they are worked out, and are not rounded. It is the points that are
+rounded: the whole picture, and the part of it that shows, are put on the hundredths of a point,
+and the fractions say exactly where one is in the other. So however often a picture is cropped it
+does not drift, and one cropped back to the whole is saved as the same text as before it was ever
+cropped, if its numbers were on the hundredths, as every one the app gives is. A crop of a picture
+that is turned puts the corner of what shows on the hundredths, so what shows can be as much as
+half a hundredth of a point from where it was, each way, and no more however many crops are made.
+One more hundredth can be put on once, by the first crop after a cropped picture has been resized or
+turned, when the whole of it is put on the hundredths again.
+
+The field was added to version 2 without moving the version. A picture that is not cropped has no
+such field, one cropped back to the whole loses it, and a crop that is the whole picture is never
+written, so a lesson with no cropped picture is saved exactly as before. A copy of the app from
+before the field keeps it when it saves, and does not know what it means: it draws the whole
+picture squeezed into the box of the part that shows. A lesson with cropped pictures wants this
+version or a later one to be taught from.
 
 A polygon is an object of type `polygon`: `points`, its corners, each `[x, y]`, three or more, in
 the order its sides join them, with the last joined to the first; and `fill`, `stroke` and

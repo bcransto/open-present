@@ -339,6 +339,29 @@ describe('a picture', () => {
     }
   });
 
+  it('may be cropped, to a part of itself given as fractions of the whole', () => {
+    const third = 1 / 3;
+    for (const crop of [{ x: 0.25, y: 0, width: 0.5, height: 1 }, { x: 0, y: 0, width: 1, height: 1 }, { x: 0.7, y: third, width: 0.3, height: 2 * third }]) {
+      expect(validateObject(picture({ crop })), JSON.stringify(crop)).toMatchObject({ ok: true });
+    }
+    const whole = { x: 0, y: 0, width: 1, height: 1 };
+    const within = 'crop must lie within the picture, which is 1 across and 1 down';
+    const wrong: Array<[unknown, string[]]> = [
+      [null, ['crop must be an object']],
+      [[0, 0, 1, 1], ['crop must be an object']],
+      [{ ...whole, x: '0' }, ['crop.x must be a number']],
+      [{ ...whole, y: NaN }, ['crop.y must be a number']],
+      [{ x: 0, y: 0, width: 1 }, ['crop.height must be a number']],
+      [{ ...whole, x: -0.1 }, ['crop.x must be 0 or more']],
+      [{ ...whole, width: 0 }, ['crop.width must be more than 0']],
+      [{ ...whole, height: -1 }, ['crop.height must be more than 0']],
+      [{ ...whole, width: 1.5 }, [within]],
+      [{ ...whole, y: 0.2 }, [within]],
+      [{ x: 0.5, y: 0, width: 0.500001, height: 1 }, [within]],
+    ];
+    for (const [crop, issues] of wrong) expect(whatIsWrong(picture({ crop })), JSON.stringify(crop)).toEqual(issues);
+  });
+
   const damaged: Array<[name: string, fields: Record<string, unknown>, wrong: string]> = [
     ['no place across', { x: undefined }, 'x must be a number'],
     ['a place that is not finite', { y: Infinity }, 'y must be a number'],

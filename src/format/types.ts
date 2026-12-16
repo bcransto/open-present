@@ -210,6 +210,37 @@ export interface ImageObject extends ObjectBase {
   flipHorizontal?: boolean;
   /** True if the picture is drawn mirrored top to bottom within its own box. Otherwise as `flipHorizontal`. */
   flipVertical?: boolean;
+  /**
+   * The part of the picture that shows, if it is cropped. Absent means the
+   * whole of it does, and a picture cropped back to the whole is saved
+   * without the field.
+   *
+   * A picture is cropped first, then mirrored, then turned. So this is a
+   * part of the picture as its file has it, whichever way round and at
+   * whatever angle it is drawn, and a flip or a turn does not change it.
+   * `x`, `y`, `width` and `height` are the box of the part that shows: that
+   * part is stretched to fill it, as an uncropped picture is stretched to
+   * fill its box, and the part is then mirrored within that box. The file
+   * is kept whole, so a crop can be changed or taken off at any time.
+   *
+   * A build from before this field keeps it, and draws the whole picture
+   * squeezed into the box.
+   */
+  crop?: Crop;
+}
+
+/**
+ * A part of a picture, as fractions of the whole: 0 is the left or the top
+ * of the picture as its file has it, and 1 the right or the bottom. It lies
+ * within the picture, and both its sizes are more than nothing. For an SVG
+ * that keeps its own proportions, the whole is the box it is drawn in the
+ * middle of, with whatever room that leaves at its sides.
+ */
+export interface Crop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /** A corner of a polygon: a point on the page. */

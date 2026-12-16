@@ -93,6 +93,9 @@ import { op } from './helpers/tool';
  *   A flip (which only moves points)         o6 line, o7 ink, o13 polygon   yes   yes
  *   A flip of a picture, which is saved:     o11, turned, left to right,    yes   yes
  *     `flipHorizontal`, `flipVertical`         and o16, top to bottom
+ *   `crop` on a picture                      not in the lesson: the tool    yes   no
+ *                                              has no step that crops.
+ *                                              `crop.spec.ts` has it
  *   `hidden` on each kind                    o2, o5, o8, o11, o13           yes   yes
  *   `locked` on each kind                    o1, o4, o7, o10, o12, and      yes   yes
  *                                              o23 on Class
@@ -947,6 +950,7 @@ type Held = 'held' | { never: string };
 
 const INK_IS_NO_BUTTON: Held = { never: 'a stroke of ink takes no tap' };
 const INK_STAYS_PUT: Held = { never: 'ink is not dragged while teaching' };
+const CROP_HAS_NO_STEP: Held = { never: 'the tool has no step that crops a picture, so it could not make the same lesson' };
 
 /**
  * Every field of every kind of object, and whether the lesson holds it. This
@@ -968,7 +972,7 @@ const FIELDS: { [T in ObjectType]: Record<keyof Extract<KnownObject, { type: T }
   },
   image: {
     id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
-    x: 'held', y: 'held', width: 'held', height: 'held', asset: 'held', rotation: 'held', flipHorizontal: 'held', flipVertical: 'held',
+    x: 'held', y: 'held', width: 'held', height: 'held', asset: 'held', rotation: 'held', flipHorizontal: 'held', flipVertical: 'held', crop: CROP_HAS_NO_STEP,
   },
   polygon: {
     id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
