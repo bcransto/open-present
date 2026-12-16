@@ -636,6 +636,19 @@ test.describe('a crop that is under way', () => {
     expectLeftCroppedBy50(await pictureNow(page));
   });
 
+  test('has its resize handles go with the picture from the first step of an arrow key that keeps it', async ({ page }) => {
+    await cropUnderWay(page);
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('ArrowDown');
+    await expect(page.locator('.op-handle')).toHaveCount(4);
+    const [shown, handle] = [(await drawn(page, 'o1').boundingBox())!, (await page.locator('.op-handle[data-handle="top-left"]').boundingBox())!];
+    expect(handle.x + handle.width / 2).toBeCloseTo(shown.x, 1);
+    expect(handle.y + handle.height / 2).toBeCloseTo(shown.y, 1);
+    await page.keyboard.up('ArrowDown');
+    await page.keyboard.up('Shift');
+    expect((await pictureNow(page)).y).toBe(90);
+  });
+
   test('deletes the picture alone out of its group, which is what was selected while it was cropped', async ({ page }) => {
     await openOne(page, { group: 'g1' }, rectangle({ group: 'g1' }));
     await doubleClick(page, 160, 155);

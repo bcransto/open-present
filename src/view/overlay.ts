@@ -99,6 +99,8 @@ export class Overlay {
   #box: HTMLDivElement | null = null;
   /** What holds the handles, while there are any. */
   #handles: HTMLDivElement | null = null;
+  /** How far the handles are shown moved, as the `translate` of what holds them. Handles that are yet to be drawn are drawn so too. */
+  #handlesMoved = '';
   readonly #handle = new Map<string, HTMLDivElement>();
   /** The handle the object is turned by, while it shows. */
   #turn: HTMLDivElement | null = null;
@@ -160,6 +162,7 @@ export class Overlay {
     if (!this.#handles) {
       this.#handles = document.createElement('div');
       this.#handles.className = 'op-handles';
+      this.#handles.style.translate = this.#handlesMoved;
       this.#element.append(this.#handles);
     }
     const turn = shown.turned === 0 ? '' : `${shown.turned}deg`;
@@ -232,9 +235,14 @@ export class Overlay {
    * Shows the handles moved by an amount from where they were last put, in
    * points, to go with an object that is being shown moved and is not yet
    * moved in the lesson. No distance at all puts them back.
+   *
+   * It holds for handles that are drawn only after this is asked: an arrow
+   * key that keeps a crop moves the picture before the page has been drawn
+   * again with the picture's handles in place of the crop's.
    */
   showHandlesMoved(by: readonly [dx: number, dy: number]): void {
-    if (this.#handles) this.#handles.style.translate = by[0] === 0 && by[1] === 0 ? '' : `${by[0]}px ${by[1]}px`;
+    this.#handlesMoved = by[0] === 0 && by[1] === 0 ? '' : `${by[0]}px ${by[1]}px`;
+    if (this.#handles) this.#handles.style.translate = this.#handlesMoved;
   }
 
   /**
