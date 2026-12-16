@@ -629,8 +629,12 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   lesson beneath.
 - **Which display is the projector.** Its name says so if it has "Epson" in it. If not, the app
   takes the display the window is on when **File > Connect Epson Pens…** is chosen, and remembers
-  it on this Mac, unless that is the Mac's main display or a laptop's own with another beside it.
-  Until it knows, the pens do nothing, and a notice says what to do.
+  it on this Mac. Choosing the item again with the window on another display changes it. A
+  laptop's own display is not taken while there is another beside it. The only display there is,
+  as when the Mac is mirrored, is remembered apart from one chosen beside others, so a projector
+  used both ways is connected once for each. Where another display has the same name and size, the
+  two cannot be told apart until one of them is given another resolution. Until the app knows
+  which is the projector the pens do nothing, and a notice says what to do.
 
 **Files.** File > Save writes a `.op` file wherever you choose, and later saves go to the same
 file. OpenPresent also keeps a copy of the open lesson in Chrome about a second after every

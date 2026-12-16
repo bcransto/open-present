@@ -37,6 +37,8 @@ const CONNECTED: Record<Connected, string> = {
     'The Epson pens are connected, but Chrome was not allowed to see where the displays are, so the pens cannot be placed. Choose Connect Epson Pens again, and allow it.',
   'which-display':
     'The Epson pens are connected, but none of the displays says it is the projector. Move this window to the projector, and choose Connect Epson Pens again there.',
+  'alike-displays':
+    'The Epson pens are connected, but another display has the same name and size as this one, so the projector cannot be told from it. Give one of them another resolution in the Mac’s settings, and choose Connect Epson Pens again.',
 };
 const WHICH_DISPLAY =
   'None of the displays says it is the projector, so the Epson pens cannot be placed. Move this window to the projector, and choose File > Connect Epson Pens there.';

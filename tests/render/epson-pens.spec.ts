@@ -98,7 +98,12 @@ async function fakeProjector(page: Page): Promise<void> {
         if (!allowed) throw new DOMException('Permission denied.', 'NotAllowedError');
         state.placed = true;
         return {
-          screens: unnamed ? [own, display] : [display],
+          screens: [
+            ...(unnamed ? [own] : []),
+            display,
+            // A third display that nothing tells from the projector but its place.
+            ...(localStorage.getItem('projector.twin') !== null ? [{ ...display, left: 50000 }] : []),
+          ],
           get currentScreen() {
             return sessionStorage.getItem('projector.onOwnDisplay') === null ? display : own;
           },
@@ -696,5 +701,20 @@ test.describe("an Epson projector's pens, with more than one lesson open", () =>
     await page.keyboard.press('b');
     await penStroke(page, 1, [100, 200], [300, 200]);
     await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('say so when the projector cannot be told from another display just like it', async ({ page }) => {
+    await page.evaluate(() => {
+      localStorage.setItem('projector.unnamed', '1');
+      localStorage.setItem('projector.twin', '1');
+    });
+    await page.reload();
+    await expect(sheet(page)).toBeVisible();
+    await ready(page);
+    await connect(page);
+    await expect(page.getByText(/another display has the same name and size/)).toBeVisible();
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(0);
   });
 });

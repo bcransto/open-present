@@ -115,7 +115,7 @@ const FROM_A_MOUSE = [
 const LETTING_GO: readonly string[] = ['pointerup', 'pointercancel', 'mouseup'];
 
 /** What came of asking Chrome for the projector. */
-export type Connected = 'both' | 'one' | 'none' | 'no-displays' | 'which-display';
+export type Connected = 'both' | 'one' | 'none' | 'no-displays' | 'which-display' | 'alike-displays';
 
 /** What the app does for the pens, and is told about them. */
 export interface PensNeed extends PensDo {
@@ -212,7 +212,8 @@ export class EpsonPens {
     for (const device of picked) await this.#open(device);
     if (this.#opened.size === 0) return 'none';
     if (!(await this.#ready(true))) return 'no-displays';
-    if (!this.#chooseDisplay()) return 'which-display';
+    const unknown = this.#chooseDisplay();
+    if (unknown) return unknown;
     return this.#opened.size >= 2 ? 'both' : 'one';
   }
 
@@ -291,23 +292,25 @@ export class EpsonPens {
   /**
    * Makes sure it is known which display is the projector, as the teacher
    * asks for the pens. If none says so by its name, it is the one this window
-   * is on.
+   * is on, whichever was chosen before.
    *
-   * @returns false if it is still not known, as when the window is on the Mac's own display
+   * @returns null once it is known, or why it is not
    */
-  #chooseDisplay(): boolean {
+  #chooseDisplay(): 'which-display' | 'alike-displays' | null {
     const all = this.#displays;
-    if (!all) return false;
+    if (!all) return 'which-display';
+    if (findProjector(all.screens, {})) return null;
     const chosen = chooseProjector(all.currentScreen, all.screens, this.#chosen);
-    if (chosen && !findProjector(all.screens, {})) {
-      this.#chosen = chosen;
-      try {
-        localStorage.setItem(CHOSEN_KEY, JSON.stringify(chosen));
-      } catch {
-        // It is known until this window closes.
-      }
+    if (chosen === 'alike') return 'alike-displays';
+    // From the laptop's own display nothing is chosen, and what was chosen before still holds.
+    if (chosen === 'own') return findProjector(all.screens, this.#chosen) ? null : 'which-display';
+    this.#chosen = chosen;
+    try {
+      localStorage.setItem(CHOSEN_KEY, JSON.stringify(chosen));
+    } catch {
+      // It is known until this window closes.
     }
-    return findProjector(all.screens, this.#chosen) !== null;
+    return null;
   }
 
   /**
