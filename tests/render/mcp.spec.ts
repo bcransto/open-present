@@ -134,6 +134,20 @@ const valueOf = <T>(result: Result): T => {
 const picturesIn = (result: Result): Buffer[] => result.content.filter((each) => each.type === 'image').map((each) => Buffer.from(each.data!, 'base64'));
 const widthOf = (png: Buffer): number => png.readUInt32BE(16);
 
+/** Sends a request to the server as it is written, with nothing between, and gives back its status and what it said. */
+function postText(server: RunningServer, body: string): Promise<{ status: number; text: string }> {
+  const url = new URL(server.url);
+  return new Promise((done, failed) => {
+    const asked = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } }, (answer) => {
+      let text = '';
+      answer.on('data', (chunk: Buffer) => (text += chunk.toString()));
+      answer.on('end', () => done({ status: answer.statusCode ?? 0, text }));
+    });
+    asked.on('error', failed);
+    asked.end(body);
+  });
+}
+
 /** That a tool refused, in plain words that say why, and that it was not a fault. */
 function expectRefused(result: Result, says: string): void {
   expect(result.isError, `not refused: ${textOf(result)}`).toBe(true);
@@ -388,29 +402,40 @@ test.describe('in ordinary use', () => {
   test('refuses what is nested too deep or lists too many, before anything else is done with it, in plain words', async () => {
     const id = await idOf(it.client, 'All Objects.op');
     const faultsBefore = it.faults.length;
+    // The deep and the long are sent as JSON written out as text, not through the client: building and
+    // writing out a value nested so deep would run out of room on the test's own stack before anything
+    // was sent, as it does in a worker on Linux, whose stack is smaller. A string of brackets is made
+    // and sent with no calling of anything for each level.
+    const toolCall = (name: string, args: string): string => `{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "${name}", "arguments": ${args}}}`;
+    const brackets = (deep: number): string => `${'['.repeat(deep)}1${']'.repeat(deep)}`;
+    const deepWords = 'The request is nested more than 32 deep, and nothing a tool takes is nested so far.';
+    // Each was once enough to hang the engine, or to run out of room on the stack in the library or the page.
+    for (const deep of [200, 1000, 5000, 100_000]) {
+      const step = await postText(it.server, toolCall('try_steps', `{"steps": [{"do": "addText", "at": [72, 60], "words": "x", "constructor": ${brackets(deep)}}]}`));
+      expect([step.status, step.text], `${deep} deep`).toEqual([400, expect.stringContaining(deepWords)]);
+      const more = await postText(it.server, toolCall('describe_lesson', `{"lesson": "${id}", "more": ${brackets(deep)}}`));
+      expect([more.status, more.text], `${deep} deep`).toEqual([400, expect.stringContaining(deepWords)]);
+    }
+    // And through the client, as Claude would send it, nested a little past the most.
     const nested = (deep: number): unknown => {
       let value: unknown = 1;
       for (let level = 0; level < deep; level += 1) value = [value];
       return value;
     };
-    // Each was once enough to hang the engine, or to run out of room on the stack in the library or the page.
-    for (const deep of [200, 1000, 5000]) {
-      await expect(call(it.client, 'try_steps', { steps: [{ do: 'addText', at: [72, 60], words: 'x', constructor: nested(deep) }] })).rejects.toThrow(
-        'The request is nested more than 32 deep, and nothing a tool takes is nested so far.',
-      );
-      await expect(call(it.client, 'describe_lesson', { lesson: id, more: nested(deep) })).rejects.toThrow('The request is nested more than 32 deep');
-    }
-    const long = Array.from({ length: 10_001 }, (_, index): [number, number] => [index % 500, 100]);
-    await expect(call(it.client, 'try_steps', { steps: [{ do: 'drawStroke', points: long }] })).rejects.toThrow(
-      'The request has a list of 10001, and no list in one may have more than 10000.',
-    );
+    await expect(call(it.client, 'describe_lesson', { lesson: id, more: nested(40) })).rejects.toThrow(deepWords);
+
+    // A list, and a set of fields, one past the most: written out as text too, so that what is checked is the server.
+    const points = Array.from({ length: 10_001 }, (_, index) => `[${index % 500}, 100]`).join(', ');
+    const long = await postText(it.server, toolCall('try_steps', `{"steps": [{"do": "drawStroke", "points": [${points}]}]}`));
+    expect([long.status, long.text]).toEqual([400, expect.stringContaining('The request has a list of 10001, and no list in one may have more than 10000.')]);
     // With the lesson, a set of 10001 fields.
-    const many = Object.fromEntries(Array.from({ length: 10_000 }, (_, index) => [`f${index}`, 1]));
-    await expect(call(it.client, 'describe_lesson', { lesson: id, ...many })).rejects.toThrow('The request has a list of 10001');
+    const fields = Array.from({ length: 10_000 }, (_, index) => `"f${index}": 1`).join(', ');
+    const many = await postText(it.server, toolCall('describe_lesson', `{"lesson": "${id}", ${fields}}`));
+    expect([many.status, many.text]).toEqual([400, expect.stringContaining('The request has a list of 10001')]);
     // Nothing of them reached the library to fail there, nor was any of them logged as a fault.
     expect(it.faults.slice(faultsBefore)).toEqual([]);
     // A stroke of as many points as may be sent is drawn, and the server is good for the next.
-    const most = long.slice(0, 10_000);
+    const most = Array.from({ length: 10_000 }, (_, index): [number, number] => [index % 500, 100]);
     expect(picturesIn(await call(it.client, 'try_steps', { steps: [{ do: 'drawStroke', points: most }], draw: { pages: [1] } }))).toHaveLength(1);
     expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.title).toBe('All Objects');
   });
@@ -545,17 +570,8 @@ test.describe('in ordinary use', () => {
 
   test('takes one call to a request, and refuses a list of them', async () => {
     const id = await idOf(it.client, 'All Objects.op');
-    const url = new URL(it.server.url);
     const batch = Array.from({ length: 3 }, (_, index) => ({ jsonrpc: '2.0', id: index + 1, method: 'tools/call', params: { name: 'describe_lesson', arguments: { lesson: id } } }));
-    const answer = await new Promise<{ status: number; text: string }>((done, failed) => {
-      const asked = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } }, (got) => {
-        let text = '';
-        got.on('data', (chunk: Buffer) => (text += chunk.toString()));
-        got.on('end', () => done({ status: got.statusCode ?? 0, text }));
-      });
-      asked.on('error', failed);
-      asked.end(JSON.stringify(batch));
-    });
+    const answer = await postText(it.server, JSON.stringify(batch));
     // Each call of a list would take a place in the queue: one request could take every place there is.
     expect(answer.status).toBe(400);
     expect(answer.text).toContain('The server takes one message to a request, not a list of them.');
