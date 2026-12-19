@@ -31,6 +31,7 @@ const USAGE = `Usage:
   --max-list 10000           the most in any one list in a request, such as a stroke's points
   --max-steps 1000           the most steps in one call
   --max-pages 10             the most pages drawn in one call
+  --max-lesson-bytes 33554432  the largest lesson it saves (32 MiB)
   --max-connections 50       the most connections it holds open at once
   --max-sending-seconds 30   the longest a request may take to come, all of it
   --max-waiting 20           the most requests that may wait for their turn at once
@@ -58,6 +59,7 @@ function given() {
         'max-list': { type: 'string' },
         'max-steps': { type: 'string' },
         'max-pages': { type: 'string' },
+        'max-lesson-bytes': { type: 'string' },
         'max-connections': { type: 'string' },
         'max-sending-seconds': { type: 'string' },
         'max-waiting': { type: 'string' },
@@ -82,6 +84,7 @@ async function main(): Promise<void> {
     listItems: whole(values['max-list'], 10_000, '--max-list'),
     steps: whole(values['max-steps'], 1000, '--max-steps'),
     pages: whole(values['max-pages'], 10, '--max-pages'),
+    lessonBytes: whole(values['max-lesson-bytes'], 32 * 1024 * 1024, '--max-lesson-bytes'),
     connections: whole(values['max-connections'], 50, '--max-connections'),
     sendingSeconds: whole(values['max-sending-seconds'], 30, '--max-sending-seconds'),
     waiting: whole(values['max-waiting'], 20, '--max-waiting'),

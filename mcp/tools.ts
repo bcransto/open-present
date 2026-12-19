@@ -36,6 +36,8 @@ export interface Limits {
   steps: number;
   /** The most pages drawn in one call. */
   pages: number;
+  /** The largest lesson saved, in bytes. */
+  lessonBytes: number;
   /** The most connections the server holds open at once. */
   connections: number;
   /** The longest a request may take to come, all of it, in seconds. */
@@ -210,6 +212,16 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     return `${FAULT} It is logged as ${reference} on the Mac the server runs on.`;
   }
 
+  /**
+   * Refuses to save a lesson larger than the server saves. One call can make a lesson many times what it
+   * was, and one too large could not be opened again within the time a call has.
+   */
+  function fitToSave(bytes: Uint8Array): void {
+    if (bytes.byteLength > limits.lessonBytes) {
+      throw new UsageError(`Saved, the lesson would be ${bytes.byteLength} bytes, and at most ${limits.lessonBytes} bytes are saved, so nothing was saved.`);
+    }
+  }
+
   /** Registers a tool whose work waits its turn, and tells what the caller got wrong from a fault. */
   function tool<A>(
     name: string,
@@ -337,6 +349,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       // and also when the lesson changes while they run.
       if (read.revision !== revision) throw changedSince(read.name);
       const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
+      fitToSave(outcome.saved);
       const now = await store.replace(id, outcome.saved, revision);
       const after = await afterSaving('change_lesson', { lesson: id, name: read.name, steps: checked, bytes: outcome.saved }, asked, ask);
       return { content: [json({ id, name: read.name, revision: now, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
@@ -363,6 +376,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       const checked = steps.check(given);
       if (asked) checkDrawing(asked);
       const outcome = await ask((engine) => engine.run({ steps: checked, saveAs: name }));
+      fitToSave(outcome.saved);
       const made = await store.create(name, outcome.saved);
       const after = await afterSaving('create_lesson', { lesson: made.id, name: made.name, steps: checked, bytes: outcome.saved }, asked, ask);
       return { content: [json({ id: made.id, name: made.name, revision: made.revision, steps: outcome.steps, lesson: outcome.lesson }), ...after] };

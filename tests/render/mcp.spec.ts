@@ -101,7 +101,7 @@ async function serve(limits: Partial<Limits> = {}, engine?: () => Promise<Engine
     port: 0,
     store,
     changes: await ChangeLog.open(place.changes),
-    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, waiting: 20, megapixels: 16, callSeconds: 60, connections: 50, sendingSeconds: 30, ...limits },
+    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, waiting: 20, megapixels: 16, callSeconds: 60, connections: 50, sendingSeconds: 30, lessonBytes: 32 * 1024 * 1024, ...limits },
     logFault: (line) => faults.push(line),
     startEngine: engine,
   });
@@ -647,6 +647,33 @@ test('a call whose Chrome stops answering part way through is stopped, its engin
     await expect.poll(() => isRunning(chrome!), { timeout: 15_000 }).toBe(false);
   } finally {
     for (const pid of it.engineChromes()) process.kill(pid, 'SIGCONT');
+    await it.client.close();
+    await it.server.close();
+    rmSync(it.place, { recursive: true, force: true });
+  }
+});
+
+test('saves no lesson larger than it may, in a change or a new one, and says so', async () => {
+  const it = await serve({ lessonBytes: 200_000 });
+  try {
+    const id = await idOf(it.client, 'All Objects.op');
+    const path = join(it.lessons, 'All Objects.op');
+    const before = readFileSync(path);
+    expect(before.length).toBeLessThan(200_000);
+    // As one call can multiply what a lesson holds, as a step that copies objects run many times over does.
+    // The words are letters at random, as a lesson's file is packed and words said over and over pack small.
+    let seed = 7;
+    const words = Array.from({ length: 40_000 }, () => String.fromCharCode(97 + ((seed = (seed * 48271) % 2147483647) % 26))).join('');
+    const growing = (id: string) => [{ do: 'addText', at: [72, 60], words }, ...Array.from({ length: 12 }, () => ({ do: 'duplicateObjects', ids: [id] }))];
+    const says = 'and at most 200000 bytes are saved, so nothing was saved.';
+    expectRefused(await call(it.client, 'create_lesson', { name: 'Huge.op', steps: growing('o1') }), says);
+    expect(readdirSync(it.lessons)).not.toContain('Huge.op');
+    // Tried, they are not refused: nothing is saved.
+    const tried = valueOf<{ steps: Array<{ id?: string }>; revision: string }>(await call(it.client, 'try_steps', { lesson: id, steps: growing('o1').slice(0, 1) }));
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: tried.revision, steps: growing(tried.steps[0]!.id!) }), says);
+    expect(readFileSync(path)).toEqual(before);
+    expect(readFileSync(it.changes, 'utf8')).toBe('');
+  } finally {
     await it.client.close();
     await it.server.close();
     rmSync(it.place, { recursive: true, force: true });

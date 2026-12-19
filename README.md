@@ -1640,6 +1640,7 @@ then, and Chrome with it. Its faults are written to its standard error.
 | `--max-list` | 10000 | the most in any one list in a request, such as a stroke's points, or in a set of fields |
 | `--max-steps` | 1000 | the most steps in one call |
 | `--max-pages` | 10 | the most pages drawn in one call |
+| `--max-lesson-bytes` | 33554432 (32 MiB) | the largest lesson it saves. A change or a new lesson that would be larger is refused, and nothing saved, as one call can make a lesson many times what it was, and one too large could not be opened again within `--max-seconds`. |
 | `--max-connections` | 50 | the most connections it holds open at once. One past it is answered 503 and closed. |
 | `--max-sending-seconds` | 30 | the longest a request may take to come, all of it. One that takes longer is answered 408 and closed. |
 | `--max-waiting` | 20 | the most requests, each one call, that may wait for their turn at once. One more is refused at once. |
