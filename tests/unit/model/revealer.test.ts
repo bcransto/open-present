@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge, heldAboveCover } from '../../../src/model';
+import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge, heldAboveCover, showingOf } from '../../../src/model';
 
 /** A Letter page, upright, in points. */
 const HEIGHT = 792;
@@ -111,5 +111,18 @@ describe('a pointer on a page with a cover', () => {
 
   it('is at the top of the page when the whole page is covered', () => {
     expect(heldAboveCover([120, 650], COVERS_ALL)).toEqual([120, 0]);
+  });
+});
+
+describe('the part of a page that shows', () => {
+  it('is the whole page with no cover, and the page down to the cover’s edge with one', () => {
+    expect(showingOf([612, 792], null)).toEqual([612, 792]);
+    expect(showingOf([612, 792], 400)).toEqual([612, 400]);
+    expect(showingOf([612, 792], COVERS_ALL)).toEqual([612, 0]);
+  });
+
+  it('is never more than the page, nor less than nothing', () => {
+    expect(showingOf([612, 792], 900)).toEqual([612, 792]);
+    expect(showingOf([612, 792], -5)).toEqual([612, 0]);
   });
 });

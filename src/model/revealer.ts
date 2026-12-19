@@ -75,3 +75,17 @@ export function heldAboveCover(point: readonly [x: number, y: number], edge: num
   if (edge === null) return [point[0], point[1]];
   return [point[0], Math.min(point[1], Math.max(COVERS_ALL, edge - room))];
 }
+
+/**
+ * The size of the part of a page that shows, from the page's top-left: the
+ * page itself with no cover, and the page down to the cover's edge with one.
+ * It is the room there is for whatever is made on the page, where the page's
+ * own size would be the room with no revealer: what a shape held with Shift
+ * is kept within, where holding the pointer above the cover is not enough.
+ *
+ * @param edge the cover's edge as it is shown, or `null` with no cover
+ */
+export function showingOf(pageSize: readonly [number, number], edge: number | null): [width: number, height: number] {
+  if (edge === null) return [pageSize[0], pageSize[1]];
+  return [pageSize[0], Math.min(pageSize[1], Math.max(COVERS_ALL, edge))];
+}

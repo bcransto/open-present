@@ -60,6 +60,23 @@ describe('shapeFromDrag', () => {
     expect(Math.hypot(diagonal.width, diagonal.height)).toBeCloseTo(Math.hypot(100, 90), 1);
   });
 
+  it('with Shift and room to keep to, makes the square no bigger than there is room for from where the drag started', () => {
+    // 62 of room below, and 50 to the left.
+    expect(shapeFromDrag('rect', [100, 730], [400, 760], true, [612, 792])).toEqual({ x: 100, y: 730, width: 62, height: 62 });
+    expect(shapeFromDrag('ellipse', [50, 300], [-200, 310], true, [612, 792])).toEqual({ x: 0, y: 300, width: 50, height: 50 });
+    // Room to spare changes nothing.
+    expect(shapeFromDrag('rect', [100, 100], [180, 130], true, [612, 792])).toEqual({ x: 100, y: 100, width: 80, height: 80 });
+  });
+
+  it('with Shift and room to keep to, stops a line where it leaves the room, without turning it', () => {
+    // Down to the right at 45 degrees from 20 above the bottom: it stops 20 along and 20 down.
+    expect(shapeFromDrag('line', [100, 772], [300, 960], true, [612, 792])).toEqual({ x: 100, y: 772, width: 20, height: 20 });
+    // Level, off the right.
+    expect(shapeFromDrag('line', [500, 100], [900, 104], true, [612, 792])).toEqual({ x: 500, y: 100, width: 112, height: 0 });
+    // Room to spare changes nothing.
+    expect(shapeFromDrag('line', [100, 100], [200, 100], true, [612, 792])).toEqual({ x: 100, y: 100, width: 100, height: 0 });
+  });
+
   it('puts both ends of the drag on the hundredths of a point, so a shape dragged to a place ends on it', () => {
     // At 0.625 points to a pixel a press lands half-way between two hundredths. Its left edge and its width,
     // each rounded by itself, would put its right edge at 612.01: past the edge of the page it was dragged to.

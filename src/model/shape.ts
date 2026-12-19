@@ -96,6 +96,22 @@ export function clampToPage(
 }
 
 /**
+ * How much of a line is within a size, from where the line starts: all of
+ * it, which is 1, or as far as the first edge it meets on its way out.
+ *
+ * @param from where the line starts, which is within the size
+ * @param by how far it runs across and down
+ */
+export function shareWithin(from: readonly [number, number], by: readonly [number, number], size: readonly [number, number]): number {
+  let share = 1;
+  for (const axis of [0, 1] as const) {
+    if (from[axis] + by[axis] > size[axis]) share = Math.min(share, (size[axis] - from[axis]) / by[axis]);
+    if (from[axis] + by[axis] < 0) share = Math.min(share, from[axis] / -by[axis]);
+  }
+  return Math.max(0, share);
+}
+
+/**
  * The shape a drag makes, from where it started to where it is now.
  *
  * Both ends of the drag are put on the hundredths of a point first, and the
@@ -105,12 +121,20 @@ export function clampToPage(
  *
  * @param constrain what holding Shift does: a rectangle becomes a square, an
  *   ellipse a circle, and a line snaps to the nearest 45 degrees
+ * @param room the size of what there is to draw on, from the page's top-left:
+ *   the page, or the part of it that shows above the revealer's cover. Both
+ *   ends of the drag are within it already. What Shift makes of them could
+ *   run on out of it: a square on the longer side, a line turned to its
+ *   nearest 45 degrees. Given room, the square is no bigger than there is
+ *   room for from where the drag started, and the line stops where it would
+ *   leave, without turning.
  */
 export function shapeFromDrag(
   kind: ShapeKind,
   start: readonly [number, number],
   end: readonly [number, number],
   constrain = false,
+  room?: readonly [number, number],
 ): ShapeBox {
   const from = [saved(start[0]), saved(start[1])] as const;
   let dx = saved(end[0]) - from[0];
@@ -122,8 +146,13 @@ export function shapeFromDrag(
     const angle = Math.round(Math.atan2(dy, dx) / step) * step;
     dx = Math.cos(angle) * length;
     dy = Math.sin(angle) * length;
+    const share = room ? shareWithin(from, [dx, dy], room) : 1;
+    dx *= share;
+    dy *= share;
   } else if (constrain) {
-    const side = Math.max(Math.abs(dx), Math.abs(dy));
+    const across = room ? Math.max(0, dx < 0 ? from[0] : room[0] - from[0]) : Infinity;
+    const down = room ? Math.max(0, dy < 0 ? from[1] : room[1] - from[1]) : Infinity;
+    const side = Math.min(Math.max(Math.abs(dx), Math.abs(dy)), across, down);
     dx = (dx < 0 ? -1 : 1) * side;
     dy = (dy < 0 ? -1 : 1) * side;
   }

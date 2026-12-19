@@ -45,8 +45,8 @@ export function drawFreeform(workspace: Workspace, view: PageView, over: () => v
 
   /** The corner a press where the pointer is would finish the polygon on, if it would. */
   const finishesOn = (): number | null => (at ? cornerFinishedOn(corners, at, CORNER_REACH / view.scale) : null);
-  /** Where a press where the pointer is would put the next corner. */
-  const next = (): Corner | null => (at ? nextCorner(corners, at, shift, page.size) : null);
+  /** Where a press where the pointer is would put the next corner: within the part of the page that shows now, since the revealer's cover can be pulled between two presses. */
+  const next = (): Corner | null => (at ? nextCorner(corners, at, shift, view.showing) : null);
 
   const show = (): void => {
     // Before the first corner is put down there is nothing of it to draw.

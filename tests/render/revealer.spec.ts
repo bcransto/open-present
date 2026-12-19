@@ -482,6 +482,54 @@ test.describe('what is done on the part that shows stops at the cover’s edge',
     expect(drawn.bottom).toBeLessThan(402);
   });
 
+  test('a shape held square with Shift is no bigger than the part that shows has room for', async ({ page }) => {
+    await page.keyboard.press('u');
+    // Much further across than down: squared on the longer side it would run on to 600.
+    await dragOnPage(page, [[100, 200], [500, 390]], { shift: true });
+    const drawn = await drawnAt(page, page.locator('.op-shape').last());
+    expect(drawn.top).toBeCloseTo(200, 0);
+    expect(drawn.bottom).toBeGreaterThan(398);
+    expect(drawn.bottom).toBeLessThan(402);
+    expect(drawn.right - drawn.left).toBeCloseTo(drawn.bottom - drawn.top, 0);
+  });
+
+  test('a line held to 45 degrees with Shift stops at the edge without turning', async ({ page }) => {
+    await page.keyboard.press('u');
+    await page.locator('.strip').getByRole('group', { name: 'Shape kind' }).getByRole('button', { name: 'Line', exact: true }).click();
+    // Nearer the diagonal than level: at its full length it would end at 418.
+    await dragOnPage(page, [[100, 250], [300, 380]], { shift: true });
+    const drawn = await drawnAt(page, page.locator('.op-shape').last());
+    expect(drawn.bottom).toBeGreaterThan(398);
+    expect(drawn.bottom).toBeLessThan(402);
+    expect(drawn.right - drawn.left).toBeCloseTo(drawn.bottom - drawn.top, 0);
+  });
+
+  test('a polygon with equal sides, held to its proportions with Shift, is no bigger than there is room for', async ({ page }) => {
+    await page.keyboard.press('u');
+    await page.locator('.strip').getByRole('group', { name: 'Shape kind' }).getByRole('button', { name: 'Polygon', exact: true }).click();
+    await dragOnPage(page, [[100, 200], [500, 390]], { shift: true });
+    const drawn = await drawnAt(page, page.locator('.op-polygon').last());
+    expect(drawn.top).toBeCloseTo(200, 0);
+    expect(drawn.bottom).toBeGreaterThan(396);
+    expect(drawn.bottom).toBeLessThan(402);
+  });
+
+  test('a corner of a polygon drawn corner by corner, held to 45 degrees with Shift, is put at the edge and no further', async ({ page }) => {
+    await page.keyboard.press('u');
+    await page.locator('.strip').getByRole('group', { name: 'Shape kind' }).getByRole('button', { name: 'Freeform', exact: true }).click();
+    await clickAt(page, 100, 250);
+    await clickAt(page, 300, 250);
+    // From (300, 250) toward (480, 390) is nearer the diagonal: at its full length that side would end below 400.
+    await page.keyboard.down('Shift');
+    await clickAt(page, 480, 390);
+    await page.keyboard.up('Shift');
+    await page.keyboard.press('Enter');
+    const drawn = await drawnAt(page, page.locator('.op-polygon').last());
+    expect(drawn.bottom).toBeGreaterThan(396);
+    expect(drawn.bottom).toBeLessThan(402);
+    expect(drawn.right).toBeGreaterThan(440);
+  });
+
   test('with the revealer off, the pen draws as far down the page as it is taken', async ({ page }) => {
     await page.keyboard.press('Alt+r');
     await page.keyboard.press('b');

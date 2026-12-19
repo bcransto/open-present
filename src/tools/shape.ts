@@ -79,7 +79,8 @@ export class ShapeTool implements Tool {
     const start = clampToPage(pointer.point, page.size);
 
     // What is drawn so far. It is not part of the lesson until the pointer lifts.
-    const sketch = sketchOf(what, workspace.paint, workspace.polygonSides, start, page);
+    // Shift is held to the part of the page that shows: the revealer's cover cannot move while a shape is drawn.
+    const sketch = sketchOf(what, workspace.paint, workspace.polygonSides, start, page, view.showing);
     const { preview } = sketch;
     preview.classList.add('op-shape-preview');
     view.surface.append(preview);
@@ -121,7 +122,7 @@ export class ShapeTool implements Tool {
 }
 
 /** The sketch for what is being drawn: a polygon's own, or a shape's. */
-function sketchOf(what: Exclude<ShapeToDraw, 'freeform'>, paint: Paint, sides: number, start: Point, page: Page): Sketch {
+function sketchOf(what: Exclude<ShapeToDraw, 'freeform'>, paint: Paint, sides: number, start: Point, page: Page, room: readonly [number, number]): Sketch {
   if (what === 'polygon') {
     const preview = createPolygonElement();
     let end = start;
@@ -130,11 +131,11 @@ function sketchOf(what: Exclude<ShapeToDraw, 'freeform'>, paint: Paint, sides: n
       preview,
       draw(to, held) {
         [end, shift] = [to, held];
-        stylePolygon(preview, { ...paint, points: regularPolygon(sides, polygonBoxFromDrag(sides, start, end, shift, page.size)) });
+        stylePolygon(preview, { ...paint, points: regularPolygon(sides, polygonBoxFromDrag(sides, start, end, shift, room)) });
       },
       add(newId, inClass) {
         // What a drag draws, and whether it draws anything, is the model's to say.
-        const corners = polygonFromDrag(sides, start, end, shift, page.size);
+        const corners = polygonFromDrag(sides, start, end, shift, room);
         if (!corners) return null;
         const id = newId();
         const command = edit.addPolygon(page, id, paint, corners, inClass);
@@ -150,7 +151,7 @@ function sketchOf(what: Exclude<ShapeToDraw, 'freeform'>, paint: Paint, sides: n
   return {
     preview,
     draw(end, shift) {
-      box = shapeFromDrag(what, start, end, shift);
+      box = shapeFromDrag(what, start, end, shift, room);
       styleShape(preview, { ...style, ...box });
     },
     add(newId, inClass) {

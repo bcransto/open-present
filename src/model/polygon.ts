@@ -3,7 +3,7 @@ import { CommandError } from './command';
 import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
 import { saved, savedRun } from './hundredths';
-import { clampToPage, isOutlined, isTooSmallToDraw, shapeFromDrag } from './shape';
+import { clampToPage, isOutlined, isTooSmallToDraw, shapeFromDrag, shareWithin } from './shape';
 import type { Paint } from './shape';
 
 /** A corner as it is saved: to a hundredth of a point, and never minus nothing. */
@@ -271,12 +271,8 @@ export function nextCorner(corners: readonly Corner[], at: readonly [number, num
   if (!constrain || !last) return corner(...clampToPage(at, pageSize));
 
   const { width, height } = shapeFromDrag('line', last, at, true);
-  // How much of that side is on the page: all of it, or as far as the first edge it meets.
-  let onPage = 1;
-  for (const [from, by, edge] of [[last[0], width, pageSize[0]], [last[1], height, pageSize[1]]] as const) {
-    if (from + by > edge) onPage = Math.min(onPage, (edge - from) / by);
-    if (from + by < 0) onPage = Math.min(onPage, from / -by);
-  }
+  // As much of that side as is on the page: all of it, or as far as the first edge it meets.
+  const onPage = shareWithin(last, [width, height], pageSize);
   return corner(...clampToPage([last[0] + width * onPage, last[1] + height * onPage], pageSize));
 }
 

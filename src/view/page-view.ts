@@ -1,6 +1,6 @@
 import { isInkObject, isTextObject } from '../format';
 import type { AssetMap, InkPoint, LessonObject, Page } from '../format';
-import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, heldAboveCover, holdOf, isLocked, rotationOf, turnHandleOf } from '../model';
+import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, heldAboveCover, holdOf, isLocked, rotationOf, showingOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { handleHold, wordsComeFirst } from './handle-hold';
@@ -275,6 +275,15 @@ export class PageView {
    */
   pagePoint(clientX: number, clientY: number, room = 0): [x: number, y: number] {
     return heldAboveCover(this.sheetPoint(clientX, clientY), this.#coverEdge(), room);
+  }
+
+  /**
+   * The size of the part of the page that shows, from its top-left, in PDF
+   * points: the page's own size unless the revealer's cover is over some of
+   * it. A tool that keeps what it makes on the page keeps it within this.
+   */
+  get showing(): [width: number, height: number] {
+    return showingOf(this.#page?.size ?? [0, 0], this.#coverEdge());
   }
 
   /**
