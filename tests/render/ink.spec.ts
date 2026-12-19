@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { readLessonFile } from '../../src/format';
+import { readLessonFile, writeLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
-import { clickPage, counter, drag, expectTool, layers, modeButton, placeOf, prep, rowsIn, sheet, stroke, swatch, teach, toolButton, undoButton, viewport } from './helpers/page';
+import { clickPage, counter, drag, openLessonFile, expectTool, layers, modeButton, placeOf, prep, rowsIn, sheet, stroke, swatch, teach, toolButton, undoButton, viewport } from './helpers/page';
 
 /** Strokes of permanent ink, which are objects. */
 const ink = (page: Page) => page.locator('.op-ink');
@@ -899,4 +899,46 @@ test.describe('ink over a PDF', () => {
     await expect(classInk(page)).toHaveCount(1);
     await expect(page.locator('canvas.op-background')).toBeVisible();
   });
+});
+
+test.describe('a press of the pen on the very top row of the page', () => {
+  /**
+   * A page that fits whole sits in the middle of the page area, so its top
+   * can be part-way down a pixel. Chrome then gives a press on the pixel row
+   * above it to the page, a hair above the page's top, where the line is
+   * kept on the page as anywhere else off it.
+   */
+  for (const mode of ['prep', 'teach'] as const) {
+    test(`draws, while ${mode === 'prep' ? 'preparing' : 'teaching'}, though the press is a hair above the page’s top`, async ({ page }) => {
+      const lesson = { format: 'openpresent', formatVersion: 2, title: 'Wide', pages: [{ id: 'p1', size: [960, 540], background: null, objects: [] }] } as const;
+      await openLessonFile(page, 'Wide', writeLessonFile({ lesson: structuredClone(lesson) as never, assets: new Map() }));
+      if (mode === 'teach') await teach(page);
+
+      // A window in which the page's top is in the upper half of a pixel, so that the middle of that pixel is on the page:
+      // one of these sizes, whatever the page area's own width.
+      let top = 0;
+      const partWay = (): number => top - Math.floor(top);
+      // Narrow enough that the page fits the page area by its width in either mode, with grey above and below it.
+      // The width is changed as well as the height, since a height more moves the top by half a pixel exactly.
+      for (let step = 0; step < 60 && (partWay() < 0.1 || partWay() > 0.45); step++) {
+        await page.setViewportSize({ width: 1000 + step, height: 650 + (step % 2) });
+        // The page is fitted to its new room a frame or two after the window changes size.
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        top = (await sheet(page).boundingBox())!.y;
+      }
+      expect(partWay(), 'the page’s top is part-way down a pixel').toBeGreaterThanOrEqual(0.1);
+      expect(partWay(), 'the page’s top is part-way down a pixel').toBeLessThanOrEqual(0.45);
+      const row = Math.floor(top);
+      const left = (await sheet(page).boundingBox())!.x;
+      const onPage = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.op-page') !== null, [left + 200, row]);
+      test.skip(!onPage, 'this browser gives the pixel row above a page whose top is part-way down it to the grey');
+
+      await page.keyboard.press('b');
+      await page.mouse.move(left + 200, row);
+      await page.mouse.down();
+      await page.mouse.move(left + 260, row + 40, { steps: 4 });
+      await page.mouse.up();
+      await expect(mode === 'prep' ? ink(page) : classInk(page)).toHaveCount(1);
+    });
+  }
 });

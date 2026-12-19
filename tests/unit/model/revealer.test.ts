@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge, heldAboveCover, pastCover, showingOf } from '../../../src/model';
+import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge, heldAboveCover, pastCover, roomAboveCover, showingOf } from '../../../src/model';
 
 /** A Letter page, upright, in points. */
 const HEIGHT = 792;
@@ -109,6 +109,15 @@ describe('a pointer on a page with a cover', () => {
     expect(heldAboveCover([120, 8], 12, 24)).toEqual([120, -12]);
     expect(heldAboveCover([120, 300], 12, 24)).toEqual([120, -12]);
     expect(heldAboveCover([120, 300], COVERS_ALL, 7)).toEqual([120, -7]);
+  });
+
+  it('has room for what it carries when as much of the page shows as that reaches, and always with no cover', () => {
+    expect(roomAboveCover(400, 7)).toBe(true);
+    expect(roomAboveCover(7, 7)).toBe(true);
+    expect(roomAboveCover(5, 7)).toBe(false);
+    expect(roomAboveCover(COVERS_ALL, 0.75)).toBe(false);
+    expect(roomAboveCover(null, 7)).toBe(true);
+    expect(roomAboveCover(null, 5000)).toBe(true);
   });
 
   it('is past the cover when it is further down the page than the cover’s edge, on the page or beside it', () => {

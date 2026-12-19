@@ -80,6 +80,18 @@ export function heldAboveCover(point: readonly [x: number, y: number], edge: num
 }
 
 /**
+ * True if there is room on the part of the page that shows for what a
+ * pointer carries: always with no cover, and with one when the cover's edge
+ * is at least as far down the page as that reaches. A pen with no room for
+ * its line draws nothing, where `heldAboveCover` would hold it off the page.
+ *
+ * @param room how far what the pointer carries reaches from it, in points
+ */
+export function roomAboveCover(edge: number | null, room: number): boolean {
+  return edge === null || edge >= room;
+}
+
+/**
  * True if a point is further down the page than the cover's edge: under the
  * cover, or on the grey beside it. A press there is not a press on the part
  * that shows, though `heldAboveCover` would hold it at the edge.

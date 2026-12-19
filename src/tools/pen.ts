@@ -32,8 +32,8 @@ export class PenTool implements Tool {
     const view = this.#view;
     const page = workspace.page;
     const { color, width } = workspace.inkStyle(this.#tool);
-    // Held off the top of the page: less of it shows above the revealer's cover than half the line is wide, so there is no room to draw.
-    if (view.pagePoint(pointer.clientX, pointer.clientY, width / 2)[1] < 0) return;
+    // Less of the page shows above the revealer's cover than half the line is wide, so there is no room to draw.
+    if (!view.hasRoomFor(width / 2)) return;
     const teaching = workspace.mode === 'teach';
     workspace.select([]);
 
