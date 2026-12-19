@@ -1,0 +1,174 @@
+/**
+ * Where the server's lessons come from and go to. The server knows a lesson
+ * only by an id the store gave out, and asks the store for its bytes and
+ * gives it bytes back: it never sees where a lesson is kept. So a store of
+ * another kind, such as one in Google Drive, can take the place of the folder
+ * here and nothing else need change.
+ *
+ * Node runs this file as it is, with its types stripped, so it uses nothing
+ * that needs compiling.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
+import { link, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { UsageError } from '../cli/engine.ts';
+import { LESSON_EXTENSION, forFileName, isLessonFileName } from '../src/model/file-name.ts';
+
+/** A lesson in the store, as it is listed. */
+export interface StoredLesson {
+  /** The id the store knows it by. It means nothing outside the store. */
+  id: string;
+  /** The name of its file, such as `Energy Transfer.op`, which the app titles it by when it is saved. */
+  name: string;
+}
+
+/** A lesson as it was read. */
+export interface ReadLesson extends StoredLesson {
+  bytes: Uint8Array;
+  /** Which version of the lesson this is: it changes whenever the lesson does. */
+  revision: string;
+}
+
+/**
+ * The lessons, kept somewhere. What it is asked that it cannot do because of
+ * what was asked, such as a lesson that is not there or a name that is taken,
+ * it throws as a `UsageError` in plain words. Anything else it throws is a
+ * fault.
+ */
+export interface LessonStore {
+  list(): Promise<StoredLesson[]>;
+  read(id: string): Promise<ReadLesson>;
+  /**
+   * Puts new bytes in the place of a lesson, unless it is no longer the
+   * revision that was read, in which case it is left as it is and that is
+   * refused: whatever changed it would be lost.
+   */
+  replace(id: string, bytes: Uint8Array, revision: string): Promise<void>;
+  /** Keeps a new lesson under a name. A lesson that has the name already is never written over: that is refused. */
+  create(name: string, bytes: Uint8Array): Promise<StoredLesson>;
+}
+
+const revisionOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+/** A file's id: the same for as long as the file has its name, and no way to say a path. */
+const idOf = (fileName: string): string => createHash('sha256').update(fileName).digest('hex').slice(0, 16);
+
+const notThere = (id: string): UsageError => new UsageError(`There is no lesson "${id}". list_lessons gives the lessons there are, with their ids.`);
+
+/**
+ * A folder on this Mac, given when the server starts, and its lesson files.
+ *
+ * Nothing it is asked can reach outside the folder. An id is looked for
+ * among the files the folder holds, and never made into a path. A lesson is a
+ * plain file directly in the folder whose name ends in `.op` and does not
+ * start with a dot: a folder in it, a link to somewhere else and a hidden
+ * file are none. A file is opened so that a link put in its place is not
+ * followed, and is written beside where it goes and then moved into place,
+ * which replaces a link rather than writing through it.
+ */
+export class FolderStore implements LessonStore {
+  private readonly folder: string;
+
+  private constructor(folder: string) {
+    this.folder = folder;
+  }
+
+  /** Opens the store on a folder, which must be there. */
+  static async open(folder: string): Promise<FolderStore> {
+    const real = await realpath(folder).catch(() => {
+      throw new Error(`There is no folder of lessons at ${folder}.`);
+    });
+    if (!(await stat(real)).isDirectory()) throw new Error(`${folder} is not a folder.`);
+    return new FolderStore(real);
+  }
+
+  async list(): Promise<StoredLesson[]> {
+    const entries = await readdir(this.folder, { withFileTypes: true });
+    // An entry read this way says what it is itself, and not what a link leads to.
+    return entries
+      .filter((entry) => entry.isFile() && isLessonFileName(entry.name) && !entry.name.startsWith('.'))
+      .map((entry) => ({ id: idOf(entry.name), name: entry.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** The lesson of an id, as it is listed now. */
+  private async find(id: string): Promise<StoredLesson> {
+    const found = (await this.list()).find((lesson) => lesson.id === id);
+    if (!found) throw notThere(id);
+    return found;
+  }
+
+  /** The bytes of a file in the folder, read so that a link in its place is not followed. */
+  private async bytesOf(name: string): Promise<Uint8Array | null> {
+    const file = await open(join(this.folder, name), constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
+      // Gone, or a link put in its place since the folder was listed.
+      if (error.code === 'ENOENT' || error.code === 'ELOOP') return null;
+      throw error;
+    });
+    if (!file) return null;
+    try {
+      if (!(await file.stat()).isFile()) return null;
+      return new Uint8Array(await file.readFile());
+    } finally {
+      await file.close();
+    }
+  }
+
+  async read(id: string): Promise<ReadLesson> {
+    const lesson = await this.find(id);
+    const bytes = await this.bytesOf(lesson.name);
+    if (!bytes) throw notThere(id);
+    return { ...lesson, bytes, revision: revisionOf(bytes) };
+  }
+
+  /** Writes bytes to a new hidden file in the folder, and gives back its name. */
+  private async written(bytes: Uint8Array): Promise<string> {
+    const name = `.${randomUUID()}.saving`;
+    const file = await open(join(this.folder, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
+    try {
+      await file.writeFile(bytes);
+      await file.sync();
+    } catch (error) {
+      await file.close();
+      await rm(join(this.folder, name), { force: true });
+      throw error;
+    }
+    await file.close();
+    return name;
+  }
+
+  async replace(id: string, bytes: Uint8Array, revision: string): Promise<void> {
+    const lesson = await this.find(id);
+    const now = await this.bytesOf(lesson.name);
+    if (!now) throw notThere(id);
+    // Something else can still change the file in the moment between this look and the move below. A
+    // folder gives no way to close that gap: Drive, which will take the folder's place, does.
+    if (revisionOf(now) !== revision) {
+      throw new UsageError(`${lesson.name} has changed since it was read for this, so nothing was saved: what changed it would have been lost. Describe it again and work from what it holds now.`);
+    }
+    const beside = await this.written(bytes);
+    await rename(join(this.folder, beside), join(this.folder, lesson.name));
+  }
+
+  async create(name: string, bytes: Uint8Array): Promise<StoredLesson> {
+    if (!isLessonFileName(name)) throw new UsageError(`A lesson is kept in a file whose name ends in ${LESSON_EXTENSION}. "${name}" does not.`);
+    // The name is the file's, and nothing else: it is never a path, and a name that a file could not
+    // have as it is, which the app would change before it saved, is refused rather than changed.
+    if (forFileName(name) !== name) {
+      throw new UsageError(`"${name}" cannot be a lesson's name: a name cannot have / \\ : * ? " < > | or a control character in it, spaces at either end, or a dot at its start, and it must have something before ${LESSON_EXTENSION}.`);
+    }
+    if (Buffer.byteLength(name) > 255) throw new UsageError(`"${name}" is too long to be the name of a file.`);
+    const beside = await this.written(bytes);
+    try {
+      // A link to a name that is taken fails, whatever has it and in whatever capitals a Mac's disk takes
+      // for the same name. So nothing is ever written over, with no moment between a look and the write.
+      await link(join(this.folder, beside), join(this.folder, name));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new UsageError(`There is a lesson called ${name} already. It has not been changed: give the new one another name.`);
+      throw error;
+    } finally {
+      await rm(join(this.folder, beside), { force: true });
+    }
+    return { id: idOf(name), name };
+  }
+}
