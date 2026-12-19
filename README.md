@@ -1687,7 +1687,10 @@ A lesson is named by an id the server gives out, never by a path. A lesson is a 
 in the folder whose name ends in `.op` and does not start with a dot: a folder, a link and a hidden
 file are none, and are not listed or read. A file is opened so that a link put in its place is not
 followed, and written beside its place and then moved there, which replaces a link rather than
-writing through it. No tool deletes, moves or renames a lesson.
+writing through it. What is written beside it is a hidden file, a dot, a random UUID and `.saving`:
+it is taken away if it cannot be moved, and any that a server ended in the middle of a save left
+is taken away when the server starts, so no two servers are to keep one folder. No tool deletes,
+moves or renames a lesson.
 
 Requests are served one at a time, in the order they come: the rest wait. There is one engine,
 started with the server and kept. A fault the page threw is told as one, and the engine kept: each

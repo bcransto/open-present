@@ -66,6 +66,10 @@ const notThere = (id: string): UsageError => new UsageError(`There is no lesson 
  * followed, and is written beside where it goes and then moved into place,
  * which replaces a link rather than writing through it.
  */
+/** A new name for a file being written beside a lesson, hidden and never one a lesson has; and what every such name is. */
+const savingName = (): string => `.${randomUUID()}.saving`;
+const SAVING = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.saving$/;
+
 export class FolderStore implements LessonStore {
   private readonly folder: string;
 
@@ -79,6 +83,11 @@ export class FolderStore implements LessonStore {
       throw new Error(`There is no folder of lessons at ${folder}.`);
     });
     if (!(await stat(real)).isDirectory()) throw new Error(`${folder} is not a folder.`);
+    // A save cut short, by the server being ended in the middle of one, leaves what it was writing beside
+    // the lesson. Only a plain file of the name a save gives is one: nothing else is taken away.
+    for (const entry of await readdir(real, { withFileTypes: true })) {
+      if (entry.isFile() && SAVING.test(entry.name)) await rm(join(real, entry.name), { force: true });
+    }
     return new FolderStore(real);
   }
 
@@ -123,7 +132,7 @@ export class FolderStore implements LessonStore {
 
   /** Writes bytes to a new hidden file in the folder, and gives back its name. */
   private async written(bytes: Uint8Array): Promise<string> {
-    const name = `.${randomUUID()}.saving`;
+    const name = savingName();
     const file = await open(join(this.folder, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
     try {
       await file.writeFile(bytes);
@@ -147,7 +156,12 @@ export class FolderStore implements LessonStore {
       throw new UsageError(`${lesson.name} has changed since it was read for this, so nothing was saved: what changed it would have been lost. Describe it again and work from what it holds now.`);
     }
     const beside = await this.written(bytes);
-    await rename(join(this.folder, beside), join(this.folder, lesson.name));
+    try {
+      await rename(join(this.folder, beside), join(this.folder, lesson.name));
+    } catch (error) {
+      await rm(join(this.folder, beside), { force: true });
+      throw error;
+    }
   }
 
   async create(name: string, bytes: Uint8Array): Promise<StoredLesson> {

@@ -84,6 +84,18 @@ describe('the folder of lessons', () => {
     expect(readdirSync(folder)).toEqual(['Energy.op']);
   });
 
+  it('clears away, when it opens, what a save cut short left beside a lesson, and nothing else', async () => {
+    const left = '.0b8d2f35-6f3c-4c3e-9a49-2f1d6a1e0c11.saving';
+    writeFileSync(join(folder, left), 'half a lesson');
+    writeFileSync(join(folder, '.notes'), 'mine');
+    writeFileSync(join(folder, 'Plans.saving'), 'mine');
+    mkdirSync(join(folder, '.1c9e3046-7a4d-4d4f-8b5a-3e2e7b2f1d22.saving'));
+    symlinkSync(join(outside, 'Secret.op'), join(folder, '.2da04157-8b5e-4e50-9c6b-4f3f8c3a2e33.saving'));
+    await FolderStore.open(folder);
+    expect(readdirSync(folder).sort()).toEqual(['.1c9e3046-7a4d-4d4f-8b5a-3e2e7b2f1d22.saving', '.2da04157-8b5e-4e50-9c6b-4f3f8c3a2e33.saving', '.notes', 'Energy.op', 'Plans.saving']);
+    expect(readFileSync(join(outside, 'Secret.op'), 'utf8')).toBe('secret');
+  });
+
   it('refuses to replace a lesson that has changed since it was read, and leaves the change', async () => {
     const store = await FolderStore.open(folder);
     const [energy] = await store.list();
