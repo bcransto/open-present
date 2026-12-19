@@ -58,7 +58,7 @@ export type Misdeed =
   | { notYet: true };
 
 /** Which of the requests Drive answers. */
-export type Route = 'token' | 'list' | 'about' | 'media' | 'revisions' | 'start' | 'upload';
+export type Route = 'token' | 'list' | 'ids' | 'about' | 'media' | 'revisions' | 'start' | 'upload';
 
 export interface Asked {
   route: Route;
@@ -98,6 +98,8 @@ interface Session {
   /** Whether all of it has come and it is not saved yet. */
   waiting?: boolean;
   fileId: string | null;
+  /** The id a new file is to be made with, one Drive gave out to be used so. */
+  newId: string | null;
   name: string | null;
   parents: string[];
   declared: number | null;
@@ -122,6 +124,8 @@ export class FakeGoogle {
   uploadAnswerFields: string[] | null = null;
   /** The fields given in the answer to a status query of a finished upload, whatever was asked, if set. */
   statusAnswerFields: string[] | null = null;
+  /** Every id Drive gave out for files to be made with. */
+  readonly generated = new Set<string>();
   /** Versions left out when a file's versions are listed, by id, as Drive may not list every one. */
   readonly revisionsLeftOut = new Set<string>();
   /** Whether a file's versions are listed newest first: Drive does not say in which order it lists them. */
@@ -320,6 +324,7 @@ export class FakeGoogle {
     const path = url.pathname;
     if (path === '/token' && method === 'POST') return 'token';
     if (path === '/drive/v3/files' && method === 'GET') return 'list';
+    if (path === '/drive/v3/files/generateIds' && method === 'GET') return 'ids';
     if (/^\/drive\/v3\/files\/[^/]+\/revisions$/.test(path) && method === 'GET') return 'revisions';
     if (/^\/drive\/v3\/files\/[^/]+$/.test(path) && method === 'GET') return url.searchParams.get('alt') === 'media' ? 'media' : 'about';
     if (path.startsWith('/upload/drive/v3/files') && method === 'PUT' && url.searchParams.has('upload_id')) return 'upload';
@@ -336,7 +341,7 @@ export class FakeGoogle {
       file.revisions.push(version(session.received));
       session.done = file;
     } else {
-      const made: FakeFile = { id: id(), name: session.name!, mimeType: 'application/octet-stream', parents: session.parents, trashed: false, visible: true, revisions: [version(session.received)] };
+      const made: FakeFile = { id: session.newId ?? id(), name: session.name!, mimeType: 'application/octet-stream', parents: session.parents, trashed: false, visible: true, revisions: [version(session.received)] };
       this.files.set(made.id, made);
       session.done = made;
     }
@@ -393,6 +398,13 @@ export class FakeGoogle {
         const page = children.slice(from, from + size).map((file) => detailsOf(file, fields));
         return json(200, { files: page, ...(from + size < children.length ? { nextPageToken: String(from + size) } : {}) });
       }
+      case 'ids': {
+        const count = Number(url.searchParams.get('count') ?? 10);
+        if (url.searchParams.get('space') !== 'drive' || url.searchParams.get('type') !== 'files') return failed(400, 'invalidParameter');
+        const ids = Array.from({ length: count }, () => id());
+        for (const each of ids) this.generated.add(each);
+        return json(200, { kind: 'drive#generatedIds', space: 'drive', ids });
+      }
       case 'about': {
         const file = seen(fileIdIn());
         if (!file) return failed(404, 'notFound');
@@ -428,13 +440,19 @@ export class FakeGoogle {
         if (url.searchParams.get('uploadType') !== 'resumable') return failed(400, 'badRequest');
         const fields = (url.searchParams.get('fields') ?? 'id,name,mimeType').split(',');
         const declared = request.headers['x-upload-content-length'] === undefined ? null : Number(request.headers['x-upload-content-length']);
-        const session: Session = { fileId: null, name: null, parents: [], declared, fields, received: new Uint8Array(), done: null };
+        const session: Session = { fileId: null, newId: null, name: null, parents: [], declared, fields, received: new Uint8Array(), done: null };
         if (method === 'PATCH') {
           const file = seen(fileIdIn());
           if (!file) return failed(404, 'notFound');
           session.fileId = file.id;
         } else {
-          const meta = JSON.parse(new TextDecoder().decode(body)) as { name?: string; parents?: string[] };
+          const meta = JSON.parse(new TextDecoder().decode(body)) as { id?: string; name?: string; parents?: string[] };
+          if (meta.id !== undefined) {
+            if (!this.generated.has(meta.id)) return failed(400, 'invalidParameter');
+            // Made with it already: Drive says so, and makes no second file.
+            if (this.files.has(meta.id)) return failed(409, 'conflict');
+            session.newId = meta.id;
+          }
           const parents = meta.parents ?? ['root'];
           // Under drive.file, a file is made only in a folder the app may see.
           if (parents.some((parent) => parent !== 'root' && !seen(parent))) return failed(404, 'notFound');

@@ -187,7 +187,7 @@ export class DriveStore implements LessonStore {
       const url = new URL(`${this.drive}/drive/v3/files`);
       // The folder's id is one of Drive's, so nothing in it can end the quotes.
       url.searchParams.set('q', `'${this.folder}' in parents and trashed = false`);
-      url.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,md5Checksum)');
+      url.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType)');
       url.searchParams.set('pageSize', '1000');
       if (page) url.searchParams.set('pageToken', page);
       const listed = (await this.json('list the lessons', { url: url.toString() }, by)) as { files?: DriveFile[]; nextPageToken?: string } | null;
@@ -408,6 +408,12 @@ export class DriveStore implements LessonStore {
     }
   }
 
+  /** The file of an id just made, as Drive says it is, or null if Drive has none of it. */
+  private async made(id: string, by: number): Promise<DriveFile | null> {
+    const file = (await this.json('look for the lesson made', { url: `${this.drive}/drive/v3/files/${id}?fields=${SAVED_FIELDS}` }, by)) as DriveFile | null;
+    return file ? this.savedDetails(id, file, by) : null;
+  }
+
   async replace(id: string, bytes: Uint8Array, revision: string): Promise<Saved> {
     const by = this.deadline();
     const was = await this.lessonFile(id, by);
@@ -484,6 +490,18 @@ export class DriveStore implements LessonStore {
     throw new Unavailable(`Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`, outcome.detail);
   }
 
+  /**
+   * An id Drive gives out for a file to be made with. A file is made with it
+   * once at most: so a lesson whose answer was lost is looked for by it, and
+   * no other file can be taken for it.
+   */
+  private async newId(what: string, by: number): Promise<string> {
+    const given = (await this.json(what, { url: `${this.drive}/drive/v3/files/generateIds?count=1&space=drive&type=files` }, by)) as { ids?: unknown[] } | null;
+    const id = given?.ids?.[0];
+    if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Google Drive gave no id to make a file with, when the server went to ${what}.`);
+    return id;
+  }
+
   async create(name: string, bytes: Uint8Array): Promise<MadeLesson> {
     checkNewName(name);
     const by = this.deadline();
@@ -492,13 +510,14 @@ export class DriveStore implements LessonStore {
     const taken = async (): Promise<DriveFile[]> => (await this.lessonFiles(by)).filter((lesson) => sameName(lesson.name, name));
     if ((await taken()).length > 0) throw nameTaken(name);
     const what = `make ${name}`;
+    const id = await this.newId(what, by);
     const at = await this.uploadAt(
       what,
       {
         url: `${this.drive}/upload/drive/v3/files?uploadType=resumable&fields=${SAVED_FIELDS}`,
         method: 'POST',
         headers: { 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': 'application/octet-stream', 'x-upload-content-length': String(bytes.byteLength) },
-        body: JSON.stringify({ name, parents: [this.folder] }),
+        body: JSON.stringify({ id, name, parents: [this.folder] }),
       },
       by,
       () => new UsageError('Google Drive says the folder the lessons are in is not there, so nothing was made.'),
@@ -506,22 +525,25 @@ export class DriveStore implements LessonStore {
     // Looked at again, as late as can be, as Drive would make a second file of the name.
     if ((await taken()).length > 0) throw nameTaken(name);
     const ours = md5Of(bytes);
-    const outcome = await this.send(what, at, bytes, by);
-    if (outcome.kind === 'unknown') {
-      throw new Unavailable(
-        `${outcome.signedOut ? `${outcome.signedOut.message} ` : ''}It is not known whether ${name} was made: ${outcome.signedOut ? 'the sign-in was turned down part way through making it' : "Google Drive's answer was lost, and it could not be asked again in time"}. List the lessons to see. If ${name} is not there, it was not made, and it can be made again as it was. If it was, making it again is refused as a name that is taken, so it is never made twice.`,
-        outcome.detail,
+    const unknown = (detail: string, signedOut: SignedOut | null): Unavailable =>
+      new Unavailable(
+        `${signedOut ? `${signedOut.message} ` : ''}It is not known whether ${name} was made: ${signedOut ? 'the sign-in was turned down part way through making it' : "Google Drive's answer was lost, and it could not be asked again in time"}. List the lessons to see. If ${name} is not there, it was not made, and it can be made again as it was. If it was, making it again is refused as a name that is taken, so it is never made twice.`,
+        detail,
       );
+    const outcome = await this.send(what, at, bytes, by);
+    if (outcome.kind === 'unknown') throw unknown(outcome.detail, outcome.signedOut);
+    const detail = outcome.kind === 'saved' ? `${what}: saved` : outcome.detail;
+    // Lost, the file of the id Drive gave out, if there is one, is it: no other can have that id.
+    let made: DriveFile | null;
+    try {
+      made = outcome.kind === 'saved' ? await this.savedDetails(id, { ...outcome.file, id: outcome.file.id ?? id }, by) : await this.made(id, by);
+    } catch (error) {
+      if (outcome.kind === 'saved' || !(error instanceof Unavailable)) throw error;
+      throw unknown(`${detail}; then ${error.detail}`, error instanceof SignedOut ? error : null);
     }
-    // Saved with no id in the answer, or lost: the file of the name that holds what was sent, if there is one, is it.
-    const id = outcome.kind === 'saved' && typeof outcome.file.id === 'string' && ID.test(outcome.file.id) ? outcome.file.id : (await taken()).find((file) => file.md5Checksum === ours)?.id;
-    if (!id) {
-      if (outcome.kind === 'lost') throw new Unavailable(`Google Drive lost what was being sent to make ${name}, and there is no such lesson, so it was not made. Ask again.`, outcome.detail);
-      throw new Error(`Google Drive gave no id for ${name}, just made, and none of that name holds what was sent.`);
-    }
-    const made = await this.savedDetails(id, outcome.kind === 'saved' ? outcome.file : null, by);
-    if (made.md5Checksum !== ours || !made.parents?.includes(this.folder)) {
-      throw new Error(`Google Drive says ${name}, as it was made, holds other than what was sent or is not in the folder.`);
+    if (!made) throw new Unavailable(`Google Drive lost what was being sent to make ${name}, and there is no such lesson, so it was not made. Ask again.`, detail);
+    if (made.id !== id || made.md5Checksum !== ours || !made.parents?.includes(this.folder)) {
+      throw new Error(`Google Drive says ${name}, as it was made, is not the file of the id it gave out, holds other than what was sent or is not in the folder.`);
     }
     let note: string | undefined;
     try {

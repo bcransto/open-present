@@ -291,12 +291,44 @@ describe('a folder in Google Drive', () => {
     expect(drive.google.files.get(drive.energy)!.revisions).toHaveLength(2);
   });
 
-  it('looks a lesson up by the id it has when the answer to saving it leaves the id out, and a new one by its name and bytes', async () => {
+  it('looks a lesson up by the id it has when the answer to saving it leaves the id out, and a new one by the id Drive gave out for it', async () => {
     drive.google.uploadAnswerFields = ['name'];
     const { revision } = await drive.store.read(drive.energy);
     expect((await drive.store.replace(drive.energy, bytes('changed'), revision)).revision).toBe((await drive.store.read(drive.energy)).revision);
     const made = await drive.store.create('Momentum.op', bytes('momentum'));
     expect(made.id).toBe(drive.google.named('Momentum.op', drive.lessons)[0]!.id);
+    expect(drive.google.generated.has(made.id)).toBe(true);
+  });
+
+  it('makes a lesson with an id Drive gave out for it, and finds out by that id whether one whose answer was lost was made', async () => {
+    drive.google.misbehave('upload', { lose: true }, { status: 404, reason: 'notFound' });
+    const made = await drive.store.create('Momentum.op', bytes('momentum'));
+    expect(drive.google.generated.has(made.id)).toBe(true);
+    expect(drive.google.named('Momentum.op', drive.lessons).map((file) => file.id)).toEqual([made.id]);
+  });
+
+  it('takes no other file of the name and bytes for one it made whose answer was lost, and says it was not made', async () => {
+    drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
+    // Looked at for the folder first; another writer's file of the name and bytes comes just before the lesson's own id is looked up.
+    drive.google.misbehave('about', { slow: 0 }, { before: () => drive.google.file('Momentum.op', bytes('momentum'), { parent: drive.lessons }) });
+    const refused = (await refusal(drive.store.create('Momentum.op', bytes('momentum')))) as Unavailable;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused.message).toBe('Google Drive lost what was being sent to make Momentum.op, and there is no such lesson, so it was not made. Ask again.');
+  });
+
+  it('says it is not known whether a lesson was made, and how to find out, when what a lost answer left cannot be looked at', async () => {
+    drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
+    drive.google.misbehave('about', { slow: 0 }, { before: () => (drive.google.refreshTokens.clear(), drive.google.expireAccessTokens()) });
+    const signedOut = (await refusal(drive.store.create('Momentum.op', bytes('momentum')))) as Unavailable;
+    expect(signedOut.message).toContain("The server's sign-in to Google Drive was turned down");
+    expect(signedOut.message).toContain('It is not known whether Momentum.op was made');
+    expect(signedOut.message).toContain('List the lessons to see.');
+    await writeSignIn(drive.signInFile, { clientId: drive.google.clientId, clientSecret: drive.google.clientSecret, refreshToken: drive.google.signedIn() });
+    drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
+    drive.google.misbehave('about', { slow: 0 }, ...Array.from({ length: 30 }, () => ({ status: 503 })));
+    const unreached = (await refusal(drive.store.create('Waves.op', bytes('waves')))) as Unavailable;
+    expect(unreached).toBeInstanceOf(Unavailable);
+    expect(unreached.message).toContain('It is not known whether Waves.op was made');
   });
 
   it('asks again for what a lesson is when Drive does not yet say its MD5 just after it is saved', async () => {

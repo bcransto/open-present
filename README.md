@@ -1890,13 +1890,17 @@ plain words, to ask again in a while. A lesson is sent to the address Drive give
 resumable upload). If the answer to sending it does not come, Drive is asked how much of it came
 and whether it was saved, and what did not come is sent: so a save whose answer was lost is found
 to have been made, and is made once. If Drive says all of it came but not that it was saved, it is
-asked again. If Drive says the address has run out, or will not take the rest, the server looks at
-what the lesson, or the folder, holds: it says the change was saved if the lesson holds what was
-sent, and that it was not if it does not. If Drive cannot be asked in time, or the sign-in is
-turned down part way, the caller is told that it is not known whether it was saved, how to find
-out, and, for the sign-in, how to sign the server in again; sending the same change again with the
-same revision is then safe, as one that was saved is refused as not that revision, and a lesson
-that was made is refused as a name that is taken.
+asked again. A new lesson is made with an id Drive gives out first for a file to be made with
+(`files.generateIds`), which Drive makes a file with once at most. If Drive says the address has
+run out, or will not take the rest, the server looks at what the lesson holds, or for the file of
+the id it made the new one with: it says the change was saved, or the lesson made, if that holds
+what was sent, and that it was not if it does not, or there is no such file; no other file of the
+name is taken for it. If Drive cannot be asked in time, or the sign-in is turned down part way,
+the caller is told that it is not known whether it was saved or made, how to find out (describe
+the lesson, or list the lessons), and, for the sign-in, how to sign the server in again; sending
+the same change again with the same revision is then safe, as one that was saved is refused as not
+that revision, and making the same lesson again is safe, as one that was made is refused as a name
+that is taken.
 
 **The sign-in.** `sign-in` is Google's way for a program on a computer: the browser is opened at
 Google's page, and Google sends it back to a listener of the program's own, on `127.0.0.1` at a
@@ -1939,6 +1943,10 @@ lose which files the app was given: it is for a sign-in file someone else may ha
   is refused, and that one made by the server can be opened from Drive with Open with.
 - That Drive sends a lesson's bytes itself when they are asked for, and not on to another address,
   which the server would refuse: `describe_lesson` on the real folder says.
+- That Drive makes a lesson with the id it gave out, sent in a resumable upload's details: its
+  documents say such ids can be given in requests that make files, and do not say so of a
+  resumable upload in so many words. `create_lesson` on the real folder says; if it is refused,
+  the server cannot make lessons.
 - That Drive's version history of a lesson can be read with `drive.file`: a save through the server
   that says it could not be found out whether another save came at the same moment means it cannot.
 - That the sign-in still works more than seven days after it was made. Google says a sign-in made
