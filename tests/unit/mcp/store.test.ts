@@ -151,12 +151,19 @@ describe('the folder of lessons', () => {
       'Energy\u200b.op',
       'Lesson\u202epo.txt.op',
       'Two\u2028lines.op',
+      // A space just before the ending, which the app never gives a name, as it trims the title it is made from.
+      'Energy .op',
+      'Energy\u3000.op',
       `${'x'.repeat(260)}.op`,
     ];
     for (const name of names) {
       const refused = await refusal(store.create(name, bytes('x')));
       expect(refused, JSON.stringify(name)).toBeInstanceOf(UsageError);
     }
+    // And the refusal says all that a name cannot have, so that the caller can tell which it was.
+    const unseen = (await refusal(store.create('Energy\u200b.op', bytes('x')))) as Error;
+    expect(unseen.message).toContain('a character that cannot be seen or that turns the text around, such as a zero-width space or a right-to-left override');
+    expect(unseen.message).toContain('a space at its start or just before .op');
     expect(readdirSync(folder)).toEqual(['Energy.op']);
     expect(readdirSync(outside)).toEqual(['Secret.op']);
     expect(readdirSync(place).sort()).toEqual(['Elsewhere', 'Lessons']);

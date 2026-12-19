@@ -181,9 +181,13 @@ export class FolderStore implements LessonStore {
   async create(name: string, bytes: Uint8Array): Promise<SavedLesson> {
     if (!isLessonFileName(name)) throw new UsageError(`A lesson is kept in a file whose name ends in ${LESSON_EXTENSION}. "${name}" does not.`);
     // The name is the file's, and nothing else: it is never a path, and a name that a file could not
-    // have as it is, which the app would change before it saved, is refused rather than changed.
-    if (forFileName(name) !== name) {
-      throw new UsageError(`"${name}" cannot be a lesson's name: a name cannot have / \\ : * ? " < > | or a control character in it, spaces at either end, or a dot at its start, and it must have something before ${LESSON_EXTENSION}.`);
+    // have as it is, which the app would change before it saved, is refused rather than changed. What is
+    // before the ending is what the app makes a name of, as it makes one of a title.
+    const before = name.slice(0, -LESSON_EXTENSION.length);
+    if (before === '' || forFileName(before) !== before) {
+      throw new UsageError(
+        `"${name}" cannot be a lesson's name. A name cannot have / \\ : * ? " < > | in it, nor a control character, a line or paragraph separator, or a character that cannot be seen or that turns the text around, such as a zero-width space or a right-to-left override. Nor can it have a space at its start or just before ${LESSON_EXTENSION}, or a dot at its start, and it must have something before ${LESSON_EXTENSION}.`,
+      );
     }
     if (Buffer.byteLength(name) > 255) throw new UsageError(`"${name}" is too long to be the name of a file.`);
     const beside = await this.written(bytes);
