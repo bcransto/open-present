@@ -1371,7 +1371,8 @@ that take and give back bytes and values and are told no path: it starts Vite's 
 hidden Chrome once, and gives each call a page of its own, which starts from an empty lesson and is
 closed when the call is over. So a program that stays running can ask the same things of one engine,
 one after another. What the page refuses, such as a lesson that will not open or a step that cannot
-be done, is thrown as a `UsageError` in the page's own words. Anything else thrown is a fault. Closing
+be done, is thrown as a `UsageError` in the page's own words. Anything else thrown is a fault: a
+`PageFault` if the page's own code threw it, which leaves the engine as good as before. Closing
 the engine asks Chrome to close and, if it has not within five seconds, ends it, as one that has
 stopped answering never would, and then closes the server whatever became of Chrome.
 Told to end, as by Control-C, the tool ends there and then, Chrome with it. A program that keeps an
@@ -1679,9 +1680,11 @@ followed, and written beside its place and then moved there, which replaces a li
 writing through it. No tool deletes, moves or renames a lesson.
 
 Requests are served one at a time, in the order they come: the rest wait. There is one engine,
-started with the server and kept. Should something go wrong in it that the request did not cause,
-it is closed, another is started, and what was asked is asked again once: the engine changes
-nothing anywhere, so that is safe. A request that runs past `--max-seconds` is stopped, and its
+started with the server and kept. A fault the page threw is told as one, and the engine kept: each
+call has a page of its own, so nothing of it is left, and the same steps would only fault again.
+Should anything else go wrong in it that the request did not cause, it is closed, another is
+started, and what was asked is asked again once: the engine changes nothing anywhere, so that is
+safe. A request that runs past `--max-seconds` is stopped, and its
 engine ended and replaced, as one that hangs would hold up all the rest. What the caller got wrong
 comes back as a refusal in plain words. A fault comes back as a fault and a reference, and is
 logged with all that is known of it, which the caller is not told.

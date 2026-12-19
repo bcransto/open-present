@@ -34,6 +34,14 @@ import type { LessonDescription, Step, StepResult } from '../src/headless/steps'
  */
 export class UsageError extends Error {}
 
+/**
+ * Something the page threw that it did not mean to: a fault, but the page's
+ * alone. Each call has a page of its own, closed after it, so one of these
+ * leaves the engine as fit as it was, and asking the same again of a new
+ * engine would only meet it again. It says what the page said, all of it.
+ */
+export class PageFault extends Error {}
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 /** Calls one of the functions the bare page offers, and gives back what it returns. */
@@ -252,7 +260,10 @@ export async function startEngine({ endsOnSignal = true }: EngineOptions = {}): 
           )
           .catch((error: unknown) => {
             const { kind, message } = fromThePage(error);
-            throw REFUSALS.includes(kind) ? new UsageError(message) : error;
+            if (REFUSALS.includes(kind)) throw new UsageError(message);
+            // What comes with no kind did not come from the page's own code: Chrome, or the way to it, went wrong.
+            if (kind !== null) throw new PageFault(error instanceof Error ? error.message : String(error), { cause: error });
+            throw error;
           }) as never;
       return await use({ call, page });
     } finally {

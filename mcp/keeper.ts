@@ -5,8 +5,9 @@
  * its calls are meant to come. A request is given its turn whole, reading
  * and saving included, so that no two requests ever work on lessons at once.
  *
- * What goes wrong in the engine is met here. Whatever is a fault, which the
- * caller did nothing to cause, may have left the engine unfit, as a Chrome
+ * What goes wrong in the engine is met here. A fault the page threw, which
+ * the caller did nothing to cause, is told as it is: the engine is as fit
+ * after it. Any other fault may have left the engine unfit, as a Chrome
  * that has died leaves it: so the engine is closed, a new one started, and
  * what was being asked of it asked again, once. That is safe because the
  * engine changes nothing anywhere: what it gives back is only saved after.
@@ -16,7 +17,7 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
-import { UsageError, pageMessage } from '../cli/engine.ts';
+import { PageFault, UsageError, pageMessage } from '../cli/engine.ts';
 import type { Engine } from '../cli/engine.ts';
 
 /** Asks something of the engine, on the turn it is given. */
@@ -105,7 +106,7 @@ export class EngineKeeper {
           this.discard(starting);
           throw error;
         }
-        if (error instanceof UsageError) throw error;
+        if (error instanceof UsageError || error instanceof PageFault) throw error;
         this.discard(starting);
         if (attempt === 2) throw error;
         this.log(`The engine went wrong, and is being replaced to ask again: ${pageMessage(error)}`);

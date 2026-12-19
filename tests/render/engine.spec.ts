@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { UsageError, startEngine } from '../../cli/engine.ts';
+import { PageFault, UsageError, startEngine } from '../../cli/engine.ts';
 import type { Engine, HowToDraw } from '../../cli/engine.ts';
 import { readLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
@@ -145,12 +145,19 @@ test('what the caller got wrong is a UsageError that says only what the page sai
   );
   expect(own).toBeInstanceOf(RangeError);
 
-  // An engine that has been closed cannot do what it is asked, whatever was asked: a fault.
+  // What the page throws that it did not mean to is a fault of the page's alone, and the engine is as good after it.
+  const ofThePage = await thrownBy(engine.run({ steps: [{ do: 'addText', at: 5 } as never], saveAs: 'Built.op' }));
+  expect(ofThePage).toBeInstanceOf(PageFault);
+  expect((ofThePage as PageFault).message).toContain('TypeError');
+  expect((await engine.withLesson(allObjects, 1, (lesson) => lesson.describe())).title).toBe('All Objects');
+
+  // An engine that has been closed cannot do what it is asked, whatever was asked: a fault, and not the page's.
   const closed = await startEngine();
   await closed.close();
   const fault = await thrownBy(closed.withLesson(allObjects, 1, (lesson) => lesson.describe()));
   expect(fault).toBeInstanceOf(Error);
   expect(fault).not.toBeInstanceOf(UsageError);
+  expect(fault).not.toBeInstanceOf(PageFault);
 });
 
 test('an engine that cannot start leaves nothing running: the tool says why and ends', async () => {
