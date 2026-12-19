@@ -456,8 +456,9 @@ export class DriveStore implements LessonStore {
     // Drive holds other than what was sent: saved and then saved over, if a version since the one looked at is it.
     if (versions?.slice(checked + 1).some((each) => each.md5Checksum === ours)) {
       return {
-        revision: now.md5Checksum!,
-        note: `This change was saved, and another save of ${name} came in Drive just after it, so the lesson now holds that one, and this change is in its version history in Google Drive (Manage versions). The revision given is the one the lesson is now: describe it again before changing it.`,
+        // The revision of what was sent, as the reply describes it: a change made from it is refused, as the lesson is no longer that.
+        revision: ours,
+        note: `This change was saved, and another save of ${name} came in Drive just after it, so the lesson now holds that one, and this change is in its version history in Google Drive (Manage versions). The revision given is this change's, which the lesson is no longer: describe the lesson again before changing it.`,
       };
     }
     if (versions === null) throw unknown(detail, null);

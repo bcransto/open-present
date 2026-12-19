@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,9 @@ import { GoogleAccess, SignedOut, writeSignIn } from '../../../mcp/google.ts';
 import { Unavailable } from '../../../mcp/store.ts';
 import { DOCUMENT, FakeGoogle, SHORTCUT } from '../../helpers/fake-google.ts';
 import { bytes, lessonStoreContract, refusal, text } from './store-contract.ts';
+
+/** The revision of a lesson that holds these words: the MD5 of its bytes. */
+const revisionOf = (words: string): string => createHash('md5').update(bytes(words)).digest('hex');
 
 /**
  * The lessons in a folder in Google Drive, against a Google of the tests'
@@ -316,8 +320,10 @@ describe('a folder in Google Drive', () => {
     const saved = await drive.store.replace(drive.energy, bytes('from Claude'), revision);
     expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed in the app']);
     expect(saved.note).toContain('This change was saved, and another save of Energy.op came in Drive just after it');
-    // The revision given is what the lesson is now, for whatever is done next.
-    expect(saved.revision).toBe((await drive.store.read(drive.energy)).revision);
+    // The revision given is that of what was sent, so that a change made from it, without describing the lesson again, is refused.
+    expect(saved.revision).toBe(revisionOf('from Claude'));
+    expect(saved.revision).not.toBe((await drive.store.read(drive.energy)).revision);
+    await expect(drive.store.replace(drive.energy, bytes('more from Claude'), saved.revision)).rejects.toThrow('Energy.op is not that revision, so nothing was saved.');
   });
 
   it('tells a save that came between from one that did not, in whatever order Drive lists the versions', async () => {

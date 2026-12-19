@@ -1865,8 +1865,9 @@ came in the moment between, as the app saving the same lesson, is saved over, as
 the caller is told, and what that save held is in the lesson's version history in Drive (Manage
 versions). Drive keeps a file's old versions for 30 days, or fewer once it has 100 versions,
 whichever comes first. A save that comes just after the server's, before Drive has been asked how
-the server's went, is told as the change saved and then saved over, with the revision the lesson
-is now, and the change is in the version history. Drive does not say in which order it lists the
+the server's went, is told as the change saved and then saved over, and the change is in the
+version history. The revision given then is the change's, as the reply describes it, so that a
+change made from it without describing the lesson again is refused as not that revision. Drive does not say in which order it lists the
 versions, so they are put in the order they were made. If the list cannot be read, the caller is
 told that it could not be found out.
 

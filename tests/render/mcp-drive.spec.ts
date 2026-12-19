@@ -137,6 +137,17 @@ test('saves a change only to the revision it was told, so that one changed in Dr
   expect(heldBy(energy).pages).toHaveLength(pages + 1);
 });
 
+test('gives back no revision a change can be made from without describing the lesson again, when another save comes just after one', async () => {
+  const revision = await revisionOf(energy);
+  google.misbehave('upload', { lose: true }, { before: () => google.saveElsewhere(energy, google.files.get(secret)!.revisions[0]!.bytes) });
+  const changed = await call('change_lesson', { lesson: energy, revision, steps: [{ do: 'addText', page: 1, at: [72, 300], words: 'Saved over' }] });
+  const reply = valueOf<{ revision: string; lesson: LessonDescription }>(changed);
+  expect(textOf(changed)).toContain('This change was saved, and another save of Energy Transfer.op came in Drive just after it');
+  // What the reply describes and the revision it gives are of one lesson: the one sent, which Drive no longer holds.
+  expect(reply.revision).not.toBe(await revisionOf(energy));
+  expectRefused(await call('change_lesson', { lesson: energy, revision: reply.revision, steps: [{ do: 'addBlankPage' }] }), 'Energy Transfer.op is not that revision, so nothing was saved.');
+});
+
 test('reaches no file outside its folder in Drive, whatever id it is given', async () => {
   const before = google.files.get(secret)!.revisions.length;
   for (const lesson of [secret, lessons, `${energy}/../${secret}`, "' or '1' = '1"]) {
