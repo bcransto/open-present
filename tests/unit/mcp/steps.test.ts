@@ -53,4 +53,13 @@ describe('the steps the MCP server takes', () => {
     expect(misfit(shape, { pages: [1], more: true }, '')).toBe('There is no "more": the fields are "pages".');
     expect(misfit(shape, 'pages', '')).toBe('It must be { pages: (whole number (1 or more))[] (at most 2) }, not "pages".');
   });
+
+  it('put a list of one thing or another in brackets, so that it is not read as one thing or a list of another', () => {
+    expect(offered.reference).toContain('points: ([x: number, y: number] | [x: number, y: number, pressure: number])[]');
+    const either = (items: object) => misfit({ type: 'array', items } as never, 5, 'them');
+    expect(either({ anyOf: [{ type: 'object', properties: {}, additionalProperties: false }, { type: 'null' }] })).toBe('them must be ({} | null)[], not 5.');
+    expect(either({ enum: ['a', 'b'] })).toBe('them must be ("a" | "b")[], not 5.');
+    expect(either({ type: 'string' })).toBe('them must be string[], not 5.');
+    expect(either({ type: 'array', prefixItems: [{ type: 'number' }], minItems: 1 })).toBe('them must be [1: number][], not 5.');
+  });
 });

@@ -96,7 +96,11 @@ export function wanted(shape: Shape): string {
         return `[${places.join(', ')}]`;
       }
       const each = shape.items ? wanted(shape.items) : 'unknown';
-      const list = /[|(]/.test(each) && !each.startsWith('{') && !each.startsWith('[') ? `(${each})[]` : `${each}[]`;
+      // One thing or another, unbracketed, would read as one thing or a list of the other; and words with
+      // brackets of their own read more plainly in another pair. A tuple or an object is bracketed already.
+      const either = shape.items !== undefined && (shape.items.anyOf !== undefined || (shape.items.enum?.length ?? 0) > 1);
+      const worded = each.includes('(') && !each.startsWith('{') && !each.startsWith('[');
+      const list = either || worded ? `(${each})[]` : `${each}[]`;
       const most = shape.maxItems === undefined ? '' : ` (at most ${shape.maxItems})`;
       return `${list}${most}`;
     }
