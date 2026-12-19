@@ -31,7 +31,7 @@ export interface FakeFile {
   /** Whether the app may see it, as it may a file it made or was given. */
   visible: boolean;
   /** Each version of what it holds, the last the one it holds now. A folder holds none. */
-  revisions: Array<{ id: string; bytes: Uint8Array }>;
+  revisions: Array<{ id: string; bytes: Uint8Array; modifiedTime: string }>;
   /** The shared drive it is in, if it is in one rather than in My Drive. */
   driveId?: string;
 }
@@ -51,7 +51,11 @@ export type Misdeed =
   /** Has something happen just before it does what was asked, as another save coming at that moment. */
   | { before: () => void }
   /** Answers that what was asked is to be asked of another address. */
-  | { redirect: string };
+  | { redirect: string }
+  /** Closes the connection with no answer, having done nothing of what was asked. */
+  | { drop: true }
+  /** Takes all of an upload but says only that all of it has come, and saves it at the next request to its address. */
+  | { notYet: true };
 
 /** Which of the requests Drive answers. */
 export type Route = 'token' | 'list' | 'about' | 'media' | 'revisions' | 'start' | 'upload';
@@ -63,6 +67,10 @@ export interface Asked {
 }
 
 const id = (): string => randomBytes(21).toString('base64url');
+/** A time for each new version, each later than the one before, as Drive gives a version the time it was made. */
+let clock = Date.parse('2026-12-01T00:00:00Z');
+const later = (): string => new Date((clock += 1000)).toISOString();
+const version = (bytes: Uint8Array) => ({ id: id(), bytes, modifiedTime: later() });
 const md5 = (bytes: Uint8Array): string => createHash('md5').update(bytes).digest('hex');
 const isGoogleKind = (mimeType: string): boolean => mimeType.startsWith('application/vnd.google-apps.');
 
@@ -70,9 +78,9 @@ const isGoogleKind = (mimeType: string): boolean => mimeType.startsWith('applica
 function detailsOf(file: FakeFile, fields: string[]): Record<string, unknown> {
   const head = file.revisions.at(-1);
   const all: Record<string, unknown> = { kind: 'drive#file', id: file.id, name: file.name, mimeType: file.mimeType, parents: file.parents, trashed: file.trashed };
-  if (file.driveId) all.driveId = file.driveId;
   // Only a file with content of its own, not a folder, a shortcut or a Google Doc, has these.
   if (head && !isGoogleKind(file.mimeType)) Object.assign(all, { size: String(head.bytes.byteLength), md5Checksum: md5(head.bytes), headRevisionId: head.id });
+  if (file.driveId) all.driveId = file.driveId;
   return Object.fromEntries(Object.entries(all).filter(([key]) => fields.includes(key)));
 }
 
@@ -87,6 +95,8 @@ interface Consent {
 }
 
 interface Session {
+  /** Whether all of it has come and it is not saved yet. */
+  waiting?: boolean;
   fileId: string | null;
   name: string | null;
   parents: string[];
@@ -109,6 +119,16 @@ export class FakeGoogle {
   pageMost = 1000;
   /** The fields given in the answer to a finished upload, whatever was asked, if set: what Drive gives there is not written down. */
   uploadAnswerFields: string[] | null = null;
+  /** The fields given in the answer to a status query of a finished upload, whatever was asked, if set. */
+  statusAnswerFields: string[] | null = null;
+  /** Whether a file's versions are listed newest first: Drive does not say in which order it lists them. */
+  revisionsBackwards = false;
+  /** How many times, once a file is next saved by an upload, its details leave out its MD5, as they might just after it is saved. */
+  md5Late = 0;
+  /** Whether an upload has been saved since md5Late was set. */
+  private md5LateFrom = false;
+  /** Every refresh and access token given out, so that a test can look for them where none should be. */
+  readonly issued: string[] = [];
   /** What the consent page grants, as a person can untick what they would not give. */
   granted = SCOPE;
 
@@ -150,6 +170,7 @@ export class FakeGoogle {
   signedIn(): string {
     const token = `refresh-${id()}`;
     this.refreshTokens.add(token);
+    this.issued.push(token);
     return token;
   }
 
@@ -197,7 +218,7 @@ export class FakeGoogle {
       parents: [options.parent],
       trashed: options.trashed ?? false,
       visible: options.visible ?? true,
-      revisions: [{ id: id(), bytes }],
+      revisions: [version(bytes)],
     };
     this.files.set(made.id, made);
     return made.id;
@@ -205,7 +226,7 @@ export class FakeGoogle {
 
   /** Saves new bytes into a file, as the app would. */
   saveElsewhere(fileId: string, bytes: Uint8Array): void {
-    this.files.get(fileId)!.revisions.push({ id: id(), bytes });
+    this.files.get(fileId)!.revisions.push(version(bytes));
   }
 
   /** The files of a name in a folder, binned or not, seen or not. */
@@ -264,13 +285,14 @@ export class FakeGoogle {
     }
     if (misdeed && 'before' in misdeed) misdeed.before();
     if (misdeed && 'redirect' in misdeed) return void response.writeHead(302, { location: misdeed.redirect }).end();
+    if (misdeed && 'drop' in misdeed) return void response.socket?.destroy();
 
     if (route !== 'token') {
       const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
       const until = token === undefined ? undefined : this.access.get(token);
       if (until === undefined || until < Date.now()) return this.error(response, 401, 'authError', 'Invalid Credentials');
     }
-    const answered = this.work(route, method, url, request, body);
+    const answered = this.work(route, method, url, request, body, misdeed !== undefined && 'notYet' in misdeed);
     if (misdeed && 'lose' in misdeed) return void response.socket?.destroy();
     if (misdeed && 'cut' in misdeed) {
       response.writeHead(answered.status, { ...answered.headers, 'content-length': String(answered.body.byteLength) });
@@ -292,16 +314,31 @@ export class FakeGoogle {
     return null;
   }
 
+  /** Saves what an upload brought: a new version of its file, or a new file. */
+  private commit(session: Session): void {
+    session.waiting = false;
+    if (this.md5Late > 0) this.md5LateFrom = true;
+    if (session.fileId) {
+      const file = this.files.get(session.fileId)!;
+      file.revisions.push(version(session.received));
+      session.done = file;
+    } else {
+      const made: FakeFile = { id: id(), name: session.name!, mimeType: 'application/octet-stream', parents: session.parents, trashed: false, visible: true, revisions: [version(session.received)] };
+      this.files.set(made.id, made);
+      session.done = made;
+    }
+  }
+
   private error(response: ServerResponse, status: number, reason: string, message: string): void {
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { code: status, message, errors: [{ reason, message }] } }));
   }
 
-  private work(route: Route, method: string, url: URL, request: IncomingMessage, body: Uint8Array): { status: number; headers: Record<string, string>; body: Uint8Array } {
+  private work(route: Route, method: string, url: URL, request: IncomingMessage, body: Uint8Array, notYet: boolean): { status: number; headers: Record<string, string>; body: Uint8Array } {
     const json = (status: number, value: unknown, headers: Record<string, string> = {}) => ({ status, headers: { 'content-type': 'application/json', ...headers }, body: new TextEncoder().encode(JSON.stringify(value)) });
     const failed = (status: number, reason: string) => json(status, { error: { code: status, message: `Drive said ${reason}.`, errors: [{ reason, message: `Drive said ${reason}.` }] } });
+    // A file in a shared drive is answered for only to a request that says it can take one.
     const seen = (fileId: string): FakeFile | null => {
       const file = this.files.get(fileId);
-      // A file in a shared drive is answered for only to a request that says it can take one.
       return file?.visible && (!file.driveId || url.searchParams.get('supportsAllDrives') === 'true') ? file : null;
     };
     // The part of the path after files/: /drive/v3/files/<id>, /drive/v3/files/<id>/revisions, /upload/drive/v3/files/<id>.
@@ -314,6 +351,7 @@ export class FakeGoogle {
         const give = (): string => {
           const token = `access-${id()}`;
           this.access.set(token, Date.now() + this.accessSeconds * 1000);
+          this.issued.push(token);
           return token;
         };
         if (form.get('grant_type') === 'refresh_token') {
@@ -345,7 +383,13 @@ export class FakeGoogle {
       case 'about': {
         const file = seen(fileIdIn());
         if (!file) return failed(404, 'notFound');
-        return json(200, detailsOf(file, (url.searchParams.get('fields') ?? 'id,name,mimeType').split(',')));
+        const details = detailsOf(file, (url.searchParams.get('fields') ?? 'id,name,mimeType').split(','));
+        if (this.md5Late > 0 && this.md5LateFrom) {
+          this.md5Late -= 1;
+          if (this.md5Late === 0) this.md5LateFrom = false;
+          delete details.md5Checksum;
+        }
+        return json(200, details);
       }
       case 'media': {
         const file = seen(fileIdIn());
@@ -358,8 +402,13 @@ export class FakeGoogle {
         if (!file) return failed(404, 'notFound');
         const size = Math.min(Number(url.searchParams.get('pageSize') ?? 200), this.pageMost);
         const from = Number(url.searchParams.get('pageToken') ?? 0);
-        const page = file.revisions.slice(from, from + size).map((revision) => ({ id: revision.id }));
-        return json(200, { revisions: page, ...(from + size < file.revisions.length ? { nextPageToken: String(from + size) } : {}) });
+        const fields = listFields((url.searchParams.get('fields') ?? '').replace('revisions(', 'files('));
+        const all = this.revisionsBackwards ? [...file.revisions].reverse() : file.revisions;
+        const page = all.slice(from, from + size).map((revision) => {
+          const known: Record<string, unknown> = { id: revision.id, md5Checksum: md5(revision.bytes), modifiedTime: revision.modifiedTime };
+          return Object.fromEntries(Object.entries(known).filter(([key]) => fields.includes(key)));
+        });
+        return json(200, { revisions: page, ...(from + size < all.length ? { nextPageToken: String(from + size) } : {}) });
       }
       case 'start': {
         if (url.searchParams.get('uploadType') !== 'resumable') return failed(400, 'badRequest');
@@ -389,8 +438,8 @@ export class FakeGoogle {
         const session = this.sessions.get(url.searchParams.get('upload_id') ?? '');
         if (!session) return failed(404, 'notFound');
         const range = request.headers['content-range'];
-        const finished = (): ReturnType<typeof json> => json(200, detailsOf(session.done!, this.uploadAnswerFields ?? session.fields));
-        if (session.done) return finished();
+        const finished = (fields: string[] | null = this.uploadAnswerFields): ReturnType<typeof json> => json(200, detailsOf(session.done!, fields ?? session.fields));
+        if (session.done) return finished(this.statusAnswerFields ?? this.uploadAnswerFields);
         let total: number;
         if (range === undefined) {
           session.received = body;
@@ -399,10 +448,14 @@ export class FakeGoogle {
           const asking = /^bytes \*\/(\d+)$/.exec(range);
           const sending = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);
           if (asking) {
+            if (session.waiting) {
+              this.commit(session);
+              return finished(this.statusAnswerFields ?? this.uploadAnswerFields);
+            }
             const have = session.received.byteLength;
             return { status: 308, headers: have > 0 ? { range: `bytes=0-${have - 1}`, 'content-length': '0' } : { 'content-length': '0' }, body: new Uint8Array() };
           }
-          if (!sending || Number(sending[1]) !== session.received.byteLength) return failed(400, 'badContentRange');
+          if (!sending || Number(sending[1]) !== session.received.byteLength || Number(sending[1]) > Number(sending[2])) return failed(400, 'badContentRange');
           const joined = new Uint8Array(session.received.byteLength + body.byteLength);
           joined.set(session.received);
           joined.set(body, session.received.byteLength);
@@ -411,15 +464,11 @@ export class FakeGoogle {
           if (session.received.byteLength < total) return { status: 308, headers: { range: `bytes=0-${session.received.byteLength - 1}`, 'content-length': '0' }, body: new Uint8Array() };
         }
         if (session.declared !== null && session.declared !== total) return failed(400, 'badContentLength');
-        if (session.fileId) {
-          const file = this.files.get(session.fileId)!;
-          file.revisions.push({ id: id(), bytes: session.received });
-          session.done = file;
-        } else {
-          const made: FakeFile = { id: id(), name: session.name!, mimeType: 'application/octet-stream', parents: session.parents, trashed: false, visible: true, revisions: [{ id: id(), bytes: session.received }] };
-          this.files.set(made.id, made);
-          session.done = made;
+        if (notYet) {
+          session.waiting = true;
+          return { status: 308, headers: { range: `bytes=0-${total - 1}`, 'content-length': '0' }, body: new Uint8Array() };
         }
+        this.commit(session);
         return finished();
       }
     }

@@ -278,6 +278,86 @@ describe('a folder in Google Drive', () => {
     expect(drive.contentsOf('Energy.op').map(text)).toEqual(['energy']);
   });
 
+  it('asks how a save went when Drive says all of it has come and not that it was saved, and sends nothing that is not a range', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { notYet: true });
+    const saved = await drive.store.replace(drive.energy, bytes('changed'), revision);
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed']);
+    expect(saved.revision).toBe((await drive.store.read(drive.energy)).revision);
+    expect(drive.google.files.get(drive.energy)!.revisions).toHaveLength(2);
+  });
+
+  it('looks a lesson up by the id it has when the answer to saving it leaves the id out, and a new one by its name and bytes', async () => {
+    drive.google.uploadAnswerFields = ['name'];
+    const { revision } = await drive.store.read(drive.energy);
+    expect((await drive.store.replace(drive.energy, bytes('changed'), revision)).revision).toBe((await drive.store.read(drive.energy)).revision);
+    const made = await drive.store.create('Momentum.op', bytes('momentum'));
+    expect(made.id).toBe(drive.google.named('Momentum.op', drive.lessons)[0]!.id);
+  });
+
+  it('asks again for what a lesson is when Drive does not yet say its MD5 just after it is saved', async () => {
+    drive.google.uploadAnswerFields = ['id', 'name'];
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.md5Late = 2;
+    const saved = await drive.store.replace(drive.energy, bytes('changed'), revision);
+    expect(saved.revision).toBe((await drive.store.read(drive.energy)).revision);
+  });
+
+  it('finds out what Drive holds when the status of a lost save leaves out what the lesson now is', async () => {
+    drive.google.statusAnswerFields = ['kind'];
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { lose: true });
+    expect((await drive.store.replace(drive.energy, bytes('changed'), revision)).revision).toBe((await drive.store.read(drive.energy)).revision);
+  });
+
+  it('says a change was saved and then saved over when another save comes after it and before Drive is asked how it went', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { lose: true }, { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app')) });
+    const saved = await drive.store.replace(drive.energy, bytes('from Claude'), revision);
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed in the app']);
+    expect(saved.note).toContain('This change was saved, and another save of Energy.op came in Drive just after it');
+    // The revision given is what the lesson is now, for whatever is done next.
+    expect(saved.revision).toBe((await drive.store.read(drive.energy)).revision);
+  });
+
+  it('tells a save that came between from one that did not, in whatever order Drive lists the versions', async () => {
+    drive.google.revisionsBackwards = true;
+    const { revision } = await drive.store.read(drive.energy);
+    expect((await drive.store.replace(drive.energy, bytes('changed'), revision)).note).toBeUndefined();
+    drive.google.misbehave('upload', { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app')) });
+    const saved = await drive.store.replace(drive.energy, bytes('from Claude'), (await drive.store.read(drive.energy)).revision);
+    expect(saved.note).toContain('Another save of Energy.op came in Drive at the same moment as this one');
+  });
+
+  it('says the server must be signed in again, and that it is not known whether it was saved, when the sign-in is turned down part way through a save', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { lose: true }, {
+      before: () => {
+        drive.google.refreshTokens.clear();
+        drive.google.expireAccessTokens();
+      },
+    });
+    const refused = (await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Unavailable;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused.message).toContain("The server's sign-in to Google Drive was turned down");
+    expect(refused.message).toContain('npm run mcp -- sign-in');
+    expect(refused.message).toContain('It is not known whether Energy.op was saved');
+  });
+
+  it('finds out whether a lesson was saved when Drive forgets where it was being sent, and says which', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    // Saved, its answer lost, and its address forgotten when it is asked after.
+    drive.google.misbehave('upload', { lose: true }, { status: 404, reason: 'notFound' });
+    const saved = await drive.store.replace(drive.energy, bytes('changed'), revision);
+    expect(saved.revision).toBe((await drive.store.read(drive.energy)).revision);
+    // Not saved: the connection closed before any of it was taken, and the address forgotten.
+    drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
+    const refused = (await refusal(drive.store.replace(drive.energy, bytes('changed again'), saved.revision))) as Error;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused.message).toBe('Google Drive lost what was being sent to save Energy.op, and the lesson does not hold it, so the change was not saved. Ask again.');
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed']);
+  });
+
   it('lists nothing from its folder once the folder is in the bin or can no longer be seen, and makes nothing there', async () => {
     await drive.store.list();
     drive.google.files.get(drive.lessons)!.trashed = true;

@@ -27,7 +27,7 @@
  */
 import { createHash } from 'node:crypto';
 import { UsageError } from '../cli/engine.ts';
-import { NoAnswer, TRIES, answerless, isPassing, reasonIn, waitToTryAgain } from './google.ts';
+import { NoAnswer, SignedOut, TRIES, answerless, isPassing, reasonIn, waitToTryAgain } from './google.ts';
 import type { GoogleAccess, Request } from './google.ts';
 import { Unavailable, checkNewName, isListedName, nameTaken, notThatRevision, notThere } from './store.ts';
 import type { LessonStore, MadeLesson, ReadLesson, Saved, StoredLesson } from './store.ts';
@@ -79,6 +79,19 @@ interface LessonFile extends DriveFile {
   size: string;
   md5Checksum: string;
   headRevisionId: string;
+}
+
+/** How a sending went: saved, as Drive answered; lost, as Drive said the address had run out; or not known. */
+type Sent =
+  | { kind: 'saved'; file: Partial<DriveFile> }
+  | { kind: 'lost'; detail: string }
+  | { kind: 'unknown'; detail: string; signedOut: SignedOut | null };
+
+/** A version of a file, as Drive lists it. */
+interface Version {
+  id: string;
+  md5Checksum?: string;
+  modifiedTime?: string;
 }
 
 /** A fault: Drive refused what it should not have, in a way nothing in what was asked explains. What it said is kept for the fault log. */
@@ -174,7 +187,7 @@ export class DriveStore implements LessonStore {
       const url = new URL(`${this.drive}/drive/v3/files`);
       // The folder's id is one of Drive's, so nothing in it can end the quotes.
       url.searchParams.set('q', `'${this.folder}' in parents and trashed = false`);
-      url.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType)');
+      url.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,md5Checksum)');
       url.searchParams.set('pageSize', '1000');
       if (page) url.searchParams.set('pageToken', page);
       const listed = (await this.json('list the lessons', { url: url.toString() }, by)) as { files?: DriveFile[]; nextPageToken?: string } | null;
@@ -186,18 +199,18 @@ export class DriveStore implements LessonStore {
     throw new UsageError(`The Google Drive folder the lessons are in has more than ${MOST_PAGES * 1000} files in it, which is more than the server lists.`);
   }
 
-  /** The lesson files in the folder now, by name and then by id: two of one name are both listed, each by its own id. */
-  private async lessons(by: number): Promise<StoredLesson[]> {
-    return (await this.children(by))
-      .filter((file) => !isGoogleKind(file.mimeType) && isListedName(file.name))
-      .map((file) => ({ id: file.id, name: file.name }))
-      .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  /** The lesson files in the folder now. */
+  private async lessonFiles(by: number): Promise<DriveFile[]> {
+    return (await this.children(by)).filter((file) => !isGoogleKind(file.mimeType) && isListedName(file.name));
   }
 
+  /** The lesson files in the folder now, by name and then by id: two of one name are both listed, each by its own id. */
   async list(): Promise<StoredLesson[]> {
     const by = this.deadline();
     await this.checkFolder(by);
-    return this.lessons(by);
+    return (await this.lessonFiles(by))
+      .map((file) => ({ id: file.id, name: file.name }))
+      .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
   }
 
   /** A lesson file in the folder, as Drive says it is now: never a file of the id outside it, binned or not a lesson. */
@@ -290,13 +303,14 @@ export class DriveStore implements LessonStore {
   }
 
   /**
-   * Sends a file to the address Drive gave for it, and gives back the file
-   * as Drive then has it. An answer that does not come is asked after, as
-   * Drive has an address answer how much of what was sent it has, and
-   * whether all of it was saved: what has not come is sent again. Throws
-   * `unknown` if that cannot be found out in time.
+   * Sends a file to the address Drive gave for it. An answer that does not
+   * come is asked after, as the address answers how much of what was sent
+   * Drive has, and whether all of it was saved: what has not come is sent
+   * again. Drive refusing before anything could have been saved is thrown as
+   * a refusal; anything after which it may or may not have been saved is
+   * given back as such, for the caller to look at what Drive holds.
    */
-  private async send(what: string, at: string, given: Uint8Array, by: number, unknown: (detail: string) => Unavailable): Promise<DriveFile> {
+  private async send(what: string, at: string, given: Uint8Array, by: number): Promise<Sent> {
     // Bytes of their own, which fetch takes as they are wherever they came from.
     const bytes = new Uint8Array(given);
     const size = bytes.byteLength;
@@ -318,12 +332,13 @@ export class DriveStore implements LessonStore {
           from = null;
           continue;
         }
+        // Nothing was sent yet the first time: after that, what was sent may have been saved.
         if (tries === 0) throw error;
-        throw unknown(`${what}: ${tried.join('; ')}; then ${error instanceof Error ? error.message : String(error)}`);
+        return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}; then ${error instanceof Error ? error.message : String(error)}`, signedOut: error instanceof SignedOut ? error : null };
       }
       if (response.ok) {
         try {
-          return (await response.json()) as DriveFile;
+          return { kind: 'saved', file: (await response.json()) as Partial<DriveFile> };
         } catch (error) {
           tried.push(`the answer stopped part way: ${answerless(error)}`);
           from = null;
@@ -331,10 +346,12 @@ export class DriveStore implements LessonStore {
         }
       }
       if (response.status === 308) {
-        // All of it that has not come yet is sent, from the byte after the last that came.
+        // All of it that has not come yet is sent, from the byte after the last that came. If all of it came,
+        // which says it is not saved yet, Drive is asked again how it went: there is nothing more to send.
         const end = /^bytes=0-(\d+)$/.exec(response.headers.get('range') ?? '')?.[1];
-        from = end === undefined ? 0 : Number(end) + 1;
+        from = end === undefined ? 0 : Number(end) + 1 >= size ? null : Number(end) + 1;
         await response.body?.cancel();
+        tried.push(`308 with ${end === undefined ? 'none' : Number(end) + 1} of ${size} bytes come`);
         continue;
       }
       const { reason, message } = await reasonIn(response);
@@ -343,54 +360,51 @@ export class DriveStore implements LessonStore {
         from = null;
         continue;
       }
-      // An address Drive has forgotten was never saved to: what is saved, it remembers.
-      if (response.status === 404 || response.status === 410) {
-        throw new Unavailable(`Google Drive lost what was being sent part way, so the server could not ${what}, and nothing was saved. Ask again.`, `${what}: ${tried.join('; ')}`);
-      }
+      // Drive says only that the address has run out, and has to be begun again: what was sent before may be saved.
+      if (response.status === 404 || response.status === 410 || tries > 0) return { kind: 'lost', detail: `${what}: ${tried.join('; ')}` };
       if (reason === 'storageQuotaExceeded') throw new UsageError(`The Google Drive the lessons are in is full, so the server could not ${what}, and nothing was saved.`);
       if (response.status === 403) throw new UsageError(`Google Drive would not let the server ${what}, so nothing was saved: ${message}`);
       throw new Error(`Google Drive answered ${response.status} ${reason} when the server went to ${what}: ${message}`);
     }
-    throw unknown(`${what}: ${tried.join('; ')}`);
-  }
-
-  /** A file as Drive has it once saved: as the answer to the saving says, or as Drive is asked if that does not say all. */
-  private async asSaved(file: DriveFile, by: number): Promise<DriveFile> {
-    if (typeof file.md5Checksum === 'string' && typeof file.headRevisionId === 'string' && Array.isArray(file.parents)) return file;
-    if (typeof file.id !== 'string' || !ID.test(file.id)) throw new Error('Google Drive gave no id of its own for a file just saved.');
-    const now = (await this.json(`look at ${file.name} once saved`, { url: `${this.drive}/drive/v3/files/${file.id}?fields=${SAVED_FIELDS}` }, by)) as DriveFile | null;
-    if (!now) throw new Error(`Google Drive says ${file.name}, just saved, is not there.`);
-    return now;
+    return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}`, signedOut: null };
   }
 
   /**
-   * Whether the version before the one just saved is the one looked at just
-   * before it was sent: if another came between, the caller is told. Asked
-   * after the save, it cannot cost it.
+   * What a file is once saved, from Drive: as the answer to the saving says,
+   * or as Drive is asked, again for a while if it does not say its MD5 yet.
    */
-  private async cameBetween(file: LessonFile, saved: string, by: number): Promise<string | undefined> {
+  private async savedDetails(id: string, answered: Partial<DriveFile> | null, by: number): Promise<DriveFile> {
+    if (answered && answered.id === id && typeof answered.md5Checksum === 'string' && typeof answered.headRevisionId === 'string' && Array.isArray(answered.parents)) return answered as DriveFile;
+    for (let tries = 0; ; tries += 1) {
+      if (tries > 0 && !(await waitToTryAgain(tries, this.access.firstWait, by))) break;
+      const now = (await this.json('look at the lesson once saved', { url: `${this.drive}/drive/v3/files/${id}?fields=${SAVED_FIELDS}` }, by)) as DriveFile | null;
+      if (!now) throw new Error(`Google Drive says the file ${id}, just saved, is not there.`);
+      if (typeof now.md5Checksum === 'string' && typeof now.headRevisionId === 'string') return now;
+    }
+    throw new Error(`Google Drive gave no MD5 for the file ${id} for as long as it was asked, just after it was saved.`);
+  }
+
+  /** The versions of a lesson Drive lists, oldest first, by when each was made; or null if they could not be listed. */
+  private async versions(file: LessonFile, by: number): Promise<Version[] | null> {
     try {
-      const versions: string[] = [];
+      const versions: Version[] = [];
       let page: string | undefined;
       for (let pages = 0; pages < MOST_PAGES; pages += 1) {
         const url = new URL(`${this.drive}/drive/v3/files/${file.id}/revisions`);
-        url.searchParams.set('fields', 'nextPageToken,revisions(id)');
+        url.searchParams.set('fields', 'nextPageToken,revisions(id,md5Checksum,modifiedTime)');
         url.searchParams.set('pageSize', '1000');
         if (page) url.searchParams.set('pageToken', page);
-        const listed = (await this.json(`look at the versions of ${file.name}`, { url: url.toString() }, by)) as { revisions?: Array<{ id: string }>; nextPageToken?: string } | null;
-        versions.push(...(listed?.revisions ?? []).map((revision) => revision.id));
-        if (!listed?.nextPageToken) break;
+        const listed = (await this.json(`look at the versions of ${file.name}`, { url: url.toString() }, by)) as { revisions?: Version[]; nextPageToken?: string } | null;
+        if (!listed) return null;
+        versions.push(...(listed.revisions ?? []));
+        if (!listed.nextPageToken) break;
         page = listed.nextPageToken;
       }
-      const at = versions.indexOf(saved);
-      if (at > 0 && versions[at - 1] === file.headRevisionId) return undefined;
-      if (at > 0) {
-        return `Another save of ${file.name} came in Drive at the same moment as this one, just before it, and this one was saved over it. What that save held is not in the lesson now: it is in the lesson's version history in Google Drive (Manage versions), which keeps it for 30 days.`;
-      }
+      // Drive does not say in which order it lists them: they are put in the order they were made.
+      return versions.sort((a, b) => (a.modifiedTime ?? '').localeCompare(b.modifiedTime ?? ''));
     } catch {
-      // Not known, which is said.
+      return null;
     }
-    return `It could not be found out whether another save of ${file.name} came in Drive at the same moment as this one. If one did, what it held is in the lesson's version history in Google Drive (Manage versions).`;
   }
 
   async replace(id: string, bytes: Uint8Array, revision: string): Promise<Saved> {
@@ -409,25 +423,46 @@ export class DriveStore implements LessonStore {
       () => notThere(id),
     );
     // Looked at again, as late as can be, as Drive takes no condition on a save.
-    const now = await this.lessonFile(id, by);
-    if (now.md5Checksum !== revision) throw notThatRevision(now.name, revision);
-    const answered = await this.send(
-      what,
-      at,
-      bytes,
-      by,
-      (detail) =>
-        new Unavailable(
-          `It is not known whether ${now.name} was saved: Google Drive's answer was lost, and it could not be asked again in time. Describe the lesson to see. If it is still the revision the change was sent with, the change was not saved, and it can be sent again as it was. If it was saved, sending it again is refused as not that revision, so a change is never made twice.`,
-          detail,
-        ),
-    );
-    const saved = await this.asSaved(answered, by);
-    if (saved.md5Checksum !== md5Of(bytes) || typeof saved.headRevisionId !== 'string') {
-      throw new Error(`Google Drive says ${now.name} holds other than what was sent, as it was saved: its MD5 is ${saved.md5Checksum}.`);
+    const before = await this.lessonFile(id, by);
+    if (before.md5Checksum !== revision) throw notThatRevision(before.name, revision);
+    const name = before.name;
+    const ours = md5Of(bytes);
+    const unknown = (detail: string, signedOut: SignedOut | null): Unavailable =>
+      new Unavailable(
+        `${signedOut ? `${signedOut.message} ` : ''}It is not known whether ${name} was saved: ${signedOut ? 'the sign-in was turned down part way through saving it' : "Google Drive's answer was lost, and it could not be asked again in time"}. Describe the lesson to see. If it is still the revision the change was sent with, the change was not saved, and it can be sent again as it was. If it was saved, sending it again is refused as not that revision, so a change is never made twice.`,
+        detail,
+      );
+
+    const outcome = await this.send(what, at, bytes, by);
+    if (outcome.kind === 'unknown') throw unknown(outcome.detail, outcome.signedOut);
+    // Lost, what Drive holds now says whether it was saved; saved, the answer says what it is, or Drive does.
+    const now = outcome.kind === 'saved' ? await this.savedDetails(id, outcome.file, by) : await this.savedDetails(id, null, by).catch(() => null);
+    const detail = outcome.kind === 'saved' ? `${what}: saved` : outcome.detail;
+    if (!now) throw unknown(detail, null);
+    const versions = await this.versions(before, by);
+    const made = versions?.map((each) => each.id) ?? [];
+    const checked = made.indexOf(before.headRevisionId);
+    if (now.md5Checksum === ours) {
+      const at = made.indexOf(now.headRevisionId!);
+      if (versions !== null && at > 0 && made[at - 1] === before.headRevisionId) return { revision: ours };
+      if (versions !== null && at > 0) {
+        return {
+          revision: ours,
+          note: `Another save of ${name} came in Drive at the same moment as this one, just before it, and this one was saved over it. What that save held is not in the lesson now: it is in the lesson's version history in Google Drive (Manage versions), which keeps it for 30 days, or less once the lesson has 100 versions.`,
+        };
+      }
+      return { revision: ours, note: `It could not be found out whether another save of ${name} came in Drive at the same moment as this one. If one did, what it held is in the lesson's version history in Google Drive (Manage versions).` };
     }
-    const note = await this.cameBetween(now, saved.headRevisionId, by);
-    return { revision: saved.md5Checksum, ...(note ? { note } : {}) };
+    // Drive holds other than what was sent: saved and then saved over, if a version since the one looked at is it.
+    if (versions?.slice(checked + 1).some((each) => each.md5Checksum === ours)) {
+      return {
+        revision: now.md5Checksum!,
+        note: `This change was saved, and another save of ${name} came in Drive just after it, so the lesson now holds that one, and this change is in its version history in Google Drive (Manage versions). The revision given is the one the lesson is now: describe it again before changing it.`,
+      };
+    }
+    if (versions === null) throw unknown(detail, null);
+    if (outcome.kind === 'lost') throw new Unavailable(`Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`, outcome.detail);
+    throw new Error(`Google Drive says ${name} holds other than what was sent, as it was saved, and none of its versions since is what was sent: its MD5 is ${now.md5Checksum}.`);
   }
 
   async create(name: string, bytes: Uint8Array): Promise<MadeLesson> {
@@ -435,7 +470,7 @@ export class DriveStore implements LessonStore {
     const by = this.deadline();
     await this.checkFolder(by);
     // A name that is taken in other capitals is taken: on a Mac's disk, the two are one file.
-    const taken = async (): Promise<StoredLesson[]> => (await this.lessons(by)).filter((lesson) => sameName(lesson.name, name));
+    const taken = async (): Promise<DriveFile[]> => (await this.lessonFiles(by)).filter((lesson) => sameName(lesson.name, name));
     if ((await taken()).length > 0) throw nameTaken(name);
     const what = `make ${name}`;
     const at = await this.uploadAt(
@@ -451,19 +486,22 @@ export class DriveStore implements LessonStore {
     );
     // Looked at again, as late as can be, as Drive would make a second file of the name.
     if ((await taken()).length > 0) throw nameTaken(name);
-    const answered = await this.send(
-      what,
-      at,
-      bytes,
-      by,
-      (detail) =>
-        new Unavailable(
-          `It is not known whether ${name} was made: Google Drive's answer was lost, and it could not be asked again in time. List the lessons to see. If ${name} is not there, it was not made, and it can be made again as it was. If it was, making it again is refused as a name that is taken, so it is never made twice.`,
-          detail,
-        ),
-    );
-    const made = await this.asSaved(answered, by);
-    if (made.md5Checksum !== md5Of(bytes) || !made.parents?.includes(this.folder)) {
+    const ours = md5Of(bytes);
+    const outcome = await this.send(what, at, bytes, by);
+    if (outcome.kind === 'unknown') {
+      throw new Unavailable(
+        `${outcome.signedOut ? `${outcome.signedOut.message} ` : ''}It is not known whether ${name} was made: ${outcome.signedOut ? 'the sign-in was turned down part way through making it' : "Google Drive's answer was lost, and it could not be asked again in time"}. List the lessons to see. If ${name} is not there, it was not made, and it can be made again as it was. If it was, making it again is refused as a name that is taken, so it is never made twice.`,
+        outcome.detail,
+      );
+    }
+    // Saved with no id in the answer, or lost: the file of the name that holds what was sent, if there is one, is it.
+    const id = outcome.kind === 'saved' && typeof outcome.file.id === 'string' && ID.test(outcome.file.id) ? outcome.file.id : (await taken()).find((file) => file.md5Checksum === ours)?.id;
+    if (!id) {
+      if (outcome.kind === 'lost') throw new Unavailable(`Google Drive lost what was being sent to make ${name}, and there is no such lesson, so it was not made. Ask again.`, outcome.detail);
+      throw new Error(`Google Drive gave no id for ${name}, just made, and none of that name holds what was sent.`);
+    }
+    const made = await this.savedDetails(id, outcome.kind === 'saved' ? outcome.file : null, by);
+    if (made.md5Checksum !== ours || !made.parents?.includes(this.folder)) {
       throw new Error(`Google Drive says ${name}, as it was made, holds other than what was sent or is not in the folder.`);
     }
     let note: string | undefined;
@@ -474,6 +512,6 @@ export class DriveStore implements LessonStore {
     } catch {
       note = `It could not be found out whether another lesson called ${name} was made in the folder at the same moment as this one. list_lessons gives every lesson there is.`;
     }
-    return { id: made.id, name, revision: made.md5Checksum, ...(note ? { note } : {}) };
+    return { id: made.id, name, revision: ours, ...(note ? { note } : {}) };
   }
 }
