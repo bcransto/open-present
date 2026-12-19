@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { UsageError, startEngine } from '../../cli/engine.ts';
@@ -6,6 +7,7 @@ import { readLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
 import type { Step } from '../../src/headless/steps';
 import { fixtures } from './helpers/pictures';
+import { root } from './helpers/tool';
 
 /**
  * The engine under the command line tool, `cli/engine.ts`, called as a
@@ -148,4 +150,20 @@ test('what the caller got wrong is a UsageError that says only what the page sai
   const fault = await thrownBy(closed.withLesson(allObjects, 1, (lesson) => lesson.describe()));
   expect(fault).toBeInstanceOf(Error);
   expect(fault).not.toBeInstanceOf(UsageError);
+});
+
+test('an engine that cannot start leaves nothing running: the tool says why and ends', async () => {
+  // Chrome is looked for where there is none. The tool is run as a program of its own, as what is
+  // held here is that the program ends, which it does not while the page's server is left running.
+  const ended = await new Promise<{ code: unknown; killed: boolean; stderr: string }>((done) => {
+    execFile(
+      process.execPath,
+      ['cli/op.ts', 'check', fixtures[0]!.path],
+      { cwd: root, env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: '/nowhere' }, timeout: 20_000 },
+      (error, _stdout, stderr) => done({ code: error?.code, killed: error?.killed ?? false, stderr }),
+    );
+  });
+  expect(ended.killed, 'the tool had to be stopped').toBe(false);
+  expect(ended.code).toBe(1);
+  expect(ended.stderr).toContain('browserType.launch');
 });

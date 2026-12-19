@@ -181,11 +181,16 @@ async function pictureOf({ call, page }: BarePage, number: number, how: HowToDra
 export async function startEngine(): Promise<Engine> {
   // The page is served straight from the source by Vite, so it is never out of date.
   const server = await createServer({ root, logLevel: 'silent', clearScreen: false, server: { host: '127.0.0.1', port: 0 } });
-  await server.listen();
-  const address = server.httpServer?.address();
-  if (!address || typeof address === 'string') throw new Error('The page could not be served.');
-  const { port } = address;
-  const browser = await chromium.launch();
+  // Should the rest of the start fail, the server is closed again: left running, it would keep whoever started the engine from ending.
+  const { port, browser } = await (async () => {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw new Error('The page could not be served.');
+    return { port: address.port, browser: await chromium.launch() };
+  })().catch(async (error: unknown) => {
+    await server.close();
+    throw error;
+  });
 
   /** Opens the bare page for one call, hands it over, and closes it afterwards. */
   async function withPage<T>(density: number, use: (bare: BarePage) => Promise<T>): Promise<T> {
