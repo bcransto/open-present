@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBoxFromDrag, polygonFromDrag, regularPolygon } from '../../../src/model';
+import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBounds, polygonBoxFromDrag, polygonFromDrag, regularPolygon } from '../../../src/model';
 
 /** How long each side of a polygon is, in order. */
 const sides = (points: ReadonlyArray<readonly [number, number]>): number[] =>
@@ -236,5 +236,14 @@ describe('the corner a press finishes a polygon on', () => {
     expect(cornerFinishedOn([[100, 100], [200, 100]], [100, 100], 6)).toBeNull();
     expect(cornerFinishedOn([[100, 100], [200, 100]], [200, 100], 6)).toBeNull();
     expect(cornerFinishedOn([], [0, 0], 6)).toBeNull();
+  });
+});
+
+describe('the box around a polygon', () => {
+  // Corners are as many as whoever sends them makes them, and a box worked out
+  // by handing every corner to Math.min at once runs out of room on the stack.
+  it('is worked out for a polygon of a great many corners', () => {
+    const corners = Array.from({ length: 200_000 }, (_, index): [number, number] => [index % 1000, Math.floor(index / 1000)]);
+    expect(polygonBounds(corners)).toEqual({ left: 0, top: 0, width: 999, height: 199 });
   });
 });

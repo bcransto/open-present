@@ -160,6 +160,13 @@ describe('inkBounds', () => {
     expect(inkBounds(level, 4)).toEqual({ left: 98, top: 198, width: 204, height: 4 });
     expect(inkBounds([[10, 20, 0.5], [30, 5, 0.5]], 2)).toEqual({ left: 9, top: 4, width: 22, height: 17 });
   });
+
+  // A stroke is as long as whoever sends it makes it, and a box worked out by
+  // handing every point to Math.min at once runs out of room on the stack.
+  it('is worked out for a stroke of a great many points', () => {
+    const points = Array.from({ length: 200_000 }, (_, index): InkPoint => [index % 1000, Math.floor(index / 1000), 0.5]);
+    expect(inkBounds(points, 2)).toEqual({ left: -1, top: -1, width: 1001, height: 201 });
+  });
 });
 
 describe('pointsLeft', () => {

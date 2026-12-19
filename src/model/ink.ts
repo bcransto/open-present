@@ -1,6 +1,6 @@
 import { getStroke } from 'perfect-freehand';
 import type { InkObject, InkPoint } from '../format';
-import { turnedAbout } from './geometry';
+import { boundsAround, turnedAbout } from './geometry';
 import type { Bounds } from './geometry';
 import { toHundredths } from './hundredths';
 import { clampToPage } from './shape';
@@ -165,11 +165,8 @@ export function inkPath(points: readonly InkPoint[], width: number): string {
 
 /** The rectangle a stroke covers, allowing for its width. */
 export function inkBounds(points: readonly InkPoint[], width: number): Bounds {
-  const xs = points.map((point) => point[0]);
-  const ys = points.map((point) => point[1]);
-  const left = Math.min(...xs) - width / 2;
-  const top = Math.min(...ys) - width / 2;
-  return { left, top, width: Math.max(...xs) + width / 2 - left, height: Math.max(...ys) + width / 2 - top };
+  const around = boundsAround(points);
+  return { left: around.left - width / 2, top: around.top - width / 2, width: around.width + width, height: around.height + width };
 }
 
 /**

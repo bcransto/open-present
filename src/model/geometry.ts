@@ -58,13 +58,23 @@ export function turnedCorners(box: Bounds, degrees: number, about: Point): [Poin
   return [at(0, 0), at(box.width, 0), at(box.width, box.height), at(0, box.height)];
 }
 
-/** The upright rectangle around some points. */
-export function boundsAround(points: readonly Point[]): Bounds {
-  const xs = points.map((point) => point[0]);
-  const ys = points.map((point) => point[1]);
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
-  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+/**
+ * The upright rectangle around some points. They are gone through one by one,
+ * not handed to Math.min all at once, since there can be more of them than
+ * fit on the stack.
+ */
+export function boundsAround(points: readonly (readonly [number, number, ...number[]])[]): Bounds {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const [x, y] of points) {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  return { left, top, width: right - left, height: bottom - top };
 }
 
 /**
