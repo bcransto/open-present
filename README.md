@@ -1706,7 +1706,11 @@ followed, and written beside its place and then moved there, which replaces a li
 writing through it. What is written beside it is a hidden file, a dot, a random UUID and `.saving`:
 it is taken away if it cannot be moved, and any that a server ended in the middle of a save left
 is taken away when the server starts, so no two servers are to keep one folder. No tool deletes,
-moves or renames a lesson.
+moves or renames a lesson. A lesson saved over this way is a new file in the old one's place: it
+can be read by anyone on this Mac, as the app's own files can, whatever the old one allowed, and a
+hard link to the old one is left with the old bytes. A new lesson is made by a hard link to what
+was written, so the folder must be on a disk that has them: some synced and network disks do not,
+and there `create_lesson` would fail, as a fault. That has not been tried on one.
 
 Requests are served one at a time, in the order they come: the rest wait, up to `--max-waiting`
 of them, and one more is refused there and then. A request whose connection has closed by the time
