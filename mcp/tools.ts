@@ -36,6 +36,10 @@ export interface Limits {
   steps: number;
   /** The most pages drawn in one call. */
   pages: number;
+  /** The most connections the server holds open at once. */
+  connections: number;
+  /** The longest a request may take to come, all of it, in seconds. */
+  sendingSeconds: number;
   /** The most requests that may wait for their turn at once. */
   waiting: number;
   /** The most pixels drawn in one call, in millions, for all its pictures together. */

@@ -1627,7 +1627,7 @@ npm run mcp -- --lessons ~/Documents/Lessons --changes ~/Documents/lesson-change
 It prints the address it is at, `http://127.0.0.1:8787/mcp`, and runs until Control-C, or until
 it is sent SIGTERM. Then it takes no more requests: one that comes after, on a new connection or one
 already open, is answered that the server is stopping, and so is one still being sent, once the
-rest of it has come or ten seconds have gone by. It finishes the requests it has taken, closes
+rest of it has come or `--max-sending-seconds` have gone by. It finishes the requests it has taken, closes
 Chrome and ends. Told again while it is stopping, as when stopping has hung, it ends there and
 then, and Chrome with it. Its faults are written to its standard error.
 
@@ -1640,6 +1640,8 @@ then, and Chrome with it. Its faults are written to its standard error.
 | `--max-list` | 10000 | the most in any one list in a request, such as a stroke's points, or in a set of fields |
 | `--max-steps` | 1000 | the most steps in one call |
 | `--max-pages` | 10 | the most pages drawn in one call |
+| `--max-connections` | 50 | the most connections it holds open at once. One past it is answered 503 and closed. |
+| `--max-sending-seconds` | 30 | the longest a request may take to come, all of it. One that takes longer is answered 408 and closed. |
 | `--max-waiting` | 20 | the most requests that may wait for their turn at once. One more is refused at once. |
 | `--max-megapixels` | 16 | the most pixels drawn in one call, in millions, for all its pictures together. It is worked out from each page's size before any is drawn, as a picture takes room for every pixel while it is made. |
 | `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes |

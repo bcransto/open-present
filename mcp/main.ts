@@ -31,6 +31,8 @@ const USAGE = `Usage:
   --max-list 10000           the most in any one list in a request, such as a stroke's points
   --max-steps 1000           the most steps in one call
   --max-pages 10             the most pages drawn in one call
+  --max-connections 50       the most connections it holds open at once
+  --max-sending-seconds 30   the longest a request may take to come, all of it
   --max-waiting 20           the most requests that may wait for their turn at once
   --max-megapixels 16        the most pixels drawn in one call, in millions, for all its pictures
   --max-seconds 120          the longest a call may take, from when its turn comes`;
@@ -56,6 +58,8 @@ function given() {
         'max-list': { type: 'string' },
         'max-steps': { type: 'string' },
         'max-pages': { type: 'string' },
+        'max-connections': { type: 'string' },
+        'max-sending-seconds': { type: 'string' },
         'max-waiting': { type: 'string' },
         'max-megapixels': { type: 'string' },
         'max-seconds': { type: 'string' },
@@ -78,6 +82,8 @@ async function main(): Promise<void> {
     listItems: whole(values['max-list'], 10_000, '--max-list'),
     steps: whole(values['max-steps'], 1000, '--max-steps'),
     pages: whole(values['max-pages'], 10, '--max-pages'),
+    connections: whole(values['max-connections'], 50, '--max-connections'),
+    sendingSeconds: whole(values['max-sending-seconds'], 30, '--max-sending-seconds'),
     waiting: whole(values['max-waiting'], 20, '--max-waiting'),
     megapixels: whole(values['max-megapixels'], 16, '--max-megapixels'),
     callSeconds: whole(values['max-seconds'], 120, '--max-seconds'),

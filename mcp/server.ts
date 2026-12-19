@@ -15,7 +15,7 @@
  */
 import { createServer } from 'node:http';
 import type { ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { startEngine } from '../cli/engine.ts';
@@ -30,9 +30,6 @@ import { addTools } from './tools.ts';
 import type { Limits } from './tools.ts';
 
 export type { Limits };
-
-/** How long, in seconds, a server that is stopping waits for the rest of a request still being sent. */
-const STILL_COMING = 10;
 
 /** The path the server answers on. */
 const PATH = '/mcp';
@@ -92,7 +89,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   /** The requests being served, which stopping waits for. */
   const serving = new Set<ServerResponse>();
 
-  const http = createServer((request, response) => {
+  // Node looks at how long each request has been coming only so often: by default, every thirty seconds.
+  const http = createServer({ requestTimeout: limits.sendingSeconds * 1000, headersTimeout: limits.sendingSeconds * 1000, connectionsCheckingInterval: 1000 }, (request, response) => {
+    // Answered already, on a connection past the most the server holds: what it sends is not taken.
+    if (turnedAway.has(request.socket)) return;
     // Each answers 403 itself to what it turns away.
     if (!hostIsThisMac(request, response) || !fromThisMac(request, response)) return;
     // One sent once stopping has begun, on a connection that was open already, is not taken.
@@ -131,6 +131,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       });
   });
 
+  // Each connection held open holds what has come of its request, and a sender that is slow on purpose
+  // could hold enough to keep any other from being served. One past the most is answered and closed.
+  const open = new Set<Socket>();
+  const turnedAway = new WeakSet<Socket>();
+  const tooMany = JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'The server has as many connections open as it may. Ask again in a while.' } });
+  http.on('connection', (socket: Socket) => {
+    if (open.size >= limits.connections) {
+      turnedAway.add(socket);
+      socket.on('error', () => undefined);
+      socket.end(`HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(tooMany)}\r\nConnection: close\r\n\r\n${tooMany}`);
+      return;
+    }
+    open.add(socket);
+    socket.on('close', () => open.delete(socket));
+  });
+
   try {
     await new Promise<void>((listening, failed) => {
       http.once('error', failed);
@@ -152,7 +168,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       http.closeIdleConnections();
       await keeper.close();
       await new Promise<void>((done) => {
-        const timer = setTimeout(done, STILL_COMING * 1000).unref();
+        // None is still coming past this, by when it would have been let go as too long coming.
+        const timer = setTimeout(done, limits.sendingSeconds * 1000).unref();
         const look = (): void => {
           if (serving.size > 0) return;
           clearTimeout(timer);

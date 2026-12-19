@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { request } from 'node:http';
+import { connect as connectTo } from 'node:net';
+import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -99,7 +101,7 @@ async function serve(limits: Partial<Limits> = {}, engine?: () => Promise<Engine
     port: 0,
     store,
     changes: await ChangeLog.open(place.changes),
-    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, waiting: 20, megapixels: 16, callSeconds: 60, ...limits },
+    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, waiting: 20, megapixels: 16, callSeconds: 60, connections: 50, sendingSeconds: 30, ...limits },
     logFault: (line) => faults.push(line),
     startEngine: engine,
   });
@@ -627,6 +629,41 @@ test('a call whose Chrome stops answering part way through is stopped, its engin
     await expect.poll(() => isRunning(chrome!), { timeout: 15_000 }).toBe(false);
   } finally {
     for (const pid of it.engineChromes()) process.kill(pid, 'SIGCONT');
+    await it.client.close();
+    await it.server.close();
+    rmSync(it.place, { recursive: true, force: true });
+  }
+});
+
+test('holds no more connections than it may, and lets no request take longer to come than it may', async () => {
+  test.setTimeout(60_000);
+  const it = await serve({ connections: 4, sendingSeconds: 2 });
+  const url = new URL(it.server.url);
+  const sockets: Socket[] = [];
+  try {
+    // Each opened and sent only the start of a request, as many as a slow sender might hold open.
+    const answers: string[] = [];
+    for (let count = 0; count < 8; count += 1) {
+      const socket = connectTo(Number(url.port), '127.0.0.1');
+      socket.on('error', () => undefined);
+      let answer = '';
+      socket.on('data', (chunk: Buffer) => (answer += chunk.toString()));
+      socket.on('close', () => answers.push(answer));
+      socket.write(`POST ${url.pathname} HTTP/1.1\r\nHost: ${url.host}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"jsonrpc"`);
+      sockets.push(socket);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    // Those past the most it holds are answered there and then, in plain words.
+    await expect.poll(() => answers.filter((answer) => answer.includes('The server has as many connections open as it may')).length).toBeGreaterThanOrEqual(4);
+    expect(answers.every((answer) => answer.startsWith('HTTP/1.1 503'))).toBe(true);
+    // And those it holds are let go once they have taken longer to come than they may.
+    await expect.poll(() => answers.length, { timeout: 10_000 }).toBe(8);
+    expect(answers.filter((answer) => answer.startsWith('HTTP/1.1 408')).length).toBeGreaterThanOrEqual(1);
+    expect(it.faults).toEqual([]);
+    // With them gone, it is good for the next.
+    expect((await call(it.client, 'list_lessons')).isError).toBeFalsy();
+  } finally {
+    for (const socket of sockets) socket.destroy();
     await it.client.close();
     await it.server.close();
     rmSync(it.place, { recursive: true, force: true });
