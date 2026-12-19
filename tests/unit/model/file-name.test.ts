@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LESSON_EXTENSION, fileNameFor, isLessonFileName } from '../../../src/model';
 
@@ -12,26 +13,26 @@ describe('a lesson file, by its name', () => {
 describe('a name made fit for a file', () => {
   it('has a dash for each character that cannot be seen or that turns the text around, so that no name can pass for another', () => {
     const unseen = {
-      'zero-width space': '​',
-      'word joiner': '⁠',
-      'invisible times': '⁢',
-      'soft hyphen': '­',
-      'Mongolian vowel separator': '᠎',
-      'byte order mark': '﻿',
-      'left-to-right mark': '‎',
-      'right-to-left mark': '‏',
-      'Arabic letter mark': '؜',
-      'left-to-right embedding': '‪',
-      'right-to-left embedding': '‫',
-      'pop directional formatting': '‬',
-      'left-to-right override': '‭',
-      'right-to-left override': '‮',
-      'left-to-right isolate': '⁦',
-      'right-to-left isolate': '⁧',
-      'first strong isolate': '⁨',
-      'pop directional isolate': '⁩',
-      'line separator': ' ',
-      'paragraph separator': ' ',
+      'zero-width space': '\u200b',
+      'word joiner': '\u2060',
+      'invisible times': '\u2062',
+      'soft hyphen': '\u00ad',
+      'Mongolian vowel separator': '\u180e',
+      'byte order mark': '\ufeff',
+      'left-to-right mark': '\u200e',
+      'right-to-left mark': '\u200f',
+      'Arabic letter mark': '\u061c',
+      'left-to-right embedding': '\u202a',
+      'right-to-left embedding': '\u202b',
+      'pop directional formatting': '\u202c',
+      'left-to-right override': '\u202d',
+      'right-to-left override': '\u202e',
+      'left-to-right isolate': '\u2066',
+      'right-to-left isolate': '\u2067',
+      'first strong isolate': '\u2068',
+      'pop directional isolate': '\u2069',
+      'line separator': '\u2028',
+      'paragraph separator': '\u2029',
       'a control character': '\u0007',
       'inhibit symmetric swapping': '\u206a',
       'nominal digit shapes': '\u206f',
@@ -56,14 +57,14 @@ describe('a name made fit for a file', () => {
   // them a picture comes apart into the pictures it is made of, and a word into letters that are not it.
   it('keeps whole a picture made of others, a flag, and a word written with a joiner', () => {
     const whole = {
-      'a teacher': '\u{1f469}‍\u{1f3eb} Lesson plan',
-      'a family': '\u{1f468}‍\u{1f469}‍\u{1f467} Families',
-      'the rainbow flag': '\u{1f3f3}️‍\u{1f308} Pride',
+      'a teacher': '\u{1f469}\u200d\u{1f3eb} Lesson plan',
+      'a family': '\u{1f468}\u200d\u{1f469}\u200d\u{1f467} Families',
+      'the rainbow flag': '\u{1f3f3}\ufe0f\u200d\u{1f308} Pride',
       'the flag of Scotland': '\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f} Scotland',
       'the flag of Wales': '\u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f} Wales',
       'the flag of England': '\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f} England',
-      'Persian, with a non-joiner': 'می‌خواهم',
-      'Devanagari, with a joiner': 'क्‍ष',
+      'Persian, with a non-joiner': 'می\u200cخواهم',
+      'Devanagari, with a joiner': 'क\u094d\u200dष',
     };
     for (const [what, title] of Object.entries(whole)) expect(fileNameFor(title), what).toBe(`${title}.op`);
   });
@@ -76,5 +77,20 @@ describe('a name made fit for a file', () => {
     expect(fileNameFor(`${scotland} Energy${hidden}`)).toBe(`${scotland} Energy------.op`);
     // A flag left open, with no cancel tag to end it, is no flag.
     expect(fileNameFor('\u{1f3f4}\u{e0067}\u{e0062} Energy')).toBe('\u{1f3f4}-- Energy.op');
+  });
+});
+
+describe('the source of the rule', () => {
+  // A rule about characters nobody can see is not to be written in them: it could not be read or
+  // reviewed, an editor could drop them, and those that turn text around would reorder the line itself.
+  // So each is written as an escape, and these files hold nothing but printable ASCII and line ends.
+  const printable = (code: number): boolean => code === 9 || code === 10 || code === 13 || (code >= 32 && code <= 126);
+  const files = ['src/model/file-name.ts', ...readdirSync('mcp').filter((name) => name.endsWith('.ts')).map((name) => `mcp/${name}`)];
+
+  it.each(files)('%s is written in printable ASCII alone', (file) => {
+    const text = readFileSync(file, 'utf8');
+    const lines = text.split(String.fromCharCode(10));
+    const found = lines.flatMap((line, index) => ([...line].some((character) => !printable(character.codePointAt(0)!)) ? [index + 1] : []));
+    expect(found, `lines with a character outside printable ASCII in ${file}`).toEqual([]);
   });
 });

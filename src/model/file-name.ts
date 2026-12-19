@@ -29,7 +29,7 @@ export function isLessonFileName(fileName: string): boolean {
  * it is, and the tag that ends them.
  */
 const NOT_FOR_FILE_NAMES =
-  /(\u{1f3f4}[\u{e0020}-\u{e007e}]+\u{e007f})|[/\\:*?"<>|\p{Cc}\p{Zl}\p{Zp}­؜ᅟᅠ᠎​‎‏‪-‮⁠-⁤⁦-⁯ㅤ﻿ﾠ￹-￻\u{e0000}-\u{e007f}]/gu;
+  /(\u{1f3f4}[\u{e0020}-\u{e007e}]+\u{e007f})|[/\\:*?"<>|\p{Cc}\p{Zl}\p{Zp}\u200b\u2060-\u2064\u00ad\u180e\ufeff\u206a-\u206f\ufff9-\ufffb\u115f\u1160\u3164\uffa0\u{e0000}-\u{e007f}\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/gu;
 
 /**
  * A name as a file can have it: a dash for each character a file name cannot
