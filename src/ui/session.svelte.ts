@@ -929,8 +929,13 @@ export class Session implements Workspace {
     return edit.resetLesson(this.lesson) !== null;
   }
 
-  /** Takes every page of the lesson back to how it was prepared, for the next class, as one step. */
+  /**
+   * Takes every page of the lesson back to how it was prepared, for the next
+   * class, as one step. A text box that is being typed in is finished first,
+   * as before a lock is changed: the typing is one step and the reset another.
+   */
   resetLesson(): void {
+    this.finishEditing();
     this.#do(edit.resetLesson(this.lesson));
   }
 

@@ -337,4 +337,24 @@ test.describe('Reset Lesson, in the File menu', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('header .state')).toHaveCount(0);
   });
+
+  test('chosen while a text box is being typed in, keeps what was typed as a step of its own, before the reset', async ({ page }) => {
+    await prep(page);
+    await page.keyboard.press('t');
+    await page.mouse.click(...(await onScreen(page, 300, 500)));
+    await page.keyboard.type('Hello');
+
+    page.once('dialog', (dialog) => void dialog.accept());
+    await (await resetLesson(page)).click();
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Reset Lesson/);
+    await expect(page.locator('.op-text').filter({ hasText: 'Hello' })).toHaveCount(1);
+    await expect(page.locator('.op-text[contenteditable], .op-text [contenteditable]')).toHaveCount(0);
+
+    // The reset is undone by itself, and the typing is the step before it.
+    await page.keyboard.press('Meta+z');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Text/);
+    await expect(page.locator('.op-text').filter({ hasText: 'Hello' })).toHaveCount(1);
+    await teach(page);
+    await expect(classInk(page)).toHaveCount(1);
+  });
 });
