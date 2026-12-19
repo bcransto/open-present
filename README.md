@@ -1642,13 +1642,15 @@ then, and Chrome with it. Its faults are written to its standard error.
 | `--max-pages` | 10 | the most pages drawn in one call |
 | `--max-connections` | 50 | the most connections it holds open at once. One past it is answered 503 and closed. |
 | `--max-sending-seconds` | 30 | the longest a request may take to come, all of it. One that takes longer is answered 408 and closed. |
-| `--max-waiting` | 20 | the most requests that may wait for their turn at once. One more is refused at once. |
+| `--max-waiting` | 20 | the most requests, each one call, that may wait for their turn at once. One more is refused at once. |
 | `--max-megapixels` | 16 | the most pixels drawn in one call, in millions, for all its pictures together. It is worked out from each page's size before any is drawn, as a picture takes room for every pixel while it is made. |
 | `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes |
 
 A request is read, and looked over, before anything else has it. It is refused if it is larger
 than `--max-request-bytes`, is nested more than 32 deep, has a list or a set of fields longer than
-`--max-list`, or has a field called `__proto__`. The MCP library, the checks of each tool's shape
+`--max-list`, has a field called `__proto__`, or is a list of messages, a batch: the protocol
+no longer has them, and one would take as many places in the queue as it has calls. So each request
+is one call. The MCP library, the checks of each tool's shape
 and the page all call themselves once for each level of nesting, and enough levels ran out of room
 on the stack in the library and hung the engine; each goes through a list one by one; and much
 takes `__proto__` as what an object is made from, while the library drops it without a word. The

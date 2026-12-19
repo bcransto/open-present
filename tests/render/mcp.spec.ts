@@ -539,6 +539,24 @@ test.describe('in ordinary use', () => {
     expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.title).toBe('All Objects');
   });
 
+  test('takes one call to a request, and refuses a list of them', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const url = new URL(it.server.url);
+    const batch = Array.from({ length: 3 }, (_, index) => ({ jsonrpc: '2.0', id: index + 1, method: 'tools/call', params: { name: 'describe_lesson', arguments: { lesson: id } } }));
+    const answer = await new Promise<{ status: number; text: string }>((done, failed) => {
+      const asked = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } }, (got) => {
+        let text = '';
+        got.on('data', (chunk: Buffer) => (text += chunk.toString()));
+        got.on('end', () => done({ status: got.statusCode ?? 0, text }));
+      });
+      asked.on('error', failed);
+      asked.end(JSON.stringify(batch));
+    });
+    // Each call of a list would take a place in the queue: one request could take every place there is.
+    expect(answer.status).toBe(400);
+    expect(answer.text).toContain('The server takes one message to a request, not a list of them.');
+  });
+
   test('logs nothing of a request whose caller went away before all of it came', async () => {
     const faultsBefore = it.faults.length;
     const url = new URL(it.server.url);

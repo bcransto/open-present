@@ -35,7 +35,8 @@ export class Gone extends Error {}
 /**
  * Reads a request's body as JSON, and gives back what it is, unless it is
  * too large, is not JSON, is nested too deep, has a list or a set of
- * fields longer than `longest`, or has a field called `__proto__`.
+ * fields longer than `longest`, has a field called `__proto__`, or is a
+ * list of messages rather than one.
  */
 export async function readRequest(request: IncomingMessage, largest: number, longest: number): Promise<unknown> {
   const parts: Buffer[] = [];
@@ -58,6 +59,9 @@ export async function readRequest(request: IncomingMessage, largest: number, lon
   } catch {
     throw new Refused(400, 'The request is not JSON.');
   }
+  // A list of messages in one request, a batch, is no longer in the protocol (it was taken out in its
+  // revision of 18 June 2025), and each call in one would take a place in the queue of its own.
+  if (Array.isArray(body)) throw new Refused(400, 'The server takes one message to a request, not a list of them.');
   // Gone through with a list of what is still to look at, rather than by calling itself.
   const waiting: Array<[value: unknown, depth: number]> = [[body, 1]];
   while (waiting.length > 0) {
