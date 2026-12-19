@@ -524,7 +524,10 @@ button that showed or hid the whole one shows or hides them all. To take all the
 page at once there is still Clear, and Reset Page. A new end is put on the hundredths of a point,
 as every point of ink is, and stays where it is however often the eraser goes over the same place
 again: the eraser leaves ink that it overlaps by less than 0.015 points, which is far less than
-can be seen. The eraser is pressed on the page, or on the grey around it and swept on.
+can be seen. That is exact for ink that is not turned. Each part left of a turned stroke is set
+down within 0.0071 points of where it was drawn, half a hundredth each way, so the very same rub
+made a second time can take a little more of it: only ink the eraser reaches as the part is then
+drawn, a quarter of a point of line at the worst that has been found, and nothing the time after. The eraser is pressed on the page, or on the grey around it and swept on.
 
 **What happened in class.** A lesson keeps each page as it was prepared, and beside that what
 happened while teaching it: what is on the class layer, and how far things were dragged. Both are
@@ -580,9 +583,13 @@ covered.
     along and back up leaves a flat line at the edge between where it went under and where it
     came out. None of the ink is under the cover, for all the line's width. Where less of the page
     shows than half the line is wide, there is no room for it and the pen draws nothing.
-  - **The eraser.** It is held clear of the cover in the same way, slides along the edge while the
-    pointer is under the cover, and rubs nothing out under it, whatever its size and however
-    little of the page shows. A press on the grey beside the cover does nothing.
+  - **The eraser.** It is held clear of the cover in the same way, and slides along the edge while
+    the pointer is under the cover, whatever its size and however little of the page shows. Ink
+    that is wholly under the cover is never rubbed out. A stroke that straddles the edge is
+    another matter, because the eraser takes the ink it touches and ink has width: a wide line
+    whose middle is under the cover, with only its upper side showing, is touched by an eraser
+    held at the edge and is cut right through, the hidden part of its width with the part that
+    shows. A press on the grey beside the cover does nothing.
   - **Shapes.** A shape, a line or a polygon drawn in class ends at the edge, and so does one held
     with Shift: a square or a circle is no bigger than there is room for, and a line held to 45
     degrees stops at the edge without turning.
@@ -1185,7 +1192,7 @@ object's own box, in the frame it is upright in. Whether a dragged corner keeps 
 proportions, given whether Shift is held, is one rule beside them, `keepsProportions`: the Select
 tool and the tool's `resizeObject` step both ask it. What the eraser leaves of a stroke is worked out in `src/model/ink.ts` with no screen: `pointsLeft`
 cuts a run of points where the eraser's path, from one report of the pointer to the next, comes
-within reach of it, leaving alone a line that is within reach by less than rounding an end can bring it (`SETTLED`), so that an end once cut stays put, and `inkRubbed` does that for a stroke, meeting a turned one by turning the
+within reach of it, leaving alone a line that is within reach by less than rounding an end can bring it (`SETTLED`, which says what is exact and what is not for turned ink), so that an end once cut stays put, and `inkRubbed` does that for a stroke, meeting a turned one by turning the
 eraser's path back into the frame the stroke's points are in. `rubbedBy` in `src/model/edit.ts`
 gathers what one rub has left of every stroke it touched, which the page shows while the eraser is
 down, and `rubOut` makes the one command of it when the eraser lifts: the Eraser tool and the
