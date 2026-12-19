@@ -603,6 +603,30 @@ test.describe('the eraser', () => {
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Erase/);
   });
 
+  test('goes on showing what is left when the page is drawn again in the middle of a rub, and the rub is still made when it lifts', async ({ page }) => {
+    await page.keyboard.press('b');
+    await stroke(page, [100, 200], [300, 200]);
+    await page.keyboard.press('e');
+    const path = ink(page).locator('path');
+
+    const box = (await sheet(page).boundingBox())!;
+    await page.mouse.move(box.x + 200, box.y + 170);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 200, box.y + 230, { steps: 6 });
+    await expect.poll(() => runsDrawn(path)).toBe(2);
+
+    // The lesson is saved with the eraser still down. When the save finishes the page is drawn again, from a lesson that still has the stroke whole.
+    await page.keyboard.press('Meta+s');
+    await expect(page.locator('header .state')).toHaveCount(0);
+    await expect.poll(() => runsDrawn(ink(page).locator('path'))).toBe(2);
+    await expect(ink(page)).toHaveCount(1);
+    await expect(ring(page)).toBeVisible();
+
+    await page.mouse.up();
+    await expect(ink(page)).toHaveCount(2);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Erase/);
+  });
+
   test('a whole rub, however many strokes it crosses and however often, is one step to undo', async ({ page }) => {
     await page.keyboard.press('b');
     await stroke(page, [100, 200], [300, 200]);
