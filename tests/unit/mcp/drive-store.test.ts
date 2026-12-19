@@ -372,6 +372,37 @@ describe('a folder in Google Drive', () => {
     expect(refused.message).toContain('It is not known whether Energy.op was saved');
   });
 
+  it('says the server must be signed in again, and that it is not known whether it was saved, when the sign-in is turned down as it looks after a lost save', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
+    // Looked at twice before it is sent; the sign-in is turned down as it is looked at after.
+    drive.google.misbehave('about', { slow: 0 }, { slow: 0 }, { before: () => (drive.google.refreshTokens.clear(), drive.google.expireAccessTokens()) });
+    const refused = (await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Unavailable;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused.message).toContain("The server's sign-in to Google Drive was turned down");
+    expect(refused.message).toContain('It is not known whether Energy.op was saved');
+  });
+
+  it('says a change Drive said it saved was saved, and that the server must be signed in again, when the sign-in is turned down as it asks what the lesson then is', async () => {
+    drive.google.uploadAnswerFields = ['id', 'name'];
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('about', { slow: 0 }, { slow: 0 }, { before: () => (drive.google.refreshTokens.clear(), drive.google.expireAccessTokens()) });
+    const refused = (await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Unavailable;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused.message).toContain("The server's sign-in to Google Drive was turned down");
+    expect(refused.message).toContain('The change to Energy.op was saved, but what the lesson then was could not be asked');
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed']);
+  });
+
+  it('says the server must be signed in again, and that it is not known whether it was saved, when Drive turns down even a token got anew part way through a save', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { drop: true }, { status: 401, reason: 'authError' }, { status: 401, reason: 'authError' });
+    const refused = (await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Unavailable;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused.message).toContain('npm run mcp -- sign-in');
+    expect(refused.message).toContain('It is not known whether Energy.op was saved');
+  });
+
   it('finds out whether a lesson was saved when Drive forgets where it was being sent, and says which', async () => {
     const { revision } = await drive.store.read(drive.energy);
     // Saved, its answer lost, and its address forgotten when it is asked after.

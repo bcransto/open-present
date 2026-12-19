@@ -384,7 +384,7 @@ export class DriveStore implements LessonStore {
     throw new Error(`Google Drive gave no MD5 for the file ${id} for as long as it was asked, just after it was saved.`);
   }
 
-  /** The versions of a lesson Drive lists, oldest first, by when each was made; or null if they could not be listed. */
+  /** The versions of a lesson Drive lists, oldest first, by when each was made; or null if they could not be listed, for a sign-in turned down apart. */
   private async versions(file: LessonFile, by: number): Promise<Version[] | null> {
     try {
       const versions: Version[] = [];
@@ -402,7 +402,8 @@ export class DriveStore implements LessonStore {
       }
       // Drive does not say in which order it lists them: they are put in the order they were made.
       return versions.sort((a, b) => (a.modifiedTime ?? '').localeCompare(b.modifiedTime ?? ''));
-    } catch {
+    } catch (error) {
+      if (error instanceof SignedOut) throw error;
       return null;
     }
   }
@@ -436,10 +437,26 @@ export class DriveStore implements LessonStore {
     const outcome = await this.send(what, at, bytes, by);
     if (outcome.kind === 'unknown') throw unknown(outcome.detail, outcome.signedOut);
     // Lost, what Drive holds now says whether it was saved; saved, the answer says what it is, or Drive does.
-    const now = outcome.kind === 'saved' ? await this.savedDetails(id, outcome.file, by) : await this.savedDetails(id, null, by).catch(() => null);
     const detail = outcome.kind === 'saved' ? `${what}: saved` : outcome.detail;
+    // A sign-in turned down while what Drive holds is looked at leaves it not known, and the server to be signed in again.
+    const signedOut = (error: unknown): null => {
+      if (error instanceof SignedOut) throw unknown(`${detail}; then ${error.detail}`, error);
+      return null;
+    };
+    const now =
+      outcome.kind === 'saved'
+        ? await this.savedDetails(id, outcome.file, by).catch((error: unknown) => {
+            if (!(error instanceof SignedOut)) throw error;
+            throw new Unavailable(`${error.message} The change to ${name} was saved, but what the lesson then was could not be asked: describe it again before changing it.`, `${detail}; then ${error.detail}`);
+          })
+        : await this.savedDetails(id, null, by).catch(signedOut);
     if (!now) throw unknown(detail, null);
-    const versions = await this.versions(before, by);
+    let turnedDown: SignedOut | null = null;
+    const versions = await this.versions(before, by).catch((error: unknown) => {
+      if (!(error instanceof SignedOut)) throw error;
+      turnedDown = error;
+      return null;
+    });
     const made = versions?.map((each) => each.id) ?? [];
     const checked = made.indexOf(before.headRevisionId);
     if (now.md5Checksum === ours) {
@@ -463,7 +480,7 @@ export class DriveStore implements LessonStore {
         note: `This change was saved, and another save of ${name} came in Drive just after it, so the lesson now holds that one, and this change is in its version history in Google Drive (Manage versions). The revision given is this change's, which the lesson is no longer: describe the lesson again before changing it.`,
       };
     }
-    if (versions === null || checked < 0) throw unknown(detail, null);
+    if (versions === null || checked < 0) throw unknown(detail, turnedDown);
     throw new Unavailable(`Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`, outcome.detail);
   }
 

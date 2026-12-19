@@ -294,7 +294,7 @@ export class GoogleAccess {
   /**
    * Makes a request once, with a token, and gives back Google's answer
    * whatever it is. A token turned down is got anew and the request made
-   * again, once. Throws `NoAnswer` if there was none.
+   * again, once; turned down again, it throws `SignedOut`. Throws `NoAnswer` if there was none.
    */
   async once(request: Request, by: number): Promise<Response> {
     for (let tries = 0; ; tries += 1) {
@@ -304,7 +304,12 @@ export class GoogleAccess {
         { method: request.method ?? 'GET', headers: { ...request.headers, authorization: `Bearer ${token}` }, ...(request.body === undefined ? {} : { body: request.body }) },
         request.large ? by : Math.min(by, Date.now() + SMALL_MS),
       );
-      if (response.status !== 401 || tries > 0) return response;
+      if (response.status !== 401) return response;
+      // Turned down again with a token Google has just given: the sign-in no longer reaches Drive.
+      if (tries > 0) {
+        await response.body?.cancel();
+        throw new SignedOut(`Google Drive turned down the server's sign-in, though Google had just given it anew. So it cannot reach the lessons. ${signingIn(this.file, false)}`, 'Drive answered 401 to a token got anew');
+      }
       await response.body?.cancel();
       this.forget(token);
     }
