@@ -11,24 +11,20 @@
  *   npm run op -- run steps.json --pdf worksheet.pdf --out lesson.op --draw pictures/
  *   npm run op -- run steps.json --lesson lesson.op --library "Library folder" --out lesson.op
  *
- * It does none of the work itself. It opens the app's own editor and page
- * drawer on a bare page in a hidden copy of Chrome (cli/page.html, which
- * loads src/headless/main.ts) and asks that to do it. So what it reads,
- * writes and draws is exactly what the app would.
+ * This file reads what it is told on the command line and the files that
+ * names, and writes files and what is printed. The work between is asked of
+ * cli/engine.ts, which asks the app's own editor and page drawer.
  *
  * This file is run by Node as it is, with its types stripped, so it uses
  * nothing that needs compiling.
  */
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chromium } from '@playwright/test';
-import type { Page } from '@playwright/test';
-import { createServer } from 'vite';
-import type { Headless } from '../src/headless/api';
 import type { Step } from '../src/headless/steps';
 import { LESSON_EXTENSION, isLessonFileName } from '../src/model/file-name.ts';
+import { UsageError, pageMessage, startEngine } from './engine.ts';
+import type { Engine, HowToDraw, OpenedLesson } from './engine.ts';
 
 const USAGE = `Usage:
   op check <lesson.op>
@@ -64,72 +60,14 @@ How to draw:
                       put in the middle of it, depends on how deep the area is.
   --density 2         screen pixels to the CSS pixel`;
 
-/** Something the person running the tool got wrong, to be said plainly without a stack trace. */
-class UsageError extends Error {}
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-
-/** Calls one of the functions the bare page offers, and gives back what it returns. */
-type Call = <K extends keyof Headless>(name: K, ...args: Parameters<Headless[K]>) => Promise<Awaited<ReturnType<Headless[K]>>>;
-
-/** The bare page, open in the hidden copy of Chrome: a way to call it, and the page itself to take pictures of. */
-interface BarePage {
-  call: Call;
-  page: Page;
-}
-
-/**
- * Starts the hidden copy of Chrome, hands over a way to open the bare page in
- * it, and closes everything afterwards.
- *
- * `open` takes the screen pixels to the CSS pixel, which decides how sharp a
- * picture of the page is. Each call gives a page of its own, starting from an
- * empty lesson.
- */
-async function withChrome<T>(use: (open: (density: number) => Promise<BarePage>) => Promise<T>): Promise<T> {
-  // The page is served straight from the source by Vite, so it is never out of date.
-  const server = await createServer({ root, logLevel: 'silent', clearScreen: false, server: { host: '127.0.0.1', port: 0 } });
-  await server.listen();
-  const address = server.httpServer?.address();
-  if (!address || typeof address === 'string') throw new Error('The page could not be served.');
-
-  const browser = await chromium.launch();
+/** Starts the engine for one command, hands it over, and closes it afterwards. */
+async function withEngine<T>(use: (engine: Engine) => Promise<T>): Promise<T> {
+  const engine = await startEngine();
   try {
-    return await use(async (density) => {
-      const page = await browser.newPage({ deviceScaleFactor: density, viewport: { width: 1280, height: 900 } });
-      const problems: string[] = [];
-      page.on('pageerror', (error) => problems.push(error.message));
-      await page.goto(`http://127.0.0.1:${address.port}/cli/page.html`);
-      // Vite may reload the page once while it gets its own house in order. Wait for the page to be there to stay.
-      await page.waitForFunction(() => 'openpresent' in globalThis, undefined, { timeout: 60_000 }).catch(() => {
-        throw new Error(`The page did not start. ${problems.join(' ')}`);
-      });
-
-      const call: Call = (name, ...args) =>
-        page.evaluate(
-          ([method, given]) => (globalThis as unknown as { openpresent: Record<string, (...values: unknown[]) => unknown> }).openpresent[method]!(...given),
-          [name, args] as const,
-        ) as never;
-      return { call, page };
-    });
+    return await use(engine);
   } finally {
-    await browser.close();
-    await server.close();
+    await engine.close();
   }
-}
-
-/** For the commands that need the bare page once: opens it, hands it over, and closes everything afterwards. */
-function withThePage<T>(density: number, use: (call: Call, page: Page) => Promise<T>): Promise<T> {
-  return withChrome(async (open) => {
-    const { call, page } = await open(density);
-    return use(call, page);
-  });
-}
-
-/** What a browser says when something thrown inside the page reaches here, with the wrapping taken off. */
-function pageMessage(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error);
-  return text.replace(/^page\.evaluate: (\w*Error: )?/, '').split('\n')[0]!;
 }
 
 function readFile(path: string | undefined, what: string): Buffer {
@@ -148,20 +86,13 @@ function wholeNumber(text: string | undefined, fallback: number, what: string): 
   return value;
 }
 
-/** How pages are to be drawn, from the command line. */
-interface HowToDraw {
-  mode: 'prep' | 'teach';
-  tapped: string[];
-  /** Where the edge of the revealer's cover is, in points down the page, or `null` with the revealer off. */
-  cover: number | null;
-  /** How wide the sheet is drawn, in CSS pixels, or `null` when the page area's size says. */
-  width: number | null;
-  /** How big the app's page area is, in CSS pixels, or `null` when a width was given. */
-  area: [width: number, height: number] | null;
+/** How pages are to be drawn, from the command line: how, and how sharp. */
+interface Drawing extends HowToDraw {
+  /** Screen pixels to the CSS pixel. */
   density: number;
 }
 
-function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; width?: string; area?: string; density?: string }): HowToDraw {
+function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; width?: string; area?: string; density?: string }): Drawing {
   const mode = values.mode ?? 'prep';
   if (mode !== 'prep' && mode !== 'teach') throw new UsageError('--mode must be prep or teach.');
   const tapped = values.tap ?? [];
@@ -230,35 +161,14 @@ function saveTogether(files: ReadonlyArray<{ path: string; bytes: Buffer }>): vo
   for (const { beside, path } of written) renameSync(beside, path);
 }
 
-/** A picture of one page of the lesson the bare page has open. */
-async function pictureOf({ call, page }: BarePage, number: number, how: HowToDraw): Promise<Buffer> {
-  const size = how.area ? { area: how.area } : { width: how.width! };
-  const show = (): Promise<unknown> => call('show', { page: number, mode: how.mode, ...size, tapped: how.tapped, ...(how.cover === null ? {} : { cover: how.cover }) });
-  await show();
-  if (how.area) {
-    // Told the page area's size, the sheet is to be on the very pixels the app has it on. A sheet that
-    // runs past the hidden window is scrolled into view for its picture, by an amount Chrome puts on
-    // whole screen pixels, which moves a sheet that sits between them. So the window is made big enough
-    // to hold all of it, and the page drawn again there.
-    const stage = (await page.locator('#stage').boundingBox())!;
-    const [width, height] = [Math.ceil(stage.x + stage.width), Math.ceil(stage.y + stage.height)];
-    const window = page.viewportSize()!;
-    if (width > window.width || height > window.height) {
-      await page.setViewportSize({ width: Math.max(width, window.width), height: Math.max(height, window.height) });
-      await show();
-    }
-  }
-  return page.locator('.op-page').screenshot();
-}
-
-/** Draws every page of the lesson the bare page has open into a folder, and says where each went. */
-async function drawEveryPage(bare: BarePage, folder: string, how: HowToDraw): Promise<string[]> {
+/** Draws every page of a lesson into a folder, and says where each went. */
+async function drawEveryPage(lesson: OpenedLesson, folder: string, how: HowToDraw): Promise<string[]> {
   mkdirSync(folder, { recursive: true });
-  const { pages } = await bare.call('describe');
+  const { pages } = await lesson.describe();
   const pictures: string[] = [];
   for (const { number } of pages) {
     const path = join(folder, `page-${number}.png`);
-    writeFileSync(path, await pictureOf(bare, number, how));
+    writeFileSync(path, await lesson.picture(number, how));
     pictures.push(path);
   }
   return pictures;
@@ -293,7 +203,7 @@ async function main(): Promise<void> {
   switch (command) {
     case 'check': {
       const bytes = readFile(file, 'lesson');
-      const { warnings, readOnly } = await withThePage(1, (call) => call('open', bytes.toString('base64')));
+      const { warnings, readOnly } = await withEngine((engine) => engine.withLesson(bytes, 1, async ({ warnings, readOnly }) => ({ warnings, readOnly })));
       for (const warning of warnings) print(`Warning: ${warning}`);
       print(readOnly ? 'This lesson was saved by a newer version. It can be shown but not changed.' : 'This is a lesson this version can open.');
       return;
@@ -301,10 +211,7 @@ async function main(): Promise<void> {
 
     case 'describe': {
       const bytes = readFile(file, 'lesson');
-      const description = await withThePage(1, async (call) => {
-        await call('open', bytes.toString('base64'));
-        return call('describe');
-      });
+      const description = await withEngine((engine) => engine.withLesson(bytes, 1, (lesson) => lesson.describe()));
       return print(description);
     }
 
@@ -316,18 +223,12 @@ async function main(): Promise<void> {
       const how = howToDraw(values);
 
       if (values.all) {
-        const pictures = await withThePage(how.density, async (call, page) => {
-          await call('open', bytes.toString('base64'));
-          return drawEveryPage({ call, page }, out, how);
-        });
+        const pictures = await withEngine((engine) => engine.withLesson(bytes, how.density, (lesson) => drawEveryPage(lesson, out, how)));
         return print(`Drew ${pictures.length === 1 ? 'the page' : `all ${pictures.length} pages`} as ${pictures.length === 1 ? 'it is' : 'they are'} while ${whileWhat(how)} to ${out}.`);
       }
 
       const number = wholeNumber(values.page, 1, '--page');
-      const picture = await withThePage(how.density, async (call, page) => {
-        await call('open', bytes.toString('base64'));
-        return pictureOf({ call, page }, number, how);
-      });
+      const picture = await withEngine((engine) => engine.withLesson(bytes, how.density, (lesson) => lesson.picture(number, how)));
       writeFileSync(out, picture);
       return print(`Drew page ${number} as it is while ${whileWhat(how)} to ${out}.`);
     }
@@ -347,58 +248,44 @@ async function main(): Promise<void> {
       if (!isLessonFileName(basename(out))) throw new UsageError(`A lesson is saved in a file whose name ends in ${LESSON_EXTENSION}. ${out} does not.`);
       if (values.lesson && values.pdf) throw new UsageError('Give --lesson or --pdf to start from, not both.');
       // The picture files the steps add, read from beside the list of steps, each once.
-      const pictureFiles: Record<string, string> = {};
+      const pictureFiles: Record<string, Buffer> = {};
       for (const step of steps) {
         if (step?.do !== 'addPicture' || typeof step.file !== 'string' || step.file in pictureFiles) continue;
-        pictureFiles[step.file] = readFile(resolve(dirname(file!), step.file), 'picture').toString('base64');
+        pictureFiles[step.file] = readFile(resolve(dirname(file!), step.file), 'picture');
       }
-      const start = values.lesson ? readFile(values.lesson, 'lesson') : null;
-      const pdf = values.pdf ? readFile(values.pdf, 'PDF') : null;
+      const start = values.lesson ? { lesson: readFile(values.lesson, 'lesson') } : values.pdf ? { pdf: readFile(values.pdf, 'PDF'), fileName: basename(values.pdf) } : undefined;
       const folder = values.draw;
       const libraryFolder = values.library;
       const how = howToDraw(values);
 
-      const outcome = await withChrome(async (open) => {
-        // The lesson is always built on a page at one screen pixel to the CSS
-        // pixel, so that how sharp its pictures are to be can have no say in
-        // what is saved.
-        const { call } = await open(1);
-        if (start) await call('open', start.toString('base64'));
-        else if (pdf) await call('createFromPdf', pdf.toString('base64'), basename(values.pdf!));
-        else await call('create');
-        // The library items the steps name, read from the library folder, each once. Which file holds an
-        // item of a name is for the page to say, as the app says it.
-        let library: Record<string, string> | null = null;
-        if (libraryFolder !== undefined) {
-          const inFolder = filesInLibrary(libraryFolder, steps);
-          library = {};
-          for (const step of steps) {
-            if ((step?.do !== 'saveToLibrary' && step?.do !== 'placeFromLibrary') || typeof step.name !== 'string') continue;
-            const fileName = await call('libraryFile', step.name, inFolder);
-            if (fileName !== null && !(fileName in library)) library[fileName] = readFile(join(libraryFolder, fileName), 'library item').toString('base64');
-          }
-        }
-        const { results, saved: savedToLibrary } = await call('run', steps, pictureFiles, library);
-        const saved = await call('save', basename(out));
+      const outcome = await withEngine(async (engine) => {
+        const built = await engine.run({
+          steps,
+          start,
+          pictures: pictureFiles,
+          library:
+            libraryFolder === undefined
+              ? undefined
+              : { fileNames: () => filesInLibrary(libraryFolder, steps), read: (fileName) => readFile(join(libraryFolder, fileName), 'library item') },
+          saveAs: basename(out),
+        });
         // The lesson and the items the steps saved to the library are saved together, or not at all: a lesson
         // that says it placed an item the folder never got, or the other way about, would be out of step.
         // The lesson is moved into place first, as it is what the run was for. Everything is on disk before
         // a page is drawn, so that nothing that goes wrong with a picture can cost the lesson.
-        const items = libraryFolder === undefined ? [] : Object.entries(savedToLibrary).map(([fileName, item]) => ({ path: join(libraryFolder, fileName), bytes: Buffer.from(item, 'base64') }));
+        const items = libraryFolder === undefined ? [] : Object.entries(built.savedToLibrary).map(([fileName, bytes]) => ({ path: join(libraryFolder, fileName), bytes }));
         if (libraryFolder !== undefined && items.length > 0) mkdirSync(libraryFolder, { recursive: true });
-        saveTogether([{ path: out, bytes: Buffer.from(saved, 'base64') }, ...items]);
+        saveTogether([{ path: out, bytes: built.saved }, ...items]);
 
         let pictures: string[] | undefined;
         if (folder) {
           try {
-            const drawer = await open(how.density);
-            await drawer.call('open', saved);
-            pictures = await drawEveryPage(drawer, folder, how);
+            pictures = await engine.withLesson(built.saved, how.density, (lesson) => drawEveryPage(lesson, folder, how));
           } catch (error) {
             throw new UsageError(`${pageMessage(error)}\nThe lesson was built and is saved at ${out}. Its pages were not all drawn.`);
           }
         }
-        return { results, lesson: await call('describe'), pictures, items: items.map((item) => item.path) };
+        return { results: built.steps, lesson: built.lesson, pictures, items: items.map((item) => item.path) };
       });
       return print({
         steps: outcome.results,
