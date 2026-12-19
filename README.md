@@ -521,7 +521,10 @@ ring follows it to show how far it reaches. Everything rubbed out between pressi
 one step: one Undo brings all of it back. While preparing, the strokes left either side are
 objects like any other stroke, in the place the whole one had among the page's objects, and a
 button that showed or hid the whole one shows or hides them all. To take all the class ink off a
-page at once there is still Clear, and Reset Page.
+page at once there is still Clear, and Reset Page. A new end is put on the hundredths of a point,
+as every point of ink is, and stays where it is however often the eraser goes over the same place
+again: the eraser leaves ink that it overlaps by less than 0.015 points, which is far less than
+can be seen. The eraser is pressed on the page, or on the grey around it and swept on.
 
 **What happened in class.** A lesson keeps each page as it was prepared, and beside that what
 happened while teaching it: what is on the class layer, and how far things were dragged. Both are
@@ -532,7 +535,7 @@ preparing. A shape drawn in class was never prepared anywhere, so dragging it ju
 dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is the Reset button in the tool strip while teaching, and in the Page menu while
 preparing. Clear, which is beside it while the eraser is in hand, takes the class ink alone and puts nothing back.
 **Reset Lesson for the Next Class**, in the File menu while preparing and while teaching, does the same to every page of the lesson at once.
-It asks first, since it changes pages that are not in view, and all of it is one step: one Undo brings everything back on every page.
+It asks first, since it changes pages that are not in view, finishes a text box that is being typed in, keeping what was typed as a step of its own, and all of it is one step: one Undo brings everything back on every page.
 It cannot be chosen when no page has anything moved in class or anything on its class layer, as Reset Page cannot on such a page, so it never
 makes a lesson Edited by changing nothing. A copy of a page is of the page as it was prepared. While preparing, what was moved in class is drawn where it was prepared, so a page that carries
 such moves looks one way in Prep and another in Teach. The Layers panel says so: a note at its top
@@ -571,11 +574,23 @@ covered.
   scrolls under a cover that is being dragged, as it does under a dragged object. On a page taller than the window the strip that is left can be out
   of sight below, and is reached by scrolling.
 - **Nothing reaches under it.** Whatever starts on the part that shows stops at the cover's edge.
-  A stroke of the pen or the highlighter taken on past the edge runs along the edge and leaves no
-  ink under the cover, for all its width. The eraser is held clear of the cover and rubs nothing
-  out under it. A shape drawn in class ends at the edge. An object dragged down stops going down
-  when the pointer reaches the edge, so the place it is held by never goes under the cover, though
-  the part of it below that place does. Across the page all of these go on as the pointer does.
+  - **The pen and the highlighter.** While the pointer is under the cover the line does not stop:
+    it is drawn along the cover's edge, level, as far across as the pointer goes, and comes away
+    from the edge again when the pointer comes back up. So a stroke taken down under the cover,
+    along and back up leaves a flat line at the edge between where it went under and where it
+    came out. None of the ink is under the cover, for all the line's width. Where less of the page
+    shows than half the line is wide, there is no room for it and the pen draws nothing.
+  - **The eraser.** It is held clear of the cover in the same way, slides along the edge while the
+    pointer is under the cover, and rubs nothing out under it, whatever its size and however
+    little of the page shows. A press on the grey beside the cover does nothing.
+  - **Shapes.** A shape, a line or a polygon drawn in class ends at the edge, and so does one held
+    with Shift: a square or a circle is no bigger than there is room for, and a line held to 45
+    degrees stops at the edge without turning.
+  - **Dragged objects.** An object dragged down stops going down when the pointer reaches the
+    edge, so the place it is held by never goes under the cover, though the part of it below that
+    place does.
+
+  Across the page all of these go on as the pointer does.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
@@ -676,10 +691,10 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   instead, whatever tool is in hand, and is that tool again when the button is let go. The pen
   need not touch the screen for this. That is so in both modes, and the rest depends on the mode.
   In **Prep**: clicked, the button undoes. Held for half a second with the pen kept still, it
-  swaps the Pen tool for Select, or any other tool for the Pen. In **Teach**: clicked once, it
+  swaps the Pen tool or the Highlighter for Select, or any other tool for whichever of those two was last in hand. In **Teach**: clicked once, it
   gives that pen its next colour, in the order of the presets and round to the first again: the
   pen's colours, or the highlighter's while the highlighter is in hand.
-  Clicked twice, it swaps the Pen tool for Select, or any other tool for the Pen. Held for half a
+  Clicked twice, it swaps the Pen tool or the Highlighter for Select, or any other tool for whichever of those two was last in hand, as in Prep. Held for half a
   second with the pen kept still, it undoes. A single click takes effect four tenths of a second
   after it, which is how long a second click is waited for. Between the two clicks of a double
   click a pen that is touching the screen has to be lifted from it. The projector
@@ -773,7 +788,9 @@ and a dragged box adds whatever the box touches. In the Layers panel, Command an
 or takes it out, and Shift and a click selects every row from the one the selection was last chosen by to the one clicked, or from the furthest selected row when it was not chosen by its rows: see Layers. In Prep, Option held while what is selected is
 dragged leaves it where it is and drags a copy, and Command held drags it with no pull into line with anything: see Lining up. With the
 Shape tool, holding Shift draws a square, a circle, a line at a multiple of 45 degrees, or a
-polygon whose sides are all the same length.
+polygon whose sides are all the same length. None of them runs off the page: a square, a circle or
+such a polygon is no bigger than the page has room for from where the drag started, and the line
+stops at the page's edge without turning.
 
 While a polygon is being drawn corner by corner, `Return` finishes it and `Esc` drops it, and
 neither does anything else: `Esc` leaves the Shape tool in hand. Those two keys are not in the
@@ -1097,7 +1114,12 @@ lifts. That nothing done on the part that shows reaches under the cover is one r
 being at its edge, short of it by as much room as what it carries needs. The page view applies it
 where every tool asks where the pointer is on the page, `pagePoint`, going by the edge as it is
 drawn, so a tool obeys it without knowing of the revealer. The pen asks for half its line's width
-of room and the eraser for as far as it reaches. Only `CoverDrag` asks for the point under the
+of room and the eraser for as far as it reaches, and where less of the page shows than that the
+pointer is held off the top of the page. What Shift makes of a drag could still run on under the
+cover from a pointer held above it, so the Shape tool keeps what it makes within the part of the
+page that shows, `showingOf` beside it, which the view gives as `showing`: the page's own size
+with no cover, so the same room keeps a square on the page. A press on the grey beside the cover
+is `pastCover`, which the eraser asks. Only `CoverDrag` asks for the point under the
 pointer as it is, `sheetPoint`, since its pointer is on the cover. The rule is about a pointer,
 so a step of the command line tool, which has none, is not held by it. Turning the revealer on or off drops whatever gesture is under way, as changing the tool
 does. Whether it is on is remembered by `src/storage/remembered.ts`, in the browser's local
@@ -1163,7 +1185,7 @@ object's own box, in the frame it is upright in. Whether a dragged corner keeps 
 proportions, given whether Shift is held, is one rule beside them, `keepsProportions`: the Select
 tool and the tool's `resizeObject` step both ask it. What the eraser leaves of a stroke is worked out in `src/model/ink.ts` with no screen: `pointsLeft`
 cuts a run of points where the eraser's path, from one report of the pointer to the next, comes
-within reach of it, and `inkRubbed` does that for a stroke, meeting a turned one by turning the
+within reach of it, leaving alone a line that is within reach by less than rounding an end can bring it (`SETTLED`), so that an end once cut stays put, and `inkRubbed` does that for a stroke, meeting a turned one by turning the
 eraser's path back into the frame the stroke's points are in. `rubbedBy` in `src/model/edit.ts`
 gathers what one rub has left of every stroke it touched, which the page shows while the eraser is
 down, and `rubOut` makes the one command of it when the eraser lifts: the Eraser tool and the
