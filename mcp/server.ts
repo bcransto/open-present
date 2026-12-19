@@ -22,7 +22,7 @@ import { startEngine } from '../cli/engine.ts';
 import type { Engine } from '../cli/engine.ts';
 import type { ChangeLog } from './change-log.ts';
 import { EngineKeeper, STOPPING } from './keeper.ts';
-import { Refused, readRequest } from './request.ts';
+import { Gone, Refused, readRequest } from './request.ts';
 import { readStepKinds } from './step-shapes.ts';
 import { offeredSteps } from './steps.ts';
 import type { LessonStore } from './store.ts';
@@ -117,6 +117,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         else return serve(request, response, body);
       })
       .catch((error: unknown) => {
+        // There is nobody to answer.
+        if (error instanceof Gone) {
+          response.destroy();
+          return;
+        }
         if (!(error instanceof Refused)) {
           logFault(`A request could not be read: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
           response.destroy();

@@ -29,6 +29,9 @@ export class Refused extends Error {
   }
 }
 
+/** A request whose connection closed before all of it came: whoever sent it has gone, which is no fault. */
+export class Gone extends Error {}
+
 /**
  * Reads a request's body as JSON, and gives back what it is, unless it is
  * too large, is not JSON, is nested too deep, has a list or a set of
@@ -37,11 +40,17 @@ export class Refused extends Error {
 export async function readRequest(request: IncomingMessage, largest: number, longest: number): Promise<unknown> {
   const parts: Buffer[] = [];
   let size = 0;
-  for await (const part of request as AsyncIterable<Buffer>) {
-    size += part.length;
-    // Read no further, as what is not kept is not counted.
-    if (size > largest) throw new Refused(413, `The request is too large: it can be at most ${largest} bytes.`);
-    parts.push(part);
+  try {
+    for await (const part of request as AsyncIterable<Buffer>) {
+      size += part.length;
+      // Read no further, as what is not kept is not counted.
+      if (size > largest) throw new Refused(413, `The request is too large: it can be at most ${largest} bytes.`);
+      parts.push(part);
+    }
+  } catch (error) {
+    if (error instanceof Refused) throw error;
+    // A request stops coming only when its connection does.
+    throw new Gone();
   }
   let body: unknown;
   try {

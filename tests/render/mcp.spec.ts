@@ -537,6 +537,22 @@ test.describe('in ordinary use', () => {
     expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.title).toBe('All Objects');
   });
 
+  test('logs nothing of a request whose caller went away before all of it came', async () => {
+    const faultsBefore = it.faults.length;
+    const url = new URL(it.server.url);
+    for (let count = 0; count < 20; count += 1) {
+      const cut = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', 'content-length': 1000 } });
+      cut.on('error', () => undefined);
+      cut.write('{"jsonrpc": "2.0", ');
+      await new Promise((done) => setTimeout(done, 20));
+      cut.destroy();
+    }
+    await new Promise((done) => setTimeout(done, 300));
+    // Going away is not a fault: there is nobody to answer, and nothing to put right.
+    expect(it.faults.slice(faultsBefore)).toEqual([]);
+    expect((await call(it.client, 'list_lessons')).isError).toBeFalsy();
+  });
+
   test('listens on this Mac alone, and answers no page from another site', async () => {
     expect(new URL(it.server.url).hostname).toBe('127.0.0.1');
     const statusFor = (headers: Record<string, string>): Promise<number> =>
