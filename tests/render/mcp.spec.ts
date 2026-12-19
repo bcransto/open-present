@@ -17,7 +17,7 @@ import type { Engine } from '../../cli/engine.ts';
 import { ChangeLog } from '../../mcp/change-log.ts';
 import { startServer } from '../../mcp/server.ts';
 import type { Limits, RunningServer } from '../../mcp/server.ts';
-import { FolderStore } from '../../mcp/store.ts';
+import { FolderStore, Unavailable } from '../../mcp/store.ts';
 import type { LessonStore, ReadLesson } from '../../mcp/store.ts';
 import { chromesStartedBy, isRunning } from './helpers/chrome';
 import { fixtures } from './helpers/pictures';
@@ -73,6 +73,8 @@ function makePlace(): { place: string; lessons: string; outside: string; changes
 class WatchedStore implements LessonStore {
   afterRead: ((lesson: ReadLesson) => void) | null = null;
   failRead: Error | null = null;
+  /** What the store is to say of the next saving, as one can when something came at the same moment. */
+  noteOnSaving: string | null = null;
   constructor(private readonly inner: LessonStore) {}
   list() {
     return this.inner.list();
@@ -83,11 +85,16 @@ class WatchedStore implements LessonStore {
     this.afterRead?.(lesson);
     return lesson;
   }
-  replace(id: string, bytes: Uint8Array, revision: string) {
-    return this.inner.replace(id, bytes, revision);
+  async replace(id: string, bytes: Uint8Array, revision: string) {
+    return { ...(await this.inner.replace(id, bytes, revision)), ...this.noted() };
   }
-  create(name: string, bytes: Uint8Array) {
-    return this.inner.create(name, bytes);
+  async create(name: string, bytes: Uint8Array) {
+    return { ...(await this.inner.create(name, bytes)), ...this.noted() };
+  }
+  private noted(): { note?: string } {
+    const note = this.noteOnSaving;
+    this.noteOnSaving = null;
+    return note === null ? {} : { note };
   }
 }
 
@@ -524,6 +531,31 @@ test.describe('in ordinary use', () => {
     expect(it.faults.join('\n')).toContain('describe_lesson');
     // And the next request is served as ever.
     expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.title).toBe('All Objects');
+  });
+
+  test('a refusal of what the caller could not help is told in plain words, and what more is known of it logged and not told', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    it.store.failRead = new Unavailable('Google Drive could not be reached, so the server could not look at the lesson. Ask again in a while.', 'look at the lesson: ECONNRESET at a private address');
+    try {
+      const result = await call(it.client, 'describe_lesson', { lesson: id });
+      expectRefused(result, 'Google Drive could not be reached, so the server could not look at the lesson. Ask again in a while. What is known of it is logged as ');
+      expect(textOf(result)).not.toContain('private');
+      const reference = /logged as ([0-9a-f]{8})/.exec(textOf(result))![1]!;
+      expect(it.faults.find((line) => line.includes(reference))).toContain('describe_lesson: look at the lesson: ECONNRESET at a private address');
+    } finally {
+      it.store.failRead = null;
+    }
+  });
+
+  test('says what the store said of a saving beside what was saved', async () => {
+    it.store.noteOnSaving = 'Another of the name was made.';
+    const made = await call(it.client, 'create_lesson', { name: 'Noted.op', steps: [] });
+    expect(made.content[1]).toEqual({ type: 'text', text: 'Another of the name was made.' });
+    const { id } = valueOf<{ id: string }>(made);
+    it.store.noteOnSaving = 'Another save came at the same moment.';
+    const changed = await call(it.client, 'change_lesson', { lesson: id, revision: await revisionOf(it.client, id), steps: [{ do: 'addBlankPage' }] });
+    expect(valueOf<{ revision: string }>(changed).revision).toBe(await revisionOf(it.client, id));
+    expect(changed.content[1]).toEqual({ type: 'text', text: 'Another save came at the same moment.' });
   });
 
   test('an engine that has died is replaced, and the next request answered', async () => {

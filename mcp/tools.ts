@@ -23,7 +23,7 @@ import type { AskEngine, EngineKeeper } from './keeper.ts';
 import { misfit, understood } from './shape.ts';
 import type { Shape } from './shape.ts';
 import type { OfferedSteps } from './steps.ts';
-import { notThatRevision } from './store.ts';
+import { Unavailable, notThatRevision } from './store.ts';
 import type { LessonStore } from './store.ts';
 
 /** How much the server takes on in one call. */
@@ -213,6 +213,14 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     return `${FAULT} It is logged as ${reference} on the Mac the server runs on.`;
   }
 
+  /** What a refusal is told as: in its own words and, if more is known of it than the caller is to be told, a reference to where that is logged. */
+  function refusal(tool: string, error: UsageError): string {
+    if (!(error instanceof Unavailable)) return error.message;
+    const reference = randomUUID().slice(0, 8);
+    logFault(`Refusal ${reference} in ${tool}: ${error.detail}`);
+    return `${error.message} What is known of it is logged as ${reference} on the Mac the server runs on.`;
+  }
+
   /**
    * Refuses to save a lesson larger than the server saves. One call can make a lesson many times what it
    * was, and one too large could not be opened again within the time a call has.
@@ -245,7 +253,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
           // Whoever asked has gone when the connection closes, or when the request is cancelled.
           return await keeper.turn((ask) => work(args, ask), gone ? AbortSignal.any([gone, ctx.mcpReq.signal]) : ctx.mcpReq.signal);
         } catch (error) {
-          return refused(error instanceof UsageError ? error.message : fault(name, error));
+          return refused(error instanceof UsageError ? refusal(name, error) : fault(name, error));
         }
       },
     );
@@ -256,8 +264,9 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
    * Neither can cost the change, which is saved already: what went wrong is
    * said beside what was saved.
    */
-  async function afterSaving(name: string, saved: { lesson: string; name: string; steps: Step[]; bytes: Uint8Array }, asked: Drawing | undefined, ask: AskEngine): Promise<CallToolResult['content']> {
-    const notes: CallToolResult['content'] = [];
+  async function afterSaving(name: string, saved: { lesson: string; name: string; steps: Step[]; bytes: Uint8Array; note?: string }, asked: Drawing | undefined, ask: AskEngine): Promise<CallToolResult['content']> {
+    // What the store said of the saving comes first: it is of the saving itself.
+    const notes: CallToolResult['content'] = saved.note ? [{ type: 'text', text: saved.note }] : [];
     try {
       await changes.record({ tool: name, lesson: saved.lesson, name: saved.name, steps: saved.steps });
     } catch (error) {
@@ -267,7 +276,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       try {
         notes.push(...(await ask((engine) => engine.withLesson(saved.bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits)))));
       } catch (error) {
-        notes.push({ type: 'text', text: `The lesson was saved, but its pages were not drawn. ${error instanceof UsageError ? error.message : fault(name, error)}` });
+        notes.push({ type: 'text', text: `The lesson was saved, but its pages were not drawn. ${error instanceof UsageError ? refusal(name, error) : fault(name, error)}` });
       }
     }
     return notes;
@@ -353,8 +362,8 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       if (read.revision !== revision) throw notThatRevision(read.name, revision);
       const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
       fitToSave(outcome.saved);
-      const { revision: now } = await store.replace(id, outcome.saved, revision);
-      const after = await afterSaving('change_lesson', { lesson: id, name: read.name, steps: checked, bytes: outcome.saved }, asked, ask);
+      const { revision: now, note } = await store.replace(id, outcome.saved, revision);
+      const after = await afterSaving('change_lesson', { lesson: id, name: read.name, steps: checked, bytes: outcome.saved, note }, asked, ask);
       return { content: [json({ id, name: read.name, revision: now, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
     },
   );
@@ -381,7 +390,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       const outcome = await ask((engine) => engine.run({ steps: checked, saveAs: name }));
       fitToSave(outcome.saved);
       const made = await store.create(name, outcome.saved);
-      const after = await afterSaving('create_lesson', { lesson: made.id, name: made.name, steps: checked, bytes: outcome.saved }, asked, ask);
+      const after = await afterSaving('create_lesson', { lesson: made.id, name: made.name, steps: checked, bytes: outcome.saved, note: made.note }, asked, ask);
       return { content: [json({ id: made.id, name: made.name, revision: made.revision, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
     },
   );
