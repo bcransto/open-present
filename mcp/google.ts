@@ -118,8 +118,10 @@ export async function fetchBy(url: string, init: RequestInit, by: number): Promi
   const left = by - Date.now();
   if (left <= 0) throw new NoAnswer('There was no time left to ask.');
   try {
-    // The same signal bounds the answer's body as it comes, so whoever reads it is bounded too.
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(left), redirect: 'error' });
+    // The same signal bounds the answer's body as it comes, so whoever reads it is bounded too. A request
+    // sent on elsewhere is not followed, as the token would go with it: the answer that sends it on is
+    // given back as it is, as is Drive's 308, which says how much of a file has come and is no redirect.
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(left), redirect: 'manual' });
   } catch (error) {
     throw new NoAnswer(answerless(error));
   }
@@ -197,7 +199,8 @@ export interface Request {
 export class GoogleAccess {
   private readonly file: string;
   private readonly endpoints: Endpoints;
-  private readonly firstWait: number;
+  /** How long to wait, at most, before a request is first made again, in milliseconds. */
+  readonly firstWait: number;
   private token: { value: string; until: number } | null = null;
   private getting: Promise<string> | null = null;
 

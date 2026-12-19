@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { chmodSync, lstatSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -160,4 +162,22 @@ describe('access to Google with the sign-in', () => {
     expect(Date.now() - started).toBeLessThan(4000);
   });
 
+
+  it('follows no answer that sends a request on to another address, so that its token goes nowhere else', async () => {
+    const reached: Array<string | undefined> = [];
+    const elsewhere = createServer((request, response) => {
+      reached.push(request.headers.authorization);
+      response.end('{}');
+    });
+    await new Promise<void>((done) => elsewhere.listen(0, '127.0.0.1', done));
+    try {
+      await writeSignIn(file, signIn());
+      const access = new GoogleAccess(file, google.endpoints, 20);
+      google.misbehave('list', { redirect: `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}/drive/v3/files` });
+      expect((await asking(access)).status).toBe(302);
+      expect(reached).toEqual([]);
+    } finally {
+      await new Promise((done) => elsewhere.close(done));
+    }
+  });
 });
