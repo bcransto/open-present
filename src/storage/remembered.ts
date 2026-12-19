@@ -1,8 +1,8 @@
 /**
  * What the app remembers on this Mac that belongs to no lesson and to no one
  * window: whether the revealer is on, the colour and width each holder of a
- * pen draws with, which of the side panels are hidden, and which add-ons
- * have been turned on.
+ * pen draws with, the eraser's size, which of the side panels are hidden,
+ * and which add-ons have been turned on.
  *
  * It is kept in the browser's local storage, which every window of the app
  * shares and which outlasts them all. The autosaved copy of a lesson would
@@ -19,12 +19,13 @@
  * next opened.
  */
 
-import { DEFAULT_PENS, penRefused } from '../model';
+import { DEFAULT_ERASER, DEFAULT_PENS, eraserRefused, penRefused } from '../model';
 import type { PenStyle, PenStyles } from '../model';
 import { BOTH_PANELS } from '../panels';
 import type { PanelSide, PanelsShown } from '../panels';
 
 const ADDONS_KEY = 'openpresent.addons';
+const ERASER_KEY = 'openpresent.eraser';
 /** The sides whose panel is hidden, as a list. While both show nothing is kept. */
 const PANELS_KEY = 'openpresent.panels';
 const PENS_KEY = 'openpresent.pens';
@@ -113,6 +114,36 @@ export function rememberPens(pens: PenStyles, storage: () => KeptOnThisMac): voi
     storage().setItem(PENS_KEY, JSON.stringify(pens));
   } catch {
     // Nothing to be done: they will not be remembered.
+  }
+}
+
+/**
+ * The eraser's size when it was last changed, in any window on this Mac. With
+ * nothing kept, with something that cannot be read, or with a size the
+ * eraser does not have, by the model's rule, it is the size it starts at.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function eraserAsLeft(storage: () => KeptOnThisMac): number {
+  try {
+    const kept: unknown = JSON.parse(storage().getItem(ERASER_KEY) ?? 'null');
+    return eraserRefused(kept) === null ? (kept as number) : DEFAULT_ERASER;
+  } catch {
+    // Without the browser's storage, or with something unreadable in it, the eraser starts as new.
+    return DEFAULT_ERASER;
+  }
+}
+
+/**
+ * Remembers the eraser's size, for the next window that starts.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function rememberEraser(size: number, storage: () => KeptOnThisMac): void {
+  try {
+    storage().setItem(ERASER_KEY, JSON.stringify(size));
+  } catch {
+    // Nothing to be done: it will not be remembered.
   }
 }
 

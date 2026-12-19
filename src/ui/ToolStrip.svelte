@@ -3,6 +3,7 @@
   import { isClassInk } from '../model';
   import { TOOLS_IN } from '../tools/types';
   import type { ToolId } from '../tools/types';
+  import EraserSizes from './EraserSizes.svelte';
   import PenPresets from './PenPresets.svelte';
   import PolygonSides from './PolygonSides.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
@@ -114,6 +115,7 @@
           <PolygonSides {session} compact />
         {/if}
       {:else if session.tool === 'eraser'}
+        <EraserSizes {session} compact />
         <button
           type="button"
           class="clear"

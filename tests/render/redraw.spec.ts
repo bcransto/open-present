@@ -161,6 +161,13 @@ test.describe('while preparing', () => {
     expect(await touchedBy(page, () => dragOnPage(page, [100, 126], [100, 139]))).toEqual(strokes);
   });
 
+  test('rubbing a stroke right out touches only that stroke', async ({ page }) => {
+    await page.keyboard.press('e');
+    // With the small eraser, which can be run along the first stroke of permanent ink without reaching the second.
+    await page.getByRole('group', { name: 'Eraser size' }).getByRole('button', { name: 'Small' }).click();
+    expect(await touchedBy(page, () => dragOnPage(page, [50, 140], [200, 140]))).toEqual(['o4']);
+  });
+
   test('locking a box by its padlock touches only the box', async ({ page }) => {
     const padlock = layerRow(page, 'Rectangle').getByRole('button', { name: 'Locked', exact: true });
     expect(await touchedBy(page, () => padlock.click())).toEqual(['o3']);

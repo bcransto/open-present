@@ -1,12 +1,12 @@
-import { DEFAULT_ERASER, edit } from '../model';
+import { edit } from '../model';
 import type { Rubbed } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
 /**
  * The Eraser tool. A drag rubs out the ink it passes over, and only that: a
- * stroke rubbed through the middle is left as two. What is left shows as the
- * eraser goes, with a ring for how far it reaches, and the lesson is changed
+ * stroke rubbed through the middle is left as two. It is the size chosen.
+ * What is left shows as the eraser goes, with a ring for how far it reaches, and the lesson is changed
  * when it lifts: the whole rub, from press to lift, is one step that can be
  * undone. What it takes, and what it leaves, is the model's to say.
  *
@@ -28,7 +28,7 @@ export class EraserTool implements Tool {
     const view = this.#view;
     const page = workspace.page;
     const teaching = workspace.mode === 'teach';
-    const radius = DEFAULT_ERASER;
+    const radius = workspace.eraser;
     workspace.select([]);
 
     /** What the rub has left so far of each stroke it has touched: permanent ink and class ink alike. */

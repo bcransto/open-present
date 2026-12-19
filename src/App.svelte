@@ -12,7 +12,7 @@
   import { startAddons } from './addons';
   import type { MenuItem } from './addons';
   import { withBothPanelsToggled, withPanelToggled } from './panels';
-  import { panelsAsLeft, pensAsLeft, rememberPanels, rememberPens, rememberRevealer, revealerWasOn } from './storage/remembered';
+  import { eraserAsLeft, panelsAsLeft, pensAsLeft, rememberEraser, rememberPanels, rememberPens, rememberRevealer, revealerWasOn } from './storage/remembered';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
@@ -35,6 +35,8 @@
     revealer: revealerWasOn(() => localStorage),
     // So is what the pen draws with, for each who draws.
     pens: pensAsLeft(() => localStorage),
+    // And the eraser's size.
+    eraser: eraserAsLeft(() => localStorage),
   });
   const files = new Files(session);
   const pictures = new Pictures(session);
@@ -172,6 +174,7 @@
   // Whether the revealer is on is remembered on this Mac, apart from any lesson.
   $effect(() => rememberRevealer(session.revealer, () => localStorage));
   $effect(() => rememberPens(session.pens, () => localStorage));
+  $effect(() => rememberEraser(session.eraser, () => localStorage));
   $effect(() => rememberPanels(panels, () => localStorage));
 
   // The window's title, which Chrome shows in the app window's title bar.

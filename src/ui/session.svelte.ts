@@ -14,6 +14,7 @@ import type {
 import {
   COVERS_ALL,
   CommandError,
+  DEFAULT_ERASER,
   DEFAULT_PAINT,
   DEFAULT_PEN,
   DEFAULT_PENS,
@@ -28,6 +29,7 @@ import {
   clipOfItem,
   coveredBy,
   edit,
+  eraserRefused,
   findObject,
   groupedWith,
   hasAction,
@@ -77,6 +79,8 @@ export interface SessionOptions {
   revealer?: boolean;
   /** The colour and width each holder of a pen draws with, as they were left on this Mac. Left out, all start the same. */
   pens?: PenStyles;
+  /** The eraser's size, as it was left on this Mac. Left out, it starts at the size every eraser starts at. */
+  eraser?: number;
 }
 
 /**
@@ -140,6 +144,8 @@ export class Session implements Workspace {
   #pens = $state.raw<PenStyles>(DEFAULT_PENS);
   /** Who pressed last: the hand on the mouse, or a holder that an add-on has named. */
   #penHolder = $state<PenHolder>(HAND);
+  /** The eraser's size. Like the pens, it is not the window's to keep: whoever makes the session says how it starts, and reads `eraser` to remember it. */
+  #eraser = $state(DEFAULT_ERASER);
   #selection = $state.raw<readonly string[]>([]);
   /**
    * The row the selection was last chosen by, in the Layers panel, with the selection that left.
@@ -166,6 +172,7 @@ export class Session implements Workspace {
     this.#measureText = options.measureText;
     this.#revealer = options.revealer ?? false;
     this.#pens = options.pens ?? DEFAULT_PENS;
+    this.#eraser = options.eraser ?? DEFAULT_ERASER;
     this.#stopListening = this.#listen();
   }
 
@@ -539,6 +546,16 @@ export class Session implements Workspace {
   /** Says who is pressing, just before the press. */
   setPenHolder(holder: PenHolder): void {
     this.#penHolder = holder;
+  }
+
+  /** How far the eraser reaches from its middle, in points on the page, in both modes: one of its sizes, and the same whoever holds it. */
+  get eraser(): number {
+    return this.#eraser;
+  }
+
+  /** Gives the eraser a size. One it does not have, by the model's rule, is not taken. */
+  setEraser(size: number): void {
+    if (eraserRefused(size) === null) this.#eraser = size;
   }
 
   // ---- Tools and selection ----

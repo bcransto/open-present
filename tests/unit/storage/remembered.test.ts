@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PENS } from '../../../src/model';
+import { DEFAULT_ERASER, DEFAULT_PENS } from '../../../src/model';
 import { BOTH_PANELS } from '../../../src/panels';
-import { panelsAsLeft, pensAsLeft, rememberPanels, rememberPens, rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
+import { eraserAsLeft, panelsAsLeft, pensAsLeft, rememberEraser, rememberPanels, rememberPens, rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
 /** A stand-in for the browser's local storage, which shows what is in it. */
@@ -113,6 +113,28 @@ describe('what each pen draws with, as remembered on this Mac', () => {
   it('does without the browser’s storage where a page may not use it', () => {
     expect(pensAsLeft(refused)).toEqual(DEFAULT_PENS);
     expect(() => rememberPens(DEFAULT_PENS, refused)).not.toThrow();
+  });
+});
+
+describe('the eraser’s size, as remembered on this Mac', () => {
+  it('is the one it starts at when nothing has been remembered', () => {
+    expect(eraserAsLeft(() => storage())).toBe(DEFAULT_ERASER);
+  });
+
+  it('is what was remembered, and leaves whatever else is kept there alone', () => {
+    const kept = storage({ 'openpresent.revealer': 'on' });
+    rememberEraser(24, () => kept);
+    expect(eraserAsLeft(() => kept)).toBe(24);
+    expect(kept.held).toEqual({ 'openpresent.revealer': 'on', 'openpresent.eraser': '24' });
+  });
+
+  it('is the one it starts at when what was kept is not a size the eraser has, or cannot be read', () => {
+    for (const held of ['7', '"10"', 'big', 'null', '']) expect(eraserAsLeft(() => storage({ 'openpresent.eraser': held })), held).toBe(DEFAULT_ERASER);
+  });
+
+  it('does without the browser’s storage where a page may not use it', () => {
+    expect(eraserAsLeft(refused)).toBe(DEFAULT_ERASER);
+    expect(() => rememberEraser(4, refused)).not.toThrow();
   });
 });
 

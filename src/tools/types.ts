@@ -96,6 +96,9 @@ export interface Workspace {
   /** The colour and width the pen draws with. */
   readonly pen: PenStyle;
 
+  /** How far the eraser reaches from its middle, in points on the page: one of its sizes. */
+  readonly eraser: number;
+
   /**
    * Where the edge of the revealer's cover is on the page in view, in points
    * down from its top, or `null` when there is no cover.

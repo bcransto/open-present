@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
-import { clickPage, counter, drag, expectTool, layers, modeButton, placeOf, prep, rowsIn, sheet, stroke, teach, toolButton, undoButton, viewport } from './helpers/page';
+import { clickPage, counter, drag, expectTool, layers, modeButton, placeOf, prep, rowsIn, sheet, stroke, swatch, teach, toolButton, undoButton, viewport } from './helpers/page';
 
 /** Strokes of permanent ink, which are objects. */
 const ink = (page: Page) => page.locator('.op-ink');
@@ -527,6 +527,61 @@ test.describe('the eraser', () => {
     await expect(ink(page)).toHaveCount(1);
     await clickPage(page, 202, 300);
     await expect(ink(page)).toHaveCount(0);
+  });
+
+  test('comes in three sizes, chosen beside the tools while teaching and in the controls while preparing', async ({ page }) => {
+    await page.keyboard.press('b');
+    await stroke(page, [100, 200], [300, 200]);
+    await page.keyboard.press('e');
+    const sizes = page.getByRole('region', { name: 'Eraser' }).getByRole('group', { name: 'Eraser size' });
+    await expect(sizes.getByRole('button')).toHaveText(['', '', '']);
+    await expect(swatch(page, 'Eraser size', 'Medium')).toHaveAttribute('aria-pressed', 'true');
+
+    /** How wide a gap the eraser leaves in the stroke when it is pressed on the middle of it, in screen pixels, and how wide its ring is. The gap is undone again. */
+    const pressed = async (): Promise<{ gap: number; ring: number }> => {
+      const box = (await sheet(page).boundingBox())!;
+      await page.mouse.move(box.x + 200, box.y + 200);
+      await page.mouse.down();
+      const round = (await ring(page).boundingBox())!.width;
+      await page.mouse.up();
+      await expect(ink(page)).toHaveCount(2);
+      const [left, right] = (await Promise.all([0, 1].map((index) => placeOf(page, ink(page).nth(index).locator('path'))))).sort((a, b) => a.left - b.left);
+      await undoButton(page).click();
+      await expect(ink(page)).toHaveCount(1);
+      return { gap: right!.left - left!.right, ring: round };
+    };
+    const medium = await pressed();
+    await swatch(page, 'Eraser size', 'Small').click();
+    await expect(swatch(page, 'Eraser size', 'Small')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Eraser size', 'Medium')).toHaveAttribute('aria-pressed', 'false');
+    const small = await pressed();
+    await swatch(page, 'Eraser size', 'Large').click();
+    const large = await pressed();
+    // Small reaches 4 points, Medium 10 and Large 24, and the ring is as wide as the eraser reaches both ways.
+    expect(medium.ring / small.ring).toBeCloseTo(10 / 4, 1);
+    expect(large.ring / small.ring).toBeCloseTo(24 / 4, 1);
+    // The gap is the ring's width less the round ends of the ink either side, which reach back to its edge.
+    expect(small.gap).toBeGreaterThan(small.ring - 2);
+    expect(small.gap).toBeLessThan(small.ring + 2);
+    expect(large.gap).toBeGreaterThan(large.ring - 2);
+    expect(large.gap).toBeLessThan(large.ring + 2);
+
+    // While teaching there is no panel: the sizes are under the tools, and the one chosen is still chosen.
+    await teach(page);
+    const strip = page.locator('.strip').getByRole('group', { name: 'Eraser size' });
+    await expect(strip.getByRole('button', { name: 'Large' })).toHaveAttribute('aria-pressed', 'true');
+    await strip.getByRole('button', { name: 'Small' }).click();
+    await prep(page);
+    await expect(swatch(page, 'Eraser size', 'Small')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('is the size it was left at when the app is next opened', async ({ page }) => {
+    await page.keyboard.press('e');
+    await swatch(page, 'Eraser size', 'Large').click();
+    await page.reload();
+    await expect(sheet(page)).toBeVisible();
+    await page.keyboard.press('e');
+    await expect(swatch(page, 'Eraser size', 'Large')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('misses a stroke it does not come near', async ({ page }) => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { keyFor } from '../keymap';
   import { isClassInk } from '../model';
+  import EraserSizes from './EraserSizes.svelte';
   import PenPresets from './PenPresets.svelte';
   import type { Session } from './session.svelte';
 
@@ -19,10 +20,11 @@
 {:else if session.tool === 'eraser'}
   <section aria-label="Eraser">
     <h2>Eraser</h2>
+    <EraserSizes {session} />
     <button type="button" class="clear" disabled={!hasClassInk} onclick={() => session.clearClassInk()}>
       Clear class ink on this page
     </button>
-    <p>Drag over a stroke to remove all of it. The {keyFor('ink.clear')} key clears the class ink from any tool.</p>
+    <p>Drag over ink to rub out what the eraser touches. The {keyFor('ink.clear')} key clears the class ink from any tool.</p>
   </section>
 {/if}
 

@@ -173,7 +173,7 @@ export const shapeKindButton = (page: Page, name: 'Rectangle' | 'Ellipse' | 'Lin
   page.getByRole('region', { name: 'Shape' }).getByRole('button', { name });
 
 /** A colour or a width to pick, by the name of the group it is in and its own. */
-export const swatch = (page: Page, group: 'Fill' | 'Outline' | 'Pen colour' | 'Pen width', name: string): Locator =>
+export const swatch = (page: Page, group: 'Fill' | 'Outline' | 'Pen colour' | 'Pen width' | 'Eraser size', name: string): Locator =>
   page.getByRole('group', { name: group }).getByRole('button', { name, exact: true });
 
 /** Types a value into a field of the controls and applies it with Enter. */
