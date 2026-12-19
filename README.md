@@ -1023,6 +1023,7 @@ src/
 ├── panels.ts    which of the two side panels show, and what the key for both does
 └── main.ts
 cli/             the command line tool
+mcp/             the MCP server, which lets Claude work on lessons through the command line tool's engine
 tests/
 ├── unit/        Vitest, in plain Node
 ├── render/      Playwright, in Chromium, against the built site
@@ -1602,6 +1603,96 @@ The same file draws the polygons and the turned objects in windows of three othe
 such sizes covered on every system, and checks that an object turned one degree further still
 fails.
 
+### The MCP server
+
+`mcp/` is a server that lets Claude, in claude.ai or Claude Code, look at lessons and build and
+change them, over MCP. It has no lesson logic of its own: it asks the command line tool's engine,
+`cli/engine.ts`, so what it reads, writes and draws is what the app would. For now it runs on this
+Mac alone, on a folder of lesson files. Keeping the lessons in Google Drive, and running it as a
+service reached from claude.ai, are still to come.
+
+**It has no sign-in.** Anyone who can reach it can read and change every lesson in its folder. It
+listens on `127.0.0.1` only, and turns away a request that names another host or comes from a page
+of another site, so that a web page open on this Mac cannot use it. It must never be made
+reachable from anywhere else, by a tunnel, a forwarded port or anything else, except behind a
+sign-in such as the portal that is planned to go in front of it.
+
+To try it on this Mac:
+
+```bash
+npm run mcp -- --lessons ~/Documents/Lessons --changes ~/Documents/lesson-changes.log
+```
+
+It prints the address it is at, `http://127.0.0.1:8787/mcp`, and runs until Control-C, when it
+finishes the requests it has taken and closes Chrome. Its faults are written to its standard error.
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `--lessons <folder>` | none: it must be given | the folder of lesson files it keeps |
+| `--changes <file>` | none: it must be given | the log of every change it makes, added to as it goes |
+| `--port` | 8787 | the port it listens on, on `127.0.0.1` alone. 0 takes any that is free. |
+| `--max-request-bytes` | 4194304 (4 MiB) | the largest request it takes. A larger one is answered 413. |
+| `--max-steps` | 1000 | the most steps in one call |
+| `--max-pages` | 10 | the most pages drawn in one call |
+| `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes |
+
+To connect Claude Code to it while it runs, add it as a server of its own:
+
+```bash
+claude mcp add --transport http openpresent http://127.0.0.1:8787/mcp
+```
+
+That is kept in Claude Code's settings. For one session only, give a file that says the same:
+`{ "mcpServers": { "openpresent": { "type": "http", "url": "http://127.0.0.1:8787/mcp" } } }`,
+with `claude --mcp-config openpresent.json`.
+
+It offers seven tools:
+
+- **list_lessons**: the lessons in the folder, each with an id and the name of its file.
+- **describe_lesson**: what `describe` prints: every page, and every object with its id and box.
+- **draw_pages**: pictures of pages, with the choices `draw` has: `mode`, `tapped`, `cover`, and
+  `width` or `area`, and `density`. Each picture comes after a line that says how it was drawn.
+- **try_steps**: runs steps on a lesson or an empty one, and gives back what `run` prints, and
+  pictures if asked. Nothing is saved.
+- **change_lesson**: runs steps on a lesson and saves it over itself. It is refused, and nothing
+  saved, if the file changed after it was read for this, such as in the app meanwhile.
+- **create_lesson**: makes a new lesson from steps and saves it under a name ending in `.op`, which
+  titles it as Save does. A name that is taken, in any capitals, is refused: it never writes over a
+  file.
+- **list_steps**: every step and its fields, with the words written above each in `Step`.
+
+There is no tool for each thing a step does: the three that run steps take a list, as `run` does.
+The steps and their fields are read from `Step` in `src/headless/steps.ts` when the server starts,
+by the TypeScript compiler, so a step added to the app is offered with no change here. That one
+reading is what each step is checked against before any is run, and what `list_steps` gives Claude.
+It is a tool, rather than a part of every tool's description, because claude.ai calls a tool by
+itself when it needs it, and the list is too long to send with every conversation. A step of the
+wrong shape is refused with which step and why, as the app refuses one it cannot do: the page alone
+would take some, such as words that are a number, as a fault. The steps that need a file from this
+Mac, `addPicture` and the two for the library, are refused as not offered yet, and so is starting
+from a PDF: no tool takes a file.
+
+A lesson is named by an id the server gives out, never by a path. A lesson is a plain file directly
+in the folder whose name ends in `.op` and does not start with a dot: a folder, a link and a hidden
+file are none, and are not listed or read. A file is opened so that a link put in its place is not
+followed, and written beside its place and then moved there, which replaces a link rather than
+writing through it. No tool deletes, moves or renames a lesson.
+
+Requests are served one at a time, in the order they come: the rest wait. There is one engine,
+started with the server and kept. Should something go wrong in it that the request did not cause,
+it is closed, another is started, and what was asked is asked again once: the engine changes
+nothing anywhere, so that is safe. A request that runs past `--max-seconds` is stopped, and its
+engine ended and replaced, as one that hangs would hold up all the rest. What the caller got wrong
+comes back as a refusal in plain words. A fault comes back as a fault and a reference, and is
+logged with all that is known of it, which the caller is not told.
+
+Each change saved is logged, as a line of JSON: when, the lesson's id and name, the tool, and the
+steps. Nothing else of the lesson is.
+
+Where lessons come from and go to is `LessonStore` in `mcp/store.ts`: to list them, read one with a
+revision, put new bytes in its place unless its revision has changed, and create one under a name
+that is not taken. The folder is the one kind there is.
+
 ### Tests
 
 - **Unit tests** cover the format's validator, saving and reopening, every command's do and undo,
@@ -1683,6 +1774,15 @@ fails.
   folder, and a folder on the Mac's disk; the classroom panel; and the Epson pens. Pressure
   is given by telling Chrome that a pen pressed, not by a pen.
 
+- **MCP server tests**, in `mcp.spec.ts`, start the server on a folder made for them and ask it
+  through the MCP library's own client, as Claude does: each tool in ordinary use, what each
+  refuses, paths, links and names that would reach outside the folder, a lesson changed in the
+  folder between its read and its save, two requests at once, a Chrome killed, and one stopped so
+  that it hangs, a fault, the limits, and requests from another site or host. One test starts it
+  from the command line as Node runs it, connects, and stops it as Control-C would. The folder of
+  lessons itself, and the steps read from `Step`, have unit tests in `tests/unit/mcp/`. A link put
+  in a lesson's place in the moment between the folder being listed and the file opened cannot be
+  made to happen in a test: that the file is opened so as not to follow one is not tested.
 - **Clipboard tests**, in `clipboard.spec.ts`, copy and paste with the keys: within a page, to
   another page, and between two windows with different lessons. A browser run for a test keeps a
   clipboard of its own, so they do not touch what you have copied on the Mac. It also means they
@@ -1843,8 +1943,11 @@ Not built: two Epson pens writing at the same time. They take turns.
 Not built: dragging one corner of a finished polygon to reshape it. A polygon is resized whole, by
 the box around it.
 
-Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), Drive's own New > OpenPresent, an installable offline app, an MCP server for Claude to
-read and edit lessons (the command line tool is how Claude builds lessons for now), importing
+Being built, a stage at a time: the MCP server. It works on a folder on this Mac. Keeping its
+lessons in Google Drive, running it as a service, and reaching it from claude.ai through a sign-in
+are still to come.
+
+Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), Drive's own New > OpenPresent, an installable offline app, importing
 `.flipchart` files, export to standalone HTML, and browsers other than Chrome.
 
 ## Licence
