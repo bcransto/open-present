@@ -7,6 +7,7 @@ import { readLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
 import type { LessonDescription } from '../../src/headless/steps';
 import { ChangeLog } from '../../mcp/change-log.ts';
+import { command } from '../../mcp/command.ts';
 import { DriveStore } from '../../mcp/drive-store.ts';
 import { GoogleAccess, writeSignIn } from '../../mcp/google.ts';
 import { startServer } from '../../mcp/server.ts';
@@ -207,4 +208,20 @@ test('never logs, keeps in the change log or gives back the client secret or a t
   expect(google.secretsIn(faults.join('\n'))).toEqual([]);
   expect(google.secretsIn(readFileSync(join(place, 'changes.log'), 'utf8'))).toEqual([]);
   expect(google.secretsIn(replies.join('\n'))).toEqual([]);
+});
+
+test('prints none of the client secret or a token, as it starts with Drive out of reach and as it stops', async () => {
+  const printed: string[] = [];
+  const io = { endpoints: google.endpoints, out: (line: string) => printed.push(line), err: (line: string) => printed.push(line), openBrowser: () => {} };
+  const started = [`--drive-folder`, lessons, '--sign-in', signInFile, '--changes', join(place, 'changes.log'), '--port', '0'];
+  // Started as it should be, and with Drive turning the server down, which it prints with all that is known of it.
+  for (const before of [() => {}, () => google.misbehave('about', ...Array.from({ length: 30 }, () => ({ status: 503 })))]) {
+    before();
+    const running = (await command(started, io))!;
+    await running.stop();
+    google.behave('about');
+  }
+  expect(printed.some((line) => line.includes('The folder in Google Drive could not be looked at yet') && line.includes('503'))).toBe(true);
+  expect(printed.filter((line) => line === 'Stopped.')).toHaveLength(2);
+  expect(google.secretsIn(printed.join('\n'))).toEqual([]);
 });
