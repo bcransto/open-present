@@ -107,6 +107,8 @@ export async function signIn(options: SignInOptions): Promise<void> {
   const state = randomBytes(24).toString('base64url');
 
   let redirectUri = '';
+  /** Whether the answer to this sign-in has come: one loaded again, with the same code, would be turned down by Google, and is not taken. */
+  let answered = false;
   const signedIn = new Promise<void>((done, failed) => {
     const listener = createServer((request, response) => {
       const answer = new URL(request.url ?? '/', 'http://127.0.0.1');
@@ -118,6 +120,9 @@ export async function signIn(options: SignInOptions): Promise<void> {
       if (answer.searchParams.get('state') !== state) return reply(400, 'This is not the answer to the sign-in the server is waiting for.');
       const error = answer.searchParams.get('error');
       const code = answer.searchParams.get('code');
+      if (error === null && code === null) return reply(400, 'This is not the answer to the sign-in the server is waiting for.');
+      if (answered) return reply(400, 'The sign-in has been answered already: the Terminal says how it went. This tab can be closed.');
+      answered = true;
       const finish = (outcome: Error | null): void => {
         clearTimeout(waiting);
         listener.close();
@@ -129,8 +134,7 @@ export async function signIn(options: SignInOptions): Promise<void> {
         reply(200, 'The sign-in was not given. This tab can be closed.');
         return finish(new UsageError(error === 'access_denied' ? 'The sign-in was turned down in the browser, so nothing was kept.' : `Google did not sign the server in (${error.replace(/[^\w.-]/g, '')}), so nothing was kept.`));
       }
-      if (code === null) return reply(400, 'This is not the answer to the sign-in the server is waiting for.');
-      kept(client, code, verifier, redirectUri, options).then(
+      kept(client, code!, verifier, redirectUri, options).then(
         () => {
           reply(200, 'The OpenPresent MCP server is signed in to Google Drive. This tab can be closed.');
           finish(null);

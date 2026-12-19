@@ -91,6 +91,17 @@ describe('signing the server in', () => {
     expect(existsSync(signInFile)).toBe(true);
   });
 
+  it('takes only the first answer to its asking, as when the page Google sent back is loaded again', async () => {
+    await signingIn(async (address) => {
+      const back = google.consent(address);
+      // Loaded twice at once: the second must not undo the first, whichever is turned into a sign-in first.
+      await Promise.all([comeBack(back), comeBack(back)]);
+    });
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 400]);
+    expect(answers.find((answer) => answer.status === 400)!.page).toContain('has been answered already');
+    expect(google.refreshTokens.has((await readSignIn(signInFile)).refreshToken)).toBe(true);
+  });
+
   it('keeps nothing when the sign-in is turned down, or does not let the server reach Drive, or never comes', async () => {
     const turnedDown = await refusal(signingIn((address) => comeBack(google.consent(address, { refuse: 'access_denied' }))));
     expect(turnedDown).toBeInstanceOf(UsageError);
