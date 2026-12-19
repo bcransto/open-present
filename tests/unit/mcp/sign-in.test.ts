@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -156,6 +156,16 @@ describe('signing the server in', () => {
     expect(refused).toBeInstanceOf(UsageError);
     expect(refused.message).toContain('The first time the server is signed in, say which client file from Google to sign in with, with --client');
     expect(existsSync(signInFile)).toBe(false);
+  });
+
+  it('says in plain words that a sign-in file that is a link is not used, when signing in again without a client file', async () => {
+    mkdirSync(join(place, 'Kept'));
+    const real = join(place, 'real.json');
+    writeFileSync(real, '{}', { mode: 0o600 });
+    symlinkSync(real, signInFile);
+    const refused = (await refusal(signingIn(async () => {}, { clientFile: undefined }))) as Error;
+    expect(refused).toBeInstanceOf(UsageError);
+    expect(refused.message).toContain('is a link to another file');
   });
 
   it('takes only a client file of the kind Desktop app', async () => {

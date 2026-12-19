@@ -53,12 +53,18 @@ describe('the sign-in kept on this Mac', () => {
     const open = (await refusal(readSignIn(file))) as Error;
     expect(open).toBeInstanceOf(UsageError);
     expect(open.message).toContain('could be read or changed by someone other than you');
+    // What it says to do works: signing in again without a client file reads the same file, and would be refused again.
+    expect(open.message).toContain(`chmod 600 "${file}"`);
+    expect(open.message).toContain('--client <the client file from Google>');
     chmodSync(file, 0o600);
 
     const linked = join(place, 'linked.json');
     symlinkSync(file, linked);
     expect(lstatSync(linked).isSymbolicLink()).toBe(true);
-    expect(await refusal(readSignIn(linked))).toBeInstanceOf(Error);
+    const link = (await refusal(readSignIn(linked))) as Error;
+    expect(link).toBeInstanceOf(UsageError);
+    expect(link.message).toContain(`The sign-in at ${linked} is a link to another file`);
+    expect(link.message).toContain('--client <the client file from Google>');
 
     const other = join(place, 'other.json');
     writeFileSync(other, '{"installed":{}}', { mode: 0o600 });
