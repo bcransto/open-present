@@ -5,7 +5,7 @@
   import PenPresets from './PenPresets.svelte';
   import type { Session } from './session.svelte';
 
-  // The controls for the Pen and the Eraser, as shown in the right panel while preparing.
+  // The controls for the Pen, the Highlighter and the Eraser, as shown in the right panel while preparing.
   let { session }: { session: Session } = $props();
 
   const hasClassInk = $derived(session.page.objects.some(isClassInk));
@@ -14,8 +14,14 @@
 {#if session.tool === 'pen'}
   <section aria-label="Pen">
     <h2>Pen</h2>
-    <PenPresets {session} />
+    <PenPresets {session} tool="pen" />
     <p>While preparing, the pen draws permanent ink on the Upper layer.</p>
+  </section>
+{:else if session.tool === 'highlighter'}
+  <section aria-label="Highlighter">
+    <h2>Highlighter</h2>
+    <PenPresets {session} tool="highlighter" />
+    <p>While preparing, the highlighter draws permanent ink on the Upper layer, see-through, for going over print.</p>
   </section>
 {:else if session.tool === 'eraser'}
   <section aria-label="Eraser">

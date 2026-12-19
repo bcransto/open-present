@@ -5,7 +5,7 @@ import type { Bounds } from './geometry';
 import { toHundredths } from './hundredths';
 import { clampToPage } from './shape';
 
-/** The colour and width the pen draws with. */
+/** The colour and width that ink is drawn with: the pen's, or the highlighter's. */
 export interface PenStyle {
   color: string;
   /** In points. */
@@ -23,18 +23,15 @@ export const DEFAULT_PEN: Readonly<PenStyle> = { color: '#1c2530', width: 3 };
 export type PenHolder = string;
 export const HAND: PenHolder = 'hand';
 
-/** The colour and width each holder draws with. A holder not here draws with `DEFAULT_PEN`. */
+/** The colour and width each holder draws with, with one tool. A holder not here draws with what the tool starts with. */
 export type PenStyles = Readonly<Record<PenHolder, PenStyle>>;
 
-export const DEFAULT_PENS: PenStyles = { [HAND]: DEFAULT_PEN };
-
-/** The pen's preset colours. The last is a highlighter: see-through, for going over print. */
+/** The pen's preset colours. */
 export const PEN_COLOURS: ReadonlyArray<{ value: string; name: string }> = [
   { value: '#1c2530', name: 'Black' },
   { value: '#c0392b', name: 'Red' },
   { value: '#0b6e8f', name: 'Blue' },
   { value: '#1e7b34', name: 'Green' },
-  { value: '#ffd60a80', name: 'Highlighter' },
 ];
 
 /** The pen's preset widths, in points. */
@@ -46,19 +43,64 @@ export const PEN_WIDTHS: ReadonlyArray<{ value: number; name: string }> = [
 ];
 
 /**
- * Why a colour and a width are not what the pen is offered in, in words for
- * whoever asked for them, or `null` if they are. The pen has no field to
- * type in and no colour window: it draws in the colours and widths above,
- * and in no others.
+ * The highlighter's preset colours: see-through, for going over print, and
+ * each as see-through as the rest. The first is the yellow that the pen's
+ * highlighter was, when the highlighter was a colour of the pen.
+ */
+export const HIGHLIGHTER_COLOURS: ReadonlyArray<{ value: string; name: string }> = [
+  { value: '#ffd60a80', name: 'Yellow' },
+  { value: '#5fd35f80', name: 'Green' },
+  { value: '#ff6fb580', name: 'Pink' },
+  { value: '#4fb3ff80', name: 'Blue' },
+];
+
+/** The highlighter's preset widths, in points. The narrowest is the pen's widest, which the pen's highlighter was drawn at. */
+export const HIGHLIGHTER_WIDTHS: ReadonlyArray<{ value: number; name: string }> = [
+  { value: 14, name: 'Narrow' },
+  { value: 20, name: 'Medium' },
+  { value: 28, name: 'Wide' },
+];
+
+export const DEFAULT_HIGHLIGHTER: Readonly<PenStyle> = { color: '#ffd60a80', width: 20 };
+
+/**
+ * What draws ink. The pen and the highlighter make the same thing, a stroke
+ * of ink, and differ only in the colours and widths each is offered in: a
+ * lesson does not say which of them drew a stroke.
+ */
+export type InkTool = 'pen' | 'highlighter';
+
+/** The colours and widths each of them is offered in, and the ones it starts with. */
+export const INK_TOOLS: Readonly<Record<InkTool, { colours: typeof PEN_COLOURS; widths: typeof PEN_WIDTHS; starts: Readonly<PenStyle> }>> = {
+  pen: { colours: PEN_COLOURS, widths: PEN_WIDTHS, starts: DEFAULT_PEN },
+  highlighter: { colours: HIGHLIGHTER_COLOURS, widths: HIGHLIGHTER_WIDTHS, starts: DEFAULT_HIGHLIGHTER },
+};
+
+/** The colour and width each holder draws with, for each tool that draws ink: the highlighter's are kept apart from the pen's. */
+export type InkStyles = Readonly<Record<InkTool, PenStyles>>;
+
+export const DEFAULT_INK_STYLES: InkStyles = { pen: { [HAND]: DEFAULT_PEN }, highlighter: { [HAND]: DEFAULT_HIGHLIGHTER } };
+
+/** The colour and width a holder draws with, with one of the tools. A holder that has never chosen draws with what the tool starts with. */
+export function inkStyleOf(styles: InkStyles, tool: InkTool, holder: PenHolder): PenStyle {
+  return styles[tool][holder] ?? INK_TOOLS[tool].starts;
+}
+
+/**
+ * Why a colour and a width are not what the pen is offered in, or the
+ * highlighter if it is that, in words for whoever asked for them, or `null`
+ * if they are. Neither has a field to type in or a colour window: each draws
+ * in its own colours and widths above, and in no others.
  *
  * Only what is given is looked at. And this is for ink being drawn: a lesson
  * that was saved with ink of another colour or width is opened, worked on
  * and saved as it is.
  */
-export function penRefused(given: Readonly<Partial<Record<keyof PenStyle, unknown>>>): string | null {
+export function penRefused(given: Readonly<Partial<Record<keyof PenStyle, unknown>>>, tool: InkTool = 'pen'): string | null {
+  const { colours, widths } = INK_TOOLS[tool];
   const listed = (presets: ReadonlyArray<{ value: string | number; name: string }>): string => presets.map(({ value, name }) => `${value} (${name})`).join(', ');
-  if ('color' in given && !PEN_COLOURS.some((colour) => colour.value === given.color)) return `color must be one of the pen's colours: ${listed(PEN_COLOURS)}.`;
-  if ('width' in given && !PEN_WIDTHS.some((width) => width.value === given.width)) return `width must be one of the pen's widths: ${listed(PEN_WIDTHS)}.`;
+  if ('color' in given && !colours.some((colour) => colour.value === given.color)) return `color must be one of the ${tool}'s colours: ${listed(colours)}.`;
+  if ('width' in given && !widths.some((width) => width.value === given.width)) return `width must be one of the ${tool}'s widths: ${listed(widths)}.`;
   return null;
 }
 

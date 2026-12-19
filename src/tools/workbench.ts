@@ -77,7 +77,8 @@ export class Workbench {
       select: new SelectTool(workspace, view, this.#editing),
       text: new TextTool(workspace, this.#editing),
       shape: new ShapeTool(workspace, view),
-      pen: new PenTool(workspace, view),
+      pen: new PenTool(workspace, view, 'pen'),
+      highlighter: new PenTool(workspace, view, 'highlighter'),
       eraser: new EraserTool(workspace, view),
       hand: new HandTool(view),
     };

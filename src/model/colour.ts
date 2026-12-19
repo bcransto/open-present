@@ -39,8 +39,8 @@ export const A_PICKED_COLOUR = 'a colour as the app gives one: # and six hex dig
  * colour hands over, which is any colour at all, written that way by Chrome.
  *
  * A lesson file can hold more: capitals, and two more digits that make a
- * colour see-through. Only the pen's highlighter is made see-through, and
- * that is one of the pen's own colours, which no colour control gives.
+ * colour see-through. Only the highlighter's colours are made see-through,
+ * and those are its own, which no colour control gives.
  */
 export function isPickedColour(value: unknown): value is string {
   return typeof value === 'string' && PICKED_COLOUR.test(value);

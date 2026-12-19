@@ -1,19 +1,24 @@
 <script lang="ts">
-  import { PEN_COLOURS, PEN_WIDTHS } from '../model';
+  import { INK_TOOLS } from '../model';
+  import type { InkTool } from '../model';
   import type { Session } from './session.svelte';
 
-  // The pen's colours and widths. In the controls panel they sit in rows.
-  // While teaching there is no panel, so they stack in the tool strip instead.
-  let { session, compact = false }: { session: Session; compact?: boolean } = $props();
+  // The colours and widths of the pen, or of the highlighter. In the controls
+  // panel they sit in rows. While teaching there is no panel, so they stack
+  // in the tool strip instead.
+  let { session, tool, compact = false }: { session: Session; tool: InkTool; compact?: boolean } = $props();
 
-  const pen = $derived(session.pen);
-  /** The widest preset is drawn this many pixels across, and the rest in proportion. */
-  const dot = (width: number): number => Math.max(3, Math.round(Math.sqrt(width) * 4.2));
+  const pen = $derived(session.inkStyle(tool));
+  const presets = $derived(INK_TOOLS[tool]);
+  /** Its name as a group of controls is called by: Pen colour, Highlighter width. */
+  const named = $derived(tool === 'pen' ? 'Pen' : 'Highlighter');
+  /** How many pixels across the dot for a width is drawn: wider for a wider line, and no wider than its button has room for. */
+  const dot = (width: number): number => Math.min(22, Math.max(3, Math.round(Math.sqrt(width) * 4.2)));
 </script>
 
 <div class="presets" class:compact>
-  <div class="set" role="group" aria-label="Pen colour">
-    {#each PEN_COLOURS as colour (colour.value)}
+  <div class="set" role="group" aria-label="{named} colour">
+    {#each presets.colours as colour (colour.value)}
       <button
         type="button"
         class="colour"
@@ -21,20 +26,20 @@
         aria-label={colour.name}
         aria-pressed={pen.color === colour.value}
         title={colour.name}
-        onclick={() => session.setPen({ color: colour.value })}
+        onclick={() => session.setInkStyle(tool, { color: colour.value })}
       ></button>
     {/each}
   </div>
 
-  <div class="set" role="group" aria-label="Pen width">
-    {#each PEN_WIDTHS as width (width.value)}
+  <div class="set" role="group" aria-label="{named} width">
+    {#each presets.widths as width (width.value)}
       <button
         type="button"
         class="width"
         aria-label={width.name}
         aria-pressed={pen.width === width.value}
         title={width.name}
-        onclick={() => session.setPen({ width: width.value })}
+        onclick={() => session.setInkStyle(tool, { width: width.value })}
       >
         <span style:width="{dot(width.value)}px" style:height="{dot(width.value)}px"></span>
       </button>

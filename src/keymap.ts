@@ -15,6 +15,7 @@ export type ShortcutAction =
   | 'tool.text'
   | 'tool.shape'
   | 'tool.pen'
+  | 'tool.highlighter'
   | 'tool.eraser'
   | 'tool.hand'
   | 'ink.clear'
@@ -117,6 +118,8 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'tool.shape', key: 'u' },
   // Pixelmator Pro's nearest equivalents: Paint, Erase and Hand.
   { action: 'tool.pen', key: 'b' },
+  // Pixelmator Pro has no highlighter. L is the letter in the middle of its name, and is no other tool's.
+  { action: 'tool.highlighter', key: 'l' },
   { action: 'tool.eraser', key: 'e' },
   { action: 'tool.hand', key: 'h' },
   // Clears the class ink on the page in view.

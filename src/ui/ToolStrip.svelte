@@ -28,6 +28,7 @@
     text: 'Text',
     shape: 'Shape',
     pen: 'Pen',
+    highlighter: 'Highlighter',
     eraser: 'Eraser',
     hand: 'Hand',
   };
@@ -61,6 +62,8 @@
             <circle cx="12.5" cy="12.5" r="4.75" />
           {:else if tool.id === 'pen'}
             <path d="m4 16 1-4L13.5 3.5a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L8 15zM12 5l3 3" />
+          {:else if tool.id === 'highlighter'}
+            <path d="m6.5 13.5-2 2.5h4l1-1M8 9l5.5-5.5a1.4 1.4 0 0 1 2 0l1.5 1.5a1.4 1.4 0 0 1 0 2L11.5 12.5zM8 9l-1.5 4.5 5-1M3 17.5h14" />
           {:else if tool.id === 'eraser'}
             <path d="m8.5 16.5-4.8-4.8a1.2 1.2 0 0 1 0-1.7l6.6-6.6a1.2 1.2 0 0 1 1.7 0l4.3 4.3a1.2 1.2 0 0 1 0 1.7l-7 7.1zM7 7.5l5.5 5.5M8.5 16.5h8" />
           {:else}
@@ -71,8 +74,8 @@
     {/each}
   </div>
 
-  <!-- While teaching there is no controls panel, so what the pen, the shape
-       tool and the eraser need sits here, under the tools. So does resetting
+  <!-- While teaching there is no controls panel, so what the pen, the
+       highlighter, the shape tool and the eraser need sits here, under the tools. So does resetting
        the page, whatever the tool, since what it puts back was done with more
        than one. -->
   <!-- A picture is added while preparing. It is not a tool: there is nothing
@@ -108,7 +111,9 @@
         </svg>
       </button>
       {#if session.tool === 'pen'}
-        <PenPresets {session} compact />
+        <PenPresets {session} tool="pen" compact />
+      {:else if session.tool === 'highlighter'}
+        <PenPresets {session} tool="highlighter" compact />
       {:else if session.tool === 'shape'}
         <ShapeKinds {session} compact />
         {#if session.shapeToDraw === 'polygon'}

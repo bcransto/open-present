@@ -900,11 +900,34 @@ describe('a step for each thing a person can do in the app', () => {
     const context = built();
     const attempt = (pen: object) => () => runSteps(context, [{ do: 'drawStroke', pen, points: [[1, 1], [20, 20]] }]);
     expect(attempt({ color: '#123456' })).toThrow(
-      "Step 1 (drawStroke) could not be done. color must be one of the pen's colours: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green), #ffd60a80 (Highlighter).",
+      "Step 1 (drawStroke) could not be done. color must be one of the pen's colours: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green).",
     );
     expect(attempt({ width: 77 })).toThrow("Step 1 (drawStroke) could not be done. width must be one of the pen's widths: 1.5 (Fine), 3 (Medium), 6 (Thick), 14 (Marker).");
+    // The highlighter's yellow is the highlighter's, and no colour of the pen.
+    expect(attempt({ color: '#ffd60a80' })).toThrow("color must be one of the pen's colours");
     expect(objects(context)).toHaveLength(3);
-    expect(did(context, [{ do: 'drawStroke', ink: 'class', pen: { color: '#ffd60a80', width: 14 }, points: [[1, 1], [20, 20]] }])).toEqual(['Draw']);
+  });
+
+  it('draws with the highlighter when a stroke says so, in the highlighter’s own colours and widths and no others', () => {
+    const context = built();
+    const points: Array<[number, number]> = [[1, 1], [20, 20]];
+    // With nothing said of its look, it is the highlighter every lesson starts with.
+    expect(runSteps(context, [{ do: 'drawStroke', tool: 'highlighter', points }])).toEqual([{ step: 'drawStroke', did: 'Draw', id: 'o4' }]);
+    expect(object<InkObject>(context, 'o4')).toEqual({ id: 'o4', type: 'ink', layer: 'upper', z: 0, color: '#ffd60a80', width: 20, points: [[1, 1, 0.5], [20, 20, 0.5]] });
+    // In class it is class ink, as the pen's is.
+    runSteps(context, [{ do: 'drawStroke', tool: 'highlighter', ink: 'class', pen: { color: '#ff6fb580', width: 14 }, points }]);
+    expect(object<InkObject>(context, 'k1')).toMatchObject({ layer: 'class', color: '#ff6fb580', width: 14 });
+    // Naming the pen is the same as naming neither.
+    runSteps(context, [{ do: 'drawStroke', tool: 'pen', points }]);
+    expect(object<InkObject>(context, 'o5')).toMatchObject({ color: '#1c2530', width: 3 });
+
+    const attempt = (step: object) => () => runSteps(context, [{ do: 'drawStroke', points, ...step } as Step]);
+    expect(attempt({ tool: 'highlighter', pen: { color: '#1c2530' } })).toThrow(
+      "Step 1 (drawStroke) could not be done. color must be one of the highlighter's colours: #ffd60a80 (Yellow), #5fd35f80 (Green), #ff6fb580 (Pink), #4fb3ff80 (Blue).",
+    );
+    expect(attempt({ tool: 'highlighter', pen: { width: 3 } })).toThrow("width must be one of the highlighter's widths: 14 (Narrow), 20 (Medium), 28 (Wide).");
+    expect(attempt({ tool: 'brush' })).toThrow('Step 1 (drawStroke) could not be done. tool must be one of: pen, highlighter.');
+    expect(objects(context)).toHaveLength(6);
   });
 
   it('refuses a look that is not a set of names and values, in words', () => {

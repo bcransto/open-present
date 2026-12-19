@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ERASER, DEFAULT_PENS } from '../../../src/model';
+import { DEFAULT_ERASER, DEFAULT_INK_STYLES } from '../../../src/model';
 import { BOTH_PANELS } from '../../../src/panels';
-import { eraserAsLeft, panelsAsLeft, pensAsLeft, rememberEraser, rememberPanels, rememberPens, rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
+import { eraserAsLeft, inkStylesAsLeft, panelsAsLeft, rememberEraser, rememberInkStyles, rememberPanels, rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
 /** A stand-in for the browser's local storage, which shows what is in it. */
@@ -77,42 +77,56 @@ describe('whether the revealer is on, as remembered on this Mac', () => {
   });
 });
 
-describe('what each pen draws with, as remembered on this Mac', () => {
-  it('is the pen every lesson starts with when nothing has been remembered', () => {
-    expect(pensAsLeft(() => storage())).toEqual(DEFAULT_PENS);
+describe('what the pen and the highlighter draw with, as remembered on this Mac', () => {
+  it('is what each starts with when nothing has been remembered', () => {
+    expect(inkStylesAsLeft(() => storage())).toEqual(DEFAULT_INK_STYLES);
   });
 
-  it('is what was remembered, each holder with its own', () => {
+  it('is what was remembered, each holder with its own, and the highlighter’s apart from the pen’s', () => {
     const kept = storage();
-    const pens = { ...DEFAULT_PENS, 'epson-2': { color: '#c0392b', width: 6 } };
-    rememberPens(pens, () => kept);
-    expect(pensAsLeft(() => kept)).toEqual(pens);
+    const styles = {
+      pen: { ...DEFAULT_INK_STYLES.pen, 'epson-2': { color: '#c0392b', width: 6 } },
+      highlighter: { ...DEFAULT_INK_STYLES.highlighter, hand: { color: '#ff6fb580', width: 28 } },
+    };
+    rememberInkStyles(styles, () => kept);
+    expect(inkStylesAsLeft(() => kept)).toEqual(styles);
+    expect(Object.keys(kept.held).sort()).toEqual(['openpresent.highlighters', 'openpresent.pens']);
+    // The pen's are kept where they always were, as they always were.
+    expect(JSON.parse(kept.held['openpresent.pens']!)).toEqual(styles.pen);
   });
 
-  it('starts as new for a holder whose kept style is not one the pen has, as an older version might have left, and keeps the rest', () => {
+  it('starts as new for a holder whose kept style is not one the tool has, as an older version might have left, and keeps the rest', () => {
     const kept = storage({
       'openpresent.pens': JSON.stringify({
         hand: { color: '#6b3fa0', width: 3 },
         'epson-1': { color: '#c0392b', width: 2 },
         'epson-2': { color: '#C0392B', width: 3 },
         'epson-3': { color: '#1e7b34', width: 14 },
+        // The highlighter was a colour of the pen once. It is not now.
+        'epson-4': { color: '#ffd60a80', width: 14 },
       }),
+      'openpresent.highlighters': JSON.stringify({ hand: { color: '#1e7b34', width: 14 }, 'epson-1': { color: '#5fd35f80', width: 14 } }),
     });
-    expect(pensAsLeft(() => kept)).toEqual({ ...DEFAULT_PENS, 'epson-3': { color: '#1e7b34', width: 14 } });
+    expect(inkStylesAsLeft(() => kept)).toEqual({
+      pen: { ...DEFAULT_INK_STYLES.pen, 'epson-3': { color: '#1e7b34', width: 14 } },
+      highlighter: { ...DEFAULT_INK_STYLES.highlighter, 'epson-1': { color: '#5fd35f80', width: 14 } },
+    });
   });
 
   it('starts as new for a holder whose kept style cannot be read, and keeps the rest', () => {
     const kept = storage({
       'openpresent.pens': JSON.stringify({ hand: { color: '#0b6e8f', width: 1.5 }, 'epson-1': { color: 7, width: 3 }, 'epson-2': { color: '#000', width: -1 } }),
     });
-    expect(pensAsLeft(() => kept)).toEqual({ hand: { color: '#0b6e8f', width: 1.5 } });
-    expect(pensAsLeft(() => storage({ 'openpresent.pens': 'not json' }))).toEqual(DEFAULT_PENS);
-    expect(pensAsLeft(() => storage({ 'openpresent.pens': 'null' }))).toEqual(DEFAULT_PENS);
+    expect(inkStylesAsLeft(() => kept).pen).toEqual({ hand: { color: '#0b6e8f', width: 1.5 } });
+    for (const key of ['openpresent.pens', 'openpresent.highlighters']) {
+      expect(inkStylesAsLeft(() => storage({ [key]: 'not json' }))).toEqual(DEFAULT_INK_STYLES);
+      expect(inkStylesAsLeft(() => storage({ [key]: 'null' }))).toEqual(DEFAULT_INK_STYLES);
+    }
   });
 
   it('does without the browser’s storage where a page may not use it', () => {
-    expect(pensAsLeft(refused)).toEqual(DEFAULT_PENS);
-    expect(() => rememberPens(DEFAULT_PENS, refused)).not.toThrow();
+    expect(inkStylesAsLeft(refused)).toEqual(DEFAULT_INK_STYLES);
+    expect(() => rememberInkStyles(DEFAULT_INK_STYLES, refused)).not.toThrow();
   });
 });
 

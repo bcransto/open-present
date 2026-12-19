@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateObject } from '../../../src/format';
-import { FILL_COLOURS, PEN_COLOURS, STRONG_COLOURS, isPickedColour } from '../../../src/model';
+import { FILL_COLOURS, HIGHLIGHTER_COLOURS, PEN_COLOURS, STRONG_COLOURS, isPickedColour } from '../../../src/model';
 
 describe('isPickedColour', () => {
   it('is true of every swatch the colour controls show', () => {
@@ -19,8 +19,9 @@ describe('isPickedColour', () => {
       expect(validateObject({ ...text, color })).toMatchObject({ ok: true });
       expect(isPickedColour(color)).toBe(false);
     }
-    // The pen's highlighter is see-through. It is one of the pen's own colours, and no colour control gives it.
-    expect(PEN_COLOURS.map((colour) => colour.value).filter((value) => !isPickedColour(value))).toEqual(['#ffd60a80']);
+    // The highlighter's colours are see-through. They are its own, and no colour control gives one.
+    expect(HIGHLIGHTER_COLOURS.some((colour) => isPickedColour(colour.value))).toBe(false);
+    expect(PEN_COLOURS.every((colour) => isPickedColour(colour.value))).toBe(true);
   });
 
   it('is false of anything that is no colour at all', () => {

@@ -710,6 +710,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `T`                  | Text tool (Prep only)                                      |
 | `U`                  | Shape tool                                                 |
 | `B`                  | Pen                                                        |
+| `L`                  | Highlighter                                                |
 | `E`                  | Eraser                                                     |
 | `H`                  | Hand, to scroll a portrait page by dragging                |
 | `C`                  | Clear the class ink on this page                           |

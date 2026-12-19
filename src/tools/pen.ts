@@ -1,11 +1,13 @@
 import type { InkPoint } from '../format';
 import { NO_PRESSURE, addPenPoint, edit } from '../model';
+import type { InkTool } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
 /**
- * The Pen tool. A drag on the page draws one stroke, in the colour and width
- * chosen. A tap leaves a dot.
+ * The Pen tool, and the Highlighter tool, which is a pen with colours and
+ * widths of its own. A drag on the page draws one stroke, in the colour and
+ * width chosen for the tool. A tap leaves a dot.
  *
  * Which kind of ink it is depends on the mode. While preparing it is permanent
  * ink, on the Upper layer. While teaching it is class ink, on the class layer,
@@ -14,10 +16,13 @@ import type { Gesture, PagePointer, Tool, Workspace } from './types';
 export class PenTool implements Tool {
   readonly #workspace: Workspace;
   readonly #view: PageView;
+  readonly #tool: InkTool;
 
-  constructor(workspace: Workspace, view: PageView) {
+  /** @param tool which of the two it is: whose colour and width it draws with */
+  constructor(workspace: Workspace, view: PageView, tool: InkTool) {
     this.#workspace = workspace;
     this.#view = view;
+    this.#tool = tool;
   }
 
   pointerDown(pointer: PagePointer): Gesture | void {
@@ -26,7 +31,7 @@ export class PenTool implements Tool {
     const workspace = this.#workspace;
     const view = this.#view;
     const page = workspace.page;
-    const { color, width } = workspace.pen;
+    const { color, width } = workspace.inkStyle(this.#tool);
     const teaching = workspace.mode === 'teach';
     workspace.select([]);
 

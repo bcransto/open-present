@@ -1,11 +1,11 @@
 import type { Page } from '../format';
-import type { Command, IdPrefix, Locks, Paint, PenStyle, ShapeToDraw, TextStyle } from '../model';
+import type { Command, IdPrefix, InkTool, Locks, Paint, PenStyle, ShapeToDraw, TextStyle } from '../model';
 
-export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'eraser' | 'hand';
+export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'highlighter' | 'eraser' | 'hand';
 
 /**
  * `prep` is for building a lesson: objects can be selected, moved and edited,
- * and the pen draws permanent ink. `teach` is for giving it: the pen draws
+ * and the pen and the highlighter draw permanent ink. `teach` is for giving it: they draw
  * class ink and the Shape tool draws shapes and polygons, all on the class
  * layer, and a text box, shape, picture or polygon that is not locked can be
  * dragged, which keeps where a prepared one was prepared and saves how far
@@ -15,8 +15,8 @@ export type Mode = 'prep' | 'teach';
 
 /** The tools on offer in each mode. Text is for building a lesson, not for giving one. */
 export const TOOLS_IN: Readonly<Record<Mode, readonly ToolId[]>> = {
-  prep: ['select', 'text', 'shape', 'pen', 'eraser', 'hand'],
-  teach: ['select', 'shape', 'pen', 'eraser', 'hand'],
+  prep: ['select', 'text', 'shape', 'pen', 'highlighter', 'eraser', 'hand'],
+  teach: ['select', 'shape', 'pen', 'highlighter', 'eraser', 'hand'],
 };
 
 /** A text box that is being typed in. The workspace holds one while editing. */
@@ -93,8 +93,8 @@ export interface Workspace {
   /** How many equal sides a polygon is drawn with by a drag. */
   readonly polygonSides: number;
 
-  /** The colour and width the pen draws with. */
-  readonly pen: PenStyle;
+  /** The colour and width the pen draws with, or the highlighter. */
+  inkStyle(tool: InkTool): PenStyle;
 
   /** How far the eraser reaches from its middle, in points on the page: one of its sizes. */
   readonly eraser: number;

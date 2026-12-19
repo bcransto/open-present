@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { validateObject } from '../../../src/format';
 import type { InkObject, InkPoint, LessonObject } from '../../../src/format';
 import {
+  DEFAULT_HIGHLIGHTER,
+  DEFAULT_INK_STYLES,
   DEFAULT_PEN,
+  HAND,
+  HIGHLIGHTER_COLOURS,
+  HIGHLIGHTER_WIDTHS,
+  INK_TOOLS,
+  inkStyleOf,
   NO_PRESSURE,
   PEN_COLOURS,
   PEN_WIDTHS,
@@ -51,21 +58,54 @@ describe('inkPoint', () => {
   });
 });
 
-describe('the pen’s presets', () => {
-  it('start on one of the preset colours and widths', () => {
-    expect(PEN_COLOURS.map((colour) => colour.value)).toContain(DEFAULT_PEN.color);
-    expect(PEN_WIDTHS.map((width) => width.value)).toContain(DEFAULT_PEN.width);
+describe('the presets of the pen and of the highlighter', () => {
+  it('start each on one of its own colours and widths', () => {
+    for (const tool of ['pen', 'highlighter'] as const) {
+      const { colours, widths, starts } = INK_TOOLS[tool];
+      expect(colours.map((colour) => colour.value), tool).toContain(starts.color);
+      expect(widths.map((width) => width.value), tool).toContain(starts.width);
+    }
+    expect(INK_TOOLS.pen).toEqual({ colours: PEN_COLOURS, widths: PEN_WIDTHS, starts: DEFAULT_PEN });
+    expect(INK_TOOLS.highlighter).toEqual({ colours: HIGHLIGHTER_COLOURS, widths: HIGHLIGHTER_WIDTHS, starts: DEFAULT_HIGHLIGHTER });
   });
 
-  it('all make ink the format accepts, the see-through highlighter included', () => {
-    for (const colour of PEN_COLOURS) {
-      for (const width of PEN_WIDTHS) {
-        for (const layer of ['upper', 'class'] as const) {
-          const stroke: InkObject = { id: 'o1', type: 'ink', layer, z: 0, color: colour.value, width: width.value, points: level };
-          expect(validateObject(stroke), `${colour.name} ${width.name} on ${layer}`).toMatchObject({ ok: true });
+  it('all make ink the format accepts', () => {
+    for (const { colours, widths } of Object.values(INK_TOOLS)) {
+      for (const colour of colours) {
+        for (const width of widths) {
+          for (const layer of ['upper', 'class'] as const) {
+            const stroke: InkObject = { id: 'o1', type: 'ink', layer, z: 0, color: colour.value, width: width.value, points: level };
+            expect(validateObject(stroke), `${colour.name} ${width.name} on ${layer}`).toMatchObject({ ok: true });
+          }
         }
       }
     }
+  });
+
+  it('give the pen solid colours, and no highlighter among them', () => {
+    expect(PEN_COLOURS.map((colour) => colour.name)).toEqual(['Black', 'Red', 'Blue', 'Green']);
+    for (const { value } of PEN_COLOURS) expect(value).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('give the highlighter see-through colours, each as see-through as the rest, and lines no narrower than the pen’s widest', () => {
+    for (const { value } of HIGHLIGHTER_COLOURS) expect(value).toMatch(/^#[0-9a-f]{6}80$/);
+    const widest = Math.max(...PEN_WIDTHS.map((width) => width.value));
+    for (const { value } of HIGHLIGHTER_WIDTHS) expect(value).toBeGreaterThanOrEqual(widest);
+    expect(DEFAULT_HIGHLIGHTER.width).toBeGreaterThan(widest);
+  });
+
+  it('still give the highlighter the yellow, and the width, that the pen’s highlighter had, so that ink drawn with that can be drawn again', () => {
+    expect(penRefused({ color: '#ffd60a80', width: 14 }, 'highlighter')).toBeNull();
+  });
+
+  it('start every holder with what each tool starts with, and keep what a holder has chosen for one tool apart from the other', () => {
+    expect(inkStyleOf(DEFAULT_INK_STYLES, 'pen', HAND)).toEqual(DEFAULT_PEN);
+    expect(inkStyleOf(DEFAULT_INK_STYLES, 'highlighter', HAND)).toEqual(DEFAULT_HIGHLIGHTER);
+    expect(inkStyleOf(DEFAULT_INK_STYLES, 'highlighter', 'epson-1')).toEqual(DEFAULT_HIGHLIGHTER);
+    const chosen = { ...DEFAULT_INK_STYLES, pen: { 'epson-1': { color: '#c0392b', width: 6 } } };
+    expect(inkStyleOf(chosen, 'pen', 'epson-1')).toEqual({ color: '#c0392b', width: 6 });
+    expect(inkStyleOf(chosen, 'pen', HAND)).toEqual(DEFAULT_PEN);
+    expect(inkStyleOf(chosen, 'highlighter', 'epson-1')).toEqual(DEFAULT_HIGHLIGHTER);
   });
 });
 
@@ -418,13 +458,24 @@ describe('penRefused', () => {
     for (const { value } of PEN_WIDTHS) expect(penRefused({ width: value })).toBeNull();
   });
 
-  it('refuses any other colour, and says which the pen has', () => {
-    const colours = "color must be one of the pen's colours: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green), #ffd60a80 (Highlighter).";
-    for (const color of ['#6b3fa0', '#C0392B', '#ffd60a', 'red', null]) expect(penRefused({ color })).toBe(colours);
+  it('refuses any other colour, the highlighter’s among them, and says which the pen has', () => {
+    const colours = "color must be one of the pen's colours: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green).";
+    for (const color of ['#6b3fa0', '#C0392B', '#ffd60a', '#ffd60a80', 'red', null]) expect(penRefused({ color })).toBe(colours);
   });
 
   it('refuses any other width, and says which the pen has', () => {
     const widths = "width must be one of the pen's widths: 1.5 (Fine), 3 (Medium), 6 (Thick), 14 (Marker).";
     for (const width of [2, 77, 0, -3, '3', null]) expect(penRefused({ width })).toBe(widths);
+  });
+
+  it('holds the highlighter to its own colours and widths, and says which those are', () => {
+    expect(penRefused(DEFAULT_HIGHLIGHTER, 'highlighter')).toBeNull();
+    expect(penRefused({}, 'highlighter')).toBeNull();
+    for (const { value } of HIGHLIGHTER_COLOURS) expect(penRefused({ color: value }, 'highlighter')).toBeNull();
+    for (const { value } of HIGHLIGHTER_WIDTHS) expect(penRefused({ width: value }, 'highlighter')).toBeNull();
+    const colours = "color must be one of the highlighter's colours: #ffd60a80 (Yellow), #5fd35f80 (Green), #ff6fb580 (Pink), #4fb3ff80 (Blue).";
+    for (const color of ['#1c2530', '#ffd60a', '#FFD60A80', null]) expect(penRefused({ color }, 'highlighter')).toBe(colours);
+    const widths = "width must be one of the highlighter's widths: 14 (Narrow), 20 (Medium), 28 (Wide).";
+    for (const width of [3, 6, 16, '20', null]) expect(penRefused({ width }, 'highlighter')).toBe(widths);
   });
 });

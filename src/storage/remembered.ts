@@ -1,7 +1,7 @@
 /**
  * What the app remembers on this Mac that belongs to no lesson and to no one
  * window: whether the revealer is on, the colour and width each holder of a
- * pen draws with, the eraser's size, which of the side panels are hidden,
+ * pen draws with, and highlights with, the eraser's size, which of the side panels are hidden,
  * and which add-ons have been turned on.
  *
  * It is kept in the browser's local storage, which every window of the app
@@ -19,8 +19,8 @@
  * next opened.
  */
 
-import { DEFAULT_ERASER, DEFAULT_PENS, eraserRefused, penRefused } from '../model';
-import type { PenStyle, PenStyles } from '../model';
+import { DEFAULT_ERASER, DEFAULT_INK_STYLES, eraserRefused, penRefused } from '../model';
+import type { InkStyles, InkTool, PenStyle, PenStyles } from '../model';
 import { BOTH_PANELS } from '../panels';
 import type { PanelSide, PanelsShown } from '../panels';
 
@@ -28,7 +28,8 @@ const ADDONS_KEY = 'openpresent.addons';
 const ERASER_KEY = 'openpresent.eraser';
 /** The sides whose panel is hidden, as a list. While both show nothing is kept. */
 const PANELS_KEY = 'openpresent.panels';
-const PENS_KEY = 'openpresent.pens';
+/** Where each tool that draws ink has its holders' colours and widths kept. The pen's are where they were before there was a highlighter. */
+const INK_KEYS: Readonly<Record<InkTool, string>> = { pen: 'openpresent.pens', highlighter: 'openpresent.highlighters' };
 const REVEALER_KEY = 'openpresent.revealer';
 /** What is kept while the revealer is on. While it is off nothing is kept, and anything else found there counts as off. */
 const ON = 'on';
@@ -70,48 +71,54 @@ export function rememberRevealer(on: boolean, storage: () => KeptOnThisMac): voi
 
 /**
  * A colour and width as they were kept, or null if what was kept is not one
- * the pen has: something unreadable, or a colour or width that an earlier
- * version offered and this one does not. The model says which the pen has.
+ * the tool has: something unreadable, or a colour or width that an earlier
+ * version offered and this one does not. The model says which each tool has.
  */
-function penStyle(kept: unknown): PenStyle | null {
+function penStyle(kept: unknown, tool: InkTool): PenStyle | null {
   if (typeof kept !== 'object' || kept === null) return null;
   const { color, width } = kept as Record<string, unknown>;
-  if (penRefused({ color, width }) !== null) return null;
+  if (penRefused({ color, width }, tool) !== null) return null;
   return { color, width } as PenStyle;
 }
 
-/**
- * The colour and width each holder of a pen drew with when one was last
- * changed, in any window on this Mac. A holder with nothing kept, with
- * something that cannot be read, or with a colour or width the pen does not
- * have, by the model's rule, has the pen every lesson starts with.
- *
- * @param storage gives the browser's local storage: `() => localStorage`
- */
-export function pensAsLeft(storage: () => KeptOnThisMac): PenStyles {
+/** What each holder drew with one tool when it was last changed, over what the tool starts with. */
+function stylesAsLeft(storage: () => KeptOnThisMac, tool: InkTool): PenStyles {
   let kept: Record<string, unknown> = {};
   try {
-    const parsed: unknown = JSON.parse(storage().getItem(PENS_KEY) ?? '{}');
+    const parsed: unknown = JSON.parse(storage().getItem(INK_KEYS[tool]) ?? '{}');
     if (typeof parsed === 'object' && parsed !== null) kept = parsed as Record<string, unknown>;
   } catch {
-    // Without the browser's storage, or with something unreadable in it, every pen starts as new.
+    // Without the browser's storage, or with something unreadable in it, every holder starts as new.
   }
-  const pens: Record<string, PenStyle> = { ...DEFAULT_PENS };
+  const styles: Record<string, PenStyle> = { ...DEFAULT_INK_STYLES[tool] };
   for (const [holder, style] of Object.entries(kept)) {
-    const read = penStyle(style);
-    if (read) pens[holder] = read;
+    const read = penStyle(style, tool);
+    if (read) styles[holder] = read;
   }
-  return pens;
+  return styles;
 }
 
 /**
- * Remembers what each holder of a pen draws with, for the next window that starts.
+ * The colour and width each holder of a pen drew with, and highlighted with,
+ * when one was last changed, in any window on this Mac. The two are kept
+ * apart. A holder with nothing kept for a tool, with something that cannot
+ * be read, or with a colour or width the tool does not have, by the model's
+ * rule, has what the tool starts with in every lesson.
  *
  * @param storage gives the browser's local storage: `() => localStorage`
  */
-export function rememberPens(pens: PenStyles, storage: () => KeptOnThisMac): void {
+export function inkStylesAsLeft(storage: () => KeptOnThisMac): InkStyles {
+  return { pen: stylesAsLeft(storage, 'pen'), highlighter: stylesAsLeft(storage, 'highlighter') };
+}
+
+/**
+ * Remembers what each holder of a pen draws with and highlights with, for the next window that starts.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function rememberInkStyles(styles: InkStyles, storage: () => KeptOnThisMac): void {
   try {
-    storage().setItem(PENS_KEY, JSON.stringify(pens));
+    for (const [tool, key] of Object.entries(INK_KEYS)) storage().setItem(key, JSON.stringify(styles[tool as InkTool]));
   } catch {
     // Nothing to be done: they will not be remembered.
   }

@@ -61,13 +61,15 @@
 /* With these tools a drag on the page draws, erases or scrolls by hand, so
    the browser must not turn a finger's drag into a scroll of its own. */
 .op-viewport[data-tool='pen'] .op-page,
+.op-viewport[data-tool='highlighter'] .op-page,
 .op-viewport[data-tool='eraser'] .op-page,
 .op-viewport[data-tool='shape'] .op-page,
 .op-viewport[data-tool='hand'] .op-page {
   touch-action: none;
 }
 
-.op-viewport[data-tool='pen'] .op-page {
+.op-viewport[data-tool='pen'] .op-page,
+.op-viewport[data-tool='highlighter'] .op-page {
   cursor: crosshair;
 }
 

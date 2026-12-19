@@ -890,8 +890,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await drawShape([50, 300], [200, 330]);
     await page.keyboard.press('b');
     await stroke(page, [50, 380], [110, 360], [190, 390], [280, 370]);
-    await swatch(page, 'Pen colour', 'Highlighter').click();
-    await swatch(page, 'Pen width', 'Marker').click();
+    await page.keyboard.press('l');
+    await swatch(page, 'Highlighter width', 'Narrow').click();
     await stroke(page, [48, 55], [140, 57], [230, 56]);
     await page.keyboard.press('v');
     // Saved here to learn where the mouse put each of them, before anything is moved.
@@ -1246,7 +1246,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'addShape', shape: 'ellipse', box: boxOf(byId<ShapeObject>(born, 'o4')) },
       { do: 'addShape', shape: 'line', box: boxOf(byId<ShapeObject>(born, 'o5')) },
       { do: 'drawStroke', points: pen.points },
-      { do: 'drawStroke', pen: { color: highlighter.color, width: highlighter.width }, points: highlighter.points },
+      { do: 'drawStroke', tool: 'highlighter', pen: { color: highlighter.color, width: highlighter.width }, points: highlighter.points },
 
       { do: 'restyleText', ids: ['o1'], style: { bold: true } },
       { do: 'restyleText', ids: ['o1'], style: { fontSize: 30 } },

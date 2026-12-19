@@ -181,15 +181,16 @@ test.describe('the prep/teach switch', () => {
     expect((await viewport(page).boundingBox())!.width).toBeCloseTo(before.width, 0);
   });
 
-  test('offers only Select, Shape, Pen, Eraser and Hand while teaching', async ({ page }) => {
+  test('offers only Select, Shape, Pen, Highlighter, Eraser and Hand while teaching', async ({ page }) => {
     await page.keyboard.press('t');
     await teach(page);
 
-    await expect(toolbar(page).getByRole('button')).toHaveText(['', '', '', '', '']);
+    await expect(toolbar(page).getByRole('button')).toHaveText(['', '', '', '', '', '']);
     expect(await toolbar(page).getByRole('button').evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')))).toEqual([
       'Select',
       'Shape',
       'Pen',
+      'Highlighter',
       'Eraser',
       'Hand',
     ]);
@@ -295,6 +296,126 @@ test.describe('the pen, while teaching', () => {
     await expect(classInk(page)).toHaveCount(1);
     await page.keyboard.press('Shift+Meta+z');
     await expect(classInk(page)).toHaveCount(2);
+  });
+});
+
+test.describe('the highlighter', () => {
+  const YELLOW = '#ffd60a80';
+
+  test('L picks it, and it has a button, while preparing and while teaching', async ({ page }) => {
+    await page.keyboard.press('l');
+    await expectTool(page, 'Highlighter');
+    await page.keyboard.press('v');
+    await toolButton(page, 'Highlighter').click();
+    await expectTool(page, 'Highlighter');
+    await teach(page);
+    await expectTool(page, 'Highlighter');
+    await page.keyboard.press('b');
+    await page.keyboard.press('l');
+    await expectTool(page, 'Highlighter');
+  });
+
+  test('draws see-through ink, wider than any the pen draws: permanent while preparing, and class ink while teaching', async ({ page }) => {
+    await page.keyboard.press('b');
+    await swatch(page, 'Pen width', 'Marker').click();
+    await stroke(page, [100, 150], [300, 150]);
+    await page.keyboard.press('l');
+    await stroke(page, [100, 250], [300, 250]);
+
+    await expect(ink(page)).toHaveCount(2);
+    expect(await rowsIn(page, 'Upper')).toEqual(['Ink', 'Ink']);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Draw/);
+    const marker = await placeOf(page, ink(page).nth(0).locator('path'));
+    const highlight = await placeOf(page, ink(page).nth(1).locator('path'));
+    await expect(ink(page).nth(1).locator('path')).toHaveAttribute('fill', YELLOW);
+    expect(highlight.bottom - highlight.top).toBeGreaterThan(marker.bottom - marker.top + 2);
+    // It stays in hand, as the pen does.
+    await expectTool(page, 'Highlighter');
+
+    await teach(page);
+    await stroke(page, [100, 350], [300, 350]);
+    await expect(classInk(page)).toHaveCount(1);
+    await expect(classInk(page)).toHaveAttribute('fill', YELLOW);
+    await expect(ink(page)).toHaveCount(2);
+  });
+
+  test('is saved as a stroke of ink like any other, in its colour and its width', async ({ page }) => {
+    await page.keyboard.press('l');
+    await stroke(page, [100, 250], [300, 250]);
+    await page.keyboard.press('Meta+s');
+    await expect(page.locator('header .state')).toHaveCount(0);
+    const [saved] = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!).lesson.pages[0]!.objects;
+    expect(Object.keys(saved!)).toEqual(['id', 'type', 'layer', 'z', 'color', 'width', 'points']);
+    expect(saved).toMatchObject({ id: 'o1', type: 'ink', layer: 'upper', color: YELLOW, width: 20 });
+  });
+
+  test('has colours and widths of its own, and the pen has no highlighter among its colours', async ({ page }) => {
+    await page.keyboard.press('b');
+    const names = (group: Locator): Promise<Array<string | null>> => group.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+    expect(await names(page.getByRole('group', { name: 'Pen colour' }))).toEqual(['Black', 'Red', 'Blue', 'Green']);
+    await page.keyboard.press('l');
+    const controls = page.getByRole('region', { name: 'Highlighter' });
+    expect(await names(controls.getByRole('group', { name: 'Highlighter colour' }))).toEqual(['Yellow', 'Green', 'Pink', 'Blue']);
+    expect(await names(controls.getByRole('group', { name: 'Highlighter width' }))).toEqual(['Narrow', 'Medium', 'Wide']);
+    await expect(swatch(page, 'Highlighter colour', 'Yellow')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Highlighter width', 'Medium')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('region', { name: 'Pen' })).toHaveCount(0);
+  });
+
+  test('keeps its colour and width apart from the pen’s, and both are as they were left when the app is next opened', async ({ page }) => {
+    await page.keyboard.press('b');
+    await swatch(page, 'Pen colour', 'Red').click();
+    await swatch(page, 'Pen width', 'Thick').click();
+    await page.keyboard.press('l');
+    // The pen's red and its width have not come with it.
+    await expect(swatch(page, 'Highlighter colour', 'Yellow')).toHaveAttribute('aria-pressed', 'true');
+    await swatch(page, 'Highlighter colour', 'Pink').click();
+    await swatch(page, 'Highlighter width', 'Wide').click();
+    await page.keyboard.press('b');
+    await expect(swatch(page, 'Pen colour', 'Red')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Pen width', 'Thick')).toHaveAttribute('aria-pressed', 'true');
+
+    await stroke(page, [100, 150], [300, 150]);
+    await page.keyboard.press('l');
+    await stroke(page, [100, 250], [300, 250]);
+    await expect(ink(page).nth(0).locator('path')).toHaveAttribute('fill', '#c0392b');
+    await expect(ink(page).nth(1).locator('path')).toHaveAttribute('fill', '#ff6fb580');
+
+    await page.reload();
+    await expect(sheet(page)).toBeVisible();
+    await page.keyboard.press('l');
+    await expect(swatch(page, 'Highlighter colour', 'Pink')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Highlighter width', 'Wide')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('b');
+    await expect(swatch(page, 'Pen colour', 'Red')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Pen width', 'Thick')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('has its colours and widths in the tool strip while teaching, since there is no panel', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('l');
+    const strip = page.locator('.strip');
+    await strip.getByRole('group', { name: 'Highlighter colour' }).getByRole('button', { name: 'Green' }).click();
+    await strip.getByRole('group', { name: 'Highlighter width' }).getByRole('button', { name: 'Narrow' }).click();
+    await stroke(page, [100, 200], [300, 200]);
+
+    await expect(classInk(page)).toHaveAttribute('fill', '#5fd35f80');
+    const place = await placeOf(page, classInk(page));
+    const scale = (await sheet(page).boundingBox())!.width / 612;
+    expect(place.bottom - place.top).toBeCloseTo(14 * scale, -1);
+    // The pen's own are not shown with them.
+    await expect(strip.getByRole('group', { name: 'Pen colour' })).toHaveCount(0);
+  });
+
+  test('is rubbed out by the eraser as the pen’s ink is, and cleared with the class ink', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('l');
+    await stroke(page, [100, 200], [300, 200]);
+    await page.keyboard.press('e');
+    await stroke(page, [200, 150], [200, 250]);
+    await expect(classInk(page)).toHaveCount(2);
+    await page.keyboard.press('c');
+    await expect(classInk(page)).toHaveCount(0);
   });
 });
 

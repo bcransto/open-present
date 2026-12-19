@@ -65,13 +65,18 @@ export type { NamedColour } from './colour';
 export { clipOfItem, fileForItem, isItemFile, itemFileName, itemNameOf, libraryItemOf, readLibraryItem, takenAs } from './library';
 export type { ItemRead, Named } from './library';
 export {
+  DEFAULT_HIGHLIGHTER,
+  DEFAULT_INK_STYLES,
   DEFAULT_PEN,
+  HIGHLIGHTER_COLOURS,
+  HIGHLIGHTER_WIDTHS,
+  INK_TOOLS,
   NO_PRESSURE,
   PEN_COLOURS,
   PEN_WIDTHS,
   addPenPoint,
-  DEFAULT_PENS,
   HAND,
+  inkStyleOf,
   inkBounds,
   inkMiddle,
   inkPath,
@@ -87,7 +92,7 @@ export {
 export { toHundredths } from './hundredths';
 export { SNAP_DISTANCE, alignDragged, linedUpWith } from './snap';
 export type { AlignmentLine, Dragged } from './snap';
-export type { PenHolder, PenStyle, PenStyles } from './ink';
+export type { InkStyles, InkTool, PenHolder, PenStyle, PenStyles } from './ink';
 export { drawOrder, nextZ } from './order';
 export {
   DEFAULT_PAINT,

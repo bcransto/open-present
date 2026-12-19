@@ -365,12 +365,37 @@ test.describe("an Epson projector's pens", () => {
     // Nothing was undone, and the tool is as it was.
     await expectTool(page, 'Pen');
 
-    // Four more clicks, each left to be a single one, come round to black.
-    for (const name of ['Blue', 'Green', 'Highlighter', 'Black']) {
+    // Three more clicks, each left to be a single one, come round to black.
+    for (const name of ['Blue', 'Green', 'Black']) {
       await pressButton(page, 1, 400, 300);
       await letGo(page, 1, 400, 300);
       await expect(preset(page, name)).toHaveAttribute('aria-pressed', 'true');
     }
+  });
+
+  test('while teaching with the highlighter in hand, a click of the button gives that pen the highlighter’s next colour, and leaves its pen’s colour alone', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('l');
+    const highlighter = (name: string) => page.getByRole('group', { name: 'Highlighter colour' }).getByRole('button', { name });
+    await pressButton(page, 1, 400, 300);
+    await letGo(page, 1, 400, 300);
+    await expect(highlighter('Green')).toHaveAttribute('aria-pressed', 'true');
+    await expectTool(page, 'Highlighter');
+    await penStroke(page, 1, [100, 100], [300, 100]);
+    await penStroke(page, 2, [100, 200], [300, 200]);
+    // Each pen highlights in its own: the first in green, and the second still in yellow.
+    expect(await classColourOf(page, 0)).toBe('rgba(95, 211, 95, 0.5)');
+    expect(await classColourOf(page, 1)).toBe('rgba(255, 214, 10, 0.5)');
+    // Three more clicks come round to yellow.
+    for (const name of ['Pink', 'Blue', 'Yellow']) {
+      await pressButton(page, 1, 400, 300);
+      await letGo(page, 1, 400, 300);
+      await expect(highlighter(name)).toHaveAttribute('aria-pressed', 'true');
+    }
+    // The first pen's own colour, with the Pen tool, is as it was.
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 300], [300, 300]);
+    expect(await classColourOf(page, 2)).toBe(BLACK);
   });
 
   test('while teaching, swap the pen and the arrow at two clicks of the button, and change no colour', async ({ page }) => {

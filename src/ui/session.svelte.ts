@@ -15,9 +15,8 @@ import {
   COVERS_ALL,
   CommandError,
   DEFAULT_ERASER,
+  DEFAULT_INK_STYLES,
   DEFAULT_PAINT,
-  DEFAULT_PEN,
-  DEFAULT_PENS,
   HAND,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_SIDES,
@@ -34,6 +33,7 @@ import {
   groupedWith,
   hasAction,
   hiddenOn,
+  inkStyleOf,
   isSideCount,
   libraryItemOf,
   pageInViewAfter,
@@ -57,8 +57,9 @@ import type {
   Orientation,
   Paint,
   PenHolder,
+  InkStyles,
+  InkTool,
   PenStyle,
-  PenStyles,
   ShapeToDraw,
   Shown,
   StackShift,
@@ -77,8 +78,8 @@ export interface SessionOptions {
   measureText: TextMeasurer;
   /** Whether the revealer starts on, as it was left on this Mac. Left out, it starts off. */
   revealer?: boolean;
-  /** The colour and width each holder of a pen draws with, as they were left on this Mac. Left out, all start the same. */
-  pens?: PenStyles;
+  /** The colour and width each holder of a pen draws with, and highlights with, as they were left on this Mac. Left out, all start the same. */
+  inkStyles?: InkStyles;
   /** The eraser's size, as it was left on this Mac. Left out, it starts at the size every eraser starts at. */
   eraser?: number;
 }
@@ -137,11 +138,11 @@ export class Session implements Workspace {
   #ignoringLocks = $state(false);
   #tool = $state<ToolId>('select');
   /**
-   * The colour and width each holder draws with. The window does not keep
+   * The colour and width each holder draws with, with the pen and with the highlighter. The window does not keep
    * them from one opening to the next: whoever makes the session says how
-   * they start, and reads `pens` to remember them.
+   * they start, and reads `inkStyles` to remember them.
    */
-  #pens = $state.raw<PenStyles>(DEFAULT_PENS);
+  #inkStyles = $state.raw<InkStyles>(DEFAULT_INK_STYLES);
   /** Who pressed last: the hand on the mouse, or a holder that an add-on has named. */
   #penHolder = $state<PenHolder>(HAND);
   /** The eraser's size. Like the pens, it is not the window's to keep: whoever makes the session says how it starts, and reads `eraser` to remember it. */
@@ -171,7 +172,7 @@ export class Session implements Workspace {
   constructor(options: SessionOptions) {
     this.#measureText = options.measureText;
     this.#revealer = options.revealer ?? false;
-    this.#pens = options.pens ?? DEFAULT_PENS;
+    this.#inkStyles = options.inkStyles ?? DEFAULT_INK_STYLES;
     this.#eraser = options.eraser ?? DEFAULT_ERASER;
     this.#stopListening = this.#listen();
   }
@@ -520,23 +521,24 @@ export class Session implements Workspace {
   }
 
   /**
-   * The colour and width the pen draws with, in both modes. They are those of
-   * whoever pressed last, so each holder draws in its own, and the presets
-   * show and change the ones of whoever taps them. A holder that has never
-   * chosen draws with the pen every lesson starts with.
+   * The colour and width the pen draws with, or the highlighter, in both
+   * modes. They are those of whoever pressed last, so each holder draws in
+   * its own, and the presets show and change the ones of whoever taps them.
+   * The highlighter's are apart from the pen's. A holder that has never
+   * chosen draws with what the tool starts with in every lesson.
    */
-  get pen(): PenStyle {
-    return this.#pens[this.#penHolder] ?? DEFAULT_PEN;
+  inkStyle(tool: InkTool): PenStyle {
+    return inkStyleOf(this.#inkStyles, tool, this.#penHolder);
   }
 
-  /** Changes the colour or width of whoever pressed last, and of no one else. */
-  setPen(change: Partial<PenStyle>): void {
-    this.#pens = { ...this.#pens, [this.#penHolder]: { ...this.pen, ...change } };
+  /** Changes the colour or width that whoever pressed last draws with, with one tool, and of no one else and no other tool. */
+  setInkStyle(tool: InkTool, change: Partial<PenStyle>): void {
+    this.#inkStyles = { ...this.#inkStyles, [tool]: { ...this.#inkStyles[tool], [this.#penHolder]: { ...this.inkStyle(tool), ...change } } };
   }
 
-  /** What every holder draws with, to be remembered. */
-  get pens(): PenStyles {
-    return this.#pens;
+  /** What every holder draws with, with each tool, to be remembered. */
+  get inkStyles(): InkStyles {
+    return this.#inkStyles;
   }
 
   get penHolder(): PenHolder {

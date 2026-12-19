@@ -260,9 +260,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await drawShape('Line', [240, 340], [80, 310]);
     await window.keyboard.press('b');
     await drag([80, 470], [150, 450], [240, 480], [330, 455]);
-    await swatch(window, 'Pen colour', 'Highlighter').click();
-    await swatch(window, 'Pen width', 'Marker').click();
+    await window.keyboard.press('l');
+    await swatch(window, 'Highlighter width', 'Narrow').click();
     await drag([78, 91], [200, 93], [240, 92]);
+    await window.keyboard.press('b');
     await swatch(window, 'Pen colour', 'Blue').click();
     await swatch(window, 'Pen width', 'Thick').click();
     await strokeWithAPen(window, [[380, 430, 0.2], [430, 455, 0.9], [480, 425, 0.6], [530, 450, 0.3]]);
@@ -678,7 +679,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'addShape', shape: 'ellipse', box: boxOf(born, 'o5') },
       { do: 'addShape', shape: 'line', box: boxOf(born, 'o6') },
       { do: 'drawStroke', points: pointsOf(born, 'o7') },
-      { do: 'drawStroke', pen: { color: HIGHLIGHTER, width: 14 }, points: pointsOf(born, 'o8') },
+      { do: 'drawStroke', tool: 'highlighter', pen: { color: HIGHLIGHTER, width: 14 }, points: pointsOf(born, 'o8') },
       { do: 'drawStroke', pen: { color: BLUE, width: 6 }, points: pointsOf(born, 'o9') },
       { do: 'addPicture', file: 'quarters.png' },
       { do: 'addPicture', file: 'ring.svg' },

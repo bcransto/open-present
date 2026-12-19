@@ -21,7 +21,8 @@
 
 import { flushSync } from 'svelte';
 import type { Addon } from '..';
-import { HAND, PEN_COLOURS } from '../../model';
+import { HAND, INK_TOOLS } from '../../model';
+import type { InkTool } from '../../model';
 import type { ToolId } from '../../tools/types';
 import { EpsonPens } from './epson-pens';
 import type { Connected } from './epson-pens';
@@ -49,12 +50,18 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
   let toolBeforeErasing: ToolId | null = null;
   const swapPenAndSelect = (): void => session.setTool(session.tool === 'pen' ? 'select' : 'pen');
 
-  /** Gives a pen the colour after the one it draws in, and after the last the first again. */
+  /**
+   * Gives a pen the colour after the one it draws in, and after the last the
+   * first again: the highlighter's colours while the highlighter is in hand,
+   * and the pen's with any other tool.
+   */
   const nextColour = (pen: PenNumber): void => {
     // The colour is this pen's, and the presets then show it.
     session.setPenHolder(`epson-${pen}`);
-    const now = PEN_COLOURS.findIndex((colour) => colour.value === session.pen.color);
-    session.setPen({ color: PEN_COLOURS[(now + 1) % PEN_COLOURS.length]!.value });
+    const tool: InkTool = session.tool === 'highlighter' ? 'highlighter' : 'pen';
+    const { colours } = INK_TOOLS[tool];
+    const now = colours.findIndex((colour) => colour.value === session.inkStyle(tool).color);
+    session.setInkStyle(tool, { color: colours[(now + 1) % colours.length]!.value });
   };
 
   // While teaching, a click waits to see whether a second follows it.

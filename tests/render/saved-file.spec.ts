@@ -115,8 +115,8 @@ async function drawTheLesson(page: Page): Promise<void> {
   // Permanent ink: a pen stroke, and a highlighter over the heading.
   await page.keyboard.press('b');
   await stroke(page, [60, 420], [120, 400], [200, 430], [300, 410]);
-  await swatch(page, 'Pen colour', 'Highlighter').click();
-  await swatch(page, 'Pen width', 'Marker').click();
+  await page.keyboard.press('l');
+  await swatch(page, 'Highlighter width', 'Narrow').click();
   await stroke(page, [58, 68], [150, 70], [250, 69]);
 
   // The button shows the hidden text when tapped.

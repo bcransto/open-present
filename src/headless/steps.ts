@@ -4,7 +4,7 @@ import {
   CommandError,
   DEFAULT_PAINT,
   DEFAULT_ERASER,
-  DEFAULT_PEN,
+  INK_TOOLS,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
   NO_PRESSURE,
@@ -57,6 +57,7 @@ import type {
   Command,
   FrameField,
   Handle,
+  InkTool,
   LessonDocument,
   Locks,
   NewCopyId,
@@ -186,13 +187,14 @@ export type Step =
 
   // ---- Ink ----
   /**
-   * Draws a stroke with the pen, through these places in order. `permanent`
+   * Draws a stroke with the pen, or with the highlighter if `tool` says so, through these places in order. `permanent`
    * ink goes on Upper, as drawn while preparing. `class` ink goes on the class
    * layer, as drawn while teaching. A place given no pressure gets a mouse's.
-   * Its `pen` is one of the pen's colours and one of its widths, and no
-   * other: `penRefused` in the model says which they are.
+   * Its `pen` is one of the tool's own colours and one of its widths, and no
+   * other: `penRefused` in the model says which they are. Left out, it is
+   * what the tool starts with in every lesson.
    */
-  | { do: 'drawStroke'; page?: number; ink?: InkKind; pen?: Partial<PenStyle>; points: PenPlace[] }
+  | { do: 'drawStroke'; page?: number; ink?: InkKind; tool?: InkTool; pen?: Partial<PenStyle>; points: PenPlace[] }
   /**
    * Rubs ink out with the eraser, along a `path` of places in order, as one
    * rub from its press to its lift: only what the eraser touches goes, and a
@@ -606,6 +608,7 @@ const PEN_LOOK: Record<keyof PenStyle, true> = { color: true, width: true };
 const ORIENTATIONS: Record<Orientation, true> = { portrait: true, landscape: true };
 const LOCKS: Record<Locks, true> = { kept: true, ignored: true };
 const INK_KINDS: Record<InkKind, true> = { permanent: true, class: true };
+const INK_TOOL_NAMES: Record<InkTool, true> = { pen: true, highlighter: true };
 const PREPARED_LAYERS: Record<PreparedLayer, true> = { base: true, middle: true, upper: true };
 const ALIGNMENTS: Record<Alignment, true> = { left: true, center: true, right: true, top: true, middle: true, bottom: true };
 const AXES: Record<Axis, true> = { horizontal: true, vertical: true };
@@ -763,7 +766,8 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   drawStroke({ doc }, step) {
     const page = pageFor(doc, step.page);
     const kind = step.ink === undefined ? 'permanent' : oneOf(step.ink, namesIn(INK_KINDS), 'ink');
-    const pen: PenStyle = { ...DEFAULT_PEN, ...lookFrom(step.pen, PEN_LOOK, 'pen', penRefused) };
+    const tool = step.tool === undefined ? 'pen' : oneOf(step.tool, namesIn(INK_TOOL_NAMES), 'tool');
+    const pen: PenStyle = { ...INK_TOOLS[tool].starts, ...lookFrom(step.pen, PEN_LOOK, 'pen', (given) => penRefused(given, tool)) };
     // Recorded as the pen records them: kept on the page, and one point for each place.
     const points: InkPoint[] = [];
     for (const [x, y, pressure] of step.points) addPenPoint(points, [x, y], pressure ?? NO_PRESSURE, page.size);

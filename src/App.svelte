@@ -12,7 +12,7 @@
   import { startAddons } from './addons';
   import type { MenuItem } from './addons';
   import { withBothPanelsToggled, withPanelToggled } from './panels';
-  import { eraserAsLeft, panelsAsLeft, pensAsLeft, rememberEraser, rememberPanels, rememberPens, rememberRevealer, revealerWasOn } from './storage/remembered';
+  import { eraserAsLeft, inkStylesAsLeft, panelsAsLeft, rememberEraser, rememberInkStyles, rememberPanels, rememberRevealer, revealerWasOn } from './storage/remembered';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
@@ -33,8 +33,8 @@
     },
     // The revealer is on or off for the whole app, as it was last left on this Mac.
     revealer: revealerWasOn(() => localStorage),
-    // So is what the pen draws with, for each who draws.
-    pens: pensAsLeft(() => localStorage),
+    // So is what the pen and the highlighter draw with, for each who draws.
+    inkStyles: inkStylesAsLeft(() => localStorage),
     // And the eraser's size.
     eraser: eraserAsLeft(() => localStorage),
   });
@@ -97,6 +97,7 @@
         'tool.text': () => session.setTool('text'),
         'tool.shape': () => session.setTool('shape'),
         'tool.pen': () => session.setTool('pen'),
+        'tool.highlighter': () => session.setTool('highlighter'),
         'tool.eraser': () => session.setTool('eraser'),
         'tool.hand': () => session.setTool('hand'),
         'ink.clear': () => session.clearClassInk(),
@@ -173,7 +174,7 @@
 
   // Whether the revealer is on is remembered on this Mac, apart from any lesson.
   $effect(() => rememberRevealer(session.revealer, () => localStorage));
-  $effect(() => rememberPens(session.pens, () => localStorage));
+  $effect(() => rememberInkStyles(session.inkStyles, () => localStorage));
   $effect(() => rememberEraser(session.eraser, () => localStorage));
   $effect(() => rememberPanels(panels, () => localStorage));
 

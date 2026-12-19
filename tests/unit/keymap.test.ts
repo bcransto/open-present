@@ -36,6 +36,9 @@ describe('the keymap', () => {
     expect(actionFor(press('u'), PREP)).toBe('tool.shape');
     expect(actionFor(press('u'), TYPING)).toBeNull();
     expect(actionFor(press('b'), PREP)).toBe('tool.pen');
+    expect(actionFor(press('l'), PREP)).toBe('tool.highlighter');
+    expect(actionFor(press('l'), TEACH)).toBe('tool.highlighter');
+    expect(actionFor(press('l'), TYPING)).toBeNull();
     expect(actionFor(press('e'), PREP)).toBe('tool.eraser');
     expect(actionFor(press('h'), PREP)).toBe('tool.hand');
   });
@@ -310,6 +313,7 @@ describe('shortcuts as shown to a person', () => {
     expect(keyFor('tool.text')).toBe('T');
     expect(keyFor('tool.shape')).toBe('U');
     expect(keyFor('tool.pen')).toBe('B');
+    expect(keyFor('tool.highlighter')).toBe('L');
     expect(keyFor('tool.eraser')).toBe('E');
     expect(keyFor('tool.hand')).toBe('H');
   });
@@ -338,6 +342,7 @@ describe('shortcuts as shown to a person', () => {
       'tool.text': true,
       'tool.shape': true,
       'tool.pen': true,
+      'tool.highlighter': true,
       'tool.eraser': true,
       'tool.hand': true,
       'ink.clear': true,
