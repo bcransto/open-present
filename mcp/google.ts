@@ -186,7 +186,7 @@ export interface Request {
   url: string;
   method?: string;
   headers?: Record<string, string>;
-  body?: Uint8Array | string;
+  body?: Uint8Array<ArrayBuffer> | string;
   /** Whether what it sends or brings back can be large, as a lesson is, and so may take all the time there is. */
   large?: boolean;
 }

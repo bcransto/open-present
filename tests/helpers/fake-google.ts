@@ -158,6 +158,11 @@ export class FakeGoogle {
     this.misdeeds.set(route, [...(this.misdeeds.get(route) ?? []), ...misdeeds]);
   }
 
+  /** Lets go of the misdeeds planned for a route that have not been done yet. */
+  behave(route: Route): void {
+    this.misdeeds.delete(route);
+  }
+
   /** How many requests of a route have been asked. */
   count(route: Route): number {
     return this.asked.filter((each) => each.route === route).length;

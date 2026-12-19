@@ -283,7 +283,9 @@ export class DriveStore implements LessonStore {
    * whether all of it was saved: what has not come is sent again. Throws
    * `unknown` if that cannot be found out in time.
    */
-  private async send(what: string, at: string, bytes: Uint8Array, by: number, unknown: (detail: string) => Unavailable): Promise<DriveFile> {
+  private async send(what: string, at: string, given: Uint8Array, by: number, unknown: (detail: string) => Unavailable): Promise<DriveFile> {
+    // Bytes of their own, which fetch takes as they are wherever they came from.
+    const bytes = new Uint8Array(given);
     const size = bytes.byteLength;
     const tried: string[] = [];
     let from: number | null = 0;
