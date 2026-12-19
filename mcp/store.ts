@@ -34,6 +34,12 @@ export interface ReadLesson extends SavedLesson {
   bytes: Uint8Array;
 }
 
+/** What came of saving a lesson. */
+export interface Saved {
+  /** The revision the lesson now is. */
+  revision: string;
+}
+
 /**
  * The lessons, kept somewhere. What it is asked that it cannot do because of
  * what was asked, such as a lesson that is not there or a name that is taken,
@@ -46,10 +52,9 @@ export interface LessonStore {
   /**
    * Puts new bytes in the place of a lesson, unless it is no longer the
    * revision given, in which case it is left as it is and that is refused
-   * (see notThatRevision): whatever changed it would be lost. Gives back the
-   * revision it now is.
+   * (see notThatRevision): whatever changed it would be lost.
    */
-  replace(id: string, bytes: Uint8Array, revision: string): Promise<string>;
+  replace(id: string, bytes: Uint8Array, revision: string): Promise<Saved>;
   /** Keeps a new lesson under a name. A lesson that has the name already is never written over: that is refused. */
   create(name: string, bytes: Uint8Array): Promise<SavedLesson>;
 }
@@ -68,7 +73,31 @@ const revisionOf = (bytes: Uint8Array): string => createHash('sha256').update(by
 /** A file's id: the same for as long as the file has its name, and no way to say a path. */
 const idOf = (fileName: string): string => createHash('sha256').update(fileName).digest('hex').slice(0, 16);
 
-const notThere = (id: string): UsageError => new UsageError(`There is no lesson "${id}". list_lessons gives the lessons there are, with their ids.`);
+export const notThere = (id: string): UsageError => new UsageError(`There is no lesson "${id}". list_lessons gives the lessons there are, with their ids.`);
+
+export const nameTaken = (name: string): UsageError => new UsageError(`There is a lesson called ${name} already. It has not been changed: give the new one another name.`);
+
+/** Whether a file of this name is listed as a lesson: its name ends in `.op`, and it is not hidden. */
+export const isListedName = (name: string): boolean => isLessonFileName(name) && !name.startsWith('.');
+
+/**
+ * Refuses a name a new lesson cannot be given. The name is the file's, and
+ * nothing else: it is never a path, and a name that a file could not have
+ * as it is, which the app would change before it saved, is refused rather
+ * than changed. What is before the ending is what the app makes a name of,
+ * as it makes one of a title.
+ */
+export function checkNewName(name: string): void {
+  if (!isLessonFileName(name)) throw new UsageError(`A lesson is kept in a file whose name ends in ${LESSON_EXTENSION}. "${name}" does not.`);
+  const before = name.slice(0, -LESSON_EXTENSION.length);
+  if (before === '' || forFileName(before) !== before) {
+    throw new UsageError(
+      `"${name}" cannot be a lesson's name. A name cannot have / \\ : * ? " < > | in it, nor a control character, a line or paragraph separator, or a character that cannot be seen or that turns the text around, such as a zero-width space or a right-to-left override. Nor can it have a space at its start or just before ${LESSON_EXTENSION}, or a dot at its start, and it must have something before ${LESSON_EXTENSION}.`,
+    );
+  }
+  // As long as a Mac's disk takes, so that a lesson kept anywhere can be saved to one.
+  if (Buffer.byteLength(name) > 255) throw new UsageError(`"${name}" is too long to be the name of a file.`);
+}
 
 /**
  * A folder on this Mac, given when the server starts, and its lesson files.
@@ -110,7 +139,7 @@ export class FolderStore implements LessonStore {
     const entries = await readdir(this.folder, { withFileTypes: true });
     // An entry read this way says what it is itself, and not what a link leads to.
     return entries
-      .filter((entry) => entry.isFile() && isLessonFileName(entry.name) && !entry.name.startsWith('.'))
+      .filter((entry) => entry.isFile() && isListedName(entry.name))
       .map((entry) => ({ id: idOf(entry.name), name: entry.name }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -161,7 +190,7 @@ export class FolderStore implements LessonStore {
     return name;
   }
 
-  async replace(id: string, bytes: Uint8Array, revision: string): Promise<string> {
+  async replace(id: string, bytes: Uint8Array, revision: string): Promise<Saved> {
     const lesson = await this.find(id);
     const now = await this.bytesOf(lesson.name);
     if (!now) throw notThere(id);
@@ -175,28 +204,18 @@ export class FolderStore implements LessonStore {
       await rm(join(this.folder, beside), { force: true });
       throw error;
     }
-    return revisionOf(bytes);
+    return { revision: revisionOf(bytes) };
   }
 
   async create(name: string, bytes: Uint8Array): Promise<SavedLesson> {
-    if (!isLessonFileName(name)) throw new UsageError(`A lesson is kept in a file whose name ends in ${LESSON_EXTENSION}. "${name}" does not.`);
-    // The name is the file's, and nothing else: it is never a path, and a name that a file could not
-    // have as it is, which the app would change before it saved, is refused rather than changed. What is
-    // before the ending is what the app makes a name of, as it makes one of a title.
-    const before = name.slice(0, -LESSON_EXTENSION.length);
-    if (before === '' || forFileName(before) !== before) {
-      throw new UsageError(
-        `"${name}" cannot be a lesson's name. A name cannot have / \\ : * ? " < > | in it, nor a control character, a line or paragraph separator, or a character that cannot be seen or that turns the text around, such as a zero-width space or a right-to-left override. Nor can it have a space at its start or just before ${LESSON_EXTENSION}, or a dot at its start, and it must have something before ${LESSON_EXTENSION}.`,
-      );
-    }
-    if (Buffer.byteLength(name) > 255) throw new UsageError(`"${name}" is too long to be the name of a file.`);
+    checkNewName(name);
     const beside = await this.written(bytes);
     try {
       // A link to a name that is taken fails, whatever has it and in whatever capitals a Mac's disk takes
       // for the same name. So nothing is ever written over, with no moment between a look and the write.
       await link(join(this.folder, beside), join(this.folder, name));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new UsageError(`There is a lesson called ${name} already. It has not been changed: give the new one another name.`);
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw nameTaken(name);
       throw error;
     } finally {
       await rm(join(this.folder, beside), { force: true });

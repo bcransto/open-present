@@ -353,7 +353,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       if (read.revision !== revision) throw notThatRevision(read.name, revision);
       const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
       fitToSave(outcome.saved);
-      const now = await store.replace(id, outcome.saved, revision);
+      const { revision: now } = await store.replace(id, outcome.saved, revision);
       const after = await afterSaving('change_lesson', { lesson: id, name: read.name, steps: checked, bytes: outcome.saved }, asked, ask);
       return { content: [json({ id, name: read.name, revision: now, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
     },
