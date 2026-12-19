@@ -211,6 +211,19 @@ test.describe('in ordinary use', () => {
     expect(picturesIn(teach).map(widthOf)).toEqual([612]);
     expect(textOf(teach)).toContain('Page 2, as it is while teaching');
 
+    const covered = await call(it.client, 'draw_pages', { lesson: id, pages: [1], mode: 'teach', cover: 300 });
+    expect(textOf(covered)).toContain("Page 1, as it is while teaching, with the revealer's cover pulled 300 points down:");
+    const tapped = await call(it.client, 'try_steps', {
+      steps: [
+        { do: 'addShape', box: { x: 72, y: 120, width: 120, height: 40 } },
+        { do: 'addText', at: [220, 128], words: 'The joule' },
+        { do: 'setStartsHidden', id: 'o2', hidden: true },
+        { do: 'setTapTarget', button: 'o1', target: 'o2' },
+      ],
+      draw: { mode: 'teach', tapped: ['o1', 'o1', 'o1'] },
+    });
+    expect(textOf(tapped)).toContain('Page 1, as it is while teaching, after o1, o1 and o1 were tapped:');
+
     const area = await call(it.client, 'draw_pages', { lesson: id, pages: [1], area: [552, 1356] });
     expect(picturesIn(area)).toHaveLength(1);
     expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [9] }), 'There is no page 9. The lesson has 2.');

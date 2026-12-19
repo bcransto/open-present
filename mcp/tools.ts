@@ -124,6 +124,13 @@ function stepsShape(limits: Limits, fewest: number): Shape {
 const json = (value: unknown): CallToolResult['content'][number] => ({ type: 'text', text: JSON.stringify(value) });
 const refused = (words: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: words }] });
 
+/** How a page was drawn, in words, so that two pictures of one page can be told apart. */
+function asDrawn(how: HowToDraw): string {
+  const taps = how.tapped.length === 0 ? '' : `, after ${how.tapped.length === 1 ? `${how.tapped[0]} was` : `${how.tapped.slice(0, -1).join(', ')} and ${how.tapped.at(-1)} were`} tapped`;
+  const cover = how.cover === null ? '' : `, with the revealer's cover pulled ${how.cover} points down`;
+  return `as it is while ${how.mode === 'teach' ? 'teaching' : 'preparing'}${taps}${cover}`;
+}
+
 /** Pictures of pages of an open lesson, each after a line that says which page it is and how it is drawn. */
 async function picturesOf(lesson: OpenedLesson, asked: Drawing, limits: Limits): Promise<CallToolResult['content']> {
   const { pages } = await lesson.describe();
@@ -140,7 +147,7 @@ async function picturesOf(lesson: OpenedLesson, asked: Drawing, limits: Limits):
   const content: CallToolResult['content'] = [];
   for (const number of asked.pages ?? pages.map((page) => page.number)) {
     const picture = await lesson.picture(number, how);
-    content.push({ type: 'text', text: `Page ${number}, as it is while ${how.mode === 'teach' ? 'teaching' : 'preparing'}:` });
+    content.push({ type: 'text', text: `Page ${number}, ${asDrawn(how)}:` });
     content.push({ type: 'image', data: picture.toString('base64'), mimeType: 'image/png' });
   }
   return content;
