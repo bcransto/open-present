@@ -122,6 +122,8 @@ export class FakeGoogle {
   uploadAnswerFields: string[] | null = null;
   /** The fields given in the answer to a status query of a finished upload, whatever was asked, if set. */
   statusAnswerFields: string[] | null = null;
+  /** Versions left out when a file's versions are listed, by id, as Drive may not list every one. */
+  readonly revisionsLeftOut = new Set<string>();
   /** Whether a file's versions are listed newest first: Drive does not say in which order it lists them. */
   revisionsBackwards = false;
   /** How many times, once a file is next saved by an upload, its details leave out its MD5, as they might just after it is saved. */
@@ -414,7 +416,8 @@ export class FakeGoogle {
         const size = Math.min(Number(url.searchParams.get('pageSize') ?? 200), this.pageMost);
         const from = Number(url.searchParams.get('pageToken') ?? 0);
         const fields = listFields((url.searchParams.get('fields') ?? '').replace('revisions(', 'files('));
-        const all = this.revisionsBackwards ? [...file.revisions].reverse() : file.revisions;
+        const listed = file.revisions.filter((revision) => !this.revisionsLeftOut.has(revision.id));
+        const all = this.revisionsBackwards ? listed.reverse() : listed;
         const page = all.slice(from, from + size).map((revision) => {
           const known: Record<string, unknown> = { id: revision.id, md5Checksum: md5(revision.bytes), modifiedTime: revision.modifiedTime };
           return Object.fromEntries(Object.entries(known).filter(([key]) => fields.includes(key)));

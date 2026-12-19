@@ -326,6 +326,17 @@ describe('a folder in Google Drive', () => {
     await expect(drive.store.replace(drive.energy, bytes('more from Claude'), saved.revision)).rejects.toThrow('Energy.op is not that revision, so nothing was saved.');
   });
 
+  it('does not say a change was saved and then saved over when the version it was sent to is not among those Drive lists', async () => {
+    drive.google.saveElsewhere(drive.energy, bytes('newer'));
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.revisionsLeftOut.add(drive.google.files.get(drive.energy)!.revisions.at(-1)!.id);
+    // Sends what the lesson held before, which is among its versions, and is not saved.
+    drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
+    const refused = (await refusal(drive.store.replace(drive.energy, bytes('energy'), revision))) as Unavailable;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused.message).toContain('It is not known whether Energy.op was saved');
+  });
+
   it('tells a save that came between from one that did not, in whatever order Drive lists the versions', async () => {
     drive.google.revisionsBackwards = true;
     const { revision } = await drive.store.read(drive.energy);

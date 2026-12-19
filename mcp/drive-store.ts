@@ -454,14 +454,15 @@ export class DriveStore implements LessonStore {
       return { revision: ours, note: `It could not be found out whether another save of ${name} came in Drive at the same moment as this one. If one did, what it held is in the lesson's version history in Google Drive (Manage versions).` };
     }
     // Drive holds other than what was sent: saved and then saved over, if a version since the one looked at is it.
-    if (versions?.slice(checked + 1).some((each) => each.md5Checksum === ours)) {
+    // Without the one looked at among them, which versions came since is not known, and none is taken for it.
+    if (versions !== null && checked >= 0 && versions.slice(checked + 1).some((each) => each.md5Checksum === ours)) {
       return {
         // The revision of what was sent, as the reply describes it: a change made from it is refused, as the lesson is no longer that.
         revision: ours,
         note: `This change was saved, and another save of ${name} came in Drive just after it, so the lesson now holds that one, and this change is in its version history in Google Drive (Manage versions). The revision given is this change's, which the lesson is no longer: describe the lesson again before changing it.`,
       };
     }
-    if (versions === null) throw unknown(detail, null);
+    if (versions === null || checked < 0) throw unknown(detail, null);
     if (outcome.kind === 'lost') throw new Unavailable(`Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`, outcome.detail);
     throw new Error(`Google Drive says ${name} holds other than what was sent, as it was saved, and none of its versions since is what was sent: its MD5 is ${now.md5Checksum}.`);
   }
