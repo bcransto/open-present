@@ -25,6 +25,8 @@ export interface Io {
   out: (line: string) => void;
   err: (line: string) => void;
   openBrowser: (address: string) => void;
+  /** How long to wait before Google is first asked again, in milliseconds: a test's own, as nothing on the command line sets it. */
+  firstWait?: number;
 }
 
 /** The server, running. */
@@ -121,7 +123,7 @@ async function signingIn(args: string[], io: Io): Promise<void> {
   const signInFile = resolve(values['sign-in'] ?? SIGN_IN_FILE);
   await signIn({ clientFile: values.client === undefined ? undefined : resolve(values.client), signInFile, endpoints: io.endpoints, openBrowser: io.openBrowser, say: io.out, waitSeconds: 300 });
   if (values['drive-folder']) {
-    const store = DriveStore.on({ folder: folderIdOf(values['drive-folder']), access: new GoogleAccess(signInFile, io.endpoints), drive: io.endpoints.drive, seconds: 60, maxBytes: 32 * 1024 * 1024 });
+    const store = DriveStore.on({ folder: folderIdOf(values['drive-folder']), access: new GoogleAccess(signInFile, io.endpoints, io.firstWait), drive: io.endpoints.drive, seconds: 60, maxBytes: 32 * 1024 * 1024 });
     const name = await store.checkFolder();
     const lessons = await store.list();
     io.out(`It can see the Google Drive folder ${JSON.stringify(name)}, and ${lessons.length === 1 ? '1 lesson' : `${lessons.length} lessons`} in it.`);
@@ -146,7 +148,7 @@ async function storeOf(values: ReturnType<typeof given>, lessonBytes: number, io
   const folder = folderIdOf(values['drive-folder']);
   const store = DriveStore.on({
     folder,
-    access: new GoogleAccess(signInFile, io.endpoints),
+    access: new GoogleAccess(signInFile, io.endpoints, io.firstWait),
     drive: io.endpoints.drive,
     seconds: whole(values['drive-seconds'], 60, '--drive-seconds'),
     maxBytes: lessonBytes,

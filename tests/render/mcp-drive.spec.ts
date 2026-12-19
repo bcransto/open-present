@@ -212,7 +212,7 @@ test('never logs, keeps in the change log or gives back the client secret or a t
 
 test('prints none of the client secret or a token, as it starts with Drive out of reach and as it stops', async () => {
   const printed: string[] = [];
-  const io = { endpoints: google.endpoints, out: (line: string) => printed.push(line), err: (line: string) => printed.push(line), openBrowser: () => {} };
+  const io = { endpoints: google.endpoints, out: (line: string) => printed.push(line), err: (line: string) => printed.push(line), openBrowser: () => {}, firstWait: 20 };
   const started = [`--drive-folder`, lessons, '--sign-in', signInFile, '--changes', join(place, 'changes.log'), '--port', '0'];
   // Started as it should be, and with Drive turning the server down, which it prints with all that is known of it.
   for (const before of [() => {}, () => google.misbehave('about', ...Array.from({ length: 30 }, () => ({ status: 503 })))]) {
