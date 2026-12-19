@@ -367,10 +367,6 @@ export class GoogleAccess {
         tried.push(error.message);
         continue;
       }
-      if (response.status === 401) {
-        await response.body?.cancel();
-        throw new SignedOut(`Google Drive turned the server's sign-in down, so the server could not ${what}. ${signingIn(this.file, false)}`, `${what}: Drive answered 401 to a token just got`);
-      }
       if (!isPassing(response.status, '') && response.status !== 403) return response;
       // A 403 is only passing for some reasons, which its body says: it is read here, and the answer given back is made again from it.
       const body = new Uint8Array(await response.arrayBuffer().catch(() => new ArrayBuffer(0)));
