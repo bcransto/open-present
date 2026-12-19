@@ -259,6 +259,16 @@ describe('a folder in Google Drive', () => {
     expect(text(drive.google.files.get(drive.energy)!.revisions.at(-2)!.bytes)).toBe('changed in the app again');
   });
 
+  it('asks Drive what a lesson is once saved or made if the answer to the saving does not say', async () => {
+    drive.google.uploadAnswerFields = ['id', 'name'];
+    const { revision } = await drive.store.read(drive.energy);
+    const saved = await drive.store.replace(drive.energy, bytes('changed'), revision);
+    expect(saved.revision).toBe((await drive.store.read(drive.energy)).revision);
+    expect(saved.note).toBeUndefined();
+    const made = await drive.store.create('Momentum.op', bytes('momentum'));
+    expect(made.revision).toBe((await drive.store.read(made.id)).revision);
+  });
+
   it('refuses a save Drive will not take, in plain words, and saves nothing', async () => {
     const { revision } = await drive.store.read(drive.energy);
     drive.google.misbehave('upload', { status: 403, reason: 'storageQuotaExceeded' });

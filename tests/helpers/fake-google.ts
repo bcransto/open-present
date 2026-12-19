@@ -104,6 +104,8 @@ export class FakeGoogle {
   accessSeconds = 3600;
   /** The most files given in one page of a list, whatever is asked: Drive's is 1000. */
   pageMost = 1000;
+  /** The fields given in the answer to a finished upload, whatever was asked, if set: what Drive gives there is not written down. */
+  uploadAnswerFields: string[] | null = null;
   /** What the consent page grants, as a person can untick what they would not give. */
   granted = SCOPE;
 
@@ -374,7 +376,7 @@ export class FakeGoogle {
         const session = this.sessions.get(url.searchParams.get('upload_id') ?? '');
         if (!session) return failed(404, 'notFound');
         const range = request.headers['content-range'];
-        const finished = (): ReturnType<typeof json> => json(200, detailsOf(session.done!, session.fields));
+        const finished = (): ReturnType<typeof json> => json(200, detailsOf(session.done!, this.uploadAnswerFields ?? session.fields));
         if (session.done) return finished();
         let total: number;
         if (range === undefined) {

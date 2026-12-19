@@ -341,6 +341,15 @@ export class DriveStore implements LessonStore {
     throw unknown(`${what}: ${tried.join('; ')}`);
   }
 
+  /** A file as Drive has it once saved: as the answer to the saving says, or as Drive is asked if that does not say all. */
+  private async asSaved(file: DriveFile, by: number): Promise<DriveFile> {
+    if (typeof file.md5Checksum === 'string' && typeof file.headRevisionId === 'string' && Array.isArray(file.parents)) return file;
+    if (typeof file.id !== 'string' || !ID.test(file.id)) throw new Error('Google Drive gave no id of its own for a file just saved.');
+    const now = (await this.json(`look at ${file.name} once saved`, { url: `${this.drive}/drive/v3/files/${file.id}?fields=${SAVED_FIELDS}` }, by)) as DriveFile | null;
+    if (!now) throw new Error(`Google Drive says ${file.name}, just saved, is not there.`);
+    return now;
+  }
+
   /**
    * Whether the version before the one just saved is the one looked at just
    * before it was sent: if another came between, the caller is told. Asked
@@ -390,7 +399,7 @@ export class DriveStore implements LessonStore {
     // Looked at again, as late as can be, as Drive takes no condition on a save.
     const now = await this.lessonFile(id, by);
     if (now.md5Checksum !== revision) throw notThatRevision(now.name, revision);
-    const saved = await this.send(
+    const answered = await this.send(
       what,
       at,
       bytes,
@@ -401,6 +410,7 @@ export class DriveStore implements LessonStore {
           detail,
         ),
     );
+    const saved = await this.asSaved(answered, by);
     if (saved.md5Checksum !== md5Of(bytes) || typeof saved.headRevisionId !== 'string') {
       throw new Error(`Google Drive says ${now.name} holds other than what was sent, as it was saved: its MD5 is ${saved.md5Checksum}.`);
     }
@@ -429,7 +439,7 @@ export class DriveStore implements LessonStore {
     );
     // Looked at again, as late as can be, as Drive would make a second file of the name.
     if ((await taken()).length > 0) throw nameTaken(name);
-    const made = await this.send(
+    const answered = await this.send(
       what,
       at,
       bytes,
@@ -440,6 +450,7 @@ export class DriveStore implements LessonStore {
           detail,
         ),
     );
+    const made = await this.asSaved(answered, by);
     if (made.md5Checksum !== md5Of(bytes) || !made.parents?.includes(this.folder)) {
       throw new Error(`Google Drive says ${name}, as it was made, holds other than what was sent or is not in the folder.`);
     }
