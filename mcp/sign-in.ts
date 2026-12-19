@@ -30,7 +30,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { UsageError } from '../cli/engine.ts';
-import { ADMIN_STOPPED, SCOPE, SignedOut, fetchBy, readSignIn, reasonIn, writeSignIn } from './google.ts';
+import { ADMIN_STOPPED, SCOPE, SignedOut, fetchBy, readSignIn, reasonIn, sentOnTo, writeSignIn } from './google.ts';
 import type { Endpoints } from './google.ts';
 
 export interface SignInOptions {
@@ -199,6 +199,11 @@ async function kept(client: { clientId: string; clientSecret: string }, code: st
   ).catch(() => {
     throw new UsageError('Google could not be reached to finish the sign-in, so nothing was kept. Sign in again.');
   });
+  const elsewhere = sentOnTo(response, options.endpoints.token);
+  if (elsewhere !== null) {
+    await response.body?.cancel();
+    throw new UsageError(`Google answered the sign-in in a way the server does not expect, sending it on to ${elsewhere}, so nothing was kept. Sign in again in a while.`);
+  }
   if (!response.ok) {
     const { reason } = await reasonIn(response);
     if (reason === 'admin_policy_enforced') throw new UsageError(refusedWith(reason));

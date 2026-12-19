@@ -183,6 +183,18 @@ describe('access to Google with the sign-in', () => {
   });
 
 
+  it('says Google answered in a way it does not expect, and not that the sign-in was turned down, when asking for a token is sent on to another address', async () => {
+    await writeSignIn(file, signIn());
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    google.misbehave('token', { redirect: 'https://elsewhere.example.test/some/path?ask=x' });
+    const refused = (await refusal(access.accessToken(soon()))) as Unavailable;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused).not.toBeInstanceOf(SignedOut);
+    expect(refused.message).toContain('in a way the server does not expect');
+    expect(refused.detail).toContain('elsewhere.example.test');
+    expect(refused.detail).not.toContain('some/path');
+  });
+
   it('follows no answer that sends a request on to another address, so that its token goes nowhere else', async () => {
     const reached: Array<string | undefined> = [];
     const elsewhere = createServer((request, response) => {

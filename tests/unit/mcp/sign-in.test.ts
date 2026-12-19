@@ -127,6 +127,14 @@ describe('signing the server in', () => {
     expect(existsSync(signInFile)).toBe(false);
   });
 
+  it('keeps nothing, and says Google answered in a way it does not expect, when turning the code into a sign-in is sent on to another address', async () => {
+    google.misbehave('token', { redirect: 'https://elsewhere.example.test/some/path' });
+    const refused = (await refusal(signingIn((address) => comeBack(google.consent(address))))) as Error;
+    expect(refused).toBeInstanceOf(UsageError);
+    expect(refused.message).toBe('Google answered the sign-in in a way the server does not expect, sending it on to elsewhere.example.test, so nothing was kept. Sign in again in a while.');
+    expect(existsSync(signInFile)).toBe(false);
+  });
+
   it('keeps nothing when the code is not turned into a sign-in, as when it was not this sign-in’s', async () => {
     const refused = await refusal(
       signingIn(async (address) => {

@@ -78,6 +78,22 @@ export const ADMIN_STOPPED =
 /** A sign-in Google turned down, or none there is: told in plain words, with Google's word for why logged. */
 export class SignedOut extends Unavailable {}
 
+/**
+ * Where an answer sends its request on to, if it does: the host alone, as
+ * the rest of the address may hold what is not to be logged. Null for an
+ * answer that is no such sending on. Nothing of the server's follows one.
+ */
+export function sentOnTo(response: Response, from: string): string | null {
+  if (response.status < 300 || response.status >= 400) return null;
+  const to = response.headers.get('location');
+  if (!to) return 'no address';
+  try {
+    return new URL(to, from).host;
+  } catch {
+    return 'an address that is not one';
+  }
+}
+
 /** Reads the sign-in, if it is there and only its owner can read it. */
 export async function readSignIn(path: string): Promise<SignIn> {
   // A link is not followed: the file is the one named, as it was written.
@@ -280,6 +296,14 @@ export class GoogleAccess {
         const seconds = typeof got.expires_in === 'number' && got.expires_in > 0 ? got.expires_in : 3600;
         this.token = { value: got.access_token, until: Date.now() + seconds * 1000 };
         return got.access_token;
+      }
+      const elsewhere = sentOnTo(response, this.endpoints.token);
+      if (elsewhere !== null) {
+        await response.body?.cancel();
+        throw new Unavailable(
+          'Google answered the server, as it went to get a token for its sign-in, in a way the server does not expect, so it could not reach the lessons. Ask again in a while.',
+          `getting an access token: ${response.status}, sent on to ${elsewhere}`,
+        );
       }
       const { reason } = await reasonIn(response);
       tried.push(`${response.status} ${reason}`);
