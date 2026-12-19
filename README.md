@@ -1837,9 +1837,13 @@ down, and is to be tried by hand (see below). What the server cannot see, Drive 
 lesson put in the folder some other way, by Drive's own upload or by Google Drive for desktop, is
 not listed until it is opened once with OpenPresent from Drive. The folder is named by its id, not
 looked for by its name, so that no other folder of that name can be taken for it. When the server
-starts, and at each call until it has, it asks Drive for the folder: if Drive says there is none it
-can see, or it is not a folder, or it is in the bin, it says what to do, and does not start; the
-folder is not listed as if it were empty.
+starts, when it is signed in with `--drive-folder`, and each time a lesson is listed or made, it
+asks Drive for the folder: if Drive says there is none it can see, or it is not a folder, or it is
+in the bin, it says what to do, and at starting does not start; a folder put in the bin or no
+longer shared later is said to be so, and is never listed as if it were empty. A lesson read or
+saved is looked at by its own file, which must be in the folder. Only a folder in My Drive is
+taken: one in a shared drive is refused in plain words, at starting and at signing in, as its files
+are the shared drive's and not the teacher's, and the server is not built or tested for them.
 
 **What a lesson is, and what is never reached.** A lesson is a file directly in the folder, not in
 the bin, whose name ends in `.op` and does not start with a dot, and that is not a folder, a
@@ -1859,8 +1863,12 @@ before the steps are run, again after Drive has said where to send the lesson, t
 before it is sent, and Drive's list of the lesson's versions is read once it is saved. A save that
 came in the moment between, as the app saving the same lesson, is saved over, as in a folder; but
 the caller is told, and what that save held is in the lesson's version history in Drive (Manage
-versions), which keeps it for 30 days. If that list cannot be read, the caller is told that it
-could not be found out.
+versions). Drive keeps a file's old versions for 30 days, or fewer once it has 100 versions,
+whichever comes first. A save that comes just after the server's, before Drive has been asked how
+the server's went, is told as the change saved and then saved over, with the revision the lesson
+is now, and the change is in the version history. Drive does not say in which order it lists the
+versions, so they are put in the order they were made. If the list cannot be read, the caller is
+told that it could not be found out.
 
 **Two lessons of one name.** Drive lets a folder hold two files of one name. Both are listed, each
 with its own id. `create_lesson` refuses a name any lesson in the folder that the server can see
@@ -1873,14 +1881,21 @@ the name that the server cannot see is not known to it, and a second of that nam
 that, so that one that hangs leaves time to ask again. Drive's answers that it is too busy (403
 with `rateLimitExceeded` or `userRateLimitExceeded`, and 429) or failed of itself (500, 502, 503,
 504), and a network that is down, are asked again after a wait that doubles from half a second,
-with a part left to chance, five tries in all at most; then the call is refused in plain words, to
-ask again in a while. A lesson is sent to the address Drive gives for it (a resumable upload). If the
-answer to sending it does not come, Drive is asked how much of it came and whether it was saved,
-and what did not come is sent: so a save whose answer was lost is found to have been made, and is
-made once. If Drive cannot be asked that in time, the caller is told that it is not known whether
-it was saved, and how to find out; sending the same change again with the same revision is then
-safe, as one that was saved is refused as not that revision, and a lesson that was made is refused
-as a name that is taken.
+with a part left to chance: each request is made five times at most. An answer that stops part
+way is asked for again, five times at most, each of them so made, so that one list, look or page
+of versions is up to 25 requests. Sending a lesson is up to seven requests, each sending what has
+not come or asking how it went. All of it is within `--drive-seconds`; then the call is refused in
+plain words, to ask again in a while. A lesson is sent to the address Drive gives for it (a
+resumable upload). If the answer to sending it does not come, Drive is asked how much of it came
+and whether it was saved, and what did not come is sent: so a save whose answer was lost is found
+to have been made, and is made once. If Drive says all of it came but not that it was saved, it is
+asked again. If Drive says the address has run out, or will not take the rest, the server looks at
+what the lesson, or the folder, holds: it says the change was saved if the lesson holds what was
+sent, and that it was not if it does not. If Drive cannot be asked in time, or the sign-in is
+turned down part way, the caller is told that it is not known whether it was saved, how to find
+out, and, for the sign-in, how to sign the server in again; sending the same change again with the
+same revision is then safe, as one that was saved is refused as not that revision, and a lesson
+that was made is refused as a name that is taken.
 
 **The sign-in.** `sign-in` is Google's way for a program on a computer: the browser is opened at
 Google's page, and Google sends it back to a listener of the program's own, on `127.0.0.1` at a
@@ -1897,12 +1912,15 @@ goes on with no restart. It does not start at all without a sign-in, or with one
 **What it sends to Google, and keeps on this Mac.** It sends the sign-in and the client's secret
 to Google's token endpoint, and an access token with each request to Drive's API, at
 `www.googleapis.com`, and to nothing else: an answer that sends a request on to another address is
-not followed. It sends the lessons it saves and makes, with their names, and the folder's id. On
+not followed. Drive's documents name no host it sends a download on to, so a download sent
+elsewhere is refused as a fault, logged with the host it was sent to and no more of its address. It sends the lessons it saves and makes, with their names, and the folder's id. On
 this Mac it keeps the sign-in, which holds the client's id and secret and the standing permission
 (the refresh token), in `--sign-in`'s file, by default
 `~/Library/Application Support/OpenPresent/mcp-google-sign-in.json`, outside the repository,
-readable by its owner alone (mode 0600), in a folder made for its owner alone (0700). It refuses a
-file others could read, and does not follow a link to one. Neither the sign-in, the secret nor a
+readable by its owner alone (mode 0600). The folder it is in is made for its owner alone (0700)
+if it is not there; one that is there is left as it is. What is checked, each time the file is
+read, is the file's own: it refuses one that others could read or change, or that is not its
+owner's, and does not follow a link to one. Neither the sign-in, the secret nor a
 token is logged, put in the change log or given to a caller; what is logged of what Google said is
 its status and its word for why. Anyone who can read that file can reach every lesson in the
 folder as the server does, and any other file the app was given, so it is never to be copied off
@@ -1918,6 +1936,8 @@ lose which files the app was given: it is for a sign-in file someone else may ha
 - That `describe_lesson`, `change_lesson` and `create_lesson` work on the real folder, that a
   lesson changed by the server opens in the app, that one changed in the app since it was described
   is refused, and that one made by the server can be opened from Drive with Open with.
+- That Drive sends a lesson's bytes itself when they are asked for, and not on to another address,
+  which the server would refuse: `describe_lesson` on the real folder says.
 - That Drive's version history of a lesson can be read with `drive.file`: a save through the server
   that says it could not be found out whether another save came at the same moment means it cannot.
 - That the sign-in still works more than seven days after it was made. Google says a sign-in made
@@ -2020,7 +2040,9 @@ lose which files the app was given: it is for a sign-in file someone else may ha
   tests hold the Drive store, the sign-in and the access tokens, all against a fake Google in
   `tests/helpers/fake-google.ts` that answers as Drive's API does for the calls the server makes,
   sees only what the app may under `drive.file`, and can be told to be busy, fail, hang, stop part
-  way or lose an answer. What every store holds to is one set of tests,
+  way, lose an answer or the upload address, send a download elsewhere, leave fields out of an
+  answer or list versions in either order. Its client secret and tokens say what they are, and the
+  tests check that no log, change log, reply, refusal or printed line holds one. What every store holds to is one set of tests,
   `tests/unit/mcp/store-contract.ts`, run on both kinds. Nothing in the tests reaches the real
   Google, so what the fake was written from, and the checks listed under
   [The lessons in Google Drive](#the-lessons-in-google-drive), are what has to be tried by hand.
