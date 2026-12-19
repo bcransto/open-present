@@ -70,7 +70,7 @@ describe('the sign-in kept on this Mac', () => {
   it('when there is none, says how to sign in', async () => {
     const refused = await refusal(new GoogleAccess(file, google.endpoints, 20).accessToken(soon()));
     expect(refused).toBeInstanceOf(SignedOut);
-    expect((refused as Error).message).toContain('npm run mcp -- sign-in --client');
+    expect((refused as Error).message).toContain(`npm run mcp -- sign-in --client <the client file from Google> --sign-in "${file}"`);
   });
 });
 
@@ -114,7 +114,8 @@ describe('access to Google with the sign-in', () => {
     expect(refused).toBeInstanceOf(SignedOut);
     expect((refused as Error).message).toContain('sign-in to Google Drive was turned down');
     expect((refused as Error).message).toContain('npm run mcp -- sign-in');
-    // The client is kept with the sign-in: its file is not asked for again.
+    // The client is kept with the sign-in: its file is not asked for again. And the sign-in is to go where this server reads it.
+    expect((refused as Error).message).toContain(`with: npm run mcp -- sign-in --sign-in "${file}"`);
     expect((refused as Error).message).not.toContain('--client');
     expect((refused as Unavailable).detail).toContain('invalid_grant');
     expect(saidOf(refused)).not.toContain(kept.refreshToken);

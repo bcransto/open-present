@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { UsageError } from '../cli/engine.ts';
 import { Unavailable } from './store.ts';
 
@@ -55,9 +55,17 @@ export interface SignIn {
 /** What a sign-in file says it is, so that no other file is taken for one. */
 const KIND = 'openpresent-mcp-google-sign-in';
 
-/** How to sign in the first time, with the client's file, and again, with the client kept with the sign-in. */
-const SIGN_IN_FIRST = 'on the Mac it runs on, with: npm run mcp -- sign-in --client <the client file from Google>';
-const SIGN_IN_AGAIN = 'Whoever runs the server must sign it in again, on the Mac it runs on, with: npm run mcp -- sign-in';
+/**
+ * How to sign in, for a server that keeps its sign-in at `path`: the first
+ * time, with the client's file, and again, with the client kept with the
+ * sign-in. A sign-in kept anywhere but where it is kept if no other place is
+ * named is named, so that the one made is the one the server reads.
+ */
+function signingIn(path: string, first: boolean): string {
+  const named = resolve(path) === SIGN_IN_FILE ? '' : ` --sign-in ${JSON.stringify(path)}`;
+  const command = `npm run mcp -- sign-in${first ? ' --client <the client file from Google>' : ''}${named}`;
+  return first ? `Whoever runs the server must sign it in, on the Mac it runs on, with: ${command}` : `Whoever runs the server must sign it in again, on the Mac it runs on, with: ${command}`;
+}
 
 /** A sign-in Google turned down, or none there is: told in plain words, with Google's word for why logged. */
 export class SignedOut extends Unavailable {}
@@ -66,7 +74,7 @@ export class SignedOut extends Unavailable {}
 export async function readSignIn(path: string): Promise<SignIn> {
   // A link is not followed: the file is the one named, as it was written.
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') throw new SignedOut(`The server has no sign-in to Google Drive: none is kept at ${path}. Whoever runs the server must sign it in, ${SIGN_IN_FIRST}`, `no sign-in file at ${path}`);
+    if (error.code === 'ENOENT') throw new SignedOut(`The server has no sign-in to Google Drive: none is kept at ${path}. ${signingIn(path, true)}`, `no sign-in file at ${path}`);
     throw error;
   });
   try {
@@ -79,11 +87,11 @@ export async function readSignIn(path: string): Promise<SignIn> {
     const kept = JSON.parse(await file.readFile('utf8')) as Record<string, unknown>;
     const { kind, client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken } = kept;
     if (kind !== KIND || typeof clientId !== 'string' || typeof clientSecret !== 'string' || typeof refreshToken !== 'string') {
-      throw new UsageError(`${path} is not a sign-in the server made. Whoever runs the server must sign it in, ${SIGN_IN_FIRST}`);
+      throw new UsageError(`${path} is not a sign-in the server made. ${signingIn(path, true)}`);
     }
     return { clientId, clientSecret, refreshToken };
   } catch (error) {
-    if (error instanceof SyntaxError) throw new UsageError(`${path} is not a sign-in the server made. Whoever runs the server must sign it in, ${SIGN_IN_FIRST}`);
+    if (error instanceof SyntaxError) throw new UsageError(`${path} is not a sign-in the server made. ${signingIn(path, true)}`);
     throw error;
   } finally {
     await file.close();
@@ -254,7 +262,7 @@ export class GoogleAccess {
         const got = (await response.json().catch(() => null)) as { access_token?: unknown; expires_in?: unknown; scope?: unknown } | null;
         if (typeof got?.access_token !== 'string') throw new Error('Google gave no access token for the sign-in.');
         if (typeof got.scope === 'string' && !got.scope.split(' ').includes(SCOPE)) {
-          throw new SignedOut(`The server's sign-in to Google does not let it reach the lessons in Drive. ${SIGN_IN_AGAIN}, and leave Drive ticked when Google asks.`, `the sign-in's scope is ${got.scope}`);
+          throw new SignedOut(`The server's sign-in to Google does not let it reach the lessons in Drive. ${signingIn(this.file, false)}, and leave Drive ticked when Google asks.`, `the sign-in's scope is ${got.scope}`);
         }
         const seconds = typeof got.expires_in === 'number' && got.expires_in > 0 ? got.expires_in : 3600;
         this.token = { value: got.access_token, until: Date.now() + seconds * 1000 };
@@ -265,7 +273,7 @@ export class GoogleAccess {
       if (isPassing(response.status, reason)) continue;
       // Turned down: run out, taken back, the client deleted or its secret changed, or the app blocked by the school.
       throw new SignedOut(
-        `The server's sign-in to Google Drive was turned down: it has run out, or was taken back, or the school's Google admin has stopped the app. So it cannot reach the lessons. ${SIGN_IN_AGAIN}`,
+        `The server's sign-in to Google Drive was turned down: it has run out, or was taken back, or the school's Google admin has stopped the app. So it cannot reach the lessons. ${signingIn(this.file, false)}`,
         `Google turned the sign-in down: ${response.status} ${reason}`,
       );
     }
@@ -316,7 +324,7 @@ export class GoogleAccess {
       }
       if (response.status === 401) {
         await response.body?.cancel();
-        throw new SignedOut(`Google Drive turned the server's sign-in down, so the server could not ${what}. ${SIGN_IN_AGAIN}`, `${what}: Drive answered 401 to a token just got`);
+        throw new SignedOut(`Google Drive turned the server's sign-in down, so the server could not ${what}. ${signingIn(this.file, false)}`, `${what}: Drive answered 401 to a token just got`);
       }
       if (!isPassing(response.status, '') && response.status !== 403) return response;
       // A 403 is only passing for some reasons, which its body says: it is read here, and the answer given back is made again from it.
