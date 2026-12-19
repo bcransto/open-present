@@ -31,6 +31,7 @@ const USAGE = `Usage:
   --max-list 10000           the most in any one list in a request, such as a stroke's points
   --max-steps 1000           the most steps in one call
   --max-pages 10             the most pages drawn in one call
+  --max-megapixels 16        the most pixels drawn in one call, in millions, for all its pictures
   --max-seconds 120          the longest a call may take, from when its turn comes`;
 
 /** A whole number above 0, from the command line, or what it is if not given. */
@@ -54,6 +55,7 @@ function given() {
         'max-list': { type: 'string' },
         'max-steps': { type: 'string' },
         'max-pages': { type: 'string' },
+        'max-megapixels': { type: 'string' },
         'max-seconds': { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
@@ -74,6 +76,7 @@ async function main(): Promise<void> {
     listItems: whole(values['max-list'], 10_000, '--max-list'),
     steps: whole(values['max-steps'], 1000, '--max-steps'),
     pages: whole(values['max-pages'], 10, '--max-pages'),
+    megapixels: whole(values['max-megapixels'], 16, '--max-megapixels'),
     callSeconds: whole(values['max-seconds'], 120, '--max-seconds'),
   };
   // 0 takes any port that is free, as a test does: the address the server prints says which.

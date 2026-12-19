@@ -1636,6 +1636,7 @@ finishes the requests it has taken and closes Chrome. Its faults are written to 
 | `--max-list` | 10000 | the most in any one list in a request, such as a stroke's points, or in a set of fields |
 | `--max-steps` | 1000 | the most steps in one call |
 | `--max-pages` | 10 | the most pages drawn in one call |
+| `--max-megapixels` | 16 | the most pixels drawn in one call, in millions, for all its pictures together. It is worked out from each page's size before any is drawn, as a picture takes room for every pixel while it is made. |
 | `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes |
 
 A request is read, and looked over, before anything else has it. It is refused if it is larger

@@ -97,7 +97,7 @@ async function serve(limits: Partial<Limits> = {}) {
     port: 0,
     store,
     changes: await ChangeLog.open(place.changes),
-    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, callSeconds: 60, ...limits },
+    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, megapixels: 16, callSeconds: 60, ...limits },
     logFault: (line) => faults.push(line),
   });
   const client = await connect(server);
@@ -466,7 +466,7 @@ test.describe('in ordinary use', () => {
     expect(picturesIn(await call(it.client, 'draw_pages', { lesson: id, pages: [1] }))).toHaveLength(1);
   });
 
-  test('keeps to its limits: steps in a call, pages drawn in a call, and the size of a request', async () => {
+  test('keeps to its limits: steps in a call, pages and pixels drawn in a call, and the size of a request', async () => {
     const id = await idOf(it.client, 'All Objects.op');
     const many = Array.from({ length: 51 }, () => ({ do: 'addBlankPage' }));
     expectRefused(await call(it.client, 'try_steps', { steps: many }), 'steps can have at most 50 in it, not 51.');
@@ -474,6 +474,19 @@ test.describe('in ordinary use', () => {
     // A lesson of more pages than are drawn in one call has to be told which.
     expectRefused(await call(it.client, 'try_steps', { steps: many.slice(0, 3), draw: {} }), 'The lesson has 4 pages, and at most 3 are drawn in one call: say which, with "pages".');
     expect(picturesIn(await call(it.client, 'try_steps', { steps: many.slice(0, 3), draw: { pages: [2, 3, 4] } }))).toHaveLength(3);
+
+    // What a page is drawn after, which every picture's caption says again.
+    expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [1], mode: 'teach', tapped: Array.from({ length: 101 }, () => 'o1') }), 'tapped can have at most 100 in it, not 101.');
+    expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [1], mode: 'teach', tapped: ['o'.repeat(201)] }), 'tapped[0] must be string (at most 200 letters)');
+    // And how many pixels are drawn in one call, from the size of each page, before any is drawn: here a
+    // Letter page upright, 6000 by 7765, and one on its side, 6000 by 4636.
+    expectRefused(
+      await call(it.client, 'draw_pages', { lesson: id, pages: [1, 2], width: 2000, density: 3 }),
+      'Drawn so, the pictures would have 74.4 million pixels between them, and at most 16 million are drawn in one call: draw fewer pages, or draw them smaller or less sharp.',
+    );
+    expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [1], area: [4000, 4000], density: 3 }), 'the pictures would have 144 million pixels between them');
+    expectRefused(await call(it.client, 'try_steps', { steps: [{ do: 'addBlankPage' }], draw: { pages: [1], width: 2000, density: 3 } }), 'the pictures would have 46.6 million pixels between them');
+    expect(picturesIn(await call(it.client, 'draw_pages', { lesson: id, pages: [1, 2], width: 2000 })).map(widthOf)).toEqual([2000, 2000]);
 
     const huge = [{ do: 'addText', at: [72, 60], words: 'x'.repeat(300 * 1024) }];
     await expect(call(it.client, 'try_steps', { steps: huge })).rejects.toThrow(/413|too large/i);

@@ -35,6 +35,8 @@ export interface Limits {
   steps: number;
   /** The most pages drawn in one call. */
   pages: number;
+  /** The most pixels drawn in one call, in millions, for all its pictures together. */
+  megapixels: number;
   /** The longest a call may take at the engine, in seconds, from when its turn comes. */
   callSeconds: number;
 }
@@ -71,6 +73,7 @@ const checker: jsonSchemaValidator = {
 const object = (properties: Record<string, Shape>, required: string[] = []): Shape => ({ type: 'object', properties, required, additionalProperties: false });
 
 const LESSON: Shape = { type: 'string', maxLength: 200, description: 'The id of a lesson, as list_lessons gives it.' };
+const LESSON_OBJECT: Shape = { type: 'string', maxLength: 200 };
 
 /** How pages are to be drawn: the choices the command line tool's draw has. */
 function drawing(limits: Limits): Record<string, Shape> {
@@ -84,7 +87,8 @@ function drawing(limits: Limits): Record<string, Shape> {
       description: `Which pages, counting from 1. Left out, every page, for a lesson of no more than ${limits.pages}.`,
     },
     mode: { enum: ['prep', 'teach'], description: 'As the page is while preparing, the default, or while teaching. While teaching, what was moved in class is where it was moved to, and what starts hidden is not shown.' },
-    tapped: { type: 'array', items: { type: 'string' }, description: 'While teaching, the ids of the buttons that have been tapped, in order: the page is drawn as the taps leave it.' },
+    // Every picture's caption names each tap, so the taps are bounded as what is said again with each page.
+    tapped: { type: 'array', items: LESSON_OBJECT, maxItems: 100, description: 'While teaching, the ids of the buttons that have been tapped, in order: the page is drawn as the taps leave it.' },
     cover: { type: 'number', minimum: 0, description: 'While teaching, with the revealer on: how far down the page its cover has been pulled, in points. 0 covers the whole page.' },
     width: { type: 'number', minimum: 1, maximum: 2000, description: 'How wide the page is drawn, in CSS pixels: 612 if neither this nor area is given.' },
     area: {
@@ -133,11 +137,32 @@ function asDrawn(how: HowToDraw): string {
   return `as it is while ${how.mode === 'teach' ? 'teaching' : 'preparing'}${taps}${cover}`;
 }
 
+/**
+ * How many pixels a page's picture has at most, drawn as asked: drawn to a
+ * width, its own shape that wide; drawn in an area, the area, as the page is
+ * drawn within it. A picture takes room for every pixel while it is made,
+ * and longer to make the more it has.
+ */
+function pixelsOf(size: readonly [width: number, height: number], asked: Drawing): number {
+  const density = asked.density ?? 1;
+  if (asked.area) return asked.area[0] * asked.area[1] * density * density;
+  const width = asked.width ?? 612;
+  return width * density * ((width * size[1]) / size[0]) * density;
+}
+
 /** Pictures of pages of an open lesson, each after a line that says which page it is and how it is drawn. */
 async function picturesOf(lesson: OpenedLesson, asked: Drawing, limits: Limits): Promise<CallToolResult['content']> {
   const { pages } = await lesson.describe();
   if (!asked.pages && pages.length > limits.pages) {
     throw new UsageError(`The lesson has ${pages.length} pages, and at most ${limits.pages} are drawn in one call: say which, with "pages".`);
+  }
+  // A page that is not there is left for the engine to refuse, in its own words.
+  const drawn = pages.filter((page) => !asked.pages || asked.pages.includes(page.number));
+  const pixels = drawn.reduce((total, page) => total + pixelsOf(page.size, asked), 0);
+  if (pixels > limits.megapixels * 1_000_000) {
+    throw new UsageError(
+      `Drawn so, the pictures would have ${Number((pixels / 1_000_000).toFixed(1))} million pixels between them, and at most ${limits.megapixels} million are drawn in one call: draw fewer pages, or draw them smaller or less sharp.`,
+    );
   }
   const how: HowToDraw = {
     mode: asked.mode ?? 'prep',
