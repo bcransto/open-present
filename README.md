@@ -1769,7 +1769,9 @@ What the server opens on this Mac, while it runs:
 
 Each change saved is logged, as a line of JSON: when, the store it went to (`the folder ...` or
 `the Google Drive folder <id>`), the lesson's id and name, the tool, and the steps. In Drive the
-lesson's id is its file's id. Nothing else of the lesson is.
+lesson's id is its file's id, or null for a new lesson whose id Drive did not say. A change that
+may or may not have been saved, as Drive could not say which, is logged with `"saved": "not
+known"`. Nothing else of the lesson is.
 
 Known limits:
 
@@ -1867,9 +1869,10 @@ versions). Drive keeps a file's old versions for 30 days, or fewer once it has 1
 whichever comes first. A save that comes just after the server's, before Drive has been asked how
 the server's went, is told as the change saved and then saved over, and the change is in the
 version history. The revision given then is the change's, as the reply describes it, so that a
-change made from it without describing the lesson again is refused as not that revision. Drive does not say in which order it lists the
-versions, so they are put in the order they were made. If the list cannot be read, the caller is
-told that it could not be found out.
+change made from it without describing the lesson again is refused as not that revision. Drive
+does not say in which order it lists the versions, so they are put in the order they were made. If
+the list cannot be read, or lacks the version looked at, the caller is told that it could not be
+found out.
 
 **Two lessons of one name.** Drive lets a folder hold two files of one name. Both are listed, each
 with its own id. `create_lesson` refuses a name any lesson in the folder that the server can see
@@ -1890,17 +1893,40 @@ plain words, to ask again in a while. A lesson is sent to the address Drive give
 resumable upload). If the answer to sending it does not come, Drive is asked how much of it came
 and whether it was saved, and what did not come is sent: so a save whose answer was lost is found
 to have been made, and is made once. If Drive says all of it came but not that it was saved, it is
-asked again. A new lesson is made with an id Drive gives out first for a file to be made with
-(`files.generateIds`), which Drive makes a file with once at most. If Drive says the address has
-run out, or will not take the rest, the server looks at what the lesson holds, or for the file of
-the id it made the new one with: it says the change was saved, or the lesson made, if that holds
-what was sent, and that it was not if it does not, or there is no such file; no other file of the
-name is taken for it. If Drive cannot be asked in time, or the sign-in is turned down part way,
-the caller is told that it is not known whether it was saved or made, how to find out (describe
-the lesson, or list the lessons), and, for the sign-in, how to sign the server in again; sending
-the same change again with the same revision is then safe, as one that was saved is refused as not
-that revision, and making the same lesson again is safe, as one that was made is refused as a name
-that is taken.
+asked again. A new lesson is sent with an id Drive gives out first for a file to be made with
+(`files.generateIds`), which Drive makes a file with once at most; but the lesson's id is the one
+Drive's answer gives, as Drive does not say that it keeps to the one asked for.
+
+What the caller is then told, and what the change log has, is decided in one place
+(`mcp/outcome.ts`), from whether the lesson was changed: yes, no, or not known.
+
+- **Yes**, whenever Drive said it was saved, or what the lesson holds, or a version of it since the
+  one looked at, is what was sent. The revision given is that of what was sent, and the change is
+  logged. Beside it the caller is told, as it was:
+  - another save came just before it;
+  - another came just after, so the lesson now holds that one;
+  - whether another came could not be found out, as the versions could not be read, or lack the
+    one looked at;
+  - what Drive held afterwards could not be looked at;
+  - for a new lesson, that another of the name was made at the same moment, or that Drive did not
+    say its id;
+  - and the server needs signing in again, if that is why.
+- **No**, when Drive lost the sending and the lesson, and its versions since the one looked at, do
+  not hold what was sent. Nothing is logged.
+- **Not known**, when Drive cannot be asked in time, the sign-in is turned down part way, or what
+  the lesson or its versions hold cannot be found out: for a change whose lesson now holds other
+  than was sent, when the versions cannot be read or lack the one looked at; for a new lesson
+  whose answer was lost, when there is no file of the id asked for, as Drive may have made it under
+  one of its own. The caller is told how to find out (describe the lesson, or list the lessons),
+  and how to sign the server in again if that is why. The change is logged, marked as not known,
+  as it may have been made.
+
+A fault, logged and not told as anything but a fault, is Drive's answer to the sending giving
+another MD5 than that of what was sent, or the file of the id asked for, for a new lesson, holding
+other than was sent. Sending the same change again with the same revision is always safe, as one
+that was saved is refused as not that revision, and so is making the same lesson again, as one that
+was made is refused as a name that is taken. `tests/unit/mcp/save-outcomes.test.ts` holds every way
+this can come out as a row, each against what Drive then holds.
 
 **The sign-in.** `sign-in` is Google's way for a program on a computer: the browser is opened at
 Google's page, and Google sends it back to a listener of the program's own, on `127.0.0.1` at a
@@ -1945,8 +1971,11 @@ lose which files the app was given: it is for a sign-in file someone else may ha
   which the server would refuse: `describe_lesson` on the real folder says.
 - That Drive makes a lesson with the id it gave out, sent in a resumable upload's details: its
   documents say such ids can be given in requests that make files, and do not say so of a
-  resumable upload in so many words. `create_lesson` on the real folder says; if it is refused,
-  the server cannot make lessons.
+  resumable upload in so many words. If Drive takes the id and makes the file under another, the
+  server still gives the one Drive's answer says, but a lesson whose answer is lost is then told
+  as not known. `create_lesson` on the real folder says whether the request is taken; if it is
+  refused, the server cannot make lessons. Whether Drive kept to the id cannot be seen from
+  outside, and matters only for a lesson whose answer is lost.
 - That Drive's version history of a lesson can be read with `drive.file`: a save through the server
   that says it could not be found out whether another save came at the same moment means it cannot.
 - That the sign-in still works more than seven days after it was made. Google says a sign-in made
