@@ -55,8 +55,9 @@ export interface SignIn {
 /** What a sign-in file says it is, so that no other file is taken for one. */
 const KIND = 'openpresent-mcp-google-sign-in';
 
-/** How to sign in again, as every refusal of the sign-in says. */
-const SIGN_IN_AGAIN = 'Whoever runs the server must sign it in again, on the Mac it runs on, with: npm run mcp -- sign-in --client <the client file from Google>';
+/** How to sign in, as every refusal of the sign-in says. */
+const SIGN_IN_COMMAND = 'on the Mac it runs on, with: npm run mcp -- sign-in --client <the client file from Google>';
+const SIGN_IN_AGAIN = `Whoever runs the server must sign it in again, ${SIGN_IN_COMMAND}`;
 
 /** A sign-in Google turned down, or none there is: told in plain words, with Google's word for why logged. */
 export class SignedOut extends Unavailable {}
@@ -65,7 +66,7 @@ export class SignedOut extends Unavailable {}
 export async function readSignIn(path: string): Promise<SignIn> {
   // A link is not followed: the file is the one named, as it was written.
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') throw new SignedOut(`The server has no sign-in to Google Drive: none is kept at ${path}. ${SIGN_IN_AGAIN}`, `no sign-in file at ${path}`);
+    if (error.code === 'ENOENT') throw new SignedOut(`The server has no sign-in to Google Drive: none is kept at ${path}. Whoever runs the server must sign it in, ${SIGN_IN_COMMAND}`, `no sign-in file at ${path}`);
     throw error;
   });
   try {

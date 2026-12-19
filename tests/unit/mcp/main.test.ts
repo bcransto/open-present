@@ -1,0 +1,57 @@
+import { execFile } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+/**
+ * The MCP server's command line, run as npm runs it, for what it refuses
+ * before it reaches Google or starts an engine. Serving, on a folder, is
+ * tested in tests/render/mcp.spec.ts; on Drive, in mcp-drive.spec.ts.
+ */
+
+let place: string;
+beforeEach(() => {
+  place = mkdtempSync(join(tmpdir(), 'op-main-'));
+});
+afterEach(() => rmSync(place, { recursive: true, force: true }));
+
+function run(...args: string[]): Promise<{ code: number; out: string; err: string }> {
+  return new Promise((done) => {
+    execFile(process.execPath, ['mcp/main.ts', ...args], { timeout: 30_000 }, (error, out, err) => done({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out, err }));
+  });
+}
+
+describe('the MCP server from the command line', () => {
+  it('says how to keep the lessons in Google Drive and how to sign in', async () => {
+    const { code, out } = await run('--help');
+    expect(code).toBe(0);
+    expect(out).toContain('npm run mcp -- --drive-folder <id> --changes <file> [options]');
+    expect(out).toContain('npm run mcp -- sign-in --client <file>');
+    expect(out).toContain('--drive-seconds 60');
+  });
+
+  it('keeps the lessons in one place, and asks which', async () => {
+    const changes = join(place, 'changes.log');
+    expect((await run('--lessons', place, '--drive-folder', 'abc', '--changes', changes)).err).toContain('Give --lessons or --drive-folder, not both.');
+    expect((await run('--changes', changes)).err).toContain('Say which folder of lessons to keep, with --lessons or --drive-folder.');
+  });
+
+  it('does not start on Drive without a sign-in, or with one that others could read, and says what to do', async () => {
+    const changes = join(place, 'changes.log');
+    const none = await run('--drive-folder', 'abc', '--changes', changes, '--sign-in', join(place, 'none.json'));
+    expect(none.code).toBe(1);
+    expect(none.err).toContain(`The server has no sign-in to Google Drive: none is kept at ${join(place, 'none.json')}. Whoever runs the server must sign it in, on the Mac it runs on, with: npm run mcp -- sign-in --client`);
+    const open = join(place, 'open.json');
+    writeFileSync(open, '{}', { mode: 0o644 });
+    expect((await run('--drive-folder', 'abc', '--changes', changes, '--sign-in', open)).err).toContain('could be read or changed by someone other than you');
+  });
+
+  it('signs in only with a client file of the kind Desktop app', async () => {
+    expect((await run('sign-in')).err).toContain('Say which client file from Google to sign in with, with --client.');
+    expect((await run('sign-in', '--client', join(place, 'none.json'))).err).toContain('There is no client file at');
+    const web = join(place, 'web.json');
+    writeFileSync(web, JSON.stringify({ web: { client_id: 'x.apps.googleusercontent.com', client_secret: 'y' } }));
+    expect((await run('sign-in', '--client', web)).err).toContain('is for a client of the kind Web application');
+  });
+});
