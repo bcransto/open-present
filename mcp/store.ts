@@ -14,6 +14,7 @@ import { link, open, readdir, realpath, rename, rm, stat } from 'node:fs/promise
 import { join } from 'node:path';
 import { UsageError } from '../cli/engine.ts';
 import { LESSON_EXTENSION, forFileName, isLessonFileName } from '../src/model/file-name.ts';
+import type { Outcome } from './outcome.ts';
 
 /** A lesson in the store, as it is listed. */
 export interface StoredLesson {
@@ -34,21 +35,6 @@ export interface ReadLesson extends SavedLesson {
   bytes: Uint8Array;
 }
 
-/** What came of saving a lesson. */
-export interface Saved {
-  /** The revision the lesson now is. */
-  revision: string;
-  /**
-   * What the caller is to be told of the saving beside that it was done, in
-   * plain words, when the store knows something they would want to: that
-   * another save came at the same moment, say. Left out when there is nothing.
-   */
-  note?: string;
-}
-
-/** A lesson as it was made. */
-export type MadeLesson = SavedLesson & Pick<Saved, 'note'>;
-
 /**
  * The lessons, kept somewhere. What it is asked that it cannot do because of
  * what was asked, such as a lesson that is not there or a name that is taken,
@@ -65,9 +51,9 @@ export interface LessonStore {
    * revision given, in which case it is left as it is and that is refused
    * (see notThatRevision): whatever changed it would be lost.
    */
-  replace(id: string, bytes: Uint8Array, revision: string): Promise<Saved>;
+  replace(id: string, bytes: Uint8Array, revision: string): Promise<Outcome>;
   /** Keeps a new lesson under a name. A lesson that has the name already is never written over: that is refused. */
-  create(name: string, bytes: Uint8Array): Promise<MadeLesson>;
+  create(name: string, bytes: Uint8Array): Promise<Outcome>;
 }
 
 /**
@@ -217,7 +203,7 @@ export class FolderStore implements LessonStore {
     return name;
   }
 
-  async replace(id: string, bytes: Uint8Array, revision: string): Promise<Saved> {
+  async replace(id: string, bytes: Uint8Array, revision: string): Promise<Outcome> {
     const lesson = await this.find(id);
     const now = await this.bytesOf(lesson.name);
     if (!now) throw notThere(id);
@@ -231,10 +217,11 @@ export class FolderStore implements LessonStore {
       await rm(join(this.folder, beside), { force: true });
       throw error;
     }
-    return { revision: revisionOf(bytes) };
+    // A file put in place on this Mac's disk is saved, or the move above threw.
+    return { changed: 'yes', id, name: lesson.name, revision: revisionOf(bytes), told: [], detail: '' };
   }
 
-  async create(name: string, bytes: Uint8Array): Promise<MadeLesson> {
+  async create(name: string, bytes: Uint8Array): Promise<Outcome> {
     checkNewName(name);
     const beside = await this.written(bytes);
     try {
@@ -247,6 +234,6 @@ export class FolderStore implements LessonStore {
     } finally {
       await rm(join(this.folder, beside), { force: true });
     }
-    return { id: idOf(name), name, revision: revisionOf(bytes) };
+    return { changed: 'yes', id: idOf(name), name, revision: revisionOf(bytes), told: [], detail: '' };
   }
 }

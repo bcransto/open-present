@@ -124,6 +124,10 @@ export class FakeGoogle {
   uploadAnswerFields: string[] | null = null;
   /** The fields given in the answer to a status query of a finished upload, whatever was asked, if set. */
   statusAnswerFields: string[] | null = null;
+  /** Whether a file is made under an id of Drive's own, whatever id it was asked to be made with: Drive does not say that it keeps to it. */
+  ignoreChosenIds = false;
+  /** The MD5 the answer to a finished sending says, if set, whatever was saved. */
+  uploadAnswerMd5: string | null = null;
   /** Every id Drive gave out for files to be made with. */
   readonly generated = new Set<string>();
   /** Versions left out when a file's versions are listed, by id, as Drive may not list every one. */
@@ -447,7 +451,7 @@ export class FakeGoogle {
           session.fileId = file.id;
         } else {
           const meta = JSON.parse(new TextDecoder().decode(body)) as { id?: string; name?: string; parents?: string[] };
-          if (meta.id !== undefined) {
+          if (meta.id !== undefined && !this.ignoreChosenIds) {
             if (!this.generated.has(meta.id)) return failed(400, 'invalidParameter');
             // Made with it already: Drive says so, and makes no second file.
             if (this.files.has(meta.id)) return failed(409, 'conflict');
@@ -501,7 +505,11 @@ export class FakeGoogle {
           return { status: 308, headers: { range: `bytes=0-${total - 1}`, 'content-length': '0' }, body: new Uint8Array() };
         }
         this.commit(session);
-        return finished();
+        const answered = finished();
+        if (this.uploadAnswerMd5 === null) return answered;
+        // An answer to the sending that says other bytes were saved than were sent, as Drive is not known to give.
+        const told = JSON.parse(new TextDecoder().decode(answered.body)) as Record<string, unknown>;
+        return json(200, { ...told, md5Checksum: this.uploadAnswerMd5 });
       }
     }
   }

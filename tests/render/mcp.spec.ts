@@ -17,6 +17,7 @@ import type { Engine } from '../../cli/engine.ts';
 import { ChangeLog } from '../../mcp/change-log.ts';
 import { startServer } from '../../mcp/server.ts';
 import type { Limits, RunningServer } from '../../mcp/server.ts';
+import type { Outcome } from '../../mcp/outcome.ts';
 import { FolderStore, Unavailable } from '../../mcp/store.ts';
 import type { LessonStore, ReadLesson } from '../../mcp/store.ts';
 import { chromesStartedBy, isRunning } from './helpers/chrome';
@@ -73,8 +74,8 @@ function makePlace(): { place: string; lessons: string; outside: string; changes
 class WatchedStore implements LessonStore {
   afterRead: ((lesson: ReadLesson) => void) | null = null;
   failRead: Error | null = null;
-  /** What the store is to say of the next saving, as one can when something came at the same moment. */
-  noteOnSaving: string | null = null;
+  /** What the store is to say came of the next saving, in place of what did: such as another save at the same moment. */
+  onSaving: ((outcome: Outcome) => Outcome) | null = null;
   constructor(private readonly inner: LessonStore) {}
   get where() {
     return this.inner.where;
@@ -89,15 +90,15 @@ class WatchedStore implements LessonStore {
     return lesson;
   }
   async replace(id: string, bytes: Uint8Array, revision: string) {
-    return { ...(await this.inner.replace(id, bytes, revision)), ...this.noted() };
+    return this.said(await this.inner.replace(id, bytes, revision));
   }
   async create(name: string, bytes: Uint8Array) {
-    return { ...(await this.inner.create(name, bytes)), ...this.noted() };
+    return this.said(await this.inner.create(name, bytes));
   }
-  private noted(): { note?: string } {
-    const note = this.noteOnSaving;
-    this.noteOnSaving = null;
-    return note === null ? {} : { note };
+  private said(outcome: Outcome): Outcome {
+    const saying = this.onSaving;
+    this.onSaving = null;
+    return saying ? saying(outcome) : outcome;
   }
 }
 
@@ -551,14 +552,26 @@ test.describe('in ordinary use', () => {
   });
 
   test('says what the store said of a saving beside what was saved', async () => {
-    it.store.noteOnSaving = 'Another of the name was made.';
+    it.store.onSaving = (outcome) => ({ ...outcome, told: [{ of: 'twin' }] });
     const made = await call(it.client, 'create_lesson', { name: 'Noted.op', steps: [] });
-    expect(made.content[1]).toEqual({ type: 'text', text: 'Another of the name was made.' });
+    expect(made.content[1]).toEqual({ type: 'text', text: 'Another lesson called Noted.op was made in the folder at the same moment as this one. Both are kept, each with its own id: list_lessons gives both.' });
     const { id } = valueOf<{ id: string }>(made);
-    it.store.noteOnSaving = 'Another save came at the same moment.';
+    it.store.onSaving = (outcome) => ({ ...outcome, told: [{ of: 'cameBefore' }] });
     const changed = await call(it.client, 'change_lesson', { lesson: id, revision: await revisionOf(it.client, id), steps: [{ do: 'addBlankPage' }] });
     expect(valueOf<{ revision: string }>(changed).revision).toBe(await revisionOf(it.client, id));
-    expect(changed.content[1]).toEqual({ type: 'text', text: 'Another save came at the same moment.' });
+    expect(textOf(changed)).toContain('Another save of Noted.op came in Drive at the same moment as this one, just before it');
+  });
+
+  test('refuses a saving the store says was not made, or is not known to have been, and logs only the one that may have been, marked so', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const logged = linesOf(it.changes).length;
+    it.store.onSaving = (outcome) => ({ ...outcome, changed: 'no', revision: null, detail: 'as the test says' });
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: await revisionOf(it.client, id), steps: [{ do: 'addBlankPage' }] }), 'so the change was not saved');
+    expect(linesOf(it.changes)).toHaveLength(logged);
+    it.store.onSaving = (outcome) => ({ ...outcome, changed: 'not known', revision: null, detail: 'as the test says' });
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: await revisionOf(it.client, id), steps: [{ do: 'addBlankPage' }] }), 'It is not known whether All Objects.op was saved');
+    expect(linesOf(it.changes)).toHaveLength(logged + 1);
+    expect(linesOf(it.changes).at(-1)).toMatchObject({ tool: 'change_lesson', lesson: id, saved: 'not known' });
   });
 
   test('an engine that has died is replaced, and the next request answered', async () => {

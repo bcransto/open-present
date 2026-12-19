@@ -23,6 +23,8 @@ import type { AskEngine, EngineKeeper } from './keeper.ts';
 import { misfit, understood } from './shape.ts';
 import type { Shape } from './shape.ts';
 import type { OfferedSteps } from './steps.ts';
+import { settle } from './outcome.ts';
+import type { Outcome, Saving } from './outcome.ts';
 import { Unavailable, notThatRevision } from './store.ts';
 import type { LessonStore } from './store.ts';
 
@@ -260,26 +262,28 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   }
 
   /**
-   * After a change is saved, it is logged and, if asked, its pages drawn.
-   * Neither can cost the change, which is saved already: what went wrong is
-   * said beside what was saved.
+   * After a lesson is sent to be saved, the change is logged as the outcome
+   * says (see loggedAs), and the caller told: a lesson not saved, or not
+   * known to be, is refused in plain words, after it is logged. One saved has
+   * its pages drawn, if asked. Neither the log nor the drawing can cost a
+   * change that is saved already: what went wrong is said beside it.
    */
-  async function afterSaving(name: string, saved: { lesson: string; name: string; steps: Step[]; bytes: Uint8Array; note?: string }, asked: Drawing | undefined, ask: AskEngine): Promise<CallToolResult['content']> {
+  async function afterSaving(name: Saving, outcome: Outcome, steps: Step[], bytes: Uint8Array, asked: Drawing | undefined, ask: AskEngine): Promise<{ saved: Awaited<ReturnType<typeof settle>>['saved']; notes: CallToolResult['content'] }> {
+    // Refused, as it was not saved or is not known to be: logged first, as one not known may have been.
+    const { saved, unlogged } = await settle(name, outcome, (marked) =>
+      changes.record({ tool: name, store: store.where, lesson: outcome.id, name: outcome.name, steps, ...(marked ? { saved: marked } : {}) }),
+    );
     // What the store said of the saving comes first: it is of the saving itself.
     const notes: CallToolResult['content'] = saved.note ? [{ type: 'text', text: saved.note }] : [];
-    try {
-      await changes.record({ tool: name, store: store.where, lesson: saved.lesson, name: saved.name, steps: saved.steps });
-    } catch (error) {
-      notes.push({ type: 'text', text: `The lesson was saved, but the change could not be logged. ${fault(name, error)}` });
-    }
+    if (unlogged !== null) notes.push({ type: 'text', text: `The lesson was saved, but the change could not be logged. ${fault(name, unlogged)}` });
     if (asked) {
       try {
-        notes.push(...(await ask((engine) => engine.withLesson(saved.bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits)))));
+        notes.push(...(await ask((engine) => engine.withLesson(bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits)))));
       } catch (error) {
         notes.push({ type: 'text', text: `The lesson was saved, but its pages were not drawn. ${error instanceof UsageError ? refusal(name, error) : fault(name, error)}` });
       }
     }
-    return notes;
+    return { saved, notes };
   }
 
   tool<Record<string, never>>(
@@ -362,9 +366,8 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       if (read.revision !== revision) throw notThatRevision(read.name, revision);
       const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
       fitToSave(outcome.saved);
-      const { revision: now, note } = await store.replace(id, outcome.saved, revision);
-      const after = await afterSaving('change_lesson', { lesson: id, name: read.name, steps: checked, bytes: outcome.saved, note }, asked, ask);
-      return { content: [json({ id, name: read.name, revision: now, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
+      const { saved, notes } = await afterSaving('change_lesson', await store.replace(id, outcome.saved, revision), checked, outcome.saved, asked, ask);
+      return { content: [json({ id, name: read.name, revision: saved.revision, steps: outcome.steps, lesson: outcome.lesson }), ...notes] };
     },
   );
 
@@ -389,9 +392,8 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       if (asked) checkDrawing(asked);
       const outcome = await ask((engine) => engine.run({ steps: checked, saveAs: name }));
       fitToSave(outcome.saved);
-      const made = await store.create(name, outcome.saved);
-      const after = await afterSaving('create_lesson', { lesson: made.id, name: made.name, steps: checked, bytes: outcome.saved, note: made.note }, asked, ask);
-      return { content: [json({ id: made.id, name: made.name, revision: made.revision, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
+      const { saved, notes } = await afterSaving('create_lesson', await store.create(name, outcome.saved), checked, outcome.saved, asked, ask);
+      return { content: [json({ id: saved.id, name: saved.name, revision: saved.revision, steps: outcome.steps, lesson: outcome.lesson }), ...notes] };
     },
   );
 

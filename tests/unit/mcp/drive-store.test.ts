@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UsageError } from '../../../cli/engine.ts';
 import { DriveStore } from '../../../mcp/drive-store.ts';
 import { GoogleAccess, SignedOut, writeSignIn } from '../../../mcp/google.ts';
+import { asTold } from '../../../mcp/outcome.ts';
 import { Unavailable } from '../../../mcp/store.ts';
 import { DOCUMENT, FakeGoogle, SHORTCUT } from '../../helpers/fake-google.ts';
 import { bytes, lessonStoreContract, refusal, text } from './store-contract.ts';
@@ -28,9 +29,22 @@ async function makeDrive(options: { seconds?: number; maxBytes?: number } = {}) 
   const lessons = google.folder('openPresent');
   const elsewhere = google.folder('Elsewhere');
   const energy = google.file('Energy.op', bytes('energy'), { parent: lessons });
-  const store = DriveStore.on({ folder: lessons, access: new GoogleAccess(signInFile, google.endpoints, 20), drive: google.endpoints.drive, seconds: options.seconds ?? 10, maxBytes: options.maxBytes ?? 1024 * 1024 });
+  const raw = DriveStore.on({ folder: lessons, access: new GoogleAccess(signInFile, google.endpoints, 20), drive: google.endpoints.drive, seconds: options.seconds ?? 10, maxBytes: options.maxBytes ?? 1024 * 1024 });
+  // As the tools tell it: what was saved, with its note, or the refusal of one not saved or not known to be.
+  const store = {
+    where: raw.where,
+    checkFolder: () => raw.checkFolder(),
+    list: () => raw.list(),
+    read: (id: string) => raw.read(id),
+    replace: async (id: string, saved: Uint8Array, revision: string) => asTold('change_lesson', await raw.replace(id, saved, revision)),
+    create: async (name: string, saved: Uint8Array) => {
+      const made = asTold('create_lesson', await raw.create(name, saved));
+      return { ...made, id: made.id! };
+    },
+  };
   return {
     google,
+    raw,
     store,
     lessons,
     elsewhere,
@@ -54,7 +68,7 @@ lessonStoreContract('a folder in Google Drive', async () => {
   const drive = await makeDrive();
   await drive.store.checkFolder();
   return {
-    store: drive.store,
+    store: drive.raw,
     put: async (name, saved) => {
       const [there] = drive.google.named(name, drive.lessons);
       if (there) drive.google.saveElsewhere(there.id, saved);
@@ -307,13 +321,14 @@ describe('a folder in Google Drive', () => {
     expect(drive.google.named('Momentum.op', drive.lessons).map((file) => file.id)).toEqual([made.id]);
   });
 
-  it('takes no other file of the name and bytes for one it made whose answer was lost, and says it was not made', async () => {
+  it('takes no other file of the name and bytes for one it made whose answer was lost, and says it is not known whether it was made', async () => {
     drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
     // Looked at for the folder first; another writer's file of the name and bytes comes just before the lesson's own id is looked up.
     drive.google.misbehave('about', { slow: 0 }, { before: () => drive.google.file('Momentum.op', bytes('momentum'), { parent: drive.lessons }) });
     const refused = (await refusal(drive.store.create('Momentum.op', bytes('momentum')))) as Unavailable;
     expect(refused).toBeInstanceOf(Unavailable);
-    expect(refused.message).toBe('Google Drive lost what was being sent to make Momentum.op, and there is no such lesson, so it was not made. Ask again.');
+    // Drive may have made it under an id of its own, which the server cannot know.
+    expect(refused.message).toContain('It is not known whether Momentum.op was made');
   });
 
   it('says it is not known whether a lesson was made, and how to find out, when what a lost answer left cannot be looked at', async () => {
@@ -419,10 +434,11 @@ describe('a folder in Google Drive', () => {
     drive.google.uploadAnswerFields = ['id', 'name'];
     const { revision } = await drive.store.read(drive.energy);
     drive.google.misbehave('about', { slow: 0 }, { slow: 0 }, { before: () => (drive.google.refreshTokens.clear(), drive.google.expireAccessTokens()) });
-    const refused = (await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Unavailable;
-    expect(refused).toBeInstanceOf(Unavailable);
-    expect(refused.message).toContain("The server's sign-in to Google Drive was turned down");
-    expect(refused.message).toContain('The change to Energy.op was saved, but what the lesson then was could not be asked');
+    // Saved, as Drive said: the call has done what it was for.
+    const saved = await drive.store.replace(drive.energy, bytes('changed'), revision);
+    expect(saved.revision).toBe(revisionOf('changed'));
+    expect(saved.note).toContain("The server's sign-in to Google Drive was turned down");
+    expect(saved.note).toContain('The change to Energy.op was saved, but what Drive held once it was could not be looked at');
     expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed']);
   });
 

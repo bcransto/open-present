@@ -84,9 +84,9 @@ describe('the folder of lessons', () => {
     mkdirSync(join(folder, 'Folder.op'));
     const store = await FolderStore.open(folder);
     const made = await store.create('Momentum.op', bytes('momentum'));
-    expect(made.revision).toBe((await store.read(made.id)).revision);
+    expect(made.revision).toBe((await store.read(made.id!)).revision);
     expect(made.name).toBe('Momentum.op');
-    expect(text((await store.read(made.id)).bytes)).toBe('momentum');
+    expect(text((await store.read(made.id!)).bytes)).toBe('momentum');
     // A name written with a joiner is a name like any other.
     expect((await store.create('\u{1f469}\u200d\u{1f3eb} Class rules.op', bytes('rules'))).name).toBe('\u{1f469}\u200d\u{1f3eb} Class rules.op');
 

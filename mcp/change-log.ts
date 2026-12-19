@@ -15,11 +15,13 @@ export interface Change {
   tool: string;
   /** Where the lesson is kept, as the store says: a folder on this Mac, or one in Google Drive. */
   store: string;
-  /** The id of the lesson changed or made: in Google Drive, its file's id. */
-  lesson: string;
+  /** The id of the lesson changed or made: in Google Drive, its file's id; null for one made whose id is not known. */
+  lesson: string | null;
   /** The name it is kept under. */
   name: string;
   steps: unknown[];
+  /** Set only for a change that may or may not have been saved, as the store could not find out which. */
+  saved?: 'not known';
 }
 
 export class ChangeLog {
