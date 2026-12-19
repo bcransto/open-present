@@ -997,6 +997,12 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await dragInTeach('o4', [57, 23]);
     const movedInClass = byId((await save()).lesson.pages[0]!.objects, 'o4').movedInClass!;
     expect(movedInClass).toHaveLength(2);
+    // Reset Lesson takes the class's work off both pages, and one Undo brings it all back.
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Reset Lesson for the Next Class…', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /Undo Reset Lesson/);
+    await page.keyboard.press('Meta+z');
     await page.keyboard.press('b');
     await stroke(page, [330, 120], [400, 150], [430, 120]);
     await page.keyboard.press('c');
@@ -1294,6 +1300,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       { do: 'moveInClass', ids: ['o4'], by: [10, 10] },
       { do: 'resetPage' },
       { do: 'moveInClass', ids: ['o4'], by: movedInClass },
+      { do: 'resetLesson' },
+      { do: 'undo' },
       { do: 'drawStroke', ink: 'class', points: anyStroke },
       { do: 'wipeClassInk' },
       { do: 'drawStroke', ink: 'class', pen: { color: onTheFirst!.color, width: onTheFirst!.width }, points: onTheFirst!.points },
@@ -1364,7 +1372,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Change Text', 'Undo Change Text', 'Redo Change Text',
       'Add Shape', 'Change Action', 'Delete',
       'Add Page', 'Add Text', 'Edit Text',
-      'Draw', 'Draw', 'Erase', 'Move', 'Reset Page', 'Move', 'Draw', 'Clear Class Ink', 'Draw',
+      'Draw', 'Draw', 'Erase', 'Move', 'Reset Page', 'Move', 'Reset Lesson', 'Undo Reset Lesson', 'Draw', 'Clear Class Ink', 'Draw',
       'Duplicate Page', 'Move Page', 'Change Page Size', 'Add Page', 'Delete Page',
       'Lock', 'Lock',
       'Add Shape', 'Reorder',
