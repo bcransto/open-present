@@ -669,7 +669,7 @@ test('saves no lesson larger than it may, in a change or a new one, and says so'
     let seed = 7;
     const words = Array.from({ length: 40_000 }, () => String.fromCharCode(97 + ((seed = (seed * 48271) % 2147483647) % 26))).join('');
     const growing = (id: string) => [{ do: 'addText', at: [72, 60], words }, ...Array.from({ length: 12 }, () => ({ do: 'duplicateObjects', ids: [id] }))];
-    const says = 'and at most 200000 bytes are saved, so nothing was saved.';
+    const says = 'and at most 200000 bytes are saved, so nothing was saved. To make it smaller, draw fewer or shorter strokes, make fewer copies, put in less text, or make two lessons of it.';
     expectRefused(await call(it.client, 'create_lesson', { name: 'Huge.op', steps: growing('o1') }), says);
     expect(readdirSync(it.lessons)).not.toContain('Huge.op');
     // Tried, they are not refused: nothing is saved.

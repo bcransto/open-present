@@ -219,7 +219,9 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
    */
   function fitToSave(bytes: Uint8Array): void {
     if (bytes.byteLength > limits.lessonBytes) {
-      throw new UsageError(`Saved, the lesson would be ${bytes.byteLength} bytes, and at most ${limits.lessonBytes} bytes are saved, so nothing was saved.`);
+      throw new UsageError(
+        `Saved, the lesson would be ${bytes.byteLength} bytes, and at most ${limits.lessonBytes} bytes are saved, so nothing was saved. To make it smaller, draw fewer or shorter strokes, make fewer copies, put in less text, or make two lessons of it.`,
+      );
     }
   }
 
