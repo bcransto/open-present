@@ -132,6 +132,9 @@ describe('the folder of lessons', () => {
       'Line\nbreak.op',
       'Nul\u0000.op',
       'Colon:.op',
+      'Energy\u200b.op',
+      'Lesson\u202epo.txt.op',
+      'Two\u2028lines.op',
       `${'x'.repeat(260)}.op`,
     ];
     for (const name of names) {

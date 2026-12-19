@@ -11,8 +11,13 @@ export function isLessonFileName(fileName: string): boolean {
   return fileName.toLowerCase().endsWith(LESSON_EXTENSION);
 }
 
-/** Characters a file name cannot hold on macOS or Windows, and control characters. */
-const NOT_FOR_FILE_NAMES = /[/\\:*?"<>|\u0000-\u001f]/g;
+/**
+ * Characters a file name cannot hold on macOS or Windows; control characters;
+ * and characters that cannot be seen or that turn the text around, such as a
+ * zero-width space or a right-to-left override, with which one name could be
+ * made to look like another.
+ */
+const NOT_FOR_FILE_NAMES = /[/\\:*?"<>|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /**
  * A name as a file can have it: a dash for each character a file name cannot
