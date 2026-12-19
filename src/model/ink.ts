@@ -262,13 +262,25 @@ const samePlace = (a: InkPoint, b: InkPoint): boolean => a[0] === b[0] && a[1] =
  *
  * A new end is cut exactly where the reach ends and then put on the
  * hundredths, which can move it, and the line to it, up to 0.0071 points
- * nearer the eraser: half a hundredth each way. A part of a turned stroke is
- * set down on the hundredths once more when it becomes a stroke of its own,
- * which can do the same again. Without this, a pass over the same place
- * would find the end it had just made within reach by that hair and cut it
- * back, and by a long way where the line runs nearly alongside the eraser's
- * path. A rub is many passes that overlap, so that would be the usual case.
- * It is a little more than the two together, and far less than can be seen.
+ * nearer the eraser: half a hundredth each way. Without this, a pass over
+ * the same place would find the end it had just made within reach by that
+ * hair and cut it back, and by a long way where the line runs nearly
+ * alongside the eraser's path. A rub is many passes that overlap, so that
+ * would be the usual case. With it, what a pass has left is left exactly as
+ * it is by the same pass made again, for as long as the points stay where
+ * they are: all through a rub, and after it for a stroke that is not turned.
+ *
+ * A part of a turned stroke does not stay quite where it was. When the
+ * eraser lifts it is set down on the hundredths as a stroke of its own (see
+ * `pieceOf`), up to 0.0071 points from where it was drawn. A new end is
+ * still safe: 0.0071 and 0.0071 are less than this. But a line that was
+ * left alone, within reach by a hair under this, can then be within reach
+ * by up to 0.0221, and the same pass made again as a new rub cuts it where
+ * the reach ends. What that takes is ink the eraser does reach as the part
+ * is now drawn, and none that is further from it than that. How long a piece
+ * it is depends on how nearly alongside the line runs: it is found a quarter
+ * of a point at the worst, once, and nothing on the pass after. No value
+ * here would prevent it, since a line can lie just under any value.
  */
 const SETTLED = 0.015;
 
@@ -296,8 +308,9 @@ const SETTLED = 0.015;
  *
  * An end that a pass has made stays where it is when the same pass is made
  * again: a line is left alone unless it comes further within reach than
- * putting an end on the hundredths can bring it. See `SETTLED`. So the
- * eraser leaves ink that it overlaps by less than that, which is 0.015 points.
+ * putting an end on the hundredths can bring it. See `SETTLED`, which also
+ * says what is different for a turned stroke once the eraser has lifted. So
+ * the eraser leaves ink that it overlaps by less than that, which is 0.015 points.
  *
  * @param from where the circle's middle was last
  * @param to where it is now. Give the same point twice for a circle that has not moved.

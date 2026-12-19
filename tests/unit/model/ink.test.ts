@@ -383,7 +383,7 @@ describe('pointsLeft, for strokes and rubs made at random', () => {
       const from = place();
       // Often along the stroke's own first line, a little to one side: a new end there is moved a long way by a little.
       const to: [number, number] = next() < 0.4 ? from : next() < 0.5 ? [from[0] + points[1]![0] - points[0]![0], from[1] + points[1]![1] - points[0]![1] + next() * 0.2] : place();
-      // Turned as often as not, since a part of a turned stroke is set down on the hundredths again.
+      // Turned as often as not: a part of a turned stroke is set down on the hundredths again, which is another matter, below.
       const stroke: InkObject = { id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width, points, ...(next() < 0.5 ? { rotation: Math.round(next() * 360) } : {}) };
       const about = JSON.stringify({ stroke, from, to, radius });
 
@@ -393,9 +393,37 @@ describe('pointsLeft, for strokes and rubs made at random', () => {
       for (const part of once) {
         const piece: InkObject = { ...stroke, points: pieceOf(stroke, part) };
         const left = [piece.points];
-        if (inkRubbed(piece, left, from, to, radius) !== left) throw new Error(`The same pass again, on a part left as a stroke of its own, took more: ${about}`);
+        const again = inkRubbed(piece, left, from, to, radius);
+        if (again === left) continue;
+        // Only a part of a turned stroke can lose more, and only what the eraser does reach, as the part is drawn now.
+        if (stroke.rotation === undefined) throw new Error(`The same pass again, on a part left as a stroke of its own, took more: ${about}`);
+        const middle = inkMiddle(piece.points);
+        const [start, end] = [turnedAbout(from, middle, -stroke.rotation), turnedAbout(to, middle, -stroke.rotation)];
+        for (const was of placesAlong(left)) {
+          if (farFromRuns(was, [...again]) > ROUNDING && farFrom(was, start, end) > width / 2 + radius + ROUNDING) {
+            throw new Error(`The same pass again took what is out of reach from a part of a turned stroke: ${about}`);
+          }
+        }
       }
     }
+  });
+
+  it('can take a little more of a part of a turned stroke when the same pass is made again after the eraser has lifted, and then no more', () => {
+    // A stroke turned 225.43 degrees, and a pass nearly alongside its second line.
+    const stroke: InkObject = { id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 20, rotation: 225.43, points: [[238.72, 312.11, 0.5], [316.71, 310.6, 0.5], [394.7, 312.35, 0.5]] };
+    const from: [number, number] = [345.2208, 318.6015];
+    const to: [number, number] = [319.4445, 296.5518];
+    const lengthOf = (runs: readonly InkPoint[][]): number => runs.reduce((sum, run) => sum + run.slice(1).reduce((along, b, index) => along + Math.hypot(b[0] - run[index]![0], b[1] - run[index]![1]), 0), 0);
+    /** The same pass over strokes, each left as the strokes its parts become. */
+    const pass = (strokes: InkObject[]): InkObject[] => strokes.flatMap((each) => inkRubbed(each, [each.points], from, to, 4).map((part) => ({ ...each, points: pieceOf(each, part) })));
+    const inkIn = (strokes: InkObject[]): number => lengthOf(strokes.map((each) => each.points));
+
+    const once = pass([stroke]);
+    const twice = pass(once);
+    // The first part's end was within reach by less than is taken, until the part was set down on the hundredths, a hair nearer.
+    expect(inkIn(once) - inkIn(twice)).toBeGreaterThan(0.1);
+    expect(inkIn(once) - inkIn(twice)).toBeLessThan(0.5);
+    expect(inkIn(pass(twice))).toBe(inkIn(twice));
   });
 });
 
