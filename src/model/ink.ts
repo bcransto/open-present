@@ -257,6 +257,22 @@ function pointAlong(a: InkPoint, b: InkPoint, along: number): InkPoint {
 const samePlace = (a: InkPoint, b: InkPoint): boolean => a[0] === b[0] && a[1] === b[1];
 
 /**
+ * How far within the eraser's reach a line of a stroke has to come before
+ * the eraser takes anything of it, in points.
+ *
+ * A new end is cut exactly where the reach ends and then put on the
+ * hundredths, which can move it, and the line to it, up to 0.0071 points
+ * nearer the eraser: half a hundredth each way. A part of a turned stroke is
+ * set down on the hundredths once more when it becomes a stroke of its own,
+ * which can do the same again. Without this, a pass over the same place
+ * would find the end it had just made within reach by that hair and cut it
+ * back, and by a long way where the line runs nearly alongside the eraser's
+ * path. A rub is many passes that overlap, so that would be the usual case.
+ * It is a little more than the two together, and far less than can be seen.
+ */
+const SETTLED = 0.015;
+
+/**
  * What is left of a stroke's points once a circle has been rubbed over them
  * along the straight line it travelled: the runs of points either side of
  * what it took, in the order the stroke was drawn, and none if it took it
@@ -277,6 +293,11 @@ const samePlace = (a: InkPoint, b: InkPoint): boolean => a[0] === b[0] && a[1] =
  * pressure the pen had there. A part left with no length is not kept: it
  * would be a dot the pen never made. So a stroke is as it was, too, when
  * what is within reach is too short to move its end on the hundredths.
+ *
+ * An end that a pass has made stays where it is when the same pass is made
+ * again: a line is left alone unless it comes further within reach than
+ * putting an end on the hundredths can bring it. See `SETTLED`. So the
+ * eraser leaves ink that it overlaps by less than that, which is 0.015 points.
  *
  * @param from where the circle's middle was last
  * @param to where it is now. Give the same point twice for a circle that has not moved.
@@ -313,7 +334,8 @@ export function pointsLeft(
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!;
     const b = points[i]!;
-    const taken = samePlace(a, b) ? null : spanInReach(a, b, from, to, reach);
+    // Taken as far as the reach goes, but only if some of it is past where an end already cut would lie.
+    const taken = samePlace(a, b) || !spanInReach(a, b, from, to, reach - SETTLED) ? null : spanInReach(a, b, from, to, reach);
     if (!taken) {
       add(b);
       continue;

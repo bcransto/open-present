@@ -367,6 +367,36 @@ describe('pointsLeft, for strokes and rubs made at random', () => {
       }
     }
   });
+
+  it('leaves what a pass of the eraser left exactly as it is when the same pass is made again', () => {
+    const next = numbers(4);
+    const pick = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!;
+    for (let go = 0; go < 3000; go++) {
+      const spread = pick([20, 60, 200]);
+      const place = (): [number, number] => [150 + (next() - 0.5) * spread, 150 + (next() - 0.5) * spread];
+      const points: InkPoint[] = Array.from({ length: 2 + Math.floor(next() * 6) }, () => {
+        const [x, y] = place();
+        return [Math.round(x * 100) / 100, Math.round(y * 100) / 100, 0.5];
+      });
+      const width = pick([1.5, 3, 6, 14, 20, 28]);
+      const radius = pick([4, 10, 24]);
+      const from = place();
+      // Often along the stroke's own first line, a little to one side: a new end there is moved a long way by a little.
+      const to: [number, number] = next() < 0.4 ? from : next() < 0.5 ? [from[0] + points[1]![0] - points[0]![0], from[1] + points[1]![1] - points[0]![1] + next() * 0.2] : place();
+      // Turned as often as not, since a part of a turned stroke is set down on the hundredths again.
+      const stroke: InkObject = { id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width, points, ...(next() < 0.5 ? { rotation: Math.round(next() * 360) } : {}) };
+      const about = JSON.stringify({ stroke, from, to, radius });
+
+      const once = inkRubbed(stroke, [points], from, to, radius);
+      if (inkRubbed(stroke, once, from, to, radius) !== once) throw new Error(`The same pass again, before the eraser lifts, took more: ${about}`);
+      // And once the eraser has lifted, and each part is a stroke of its own.
+      for (const part of once) {
+        const piece: InkObject = { ...stroke, points: pieceOf(stroke, part) };
+        const left = [piece.points];
+        if (inkRubbed(piece, left, from, to, radius) !== left) throw new Error(`The same pass again, on a part left as a stroke of its own, took more: ${about}`);
+      }
+    }
+  });
 });
 
 describe('moving objects', () => {
