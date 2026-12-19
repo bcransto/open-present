@@ -1609,8 +1609,9 @@ fails.
 `mcp/` is a server that lets Claude, in claude.ai or Claude Code, look at lessons and build and
 change them, over MCP. It has no lesson logic of its own: it asks the command line tool's engine,
 `cli/engine.ts`, so what it reads, writes and draws is what the app would. For now it runs on this
-Mac alone, on a folder of lesson files. Keeping the lessons in Google Drive, and running it as a
-service reached from claude.ai, are still to come.
+Mac alone, on a folder of lesson files here or in Google Drive (see
+[The lessons in Google Drive](#the-lessons-in-google-drive)). Running it as a service reached
+from claude.ai is still to come.
 
 **It has no sign-in.** Anyone who can reach it can read and change every lesson in its folder. It
 listens on `127.0.0.1` only, and turns away a request that names another host or comes from a page
@@ -1630,14 +1631,18 @@ on a connection already open is answered that the server is stopping, and so is 
 sent, if the rest of it comes within `--max-sending-seconds`; one that has not come by then has its
 connection closed with no answer. Every call it has taken is finished, the one running and every
 one waiting its turn, and what each saves is saved: so stopping can take as long as the calls
-waiting take, up to `--max-waiting` times `--max-seconds`, about 40 minutes at the defaults. Then
+waiting take, up to `--max-waiting` times `--max-seconds`, about 40 minutes at the defaults, and on
+Drive up to `--drive-seconds` more for each save. Then
 it closes Chrome and ends. Told again while it is stopping, by a second Control-C or signal, it
 ends there and then, and Chrome with it, without finishing what is under way. Its faults are
 written to its standard error.
 
 | Option | Default | What it is |
 | --- | --- | --- |
-| `--lessons <folder>` | none: it must be given | the folder of lesson files it keeps |
+| `--lessons <folder>` | none: it or `--drive-folder` must be given | the folder of lesson files on this Mac it keeps |
+| `--drive-folder <id>` | none | in place of `--lessons`, the folder in Google Drive it keeps the lessons in: its id, the last part of its address in Drive, or that address |
+| `--sign-in <file>` | `~/Library/Application Support/OpenPresent/mcp-google-sign-in.json` | where its sign-in to Google Drive is kept |
+| `--drive-seconds` | 60 | the longest it takes to list, read or save a lesson in Drive, asking again included. A call that reads and saves can take this twice, beside `--max-seconds` at the engine. |
 | `--changes <file>` | none: it must be given | the log of every change it makes, added to as it goes |
 | `--port` | 8787 | the port it listens on, on `127.0.0.1` alone. 0 takes any that is free. |
 | `--max-request-bytes` | 4194304 (4 MiB) | the largest request it takes. A larger one is answered 413. |
@@ -1649,7 +1654,7 @@ written to its standard error.
 | `--max-sending-seconds` | 30 | the longest a request may take to come, all of it. One that takes longer is answered 408 and closed. |
 | `--max-waiting` | 20 | the most requests, each one call, that may wait for their turn at once. One more is refused at once. |
 | `--max-megapixels` | 16 | the most pixels drawn in one call, in millions, for all its pictures together. It is worked out from each page's size before any is drawn, as a picture takes room for every pixel while it is made. |
-| `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes |
+| `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes. Reading the lesson first is counted in it; saving it after is not. |
 
 A request is read, and looked over, before anything else has it. It is refused if it is larger
 than `--max-request-bytes`, is nested more than 32 deep, has a list or a set of fields longer than
@@ -1674,7 +1679,8 @@ with `claude --mcp-config openpresent.json`.
 
 It offers seven tools:
 
-- **list_lessons**: the lessons in the folder, each with an id and the name of its file.
+- **list_lessons**: the lessons in the folder, each with an id and the name of its file. In Drive,
+  two can have one name, each with its own id.
 - **describe_lesson**: what `describe` prints: every page, and every object with its id and box;
   and the lesson's revision.
 - **draw_pages**: pictures of pages, with the choices `draw` has: `mode`, `tapped`, `cover`, and
@@ -1683,7 +1689,8 @@ It offers seven tools:
 - **try_steps**: runs steps on a lesson or an empty one, and gives back what `run` prints, and
   pictures if asked. Nothing is saved. Run on a lesson, it gives back that lesson's revision.
 - **change_lesson**: runs steps on a lesson and saves it over itself, if the lesson is still the
-  revision it is given, and gives back the revision it then is.
+  revision it is given, and gives back the revision it then is. Anything the store knows of the
+  save that the caller would want to, such as another save in Drive at the same moment, comes next.
 - **create_lesson**: makes a new lesson from steps and saves it under a name ending in `.op`, which
   titles it as Save does. A name that is taken, in any capitals, is refused: it never writes over a
   file. It gives back the new lesson's revision.
@@ -1701,6 +1708,8 @@ changed and changed back to the same bytes is the same revision, as nothing of i
 folder keeps no list of the revisions a lesson has had, so the refusal says that the lesson has
 changed since, or that what was given is not one of its revisions: it cannot tell which.
 `list_lessons` gives no revision, as it would have to read every lesson in the folder to give one.
+In Google Drive a revision is the MD5 of the file, and the promise is the same, but for the moment
+it does not cover, which is there too: see [The lessons in Google Drive](#the-lessons-in-google-drive).
 - **list_steps**: every step and its fields, with the words written above each in `Step`.
 
 There is no tool for each thing a step does: the three that run steps take a list, as `run` does.
@@ -1740,7 +1749,9 @@ started, and what was asked is asked again once: the engine changes nothing anyw
 safe. A request that runs past `--max-seconds` is stopped, and its
 engine ended and replaced, as one that hangs would hold up all the rest. What the caller got wrong
 comes back as a refusal in plain words. A fault comes back as a fault and a reference, and is
-logged with all that is known of it, which the caller is not told.
+logged with all that is known of it, which the caller is not told. So is what the caller could
+not help but can act on, such as Drive out of reach: it is told in plain words, and what more is
+known of it is logged, with a reference the caller is given.
 
 What the server opens on this Mac, while it runs:
 
@@ -1756,8 +1767,9 @@ What the server opens on this Mac, while it runs:
   a browser, so the engine launches Chrome instead, asks it which process it is, and ends that
   process itself if Chrome stops answering.
 
-Each change saved is logged, as a line of JSON: when, the lesson's id and name, the tool, and the
-steps. Nothing else of the lesson is.
+Each change saved is logged, as a line of JSON: when, the store it went to (`the folder ...` or
+`the Google Drive folder <id>`), the lesson's id and name, the tool, and the steps. In Drive the
+lesson's id is its file's id. Nothing else of the lesson is.
 
 Known limits:
 
@@ -1772,7 +1784,137 @@ Known limits:
 
 Where lessons come from and go to is `LessonStore` in `mcp/store.ts`: to list them, read one with a
 revision, put new bytes in its place unless its revision has changed, and create one under a name
-that is not taken. The folder is the one kind there is.
+that is not taken. There are two kinds: `FolderStore`, beside it, a folder on this Mac, and
+`DriveStore`, in `mcp/drive-store.ts`, a folder in Google Drive, which reaches Google through
+`mcp/google.ts`. The rules for a new lesson's name and for which files are lessons are kept beside
+`LessonStore`, for both.
+
+#### The lessons in Google Drive
+
+Started with `--drive-folder` in place of `--lessons`, the server keeps the lessons in a folder in
+Google Drive: the `.op` files directly in it. It is the folder the app's Drive add-on saves to, which
+for the school is `openPresent`, at the top of My Drive. New lessons go there too.
+
+What the owner does once, on this Mac:
+
+1. In the school's Google Cloud project, the one the app's Drive add-on is in, make an OAuth
+   client of the kind **Desktop app**, called "OpenPresent MCP server on Taurus", and download its
+   file. Nothing else in the project changes: the server asks for the same narrow scope as the app.
+2. In OpenPresent, in Chrome, save a lesson to Google Drive into `openPresent`, choosing the folder
+   in Google's window. That is what lets the app, and so the server, see the folder (see below).
+3. Sign the server in, which opens the browser at Google's page: sign in as the school account and
+   agree. It waits five minutes for that.
+
+   ```bash
+   npm run mcp -- sign-in --client ~/Downloads/client_secret_<...>.json --drive-folder <folder id>
+   ```
+
+   The folder's id is the last part of its address in Drive, after `folders/`. Given it, the
+   command ends by saying whether the server can see the folder and how many lessons in it. The
+   client file can then be deleted: what the server needs of it is in its sign-in.
+4. Start the server on the folder:
+
+   ```bash
+   npm run mcp -- --drive-folder <folder id> --changes ~/Documents/lesson-changes.log
+   ```
+
+**What the server can see.** It asks Google for `drive.file` alone, the scope the app's Drive
+add-on has, which reaches only the files the app made, or that the teacher opened with it or chose
+in Google's window, and no others. Google's documentation speaks of that as granted to the app, by
+the project's id, and the server is a second client of the same app, in the same project; but
+whether a file the app in the browser made or opened is then one the server can see is not written
+down, and is to be tried by hand (see below). What the server cannot see, Drive answers for as if there were none: a
+lesson put in the folder some other way, by Drive's own upload or by Google Drive for desktop, is
+not listed until it is opened once with OpenPresent from Drive. The folder is named by its id, not
+looked for by its name, so that no other folder of that name can be taken for it. When the server
+starts, and at each call until it has, it asks Drive for the folder: if Drive says there is none it
+can see, or it is not a folder, or it is in the bin, it says what to do, and does not start; the
+folder is not listed as if it were empty.
+
+**What a lesson is, and what is never reached.** A lesson is a file directly in the folder, not in
+the bin, whose name ends in `.op` and does not start with a dot, and that is not a folder, a
+shortcut, a Google Doc or another of Google's own kinds. A lesson's id is its file's id in Drive,
+which stays the same when it is renamed. An id sent by a caller is put in a request only if it is
+made of what Drive's ids are made of, and no file of it is read or saved over until Drive has said
+it is a lesson in the folder: a file of the id anywhere else, or in the bin, is no lesson. A new
+lesson is made only in the folder.
+
+**Revisions.** A lesson's revision is the MD5 of its bytes, which Drive keeps for each file, so it
+is the same for as long as the bytes are, as in a folder on this Mac. Every read is checked against
+it, and against the size Drive gives: a read that comes cut short, or that was saved again while it
+came, is asked again, and refused in plain words if it never comes whole. A lesson larger than
+`--max-lesson-bytes` is refused before any of it is downloaded. Drive takes no condition on a save:
+it saves whatever it is sent over whatever the file holds. So the lesson's revision is looked at
+before the steps are run, again after Drive has said where to send the lesson, the last moment
+before it is sent, and Drive's list of the lesson's versions is read once it is saved. A save that
+came in the moment between, as the app saving the same lesson, is saved over, as in a folder; but
+the caller is told, and what that save held is in the lesson's version history in Drive (Manage
+versions), which keeps it for 30 days. If that list cannot be read, the caller is told that it
+could not be found out.
+
+**Two lessons of one name.** Drive lets a folder hold two files of one name. Both are listed, each
+with its own id. `create_lesson` refuses a name any lesson in the folder that the server can see
+has, in any capitals, as a Mac's disk would; it looks again just before the lesson is sent, and
+after it is made: one of the name made at the same moment is kept, and the caller told. A file of
+the name that the server cannot see is not known to it, and a second of that name can be made.
+
+**When Google fails.** Each call to the store, to list, read, save or make a lesson, has
+`--drive-seconds` in all, and a request for a file's details, a list or a token 15 seconds of
+that, so that one that hangs leaves time to ask again. Drive's answers that it is too busy (403
+with `rateLimitExceeded` or `userRateLimitExceeded`, and 429) or failed of itself (500, 502, 503,
+504), and a network that is down, are asked again after a wait that doubles from half a second,
+with a part left to chance, five tries in all at most; then the call is refused in plain words, to
+ask again in a while. A lesson is sent to the address Drive gives for it (a resumable upload). If the
+answer to sending it does not come, Drive is asked how much of it came and whether it was saved,
+and what did not come is sent: so a save whose answer was lost is found to have been made, and is
+made once. If Drive cannot be asked that in time, the caller is told that it is not known whether
+it was saved, and how to find out; sending the same change again with the same revision is then
+safe, as one that was saved is refused as not that revision, and a lesson that was made is refused
+as a name that is taken.
+
+**The sign-in.** `sign-in` is Google's way for a program on a computer: the browser is opened at
+Google's page, and Google sends it back to a listener of the program's own, on `127.0.0.1` at a
+port it picks, for the five minutes it waits. The answer is taken only if it carries what the
+program sent with the asking (its `state`), and the code in it is turned into a sign-in with a
+secret made for that sign-in alone (PKCE, S256). It asks for `drive.file` alone, and keeps nothing
+if Drive is not ticked. The server then gets an access token with the sign-in when it needs one,
+and a new one a minute before it runs out, or when Drive turns one down. If Google turns the
+sign-in down, as when it has run out, been taken back or the school's admin has stopped the app,
+every call says that the server must be signed in again on this Mac, and how, and the server keeps
+running: it reads the sign-in file again each time it gets a token, so once signed in again it
+goes on with no restart. It does not start at all without a sign-in, or with one others can read.
+
+**What it sends to Google, and keeps on this Mac.** It sends the sign-in and the client's secret
+to Google's token endpoint, and an access token with each request to Drive's API, at
+`www.googleapis.com`, and to nothing else: an answer that sends a request on to another address is
+not followed. It sends the lessons it saves and makes, with their names, and the folder's id. On
+this Mac it keeps the sign-in, which holds the client's id and secret and the standing permission
+(the refresh token), in `--sign-in`'s file, by default
+`~/Library/Application Support/OpenPresent/mcp-google-sign-in.json`, outside the repository,
+readable by its owner alone (mode 0600), in a folder made for its owner alone (0700). It refuses a
+file others could read, and does not follow a link to one. Neither the sign-in, the secret nor a
+token is logged, put in the change log or given to a caller; what is logged of what Google said is
+its status and its word for why. Anyone who can read that file can reach every lesson in the
+folder as the server does, and any other file the app was given, so it is never to be copied off
+this Mac or committed. Signing in again leaves the sign-in before it standing at Google. The
+one way to take a sign-in back is to remove OpenPresent's access at myaccount.google.com, which
+Google says takes back every sign-in of the project, the app's in the browser too, and which may
+lose which files the app was given: it is for a sign-in file someone else may have seen.
+
+**Not settled by Google's documentation, to be tried by hand once signed in:**
+
+- That the server can see the folder, the lessons the app in the browser saved there, and those
+  opened with Open with (step 3 says what it can see).
+- That `describe_lesson`, `change_lesson` and `create_lesson` work on the real folder, that a
+  lesson changed by the server opens in the app, that one changed in the app since it was described
+  is refused, and that one made by the server can be opened from Drive with Open with.
+- That Drive's version history of a lesson can be read with `drive.file`: a save through the server
+  that says it could not be found out whether another save came at the same moment means it cannot.
+- That the sign-in still works more than seven days after it was made. Google says a sign-in made
+  with a project whose consent screen is External and in Testing runs out in seven days; the
+  project is Internal, which should not be so, but its status is shown as Testing. If it runs
+  out, every call says so, and the sign-in has to be made again each week until that is changed
+  in the project.
 
 ### Tests
 
@@ -1864,6 +2006,14 @@ that is not taken. The folder is the one kind there is.
   lessons itself, and the steps read from `Step`, have unit tests in `tests/unit/mcp/`. A link put
   in a lesson's place in the moment between the folder being listed and the file opened cannot be
   made to happen in a test: that the file is opened so as not to follow one is not tested.
+  `mcp-drive.spec.ts` asks the server the same way with its lessons in Google Drive, and the unit
+  tests hold the Drive store, the sign-in and the access tokens, all against a fake Google in
+  `tests/helpers/fake-google.ts` that answers as Drive's API does for the calls the server makes,
+  sees only what the app may under `drive.file`, and can be told to be busy, fail, hang, stop part
+  way or lose an answer. What every store holds to is one set of tests,
+  `tests/unit/mcp/store-contract.ts`, run on both kinds. Nothing in the tests reaches the real
+  Google, so what the fake was written from, and the checks listed under
+  [The lessons in Google Drive](#the-lessons-in-google-drive), are what has to be tried by hand.
 - **Clipboard tests**, in `clipboard.spec.ts`, copy and paste with the keys: within a page, to
   another page, and between two windows with different lessons. A browser run for a test keeps a
   clipboard of its own, so they do not touch what you have copied on the Mac. It also means they
@@ -2024,9 +2174,9 @@ Not built: two Epson pens writing at the same time. They take turns.
 Not built: dragging one corner of a finished polygon to reshape it. A polygon is resized whole, by
 the box around it.
 
-Being built, a stage at a time: the MCP server. It works on a folder on this Mac. Keeping its
-lessons in Google Drive, running it as a service, and reaching it from claude.ai through a sign-in
-are still to come.
+Being built, a stage at a time: the MCP server. It works on a folder on this Mac or in Google
+Drive. Running it as a service, and reaching it from claude.ai through a sign-in, are still to
+come.
 
 Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), Drive's own New > OpenPresent, an installable offline app, importing
 `.flipchart` files, export to standalone HTML, and browsers other than Chrome.
