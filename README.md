@@ -1625,11 +1625,15 @@ npm run mcp -- --lessons ~/Documents/Lessons --changes ~/Documents/lesson-change
 ```
 
 It prints the address it is at, `http://127.0.0.1:8787/mcp`, and runs until Control-C, or until
-it is sent SIGTERM. Then it takes no more requests: one that comes after, on a new connection or one
-already open, is answered that the server is stopping, and so is one still being sent, once the
-rest of it has come or `--max-sending-seconds` have gone by. It finishes the requests it has taken, closes
-Chrome and ends. Told again while it is stopping, as when stopping has hung, it ends there and
-then, and Chrome with it. Its faults are written to its standard error.
+it is sent SIGTERM. Then it stops listening, so a new connection is refused. A request that comes
+on a connection already open is answered that the server is stopping, and so is one still being
+sent, if the rest of it comes within `--max-sending-seconds`; one that has not come by then has its
+connection closed with no answer. Every call it has taken is finished, the one running and every
+one waiting its turn, and what each saves is saved: so stopping can take as long as the calls
+waiting take, up to `--max-waiting` times `--max-seconds`, about 40 minutes at the defaults. Then
+it closes Chrome and ends. Told again while it is stopping, by a second Control-C or signal, it
+ends there and then, and Chrome with it, without finishing what is under way. Its faults are
+written to its standard error.
 
 | Option | Default | What it is |
 | --- | --- | --- |
@@ -1754,6 +1758,17 @@ What the server opens on this Mac, while it runs:
 
 Each change saved is logged, as a line of JSON: when, the lesson's id and name, the tool, and the
 steps. Nothing else of the lesson is.
+
+Known limits:
+
+- The cap on connections counts those a client keeps open between its requests, which Node holds
+  for about five seconds after each. With a low `--max-connections`, a client that keeps its
+  connections can keep another out for that long. At the default of 50 that is not met.
+- Ended by a second signal between saving a lesson and logging the change, the lesson is saved
+  with no line in the change log; ended in the middle of writing the line, the line can be cut
+  short.
+- The MCP library still agrees to version 2025-03-26 of the protocol, which had batches of calls.
+  The server refuses a batch whatever version was agreed.
 
 Where lessons come from and go to is `LessonStore` in `mcp/store.ts`: to list them, read one with a
 revision, put new bytes in its place unless its revision has changed, and create one under a name
