@@ -278,6 +278,15 @@ describe('a folder in Google Drive', () => {
     expect(drive.contentsOf('Energy.op').map(text)).toEqual(['energy']);
   });
 
+  it('follows no download Drive sends on to another address, and logs where it was sent', async () => {
+    drive.google.misbehave('media', { redirect: 'https://download.example.test/secret/path?token=x' });
+    const refused = (await refusal(drive.store.read(drive.energy))) as Error;
+    expect(refused).not.toBeInstanceOf(UsageError);
+    expect(refused.message).toContain('download.example.test');
+    expect(refused.message).not.toContain('secret/path');
+    expect(refused.message).not.toContain('token=x');
+  });
+
   it('makes a lesson in its folder whose answer is lost once, finding out from Drive that it was made', async () => {
     drive.google.misbehave('upload', { lose: true });
     const made = await drive.store.create('Momentum.op', bytes('momentum'));

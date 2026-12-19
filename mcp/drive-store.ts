@@ -222,6 +222,18 @@ export class DriveStore implements LessonStore {
   private async download(file: LessonFile, by: number): Promise<Uint8Array | string> {
     const response = await this.access.ask(`read ${file.name}`, { url: `${this.drive}/drive/v3/files/${file.id}?alt=media`, large: true }, by);
     if (response.status === 404) throw notThere(file.id);
+    // Drive's documents name no address it sends a download on to, so none is followed with the sign-in: where it was sent is logged, without the rest of the address.
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      const to = response.headers.get('location');
+      let host = 'no address';
+      try {
+        host = to ? new URL(to, this.drive).host : host;
+      } catch {
+        host = 'an address that is not one';
+      }
+      throw new Error(`Google Drive sent the download of ${file.name} on to ${host}, with ${response.status}, and the server follows no download elsewhere.`);
+    }
     if (!response.ok) throw await failure(`read ${file.name}`, response);
     const size = Number(file.size);
     const whole = new Uint8Array(size);
