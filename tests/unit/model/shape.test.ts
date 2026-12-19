@@ -77,6 +77,32 @@ describe('shapeFromDrag', () => {
     expect(shapeFromDrag('line', [100, 100], [200, 100], true, [612, 792])).toEqual({ x: 100, y: 100, width: 100, height: 0 });
   });
 
+  it('with Shift and room to keep to, runs a line along the limit of the room it starts on, whichever way it goes', () => {
+    const room = [612, 400] as const;
+    // Far enough that the stray digits a turn leaves in a level line's height are not lost in the sum.
+    const far = 300;
+    const ways = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]] as const;
+    // From the middle of each side of the room, and from just inside the right-hand side.
+    for (const start of [[300, 400], [300, 0], [0, 200], [612, 200], [611.99, 300]] as const) {
+      for (const [across, down] of ways) {
+        const line = shapeFromDrag('line', start, [start[0] + across * far, start[1] + down * far], true, room);
+        const about = `from ${start.join(', ')} going ${across}, ${down}`;
+        // As long as the drag, or as much of that as is in the room: none of it, for one that sets off out of the room from its limit.
+        const share = Math.min(
+          1,
+          across > 0 ? (room[0] - start[0]) / far : across < 0 ? start[0] / far : 1,
+          down > 0 ? (room[1] - start[1]) / far : down < 0 ? start[1] / far : 1,
+        );
+        expect(line.width, about).toBeCloseTo(across * far * share, 1);
+        expect(line.height, about).toBeCloseTo(down * far * share, 1);
+      }
+    }
+    // Level along the bottom of the room, and back along it.
+    expect(shapeFromDrag('line', [400, 400], [100, 400], true, room)).toEqual({ x: 400, y: 400, width: -300, height: 0 });
+    expect(shapeFromDrag('line', [100, 400], [400, 400], true, room)).toEqual({ x: 100, y: 400, width: 300, height: 0 });
+    expect(shapeFromDrag('line', [611.99, 300], [0, 300], true, [612, 300])).toEqual({ x: 611.99, y: 300, width: -611.99, height: 0 });
+  });
+
   it('puts both ends of the drag on the hundredths of a point, so a shape dragged to a place ends on it', () => {
     // At 0.625 points to a pixel a press lands half-way between two hundredths. Its left edge and its width,
     // each rounded by itself, would put its right edge at 612.01: past the edge of the page it was dragged to.

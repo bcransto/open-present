@@ -144,8 +144,9 @@ export function shapeFromDrag(
     const length = Math.hypot(dx, dy);
     const step = Math.PI / 4;
     const angle = Math.round(Math.atan2(dy, dx) / step) * step;
-    dx = Math.cos(angle) * length;
-    dy = Math.sin(angle) * length;
+    // On the hundredths before the room is asked about: a level line's height is not quite nothing, and would count as leaving a room it runs along the limit of.
+    dx = saved(Math.cos(angle) * length);
+    dy = saved(Math.sin(angle) * length);
     const share = room ? shareWithin(from, [dx, dy], room) : 1;
     dx *= share;
     dy *= share;
