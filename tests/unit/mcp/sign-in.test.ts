@@ -117,6 +117,25 @@ describe('signing the server in', () => {
     expect(existsSync(signInFile)).toBe(false);
   });
 
+  it('signs in again with the client kept with the sign-in, so that the client file is needed only the first time', async () => {
+    await signingIn((address) => comeBack(google.consent(address)));
+    const first = await readSignIn(signInFile);
+    rmSync(clientFile);
+    await signingIn((address) => comeBack(google.consent(address)), { clientFile: undefined });
+    const again = await readSignIn(signInFile);
+    expect(again.clientId).toBe(google.clientId);
+    expect(again.clientSecret).toBe(google.clientSecret);
+    expect(again.refreshToken).not.toBe(first.refreshToken);
+    expect(google.refreshTokens.has(again.refreshToken)).toBe(true);
+  });
+
+  it('asks for the client file when there is no sign-in to take the client from', async () => {
+    const refused = (await refusal(signingIn(async () => undefined, { clientFile: undefined }))) as Error;
+    expect(refused).toBeInstanceOf(UsageError);
+    expect(refused.message).toContain('The first time the server is signed in, say which client file from Google to sign in with, with --client');
+    expect(existsSync(signInFile)).toBe(false);
+  });
+
   it('takes only a client file of the kind Desktop app', async () => {
     writeFileSync(clientFile, JSON.stringify({ web: { client_id: google.clientId, client_secret: 'x' } }));
     expect(((await refusal(signingIn(async () => undefined))) as Error).message).toContain('is for a client of the kind Web application');

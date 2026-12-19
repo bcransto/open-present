@@ -55,9 +55,9 @@ export interface SignIn {
 /** What a sign-in file says it is, so that no other file is taken for one. */
 const KIND = 'openpresent-mcp-google-sign-in';
 
-/** How to sign in, as every refusal of the sign-in says. */
-const SIGN_IN_COMMAND = 'on the Mac it runs on, with: npm run mcp -- sign-in --client <the client file from Google>';
-const SIGN_IN_AGAIN = `Whoever runs the server must sign it in again, ${SIGN_IN_COMMAND}`;
+/** How to sign in the first time, with the client's file, and again, with the client kept with the sign-in. */
+const SIGN_IN_FIRST = 'on the Mac it runs on, with: npm run mcp -- sign-in --client <the client file from Google>';
+const SIGN_IN_AGAIN = 'Whoever runs the server must sign it in again, on the Mac it runs on, with: npm run mcp -- sign-in';
 
 /** A sign-in Google turned down, or none there is: told in plain words, with Google's word for why logged. */
 export class SignedOut extends Unavailable {}
@@ -66,7 +66,7 @@ export class SignedOut extends Unavailable {}
 export async function readSignIn(path: string): Promise<SignIn> {
   // A link is not followed: the file is the one named, as it was written.
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') throw new SignedOut(`The server has no sign-in to Google Drive: none is kept at ${path}. Whoever runs the server must sign it in, ${SIGN_IN_COMMAND}`, `no sign-in file at ${path}`);
+    if (error.code === 'ENOENT') throw new SignedOut(`The server has no sign-in to Google Drive: none is kept at ${path}. Whoever runs the server must sign it in, ${SIGN_IN_FIRST}`, `no sign-in file at ${path}`);
     throw error;
   });
   try {
@@ -79,11 +79,11 @@ export async function readSignIn(path: string): Promise<SignIn> {
     const kept = JSON.parse(await file.readFile('utf8')) as Record<string, unknown>;
     const { kind, client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken } = kept;
     if (kind !== KIND || typeof clientId !== 'string' || typeof clientSecret !== 'string' || typeof refreshToken !== 'string') {
-      throw new UsageError(`${path} is not a sign-in the server made. ${SIGN_IN_AGAIN}`);
+      throw new UsageError(`${path} is not a sign-in the server made. Whoever runs the server must sign it in, ${SIGN_IN_FIRST}`);
     }
     return { clientId, clientSecret, refreshToken };
   } catch (error) {
-    if (error instanceof SyntaxError) throw new UsageError(`${path} is not a sign-in the server made. ${SIGN_IN_AGAIN}`);
+    if (error instanceof SyntaxError) throw new UsageError(`${path} is not a sign-in the server made. Whoever runs the server must sign it in, ${SIGN_IN_FIRST}`);
     throw error;
   } finally {
     await file.close();

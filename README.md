@@ -1798,8 +1798,11 @@ for the school is `openPresent`, at the top of My Drive. New lessons go there to
 What the owner does once, on this Mac:
 
 1. In the school's Google Cloud project, the one the app's Drive add-on is in, make an OAuth
-   client of the kind **Desktop app**, called "OpenPresent MCP server on Taurus", and download its
-   file. Nothing else in the project changes: the server asks for the same narrow scope as the app.
+   client of the kind **Desktop app**, called "OpenPresent MCP server on Taurus", and choose
+   **Download JSON** in the window that shows it once it is made. That is the only chance: Google
+   shows a client's secret, and lets its file be downloaded, only when it is made
+   (https://support.google.com/cloud/answer/15549257). Nothing else in the project changes: the
+   server asks for the same narrow scope as the app.
 2. In OpenPresent, in Chrome, save a lesson to Google Drive into `openPresent`, choosing the folder
    in Google's window. That is what lets the app, and so the server, see the folder (see below).
 3. Sign the server in, which opens the browser at Google's page: sign in as the school account and
@@ -1811,7 +1814,8 @@ What the owner does once, on this Mac:
 
    The folder's id is the last part of its address in Drive, after `folders/`. Given it, the
    command ends by saying whether the server can see the folder and how many lessons in it. The
-   client file can then be deleted: what the server needs of it is in its sign-in.
+   client's id and secret are kept with the sign-in, so the client file can then be deleted: to
+   sign in again, as when the sign-in has run out, `npm run mcp -- sign-in` needs no `--client`.
 4. Start the server on the folder:
 
    ```bash

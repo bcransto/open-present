@@ -3,6 +3,11 @@
  *
  *   npm run mcp -- sign-in --client ~/Downloads/client_secret_....json
  *
+ * and, to sign in again, as when a sign-in has run out, with the client
+ * kept with the sign-in:
+ *
+ *   npm run mcp -- sign-in
+ *
  * It is Google's way for a program on a computer (an installed app): the
  * system's browser is opened at Google's page, where the person signs in
  * and agrees to what the server asks, which is only the files the
@@ -25,12 +30,16 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { UsageError } from '../cli/engine.ts';
-import { SCOPE, fetchBy, reasonIn, writeSignIn } from './google.ts';
+import { SCOPE, SignedOut, fetchBy, readSignIn, reasonIn, writeSignIn } from './google.ts';
 import type { Endpoints } from './google.ts';
 
 export interface SignInOptions {
-  /** The client file Google gave for the server's client, of the kind Desktop app. */
-  clientFile: string;
+  /**
+   * The client file Google gave for the server's client, of the kind Desktop
+   * app. Left out, the client is the one kept with the sign-in there is: so
+   * the file is needed only the first time, and can be deleted after.
+   */
+  clientFile?: string | undefined;
   /** Where the sign-in is to be kept. */
   signInFile: string;
   endpoints: Endpoints;
@@ -66,6 +75,18 @@ export async function readClient(path: string): Promise<{ clientId: string; clie
   return { clientId, clientSecret };
 }
 
+/** The client kept with the sign-in there is, for signing in again without its file. */
+async function keptClient(signInFile: string): Promise<{ clientId: string; clientSecret: string }> {
+  try {
+    return await readSignIn(signInFile);
+  } catch (error) {
+    if (error instanceof SignedOut) {
+      throw new UsageError(`The first time the server is signed in, say which client file from Google to sign in with, with --client. There is no sign-in at ${signInFile} to take the client from.`);
+    }
+    throw error;
+  }
+}
+
 /** Opens the system's browser at an address, without a shell: what opens it is never given anything to run. */
 export function openInBrowser(address: string): void {
   const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
@@ -79,7 +100,7 @@ const page = (words: string): string => `<!doctype html><meta charset="utf-8"><t
 
 /** Signs the server in, and keeps the sign-in. It refuses in plain words what stops it. */
 export async function signIn(options: SignInOptions): Promise<void> {
-  const client = await readClient(options.clientFile);
+  const client = options.clientFile !== undefined ? await readClient(options.clientFile) : await keptClient(options.signInFile);
   // The secret for this sign-in (PKCE) and what the answer must carry back (its state): each new, and random.
   const verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -151,7 +172,7 @@ export async function signIn(options: SignInOptions): Promise<void> {
     });
   });
   await signedIn;
-  options.say(`Signed in. The sign-in is kept in ${options.signInFile}, which only you can read. The server uses it from now on; the client file it was made with is no longer needed by it.`);
+  options.say(`Signed in. The sign-in is kept in ${options.signInFile}, which only you can read, with the client it was made for: to sign in again, the client file is not needed.`);
 }
 
 /** Turns the code into a sign-in, and keeps it, if it lets the server reach Drive. */

@@ -34,7 +34,7 @@ import type { LessonStore } from './store.ts';
 const USAGE = `Usage:
   npm run mcp -- --lessons <folder> --changes <file> [options]
   npm run mcp -- --drive-folder <id> --changes <file> [options]
-  npm run mcp -- sign-in --client <file> [--sign-in <file>] [--drive-folder <id>]
+  npm run mcp -- sign-in [--client <file>] [--sign-in <file>] [--drive-folder <id>]
 
   --lessons <folder>         the folder of lesson files on this Mac the server keeps
   --drive-folder <id>        in place of --lessons, the folder in Google Drive the server keeps the lessons
@@ -58,7 +58,8 @@ const USAGE = `Usage:
 sign-in opens the browser at Google's page to sign the server in to Google Drive, and keeps
 the sign-in in --sign-in's file, which only you can read:
 
-  --client <file>            the client file Google gave for the server's client, of the kind Desktop app
+  --client <file>            the client file Google gave for the server's client, of the kind Desktop app:
+                             needed the first time, and not again, as the client is kept with the sign-in
   --drive-folder <id>        a folder to look for once signed in, to say how many lessons it can see there`;
 
 /** A whole number above 0, from the command line, or what it is if not given. */
@@ -115,9 +116,8 @@ function givenToSignIn(args: string[]) {
 
 async function signingIn(args: string[]): Promise<void> {
   const values = givenToSignIn(args);
-  if (!values.client) throw new UsageError(`Say which client file from Google to sign in with, with --client.\n\n${USAGE}`);
   const signInFile = resolve(values['sign-in'] ?? SIGN_IN_FILE);
-  await signIn({ clientFile: resolve(values.client), signInFile, endpoints: GOOGLE, openBrowser: openInBrowser, say: (line) => console.log(line), waitSeconds: 300 });
+  await signIn({ clientFile: values.client === undefined ? undefined : resolve(values.client), signInFile, endpoints: GOOGLE, openBrowser: openInBrowser, say: (line) => console.log(line), waitSeconds: 300 });
   if (values['drive-folder']) {
     const store = DriveStore.on({ folder: folderIdOf(values['drive-folder']), access: new GoogleAccess(signInFile, GOOGLE), drive: GOOGLE.drive, seconds: 60, maxBytes: 32 * 1024 * 1024 });
     const name = await store.checkFolder();

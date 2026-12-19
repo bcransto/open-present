@@ -27,7 +27,7 @@ describe('the MCP server from the command line', () => {
     const { code, out } = await run('--help');
     expect(code).toBe(0);
     expect(out).toContain('npm run mcp -- --drive-folder <id> --changes <file> [options]');
-    expect(out).toContain('npm run mcp -- sign-in --client <file>');
+    expect(out).toContain('npm run mcp -- sign-in [--client <file>]');
     expect(out).toContain('--drive-seconds 60');
   });
 
@@ -48,7 +48,7 @@ describe('the MCP server from the command line', () => {
   });
 
   it('signs in only with a client file of the kind Desktop app', async () => {
-    expect((await run('sign-in')).err).toContain('Say which client file from Google to sign in with, with --client.');
+    expect((await run('sign-in', '--sign-in', join(place, 'none.json'))).err).toContain('The first time the server is signed in, say which client file from Google to sign in with, with --client');
     expect((await run('sign-in', '--client', join(place, 'none.json'))).err).toContain('There is no client file at');
     const web = join(place, 'web.json');
     writeFileSync(web, JSON.stringify({ web: { client_id: 'x.apps.googleusercontent.com', client_secret: 'y' } }));

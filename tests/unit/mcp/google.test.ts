@@ -114,6 +114,8 @@ describe('access to Google with the sign-in', () => {
     expect(refused).toBeInstanceOf(SignedOut);
     expect((refused as Error).message).toContain('sign-in to Google Drive was turned down');
     expect((refused as Error).message).toContain('npm run mcp -- sign-in');
+    // The client is kept with the sign-in: its file is not asked for again.
+    expect((refused as Error).message).not.toContain('--client');
     expect((refused as Unavailable).detail).toContain('invalid_grant');
     expect(saidOf(refused)).not.toContain(kept.refreshToken);
     expect(saidOf(refused)).not.toContain(google.clientSecret);
