@@ -1373,6 +1373,10 @@ one after another. What the page refuses, such as a lesson that will not open or
 be done, is thrown as a `UsageError` in the page's own words. Anything else thrown is a fault. Closing
 the engine asks Chrome to close and, if it has not within five seconds, ends it, as one that has
 stopped answering never would, and then closes the server whatever became of Chrome.
+Told to end, as by Control-C, the tool ends there and then, Chrome with it. A program that keeps an
+engine and closes it itself when it is told to end starts it with `endsOnSignal: false`: then nothing
+in the engine ends the program, as Playwright and Vite each would by themselves. Vite works in a server
+the engine starts for it, rather than one of its own, for that reason.
 
 ```bash
 npm run op -- check lesson.op

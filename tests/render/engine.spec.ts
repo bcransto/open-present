@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { UsageError, startEngine } from '../../cli/engine.ts';
@@ -187,5 +187,23 @@ test('an engine whose Chrome has stopped answering is closed all the same, with 
     expect(isRunning(chrome), 'the hung Chrome is still there').toBe(false);
   } finally {
     if (chrome > 0 && isRunning(chrome)) process.kill(chrome, 'SIGKILL');
+  }
+});
+
+test('an engine started for a program that handles its own signal to end leaves that to the program, which closes it', async () => {
+  // Left to itself, Playwright ends the program on such a signal, before the program can finish what it was doing.
+  const program = spawn(process.execPath, ['tests/render/helpers/own-signals.ts'], { cwd: root });
+  let printed = '';
+  program.stdout.on('data', (chunk: Buffer) => (printed += chunk.toString()));
+  const ended = new Promise<number | null>((done) => program.on('exit', (code) => done(code)));
+  try {
+    await expect.poll(() => printed.trim(), { timeout: 30_000 }).toMatch(/^\d+$/);
+    const chrome = Number(printed.trim());
+    program.kill('SIGTERM');
+    expect(await ended).toBe(0);
+    expect(printed).toContain('closed');
+    expect(isRunning(chrome)).toBe(false);
+  } finally {
+    if (program.exitCode === null) program.kill('SIGKILL');
   }
 });

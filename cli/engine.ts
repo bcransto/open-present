@@ -19,6 +19,7 @@
  * cli/op.ts. So it uses nothing that needs compiling, and what it takes from
  * src/ is types alone, which are stripped with the rest.
  */
+import { createServer as createHttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -181,17 +182,44 @@ async function pictureOf({ call, page }: BarePage, number: number, how: HowToDra
 /** How long, in milliseconds, Chrome is given to close when asked before it is ended. */
 const CHROME_CLOSES_WITHIN = 5_000;
 
-export async function startEngine(): Promise<Engine> {
-  // The page is served straight from the source by Vite, so it is never out of date.
-  const server = await createServer({ root, logLevel: 'silent', clearScreen: false, server: { host: '127.0.0.1', port: 0 } });
+/** How an engine is started. */
+export interface EngineOptions {
+  /**
+   * Whether a signal to end the program, such as Control-C, closes Chrome and
+   * ends the program there and then, which is Playwright's way and what the
+   * command line tool wants. A program that closes the engine itself when it
+   * is told to end, once it has finished what it was doing, says false. Chrome
+   * is ended when the program ends either way.
+   */
+  endsOnSignal?: boolean;
+}
+
+export async function startEngine({ endsOnSignal = true }: EngineOptions = {}): Promise<Engine> {
+  // The page is served straight from the source by Vite, so it is never out of date. Vite is given a
+  // server to work in rather than starting its own, because one it starts itself ends the program when
+  // the program is told to end, or its input closes, before whoever started the engine can close it.
+  const pages = createHttpServer();
+  const server = await createServer({ root, logLevel: 'silent', clearScreen: false, server: { middlewareMode: true, hmr: { server: pages } } });
+  pages.on('request', server.middlewares);
+  const closeServer = async (): Promise<void> => {
+    try {
+      await server.close();
+    } finally {
+      pages.closeAllConnections();
+      await new Promise<void>((closed) => pages.close(() => closed()));
+    }
+  };
   // Should the rest of the start fail, the server is closed again: left running, it would keep whoever started the engine from ending.
   const { port, chrome, browser } = await (async () => {
-    await server.listen();
-    const address = server.httpServer?.address();
+    await new Promise<void>((listening, failed) => {
+      pages.once('error', failed);
+      pages.listen(0, '127.0.0.1', () => listening());
+    });
+    const address = pages.address();
     if (!address || typeof address === 'string') throw new Error('The page could not be served.');
     // Chrome is started as a server of its own and then connected to, rather than launched, because only
     // a Chrome started so can be ended from here when it has stopped answering: see close().
-    const chrome = await chromium.launchServer();
+    const chrome = await chromium.launchServer({ handleSIGINT: endsOnSignal, handleSIGTERM: endsOnSignal, handleSIGHUP: endsOnSignal });
     try {
       return { port: address.port, chrome, browser: await chromium.connect(chrome.wsEndpoint()) };
     } catch (error) {
@@ -199,7 +227,7 @@ export async function startEngine(): Promise<Engine> {
       throw error;
     }
   })().catch(async (error: unknown) => {
-    await server.close();
+    await closeServer();
     throw error;
   });
 
@@ -282,7 +310,7 @@ export async function startEngine(): Promise<Engine> {
         const inTime = await Promise.race([closed, new Promise<false>((done) => setTimeout(done, CHROME_CLOSES_WITHIN, false).unref())]);
         if (!inTime) await chrome.kill();
       } finally {
-        await server.close();
+        await closeServer();
       }
     },
   };
