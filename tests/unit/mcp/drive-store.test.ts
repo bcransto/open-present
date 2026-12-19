@@ -326,6 +326,17 @@ describe('a folder in Google Drive', () => {
     await expect(drive.store.replace(drive.energy, bytes('more from Claude'), saved.revision)).rejects.toThrow('Energy.op is not that revision, so nothing was saved.');
   });
 
+  it('says a change Drive said it saved was saved, and is saved over, when Drive gives no MD5 for it and another save comes before it is asked', async () => {
+    drive.google.uploadAnswerFields = ['id', 'name'];
+    const { revision } = await drive.store.read(drive.energy);
+    // Looked at twice before it is sent; the look after it is saved finds another save come since, and its versions cannot be read.
+    drive.google.misbehave('about', { slow: 0 }, { slow: 0 }, { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app')) });
+    drive.google.misbehave('revisions', { status: 403, reason: 'insufficientPermissions' });
+    const saved = await drive.store.replace(drive.energy, bytes('from Claude'), revision);
+    expect(saved.note).toContain('This change was saved, and another save of Energy.op came in Drive just after it');
+    expect(saved.revision).toBe(revisionOf('from Claude'));
+  });
+
   it('does not say a change was saved and then saved over when the version it was sent to is not among those Drive lists', async () => {
     drive.google.saveElsewhere(drive.energy, bytes('newer'));
     const { revision } = await drive.store.read(drive.energy);
