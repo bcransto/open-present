@@ -530,7 +530,11 @@ its own place: it is shown where it was dragged to while teaching, and where it 
 preparing. A shape drawn in class was never prepared anywhere, so dragging it just moves it.
 **Reset Page** puts a page back for the next class, as one step that can be undone: everything
 dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is the Reset button in the tool strip while teaching, and in the Page menu while
-preparing. Clear, which is beside it while the eraser is in hand, takes the class ink alone and puts nothing back. A copy of a page is of the page as it was prepared. While preparing, what was moved in class is drawn where it was prepared, so a page that carries
+preparing. Clear, which is beside it while the eraser is in hand, takes the class ink alone and puts nothing back.
+**Reset Lesson for the Next Class**, in the File menu while preparing and while teaching, does the same to every page of the lesson at once.
+It asks first, since it changes pages that are not in view, and all of it is one step: one Undo brings everything back on every page.
+It cannot be chosen when no page has anything moved in class or anything on its class layer, as Reset Page cannot on such a page, so it never
+makes a lesson Edited by changing nothing. A copy of a page is of the page as it was prepared. While preparing, what was moved in class is drawn where it was prepared, so a page that carries
 such moves looks one way in Prep and another in Teach. The Layers panel says so: a note at its top
 says how many objects on the page were moved in class, with a Reset Page button, and each of their
 rows has an arrow.
@@ -1425,7 +1429,7 @@ one, under the function's own name, one each for `undo` and `redo`, and two for 
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change the fill and outline of shapes and polygons and the kind of shapes, and label a shape |
 | `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag from one corner of the box to the other draws one; with `"inClass": true` while teaching |
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
-| `drawStroke`, `rubOut`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink) with the pen or, with `"tool": "highlighter"`, the highlighter, rub ink out along a `"path"` of points with an eraser of a `"size"` (4, 10 or 24, for Small, Medium and Large; 10 if none is given), of both kinds of ink or with `"inClass": true` of class ink alone, clear a page's class ink, and reset a page for the next class |
+| `drawStroke`, `rubOut`, `wipeClassInk`, `resetPage`, `resetLesson` | draw ink of either kind (`"ink": "class"` for class ink) with the pen or, with `"tool": "highlighter"`, the highlighter, rub ink out along a `"path"` of points with an eraser of a `"size"` (4, 10 or 24, for Small, Medium and Large; 10 if none is given), of both kinds of ink or with `"inClass": true` of class ink alone, clear a page's class ink, reset a page for the next class, and reset every page of the lesson as one step, which asks nothing, as a list of steps has no one to ask, and does nothing when there is nothing to reset |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `centreOnPage`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, put in the middle of the page along an `"axis"`, `horizontal` (across it) or `vertical`, type a position or size, and drag a handle to a point |
 | `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a picture, a polygon, a stroke of ink or a line to an `"angle"`, and flip a line, a stroke, a polygon or a picture `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |

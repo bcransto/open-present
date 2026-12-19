@@ -253,3 +253,88 @@ test.describe('while preparing', () => {
     await expectAt(page, 'o1', [360, 110]);
   });
 });
+
+test.describe('Reset Lesson, in the File menu', () => {
+  const RESET_LESSON = 'Reset Lesson for the Next Class…';
+
+  /** Opens the File menu, and gives back its Reset Lesson item. */
+  async function resetLesson(page: Page): Promise<Locator> {
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    return page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: RESET_LESSON, exact: true });
+  }
+
+  /** Something done in class on each of the two pages: a shape dragged and ink drawn on the first, ink drawn on the second. */
+  async function teachBothPages(page: Page): Promise<void> {
+    await dragOnPage(page, [90, 90], [390, 140]);
+    await page.keyboard.press('b');
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await dragOnPage(page, [100, 100], [300, 200]);
+    await expect(classInk(page)).toHaveCount(1);
+  }
+
+  test('asks first, and then resets every page as one step that one Undo reverses, while teaching', async ({ page }) => {
+    await teachBothPages(page);
+
+    const questions: string[] = [];
+    page.once('dialog', (dialog) => {
+      questions.push(dialog.message());
+      void dialog.accept();
+    });
+    await (await resetLesson(page)).click();
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('every page');
+
+    // The page in view, the second, is reset, and so is the first.
+    await expect(classInk(page)).toHaveCount(0);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Reset Lesson/);
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await expectAt(page, 'o1', [60, 60]);
+    await expect(classInk(page)).toHaveCount(0);
+
+    // With nothing left to reset on any page, there is nothing to choose.
+    await expect(await resetLesson(page)).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    // One undo brings everything back, on both pages.
+    await page.keyboard.press('Meta+z');
+    await expectAt(page, 'o1', [360, 110]);
+    await expect(classInk(page)).toHaveCount(1);
+    await page.keyboard.press('ArrowRight');
+    await expect(classInk(page)).toHaveCount(1);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Draw/);
+  });
+
+  test('does nothing when the question is answered with Cancel', async ({ page }) => {
+    await teachBothPages(page);
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await (await resetLesson(page)).click();
+    await expect(classInk(page)).toHaveCount(1);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Draw/);
+    await page.keyboard.press('ArrowLeft');
+    await expectAt(page, 'o1', [360, 110]);
+  });
+
+  test('is there while preparing too, and resets pages that are not in view', async ({ page }) => {
+    await teachBothPages(page);
+    await prep(page);
+    page.once('dialog', (dialog) => void dialog.accept());
+    await (await resetLesson(page)).click();
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Reset Lesson/);
+    const lesson = await saved(page);
+    expect(lesson.pages.map((each) => each.objects.filter((object) => object.layer === 'class' || 'movedInClass' in object).length)).toEqual([0, 0]);
+  });
+
+  test('cannot be chosen in a lesson where nothing was done in class, which is left as it was opened', async ({ page }) => {
+    // The one stroke of class ink the lesson came with is all there is to reset.
+    page.once('dialog', (dialog) => void dialog.accept());
+    await (await resetLesson(page)).click();
+    await page.keyboard.press('Meta+s');
+    await expect(page.locator('header .state')).toHaveCount(0);
+
+    await expect(await resetLesson(page)).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('header .state')).toHaveCount(0);
+  });
+});

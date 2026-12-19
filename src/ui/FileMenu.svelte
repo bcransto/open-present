@@ -3,9 +3,10 @@
   import Menu from './Menu.svelte';
   import type { MenuItem } from '../addons';
   import type { Files } from './files';
+  import type { Session } from './session.svelte';
 
   // `extras` are the items for add-ons. They come last.
-  let { files, extras = [] }: { files: Files; extras?: readonly MenuItem[] } = $props();
+  let { session, files, extras = [] }: { session: Session; files: Files; extras?: readonly MenuItem[] } = $props();
 
   let pdfPicker: HTMLInputElement;
 
@@ -19,6 +20,12 @@
     // Empty the picker, so choosing the same file again still counts as a change.
     pdfPicker.value = '';
     if (file) await files.newFromPdf(file);
+  }
+
+  function resetLesson(): void {
+    // Asked first, because it changes pages that are not in view. One Undo still brings it all back.
+    const question = `Reset every page of “${session.name}” for the next class?\n\nEverything drawn in class is removed, and everything moved in class goes back where it was prepared.`;
+    if (window.confirm(question)) session.resetLesson();
   }
 </script>
 
@@ -42,6 +49,8 @@
     <button type="button" role="menuitem" onclick={() => choose(() => files.saveAs())}>
       Save As… <kbd>{keyFor('file.saveAs')}</kbd>
     </button>
+    <hr />
+    <button type="button" role="menuitem" disabled={!session.canResetLesson} onclick={() => choose(resetLesson)}>Reset Lesson for the Next Class…</button>
     {#if extras.length > 0}
       <hr />
       {#each extras as item (item.label)}

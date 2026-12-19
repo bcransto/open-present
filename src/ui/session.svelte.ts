@@ -916,6 +916,16 @@ export class Session implements Workspace {
     this.#do(edit.resetPage(this.page));
   }
 
+  /** True when any page of the lesson has something moved in class, or anything on its class layer, to put back for the next class. */
+  get canResetLesson(): boolean {
+    return edit.resetLesson(this.lesson) !== null;
+  }
+
+  /** Takes every page of the lesson back to how it was prepared, for the next class, as one step. */
+  resetLesson(): void {
+    this.#do(edit.resetLesson(this.lesson));
+  }
+
   /** Runs an edit, unless there turned out to be nothing to do. */
   #do(command: Command | null): void {
     if (command) this.run(command);

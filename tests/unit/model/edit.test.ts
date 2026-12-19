@@ -1415,6 +1415,52 @@ describe('resetting a page', () => {
   });
 });
 
+describe('resetting a lesson', () => {
+  it('does to every page what resetting a page does to one, as one step called Reset Lesson', async () => {
+    const { doc, page, second } = await open();
+    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20, measureText)!);
+    doc.execute(edit.moveInClass(second(), ['o14'], -30, 5, measureText)!);
+    doc.execute(edit.drawStroke(second(), 'k9', 'class', { color: '#c0392b', width: 3 }, [[10, 10, 0.5], [40, 40, 0.5]])!);
+    // What was kept from the class layer is left alone, as Reset Page leaves it.
+    doc.execute(edit.restackObjects(page(), ['k1'], 'middle', 0)!);
+    const before = JSON.stringify(doc.lesson);
+
+    // What the lesson comes to with each page reset by itself.
+    run(doc, edit.resetPage(page()));
+    run(doc, edit.resetPage(second()));
+    const apart = JSON.stringify(doc.lesson);
+    doc.undo();
+    doc.undo();
+    expect(JSON.stringify(doc.lesson)).toBe(before);
+
+    run(doc, edit.resetLesson(doc.lesson));
+    expect(doc.undoLabel).toBe('Reset Lesson');
+    expect(JSON.stringify(doc.lesson)).toBe(apart);
+    for (const each of doc.lesson.pages) {
+      expect(each.objects.some((object) => 'movedInClass' in object)).toBe(false);
+      expect(each.objects.filter((object) => object.layer === 'class')).toEqual([]);
+    }
+    expect(byId(page(), 'k1')).toMatchObject({ layer: 'middle' });
+
+    // One undo puts everything back, on every page.
+    doc.undo();
+    expect(JSON.stringify(doc.lesson)).toBe(before);
+  });
+
+  it('is one step called Reset Lesson even when only one page has anything to put back', async () => {
+    const { doc, second } = await open();
+    expect(edit.resetPage(second())).toBeNull();
+    run(doc, edit.resetLesson(doc.lesson));
+    expect(doc.undoLabel).toBe('Reset Lesson');
+  });
+
+  it('has nothing to do in a lesson with nothing on any class layer and nothing moved', async () => {
+    const { doc } = await open();
+    run(doc, edit.resetLesson(doc.lesson));
+    expect(edit.resetLesson(doc.lesson)).toBeNull();
+  });
+});
+
 describe('what is hidden while teaching', () => {
   it('is whatever starts hidden, until a tap says otherwise', async () => {
     const { page } = await open();

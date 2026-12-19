@@ -312,6 +312,23 @@ describe('a step for each thing a person can do in the app', () => {
     expect(objects(context).map((each) => `${each.id} ${each.layer}`)).toEqual(['o1 middle', 'o2 middle', 'o3 middle', 'k1 class', 'o4 class']);
   });
 
+  it('resets a lesson: every page is reset, as one step, and a second reset does nothing', () => {
+    const context = built();
+    runSteps(context, [
+      { do: 'moveInClass', ids: ['o2'], by: [30, 40] },
+      { do: 'addBlankPage' },
+      { do: 'drawStroke', page: 2, ink: 'class', points: [[10, 10], [20, 20]] },
+      { do: 'addShape', page: 2, inClass: true, box: { x: 300, y: 300, width: 40, height: 40 } },
+    ]);
+    expect(objects(context, 2)).toHaveLength(2);
+    expect(did(context, [{ do: 'resetLesson' }, { do: 'resetLesson' }])).toEqual(['Reset Lesson', null]);
+    expect(objects(context).some((each) => 'movedInClass' in each)).toBe(false);
+    expect(objects(context, 2)).toEqual([]);
+    expect(did(context, [{ do: 'undo' }])).toEqual(['Undo Reset Lesson']);
+    expect(object(context, 'o2').movedInClass).toEqual([30, 40]);
+    expect(objects(context, 2)).toHaveLength(2);
+  });
+
   it('draws a shape in class, on the class layer, and moves it there for real as a drag while teaching does', () => {
     const context = built();
     const results = runSteps(context, [

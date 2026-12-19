@@ -210,6 +210,8 @@ export type Step =
   | { do: 'wipeClassInk'; page?: number }
   /** Takes a page back to how it was prepared: what was moved in class goes back, and the class layer is emptied. */
   | { do: 'resetPage'; page?: number }
+  /** Takes every page of the lesson back to how it was prepared, as one step: Reset Lesson in the File menu, without its question. */
+  | { do: 'resetLesson' }
 
   // ---- Moving and arranging ----
   /** Moves objects together by one amount, as dragging them does. */
@@ -798,6 +800,10 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
 
   resetPage({ doc }, step) {
     return { did: carryOut(doc, edit.resetPage(pageFor(doc, step.page))) };
+  },
+
+  resetLesson({ doc }) {
+    return { did: carryOut(doc, edit.resetLesson(doc.lesson)) };
   },
 
   // ---- Moving and arranging ----

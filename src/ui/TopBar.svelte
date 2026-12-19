@@ -24,7 +24,7 @@
 
 <header class="bar" data-mode={session.mode}>
   <div class="start">
-    <FileMenu {files} extras={fileMenuExtras} />
+    <FileMenu {session} {files} extras={fileMenuExtras} />
     <!-- Pages are rearranged while preparing a lesson, not while giving it. -->
     {#if session.mode === 'prep'}
       <PageMenu {session} />

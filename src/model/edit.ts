@@ -554,6 +554,18 @@ export function resetPage(page: Page): Command | null {
   return commands.length > 0 ? batch(label, commands) : null;
 }
 
+/**
+ * Takes every page of a lesson back to how it was prepared, for the next
+ * class, as one step: what `resetPage` does to a page, done to them all.
+ * What a reset takes and puts back is that function's to say, and only its.
+ * `null` if no page has anything moved or anything on its class layer.
+ */
+export function resetLesson(lesson: Lesson): Command | null {
+  const commands = lesson.pages.flatMap((page) => resetPage(page) ?? []);
+  // Always a step of its own, so that even one page's worth is undone as Reset Lesson.
+  return commands.length > 0 ? batch('Reset Lesson', commands) : null;
+}
+
 // ---- Moving and arranging ----
 
 /**
