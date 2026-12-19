@@ -197,6 +197,17 @@ describe('pointsLeft', () => {
     expect(at(302, 200, 6)).toEqual([[[100, 200, 0.5], [200, 200, 0.5], [294, 200, 0.5]]]);
   });
 
+  it('leaves the rest of the stroke when what it takes ends exactly at one of the stroke’s points', () => {
+    // A reach of 11.5 from the first point takes the first line whole, and none of the next.
+    const bent: InkPoint[] = [[100, 100, 0.5], [111.5, 100, 0.5], [300, 100, 0.5]];
+    expect(pointsLeft(bent, 3, [100, 100], [100, 100], 10)).toEqual([[[111.5, 100, 0.5], [300, 100, 0.5]]]);
+    const longer: InkPoint[] = [[100, 100, 0.5], [111.5, 100, 0.5], [200, 100, 0.5], [300, 100, 0.5]];
+    expect(pointsLeft(longer, 3, [100, 100], [100, 100], 10)).toEqual([[[111.5, 100, 0.5], [200, 100, 0.5], [300, 100, 0.5]]]);
+    // And the other way about: what it takes begins exactly at a point.
+    const back: InkPoint[] = [[300, 100, 0.5], [111.5, 100, 0.5], [100, 100, 0.5]];
+    expect(pointsLeft(back, 3, [100, 100], [100, 100], 10)).toEqual([[[300, 100, 0.5], [111.5, 100, 0.5]]]);
+  });
+
   it('takes a point of the stroke with the part round it, and cuts in the lines either side', () => {
     expect(at(200, 200, 6)).toEqual([
       [[100, 200, 0.5], [192, 200, 0.5]],
@@ -278,6 +289,83 @@ describe('pointsLeft', () => {
     const points = structuredClone(level);
     at(150, 200, 6, points);
     expect(points).toEqual(level);
+  });
+});
+
+describe('pointsLeft, for strokes and rubs made at random', () => {
+  /** Numbers from 0 up to 1 that are the same every run. */
+  function numbers(seed: number): () => number {
+    let state = seed;
+    return () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** How far a place is from the line between two others. */
+  function farFrom(p: readonly number[], a: readonly number[], b: readonly number[]): number {
+    const [dx, dy] = [b[0]! - a[0]!, b[1]! - a[1]!];
+    const lengthSquared = dx * dx + dy * dy;
+    const along = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((p[0]! - a[0]!) * dx + (p[1]! - a[1]!) * dy) / lengthSquared));
+    return Math.hypot(p[0]! - (a[0]! + along * dx), p[1]! - (a[1]! + along * dy));
+  }
+
+  /** Places all the way along runs of points, 40 to each line between two points. */
+  function* placesAlong(runs: readonly InkPoint[][]): Generator<[number, number]> {
+    for (const run of runs) {
+      for (let i = 1; i < run.length; i++) {
+        const [a, b] = [run[i - 1]!, run[i]!];
+        for (let step = 0; step <= 40; step++) yield [a[0] + ((b[0] - a[0]) * step) / 40, a[1] + ((b[1] - a[1]) * step) / 40];
+      }
+    }
+  }
+
+  /** How far a place is from the nearest of some runs of points. */
+  const farFromRuns = (place: readonly number[], runs: readonly InkPoint[][]): number =>
+    Math.min(Infinity, ...runs.flatMap((run) => run.slice(1).map((b, index) => farFrom(place, run[index]!, b))));
+
+  // A new end is put on the hundredths, which moves it less than a hundredth, and the line to it with it.
+  const ROUNDING = 0.02;
+
+  it('takes nothing that is out of the eraser’s reach, and leaves nothing that is within it, but for rounding', () => {
+    const next = numbers(20261219);
+    const pick = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!;
+    for (let go = 0; go < 3000; go++) {
+      // Short lines and long ones, some exactly as long as the eraser reaches.
+      const spread = pick([20, 60, 200]);
+      const origin = [100 + next() * 100, 100 + next() * 100] as const;
+      const place = (): [number, number] => [origin[0] + (next() - 0.5) * spread, origin[1] + (next() - 0.5) * spread];
+      const points: InkPoint[] = Array.from({ length: 2 + Math.floor(next() * 6) }, () => {
+        const [x, y] = place();
+        return [Math.round(x * 100) / 100, Math.round(y * 100) / 100, 0.5];
+      });
+      const width = pick([1.5, 3, 6, 14, 20, 28]);
+      const radius = pick([4, 10, 24]);
+      const reach = width / 2 + radius;
+      // An eraser held still as often as not, and on one of the stroke's own points now and then.
+      const from: [number, number] = next() < 0.3 ? [pick(points)[0], pick(points)[1]] : place();
+      const to: [number, number] = next() < 0.4 ? from : place();
+      // Now and then the stroke goes on, straight out from the eraser, through a point that is exactly as far off as the eraser reaches.
+      if (next() < 0.3) {
+        const [ax, ay] = pick([[1, 0], [-1, 0], [0, 1], [0, -1]] as const);
+        const out = (far: number): InkPoint => [Math.round((from[0] + ax * far) * 100) / 100, Math.round((from[1] + ay * far) * 100) / 100, 0.5];
+        const outward = [out(next() * reach), out(reach), out(reach + 20 + next() * 50), out(reach + 90)];
+        points.splice(0, points.length, ...(next() < 0.5 ? outward : outward.reverse()));
+      }
+
+      const left = pointsLeft(points, width, from, to, radius) ?? [points];
+      const about = JSON.stringify({ points, width, from, to, radius });
+      for (const was of placesAlong([points])) {
+        if (farFrom(was, from, to) > reach + ROUNDING && farFromRuns(was, left) > ROUNDING) {
+          throw new Error(`Out of reach at ${was.join(', ')} and taken all the same: ${about}`);
+        }
+      }
+      for (const is of placesAlong(left)) {
+        if (farFrom(is, from, to) < reach - ROUNDING) throw new Error(`Within reach at ${is.join(', ')} and left all the same: ${about}`);
+      }
+    }
   });
 });
 

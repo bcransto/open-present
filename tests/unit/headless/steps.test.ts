@@ -241,6 +241,10 @@ describe('a step for each thing a person can do in the app', () => {
     // One place is an eraser pressed and lifted. It is the middle size unless the step says, and what has nothing left is gone.
     expect(runSteps(context, [{ do: 'rubOut', path: [[210, 5]] }])).toEqual([{ step: 'rubOut', did: 'Erase', ids: [] }]);
     expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'k1', 'k3']);
+    // What the eraser takes can end exactly at one of a stroke's points, and the rest of the stroke is left.
+    runSteps(context, [{ do: 'drawStroke', ink: 'class', points: [[300, 500], [311.5, 500], [500, 500]] }]);
+    expect(runSteps(context, [{ do: 'rubOut', path: [[300, 500]], size: 10 }])).toEqual([{ step: 'rubOut', did: 'Erase', ids: [] }]);
+    expect(object<InkObject>(context, 'k4').points).toEqual([[311.5, 500, 0.5], [500, 500, 0.5]]);
     // It takes only ink: straight through the question, the button and its answer.
     expect(runSteps(context, [{ do: 'rubOut', path: [[60, 100], [60, 400]], size: 24 }])).toEqual([{ step: 'rubOut', did: null, ids: [] }]);
 

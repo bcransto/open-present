@@ -321,10 +321,9 @@ export function pointsLeft(
     touched = true;
     if (taken[0] > 0) add(pointAlong(a, b, taken[0]));
     endRun();
-    if (taken[1] < 1) {
-      add(pointAlong(a, b, taken[1]));
-      add(b);
-    }
+    // What is left begins where the taking ends, which is at the line's own far point when it is taken that far: the line after it may be untouched.
+    if (taken[1] < 1) add(pointAlong(a, b, taken[1]));
+    add(b);
   }
   endRun();
   if (!touched) return null;
