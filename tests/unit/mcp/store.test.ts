@@ -117,6 +117,8 @@ describe('the folder of lessons', () => {
     expect(made.revision).toBe((await store.read(made.id)).revision);
     expect(made.name).toBe('Momentum.op');
     expect(text((await store.read(made.id)).bytes)).toBe('momentum');
+    // A name written with a joiner is a name like any other.
+    expect((await store.create('\u{1f469}‍\u{1f3eb} Class rules.op', bytes('rules'))).name).toBe('\u{1f469}‍\u{1f3eb} Class rules.op');
 
     const taken = ['Energy.op', 'Momentum.op', 'Linked.op', 'Dangling.op', 'Folder.op'];
     for (const name of taken) {
