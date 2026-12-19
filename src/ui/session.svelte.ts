@@ -137,6 +137,8 @@ export class Session implements Workspace {
    */
   #ignoringLocks = $state(false);
   #tool = $state<ToolId>('select');
+  /** The tool that draws ink that was last in hand: the pen, until the highlighter has been. */
+  #inkTool: InkTool = 'pen';
   /**
    * The colour and width each holder draws with, with the pen and with the highlighter. The window does not keep
    * them from one opening to the next: whoever makes the session says how
@@ -575,6 +577,12 @@ export class Session implements Workspace {
     // restyle an object made earlier instead.
     if (tool !== 'select') this.#selection = [];
     this.#tool = tool;
+    if (tool === 'pen' || tool === 'highlighter') this.#inkTool = tool;
+  }
+
+  /** The tool that draws ink that is in hand, or was last: what to go back to drawing with. */
+  get inkTool(): InkTool {
+    return this.#inkTool;
   }
 
   get selection(): readonly string[] {

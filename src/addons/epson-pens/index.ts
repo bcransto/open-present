@@ -48,7 +48,8 @@ const UNPLACED =
 
 const epsonPens: Addon = ({ session, addFileMenuItem }) => {
   let toolBeforeErasing: ToolId | null = null;
-  const swapPenAndSelect = (): void => session.setTool(session.tool === 'pen' ? 'select' : 'pen');
+  // The arrow from the pen or the highlighter, and from any other tool whichever of those two was last in hand.
+  const swapPenAndSelect = (): void => session.setTool(session.tool === session.inkTool ? 'select' : session.inkTool);
 
   /**
    * Gives a pen the colour after the one it draws in, and after the last the

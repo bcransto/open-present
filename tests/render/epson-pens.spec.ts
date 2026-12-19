@@ -419,6 +419,31 @@ test.describe("an Epson projector's pens", () => {
     await expectTool(page, 'Select');
   });
 
+  test('while teaching, two clicks swap the highlighter for the arrow, and the arrow for the highlighter again, since it was the last to draw', async ({ page }) => {
+    await teach(page);
+    const twoClicks = async (): Promise<void> => {
+      await pressButton(page, 1, 400, 300);
+      await letGo(page, 1, 400, 300);
+      await pressButton(page, 1, 400, 300);
+      await letGo(page, 1, 400, 300);
+    };
+    await page.keyboard.press('l');
+    await expectTool(page, 'Highlighter');
+    await twoClicks();
+    await expectTool(page, 'Select');
+    await twoClicks();
+    await expectTool(page, 'Highlighter');
+
+    // From any other tool it is the highlighter too, until the pen is taken up.
+    await page.keyboard.press('e');
+    await twoClicks();
+    await expectTool(page, 'Highlighter');
+    await page.keyboard.press('b');
+    await page.keyboard.press('v');
+    await twoClicks();
+    await expectTool(page, 'Pen');
+  });
+
   test('while teaching, undo when the button is held, without waiting for it to be let go, and keep the tool', async ({ page }) => {
     await teach(page);
     await page.keyboard.press('b');
