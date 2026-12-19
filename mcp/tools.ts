@@ -1,0 +1,329 @@
+/**
+ * The tools the server offers Claude: list the lessons, describe one, draw
+ * its pages, try steps, change a lesson and create one, and the list of the
+ * steps there are. There is no tool for each thing a lesson can have done
+ * to it: Claude sends a list of steps, as the command line tool takes, so a
+ * step added to the app is offered here with no change.
+ *
+ * No tool takes a path: a lesson is named by the id the store gave out. No
+ * tool deletes, moves or renames a lesson.
+ *
+ * Node runs this file as it is, with its types stripped, so it uses nothing
+ * that needs compiling.
+ */
+import { randomUUID } from 'node:crypto';
+import { fromJsonSchema } from '@modelcontextprotocol/server';
+import type { CallToolResult, JsonSchemaType, McpServer, jsonSchemaValidator } from '@modelcontextprotocol/server';
+import { UsageError } from '../cli/engine.ts';
+import type { HowToDraw, OpenedLesson } from '../cli/engine.ts';
+import type { Step } from '../src/headless/steps';
+import { LESSON_EXTENSION } from '../src/model/file-name.ts';
+import type { ChangeLog } from './change-log.ts';
+import type { AskEngine, EngineKeeper } from './keeper.ts';
+import { misfit, understood } from './shape.ts';
+import type { Shape } from './shape.ts';
+import type { OfferedSteps } from './steps.ts';
+import type { LessonStore } from './store.ts';
+
+/** How much the server takes on in one call. */
+export interface Limits {
+  /** The largest request, in bytes. */
+  requestBytes: number;
+  /** The most steps in one call. */
+  steps: number;
+  /** The most pages drawn in one call. */
+  pages: number;
+  /** The longest a call may take at the engine, in seconds, from when its turn comes. */
+  callSeconds: number;
+}
+
+/** What the tools work with. */
+export interface Workings {
+  store: LessonStore;
+  keeper: EngineKeeper;
+  steps: OfferedSteps;
+  changes: ChangeLog;
+  limits: Limits;
+  /** Logs a fault, with all that is known of it, where whoever runs the server can read it. */
+  logFault: (line: string) => void;
+}
+
+/** What the server says of a fault of its own, which tells it from a refusal. */
+const FAULT = 'The server went wrong: this is a fault of its own, and not of what was asked.';
+
+/**
+ * Checks what a tool is sent against the shape the tool says it takes, in
+ * the words `misfit` gives. The MCP library asks it before a tool is called,
+ * and tells the caller what it says.
+ */
+const checker: jsonSchemaValidator = {
+  getValidator: <T>(schema: JsonSchemaType) => {
+    const shape = understood(schema as Shape);
+    return (input: unknown) => {
+      const wrong = misfit(shape, input, '');
+      return wrong === null ? { valid: true as const, data: input as T, errorMessage: undefined } : { valid: false as const, data: undefined, errorMessage: wrong };
+    };
+  },
+};
+
+const object = (properties: Record<string, Shape>, required: string[] = []): Shape => ({ type: 'object', properties, required, additionalProperties: false });
+
+const LESSON: Shape = { type: 'string', maxLength: 200, description: 'The id of a lesson, as list_lessons gives it.' };
+
+/** How pages are to be drawn: the choices the command line tool's draw has. */
+function drawing(limits: Limits): Record<string, Shape> {
+  return {
+    pages: {
+      type: 'array',
+      items: { type: 'integer', minimum: 1 },
+      minItems: 1,
+      maxItems: limits.pages,
+      uniqueItems: true,
+      description: `Which pages, counting from 1. Left out, every page, for a lesson of no more than ${limits.pages}.`,
+    },
+    mode: { enum: ['prep', 'teach'], description: 'As the page is while preparing, the default, or while teaching. While teaching, what was moved in class is where it was moved to, and what starts hidden is not shown.' },
+    tapped: { type: 'array', items: { type: 'string' }, description: 'While teaching, the ids of the buttons that have been tapped, in order: the page is drawn as the taps leave it.' },
+    cover: { type: 'number', minimum: 0, description: 'While teaching, with the revealer on: how far down the page its cover has been pulled, in points. 0 covers the whole page.' },
+    width: { type: 'number', minimum: 1, maximum: 2000, description: 'How wide the page is drawn, in CSS pixels: 612 if neither this nor area is given.' },
+    area: {
+      type: 'array',
+      prefixItems: [
+        { type: 'number', minimum: 1, maximum: 4000 },
+        { type: 'number', minimum: 1, maximum: 4000 },
+      ],
+      minItems: 2,
+      maxItems: 2,
+      'x-names': ['width', 'height'],
+      description: "In place of width: how big the app's page area is, in CSS pixels. The page is then drawn the size and in the place the app has it in an area that size.",
+    },
+    density: { type: 'number', minimum: 0.5, maximum: 3, description: 'Screen pixels to the CSS pixel, which decides how sharp the pictures are: 1 if not given.' },
+  };
+}
+
+interface Drawing {
+  pages?: number[];
+  mode?: 'prep' | 'teach';
+  tapped?: string[];
+  cover?: number;
+  width?: number;
+  area?: [number, number];
+  density?: number;
+}
+
+function stepsShape(limits: Limits, fewest: number): Shape {
+  return {
+    type: 'array',
+    // Each step is checked by the server itself, which can say which step is wrong and how.
+    items: { description: 'A step: {"do": "<name of the step>", ...its fields}, as list_steps sets them out.' },
+    minItems: fewest,
+    maxItems: limits.steps,
+    description: 'The steps, in order. list_steps gives every step and its fields.',
+  };
+}
+
+const json = (value: unknown): CallToolResult['content'][number] => ({ type: 'text', text: JSON.stringify(value) });
+const refused = (words: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: words }] });
+
+/** Pictures of pages of an open lesson, each after a line that says which page it is and how it is drawn. */
+async function picturesOf(lesson: OpenedLesson, asked: Drawing, limits: Limits): Promise<CallToolResult['content']> {
+  const { pages } = await lesson.describe();
+  if (!asked.pages && pages.length > limits.pages) {
+    throw new UsageError(`The lesson has ${pages.length} pages, and at most ${limits.pages} are drawn in one call: say which, with "pages".`);
+  }
+  const how: HowToDraw = {
+    mode: asked.mode ?? 'prep',
+    tapped: asked.tapped ?? [],
+    cover: asked.cover ?? null,
+    width: asked.area ? null : (asked.width ?? 612),
+    area: asked.area ?? null,
+  };
+  const content: CallToolResult['content'] = [];
+  for (const number of asked.pages ?? pages.map((page) => page.number)) {
+    const picture = await lesson.picture(number, how);
+    content.push({ type: 'text', text: `Page ${number}, as it is while ${how.mode === 'teach' ? 'teaching' : 'preparing'}:` });
+    content.push({ type: 'image', data: picture.toString('base64'), mimeType: 'image/png' });
+  }
+  return content;
+}
+
+/** Refuses what the engine would take a way that was not asked for. */
+function checkDrawing(asked: Drawing): void {
+  // Given both, the engine would draw to the area and say nothing of the width.
+  if (asked.width !== undefined && asked.area !== undefined) throw new UsageError('Give width or area, not both.');
+}
+
+const density = (asked: Drawing | undefined): number => asked?.density ?? 1;
+
+export function addTools(server: McpServer, { store, keeper, steps, changes, limits, logFault }: Workings): void {
+  /** What a fault is told as, once it is logged with all that is known of it. */
+  function fault(tool: string, error: unknown): string {
+    const reference = randomUUID().slice(0, 8);
+    logFault(`Fault ${reference} in ${tool}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    return `${FAULT} It is logged as ${reference} on the Mac the server runs on.`;
+  }
+
+  /** Registers a tool whose work waits its turn, and tells what the caller got wrong from a fault. */
+  function tool<A>(
+    name: string,
+    about: { title: string; description: string; readOnly: boolean },
+    input: Shape,
+    work: (args: A, ask: AskEngine) => Promise<CallToolResult>,
+  ): void {
+    server.registerTool(
+      name,
+      {
+        title: about.title,
+        description: about.description,
+        inputSchema: fromJsonSchema<A>(understood(input) as JsonSchemaType, checker),
+        annotations: { readOnlyHint: about.readOnly, destructiveHint: false, idempotentHint: about.readOnly, openWorldHint: false },
+      },
+      async (args: A) => {
+        try {
+          return await keeper.turn((ask) => work(args, ask));
+        } catch (error) {
+          return refused(error instanceof UsageError ? error.message : fault(name, error));
+        }
+      },
+    );
+  }
+
+  /**
+   * After a change is saved, it is logged and, if asked, its pages drawn.
+   * Neither can cost the change, which is saved already: what went wrong is
+   * said beside what was saved.
+   */
+  async function afterSaving(name: string, saved: { lesson: string; name: string; steps: Step[]; bytes: Uint8Array }, asked: Drawing | undefined, ask: AskEngine): Promise<CallToolResult['content']> {
+    const notes: CallToolResult['content'] = [];
+    try {
+      await changes.record({ tool: name, lesson: saved.lesson, name: saved.name, steps: saved.steps });
+    } catch (error) {
+      notes.push({ type: 'text', text: `The lesson was saved, but the change could not be logged. ${fault(name, error)}` });
+    }
+    if (asked) {
+      try {
+        notes.push(...(await ask((engine) => engine.withLesson(saved.bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits)))));
+      } catch (error) {
+        notes.push({ type: 'text', text: `The lesson was saved, but its pages were not drawn. ${error instanceof UsageError ? error.message : fault(name, error)}` });
+      }
+    }
+    return notes;
+  }
+
+  tool<Record<string, never>>(
+    'list_lessons',
+    { title: 'List lessons', description: 'The lessons there are, each with the id the other tools know it by and the name of its file.', readOnly: true },
+    object({}),
+    async () => ({ content: [json({ lessons: await store.list() })] }),
+  );
+
+  tool<{ lesson: string }>(
+    'describe_lesson',
+    {
+      title: 'Describe a lesson',
+      description:
+        'What is in a lesson: its title, and each page with every object on it, its id, kind, layer and the box it covers in points, how far it was moved in class, its group, what it shows or hides when tapped, and whether it is locked or starts hidden. readOnly is true for a lesson saved by a newer version, which can be shown but not changed.',
+      readOnly: true,
+    },
+    object({ lesson: LESSON }, ['lesson']),
+    async ({ lesson: id }, ask) => {
+      const { bytes } = await store.read(id);
+      const described = await ask((engine) => engine.withLesson(bytes, 1, async (lesson) => ({ lesson: await lesson.describe(), readOnly: lesson.readOnly, warnings: lesson.warnings })));
+      return { content: [json(described)] };
+    },
+  );
+
+  tool<{ lesson: string } & Drawing>(
+    'draw_pages',
+    {
+      title: 'Draw pages',
+      description: 'Pictures of pages of a lesson, as the app shows them while preparing or while teaching: after buttons have been tapped, with the revealer pulled part way, and the size asked.',
+      readOnly: true,
+    },
+    object({ lesson: LESSON, ...drawing(limits) }, ['lesson']),
+    async ({ lesson: id, ...asked }, ask) => {
+      checkDrawing(asked);
+      const { bytes } = await store.read(id);
+      return { content: await ask((engine) => engine.withLesson(bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits))) };
+    },
+  );
+
+  const draw: Shape = { ...object(drawing(limits)), description: 'To have the pages drawn afterwards, as draw_pages draws them, say how: {} for every page as it is while preparing.' };
+
+  tool<{ steps: unknown[]; lesson?: string; draw?: Drawing }>(
+    'try_steps',
+    {
+      title: 'Try steps',
+      description:
+        'Runs a list of steps on a lesson, or on an empty one, and says what each did and what the lesson then holds, and can draw its pages. Nothing is saved: this is for trying steps out before change_lesson or create_lesson. list_steps gives the steps there are.',
+      readOnly: true,
+    },
+    object({ steps: stepsShape(limits, 0), lesson: { ...LESSON, description: 'The id of the lesson to start from, as list_lessons gives it. Left out, the steps start from an empty lesson.' }, draw }, ['steps']),
+    async ({ steps: given, lesson: id, draw: asked }, ask) => {
+      const checked = steps.check(given);
+      if (asked) checkDrawing(asked);
+      const start = id === undefined ? null : await store.read(id);
+      // A file name that is nothing but the ending titles a lesson as the app titles one with no name.
+      const outcome = await ask((engine) => engine.run({ steps: checked, ...(start ? { start: { lesson: start.bytes } } : {}), saveAs: start?.name ?? LESSON_EXTENSION }));
+      const pictures = asked ? await ask((engine) => engine.withLesson(outcome.saved, density(asked), (lesson) => picturesOf(lesson, asked, limits))) : [];
+      return { content: [json({ steps: outcome.steps, lesson: outcome.lesson }), ...pictures] };
+    },
+  );
+
+  tool<{ lesson: string; steps: unknown[]; draw?: Drawing }>(
+    'change_lesson',
+    {
+      title: 'Change a lesson',
+      description:
+        'Runs a list of steps on a lesson and saves it. If a step cannot be done, nothing is saved. Nor is anything saved if the lesson was changed by anything else after this read it: describe it again and work from what it holds then. Says what each step did and what the lesson then holds, and can draw its pages. list_steps gives the steps there are.',
+      readOnly: false,
+    },
+    object({ lesson: LESSON, steps: stepsShape(limits, 1), draw }, ['lesson', 'steps']),
+    async ({ lesson: id, steps: given, draw: asked }, ask) => {
+      const checked = steps.check(given);
+      if (asked) checkDrawing(asked);
+      const read = await store.read(id);
+      const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
+      await store.replace(id, outcome.saved, read.revision);
+      const after = await afterSaving('change_lesson', { lesson: id, name: read.name, steps: checked, bytes: outcome.saved }, asked, ask);
+      return { content: [json({ id, name: read.name, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
+    },
+  );
+
+  tool<{ name: string; steps: unknown[]; draw?: Drawing }>(
+    'create_lesson',
+    {
+      title: 'Create a lesson',
+      description:
+        'Makes a new lesson from a list of steps, starting from an empty one, and saves it under a name. It never writes over a lesson: a name that is taken is refused. Says what each step did and what the lesson holds, and can draw its pages. list_steps gives the steps there are.',
+      readOnly: false,
+    },
+    object(
+      {
+        name: { type: 'string', maxLength: 255, description: `The name of the lesson's file, ending in ${LESSON_EXTENSION}, such as "Energy Transfer.op". The lesson is titled by the rest of it, as the app titles it.` },
+        steps: stepsShape(limits, 0),
+        draw,
+      },
+      ['name', 'steps'],
+    ),
+    async ({ name, steps: given, draw: asked }, ask) => {
+      const checked = steps.check(given);
+      if (asked) checkDrawing(asked);
+      const outcome = await ask((engine) => engine.run({ steps: checked, saveAs: name }));
+      const made = await store.create(name, outcome.saved);
+      const after = await afterSaving('create_lesson', { lesson: made.id, name: made.name, steps: checked, bytes: outcome.saved }, asked, ask);
+      return { content: [json({ id: made.id, name: made.name, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
+    },
+  );
+
+  // The list is read when the server starts, and asks nothing of the lessons or the engine: it need not wait its turn.
+  server.registerTool(
+    'list_steps',
+    {
+      title: 'List the steps',
+      description: 'Every step that try_steps, change_lesson and create_lesson take, what each does, and its fields: read this before writing steps.',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async () => ({ content: [{ type: 'text', text: steps.reference }] }),
+  );
+}
+

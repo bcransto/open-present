@@ -1,0 +1,112 @@
+/**
+ * The OpenPresent MCP server: what lets Claude build and change lessons. It
+ * holds no lesson logic of its own. It takes lessons from a store, asks the
+ * command line tool's engine (cli/engine.ts) to describe, draw and change
+ * them, and gives back what the engine says.
+ *
+ * It is served over streamable HTTP, on this Mac alone: it listens on
+ * 127.0.0.1, and turns away a request that names another host or comes from
+ * a page of another site. It has no sign-in of its own. It must not be
+ * reached from anywhere else except through one, such as the portal that is
+ * to be put in front of it.
+ *
+ * Node runs this file as it is, with its types stripped, so it uses nothing
+ * that needs compiling.
+ */
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
+import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
+import { startEngine } from '../cli/engine.ts';
+import type { Engine } from '../cli/engine.ts';
+import type { ChangeLog } from './change-log.ts';
+import { EngineKeeper } from './keeper.ts';
+import { readStepKinds } from './step-shapes.ts';
+import { offeredSteps } from './steps.ts';
+import type { LessonStore } from './store.ts';
+import { addTools } from './tools.ts';
+import type { Limits } from './tools.ts';
+
+export type { Limits };
+
+/** The path the server answers on. */
+const PATH = '/mcp';
+
+const INSTRUCTIONS = `This server keeps a teacher's OpenPresent lessons: pages of text boxes, shapes, polygons, pictures and ink that are shown in class, with buttons that show and hide things.
+Find a lesson with list_lessons and look at it with describe_lesson and draw_pages. Read list_steps before writing steps. Try steps with try_steps, and look at the pictures, before saving them with change_lesson or create_lesson.`;
+
+export interface ServerOptions {
+  /** The port to listen on, on 127.0.0.1. 0 takes any that is free. */
+  port: number;
+  store: LessonStore;
+  changes: ChangeLog;
+  limits: Limits;
+  /** Where a fault is logged, with all that is known of it. */
+  logFault: (line: string) => void;
+  /** Starts an engine: the command line tool's, unless another is given. */
+  startEngine?: () => Promise<Engine>;
+}
+
+export interface RunningServer {
+  /** Where an MCP client reaches it. */
+  url: string;
+  /** Stops taking requests, waits for those already taken, and closes the engine. */
+  close(): Promise<void>;
+}
+
+/** Starts the engine and then the server. Either failing, nothing is left running. */
+export async function startServer(options: ServerOptions): Promise<RunningServer> {
+  const { limits } = options;
+  // Every line logged says when, so that a fault can be found by the time it was told to the caller.
+  const logFault = (line: string): void => options.logFault(`${new Date().toISOString()} ${line}`);
+  const steps = offeredSteps(readStepKinds());
+  // Whoever runs the server closes it when told to end, which closes the engine: nothing in the engine is to end the program first.
+  const keeper = new EngineKeeper(options.startEngine ?? (() => startEngine({ endsOnSignal: false })), limits.callSeconds, logFault);
+  await keeper.ready();
+
+  // A server for each request, as the library would have it: what lasts from one request to the next is
+  // what the tools are given, the engine and the store, and nothing of the request.
+  const handler = createMcpHandler(
+    () => {
+      const server = new McpServer({ name: 'openpresent', version: '1.0.0' }, { instructions: INSTRUCTIONS });
+      addTools(server, { store: options.store, keeper, steps, changes: options.changes, limits, logFault });
+      return server;
+    },
+    { maxRequestBodySize: limits.requestBytes },
+  );
+  const serve = toNodeHandler(handler, { maxRequestBodySize: limits.requestBytes, onerror: (error) => logFault(`A request could not be served: ${error.stack ?? error.message}`) });
+  const hostIsThisMac = localhostHostValidation();
+  const fromThisMac = localhostOriginValidation();
+  const http = createServer((request, response) => {
+    // Each answers 403 itself to what it turns away.
+    if (!hostIsThisMac(request, response) || !fromThisMac(request, response)) return;
+    if (new URL(request.url ?? '/', 'http://127.0.0.1').pathname !== PATH) {
+      response.writeHead(404).end();
+      return;
+    }
+    void serve(request, response);
+  });
+
+  try {
+    await new Promise<void>((listening, failed) => {
+      http.once('error', failed);
+      http.listen(options.port, '127.0.0.1', () => listening());
+    });
+  } catch (error) {
+    await keeper.close();
+    throw error;
+  }
+  const { port } = http.address() as AddressInfo;
+
+  return {
+    url: `http://127.0.0.1:${port}${PATH}`,
+    async close() {
+      const stopped = new Promise((done) => http.close(done));
+      http.closeIdleConnections();
+      await keeper.close();
+      await handler.close();
+      http.closeAllConnections();
+      await stopped;
+    },
+  };
+}

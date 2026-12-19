@@ -17,11 +17,15 @@
     "test:render": "playwright test",
     "test:linux": "tests/in-linux.sh",
     "op": "node cli/op.ts",
+    "mcp": "node mcp/main.ts",
     "speed": "SPEED=full playwright test speed --workers=1",
     "pictures": "playwright test fixtures --update-snapshots --grep-invert \"a damaged lesson is noticed\"",
     "test:all": "npm run check && npm run test && npm run test:render"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/test": "^1.65.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/node": "^24.19.4",

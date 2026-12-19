@@ -1,0 +1,502 @@
+import { spawn } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { expect, test } from '@playwright/test';
+import { readLessonFile } from '../../src/format';
+import type { TextObject } from '../../src/format';
+import { STEP_NAMES } from '../../src/headless/steps';
+import type { LessonDescription } from '../../src/headless/steps';
+import { ChangeLog } from '../../mcp/change-log.ts';
+import { startServer } from '../../mcp/server.ts';
+import type { Limits, RunningServer } from '../../mcp/server.ts';
+import { FolderStore } from '../../mcp/store.ts';
+import type { LessonStore, ReadLesson } from '../../mcp/store.ts';
+import { chromesStartedBy, isRunning } from './helpers/chrome';
+import { fixtures } from './helpers/pictures';
+import { root } from './helpers/tool';
+
+/**
+ * The MCP server, `mcp/server.ts`, asked by the MCP library's own client over
+ * HTTP, as Claude would ask it: each tool in ordinary use, what each refuses,
+ * that no input reaches outside the folder of lessons, that a lesson changed
+ * since it was read is not written over, that requests are served one after
+ * another, that a dead or hung engine is replaced, and the limits.
+ *
+ * The server is started here, in this process, on a folder made for each
+ * group of tests, so that its store can be watched and its Chrome found.
+ */
+
+test.describe.configure({ mode: 'serial' });
+
+/** The start of a PNG file. */
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const allObjects = fixtures.find((each) => each.name === 'all-objects')!.path;
+/** The words that begin what the server says of a fault of its own, and of nothing else. */
+const FAULT = 'The server went wrong';
+
+interface Content {
+  type: string;
+  text?: string;
+  data?: string;
+  mimeType?: string;
+}
+interface Result {
+  content: Content[];
+  isError?: boolean;
+}
+
+/** A folder of lessons, a folder beside it that must never be reached, and a change log, made for some tests and taken away after. */
+function makePlace(): { place: string; lessons: string; outside: string; changes: string } {
+  const place = mkdtempSync(join(tmpdir(), 'op-mcp-'));
+  const lessons = join(place, 'Lessons');
+  const outside = join(place, 'Elsewhere');
+  mkdirSync(lessons);
+  mkdirSync(outside);
+  copyFileSync(allObjects, join(lessons, 'All Objects.op'));
+  writeFileSync(join(outside, 'Secret.op'), readFileSync(allObjects));
+  return { place, lessons, outside, changes: join(place, 'changes.log') };
+}
+
+/**
+ * The folder store, with a way for a test to step in: to do something just
+ * after a lesson is read, as the app might between Claude's read and its
+ * save, or to make a read go wrong as a fault would.
+ */
+class WatchedStore implements LessonStore {
+  afterRead: ((lesson: ReadLesson) => void) | null = null;
+  failRead: Error | null = null;
+  constructor(private readonly inner: LessonStore) {}
+  list() {
+    return this.inner.list();
+  }
+  async read(id: string) {
+    if (this.failRead) throw this.failRead;
+    const lesson = await this.inner.read(id);
+    this.afterRead?.(lesson);
+    return lesson;
+  }
+  replace(id: string, bytes: Uint8Array, revision: string) {
+    return this.inner.replace(id, bytes, revision);
+  }
+  create(name: string, bytes: Uint8Array) {
+    return this.inner.create(name, bytes);
+  }
+}
+
+/** A server on a new place, and a client connected to it, as Claude would be. */
+async function serve(limits: Partial<Limits> = {}) {
+  const place = makePlace();
+  const store = new WatchedStore(await FolderStore.open(place.lessons));
+  const faults: string[] = [];
+  const chromesBefore = chromesStartedBy(process.pid);
+  const server = await startServer({
+    port: 0,
+    store,
+    changes: await ChangeLog.open(place.changes),
+    limits: { requestBytes: 256 * 1024, steps: 50, pages: 3, callSeconds: 60, ...limits },
+    logFault: (line) => faults.push(line),
+  });
+  const client = await connect(server);
+  /** The engine's Chrome, as it is now: none that was running before the server started. */
+  const engineChromes = (): number[] => chromesStartedBy(process.pid).filter((pid) => !chromesBefore.includes(pid));
+  return { ...place, store, faults, server, client, engineChromes };
+}
+
+async function connect(server: RunningServer): Promise<Client> {
+  const client = new Client({ name: 'openpresent-tests', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(server.url)));
+  return client;
+}
+
+async function call(client: Client, name: string, args: Record<string, unknown> = {}): Promise<Result> {
+  return (await client.callTool({ name, arguments: args })) as Result;
+}
+
+const textOf = (result: Result): string =>
+  result.content
+    .filter((each) => each.type === 'text')
+    .map((each) => each.text)
+    .join('\n');
+/** What a tool gave back, which it gives as JSON in its first text. */
+const valueOf = <T>(result: Result): T => {
+  expect(result.isError, textOf(result)).toBeFalsy();
+  return JSON.parse(result.content.find((each) => each.type === 'text')!.text!) as T;
+};
+const picturesIn = (result: Result): Buffer[] => result.content.filter((each) => each.type === 'image').map((each) => Buffer.from(each.data!, 'base64'));
+const widthOf = (png: Buffer): number => png.readUInt32BE(16);
+
+/** That a tool refused, in plain words that say why, and that it was not a fault. */
+function expectRefused(result: Result, says: string): void {
+  expect(result.isError, `not refused: ${textOf(result)}`).toBe(true);
+  expect(textOf(result)).toContain(says);
+  expect(textOf(result)).not.toContain(FAULT);
+}
+
+const idOf = async (client: Client, name: string): Promise<string> => {
+  const { lessons } = valueOf<{ lessons: Array<{ id: string; name: string }> }>(await call(client, 'list_lessons'));
+  const found = lessons.find((lesson) => lesson.name === name);
+  if (!found) throw new Error(`There is no ${name} in the list.`);
+  return found.id;
+};
+
+const linesOf = (path: string): Array<Record<string, unknown>> =>
+  readFileSync(path, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+test.describe('in ordinary use', () => {
+  let it: Awaited<ReturnType<typeof serve>>;
+  test.beforeAll(async () => {
+    it = await serve();
+  });
+  test.afterAll(async () => {
+    await it.client.close();
+    await it.server.close();
+    rmSync(it.place, { recursive: true, force: true });
+  });
+
+  test('offers its six tools and the list of steps, and the list names every step the app has but those held back', async () => {
+    const { tools } = await it.client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual(['change_lesson', 'create_lesson', 'describe_lesson', 'draw_pages', 'list_lessons', 'list_steps', 'try_steps']);
+    for (const tool of tools) expect(tool.description, tool.name).toBeTruthy();
+
+    const reference = textOf(await call(it.client, 'list_steps'));
+    const heldBack = ['addPicture', 'saveToLibrary', 'placeFromLibrary'];
+    for (const name of STEP_NAMES) {
+      if (heldBack.includes(name)) expect(reference).not.toMatch(new RegExp(`^${name} `, 'm'));
+      else expect(reference, name).toMatch(new RegExp(`^${name} `, 'm'));
+    }
+    expect(reference).toContain(`Not offered yet, as each needs a file from this Mac: ${heldBack.join(', ')}`);
+    // With the words the app's own list has above a step, and its fields.
+    expect(reference).toContain('addText { page?: number; at: [x: number, y: number]; words: string;');
+    expect(reference).toContain('Adds an empty Letter page after the last one, or after the page given.');
+  });
+
+  test('lists the lessons in the folder by id and name, and nothing that is not a lesson file in it', async () => {
+    symlinkSync(join(it.outside, 'Secret.op'), join(it.lessons, 'Linked.op'));
+    mkdirSync(join(it.lessons, 'A folder.op'));
+    writeFileSync(join(it.lessons, '.Hidden.op'), readFileSync(allObjects));
+    const { lessons } = valueOf<{ lessons: Array<{ id: string; name: string }> }>(await call(it.client, 'list_lessons'));
+    expect(lessons.map((lesson) => lesson.name)).toEqual(['All Objects.op']);
+    expect(lessons[0]!.id).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  test('describes a lesson: every page, and every object with its id and the box it covers', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const { lesson, readOnly, warnings } = valueOf<{ lesson: LessonDescription; readOnly: boolean; warnings: string[] }>(await call(it.client, 'describe_lesson', { lesson: id }));
+    expect(lesson.title).toBe('All Objects');
+    expect(lesson.pages).toHaveLength(2);
+    expect(lesson.pages[0]!.objects.length).toBeGreaterThan(3);
+    for (const object of lesson.pages[0]!.objects) expect(object.box, object.id).not.toBeNull();
+    expect(readOnly).toBe(false);
+    expect(warnings).toEqual([]);
+  });
+
+  test('draws pages as pictures, as Prep or Teach shows them, the size asked', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const every = await call(it.client, 'draw_pages', { lesson: id });
+    const pictures = picturesIn(every);
+    expect(pictures).toHaveLength(2);
+    for (const picture of pictures) expect(picture.subarray(0, 8)).toEqual(PNG);
+    // 612 CSS pixels wide, one screen pixel to each, unless told otherwise.
+    expect(pictures.map(widthOf)).toEqual([612, 612]);
+    expect(textOf(every)).toContain('Page 2, as it is while preparing');
+
+    const teach = await call(it.client, 'draw_pages', { lesson: id, pages: [2], mode: 'teach', width: 306, density: 2 });
+    expect(picturesIn(teach).map(widthOf)).toEqual([612]);
+    expect(textOf(teach)).toContain('Page 2, as it is while teaching');
+
+    const area = await call(it.client, 'draw_pages', { lesson: id, pages: [1], area: [552, 1356] });
+    expect(picturesIn(area)).toHaveLength(1);
+    expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [9] }), 'There is no page 9. The lesson has 2.');
+    expectRefused(await call(it.client, 'draw_pages', { lesson: id, tapped: ['o1'] }), 'A button can only be tapped while teaching.');
+  });
+
+  test('tries steps on an empty lesson and on one in the folder, and saves nothing', async () => {
+    const before = readdirSync(it.lessons).sort();
+    const onEmpty = await call(it.client, 'try_steps', {
+      steps: [
+        { do: 'addText', at: [72, 60], words: 'Joules' },
+        { do: 'addShape', box: { x: 72, y: 120, width: 120, height: 40 } },
+      ],
+      draw: { pages: [1], density: 1 },
+    });
+    const tried = valueOf<{ steps: Array<{ did: string; id?: string }>; lesson: LessonDescription }>(onEmpty);
+    expect(tried.steps.map((step) => step.did)).toEqual(['Add Text', 'Add Shape']);
+    expect(tried.lesson.pages[0]!.objects.map((object) => object.id)).toEqual(['o1', 'o2']);
+    expect(picturesIn(onEmpty)).toHaveLength(1);
+
+    const id = await idOf(it.client, 'All Objects.op');
+    const bytes = readFileSync(join(it.lessons, 'All Objects.op'));
+    const onLesson = valueOf<{ lesson: LessonDescription }>(await call(it.client, 'try_steps', { lesson: id, steps: [{ do: 'addBlankPage' }] }));
+    expect(onLesson.lesson.pages).toHaveLength(3);
+    expect(onLesson.lesson.title).toBe('All Objects');
+    expect(readFileSync(join(it.lessons, 'All Objects.op'))).toEqual(bytes);
+    expect(readdirSync(it.lessons).sort()).toEqual(before);
+    expect(readFileSync(it.changes, 'utf8')).toBe('');
+  });
+
+  test('changes a lesson and saves it to the folder, and logs the change', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const steps = [{ do: 'addText', page: 2, at: [72, 400], words: 'Added by Claude' }];
+    const changed = await call(it.client, 'change_lesson', { lesson: id, steps, draw: { pages: [2] } });
+    const { lesson } = valueOf<{ lesson: LessonDescription }>(changed);
+    expect(picturesIn(changed)).toHaveLength(1);
+
+    const saved = readLessonFile(readFileSync(join(it.lessons, 'All Objects.op'))).lesson;
+    expect(saved.title).toBe('All Objects');
+    expect(saved.pages[1]!.objects.some((object) => (object as TextObject).text === 'Added by Claude')).toBe(true);
+    const described = valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id }));
+    expect(described.lesson).toEqual(lesson);
+
+    const [entry, ...more] = linesOf(it.changes);
+    expect(more).toEqual([]);
+    expect(Object.keys(entry!).sort()).toEqual(['at', 'lesson', 'name', 'steps', 'tool']);
+    expect(entry).toMatchObject({ tool: 'change_lesson', lesson: id, name: 'All Objects.op', steps });
+    expect(Math.abs(Date.parse(entry!.at as string) - Date.now())).toBeLessThan(60_000);
+  });
+
+  test('creates a lesson in the folder under a name, titled by it, and never over one that is there', async () => {
+    const created = valueOf<{ id: string; name: string; lesson: LessonDescription }>(
+      await call(it.client, 'create_lesson', { name: 'Energy Transfer.op', steps: [{ do: 'addText', at: [72, 60], words: 'Energy' }, { do: 'addBlankPage', orientation: 'landscape' }] }),
+    );
+    expect(created.name).toBe('Energy Transfer.op');
+    expect(created.lesson.title).toBe('Energy Transfer');
+    expect(created.lesson.pages).toHaveLength(2);
+    expect(await idOf(it.client, 'Energy Transfer.op')).toBe(created.id);
+    expect(readLessonFile(readFileSync(join(it.lessons, 'Energy Transfer.op'))).lesson.title).toBe('Energy Transfer');
+    expect(linesOf(it.changes).at(-1)).toMatchObject({ tool: 'create_lesson', lesson: created.id, name: 'Energy Transfer.op' });
+
+    const bytes = readFileSync(join(it.lessons, 'Energy Transfer.op'));
+    for (const name of ['Energy Transfer.op', 'energy transfer.OP', 'All Objects.op', 'Linked.op', 'A folder.op']) {
+      // A Mac's disk takes a name in other capitals for the same file: a Linux disk does not.
+      if (name === 'energy transfer.OP' && process.platform === 'linux') continue;
+      expectRefused(await call(it.client, 'create_lesson', { name, steps: [] }), 'already');
+    }
+    expect(readFileSync(join(it.lessons, 'Energy Transfer.op'))).toEqual(bytes);
+    expect(readFileSync(join(it.outside, 'Secret.op'))).toEqual(readFileSync(allObjects));
+  });
+
+  test('takes no path and reaches nothing outside the folder, whatever it is given', async () => {
+    const outsideBefore = readdirSync(it.outside);
+    const placeBefore = readdirSync(it.place).sort();
+    const linked = createHash('sha256').update('Linked.op').digest('hex').slice(0, 16);
+    const hidden = createHash('sha256').update('.Hidden.op').digest('hex').slice(0, 16);
+    const paths = ['../Elsewhere/Secret.op', join(it.outside, 'Secret.op'), 'All Objects.op', '/etc/passwd', '..', '.', '', linked, hidden, '~/Secret.op', 'file:///etc/passwd'];
+    for (const lesson of paths) {
+      for (const [tool, args] of [
+        ['describe_lesson', { lesson }],
+        ['draw_pages', { lesson }],
+        ['try_steps', { lesson, steps: [] }],
+        ['change_lesson', { lesson, steps: [{ do: 'addBlankPage' }] }],
+      ] as const) {
+        expectRefused(await call(it.client, tool, args), 'There is no lesson');
+      }
+    }
+    for (const name of ['../Elsewhere/Escaped.op', join(it.outside, 'Escaped.op'), 'Sub/Escaped.op', '..\\Escaped.op', '.Escaped.op', '/tmp/Escaped.op']) {
+      expectRefused(await call(it.client, 'create_lesson', { name, steps: [] }), 'cannot be a lesson');
+    }
+    // No tool takes a path, or anything it does not name.
+    expectRefused(await call(it.client, 'describe_lesson', { lesson: await idOf(it.client, 'All Objects.op'), path: '/etc/passwd' }), 'There is no "path"');
+    expectRefused(await call(it.client, 'try_steps', { steps: [], pdf: '/Users/someone/worksheet.pdf' }), 'There is no "pdf"');
+    // Nor any step that would read a file.
+    for (const step of [
+      { do: 'addPicture', file: '/etc/passwd' },
+      { do: 'placeFromLibrary', name: '../Secret' },
+      { do: 'saveToLibrary', ids: ['o1'], name: 'Escaped' },
+    ]) {
+      expectRefused(await call(it.client, 'try_steps', { steps: [step] }), 'this server does not offer that yet');
+    }
+    expect(readdirSync(it.outside)).toEqual(outsideBefore);
+    expect(readdirSync(it.place).sort()).toEqual(placeBefore);
+    expect(readFileSync(join(it.outside, 'Secret.op'))).toEqual(readFileSync(allObjects));
+  });
+
+  test('refuses steps of the wrong shape before running any, and steps the app cannot do, in plain words', async () => {
+    const refusals: Array<[steps: unknown, says: string]> = [
+      [undefined, '"steps" is needed.'],
+      [[null], 'Step 1 must be in braces'],
+      [[{ words: 'x' }], 'Step 1 must say which step it is, with "do".'],
+      [[{ do: 'paintEverything' }], 'Step 1 (paintEverything) could not be done. There is no step "paintEverything".'],
+      [[{ do: 'addText', at: 5, words: 'x' }], 'Step 1 (addText) could not be done. at must be [x: number, y: number], not 5.'],
+      [[{ do: 'addText', at: [1, 2], words: 5 }], 'Step 1 (addText) could not be done. words must be string, not 5.'],
+      [[{ do: 'addText', at: [1, 2], words: 'x', colour: 'red' }], 'There is no "colour"'],
+      [[{ do: 'addText', at: [1, 2], words: 'x' }, { do: 'moveObjects', ids: 'o1', by: [1, 1] }], 'Step 2 (moveObjects) could not be done. ids must be string[], not "o1".'],
+      [[{ do: 'labelShapes', ids: ['o1'], label: 5 }], 'label must be string, not 5.'],
+      [[{ do: 'setLocked', ids: ['o1'], locked: 'yes' }], 'locked must be boolean, not "yes".'],
+      // Checked by the app, in its own words.
+      [[{ do: 'pasteObjects' }], 'Step 1 (pasteObjects) could not be done. Nothing has been copied or cut by the steps before this one.'],
+      [[{ do: 'addText', at: [1, 2], words: 'x', style: { fontSize: 900 } }], 'Step 1 (addText) could not be done.'],
+    ];
+    for (const [steps, says] of refusals) {
+      expectRefused(await call(it.client, 'try_steps', steps === undefined ? {} : { steps }), says);
+    }
+  });
+
+  test('refuses a lesson that is not there, and a change with no steps', async () => {
+    expectRefused(await call(it.client, 'describe_lesson', { lesson: '0123456789abcdef' }), 'There is no lesson "0123456789abcdef".');
+    expectRefused(await call(it.client, 'change_lesson', { lesson: await idOf(it.client, 'All Objects.op'), steps: [] }), 'steps must have at least 1 in it.');
+  });
+
+  test('refuses to save over a lesson that changed in the folder since it was read, and keeps that change', async () => {
+    const id = await idOf(it.client, 'Energy Transfer.op');
+    const path = join(it.lessons, 'Energy Transfer.op');
+    const changedElsewhere = readFileSync(allObjects);
+    const logged = linesOf(it.changes).length;
+    it.store.afterRead = () => writeFileSync(path, changedElsewhere);
+    try {
+      expectRefused(await call(it.client, 'change_lesson', { lesson: id, steps: [{ do: 'addBlankPage' }] }), 'Energy Transfer.op has changed since it was read for this, so nothing was saved');
+    } finally {
+      it.store.afterRead = null;
+    }
+    expect(readFileSync(path)).toEqual(changedElsewhere);
+    expect(linesOf(it.changes)).toHaveLength(logged);
+  });
+
+  test('serves two requests at once one after the other: each change is made to the lesson the one before saved', async () => {
+    const id = await idOf(it.client, 'Energy Transfer.op');
+    const other = await connect(it.server);
+    try {
+      const pagesBefore = valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.pages.length;
+      // Were they run side by side, both would read the same lesson, and the second to save would be refused.
+      const [first, second] = await Promise.all([
+        call(it.client, 'change_lesson', { lesson: id, steps: [{ do: 'addBlankPage' }] }),
+        call(other, 'change_lesson', { lesson: id, steps: [{ do: 'addBlankPage', orientation: 'landscape' }] }),
+      ]);
+      const counts = [valueOf<{ lesson: LessonDescription }>(first).lesson.pages.length, valueOf<{ lesson: LessonDescription }>(second).lesson.pages.length];
+      expect(counts.sort()).toEqual([pagesBefore + 1, pagesBefore + 2]);
+      const saved = readLessonFile(readFileSync(join(it.lessons, 'Energy Transfer.op'))).lesson;
+      expect(saved.pages).toHaveLength(pagesBefore + 2);
+    } finally {
+      await other.close();
+    }
+  });
+
+  test('a fault is logged with what went wrong, and the caller told only that it was a fault', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    it.store.failRead = new Error('The disk said something private: /Users/someone/secret');
+    try {
+      const result = await call(it.client, 'describe_lesson', { lesson: id });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(FAULT);
+      expect(textOf(result)).not.toContain('secret');
+    } finally {
+      it.store.failRead = null;
+    }
+    expect(it.faults.join('\n')).toContain('The disk said something private: /Users/someone/secret');
+    expect(it.faults.join('\n')).toContain('describe_lesson');
+    // And the next request is served as ever.
+    expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.title).toBe('All Objects');
+  });
+
+  test('an engine that has died is replaced, and the next request answered', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const [chrome] = it.engineChromes();
+    expect(chrome).toBeDefined();
+    process.kill(chrome!, 'SIGKILL');
+    await expect.poll(() => isRunning(chrome!)).toBe(false);
+    const described = await call(it.client, 'describe_lesson', { lesson: id });
+    expect(valueOf<{ lesson: LessonDescription }>(described).lesson.title).toBe('All Objects');
+    // One new Chrome, and the dead one gone.
+    expect(it.engineChromes()).toHaveLength(1);
+    expect(it.engineChromes()).not.toContain(chrome);
+    expect(picturesIn(await call(it.client, 'draw_pages', { lesson: id, pages: [1] }))).toHaveLength(1);
+  });
+
+  test('keeps to its limits: steps in a call, pages drawn in a call, and the size of a request', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const many = Array.from({ length: 51 }, () => ({ do: 'addBlankPage' }));
+    expectRefused(await call(it.client, 'try_steps', { steps: many }), 'steps can have at most 50 in it, not 51.');
+    expectRefused(await call(it.client, 'try_steps', { steps: many.slice(0, 3), draw: { pages: [1, 2, 3, 4] } }), 'can have at most 3 in it, not 4.');
+    // A lesson of more pages than are drawn in one call has to be told which.
+    expectRefused(await call(it.client, 'try_steps', { steps: many.slice(0, 3), draw: {} }), 'The lesson has 4 pages, and at most 3 are drawn in one call: say which, with "pages".');
+    expect(picturesIn(await call(it.client, 'try_steps', { steps: many.slice(0, 3), draw: { pages: [2, 3, 4] } }))).toHaveLength(3);
+
+    const huge = [{ do: 'addText', at: [72, 60], words: 'x'.repeat(300 * 1024) }];
+    await expect(call(it.client, 'try_steps', { steps: huge })).rejects.toThrow(/413|too large/i);
+    // And the server is good for the next.
+    expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.title).toBe('All Objects');
+  });
+
+  test('listens on this Mac alone, and answers no page from another site', async () => {
+    expect(new URL(it.server.url).hostname).toBe('127.0.0.1');
+    const statusFor = (headers: Record<string, string>): Promise<number> =>
+      new Promise((done, failed) => {
+        const url = new URL(it.server.url);
+        const asked = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers } }, (answer) => {
+          answer.resume();
+          done(answer.statusCode ?? 0);
+        });
+        asked.on('error', failed);
+        asked.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }));
+      });
+    // A page in a browser on this Mac can send to it: from another site, it is turned away.
+    expect(await statusFor({ origin: 'https://somewhere.example' })).toBe(403);
+    // And a name that leads here from elsewhere, as a rebinding of a site's name would.
+    expect(await statusFor({ host: 'somewhere.example' })).toBe(403);
+  });
+});
+
+test('a call that runs past its time is stopped, its engine replaced, and the next request answered', async () => {
+  test.setTimeout(90_000);
+  const it = await serve({ callSeconds: 4 });
+  try {
+    const id = await idOf(it.client, 'All Objects.op');
+    const [chrome] = it.engineChromes();
+    // Stopped, Chrome answers nothing, as one that hangs does.
+    process.kill(chrome!, 'SIGSTOP');
+    const started = Date.now();
+    expectRefused(await call(it.client, 'describe_lesson', { lesson: id }), 'This took longer than 4 seconds, so it was stopped.');
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.title).toBe('All Objects');
+    // The hung Chrome has been ended.
+    await expect.poll(() => isRunning(chrome!), { timeout: 15_000 }).toBe(false);
+    expect(it.faults.join('\n')).toContain('took longer than 4 seconds');
+  } finally {
+    for (const pid of it.engineChromes()) process.kill(pid, 'SIGCONT');
+    await it.client.close();
+    await it.server.close();
+    rmSync(it.place, { recursive: true, force: true });
+  }
+});
+
+test('starts from the command line as Node runs it, serves a client, and on being told to stop ends with nothing left running', async () => {
+  test.setTimeout(60_000);
+  const place = makePlace();
+  // As npm run mcp runs it: with its types stripped, which refuses what only a compiler could take.
+  const server = spawn(process.execPath, ['mcp/main.ts', '--lessons', place.lessons, '--changes', place.changes, '--port', '0', '--max-pages', '2'], { cwd: root });
+  let printed = '';
+  let errors = '';
+  server.stdout.on('data', (chunk: Buffer) => (printed += chunk.toString()));
+  server.stderr.on('data', (chunk: Buffer) => (errors += chunk.toString()));
+  const ended = new Promise<number | null>((done) => server.on('exit', (code) => done(code)));
+  try {
+    await expect.poll(() => /is at (http:\/\/127\.0\.0\.1:\d+\/mcp)/.exec(printed)?.[1], { timeout: 30_000, message: errors }).toBeTruthy();
+    const url = /is at (http:\/\/127\.0\.0\.1:\d+\/mcp)/.exec(printed)![1]!;
+    expect(printed).toContain(`keeping the lessons in ${place.lessons}`);
+    expect(printed).toContain('It has no sign-in');
+    const client = new Client({ name: 'openpresent-tests', version: '1.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+    const made = valueOf<{ id: string }>(await call(client, 'create_lesson', { name: 'Waves.op', steps: [{ do: 'addText', at: [72, 60], words: 'Waves' }, { do: 'addBlankPage' }, { do: 'addBlankPage' }] }));
+    // The limits are the ones it was given.
+    expectRefused(await call(client, 'draw_pages', { lesson: made.id }), 'at most 2 are drawn in one call');
+    expect(picturesIn(await call(client, 'draw_pages', { lesson: made.id, pages: [1] }))).toHaveLength(1);
+    await client.close();
+    const chromes = chromesStartedBy(server.pid!);
+    expect(chromes).toHaveLength(1);
+    server.kill('SIGTERM');
+    expect(await ended).toBe(0);
+    expect(printed).toContain('Stopped.');
+    expect(errors).toBe('');
+    expect(isRunning(chromes[0]!)).toBe(false);
+    expect(linesOf(place.changes).map((entry) => entry.tool)).toEqual(['create_lesson']);
+  } finally {
+    if (server.exitCode === null) server.kill('SIGKILL');
+    rmSync(place.place, { recursive: true, force: true });
+  }
+});
