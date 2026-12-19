@@ -183,7 +183,8 @@ async function drawTheLesson(page: Page): Promise<void> {
   await swatch(page, 'Pen colour', 'Red').click();
   await stroke(page, [100, 320], [220, 330]);
   await page.keyboard.press('e');
-  await stroke(page, [160, 300], [160, 350]);
+  // Along the whole of it, so that none of it is left.
+  await stroke(page, [100, 320], [220, 330]);
   await page.keyboard.press('ArrowLeft');
   await expect(counter(page)).toHaveText('1 / 2');
   await page.keyboard.press('b');
