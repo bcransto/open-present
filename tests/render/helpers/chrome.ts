@@ -27,3 +27,20 @@ export function isRunning(pid: number): boolean {
     return false;
   }
 }
+
+/**
+ * Where a process is listening for connections over the network, as
+ * address:port. lsof says nothing, and fails, for a process listening nowhere.
+ */
+export function listeningBy(pid: number): string[] {
+  let table = '';
+  try {
+    table = execFileSync('lsof', ['-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-P', '-n', '-F', 'n']).toString();
+  } catch {
+    return [];
+  }
+  return table
+    .split('\n')
+    .filter((line) => line.startsWith('n'))
+    .map((line) => line.slice(1));
+}

@@ -6,7 +6,7 @@ import type { Engine, HowToDraw } from '../../cli/engine.ts';
 import { readLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
 import type { Step } from '../../src/headless/steps';
-import { isRunning } from './helpers/chrome';
+import { chromesStartedBy, isRunning, listeningBy } from './helpers/chrome';
 import { fixtures } from './helpers/pictures';
 import { root } from './helpers/tool';
 
@@ -174,6 +174,24 @@ test('an engine that cannot start leaves nothing running: the tool says why and 
   expect(ended.killed, 'the tool had to be stopped').toBe(false);
   expect(ended.code).toBe(1);
   expect(ended.stderr).toContain("Executable doesn't exist at /nowhere/");
+});
+
+test('an engine listens nowhere but on this Mac, for its own page, and its Chrome listens nowhere', async () => {
+  // Whatever listens can be reached by any program on this Mac, and Chrome's own way in drives a browser.
+  // So Chrome is told what to do down a pipe of its own, and the one thing listening is the server of the page.
+  const before = listeningBy(process.pid);
+  const chromesBefore = chromesStartedBy(process.pid);
+  const own = await startEngine();
+  try {
+    const opened = listeningBy(process.pid).filter((address) => !before.includes(address));
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatch(/^127\.0\.0\.1:\d+$/);
+    const chromes = chromesStartedBy(process.pid).filter((pid) => !chromesBefore.includes(pid));
+    expect(chromes).toHaveLength(1);
+    expect(listeningBy(chromes[0]!)).toEqual([]);
+  } finally {
+    await own.close();
+  }
 });
 
 test('an engine whose Chrome has stopped answering is closed all the same, with nothing left running', async () => {

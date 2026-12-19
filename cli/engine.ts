@@ -190,6 +190,15 @@ async function pictureOf({ call, page }: BarePage, number: number, how: HowToDra
 /** How long, in milliseconds, Chrome is given to close when asked before it is ended. */
 const CHROME_CLOSES_WITHIN = 5_000;
 
+/** Ends a process there and then, unless it has ended already. */
+function endProcess(pid: number): void {
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
+}
+
 /** How an engine is started. */
 export interface EngineOptions {
   /**
@@ -218,20 +227,26 @@ export async function startEngine({ endsOnSignal = true }: EngineOptions = {}): 
     }
   };
   // Should the rest of the start fail, the server is closed again: left running, it would keep whoever started the engine from ending.
-  const { port, chrome, browser } = await (async () => {
+  const { port, browser, chrome } = await (async () => {
     await new Promise<void>((listening, failed) => {
       pages.once('error', failed);
       pages.listen(0, '127.0.0.1', () => listening());
     });
     const address = pages.address();
     if (!address || typeof address === 'string') throw new Error('The page could not be served.');
-    // Chrome is started as a server of its own and then connected to, rather than launched, because only
-    // a Chrome started so can be ended from here when it has stopped answering: see close().
-    const chrome = await chromium.launchServer({ handleSIGINT: endsOnSignal, handleSIGTERM: endsOnSignal, handleSIGHUP: endsOnSignal });
+    // Chrome is launched, and told what to do down a pipe of its own, so that it listens nowhere: its way
+    // in drives a browser, and any program on this Mac could reach whatever listens. Which process it is,
+    // is asked of it now, while it answers, so that it can be ended when it has stopped: see close().
+    const browser = await chromium.launch({ handleSIGINT: endsOnSignal, handleSIGTERM: endsOnSignal, handleSIGHUP: endsOnSignal });
     try {
-      return { port: address.port, chrome, browser: await chromium.connect(chrome.wsEndpoint()) };
+      const session = await browser.newBrowserCDPSession();
+      const { processInfo } = (await session.send('SystemInfo.getProcessInfo')) as { processInfo: Array<{ type: string; id: number }> };
+      await session.detach();
+      const chrome = processInfo.find((each) => each.type === 'browser')?.id;
+      if (chrome === undefined) throw new Error('Chrome did not say which process it is.');
+      return { port: address.port, browser, chrome };
     } catch (error) {
-      await chrome.kill();
+      await browser.close();
       throw error;
     }
   })().catch(async (error: unknown) => {
@@ -314,12 +329,12 @@ export async function startEngine({ endsOnSignal = true }: EngineOptions = {}): 
       // answering never would. The server is closed whatever became of Chrome, as either left running
       // would keep whoever started the engine from ending.
       try {
-        const closed = chrome.close().then(
+        const closed = browser.close().then(
           () => true,
           () => false,
         );
         const inTime = await Promise.race([closed, new Promise<false>((done) => setTimeout(done, CHROME_CLOSES_WITHIN, false).unref())]);
-        if (!inTime) await chrome.kill();
+        if (!inTime) endProcess(chrome);
       } finally {
         await closeServer();
       }

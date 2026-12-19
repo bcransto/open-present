@@ -1689,6 +1689,20 @@ engine ended and replaced, as one that hangs would hold up all the rest. What th
 comes back as a refusal in plain words. A fault comes back as a fault and a reference, and is
 logged with all that is known of it, which the caller is not told.
 
+What the server opens on this Mac, while it runs:
+
+- **Its own port**, `--port` on `127.0.0.1`, for the MCP requests. It answers no request whose
+  `Host` is not this Mac's, nor one from a page of another site.
+- **The engine's page server**, Vite's, on `127.0.0.1` at a port the system picks. It serves this
+  repository, as the app is built from it, to the engine's Chrome. Any program on this Mac can read
+  from it what it could read from the disk: Vite turns away a request whose `Host` is not this
+  Mac's, a path outside the repository, and `.git`, and gives a page of another site no leave to
+  read what it serves.
+- **Chrome**, which listens nowhere: it is told what to do down a pipe of its own. Playwright's
+  `launchServer` would open a port for driving it, which any program on this Mac could use to drive
+  a browser, so the engine launches Chrome instead, asks it which process it is, and ends that
+  process itself if Chrome stops answering.
+
 Each change saved is logged, as a line of JSON: when, the lesson's id and name, the tool, and the
 steps. Nothing else of the lesson is.
 
