@@ -67,6 +67,14 @@ function signingIn(path: string, first: boolean): string {
   return first ? `Whoever runs the server must sign it in, on the Mac it runs on, with: ${command}` : `Whoever runs the server must sign it in again, on the Mac it runs on, with: ${command}`;
 }
 
+/**
+ * What is said when Google turns the sign-in down because the school's
+ * Google Workspace admin has not allowed the client the access it asks for:
+ * a new client of an internal app can be held back so until it is trusted.
+ */
+export const ADMIN_STOPPED =
+  "The school's Google Workspace admin has not let this client of the OpenPresent app have the access to Google Drive it asks for (admin_policy_enforced). It is the admin who can allow it, in the Google Admin console's API controls (https://support.google.com/a/answer/7281227), by trusting the client or the app.";
+
 /** A sign-in Google turned down, or none there is: told in plain words, with Google's word for why logged. */
 export class SignedOut extends Unavailable {}
 
@@ -271,6 +279,9 @@ export class GoogleAccess {
       const { reason } = await reasonIn(response);
       tried.push(`${response.status} ${reason}`);
       if (isPassing(response.status, reason)) continue;
+      if (reason === 'admin_policy_enforced') {
+        throw new SignedOut(`${ADMIN_STOPPED} So the server cannot reach the lessons. Once it is allowed, ask again; if the sign-in is still turned down then, ${signingIn(this.file, false).replace(/^W/, 'w')}`, `Google turned the sign-in down: ${response.status} ${reason}`);
+      }
       // Turned down: run out, taken back, the client deleted or its secret changed, or the app blocked by the school.
       throw new SignedOut(
         `The server's sign-in to Google Drive was turned down: it has run out, or was taken back, or the school's Google admin has stopped the app. So it cannot reach the lessons. ${signingIn(this.file, false)}`,

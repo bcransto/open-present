@@ -125,6 +125,17 @@ describe('access to Google with the sign-in', () => {
     expect((await asking(access)).status).toBe(200);
   });
 
+  it('says in plain words when the school\u2019s admin has stopped the client, and who can allow it', async () => {
+    await writeSignIn(file, signIn());
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    google.misbehave('token', { status: 400, reason: 'admin_policy_enforced' });
+    const refused = (await refusal(access.accessToken(soon()))) as SignedOut;
+    expect(refused).toBeInstanceOf(SignedOut);
+    expect(refused.message).toContain("The school's Google Workspace admin has not let this client of the OpenPresent app have the access to Google Drive it asks for (admin_policy_enforced). It is the admin who can allow it");
+    // Once allowed, it goes on with the sign-in it has.
+    expect(await access.accessToken(soon())).toMatch(/^access-/);
+  });
+
   it('asks again after a while when Drive is busy or fails of itself, and gives up in time, in plain words', async () => {
     await writeSignIn(file, signIn());
     const access = new GoogleAccess(file, google.endpoints, 20);

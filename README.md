@@ -1803,9 +1803,15 @@ What the owner does once, on this Mac:
    shows a client's secret, and lets its file be downloaded, only when it is made
    (https://support.google.com/cloud/answer/15549257). Nothing else in the project changes: the
    server asks for the same narrow scope as the app.
-2. In OpenPresent, in Chrome, save a lesson to Google Drive into `openPresent`, choosing the folder
+2. Before signing in, ask the school's Google Workspace admin whether a new client of an internal
+   app is held back until it is trusted. If it is, the sign-in in step 4 stops with "The school's
+   Google Workspace admin has not let this client of the OpenPresent app have the access to Google
+   Drive it asks for (admin_policy_enforced)", and it is the admin who can allow it, in the Admin
+   console's API controls (https://support.google.com/a/answer/7281227), by trusting the client or
+   the app. The same is said by every call if it is held back later.
+3. In OpenPresent, in Chrome, save a lesson to Google Drive into `openPresent`, choosing the folder
    in Google's window. That is what lets the app, and so the server, see the folder (see below).
-3. Sign the server in, which opens the browser at Google's page: sign in as the school account and
+4. Sign the server in, which opens the browser at Google's page: sign in as the school account and
    agree. It waits five minutes for that.
 
    ```bash
@@ -1816,7 +1822,7 @@ What the owner does once, on this Mac:
    command ends by saying whether the server can see the folder and how many lessons in it. The
    client's id and secret are kept with the sign-in, so the client file can then be deleted: to
    sign in again, as when the sign-in has run out, `npm run mcp -- sign-in` needs no `--client`.
-4. Start the server on the folder:
+5. Start the server on the folder:
 
    ```bash
    npm run mcp -- --drive-folder <folder id> --changes ~/Documents/lesson-changes.log
@@ -1908,7 +1914,7 @@ lose which files the app was given: it is for a sign-in file someone else may ha
 **Not settled by Google's documentation, to be tried by hand once signed in:**
 
 - That the server can see the folder, the lessons the app in the browser saved there, and those
-  opened with Open with (step 3 says what it can see).
+  opened with Open with (step 4 says what it can see).
 - That `describe_lesson`, `change_lesson` and `create_lesson` work on the real folder, that a
   lesson changed by the server opens in the app, that one changed in the app since it was described
   is refused, and that one made by the server can be opened from Drive with Open with.

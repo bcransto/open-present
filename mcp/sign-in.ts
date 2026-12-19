@@ -30,7 +30,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { UsageError } from '../cli/engine.ts';
-import { SCOPE, SignedOut, fetchBy, readSignIn, reasonIn, writeSignIn } from './google.ts';
+import { ADMIN_STOPPED, SCOPE, SignedOut, fetchBy, readSignIn, reasonIn, writeSignIn } from './google.ts';
 import type { Endpoints } from './google.ts';
 
 export interface SignInOptions {
@@ -132,7 +132,7 @@ export async function signIn(options: SignInOptions): Promise<void> {
       };
       if (error !== null) {
         reply(200, 'The sign-in was not given. This tab can be closed.');
-        return finish(new UsageError(error === 'access_denied' ? 'The sign-in was turned down in the browser, so nothing was kept.' : `Google did not sign the server in (${error.replace(/[^\w.-]/g, '')}), so nothing was kept.`));
+        return finish(new UsageError(refusedWith(error)));
       }
       kept(client, code!, verifier, redirectUri, options).then(
         () => {
@@ -179,6 +179,13 @@ export async function signIn(options: SignInOptions): Promise<void> {
   options.say(`Signed in. The sign-in is kept in ${options.signInFile}, which only you can read, with the client it was made for: to sign in again, the client file is not needed.`);
 }
 
+/** What is said of a sign-in Google or the person turned down, by Google's word for why. */
+function refusedWith(error: string): string {
+  if (error === 'access_denied') return 'The sign-in was turned down in the browser, so nothing was kept.';
+  if (error === 'admin_policy_enforced') return `${ADMIN_STOPPED} So nothing was kept: once it is allowed, sign in again.`;
+  return `Google did not sign the server in (${error.replace(/[^\w.-]/g, '')}), so nothing was kept.`;
+}
+
 /** Turns the code into a sign-in, and keeps it, if it lets the server reach Drive. */
 async function kept(client: { clientId: string; clientSecret: string }, code: string, verifier: string, redirectUri: string, options: SignInOptions): Promise<void> {
   const response = await fetchBy(
@@ -194,6 +201,7 @@ async function kept(client: { clientId: string; clientSecret: string }, code: st
   });
   if (!response.ok) {
     const { reason } = await reasonIn(response);
+    if (reason === 'admin_policy_enforced') throw new UsageError(refusedWith(reason));
     throw new UsageError(`Google would not finish the sign-in (${response.status} ${reason.replace(/[^\w.-]/g, '')}), so nothing was kept. Sign in again.`);
   }
   const got = (await response.json().catch(() => null)) as { refresh_token?: unknown; scope?: unknown } | null;

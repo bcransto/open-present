@@ -107,6 +107,9 @@ describe('signing the server in', () => {
     expect(turnedDown).toBeInstanceOf(UsageError);
     expect((turnedDown as Error).message).toBe('The sign-in was turned down in the browser, so nothing was kept.');
 
+    const blocked = await refusal(signingIn((address) => comeBack(google.consent(address, { refuse: 'admin_policy_enforced' }))));
+    expect((blocked as Error).message).toContain("The school's Google Workspace admin has not let this client of the OpenPresent app have the access to Google Drive it asks for (admin_policy_enforced). It is the admin who can allow it");
+
     google.granted = 'openid';
     const unticked = await refusal(signingIn((address) => comeBack(google.consent(address))));
     expect((unticked as Error).message).toContain('leave Drive ticked when Google asks');
