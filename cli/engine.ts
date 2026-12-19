@@ -26,7 +26,11 @@ import { createServer } from 'vite';
 import type { Headless } from '../src/headless/api';
 import type { LessonDescription, Step, StepResult } from '../src/headless/steps';
 
-/** Something whoever asked got wrong, to be said plainly without a stack trace. Anything else thrown is a fault. */
+/**
+ * Something whoever asked got wrong, to be said plainly without a stack
+ * trace: what the page refuses is thrown as one, in the page's own words.
+ * Anything else thrown is a fault.
+ */
 export class UsageError extends Error {}
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -44,11 +48,27 @@ interface BarePage {
 const toBase64 = (bytes: Uint8Array): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
 const toBytes = (text: string): Buffer => Buffer.from(text, 'base64');
 
-/** What a browser says when something thrown inside the page reaches here, with the wrapping taken off. */
-export function pageMessage(error: unknown): string {
+/**
+ * What a browser says when something thrown inside the page reaches here,
+ * taken apart: the kind of error the page threw, or `null` if it is not
+ * something the page threw, and what it said, with the wrapping taken off.
+ */
+function fromThePage(error: unknown): { kind: string | null; message: string } {
   const text = error instanceof Error ? error.message : String(error);
-  return text.replace(/^page\.evaluate: (\w*Error: )?/, '').split('\n')[0]!;
+  const [, kind, message] = /^(?:page\.evaluate: (?:(\w*Error): )?)?(.*)/.exec(text)!;
+  return { kind: kind ?? null, message: message! };
 }
+
+/** What went wrong, in a line, whether it was thrown inside the page or here. */
+export const pageMessage = (error: unknown): string => fromThePage(error).message;
+
+/**
+ * The kinds of error the page throws for what it refuses: a lesson that will
+ * not open, a step that cannot be done, a page that is not there. It words
+ * each of those itself, as an `Error` or a `CommandError`
+ * (src/headless/main.ts). Anything else it throws, it did not mean to.
+ */
+const REFUSALS: ReadonlyArray<string | null> = ['Error', 'CommandError'];
 
 /** How a page is to be drawn. */
 export interface HowToDraw {
@@ -181,10 +201,15 @@ export async function startEngine(): Promise<Engine> {
       });
 
       const call: Call = (name, ...args) =>
-        page.evaluate(
-          ([method, given]) => (globalThis as unknown as { openpresent: Record<string, (...values: unknown[]) => unknown> }).openpresent[method]!(...given),
-          [name, args] as const,
-        ) as never;
+        page
+          .evaluate(
+            ([method, given]) => (globalThis as unknown as { openpresent: Record<string, (...values: unknown[]) => unknown> }).openpresent[method]!(...given),
+            [name, args] as const,
+          )
+          .catch((error: unknown) => {
+            const { kind, message } = fromThePage(error);
+            throw REFUSALS.includes(kind) ? new UsageError(message) : error;
+          }) as never;
       return await use({ call, page });
     } finally {
       await page.close();

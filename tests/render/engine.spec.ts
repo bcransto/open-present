@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { startEngine } from '../../cli/engine.ts';
+import { UsageError, startEngine } from '../../cli/engine.ts';
 import type { Engine, HowToDraw } from '../../cli/engine.ts';
 import { readLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
@@ -15,8 +15,9 @@ import { fixtures } from './helpers/pictures';
  * What it reads, writes and draws is held to the app's by the tests of the
  * tool in `cli.spec.ts`, which go through it. These hold what the tool
  * cannot show, as it starts an engine for one command and closes it: that
- * nothing is carried from one call to the next, and that a call which fails
- * costs the next one nothing.
+ * nothing is carried from one call to the next, that a call which fails
+ * costs the next one nothing, and that whoever called can tell what they
+ * got wrong from what went wrong.
  */
 
 // One engine for all of them, each test after the last, as its calls are meant to come.
@@ -106,4 +107,45 @@ test('a call that fails leaves the engine good for the next', async () => {
     }),
   ).rejects.toThrow('Something of the caller’s own went wrong.');
   expect((await engine.withLesson(next.saved, 1, (lesson) => lesson.describe())).title).toBe('Built');
+});
+
+test('what the caller got wrong is a UsageError that says only what the page said, and a fault is not one', async () => {
+  const thrownBy = (call: Promise<unknown>): Promise<unknown> =>
+    call.then(
+      () => null,
+      (error: unknown) => error,
+    );
+  const refusals: Array<[call: () => Promise<unknown>, says: string]> = [
+    [() => engine.withLesson(new TextEncoder().encode('These are my notes.'), 1, (lesson) => lesson.describe()), 'This file is not an OpenPresent lesson'],
+    [() => engine.run({ steps: [{ do: 'pasteObjects' }], saveAs: 'Built.op' }), 'Step 1 (pasteObjects) could not be done. Nothing has been copied or cut by the steps before this one.'],
+    [() => engine.run({ steps: [words], start: { pdf: new TextEncoder().encode('These are my notes.'), fileName: 'Notes.pdf' }, saveAs: 'Built.op' }), 'This file is not a PDF, or it is damaged.'],
+    [() => engine.run({ steps: [{ do: 'addPicture', file: 'notes.png' }], pictures: { 'notes.png': new TextEncoder().encode('These are my notes.') }, saveAs: 'Built.op' }), 'notes.png: This file is not a picture OpenPresent can use.'],
+    [() => engine.withLesson(allObjects, 1, (lesson) => lesson.picture(9, half)), 'There is no page 9. The lesson has 2.'],
+    [() => engine.withLesson(allObjects, 1, (lesson) => lesson.picture(1, { ...half, mode: 'teach', tapped: ['o99'] })), 'There is no object "o99" in this lesson.'],
+  ];
+  for (const [call, says] of refusals) {
+    const refusal = await thrownBy(call());
+    expect(refusal, says).toBeInstanceOf(UsageError);
+    const { message } = refusal as UsageError;
+    expect(message).toContain(says);
+    // The page's words alone: not how they crossed from the page, nor where in its code they were thrown.
+    expect(message).not.toContain('page.evaluate');
+    expect(message).not.toContain('Error:');
+    expect(message).not.toContain('\n');
+  }
+
+  // What goes wrong in the caller's own use of a lesson is the caller's to name.
+  const own = await thrownBy(
+    engine.withLesson(allObjects, 1, async () => {
+      throw new RangeError('Something of the caller\u2019s own went wrong.');
+    }),
+  );
+  expect(own).toBeInstanceOf(RangeError);
+
+  // An engine that has been closed cannot do what it is asked, whatever was asked: a fault.
+  const closed = await startEngine();
+  await closed.close();
+  const fault = await thrownBy(closed.withLesson(allObjects, 1, (lesson) => lesson.describe()));
+  expect(fault).toBeInstanceOf(Error);
+  expect(fault).not.toBeInstanceOf(UsageError);
 });
