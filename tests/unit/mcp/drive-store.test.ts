@@ -278,6 +278,17 @@ describe('a folder in Google Drive', () => {
     expect(drive.contentsOf('Energy.op').map(text)).toEqual(['energy']);
   });
 
+  it('lists nothing from its folder once the folder is in the bin or can no longer be seen, and makes nothing there', async () => {
+    await drive.store.list();
+    drive.google.files.get(drive.lessons)!.trashed = true;
+    expect(((await refusal(drive.store.list())) as Error).message).toContain('is in the bin');
+    expect(((await refusal(drive.store.create('Momentum.op', bytes('momentum')))) as Error).message).toContain('is in the bin');
+    drive.google.files.get(drive.lessons)!.trashed = false;
+    drive.google.files.get(drive.lessons)!.visible = false;
+    expect(((await refusal(drive.store.list())) as Error).message).toContain('The server cannot see the Google Drive folder');
+    expect(drive.google.named('Momentum.op', drive.lessons)).toEqual([]);
+  });
+
   it('follows no download Drive sends on to another address, and logs where it was sent', async () => {
     drive.google.misbehave('media', { redirect: 'https://download.example.test/secret/path?token=x' });
     const refused = (await refusal(drive.store.read(drive.energy))) as Error;

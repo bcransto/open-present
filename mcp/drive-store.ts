@@ -92,8 +92,6 @@ export class DriveStore implements LessonStore {
   private readonly seconds: number;
   private readonly maxBytes: number;
   readonly where: string;
-  /** The folder's name, once Drive has said that the folder is one the server can see. */
-  private folderName: string | null = null;
 
   private constructor(options: DriveOptions) {
     this.folder = options.folder;
@@ -107,7 +105,9 @@ export class DriveStore implements LessonStore {
 
   /**
    * The store on a folder, which is not looked at yet: see `checkFolder`.
-   * Every call looks at it first until it has been found as it should be.
+   * Listing and making look at it each time, as it may be put in the bin or
+   * stop being shared at any time; reading and saving look at the lesson's
+   * own file, which must be in it.
    */
   static on(options: DriveOptions): DriveStore {
     if (!ID.test(options.folder)) throw new UsageError(`"${options.folder}" is not the id of a folder in Google Drive. It is the last part of the folder's address in Drive, after folders/.`);
@@ -136,12 +136,7 @@ export class DriveStore implements LessonStore {
     }
     if (found.mimeType !== FOLDER) throw new UsageError(`${this.folder} in Google Drive is ${JSON.stringify(found.name)}, which is a file and not a folder.`);
     if (found.trashed) throw new UsageError(`The Google Drive folder ${JSON.stringify(found.name)} is in the bin. Take it out of the bin, or name another.`);
-    this.folderName = found.name;
     return found.name;
-  }
-
-  private async folderFound(by: number): Promise<void> {
-    if (this.folderName === null) await this.checkFolder(by);
   }
 
   /**
@@ -194,7 +189,7 @@ export class DriveStore implements LessonStore {
 
   async list(): Promise<StoredLesson[]> {
     const by = this.deadline();
-    await this.folderFound(by);
+    await this.checkFolder(by);
     return this.lessons(by);
   }
 
@@ -258,7 +253,6 @@ export class DriveStore implements LessonStore {
 
   async read(id: string): Promise<ReadLesson> {
     const by = this.deadline();
-    await this.folderFound(by);
     const tried: string[] = [];
     let name = id;
     for (let tries = 0; tries < 3; tries += 1) {
@@ -394,7 +388,6 @@ export class DriveStore implements LessonStore {
 
   async replace(id: string, bytes: Uint8Array, revision: string): Promise<Saved> {
     const by = this.deadline();
-    await this.folderFound(by);
     const was = await this.lessonFile(id, by);
     if (was.md5Checksum !== revision) throw notThatRevision(was.name, revision);
     const what = `save ${was.name}`;
@@ -433,7 +426,7 @@ export class DriveStore implements LessonStore {
   async create(name: string, bytes: Uint8Array): Promise<MadeLesson> {
     checkNewName(name);
     const by = this.deadline();
-    await this.folderFound(by);
+    await this.checkFolder(by);
     // A name that is taken in other capitals is taken: on a Mac's disk, the two are one file.
     const taken = async (): Promise<StoredLesson[]> => (await this.lessons(by)).filter((lesson) => sameName(lesson.name, name));
     if ((await taken()).length > 0) throw nameTaken(name);
