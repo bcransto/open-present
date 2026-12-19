@@ -21,6 +21,7 @@ import { startEngine } from '../cli/engine.ts';
 import type { Engine } from '../cli/engine.ts';
 import type { ChangeLog } from './change-log.ts';
 import { EngineKeeper } from './keeper.ts';
+import { Refused, readRequest } from './request.ts';
 import { readStepKinds } from './step-shapes.ts';
 import { offeredSteps } from './steps.ts';
 import type { LessonStore } from './store.ts';
@@ -72,6 +73,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       addTools(server, { store: options.store, keeper, steps, changes: options.changes, limits, logFault });
       return server;
     },
+    // The body of each request is read before the library has it (see below): this bounds any it reads itself.
     { maxRequestBodySize: limits.requestBytes },
   );
   const serve = toNodeHandler(handler, { maxRequestBodySize: limits.requestBytes, onerror: (error) => logFault(`A request could not be served: ${error.stack ?? error.message}`) });
@@ -84,7 +86,21 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       response.writeHead(404).end();
       return;
     }
-    void serve(request, response);
+    if (request.method !== 'POST') {
+      void serve(request, response);
+      return;
+    }
+    readRequest(request, limits.requestBytes, limits.listItems)
+      .then((body) => serve(request, response, body))
+      .catch((error: unknown) => {
+        if (!(error instanceof Refused)) {
+          logFault(`A request could not be read: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+          response.destroy();
+          return;
+        }
+        // Said as JSON-RPC says that a request is not one it can take, which is how the library says the same.
+        response.writeHead(error.status, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: error.message } }));
+      });
   });
 
   try {

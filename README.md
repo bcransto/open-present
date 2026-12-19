@@ -1633,9 +1633,19 @@ finishes the requests it has taken and closes Chrome. Its faults are written to 
 | `--changes <file>` | none: it must be given | the log of every change it makes, added to as it goes |
 | `--port` | 8787 | the port it listens on, on `127.0.0.1` alone. 0 takes any that is free. |
 | `--max-request-bytes` | 4194304 (4 MiB) | the largest request it takes. A larger one is answered 413. |
+| `--max-list` | 10000 | the most in any one list in a request, such as a stroke's points, or in a set of fields |
 | `--max-steps` | 1000 | the most steps in one call |
 | `--max-pages` | 10 | the most pages drawn in one call |
 | `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes |
+
+A request is read, and looked over, before anything else has it. It is refused if it is larger
+than `--max-request-bytes`, is nested more than 32 deep, has a list or a set of fields longer than
+`--max-list`, or has a field called `__proto__`. The MCP library, the checks of each tool's shape
+and the page all call themselves once for each level of nesting, and enough levels ran out of room
+on the stack in the library and hung the engine; each goes through a list one by one; and much
+takes `__proto__` as what an object is made from, while the library drops it without a word. The
+looking over calls nothing for each level, so it holds for any depth: Node's own reading of JSON
+does too.
 
 To connect Claude Code to it while it runs, add it as a server of its own:
 

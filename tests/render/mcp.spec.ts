@@ -97,7 +97,7 @@ async function serve(limits: Partial<Limits> = {}) {
     port: 0,
     store,
     changes: await ChangeLog.open(place.changes),
-    limits: { requestBytes: 256 * 1024, steps: 50, pages: 3, callSeconds: 60, ...limits },
+    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, callSeconds: 60, ...limits },
     logFault: (line) => faults.push(line),
   });
   const client = await connect(server);
@@ -358,7 +358,42 @@ test.describe('in ordinary use', () => {
     const id = await idOf(it.client, 'All Objects.op');
     expectRefused(await call(it.client, 'describe_lesson', { lesson: id, constructor: [[1]] }), 'There is no "constructor"');
     expectRefused(await call(it.client, 'describe_lesson', { lesson: id, toString: 'x' }), 'There is no "toString"');
+    // A field called __proto__ is taken by much as what an object is made from, and dropped by the library
+    // without a word, so it is refused before the library has it, wherever it is.
+    const proto = 'The request has a field called __proto__, and nothing a tool takes has one.';
+    await expect(call(it.client, 'draw_pages', JSON.parse(`{"lesson": "${id}", "__proto__": {"pages": [9], "width": 1999}}`))).rejects.toThrow(proto);
+    await expect(call(it.client, 'try_steps', { steps: [JSON.parse('{"do": "addText", "at": [1, 2], "words": "x", "__proto__": {"style": {"fontSize": 900}}}')] })).rejects.toThrow(proto);
     expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [1], mode: 'teach', valueOf: 1 }), 'There is no "valueOf"');
+  });
+
+  test('refuses what is nested too deep or lists too many, before anything else is done with it, in plain words', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const faultsBefore = it.faults.length;
+    const nested = (deep: number): unknown => {
+      let value: unknown = 1;
+      for (let level = 0; level < deep; level += 1) value = [value];
+      return value;
+    };
+    // Each was once enough to hang the engine, or to run out of room on the stack in the library or the page.
+    for (const deep of [200, 1000, 5000]) {
+      await expect(call(it.client, 'try_steps', { steps: [{ do: 'addText', at: [72, 60], words: 'x', constructor: nested(deep) }] })).rejects.toThrow(
+        'The request is nested more than 32 deep, and nothing a tool takes is nested so far.',
+      );
+      await expect(call(it.client, 'describe_lesson', { lesson: id, more: nested(deep) })).rejects.toThrow('The request is nested more than 32 deep');
+    }
+    const long = Array.from({ length: 10_001 }, (_, index): [number, number] => [index % 500, 100]);
+    await expect(call(it.client, 'try_steps', { steps: [{ do: 'drawStroke', points: long }] })).rejects.toThrow(
+      'The request has a list of 10001, and no list in one may have more than 10000.',
+    );
+    // With the lesson, a set of 10001 fields.
+    const many = Object.fromEntries(Array.from({ length: 10_000 }, (_, index) => [`f${index}`, 1]));
+    await expect(call(it.client, 'describe_lesson', { lesson: id, ...many })).rejects.toThrow('The request has a list of 10001');
+    // Nothing of them reached the library to fail there, nor was any of them logged as a fault.
+    expect(it.faults.slice(faultsBefore)).toEqual([]);
+    // A stroke of as many points as may be sent is drawn, and the server is good for the next.
+    const most = long.slice(0, 10_000);
+    expect(picturesIn(await call(it.client, 'try_steps', { steps: [{ do: 'drawStroke', points: most }], draw: { pages: [1] } }))).toHaveLength(1);
+    expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.title).toBe('All Objects');
   });
 
   test('refuses a lesson that is not there, and a change with no steps', async () => {

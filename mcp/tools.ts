@@ -29,6 +29,8 @@ import type { LessonStore } from './store.ts';
 export interface Limits {
   /** The largest request, in bytes. */
   requestBytes: number;
+  /** The most a list, or a set of fields, may have in it, anywhere in a request: a stroke's points among them. */
+  listItems: number;
   /** The most steps in one call. */
   steps: number;
   /** The most pages drawn in one call. */

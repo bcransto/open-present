@@ -28,6 +28,7 @@ const USAGE = `Usage:
   --changes <file>           the log of every change it makes, added to as it goes
   --port 8787                the port it listens on, on 127.0.0.1 alone: 0 for any that is free
   --max-request-bytes ${String(4 * 1024 * 1024).padEnd(8)}the largest request it takes
+  --max-list 10000           the most in any one list in a request, such as a stroke's points
   --max-steps 1000           the most steps in one call
   --max-pages 10             the most pages drawn in one call
   --max-seconds 120          the longest a call may take, from when its turn comes`;
@@ -50,6 +51,7 @@ function given() {
         changes: { type: 'string' },
         port: { type: 'string' },
         'max-request-bytes': { type: 'string' },
+        'max-list': { type: 'string' },
         'max-steps': { type: 'string' },
         'max-pages': { type: 'string' },
         'max-seconds': { type: 'string' },
@@ -69,6 +71,7 @@ async function main(): Promise<void> {
 
   const limits: Limits = {
     requestBytes: whole(values['max-request-bytes'], 4 * 1024 * 1024, '--max-request-bytes'),
+    listItems: whole(values['max-list'], 10_000, '--max-list'),
     steps: whole(values['max-steps'], 1000, '--max-steps'),
     pages: whole(values['max-pages'], 10, '--max-pages'),
     callSeconds: whole(values['max-seconds'], 120, '--max-seconds'),
