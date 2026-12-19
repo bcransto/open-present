@@ -104,7 +104,7 @@ describe('the folder of lessons', () => {
     writeFileSync(join(folder, 'Energy.op'), 'changed in the app');
     const refused = await refusal(store.replace(energy!.id, bytes('from Claude'), revision));
     expect(refused).toBeInstanceOf(UsageError);
-    expect((refused as Error).message).toContain('Energy.op has changed since it was read, so nothing was saved');
+    expect((refused as Error).message).toContain('Energy.op is not that revision, so nothing was saved. Either it has changed since that revision was read, and saving would lose what changed it, or');
     expect(readFileSync(join(folder, 'Energy.op'), 'utf8')).toBe('changed in the app');
   });
 

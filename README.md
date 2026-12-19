@@ -1693,7 +1693,9 @@ another saved under its old name, which has the same id, as an id is its file's 
 sent again, as a client that gave up waiting for the answer to it would send it, which would run
 the same steps twice. What it does not cover is the moment between the last look and the move into
 place, which a folder gives no way to close: a change saved in that moment is lost. A lesson
-changed and changed back to the same bytes is the same revision, as nothing of it is other.
+changed and changed back to the same bytes is the same revision, as nothing of it is other. The
+folder keeps no list of the revisions a lesson has had, so the refusal says that the lesson has
+changed since, or that what was given is not one of its revisions: it cannot tell which.
 `list_lessons` gives no revision, as it would have to read every lesson in the folder to give one.
 - **list_steps**: every step and its fields, with the words written above each in `Step`.
 

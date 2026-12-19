@@ -428,7 +428,7 @@ test.describe('in ordinary use', () => {
     const revision = await revisionOf(it.client, id);
     it.store.afterRead = () => writeFileSync(path, changedElsewhere);
     try {
-      expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision, steps: [{ do: 'addBlankPage' }] }), 'Energy Transfer.op has changed since it was read, so nothing was saved');
+      expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision, steps: [{ do: 'addBlankPage' }] }), 'Energy Transfer.op is not that revision, so nothing was saved. Either it has changed since that revision was read');
     } finally {
       it.store.afterRead = null;
     }
@@ -447,7 +447,7 @@ test.describe('in ordinary use', () => {
     const inTheApp = readFileSync(join(it.lessons, 'All Objects.op'));
     expect(inTheApp).not.toEqual(readFileSync(path));
     writeFileSync(path, inTheApp);
-    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: described, steps: addPage }), 'Energy Transfer.op has changed since it was read, so nothing was saved');
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: described, steps: addPage }), 'Energy Transfer.op is not that revision, so nothing was saved. Either it has changed since that revision was read');
     expect(readFileSync(path)).toEqual(inTheApp);
 
     // Renamed, and another saved under the old name, which has the same id: neither is changed.
@@ -457,7 +457,7 @@ test.describe('in ordinary use', () => {
     renameSync(join(it.lessons, 'Another.op'), path);
     expect(await idOf(it.client, 'Energy Transfer.op')).toBe(id);
     const underTheOldName = readFileSync(path);
-    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision, steps: addPage }), 'Energy Transfer.op has changed since it was read, so nothing was saved');
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision, steps: addPage }), 'Energy Transfer.op is not that revision, so nothing was saved. Either it has changed since that revision was read');
     expect(readFileSync(path)).toEqual(underTheOldName);
     expect(readFileSync(join(it.lessons, 'Renamed.op'))).toEqual(inTheApp);
 
@@ -472,12 +472,16 @@ test.describe('in ordinary use', () => {
       ]);
       const [saved, refusedOne] = first.isError ? [again, first] : [first, again];
       expect(valueOf<{ lesson: LessonDescription }>(saved).lesson.pages).toHaveLength(pages + 1);
-      expectRefused(refusedOne, 'Energy Transfer.op has changed since it was read, so nothing was saved');
-      expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: now, steps: addPage }), 'has changed since it was read');
+      expectRefused(refusedOne, 'Energy Transfer.op is not that revision, so nothing was saved. Either it has changed since that revision was read');
+      expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: now, steps: addPage }), 'is not that revision');
     } finally {
       await other.close();
     }
     expect(readLessonFile(readFileSync(path)).lesson.pages).toHaveLength(pages + 1);
+
+    // A revision made up, or none, is not said to be one the lesson has changed from.
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: 'made-up', steps: addPage }), 'or "made-up" is not a revision it has had');
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: '', steps: addPage }), 'revision must be string (1 to 200 letters), not "".');
   });
 
   test('a fault is logged with what went wrong, and the caller told only that it was a fault', async () => {
@@ -735,7 +739,7 @@ test('lets no more wait than may, and does not do what was asked by a caller who
     given.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'change_lesson', arguments: { lesson: id, revision, steps: [{ do: 'addBlankPage' }] } } }));
     await new Promise((done) => setTimeout(done, 500));
     // As many wait as may, so one more is refused there and then.
-    expectRefused(await call(other, 'describe_lesson', { lesson: id }), '1 requests are waiting already, which is as many as may wait at once: ask again in a while.');
+    expectRefused(await call(other, 'describe_lesson', { lesson: id }), '1 request is waiting already, which is as many as may wait at once: ask again in a while.');
     given.destroy();
     expectRefused(await hung, 'This took longer than 4 seconds, so it was stopped.');
     // The next is answered, by a new engine, and the change whose caller had gone was never made.

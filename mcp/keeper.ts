@@ -102,7 +102,7 @@ export class EngineKeeper {
   turn<T>(work: (ask: AskEngine) => Promise<T>, gone?: AbortSignal): Promise<T> {
     if (this.closed) return Promise.reject(new UsageError(STOPPING));
     if (this.waiting >= this.most) {
-      return Promise.reject(new UsageError(`${this.waiting} requests are waiting already, which is as many as may wait at once: ask again in a while.`));
+      return Promise.reject(new UsageError(`${this.waiting === 1 ? '1 request is' : `${this.waiting} requests are`} waiting already, which is as many as may wait at once: ask again in a while.`));
     }
     this.waiting += 1;
     const run = async (): Promise<T> => {

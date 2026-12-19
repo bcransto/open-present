@@ -23,6 +23,7 @@ export interface Shape {
   minimum?: number;
   maximum?: number;
   /** For text: the most letters it may have. */
+  minLength?: number;
   maxLength?: number;
   items?: Shape;
   /** A list of a set length, each place its own shape: a point, `[x, y]`. */
@@ -45,6 +46,7 @@ const UNDERSTOOD = new Set<string>([
   'anyOf',
   'minimum',
   'maximum',
+  'minLength',
   'maxLength',
   'items',
   'prefixItems',
@@ -76,6 +78,8 @@ export function wanted(shape: Shape): string {
   if (shape.anyOf) return shape.anyOf.map(wanted).join(' | ');
   switch (shape.type) {
     case 'string':
+      if (shape.minLength !== undefined && shape.maxLength !== undefined) return `string (${shape.minLength} to ${shape.maxLength} letters)`;
+      if (shape.minLength !== undefined) return `string (at least ${shape.minLength} letters)`;
       return shape.maxLength === undefined ? 'string' : `string (at most ${shape.maxLength} letters)`;
     case 'number':
     case 'integer': {
@@ -132,6 +136,7 @@ export function misfit(shape: Shape, value: unknown, where: string): string | nu
   switch (shape.type) {
     case 'string':
       if (typeof value !== 'string') return refused;
+      if (shape.minLength !== undefined && value.length < shape.minLength) return refused;
       return shape.maxLength !== undefined && value.length > shape.maxLength ? refused : null;
     case 'number':
     case 'integer':

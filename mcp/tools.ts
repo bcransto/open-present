@@ -23,7 +23,7 @@ import type { AskEngine, EngineKeeper } from './keeper.ts';
 import { misfit, understood } from './shape.ts';
 import type { Shape } from './shape.ts';
 import type { OfferedSteps } from './steps.ts';
-import { changedSince } from './store.ts';
+import { notThatRevision } from './store.ts';
 import type { LessonStore } from './store.ts';
 
 /** How much the server takes on in one call. */
@@ -87,6 +87,7 @@ const LESSON: Shape = { type: 'string', maxLength: 200, description: 'The id of 
 const LESSON_OBJECT: Shape = { type: 'string', maxLength: 200 };
 const REVISION: Shape = {
   type: 'string',
+  minLength: 1,
   maxLength: 200,
   description: 'Which version of the lesson the steps were written for, as describe_lesson, draw_pages or try_steps gave it. The change is saved only if the lesson is that version still.',
 };
@@ -347,7 +348,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       const read = await store.read(id);
       // Refused now, rather than once the steps have been run for nothing: the store refuses it all the same,
       // and also when the lesson changes while they run.
-      if (read.revision !== revision) throw changedSince(read.name);
+      if (read.revision !== revision) throw notThatRevision(read.name, revision);
       const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
       fitToSave(outcome.saved);
       const now = await store.replace(id, outcome.saved, revision);

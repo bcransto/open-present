@@ -46,7 +46,7 @@ export interface LessonStore {
   /**
    * Puts new bytes in the place of a lesson, unless it is no longer the
    * revision given, in which case it is left as it is and that is refused
-   * (see changedSince): whatever changed it would be lost. Gives back the
+   * (see notThatRevision): whatever changed it would be lost. Gives back the
    * revision it now is.
    */
   replace(id: string, bytes: Uint8Array, revision: string): Promise<string>;
@@ -54,9 +54,14 @@ export interface LessonStore {
   create(name: string, bytes: Uint8Array): Promise<SavedLesson>;
 }
 
-/** What is said of a change refused because the lesson is no longer the revision it was to be made to. */
-export const changedSince = (name: string): UsageError =>
-  new UsageError(`${name} has changed since it was read, so nothing was saved: what changed it would have been lost. Describe it again and work from what it holds now.`);
+/**
+ * What is said of a change refused because the lesson is not the revision it was to be made to. Which
+ * revisions a lesson has had is not kept, so a revision it had once cannot be told from one made up.
+ */
+export const notThatRevision = (name: string, revision: string): UsageError =>
+  new UsageError(
+    `${name} is not that revision, so nothing was saved. Either it has changed since that revision was read, and saving would lose what changed it, or ${JSON.stringify(revision)} is not a revision it has had. Describe it again, and work from what it holds now and the revision it gives.`,
+  );
 
 /** A revision is what the bytes are, which is short enough to be given back as it is and long enough that no two versions share one. */
 const revisionOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
@@ -162,7 +167,7 @@ export class FolderStore implements LessonStore {
     if (!now) throw notThere(id);
     // Something else can still change the file in the moment between this look and the move below. A
     // folder gives no way to close that gap: Drive, which will take the folder's place, does.
-    if (revisionOf(now) !== revision) throw changedSince(lesson.name);
+    if (revisionOf(now) !== revision) throw notThatRevision(lesson.name, revision);
     const beside = await this.written(bytes);
     try {
       await rename(join(this.folder, beside), join(this.folder, lesson.name));
