@@ -36,8 +36,9 @@ export class PenTool implements Tool {
     workspace.select([]);
 
     const points: InkPoint[] = [];
+    // Held half the line's width short of the revealer's cover, so that none of the line is under it.
     const add = (clientX: number, clientY: number, pressure: number): void =>
-      addPenPoint(points, view.pagePoint(clientX, clientY), pressure, page.size);
+      addPenPoint(points, view.pagePoint(clientX, clientY, width / 2), pressure, page.size);
     // The stroke as drawn so far. It is not part of the lesson until the pointer lifts.
     const show = (): void => view.ink.showDrawing({ color, width, points });
     const takeDown = (): void => view.ink.showDrawing(null);

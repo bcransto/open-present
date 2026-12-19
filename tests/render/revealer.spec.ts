@@ -381,6 +381,115 @@ test.describe('the cover is pulled down', () => {
   });
 });
 
+test.describe('what is done on the part that shows stops at the cover’s edge', () => {
+  // Tall enough to show the whole page while teaching, so that nothing here scrolls it.
+  test.use({ viewport: { width: 1100, height: 1400 } });
+
+  const classInk = (page: Page): Locator => page.locator('.op-class-ink path:not(.op-ink-drawing)');
+
+  /** Where something is drawn, in points on the page in view. */
+  async function drawnAt(page: Page, locator: Locator): Promise<{ left: number; top: number; right: number; bottom: number }> {
+    const [left, top] = await pointOnScreen(page, 0, 0);
+    const [right] = await pointOnScreen(page, 100, 0);
+    const scale = (right - left) / 100;
+    const box = (await locator.boundingBox())!;
+    return { left: (box.x - left) / scale, top: (box.y - top) / scale, right: (box.x + box.width - left) / scale, bottom: (box.y + box.height - top) / scale };
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await teachCovered(page);
+    await pullCoverTo(page, 400);
+  });
+
+  test('a stroke of the pen that runs on under the cover stops at its edge, and none of the ink is under it', async ({ page }) => {
+    await page.keyboard.press('b');
+    // Down the part that shows and on under the cover, along under it, and back up.
+    await dragOnPage(page, [[200, 300], [200, 600], [400, 600], [400, 300]]);
+    await expect(classInk(page)).toHaveCount(1);
+    // With the revealer off, all of it is seen.
+    await page.keyboard.press('Alt+r');
+    const drawn = await drawnAt(page, classInk(page));
+    // It reaches the edge, and nothing of it is past it: the pen's line is 3 points wide.
+    expect(drawn.bottom).toBeGreaterThan(398);
+    expect(drawn.bottom).toBeLessThan(400.6);
+    expect(drawn.top).toBeLessThan(302);
+    expect(drawn.left).toBeLessThan(202);
+    expect(drawn.right).toBeGreaterThan(398);
+  });
+
+  test('so does a stroke of the highlighter, for all its width', async ({ page }) => {
+    await page.keyboard.press('l');
+    await page.locator('.strip').getByRole('group', { name: 'Highlighter width' }).getByRole('button', { name: 'Wide' }).click();
+    await dragOnPage(page, [[200, 300], [200, 600], [400, 600]]);
+    await page.keyboard.press('Alt+r');
+    const drawn = await drawnAt(page, classInk(page));
+    expect(drawn.bottom).toBeGreaterThan(396);
+    expect(drawn.bottom).toBeLessThan(401.5);
+  });
+
+  test('the eraser rubs out what shows and nothing under the cover, however far under it is dragged', async ({ page }) => {
+    // Two lines of class ink, drawn with the revealer off: one that will show, and one that will be under the cover.
+    await page.keyboard.press('Alt+r');
+    await page.keyboard.press('b');
+    await dragOnPage(page, [[100, 380], [300, 380]]);
+    await dragOnPage(page, [[100, 430], [300, 430]]);
+    await expect(classInk(page)).toHaveCount(2);
+    await page.keyboard.press('Alt+r');
+    await pullCoverTo(page, 400);
+
+    await page.keyboard.press('e');
+    await page.locator('.strip').getByRole('group', { name: 'Eraser size' }).getByRole('button', { name: 'Large' }).click();
+    // Down through the first line and on, far under the cover, through where the second is.
+    await dragOnPage(page, [[200, 300], [200, 600]], { release: false });
+    // The eraser is held clear of the cover: its ring is at the edge and not over it.
+    const ring = await drawnAt(page, page.locator('.op-eraser'));
+    expect(ring.bottom).toBeGreaterThan(399);
+    expect(ring.bottom).toBeLessThan(400.6);
+    await page.mouse.up();
+
+    // The line that shows is rubbed through, and the one under the cover is whole.
+    await expect(classInk(page)).toHaveCount(3);
+    await page.keyboard.press('Alt+r');
+    const under = await drawnAt(page, classInk(page).last());
+    const lines = await Promise.all([0, 1, 2].map((index) => drawnAt(page, classInk(page).nth(index))));
+    const whole = lines.filter((line) => line.top > 420);
+    expect(whole).toHaveLength(1);
+    expect(whole[0]!.right - whole[0]!.left).toBeGreaterThan(200);
+    expect(under.top).toBeGreaterThan(370);
+  });
+
+  test('an object dragged down stops when the pointer reaches the edge, and is left there as one step', async ({ page }) => {
+    const button = page.locator('[data-object-id="o2"]');
+    const before = await drawnAt(page, button);
+    // From the middle of the button, 75 points above the edge, to far under the cover.
+    await dragOnPage(page, [[142, 325], [142, 700]], { release: false });
+    const held = await drawnAt(page, button);
+    expect(held.top - before.top).toBeCloseTo(75, 0);
+    await page.mouse.up();
+    const after = await drawnAt(page, button);
+    expect(after.top - before.top).toBeCloseTo(75, 0);
+    expect(after.left - before.left).toBeCloseTo(0, 0);
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /Undo Move/);
+    await expect.poll(() => coverEdge(page)).toBeCloseTo(400, 0);
+  });
+
+  test('a shape drawn in class stops at the edge too', async ({ page }) => {
+    await page.keyboard.press('u');
+    await dragOnPage(page, [[300, 200], [450, 650]]);
+    const drawn = await drawnAt(page, page.locator('.op-shape').last());
+    expect(drawn.top).toBeCloseTo(200, 0);
+    expect(drawn.bottom).toBeGreaterThan(398);
+    expect(drawn.bottom).toBeLessThan(402);
+  });
+
+  test('with the revealer off, the pen draws as far down the page as it is taken', async ({ page }) => {
+    await page.keyboard.press('Alt+r');
+    await page.keyboard.press('b');
+    await dragOnPage(page, [[200, 300], [200, 600]]);
+    expect((await drawnAt(page, classInk(page))).bottom).toBeGreaterThan(598);
+  });
+});
+
 test.describe('on a page taller than the window', () => {
   test('the page scrolls under a drag of the cover held at the bottom of the page area, and the cover comes with it', async ({ page }) => {
     await teachCovered(page);

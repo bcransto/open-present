@@ -1,6 +1,6 @@
 import { isInkObject, isTextObject } from '../format';
 import type { AssetMap, InkPoint, LessonObject, Page } from '../format';
-import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, holdOf, isLocked, rotationOf, turnHandleOf } from '../model';
+import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, heldAboveCover, holdOf, isLocked, rotationOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { handleHold, wordsComeFirst } from './handle-hold';
@@ -232,11 +232,18 @@ export class PageView {
    */
   #drawCover(): void {
     const page = this.#page;
-    const edge = this.#cover === null ? null : (this.#coverHeld ?? this.#cover);
-    if (!page || edge === null) return this.overlay.showCover(null);
+    const top = this.#coverEdge();
+    if (!page || top === null) return this.overlay.showCover(null);
     const [width, height] = page.size;
-    const top = coverEdgeWithin(edge, height, COVER_STRIP / this.#scale);
     this.overlay.showCover({ left: 0, top, width, height: height - top });
+  }
+
+  /** How far down the page the cover's edge is drawn, or `null` with no cover. */
+  #coverEdge(): number | null {
+    const page = this.#page;
+    const edge = this.#cover === null ? null : (this.#coverHeld ?? this.#cover);
+    if (!page || edge === null) return null;
+    return coverEdgeWithin(edge, page.size[1], COVER_STRIP / this.#scale);
   }
 
   /**
@@ -257,8 +264,24 @@ export class PageView {
     return this.#scale;
   }
 
-  /** The point on the page, in PDF points from its top-left, under a point on screen. */
-  pagePoint(clientX: number, clientY: number): [x: number, y: number] {
+  /**
+   * Where a pointer at a point on screen counts as being on the page, in PDF
+   * points from its top-left: the point under it, unless that is under the
+   * revealer's cover, when it is at the cover's edge. Every tool asks here,
+   * so whatever is done on the page stops at the cover.
+   *
+   * @param room how far what the pointer carries reaches from it, in points,
+   *   to keep all of that clear of the cover: see `heldAboveCover`
+   */
+  pagePoint(clientX: number, clientY: number, room = 0): [x: number, y: number] {
+    return heldAboveCover(this.sheetPoint(clientX, clientY), this.#coverEdge(), room);
+  }
+
+  /**
+   * The point on the page under a point on screen, cover or no cover. For
+   * the cover's own drag, which is by a pointer that is on the cover.
+   */
+  sheetPoint(clientX: number, clientY: number): [x: number, y: number] {
     const box = this.sheet.getBoundingClientRect();
     return [(clientX - box.left) / this.#scale, (clientY - box.top) / this.#scale];
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge } from '../../../src/model';
+import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge, heldAboveCover } from '../../../src/model';
 
 /** A Letter page, upright, in points. */
 const HEIGHT = 792;
@@ -83,5 +83,33 @@ describe('the cover of the revealer', () => {
   it('is pulled from where it is shown, when the page has been made smaller since it was left', () => {
     // Left at 740 on a page then drawn smaller, so that the strip is 96 points: it shows at 696, and moves from there at once.
     expect(coverPulled(740, -10, HEIGHT, 96)).toBe(686);
+  });
+});
+
+describe('a pointer on a page with a cover', () => {
+  it('is where it is on the part that shows, and at the cover’s edge once it has gone under the cover', () => {
+    expect(heldAboveCover([120, 399], 400)).toEqual([120, 399]);
+    expect(heldAboveCover([120, 400], 400)).toEqual([120, 400]);
+    expect(heldAboveCover([120, 650], 400)).toEqual([120, 400]);
+    // Across the page it is wherever it is: the cover has no side edges.
+    expect(heldAboveCover([-30, 650], 400)).toEqual([-30, 400]);
+    expect(heldAboveCover([900, 10], 400)).toEqual([900, 10]);
+  });
+
+  it('is held further up by as much room as what it carries needs, so that none of that is under the cover', () => {
+    // An eraser that reaches 24 points, and a line 14 points wide.
+    expect(heldAboveCover([120, 650], 400, 24)).toEqual([120, 376]);
+    expect(heldAboveCover([120, 390], 400, 24)).toEqual([120, 376]);
+    expect(heldAboveCover([120, 396], 400, 7)).toEqual([120, 393]);
+    expect(heldAboveCover([120, 300], 400, 24)).toEqual([120, 300]);
+  });
+
+  it('is wherever it is when there is no cover', () => {
+    expect(heldAboveCover([120, 650], null)).toEqual([120, 650]);
+    expect(heldAboveCover([120, 650], null, 24)).toEqual([120, 650]);
+  });
+
+  it('is at the top of the page when the whole page is covered', () => {
+    expect(heldAboveCover([120, 650], COVERS_ALL)).toEqual([120, 0]);
   });
 });

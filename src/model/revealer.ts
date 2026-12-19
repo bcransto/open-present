@@ -57,3 +57,21 @@ export function coverEdgeWithin(edge: number, pageHeight: number, strip: number)
 export function coverPulled(from: number, by: number, pageHeight: number, strip: number): number {
   return coverEdgeWithin(coverEdgeWithin(from, pageHeight, strip) + by, pageHeight, strip);
 }
+
+/**
+ * Where a pointer counts as being on a page with a cover: where it is, while
+ * it is on the part that shows, and at the cover's edge once it has gone
+ * under the cover. So whatever a pointer does on the page, it does on the
+ * part that shows and stops at the edge: a line drawn, ink rubbed out, an
+ * object dragged. This is the one place that says so.
+ *
+ * @param point where the pointer is, in points from the page's top-left
+ * @param edge the cover's edge as it is shown, or `null` with no cover
+ * @param room how far what the pointer carries reaches from it, in points:
+ *   half the width of a line, or as far as an eraser reaches. The pointer is
+ *   held that far short of the edge, so that none of what it carries is under the cover.
+ */
+export function heldAboveCover(point: readonly [x: number, y: number], edge: number | null, room = 0): [x: number, y: number] {
+  if (edge === null) return [point[0], point[1]];
+  return [point[0], Math.min(point[1], Math.max(COVERS_ALL, edge - room))];
+}

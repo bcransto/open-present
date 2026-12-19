@@ -26,6 +26,8 @@ export class CoverDrag implements Tool {
     const from = workspace.cover;
     if (from === null) return;
     const pageHeight = workspace.page.size[1];
+    // The pointer is on the cover, where it counts for every other tool as being at the edge: here it is wherever it is.
+    const [, pressedAt] = view.sheetPoint(pointer.clientX, pointer.clientY);
     /** Where the edge would be left if the pointer lifted now. */
     let edge: number | null = null;
 
@@ -35,8 +37,8 @@ export class CoverDrag implements Tool {
 
       move(event) {
         // How far the pointer has gone down the page, which is further than it has gone on screen once the page has scrolled under it.
-        const [, y] = view.pagePoint(event.clientX, event.clientY);
-        edge = coverPulled(from, y - pointer.point[1], pageHeight, COVER_STRIP / view.scale);
+        const [, y] = view.sheetPoint(event.clientX, event.clientY);
+        edge = coverPulled(from, y - pressedAt, pageHeight, COVER_STRIP / view.scale);
         // Held there, so that the page being drawn again under the drag, as when a save finishes, leaves it there.
         view.holdCover(edge);
       },

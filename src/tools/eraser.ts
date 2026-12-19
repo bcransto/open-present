@@ -36,7 +36,8 @@ export class EraserTool implements Tool {
     let last: [number, number] | null = null;
     /** Rubs out what the eraser passed over on its way from where it last was to here, and shows what is left. */
     const sweep = (clientX: number, clientY: number): void => {
-      const to = view.pagePoint(clientX, clientY);
+      // Held as far short of the revealer's cover as it reaches, so that it rubs nothing out under it.
+      const to = view.pagePoint(clientX, clientY, radius);
       // While teaching, only class ink can be rubbed out. The lesson's own ink is safe.
       rubbed = edit.rubbedBy(page, rubbed, last ?? to, to, radius, !teaching, workspace.locks);
       last = to;
