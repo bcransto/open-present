@@ -56,6 +56,8 @@ export type MadeLesson = SavedLesson & Pick<Saved, 'note'>;
  * fault.
  */
 export interface LessonStore {
+  /** Where it keeps the lessons, in words, as the change log names it: such as `the folder /Users/someone/Lessons`. */
+  readonly where: string;
   list(): Promise<StoredLesson[]>;
   read(id: string): Promise<ReadLesson>;
   /**
@@ -139,9 +141,11 @@ const SAVING = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\
 
 export class FolderStore implements LessonStore {
   private readonly folder: string;
+  readonly where: string;
 
   private constructor(folder: string) {
     this.folder = folder;
+    this.where = `the folder ${folder}`;
   }
 
   /** Opens the store on a folder, which must be there. */

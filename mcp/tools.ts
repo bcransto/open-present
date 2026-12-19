@@ -268,7 +268,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     // What the store said of the saving comes first: it is of the saving itself.
     const notes: CallToolResult['content'] = saved.note ? [{ type: 'text', text: saved.note }] : [];
     try {
-      await changes.record({ tool: name, lesson: saved.lesson, name: saved.name, steps: saved.steps });
+      await changes.record({ tool: name, store: store.where, lesson: saved.lesson, name: saved.name, steps: saved.steps });
     } catch (error) {
       notes.push({ type: 'text', text: `The lesson was saved, but the change could not be logged. ${fault(name, error)}` });
     }

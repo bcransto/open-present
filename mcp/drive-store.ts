@@ -91,6 +91,7 @@ export class DriveStore implements LessonStore {
   private readonly drive: string;
   private readonly seconds: number;
   private readonly maxBytes: number;
+  readonly where: string;
   /** The folder's name, once Drive has said that the folder is one the server can see. */
   private folderName: string | null = null;
 
@@ -100,6 +101,8 @@ export class DriveStore implements LessonStore {
     this.drive = options.drive;
     this.seconds = options.seconds;
     this.maxBytes = options.maxBytes;
+    // A lesson's id is its file's id in Drive, so this and the id say which file a change went to.
+    this.where = `the Google Drive folder ${options.folder}`;
   }
 
   /**

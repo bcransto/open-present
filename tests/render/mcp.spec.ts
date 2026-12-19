@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { request } from 'node:http';
 import { connect as connectTo } from 'node:net';
@@ -76,6 +76,9 @@ class WatchedStore implements LessonStore {
   /** What the store is to say of the next saving, as one can when something came at the same moment. */
   noteOnSaving: string | null = null;
   constructor(private readonly inner: LessonStore) {}
+  get where() {
+    return this.inner.where;
+  }
   list() {
     return this.inner.list();
   }
@@ -308,8 +311,8 @@ test.describe('in ordinary use', () => {
 
     const [entry, ...more] = linesOf(it.changes);
     expect(more).toEqual([]);
-    expect(Object.keys(entry!).sort()).toEqual(['at', 'lesson', 'name', 'steps', 'tool']);
-    expect(entry).toMatchObject({ tool: 'change_lesson', lesson: id, name: 'All Objects.op', steps });
+    expect(Object.keys(entry!).sort()).toEqual(['at', 'lesson', 'name', 'steps', 'store', 'tool']);
+    expect(entry).toMatchObject({ tool: 'change_lesson', store: `the folder ${realpathSync(it.lessons)}`, lesson: id, name: 'All Objects.op', steps });
     expect(Math.abs(Date.parse(entry!.at as string) - Date.now())).toBeLessThan(60_000);
   });
 

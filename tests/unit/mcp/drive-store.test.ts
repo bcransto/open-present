@@ -75,6 +75,7 @@ describe('a folder in Google Drive', () => {
 
   it('finds its folder, and says what is to be done when it cannot see it, or it is no folder, or is in the bin', async () => {
     expect(await drive.store.checkFolder()).toBe('openPresent');
+    expect(drive.store.where).toBe(`the Google Drive folder ${drive.lessons}`);
     const on = (folder: string) => DriveStore.on({ folder, access: new GoogleAccess(drive.signInFile, drive.google.endpoints, 20), drive: drive.google.endpoints.drive, seconds: 10, maxBytes: 1024 });
     const unseen = drive.google.folder('openPresent', { visible: false });
     const notSeen = (await refusal(on(unseen).checkFolder())) as Error;

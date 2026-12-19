@@ -1,6 +1,6 @@
 /**
  * A log on disk of every change the server makes to the lessons it keeps:
- * when, to which lesson, by which tool, and the steps. One line of JSON for
+ * when, to which lesson in which store, by which tool, and the steps. One line of JSON for
  * each, added to the end. It holds no lesson content beyond the steps.
  *
  * Node runs this file as it is, with its types stripped, so it uses nothing
@@ -13,7 +13,9 @@ export interface Change {
   /** When it was saved, as an ISO 8601 time. */
   at: string;
   tool: string;
-  /** The id of the lesson changed or made. */
+  /** Where the lesson is kept, as the store says: a folder on this Mac, or one in Google Drive. */
+  store: string;
+  /** The id of the lesson changed or made: in Google Drive, its file's id. */
   lesson: string;
   /** The name it is kept under. */
   name: string;
