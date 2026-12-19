@@ -70,6 +70,8 @@ interface DriveFile {
   size?: string;
   md5Checksum?: string;
   headRevisionId?: string;
+  /** Set only for a file in a shared drive. */
+  driveId?: string;
 }
 
 /** A lesson file in the folder, as Drive says it is now. */
@@ -123,11 +125,13 @@ export class DriveStore implements LessonStore {
    * Asks Drive whether the folder is one the server can see, is a folder,
    * and is not in the bin, and gives back its name. Under `drive.file` it
    * can see a folder only once the app has been given it, as by choosing
-   * it in Google's window to save a lesson into.
+   * it in Google's window to save a lesson into. A folder in a shared
+   * drive is refused: its files are the drive's and not the owner's, and the
+   * server is not built or tested for them.
    */
   async checkFolder(by = this.deadline()): Promise<string> {
     const what = 'find the folder the lessons are in';
-    const url = `${this.drive}/drive/v3/files/${this.folder}?fields=id,name,mimeType,trashed`;
+    const url = `${this.drive}/drive/v3/files/${this.folder}?fields=id,name,mimeType,trashed,driveId&supportsAllDrives=true`;
     const found = (await this.json(what, { url }, by)) as DriveFile | null;
     if (!found) {
       throw new UsageError(
@@ -136,6 +140,9 @@ export class DriveStore implements LessonStore {
     }
     if (found.mimeType !== FOLDER) throw new UsageError(`${this.folder} in Google Drive is ${JSON.stringify(found.name)}, which is a file and not a folder.`);
     if (found.trashed) throw new UsageError(`The Google Drive folder ${JSON.stringify(found.name)} is in the bin. Take it out of the bin, or name another.`);
+    if (found.driveId) {
+      throw new UsageError(`The Google Drive folder ${JSON.stringify(found.name)} is in a shared drive, and the server keeps lessons only in a folder in My Drive. Name a folder in My Drive.`);
+    }
     return found.name;
   }
 

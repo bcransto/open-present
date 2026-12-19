@@ -289,6 +289,14 @@ describe('a folder in Google Drive', () => {
     expect(drive.google.named('Momentum.op', drive.lessons)).toEqual([]);
   });
 
+  it('keeps no lessons in a shared drive, and says so in plain words', async () => {
+    const shared = drive.google.folder('openPresent', { driveId: 'shared-drive-1' });
+    const store = DriveStore.on({ folder: shared, access: new GoogleAccess(drive.signInFile, drive.google.endpoints, 20), drive: drive.google.endpoints.drive, seconds: 10, maxBytes: 1024 });
+    const refused = (await refusal(store.checkFolder())) as Error;
+    expect(refused).toBeInstanceOf(UsageError);
+    expect(refused.message).toContain('is in a shared drive');
+  });
+
   it('follows no download Drive sends on to another address, and logs where it was sent', async () => {
     drive.google.misbehave('media', { redirect: 'https://download.example.test/secret/path?token=x' });
     const refused = (await refusal(drive.store.read(drive.energy))) as Error;

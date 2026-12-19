@@ -32,6 +32,8 @@ export interface FakeFile {
   visible: boolean;
   /** Each version of what it holds, the last the one it holds now. A folder holds none. */
   revisions: Array<{ id: string; bytes: Uint8Array }>;
+  /** The shared drive it is in, if it is in one rather than in My Drive. */
+  driveId?: string;
 }
 
 /** What the fake can be told to do in place of answering a request as Drive would. */
@@ -68,6 +70,7 @@ const isGoogleKind = (mimeType: string): boolean => mimeType.startsWith('applica
 function detailsOf(file: FakeFile, fields: string[]): Record<string, unknown> {
   const head = file.revisions.at(-1);
   const all: Record<string, unknown> = { kind: 'drive#file', id: file.id, name: file.name, mimeType: file.mimeType, parents: file.parents, trashed: file.trashed };
+  if (file.driveId) all.driveId = file.driveId;
   // Only a file with content of its own, not a folder, a shortcut or a Google Doc, has these.
   if (head && !isGoogleKind(file.mimeType)) Object.assign(all, { size: String(head.bytes.byteLength), md5Checksum: md5(head.bytes), headRevisionId: head.id });
   return Object.fromEntries(Object.entries(all).filter(([key]) => fields.includes(key)));
@@ -170,8 +173,17 @@ export class FakeGoogle {
     return this.asked.filter((each) => each.route === route).length;
   }
 
-  folder(name: string, options: { parents?: string[]; visible?: boolean; trashed?: boolean } = {}): string {
-    const made: FakeFile = { id: id(), name, mimeType: FOLDER, parents: options.parents ?? ['root'], trashed: options.trashed ?? false, visible: options.visible ?? true, revisions: [] };
+  folder(name: string, options: { parents?: string[]; visible?: boolean; trashed?: boolean; driveId?: string } = {}): string {
+    const made: FakeFile = {
+      id: id(),
+      name,
+      mimeType: FOLDER,
+      parents: options.parents ?? ['root'],
+      trashed: options.trashed ?? false,
+      visible: options.visible ?? true,
+      revisions: [],
+      ...(options.driveId ? { driveId: options.driveId } : {}),
+    };
     this.files.set(made.id, made);
     return made.id;
   }
@@ -289,7 +301,8 @@ export class FakeGoogle {
     const failed = (status: number, reason: string) => json(status, { error: { code: status, message: `Drive said ${reason}.`, errors: [{ reason, message: `Drive said ${reason}.` }] } });
     const seen = (fileId: string): FakeFile | null => {
       const file = this.files.get(fileId);
-      return file?.visible ? file : null;
+      // A file in a shared drive is answered for only to a request that says it can take one.
+      return file?.visible && (!file.driveId || url.searchParams.get('supportsAllDrives') === 'true') ? file : null;
     };
     // The part of the path after files/: /drive/v3/files/<id>, /drive/v3/files/<id>/revisions, /upload/drive/v3/files/<id>.
     const fileIdIn = (): string => decodeURIComponent(/\/files\/([^/]+)/.exec(url.pathname)?.[1] ?? '');
