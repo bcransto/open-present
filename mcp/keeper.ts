@@ -33,18 +33,23 @@ export class EngineKeeper {
   /** The turn before the next, which it waits for. */
   private last: Promise<unknown> = Promise.resolve();
 
+  /** How many turns have been given that have not begun. */
+  private waiting = 0;
+
   private readonly start: () => Promise<Engine>;
   private readonly seconds: number;
+  private readonly most: number;
   private readonly log: (line: string) => void;
 
   /**
    * @param start starts an engine
-   * @param seconds the longest a turn may take
+   * @param bounds the longest a turn may take, in seconds, and the most turns that may wait for theirs at once
    * @param log says what went wrong, in a line, where the server's faults are logged
    */
-  constructor(start: () => Promise<Engine>, seconds: number, log: (line: string) => void) {
+  constructor(start: () => Promise<Engine>, bounds: { seconds: number; waiting: number }, log: (line: string) => void) {
     this.start = start;
-    this.seconds = seconds;
+    this.seconds = bounds.seconds;
+    this.most = bounds.waiting;
     this.log = log;
   }
 
@@ -79,10 +84,21 @@ export class EngineKeeper {
 
   /**
    * Gives a request its turn, once every request before it has had its own,
-   * and gives back what it came to.
+   * and gives back what it came to. It is refused at once if as many wait
+   * as may: each holds what it was sent while it waits, and a queue with no
+   * end would hold without end. And it is not done if, when its turn comes,
+   * whoever asked has gone, as nobody would hear what it came to.
+   *
+   * @param gone what says that whoever asked has gone
    */
-  turn<T>(work: (ask: AskEngine) => Promise<T>): Promise<T> {
+  turn<T>(work: (ask: AskEngine) => Promise<T>, gone?: AbortSignal): Promise<T> {
+    if (this.waiting >= this.most) {
+      return Promise.reject(new UsageError(`${this.waiting} requests are waiting already, which is as many as may wait at once: ask again in a while.`));
+    }
+    this.waiting += 1;
     const run = async (): Promise<T> => {
+      this.waiting -= 1;
+      if (gone?.aborted) throw new UsageError('Whoever asked for this had gone before its turn came, so it was not done.');
       const ends = Date.now() + this.seconds * 1000;
       const ask: AskEngine = (use) => this.ask(use, ends);
       return await work(ask);

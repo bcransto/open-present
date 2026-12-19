@@ -62,15 +62,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const logFault = (line: string): void => options.logFault(`${new Date().toISOString()} ${line}`);
   const steps = offeredSteps(readStepKinds());
   // Whoever runs the server closes it when told to end, which closes the engine: nothing in the engine is to end the program first.
-  const keeper = new EngineKeeper(options.startEngine ?? (() => startEngine({ endsOnSignal: false })), limits.callSeconds, logFault);
+  const keeper = new EngineKeeper(options.startEngine ?? (() => startEngine({ endsOnSignal: false })), { seconds: limits.callSeconds, waiting: limits.waiting }, logFault);
   await keeper.ready();
 
   // A server for each request, as the library would have it: what lasts from one request to the next is
   // what the tools are given, the engine and the store, and nothing of the request.
   const handler = createMcpHandler(
-    () => {
+    (serving) => {
       const server = new McpServer({ name: 'openpresent', version: '1.0.0' }, { instructions: INSTRUCTIONS });
-      addTools(server, { store: options.store, keeper, steps, changes: options.changes, limits, logFault });
+      // The request's own signal is aborted when its connection closes before it is answered.
+      addTools(server, { store: options.store, keeper, steps, changes: options.changes, limits, logFault, gone: serving.requestInfo?.signal });
       return server;
     },
     // The body of each request is read before the library has it (see below): this bounds any it reads itself.

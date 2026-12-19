@@ -97,7 +97,7 @@ async function serve(limits: Partial<Limits> = {}) {
     port: 0,
     store,
     changes: await ChangeLog.open(place.changes),
-    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, megapixels: 16, callSeconds: 60, ...limits },
+    limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, waiting: 20, megapixels: 16, callSeconds: 60, ...limits },
     logFault: (line) => faults.push(line),
   });
   const client = await connect(server);
@@ -530,6 +530,41 @@ test('a call that runs past its time is stopped, its engine replaced, and the ne
     expect(it.faults.join('\n')).toContain('took longer than 4 seconds');
   } finally {
     for (const pid of it.engineChromes()) process.kill(pid, 'SIGCONT');
+    await it.client.close();
+    await it.server.close();
+    rmSync(it.place, { recursive: true, force: true });
+  }
+});
+
+test('lets no more wait than may, and does not do what was asked by a caller who has gone before its turn came', async () => {
+  test.setTimeout(90_000);
+  const it = await serve({ callSeconds: 4, waiting: 1 });
+  const other = await connect(it.server);
+  try {
+    const id = await idOf(it.client, 'All Objects.op');
+    const before = readFileSync(join(it.lessons, 'All Objects.op'));
+    const [chrome] = it.engineChromes();
+    process.kill(chrome!, 'SIGSTOP');
+    // One at the engine, which hangs there, and one waiting behind it, whose caller gives up and goes,
+    // closing its connection, as a client that is ended does.
+    const hung = call(it.client, 'describe_lesson', { lesson: id });
+    await new Promise((done) => setTimeout(done, 500));
+    const url = new URL(it.server.url);
+    const given = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
+    given.on('error', () => undefined);
+    given.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'change_lesson', arguments: { lesson: id, steps: [{ do: 'addBlankPage' }] } } }));
+    await new Promise((done) => setTimeout(done, 500));
+    // As many wait as may, so one more is refused there and then.
+    expectRefused(await call(other, 'describe_lesson', { lesson: id }), '1 requests are waiting already, which is as many as may wait at once: ask again in a while.');
+    given.destroy();
+    expectRefused(await hung, 'This took longer than 4 seconds, so it was stopped.');
+    // The next is answered, by a new engine, and the change whose caller had gone was never made.
+    expect(valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.pages).toHaveLength(2);
+    expect(readFileSync(join(it.lessons, 'All Objects.op'))).toEqual(before);
+    expect(readFileSync(it.changes, 'utf8')).toBe('');
+  } finally {
+    for (const pid of it.engineChromes()) process.kill(pid, 'SIGCONT');
+    await other.close();
     await it.client.close();
     await it.server.close();
     rmSync(it.place, { recursive: true, force: true });

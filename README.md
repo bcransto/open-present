@@ -1636,6 +1636,7 @@ finishes the requests it has taken and closes Chrome. Its faults are written to 
 | `--max-list` | 10000 | the most in any one list in a request, such as a stroke's points, or in a set of fields |
 | `--max-steps` | 1000 | the most steps in one call |
 | `--max-pages` | 10 | the most pages drawn in one call |
+| `--max-waiting` | 20 | the most requests that may wait for their turn at once. One more is refused at once. |
 | `--max-megapixels` | 16 | the most pixels drawn in one call, in millions, for all its pictures together. It is worked out from each page's size before any is drawn, as a picture takes room for every pixel while it is made. |
 | `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes |
 
@@ -1693,7 +1694,12 @@ it is taken away if it cannot be moved, and any that a server ended in the middl
 is taken away when the server starts, so no two servers are to keep one folder. No tool deletes,
 moves or renames a lesson.
 
-Requests are served one at a time, in the order they come: the rest wait. There is one engine,
+Requests are served one at a time, in the order they come: the rest wait, up to `--max-waiting`
+of them, and one more is refused there and then. A request whose connection has closed by the time
+its turn comes is not done, as nobody would hear what it came to. A client that gives up on a
+request without closing its connection, as the MCP library's own does, by sending a notice that it
+has cancelled it, is not heard: each request is served by a server of its own, which is gone by the
+time the notice comes, and an id alone does not say whose request it was. There is one engine,
 started with the server and kept. A fault the page threw is told as one, and the engine kept: each
 call has a page of its own, so nothing of it is left, and the same steps would only fault again.
 Should anything else go wrong in it that the request did not cause, it is closed, another is

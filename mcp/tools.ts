@@ -35,6 +35,8 @@ export interface Limits {
   steps: number;
   /** The most pages drawn in one call. */
   pages: number;
+  /** The most requests that may wait for their turn at once. */
+  waiting: number;
   /** The most pixels drawn in one call, in millions, for all its pictures together. */
   megapixels: number;
   /** The longest a call may take at the engine, in seconds, from when its turn comes. */
@@ -50,6 +52,8 @@ export interface Workings {
   limits: Limits;
   /** Logs a fault, with all that is known of it, where whoever runs the server can read it. */
   logFault: (line: string) => void;
+  /** Aborted when the connection of the request being served closes before it is answered: whoever asked has gone. */
+  gone?: AbortSignal;
 }
 
 /** What the server says of a fault of its own, which tells it from a refusal. */
@@ -188,7 +192,7 @@ function checkDrawing(asked: Drawing): void {
 
 const density = (asked: Drawing | undefined): number => asked?.density ?? 1;
 
-export function addTools(server: McpServer, { store, keeper, steps, changes, limits, logFault }: Workings): void {
+export function addTools(server: McpServer, { store, keeper, steps, changes, limits, logFault, gone }: Workings): void {
   /** What a fault is told as, once it is logged with all that is known of it. */
   function fault(tool: string, error: unknown): string {
     const reference = randomUUID().slice(0, 8);
@@ -211,9 +215,10 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
         inputSchema: fromJsonSchema<A>(understood(input) as JsonSchemaType, checker),
         annotations: { readOnlyHint: about.readOnly, destructiveHint: false, idempotentHint: about.readOnly, openWorldHint: false },
       },
-      async (args: A) => {
+      async (args: A, ctx) => {
         try {
-          return await keeper.turn((ask) => work(args, ask));
+          // Whoever asked has gone when the connection closes, or when the request is cancelled.
+          return await keeper.turn((ask) => work(args, ask), gone ? AbortSignal.any([gone, ctx.mcpReq.signal]) : ctx.mcpReq.signal);
         } catch (error) {
           return refused(error instanceof UsageError ? error.message : fault(name, error));
         }

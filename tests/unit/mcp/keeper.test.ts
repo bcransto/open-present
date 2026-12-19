@@ -11,7 +11,7 @@ function keeperOfStandIns() {
     counts.started += 1;
     return { close: async () => void (counts.closed += 1) } as unknown as Engine;
   };
-  return { keeper: new EngineKeeper(start, 60, (line) => log.push(line)), counts, log };
+  return { keeper: new EngineKeeper(start, { seconds: 60, waiting: 2 }, (line) => log.push(line)), counts, log };
 }
 
 describe('what goes wrong in the engine', () => {
@@ -59,6 +59,55 @@ describe('what goes wrong in the engine', () => {
     await expect(keeper.turn((ask) => ask(async () => Promise.reject(new UsageError('There is no page 9.'))))).rejects.toThrow('There is no page 9.');
     expect(await keeper.turn((ask) => ask(async () => 'answered'))).toBe('answered');
     expect(counts.started).toBe(1);
+    await keeper.close();
+  });
+});
+
+/** A turn that has begun, and goes on until it is told to finish. */
+async function oneRunning(keeper: EngineKeeper): Promise<{ running: Promise<string>; finish: () => void }> {
+  let finish = (): void => undefined;
+  let begun = (): void => undefined;
+  const beginning = new Promise<void>((done) => (begun = done));
+  const running = keeper.turn((ask) =>
+    ask(
+      () =>
+        new Promise<string>((done) => {
+          finish = () => done('first');
+          begun();
+        }),
+    ),
+  );
+  await beginning;
+  return { running, finish };
+}
+
+describe('the requests that wait their turn', () => {
+  it('are no more than may wait at once, and one more is refused at once, in plain words', async () => {
+    const { keeper } = keeperOfStandIns();
+    const { running, finish } = await oneRunning(keeper);
+    const waiting = [keeper.turn(async () => 'second'), keeper.turn(async () => 'third')];
+    await expect(keeper.turn(async () => 'fourth')).rejects.toThrow('2 requests are waiting already, which is as many as may wait at once: ask again in a while.');
+    await expect(keeper.turn(async () => 'fourth')).rejects.toBeInstanceOf(UsageError);
+    finish();
+    expect(await Promise.all([running, ...waiting])).toEqual(['first', 'second', 'third']);
+    // With none waiting, there is room again.
+    expect(await keeper.turn(async () => 'fourth')).toBe('fourth');
+    await keeper.close();
+  });
+
+  it('are not done when whoever asked has gone before their turn came', async () => {
+    const { keeper } = keeperOfStandIns();
+    const { running, finish } = await oneRunning(keeper);
+    const gone = new AbortController();
+    let done = false;
+    const waiting = keeper.turn(async () => {
+      done = true;
+    }, gone.signal);
+    gone.abort();
+    finish();
+    await running;
+    await expect(waiting).rejects.toThrow('Whoever asked for this had gone before its turn came, so it was not done.');
+    expect(done).toBe(false);
     await keeper.close();
   });
 });
