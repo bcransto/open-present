@@ -97,7 +97,11 @@ async function main(): Promise<void> {
 
   let stopping = false;
   const stop = (): void => {
-    if (stopping) return;
+    // Told again, as when stopping has hung, it ends at once: Playwright ends Chrome as the program ends.
+    if (stopping) {
+      console.log('Told again to stop: ending now, without finishing what is under way.');
+      process.exit(1);
+    }
     stopping = true;
     console.log('Stopping: finishing the requests taken, then closing the engine.');
     server.close().then(

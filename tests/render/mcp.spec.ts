@@ -688,3 +688,110 @@ test('starts from the command line as Node runs it, serves a client, and on bein
     rmSync(place.place, { recursive: true, force: true });
   }
 });
+
+/** The server, run as npm run mcp runs it, on a new place: what it prints, and when it ends. */
+async function startProgram(...options: string[]) {
+  const place = makePlace();
+  const program = spawn(process.execPath, ['mcp/main.ts', '--lessons', place.lessons, '--changes', place.changes, '--port', '0', ...options], { cwd: root });
+  const said = { printed: '', errors: '' };
+  program.stdout.on('data', (chunk: Buffer) => (said.printed += chunk.toString()));
+  program.stderr.on('data', (chunk: Buffer) => (said.errors += chunk.toString()));
+  const ended = new Promise<number | null>((done) => program.on('exit', (code) => done(code)));
+  await expect.poll(() => /is at (http:\/\/127\.0\.0\.1:\d+\/mcp)/.exec(said.printed)?.[1], { timeout: 30_000, message: said.errors }).toBeTruthy();
+  const url = new URL(/is at (http:\/\/127\.0\.0\.1:\d+\/mcp)/.exec(said.printed)![1]!);
+  const client = new Client({ name: 'openpresent-tests', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(url));
+  const done = (): void => {
+    if (program.exitCode === null && program.signalCode === null) program.kill('SIGKILL');
+    for (const pid of chromesStartedBy(program.pid!)) process.kill(pid, 'SIGKILL');
+    rmSync(place.place, { recursive: true, force: true });
+  };
+  return { place, program, said, ended, url, client, done };
+}
+
+test.describe('told to stop', () => {
+  test.setTimeout(90_000);
+
+  test('refuses what is still being sent when it is told to stop, does nothing of it, and ends', async () => {
+    const it = await startProgram();
+    try {
+      valueOf(await call(it.client, 'create_lesson', { name: 'Waves.op', steps: [{ do: 'addText', at: [72, 60], words: 'Waves' }] }));
+      const [chrome] = chromesStartedBy(it.program.pid!);
+      // A request of which only the start has come when the server is told to stop, as a slow line or a tunnel would bring it.
+      const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_lesson', arguments: { name: 'Late.op', steps: [] } } });
+      const late = request({ host: it.url.hostname, port: it.url.port, path: it.url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'content-length': Buffer.byteLength(body) } });
+      const answered = new Promise<{ status: number; text: string }>((done, failed) => {
+        late.on('response', (answer) => {
+          let text = '';
+          answer.on('data', (chunk: Buffer) => (text += chunk.toString()));
+          answer.on('end', () => done({ status: answer.statusCode ?? 0, text }));
+        });
+        late.on('error', failed);
+      });
+      late.write(body.slice(0, 20));
+      await new Promise((done) => setTimeout(done, 300));
+      it.program.kill('SIGTERM');
+      await expect.poll(() => it.said.printed).toContain('Stopping');
+      late.end(body.slice(20));
+      const { status, text } = await answered;
+      expect(status).toBe(503);
+      expect(text).toContain('The server is stopping, so this was not done.');
+      expect(await it.ended).toBe(0);
+      expect(it.said.printed.trimEnd().endsWith('Stopped.')).toBe(true);
+      expect(it.said.errors).toBe('');
+      expect(readdirSync(it.place.lessons)).not.toContain('Late.op');
+      expect(linesOf(it.place.changes).map((entry) => entry.name)).toEqual(['Waves.op']);
+      expect(isRunning(chrome!)).toBe(false);
+    } finally {
+      it.done();
+    }
+  });
+
+  test('finishes the call under way, takes no other, and ends', async () => {
+    const it = await startProgram('--max-seconds', '4');
+    try {
+      const id = await idOf(it.client, 'All Objects.op');
+      const [chrome] = chromesStartedBy(it.program.pid!);
+      process.kill(chrome!, 'SIGSTOP');
+      const underWay = call(it.client, 'describe_lesson', { lesson: id });
+      await new Promise((done) => setTimeout(done, 300));
+      it.program.kill('SIGTERM');
+      await expect.poll(() => it.said.printed).toContain('Stopping');
+      await new Promise((done) => setTimeout(done, 1000));
+      // Sent once stopping has begun: refused, on whatever connection it comes.
+      const late = await call(it.client, 'create_lesson', { name: 'Late.op', steps: [] }).then(
+        (result) => textOf(result),
+        (error: unknown) => String(error),
+      );
+      expect(late).toMatch(/The server is stopping, so this was not done\.|ECONNREFUSED|fetch failed/);
+      expectRefused(await underWay, 'This took longer than 4 seconds, so it was stopped.');
+      expect(await it.ended).toBe(0);
+      expect(it.said.printed.trimEnd().endsWith('Stopped.')).toBe(true);
+      expect(readdirSync(it.place.lessons)).not.toContain('Late.op');
+      await expect.poll(() => isRunning(chrome!), { timeout: 15_000 }).toBe(false);
+    } finally {
+      it.done();
+    }
+  });
+
+  test('told again while it is stopping, ends there and then, Chrome with it', async () => {
+    const it = await startProgram();
+    try {
+      const id = await idOf(it.client, 'All Objects.op');
+      const [chrome] = chromesStartedBy(it.program.pid!);
+      process.kill(chrome!, 'SIGSTOP');
+      void call(it.client, 'describe_lesson', { lesson: id }).catch(() => undefined);
+      await new Promise((done) => setTimeout(done, 300));
+      it.program.kill('SIGTERM');
+      await expect.poll(() => it.said.printed).toContain('Stopping');
+      const started = Date.now();
+      it.program.kill('SIGTERM');
+      expect(await it.ended).toBe(1);
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(it.said.printed).toContain('Told again to stop: ending now, without finishing what is under way.');
+      await expect.poll(() => isRunning(chrome!), { timeout: 10_000 }).toBe(false);
+    } finally {
+      it.done();
+    }
+  });
+});

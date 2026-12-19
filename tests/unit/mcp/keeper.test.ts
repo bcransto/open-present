@@ -111,3 +111,18 @@ describe('the requests that wait their turn', () => {
     await keeper.close();
   });
 });
+
+describe('a keeper being closed', () => {
+  it('finishes the turns it has given, gives no more, and starts no engine for one', async () => {
+    const { keeper, counts } = keeperOfStandIns();
+    const { running, finish } = await oneRunning(keeper);
+    const taken = keeper.turn((ask) => ask(async () => 'taken'));
+    const closing = keeper.close();
+    await expect(keeper.turn((ask) => ask(async () => 'late'))).rejects.toThrow('The server is stopping, so this was not done.');
+    finish();
+    expect(await Promise.all([running, taken])).toEqual(['first', 'taken']);
+    await closing;
+    await expect(keeper.turn((ask) => ask(async () => 'later'))).rejects.toBeInstanceOf(UsageError);
+    expect(counts).toEqual({ started: 1, closed: 1 });
+  });
+});

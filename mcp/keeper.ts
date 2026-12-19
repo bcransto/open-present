@@ -23,6 +23,9 @@ import type { Engine } from '../cli/engine.ts';
 /** Asks something of the engine, on the turn it is given. */
 export type AskEngine = <T>(use: (engine: Engine) => Promise<T>) => Promise<T>;
 
+/** What is said of a request that comes once the server is stopping. */
+export const STOPPING = 'The server is stopping, so this was not done. Ask again once it is running.';
+
 /** A turn that ran past its time. It is told to the caller as a refusal, in plain words, and logged. */
 export class TooLong extends UsageError {}
 
@@ -35,6 +38,11 @@ export class EngineKeeper {
 
   /** How many turns have been given that have not begun. */
   private waiting = 0;
+  /**
+   * Set once the keeper is being closed, after which no turn is given. One given before still has its
+   * turn, and is given an engine if it needs one: that is closed with the rest once the turns are over.
+   */
+  private closed = false;
 
   private readonly start: () => Promise<Engine>;
   private readonly seconds: number;
@@ -92,6 +100,7 @@ export class EngineKeeper {
    * @param gone what says that whoever asked has gone
    */
   turn<T>(work: (ask: AskEngine) => Promise<T>, gone?: AbortSignal): Promise<T> {
+    if (this.closed) return Promise.reject(new UsageError(STOPPING));
     if (this.waiting >= this.most) {
       return Promise.reject(new UsageError(`${this.waiting} requests are waiting already, which is as many as may wait at once: ask again in a while.`));
     }
@@ -141,8 +150,9 @@ export class EngineKeeper {
     return Promise.race([promise, late]).finally(() => clearTimeout(timer));
   }
 
-  /** Waits for the requests already given a turn, then closes the engine. */
+  /** Gives no more turns, waits for the requests already given one, then closes the engine. */
   async close(): Promise<void> {
+    this.closed = true;
     await this.last;
     if (this.engine) this.discard(this.engine);
     await Promise.all(this.closing);

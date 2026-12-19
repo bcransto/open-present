@@ -1624,8 +1624,12 @@ To try it on this Mac:
 npm run mcp -- --lessons ~/Documents/Lessons --changes ~/Documents/lesson-changes.log
 ```
 
-It prints the address it is at, `http://127.0.0.1:8787/mcp`, and runs until Control-C, when it
-finishes the requests it has taken and closes Chrome. Its faults are written to its standard error.
+It prints the address it is at, `http://127.0.0.1:8787/mcp`, and runs until Control-C, or until
+it is sent SIGTERM. Then it takes no more requests: one that comes after, on a new connection or one
+already open, is answered that the server is stopping, and so is one still being sent, once the
+rest of it has come or ten seconds have gone by. It finishes the requests it has taken, closes
+Chrome and ends. Told again while it is stopping, as when stopping has hung, it ends there and
+then, and Chrome with it. Its faults are written to its standard error.
 
 | Option | Default | What it is |
 | --- | --- | --- |

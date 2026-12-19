@@ -14,13 +14,14 @@
  * that needs compiling.
  */
 import { createServer } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { startEngine } from '../cli/engine.ts';
 import type { Engine } from '../cli/engine.ts';
 import type { ChangeLog } from './change-log.ts';
-import { EngineKeeper } from './keeper.ts';
+import { EngineKeeper, STOPPING } from './keeper.ts';
 import { Refused, readRequest } from './request.ts';
 import { readStepKinds } from './step-shapes.ts';
 import { offeredSteps } from './steps.ts';
@@ -29,6 +30,9 @@ import { addTools } from './tools.ts';
 import type { Limits } from './tools.ts';
 
 export type { Limits };
+
+/** How long, in seconds, a server that is stopping waits for the rest of a request still being sent. */
+const STILL_COMING = 10;
 
 /** The path the server answers on. */
 const PATH = '/mcp';
@@ -80,9 +84,24 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const serve = toNodeHandler(handler, { maxRequestBodySize: limits.requestBytes, onerror: (error) => logFault(`A request could not be served: ${error.stack ?? error.message}`) });
   const hostIsThisMac = localhostHostValidation();
   const fromThisMac = localhostOriginValidation();
+  /** Said as JSON-RPC says that a request is not one it can take, which is how the library says the same. */
+  const refuse = (response: ServerResponse, status: number, message: string): void => {
+    response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message } }));
+  };
+  let stopping = false;
+  /** The requests being served, which stopping waits for. */
+  const serving = new Set<ServerResponse>();
+
   const http = createServer((request, response) => {
     // Each answers 403 itself to what it turns away.
     if (!hostIsThisMac(request, response) || !fromThisMac(request, response)) return;
+    // One sent once stopping has begun, on a connection that was open already, is not taken.
+    if (stopping) {
+      refuse(response, 503, STOPPING);
+      return;
+    }
+    serving.add(response);
+    response.on('close', () => serving.delete(response));
     if (new URL(request.url ?? '/', 'http://127.0.0.1').pathname !== PATH) {
       response.writeHead(404).end();
       return;
@@ -92,15 +111,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       return;
     }
     readRequest(request, limits.requestBytes, limits.listItems)
-      .then((body) => serve(request, response, body))
+      .then((body) => {
+        // All of it came only once stopping had begun: it is not taken, as nothing is once stopping begins.
+        if (stopping) refuse(response, 503, STOPPING);
+        else return serve(request, response, body);
+      })
       .catch((error: unknown) => {
         if (!(error instanceof Refused)) {
           logFault(`A request could not be read: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
           response.destroy();
           return;
         }
-        // Said as JSON-RPC says that a request is not one it can take, which is how the library says the same.
-        response.writeHead(error.status, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: error.message } }));
+        refuse(response, error.status, error.message);
       });
   });
 
@@ -118,9 +140,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   return {
     url: `http://127.0.0.1:${port}${PATH}`,
     async close() {
+      // No request is taken from now on, on a new connection or an open one; those taken are finished; and
+      // those still being sent are answered that they are not taken, once they have come or for so long.
+      stopping = true;
       const stopped = new Promise((done) => http.close(done));
       http.closeIdleConnections();
       await keeper.close();
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, STILL_COMING * 1000).unref();
+        const look = (): void => {
+          if (serving.size > 0) return;
+          clearTimeout(timer);
+          done();
+        };
+        for (const response of serving) response.on('close', look);
+        look();
+      });
       await handler.close();
       http.closeAllConnections();
       await stopped;
