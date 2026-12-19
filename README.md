@@ -25,7 +25,7 @@ an ordinary Chrome tab at <https://bcransto.github.io/open-present/>.
 - In **Teach** you give it. The top bar goes dark, both side panels hide, and the page fills the
   window. The pen draws class ink and the Shape tool draws shapes and polygons, all on the class layer, a text
   box, shape, polygon or picture that is not locked can be dragged, and a tap on a button shows or hides what it is
-  set to. What the pen and the Shape tool need, its colours and widths or the kind of shape, sits
+  set to. What the pen, the highlighter, the eraser and the Shape tool need, colours and widths, a size or the kind of shape, sits
   in the tool strip under the tools. A button that is not locked can be both: a
   press that moves is a drag, and one that does not is a tap.
 
@@ -463,7 +463,7 @@ is yours: no items come with the app. It is used while preparing, and is not off
 Teach, holding the pointer within 48 pixels of the top or bottom of the page area scrolls a
 portrait page, faster the nearer the edge, so a drag can reach a part of the page that was out of
 sight. Something picked up near the edge does not set the page off until it is dragged nearer still.
-The pen, the eraser, the Shape tool and a resize handle do not scroll the page: a page moving under
+The pen, the highlighter, the eraser, the Shape tool and a resize handle do not scroll the page: a page moving under
 a held pen stretches the handwriting. To write further down, scroll with two fingers or the Hand tool.
 
 **Layers.** Each page has five, bottom to top: Background (the PDF page), Base, Middle, Upper, and
@@ -506,14 +506,31 @@ can select, move and delete. Ink drawn in Teach is class ink, on the class layer
 picked up on the page, in either mode. It is saved with the lesson and stays until you clear it,
 which leaves the lesson's own ink alone, and the eraser takes only class ink while teaching.
 
+**The pen, the highlighter and the eraser.** The pen has four colours, black, red, blue and green,
+and its widths. The highlighter is a tool of its own, with its own button and its own key, `L`: it
+draws a wide, see-through line in yellow, green, pink or blue, in one of three widths, Narrow,
+Medium and Wide. Its ink is of the same two kinds as the pen's. What each was last set to is
+remembered on this Mac, the pen's apart from the highlighter's, so going from one to the other and
+back changes neither. Their colours and widths are in the tool strip while teaching and in the
+controls on the right while preparing.
+
+The eraser rubs out only the ink it touches. A stroke rubbed through the middle is left as two
+strokes, one either side, and one rubbed at its end is left shorter. It comes in three sizes,
+Small, Medium and Large, chosen where the colours are, and the size is remembered on this Mac. A
+ring follows it to show how far it reaches. Everything rubbed out between pressing and lifting is
+one step: one Undo brings all of it back. While preparing, the strokes left either side are
+objects like any other stroke, in the place the whole one had among the page's objects, and a
+button that showed or hid the whole one shows or hides them all. To take all the class ink off a
+page at once there is still Clear, and Reset Page.
+
 **What happened in class.** A lesson keeps each page as it was prepared, and beside that what
 happened while teaching it: what is on the class layer, and how far things were dragged. Both are
 saved, so a reload in the middle of a lesson loses nothing. A prepared object that is dragged keeps
 its own place: it is shown where it was dragged to while teaching, and where it was prepared while
 preparing. A shape drawn in class was never prepared anywhere, so dragging it just moves it.
 **Reset Page** puts a page back for the next class, as one step that can be undone: everything
-dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is in the tool strip while teaching, and in the Page menu while
-preparing. A copy of a page is of the page as it was prepared. While preparing, what was moved in class is drawn where it was prepared, so a page that carries
+dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is the Reset button in the tool strip while teaching, and in the Page menu while
+preparing. Clear, which is beside it while the eraser is in hand, takes the class ink alone and puts nothing back. A copy of a page is of the page as it was prepared. While preparing, what was moved in class is drawn where it was prepared, so a page that carries
 such moves looks one way in Prep and another in Teach. The Layers panel says so: a note at its top
 says how many objects on the page were moved in class, with a Reset Page button, and each of their
 rows has an arrow.
@@ -549,8 +566,12 @@ covered.
   one finger drags it, and two fingers on the cover do not scroll the page. Held near the top or bottom of the page area, the page
   scrolls under a cover that is being dragged, as it does under a dragged object. On a page taller than the window the strip that is left can be out
   of sight below, and is reached by scrolling.
-- **What still reaches under it.** A stroke of the pen or the eraser, or a drag of an object, that
-  starts on the part that shows and runs on past the edge carries on under the cover.
+- **Nothing reaches under it.** Whatever starts on the part that shows stops at the cover's edge.
+  A stroke of the pen or the highlighter taken on past the edge runs along the edge and leaves no
+  ink under the cover, for all its width. The eraser is held clear of the cover and rubs nothing
+  out under it. A shape drawn in class ends at the edge. An object dragged down stops going down
+  when the pointer reaches the edge, so the place it is held by never goes under the cover, though
+  the part of it below that place does. Across the page all of these go on as the pointer does.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
@@ -652,7 +673,8 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   need not touch the screen for this. That is so in both modes, and the rest depends on the mode.
   In **Prep**: clicked, the button undoes. Held for half a second with the pen kept still, it
   swaps the Pen tool for Select, or any other tool for the Pen. In **Teach**: clicked once, it
-  gives that pen its next colour, in the order of the presets and round to the first again.
+  gives that pen its next colour, in the order of the presets and round to the first again: the
+  pen's colours, or the highlighter's while the highlighter is in hand.
   Clicked twice, it swaps the Pen tool for Select, or any other tool for the Pen. Held for half a
   second with the pen kept still, it undoes. A single click takes effect four tenths of a second
   after it, which is how long a second click is waited for. Between the two clicks of a double
@@ -665,7 +687,8 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   what was being done is dropped. Either way, once the button has been used the pen does nothing
   more until its tip has lifted from the screen, so letting go of the button with the pen on the
   wall leaves no dot.
-- **A colour each.** Each of the two pens keeps its own colour and width, and so does the mouse.
+- **A colour each.** Each of the two pens keeps its own colour and width, for the Pen tool and for
+  the Highlighter apart, and so does the mouse. The eraser's size is one for them all.
   A preset changes only whoever tapped it, and the presets show those of whoever pressed last.
   These are remembered on this Mac.
 - **One at a time.** While one pen is down in a window, or has its button held, that window does
@@ -961,7 +984,7 @@ src/
 ├── format/      the .op format: types, validator, version upgrades, zip read and write
 ├── model/       an open lesson: every editing action, commands with undo, geometry
 ├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink, the overlay
-├── tools/       select, text, shape, pen, eraser, hand
+├── tools/       select, text, shape, pen and highlighter, eraser, hand
 ├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
 │   ├── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
 │   └── drive-link/  a lesson opened from Google Drive and saved back there
@@ -1065,7 +1088,14 @@ and where a drag is holding it (`holdCover`). While it is held it is drawn there
 drawn again under the drag, as when a save finishes, cannot put it back where it was. And a press on it is a gesture like any other, `CoverDrag` in
 `src/tools/cover.ts`, which `Workbench` sends every press on the cover to in place of the tool in
 hand: it shows the cover where letting go would leave it, and tells the session when the pointer
-lifts. Turning the revealer on or off drops whatever gesture is under way, as changing the tool
+lifts. That nothing done on the part that shows reaches under the cover is one rule,
+`heldAboveCover` in `src/model/revealer.ts`: a pointer that has gone under the cover counts as
+being at its edge, short of it by as much room as what it carries needs. The page view applies it
+where every tool asks where the pointer is on the page, `pagePoint`, going by the edge as it is
+drawn, so a tool obeys it without knowing of the revealer. The pen asks for half its line's width
+of room and the eraser for as far as it reaches. Only `CoverDrag` asks for the point under the
+pointer as it is, `sheetPoint`, since its pointer is on the cover. The rule is about a pointer,
+so a step of the command line tool, which has none, is not held by it. Turning the revealer on or off drops whatever gesture is under way, as changing the tool
 does. Whether it is on is remembered by `src/storage/remembered.ts`, in the browser's local
 storage: one value for every window of the app, read when a window starts and written when its
 switch is turned. A window that is already open is not told when another turns it.
@@ -1088,11 +1118,13 @@ both ask it. A size of text is a whole number from 4 to 400: `textSizeFrom` in
 points wide in halves of a point: `outlineWidthFrom` in `src/model/shape.ts`. A colour is `#` and
 six hex digits in small letters, which is what a swatch holds and what Another colour gives:
 `isPickedColour` in `src/model/colour.ts`, where the colours on the swatches are too. The pen has
-five colours and four widths and no others: `PEN_COLOURS` and `PEN_WIDTHS` in `src/model/ink.ts`.
-A pen remembered on this Mac is asked the same, so one left by a version with other colours or
-widths is not kept, and its holder starts with the pen every lesson starts with.
+four colours and four widths and no others, `PEN_COLOURS` and `PEN_WIDTHS` in `src/model/ink.ts`,
+and the highlighter four colours and three widths of its own, `HIGHLIGHTER_COLOURS` and
+`HIGHLIGHTER_WIDTHS` beside them. The eraser has three sizes, `ERASER_SIZES`.
+A pen, a highlighter or an eraser's size remembered on this Mac is asked the same, so one left by a version with other colours,
+widths or sizes is not kept, and its holder starts with what every lesson starts with.
 A label is on one line. Beside each is what the tool asks of a step, `textStyleRefused`,
-`paintRefused`, `penRefused` and `labelRefused`, which says in words what is wrong with a look
+`paintRefused`, `penRefused`, `eraserRefused` and `labelRefused`, which says in words what is wrong with a look
 the controls would never give. These are rules for making and changing, not for reading: the
 format allows more, and a lesson that holds a size of 500 or a pen of another colour opens, is
 drawn and is saved as it is.
@@ -1125,8 +1157,14 @@ ink or a polygon. A selection box goes by the outline. Lining up, spacing out, t
 page, and everything that keeps objects on the page asks it. Handles and resizing go by the
 object's own box, in the frame it is upright in. Whether a dragged corner keeps an object's
 proportions, given whether Shift is held, is one rule beside them, `keepsProportions`: the Select
-tool and the tool's `resizeObject` step both ask it. The eraser meets a turned stroke by turning its
-own path back into the frame the stroke's points are in: `inkTouched` in `src/model/ink.ts`. The
+tool and the tool's `resizeObject` step both ask it. What the eraser leaves of a stroke is worked out in `src/model/ink.ts` with no screen: `pointsLeft`
+cuts a run of points where the eraser's path, from one report of the pointer to the next, comes
+within reach of it, and `inkRubbed` does that for a stroke, meeting a turned one by turning the
+eraser's path back into the frame the stroke's points are in. `rubbedBy` in `src/model/edit.ts`
+gathers what one rub has left of every stroke it touched, which the page shows while the eraser is
+down, and `rubOut` makes the one command of it when the eraser lifts: the Eraser tool and the
+tool's `rubOut` step both ask them. A stroke left in parts is put back by `splitObject` in
+`src/model/commands.ts`, where the whole one was, the first part under the whole one's id. The
 page draws a saved angle in one place, `ObjectLayer` in `src/view/object-layer.ts`, for every kind
 that has one, so that the text drawer is left alone and text is always measured upright.
 
@@ -1387,7 +1425,7 @@ one, under the function's own name, one each for `undo` and `redo`, and two for 
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change the fill and outline of shapes and polygons and the kind of shapes, and label a shape |
 | `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag from one corner of the box to the other draws one; with `"inClass": true` while teaching |
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
-| `drawStroke`, `eraseStrokes`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink), rub strokes out, clear a page's class ink, and reset a page for the next class |
+| `drawStroke`, `rubOut`, `wipeClassInk`, `resetPage` | draw ink of either kind (`"ink": "class"` for class ink) with the pen or, with `"tool": "highlighter"`, the highlighter, rub ink out along a `"path"` of points with an eraser of a `"size"` (4, 10 or 24, for Small, Medium and Large; 10 if none is given), of both kinds of ink or with `"inClass": true` of class ink alone, clear a page's class ink, and reset a page for the next class |
 | `moveObjects`, `moveInClass`, `alignObjects`, `distributeObjects`, `centreOnPage`, `setFrameField`, `resizeObject` | drag while preparing or while teaching, line up, space out, put in the middle of the page along an `"axis"`, `horizontal` (across it) or `vertical`, type a position or size, and drag a handle to a point |
 | `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a picture, a polygon, a stroke of ink or a line to an `"angle"`, and flip a line, a stroke, a polygon or a picture `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
@@ -1448,8 +1486,8 @@ step says it did nothing, as the app draws nothing.
 A step is also refused a look that the app's controls never give, with the limit said in the
 refusal. A `fontSize` is a whole number from 4 to 400. A `color`, a `fill` and a `stroke` are `#`
 and six hex digits in small letters, such as `#c0392b`, and a `fill` or a `stroke` may be `null`
-for none. A `strokeWidth` is from 0 to 40 in halves of a point. The pen's `color` and `width` in
-a `drawStroke` step are one of the pen's own: the refusal lists them. A `label` has no line
+for none. A `strokeWidth` is from 0 to 40 in halves of a point. The `color` and `width` of the `pen` in
+a `drawStroke` step are one of the pen's own, or of the highlighter's when the step says `"tool": "highlighter"`, and the `size` in a `rubOut` step is one of the eraser's: the refusal lists them. A `label` has no line
 break, and the `orientation` of a new page is `portrait` or `landscape`. The limits are the
 model's, the ones the controls ask: see Where things are. Here the tool does not tidy as a
 field does, turning 500 into 400: a field shows the teacher what it made of what was typed, and
@@ -1467,7 +1505,7 @@ on while it is done: the object is changed and is locked still.
 
 The steps that take it are `moveObjects`, `alignObjects`, `distributeObjects`, `centreOnPage`, `setFrameField`,
 `resizeObject`, `turnObject`, `setAngle`, `flipObject`, `restackObjects`, `sendToLayer`,
-`shiftObjects`, `deleteObjects`, `cutObjects`, `eraseStrokes` and `editText`. For all but the
+`shiftObjects`, `deleteObjects`, `cutObjects`, `rubOut` and `editText`. For all but the
 last the editing function is told of locks, and asks `isLocked` in `src/model/locks.ts` whether
 one holds, for the tool as for the app. `editText` is the other way about. In the app, typing in
 a locked text box cannot be started while locks hold, because a press on it finds no box: the
@@ -1619,6 +1657,8 @@ fails.
   when the library was built, is read by a unit test, as a fixture is: `tests/library/`.
 - **Revealer tests**, in `revealer.spec.ts`, turn the revealer on and off, pull its cover with the
   mouse and with one emulated finger, and reload the window to see that on or off was remembered.
+  They take the pen, the highlighter, the eraser, a dragged object and a shape drawn in class on
+  past the cover's edge with the mouse, and look at where each stopped.
   No test puts two fingers on the cover. The one about scrolling over it turns the mouse's wheel,
   which is how the classroom panel sends two fingers, and says so in its name.
 - **Panel tests**, in `panels.spec.ts`, hide and show each side panel by its button and both by
