@@ -346,9 +346,15 @@
   inset: 15% 30% 15% 50%;
 }
 
-/* A stroke the eraser has touched, about to go. */
-.is-erasing {
-  opacity: 0.25;
+/* The ring that shows how far the eraser reaches while it is down. Dark with
+   a light edge, so that it shows on a pale page and on a dark picture. */
+.op-eraser {
+  position: absolute;
+  box-sizing: border-box;
+  border: calc(1px / var(--op-scale, 1)) solid #1c2530;
+  border-radius: 50%;
+  box-shadow: 0 0 0 calc(1px / var(--op-scale, 1)) rgb(255 255 255 / 70%);
+  pointer-events: none;
 }
 
 /* A text box. Its position, width and formatting are set in text-box.ts.

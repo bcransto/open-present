@@ -1,8 +1,9 @@
-import { clipAssets, isInkObject, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
+import { clipAssets, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
 import type { Crop, InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
   DEFAULT_PAINT,
+  DEFAULT_ERASER,
   DEFAULT_PEN,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
@@ -28,6 +29,7 @@ import {
   hasAction,
   hugWidth,
   isBlank,
+  eraserRefused,
   isClassInk,
   isLocked,
   isShown,
@@ -61,6 +63,7 @@ import type {
   Orientation,
   Paint,
   PenStyle,
+  Rubbed,
   ShapeBox,
   ShapeStyle,
   Shown,
@@ -190,8 +193,17 @@ export type Step =
    * other: `penRefused` in the model says which they are.
    */
   | { do: 'drawStroke'; page?: number; ink?: InkKind; pen?: Partial<PenStyle>; points: PenPlace[] }
-  /** Rubs out strokes, of either kind of ink. */
-  | { do: 'eraseStrokes'; page?: number; ids: string[]; locks?: Locks }
+  /**
+   * Rubs ink out with the eraser, along a `path` of places in order, as one
+   * rub from its press to its lift: only what the eraser touches goes, and a
+   * stroke rubbed through the middle is left as two. One place is an eraser
+   * pressed and lifted. Its `size` is how far it reaches, in points, and is
+   * one of the eraser's own: `eraserRefused` in the model says which they
+   * are. It rubs out of both kinds of ink, as the eraser does while
+   * preparing, or with `inClass` only of class ink, as it does while
+   * teaching. The strokes it makes, of what is left either side, are its `ids`.
+   */
+  | { do: 'rubOut'; page?: number; path: Array<[x: number, y: number]>; size?: number; inClass?: boolean; locks?: Locks }
   /** Clears all the class ink from a page, and nothing else on its class layer. */
   | { do: 'wipeClassInk'; page?: number }
   /** Takes a page back to how it was prepared: what was moved in class goes back, and the class layer is emptied. */
@@ -335,7 +347,7 @@ export interface StepResult {
   did: string | null;
   /** The id of the object or page the step made, if it made one. */
   id?: string;
-  /** The ids of the objects the step made, for a step that can make several: a paste, a duplicate, a drag of copies or an item placed. */
+  /** The ids of the objects the step made, for a step that can make several: a paste, a duplicate, a drag of copies, an item placed or a rub of the eraser. */
   ids?: string[];
   /** The name of the file in the library folder that the step wrote, for a step that saves an item. */
   file?: string;
@@ -372,9 +384,10 @@ type StepOf<K extends Step['do']> = Extract<Step, { do: K }>;
 /**
  * The functions in `model/edit` that are not things a person does, but what
  * those are built from. A paste told where to land is one: a person does it
- * only by dragging an item out of the library.
+ * only by dragging an item out of the library. What an eraser has left so
+ * far is another: a rub is made of it, and `rubOut` is the rub.
  */
-type NotAStep = 'asOne' | 'moveEach' | 'strokesTouched' | 'placeObjects';
+type NotAStep = 'asOne' | 'moveEach' | 'rubbedBy' | 'placeObjects';
 
 /**
  * The one thing a person does to a lesson that the tool has no step for:
@@ -758,17 +771,21 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, edit.drawStroke(page, id, kind, pen, points)), id };
   },
 
-  eraseStrokes({ doc }, step) {
+  rubOut({ doc }, step) {
     const page = pageFor(doc, step.page);
     const locks = locksFor(step);
-    // The eraser only ever takes ink. A step that named a text box must not rub that out.
-    for (const id of step.ids) {
-      const object = page.objects.find((each) => each.id === id);
-      if (!object) throw new CommandError(`There is no stroke "${id}" on this page.`);
-      if (!isInkObject(object)) throw new CommandError(`"${id}" is not ink.`);
-      refuseLocked([object], 'rubbed out', locks);
-    }
-    return { did: carryOut(doc, edit.eraseStrokes(page, new Set(step.ids), locks)) };
+    const why = step.size === undefined ? null : eraserRefused(step.size);
+    if (why !== null) throw new CommandError(why);
+    const isPlace = (place: unknown): boolean => Array.isArray(place) && place.length === 2 && place.every((each) => typeof each === 'number' && Number.isFinite(each));
+    if (!Array.isArray(step.path) || step.path.length === 0 || !step.path.every(isPlace)) throw new CommandError('path must be a list with at least one place, each as [x, y].');
+    /** What the rub leaves, from each place to the next as the eraser goes from one report of the pointer to the next. */
+    const rubbedWith = (held: Locks): Rubbed =>
+      step.path.reduce<Rubbed>((rubbed, to, index) => edit.rubbedBy(page, rubbed, step.path[index - 1] ?? to, to, step.size ?? DEFAULT_ERASER, step.inClass !== true, held), new Map());
+    // The eraser passes over a locked stroke. A path that crossed one would otherwise leave it there, and say nothing.
+    if (locks === 'kept') refuseLocked(objectsOn(page, [...rubbedWith('ignored').keys()], 'allowed'), 'rubbed out', locks);
+    const ids: string[] = [];
+    const newId = (prefix: 'o' | 'k'): string => ids[ids.push(doc.newId(prefix)) - 1]!;
+    return { did: carryOut(doc, edit.rubOut(page, rubbedWith(locks), newId, locks)), ids };
   },
 
   wipeClassInk({ doc }, step) {

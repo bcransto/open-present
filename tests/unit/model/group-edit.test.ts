@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseClip, serializeClip } from '../../../src/format';
-import type { AssetMap, LessonObject, Page, TextObject } from '../../../src/format';
+import type { InkObject, AssetMap, LessonObject, Page, TextObject } from '../../../src/format';
 import { LessonDocument, addObject, edit, textStyleOf, updateObject } from '../../../src/model';
 import type { IdPrefix } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
@@ -189,12 +189,21 @@ describe('a group that loses members', () => {
     expect(byId(page(), 'o6')).not.toHaveProperty('group');
   });
 
-  it('is no group when the eraser takes all but one, as one step called Erase', async () => {
-    const { doc, page } = await open();
+  it('is no group when the eraser takes all of all but one, as one step called Erase', async () => {
+    const { doc, page, newId } = await open();
     doc.execute(edit.deleteObjects(page(), ['o6'])!);
-    run(doc, edit.eraseStrokes(page(), new Set(['o10', 'k1'])));
+    run(doc, edit.rubOut(page(), new Map([['o10', []], ['k1', []]]), newId));
     expect(byId(page(), 'o5')).not.toHaveProperty('group');
     expect(doc.undoLabel).toBe('Erase');
+  });
+
+  it('has both parts of a stroke that the eraser cuts in two in the stroke’s group', async () => {
+    const { doc, page, newId } = await open();
+    const points = byId<InkObject>(page(), 'o10').points;
+    const [first, last] = [points[0], points.at(-1)];
+    run(doc, edit.rubOut(page(), new Map([['o10', [[first!, [110, 640, 0.5]], [[480, 640, 0.5], last!]]]]), newId));
+    expect(groupsOf(page(), 'o10', 'o20')).toEqual(['g1', 'g1']);
+    expect(Object.keys(byId(page(), 'o20'))).toEqual(Object.keys(byId(page(), 'o10')));
   });
 
   it('is no group when a text box in it is left empty and removed', async () => {

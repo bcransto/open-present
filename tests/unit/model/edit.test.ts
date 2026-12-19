@@ -9,6 +9,7 @@ import {
   addObject,
   boundsOf,
   boundsOfAll,
+  drawOrder,
   edit,
   hiddenOn,
   hugWidth,
@@ -20,7 +21,8 @@ import {
   updateObject,
 } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
-import { measureText, run } from '../../helpers/editing';
+import type { Rubbed } from '../../../src/model';
+import { measureText, rubbedAlong, run } from '../../helpers/editing';
 
 /** No files: none of the objects these tests copy needs one. */
 const noFiles: AssetMap = new Map();
@@ -544,41 +546,98 @@ describe('ink', () => {
     expect(doc.undoLabel).toBe('Draw');
   });
 
-  it('finds the strokes an eraser touches: class ink always, permanent ink only when asked', async () => {
+  it('finds what an eraser leaves of the strokes it touches: class ink always, permanent ink only when asked', async () => {
     const { page } = await open();
-    // Across the highlighter o11, which runs along y = 136.
-    expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, true)).toEqual(['o11']);
-    expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, false)).toEqual([]);
+    const nothing: Rubbed = new Map();
+    // Across the highlighter o11, which runs along y = 136 and is 14 wide: a reach of 11 each way along it.
+    const left = edit.rubbedBy(page(), nothing, [150, 120], [150, 150], 4, true);
+    expect([...left]).toEqual([['o11', [[[100, 136, 0.5], [139, 136, 0.5]], [[161, 136, 0.5], [200, 136, 0.5], [296, 137, 0.5]]]]]);
+    expect(edit.rubbedBy(page(), nothing, [150, 120], [150, 150], 4, false)).toBe(nothing);
     // Across the class ink k1.
-    expect(edit.strokesTouched(page(), [420, 300], [420, 350], 4, false)).toEqual(['k1']);
-    expect(edit.strokesTouched(page(), [420, 300], [420, 350], 4, true)).toEqual(['k1']);
+    expect([...edit.rubbedBy(page(), nothing, [420, 300], [420, 350], 4, false).keys()]).toEqual(['k1']);
+    expect([...edit.rubbedBy(page(), nothing, [420, 300], [420, 350], 4, true).keys()]).toEqual(['k1']);
     // Nowhere near anything.
-    expect(edit.strokesTouched(page(), [5, 5], [6, 6], 4, true)).toEqual([]);
+    expect(edit.rubbedBy(page(), nothing, [5, 5], [6, 6], 4, true)).toBe(nothing);
+  });
+
+  it('goes on from what the eraser has left so far, and leaves that as it was given', async () => {
+    const { page } = await open();
+    const once = edit.rubbedBy(page(), new Map(), [150, 120], [150, 150], 4, true);
+    const twice = edit.rubbedBy(page(), once, [250, 120], [250, 150], 4, true);
+    expect(twice.get('o11')).toHaveLength(3);
+    expect(once.get('o11')).toHaveLength(2);
+    // A pass that touches nothing more gives back the very same record.
+    expect(edit.rubbedBy(page(), twice, [150, 120], [150, 150], 4, true)).toBe(twice);
   });
 
   it('never finds a shape drawn in class: an eraser takes only ink', async () => {
     const { page } = await open();
+    const nothing: Rubbed = new Map();
     // Across the middle of the shape o19, and nothing else.
-    expect(edit.strokesTouched(page(), [470, 680], [500, 680], 4, false)).toEqual([]);
-    expect(edit.strokesTouched(page(), [470, 680], [500, 680], 4, true)).toEqual([]);
+    expect(edit.rubbedBy(page(), nothing, [470, 680], [500, 680], 4, false)).toBe(nothing);
+    expect(edit.rubbedBy(page(), nothing, [470, 680], [500, 680], 4, true)).toBe(nothing);
   });
 
-  it('rubs out class ink and permanent ink together as one step', async () => {
+  it('rubs out the middle of a stroke and leaves two: the first is the stroke itself, and the second is as it is in all but its id and its points', async () => {
     const { doc, page } = await open();
-    run(doc, edit.eraseStrokes(page(), new Set(['k1', 'o11'])));
-    expect(byId(page(), 'k1')).toBeUndefined();
-    expect(byId(page(), 'k2')).toBeDefined();
-    expect(byId(page(), 'o11')).toBeUndefined();
+    const before = byId<InkObject>(page(), 'o11');
+    const ids: string[] = [];
+    const newId = (prefix: 'o' | 'k'): string => ids[ids.push(doc.newId(prefix)) - 1]!;
+    run(doc, edit.rubOut(page(), rubbedAlong(page(), [[150, 120], [150, 150]], 4, true), newId));
+
+    expect(ids).toEqual(['o20']);
+    expect(byId(page(), 'o11')).toEqual({ ...before, points: [[100, 136, 0.5], [139, 136, 0.5]] });
+    const second = byId<InkObject>(page(), 'o20');
+    expect(second).toEqual({ ...before, id: 'o20', points: [[161, 136, 0.5], [200, 136, 0.5], [296, 137, 0.5]] });
+    expect(Object.keys(second)).toEqual(Object.keys(before));
+    // It is drawn where the stroke was among the rest: straight after it, and under the shape that was over it.
+    expect(drawOrder(page().objects.filter((object) => object.layer === 'upper')).map((object) => object.id)).toEqual(['o10', 'o11', 'o20', 'o12']);
     expect(doc.undoLabel).toBe('Erase');
     doc.undo();
-    expect(byId(page(), 'k1')).toBeDefined();
+    expect(byId(page(), 'o11')).toBe(before);
     expect(doc.canUndo).toBe(false);
   });
 
-  it('rubs out nothing when no stroke was touched', async () => {
-    const { page } = await open();
-    expect(edit.eraseStrokes(page(), new Set())).toBeNull();
-    expect(edit.eraseStrokes(page(), new Set(['not-here']))).toBeNull();
+  it('rubs out of class ink and permanent ink together as one step, and takes a stroke that has nothing left', async () => {
+    const { doc, page } = await open();
+    // Down through k1 where it crosses x = 420, on down the page, and across the dot k2 and the wave o10.
+    const rubbed = rubbedAlong(page(), [[420, 300], [420, 350], [520, 700], [300, 640]], 10, true);
+    expect([...rubbed.keys()].sort()).toEqual(['k1', 'k2', 'o10']);
+    run(doc, edit.rubOut(page(), rubbed, (prefix) => doc.newId(prefix)));
+
+    expect(byId(page(), 'k2')).toBeUndefined();
+    // A part of class ink is class ink, with an id of that kind.
+    expect(byId(page(), 'k3')).toMatchObject({ type: 'ink', layer: 'class', z: 0, color: '#0b6e8f', width: 6 });
+    // Each part is straight after the stroke it was part of.
+    const ids = page().objects.map((object) => object.id);
+    expect(ids[ids.indexOf('k1') + 1]).toBe('k3');
+    expect(ids[ids.indexOf('o10') + 1]).toBe('o20');
+    expect(byId(page(), 'o20')).toMatchObject({ type: 'ink', layer: 'upper', z: 0 });
+    expect(doc.undoLabel).toBe('Erase');
+    doc.undo();
+    expect(byId(page(), 'k2')).toBeDefined();
+    expect(byId(page(), 'k3')).toBeUndefined();
+    expect(doc.canUndo).toBe(false);
+  });
+
+  it('has a button that showed a stroke show both parts of it, and a hidden stroke’s parts start hidden', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setTapTarget(page(), byId(page(), 'o5'), 'o11', true)!);
+    doc.execute(edit.setStartsHidden(page(), 'o11', true)!);
+    run(doc, edit.rubOut(page(), rubbedAlong(page(), [[150, 120], [150, 150]], 4, true), (prefix) => doc.newId(prefix)));
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6', 'o11', 'o20'] });
+    expect(byId(page(), 'o20').hidden).toBe(true);
+  });
+
+  it('rubs out nothing when no stroke was touched, or the strokes touched are as they were', async () => {
+    const { doc, page } = await open();
+    const newId = (): string => doc.newId('o');
+    expect(edit.rubOut(page(), new Map(), newId)).toBeNull();
+    expect(edit.rubOut(page(), new Map([['not-here', []]]), newId)).toBeNull();
+    expect(edit.rubOut(page(), new Map([['o11', [byId<InkObject>(page(), 'o11').points]]]), newId)).toBeNull();
+    // Nor from anything but ink, whatever is said to be left of it.
+    expect(edit.rubOut(page(), new Map([['o12', []]]), newId)).toBeNull();
+    expect(doc.newId('o')).toBe('o20');
   });
 
   it('wipes the ink off the class layer, leaving a shape drawn in class, and has nothing to do on a page with none', async () => {
@@ -1168,13 +1227,17 @@ describe('locking', () => {
   it('leaves locked ink when the eraser passes over it, unless locks are ignored', async () => {
     const { doc, page } = await open();
     lock(doc, 'o11');
-    expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, true)).toEqual([]);
-    expect(edit.strokesTouched(page(), [150, 120], [150, 150], 4, true, 'ignored')).toEqual(['o11']);
+    const nothing: Rubbed = new Map();
+    expect(edit.rubbedBy(page(), nothing, [150, 120], [150, 150], 4, true)).toBe(nothing);
+    expect([...edit.rubbedBy(page(), nothing, [150, 120], [150, 150], 4, true, 'ignored').keys()]).toEqual(['o11']);
 
-    run(doc, edit.eraseStrokes(page(), new Set(['o11', 'k1'])));
+    // Told that nothing is left of either, it still takes only the one that is not locked.
+    const gone: Rubbed = new Map([['o11', []], ['k1', []]]);
+    const newId = (): string => doc.newId('o');
+    run(doc, edit.rubOut(page(), gone, newId));
     expect(byId(page(), 'o11')).toBeDefined();
     expect(byId(page(), 'k1')).toBeUndefined();
-    run(doc, edit.eraseStrokes(page(), new Set(['o11']), 'ignored'));
+    run(doc, edit.rubOut(page(), gone, newId, 'ignored'));
     expect(byId(page(), 'o11')).toBeUndefined();
   });
 
@@ -1205,7 +1268,7 @@ describe('one stroke of class ink', () => {
 
   it('is still rubbed out, cleared, reset and kept', async () => {
     const { doc, page } = await open();
-    run(doc, edit.eraseStrokes(page(), new Set(['k1'])));
+    run(doc, edit.rubOut(page(), new Map([['k1', []]]), () => doc.newId('k')));
     run(doc, edit.restackObjects(page(), ['k2'], 'upper', 0));
     expect(byId(page(), 'k1')).toBeUndefined();
     expect(byId(page(), 'k2').layer).toBe('upper');

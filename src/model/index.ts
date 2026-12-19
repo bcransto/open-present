@@ -76,9 +76,13 @@ export {
   inkMiddle,
   inkPath,
   inkPoint,
-  inkTouched,
+  inkRubbed,
   penRefused,
-  strokeTouches,
+  pieceOf,
+  pointsLeft,
+  DEFAULT_ERASER,
+  ERASER_SIZES,
+  eraserRefused,
 } from './ink';
 export { toHundredths } from './hundredths';
 export { SNAP_DISTANCE, alignDragged, linedUpWith } from './snap';
@@ -151,3 +155,4 @@ export {
 export type { ObjectPatch } from './commands';
 /** Everything a person can do to a lesson: `edit.addText(…)`, `edit.alignObjects(…)` and so on. */
 export * as edit from './edit';
+export type { Rubbed } from './edit';

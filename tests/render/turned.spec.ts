@@ -217,8 +217,8 @@ test.describe('a turned stroke of ink on the page', () => {
     await expect(objects(page)).toHaveCount(6);
     // Across its upper arm as it is drawn.
     await dragOnPage(page, [[368, 282], [392, 298]]);
-    await expect(objects(page)).toHaveCount(5);
-    await expect(element(page, 'o5')).toHaveCount(0);
+    // It is rubbed through, and what is left beyond the cut is a stroke of its own.
+    await expect(objects(page)).toHaveCount(7);
     await expect(undoButton(page)).toHaveAttribute('title', 'Undo Erase (⌘Z)');
   });
 

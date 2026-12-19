@@ -15,6 +15,7 @@ import {
   removePage,
   reorderPage,
   resizePage,
+  splitObject,
   updateObject,
 } from './commands';
 import type { ObjectPatch } from './commands';
@@ -24,7 +25,7 @@ import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
 import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
 import { saved, savedRun, toHundredths } from './hundredths';
-import { inkTouched } from './ink';
+import { inkRubbed, pieceOf } from './ink';
 import type { PenStyle } from './ink';
 import { groupedWith, leftAlone, toBeGrouped } from './groups';
 import { canHaveTapAction, fitPatch, flipPatch, footingOf, movePatch, paintOf } from './kinds';
@@ -453,35 +454,80 @@ export function drawStroke(page: Page, id: string, kind: 'permanent' | 'class', 
 }
 
 /**
- * The ids of the strokes an eraser touches as it moves from one point to
- * another: class ink always, and permanent ink too when asked. A locked
- * stroke is passed over. A turned stroke is touched where it is drawn.
+ * What is left of each stroke an eraser has touched so far in one rub, from
+ * its press to its lift, by the stroke's id: the runs of points left of it,
+ * as the stroke's own points are, and none for a stroke that is all gone. A
+ * stroke the eraser has not touched is not in it.
+ */
+export type Rubbed = ReadonlyMap<string, readonly InkPoint[][]>;
+
+/**
+ * What an eraser has left of a page's strokes once it has moved on from one
+ * point to another: class ink always, and permanent ink too when asked. It
+ * takes only what it touches, which `pointsLeft` says. A locked stroke is
+ * passed over. A turned stroke is rubbed where it is drawn.
  *
+ * A rub is this again and again, from each place the eraser was to the next,
+ * each going on from what the last left. Nothing in the lesson is changed by
+ * it: `rubOut` does that, once, when the eraser lifts. The very record it
+ * was given comes back if the eraser touched nothing more.
+ *
+ * @param rubbed what the rub has left so far: nothing, before it has touched anything
  * @param radius how far the eraser reaches, in points
  */
-export function strokesTouched(
+export function rubbedBy(
   page: Page,
+  rubbed: Rubbed,
   from: readonly [number, number],
   to: readonly [number, number],
   radius: number,
   permanentToo: boolean,
   locks: Locks = 'kept',
-): string[] {
-  return page.objects
-    .filter(
-      (object) =>
-        isInkObject(object) &&
-        (permanentToo || isClassInk(object)) &&
-        !isLocked(object, locks) &&
-        inkTouched(object, from, to, radius),
-    )
-    .map((object) => object.id);
+): Rubbed {
+  let now: Map<string, readonly InkPoint[][]> | null = null;
+  for (const object of page.objects) {
+    if (!isInkObject(object) || !(permanentToo || isClassInk(object)) || isLocked(object, locks)) continue;
+    const left = rubbed.get(object.id) ?? [object.points];
+    const leftNow = inkRubbed(object, left, from, to, radius);
+    if (leftNow !== left) (now ??= new Map(rubbed)).set(object.id, leftNow);
+  }
+  return now ?? rubbed;
 }
 
-/** Removes strokes by id, whether class ink or permanent. `null` if none of them is on the page. */
-export function eraseStrokes(page: Page, ids: ReadonlySet<string>, locks: Locks = 'kept'): Command | null {
-  const found = idsOf(unlockedOn(page, [...ids], locks));
-  return found.length > 0 ? removed(page, found, 'Erase') : null;
+/**
+ * Rubs out what an eraser took in one rub, whether of class ink or
+ * permanent, as one step. A stroke with nothing left is removed. One with a
+ * part left is that part. One left in several parts is the first of them,
+ * and each of the others is a stroke of its own, with a new id, that is as
+ * the stroke was in all but its points: its colour and width, its layer and
+ * its place in it, its turn, its group, whether it starts hidden. A button
+ * that showed the stroke shows them all. Each part is drawn where it was,
+ * which for a turned stroke `pieceOf` sees to.
+ *
+ * A locked stroke is passed over, and so is anything but ink. `null` if
+ * that leaves nothing to do: no stroke was touched, or each is as it was.
+ *
+ * @param rubbed what `rubbedBy` says is left of each stroke the rub touched
+ * @param newId gives an id nothing in the lesson has, for permanent ink (`o`) or class ink (`k`). It
+ *   is asked once for each part after the first, stroke by stroke in the order they are on the page.
+ */
+export function rubOut(page: Page, rubbed: Rubbed, newId: (prefix: 'o' | 'k') => string, locks: Locks = 'kept'): Command | null {
+  const label = 'Erase';
+  const commands: Command[] = [];
+  const gone: string[] = [];
+  for (const stroke of page.objects) {
+    const left = rubbed.get(stroke.id);
+    if (!left || !isInkObject(stroke) || isLocked(stroke, locks)) continue;
+    if (left.length === 0) {
+      gone.push(stroke.id);
+      continue;
+    }
+    if (left.length === 1 && left[0] === stroke.points) continue;
+    const parts = left.map((run, index): InkObject => ({ ...stroke, ...(index > 0 ? { id: newId(isClassInk(stroke) ? 'k' : 'o') } : {}), points: pieceOf(stroke, run) }));
+    commands.push(splitObject(page.id, stroke.id, parts, label));
+  }
+  if (gone.length > 0) commands.push(removed(page, gone, label));
+  return asOne(label, commands);
 }
 
 /** Removes the class ink from a page, and nothing else on the class layer. `null` if it has none. Class ink is in no group. */

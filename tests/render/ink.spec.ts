@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
@@ -410,12 +410,17 @@ test.describe('saving ink', () => {
 });
 
 test.describe('the eraser', () => {
+  /** The ring that shows how far the eraser reaches, while it is down. */
+  const ring = (page: Page) => page.locator('.op-eraser');
+  /** How many separate runs of ink a stroke's path is drawn as: one for a whole stroke. */
+  const runsDrawn = async (path: Locator): Promise<number> => ((await path.getAttribute('d')) ?? '').split('M').length - 1;
+
   test('E picks it, and it has a button', async ({ page }) => {
     await page.keyboard.press('e');
     await expectTool(page, 'Eraser');
   });
 
-  test('while preparing, removes every stroke it touches, whole, as one step', async ({ page }) => {
+  test('while preparing, rubs out of each stroke it crosses only where it crosses, as one step', async ({ page }) => {
     await bothKinds(page);
     await page.keyboard.press('b');
     await stroke(page, [100, 400], [300, 400]);
@@ -425,29 +430,102 @@ test.describe('the eraser', () => {
     // Down through the first two strokes, well clear of the third.
     await stroke(page, [200, 170], [200, 330]);
 
-    await expect(ink(page)).toHaveCount(1);
-    await expect(classInk(page)).toHaveCount(0);
-    expect((await placeOf(page, ink(page).locator('path'))).top).toBeGreaterThan(390);
+    // Each is left as two strokes, either side of where the eraser went.
+    await expect(ink(page)).toHaveCount(3);
+    await expect(classInk(page)).toHaveCount(2);
+    expect(await rowsIn(page, 'Upper')).toEqual(['Ink', 'Ink', 'Ink']);
+    const places = await Promise.all([0, 1, 2].map((index) => placeOf(page, ink(page).nth(index).locator('path'))));
+    const [left, right] = places.filter((place) => place.top < 300).sort((a, b) => a.left - b.left);
+    expect(left!.left).toBeLessThan(105);
+    expect(left!.right).toBeLessThan(200);
+    expect(right!.left).toBeGreaterThan(200);
+    expect(right!.right).toBeGreaterThan(295);
+    // The gap is the eraser's width and no more.
+    expect(right!.left - left!.right).toBeLessThan(40);
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Erase/);
 
     await undoButton(page).click();
     await expect(ink(page)).toHaveCount(2);
     await expect(classInk(page)).toHaveCount(1);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Draw/);
+    await page.keyboard.press('Shift+Meta+z');
+    await expect(ink(page)).toHaveCount(3);
+    await expect(classInk(page)).toHaveCount(2);
   });
 
-  test('fades a stroke when it touches it, and removes it when it lifts', async ({ page }) => {
+  test('shows what is left as it goes, with a ring for its reach, and changes the lesson when it lifts', async ({ page }) => {
     await page.keyboard.press('b');
     await stroke(page, [100, 200], [300, 200]);
     await page.keyboard.press('e');
+    const path = ink(page).locator('path');
+    expect(await runsDrawn(path)).toBe(1);
+
+    const box = (await sheet(page).boundingBox())!;
+    await page.mouse.move(box.x + 200, box.y + 170);
+    await page.mouse.down();
+    await expect(ring(page)).toBeVisible();
+    await page.mouse.move(box.x + 200, box.y + 230, { steps: 6 });
+    // The stroke is shown in two parts, and is still one stroke in the lesson.
+    await expect.poll(() => runsDrawn(path)).toBe(2);
+    await expect(ink(page)).toHaveCount(1);
+    expect(await rowsIn(page, 'Upper')).toEqual(['Ink']);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Draw/);
+    // The ring is where the eraser is.
+    const round = (await ring(page).boundingBox())!;
+    expect(round.x + round.width / 2).toBeCloseTo(box.x + 200, 0);
+    expect(round.y + round.height / 2).toBeCloseTo(box.y + 230, 0);
+
+    await page.mouse.up();
+    await expect(ring(page)).toHaveCount(0);
+    await expect(ink(page)).toHaveCount(2);
+    for (const index of [0, 1]) expect(await runsDrawn(ink(page).nth(index).locator('path'))).toBe(1);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Erase/);
+  });
+
+  test('a whole rub, however many strokes it crosses and however often, is one step to undo', async ({ page }) => {
+    await page.keyboard.press('b');
+    await stroke(page, [100, 200], [300, 200]);
+    await stroke(page, [100, 260], [300, 260]);
+    await page.keyboard.press('e');
+    // Down across both, along, and back up across both.
+    await stroke(page, [150, 170], [150, 290], [250, 290], [250, 170]);
+    await expect(ink(page)).toHaveCount(6);
+
+    await undoButton(page).click();
+    await expect(ink(page)).toHaveCount(2);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Draw/);
+  });
+
+  test('Esc part-way leaves every stroke as it was', async ({ page }) => {
+    await page.keyboard.press('b');
+    await stroke(page, [100, 200], [300, 200]);
+    await page.keyboard.press('e');
+    const path = ink(page).locator('path');
+    const whole = await path.getAttribute('d');
 
     const box = (await sheet(page).boundingBox())!;
     await page.mouse.move(box.x + 200, box.y + 170);
     await page.mouse.down();
     await page.mouse.move(box.x + 200, box.y + 230, { steps: 6 });
-    await expect(ink(page)).toContainClass('is-erasing');
-    await expect(ink(page)).toHaveCount(1);
-
+    await expect.poll(() => runsDrawn(path)).toBe(2);
+    await page.keyboard.press('Escape');
+    await expect(ring(page)).toHaveCount(0);
+    expect(await path.getAttribute('d')).toBe(whole);
     await page.mouse.up();
+
+    await expect(ink(page)).toHaveCount(1);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Draw/);
+  });
+
+  test('takes a stroke whole when it is run the length of it, and a dot it is pressed on', async ({ page }) => {
+    await page.keyboard.press('b');
+    await stroke(page, [100, 200], [300, 200]);
+    await clickPage(page, 200, 300);
+    await expect(ink(page)).toHaveCount(2);
+    await page.keyboard.press('e');
+    await stroke(page, [90, 200], [310, 200]);
+    await expect(ink(page)).toHaveCount(1);
+    await clickPage(page, 202, 300);
     await expect(ink(page)).toHaveCount(0);
   });
 
@@ -468,14 +546,19 @@ test.describe('the eraser', () => {
 
     // Straight down the page through the middle of both strokes.
     const origin = (await sheet(page).boundingBox())!;
-    const permanent = (await ink(page).locator('path').boundingBox())!;
+    const permanent = ink(page).locator('path');
+    const whole = await permanent.getAttribute('d');
+    const over = (await permanent.boundingBox())!;
     const temporary = (await classInk(page).boundingBox())!;
-    const x = permanent.x + permanent.width / 2 - origin.x;
-    await stroke(page, [x, permanent.y - origin.y - 40], [x, temporary.y - origin.y + 40]);
+    const x = over.x + over.width / 2 - origin.x;
+    await stroke(page, [x, over.y - origin.y - 40], [x, temporary.y - origin.y + 40]);
 
-    await expect(classInk(page)).toHaveCount(0);
+    await expect(classInk(page)).toHaveCount(2);
     await expect(ink(page)).toHaveCount(1);
-    await expect(ink(page)).not.toContainClass('is-erasing');
+    expect(await permanent.getAttribute('d')).toBe(whole);
+    // The parts of class ink are class ink: Clear takes them both.
+    await page.keyboard.press('c');
+    await expect(classInk(page)).toHaveCount(0);
   });
 });
 

@@ -20,11 +20,14 @@ export interface InkLook {
  *
  * That is right for ink in the lesson, where a stroke is never altered, only
  * replaced. It is wrong for the stroke being drawn, whose one list of points
- * grows as the pen moves, so `showDrawing` does not use this.
+ * grows as the pen moves, so `showDrawing` does not use this. Nor is a
+ * stroke that is shown part rubbed out drawn from its own points: `drawInkLeft`
+ * forgets what its path was drawn from, so that it is drawn afresh after.
  */
 const drawn = new WeakMap<SVGPathElement, InkLook>();
 
-function drawStroke(path: SVGPathElement, look: InkLook): void {
+/** Draws a stroke in its path, or leaves the path as it is if that is what it was last drawn from. */
+export function drawInk(path: SVGPathElement, look: InkLook): void {
   const last = drawn.get(path);
   const sameOutline = last?.points === look.points && last.width === look.width;
   const sameColour = last?.color === look.color;
@@ -32,6 +35,17 @@ function drawStroke(path: SVGPathElement, look: InkLook): void {
   if (!sameOutline) path.setAttribute('d', inkPath(look.points, look.width));
   if (!sameColour) path.setAttribute('fill', look.color);
   drawn.set(path, { points: look.points, width: look.width, color: look.color });
+}
+
+/**
+ * Draws in a stroke's path only what is left of it, while it is being rubbed
+ * out: the runs of points either side of what the eraser has taken. They are
+ * one path, so where two of them lie over each other a see-through colour is
+ * no darker, as it was not in the stroke.
+ */
+export function drawInkLeft(path: SVGPathElement, width: number, left: ReadonlyArray<readonly InkPoint[]>): void {
+  path.setAttribute('d', left.map((run) => inkPath(run, width)).join(' '));
+  drawn.delete(path);
 }
 
 function createSvg(): SVGSVGElement {
@@ -70,7 +84,7 @@ export function styleInk(element: HTMLElement, look: InkLook): void {
   const svg = element.querySelector('svg')!;
   svg.style.left = `${-bounds.left}px`;
   svg.style.top = `${-bounds.top}px`;
-  drawStroke(svg.querySelector('path')!, look);
+  drawInk(svg.querySelector('path')!, look);
 }
 
 /**
@@ -123,7 +137,7 @@ export class InkLayer {
         path.dataset.strokeId = stroke.id;
         this.#paths.set(stroke.id, path);
       }
-      drawStroke(path, stroke);
+      drawInk(path, stroke);
       if (path === inPlace) inPlace = inPlace.nextElementSibling;
       // A new stroke lands here, before the next one in place: at the end, that is the stroke being drawn.
       else this.#svg.insertBefore(path, inPlace);

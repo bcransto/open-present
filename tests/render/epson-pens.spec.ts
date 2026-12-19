@@ -305,19 +305,20 @@ test.describe("an Epson projector's pens", () => {
     await pressButton(page, 1, box.x + 200, box.y + 140);
     for (const y of [160, 180, 200, 220, 240, 260]) await pen(page, 1, 'held', box.x + 200, box.y + y);
     await pen(page, 1, 'near', box.x + 200, box.y + 260);
-    await expect(ink(page)).toHaveCount(0);
+    // The stroke is rubbed through, and left in two parts.
+    await expect(ink(page)).toHaveCount(2);
     // The pen is the pen again, and the button was not taken for a click, which would have put the ink back.
     await expectTool(page, 'Pen');
 
     // The tip was on the wall all along, and the projector says so now. That draws nothing.
     await pen(page, 1, 'down', box.x + 200, box.y + 260);
     await pen(page, 1, 'down', box.x + 300, box.y + 260);
-    await expect(ink(page)).toHaveCount(0);
+    await expect(ink(page)).toHaveCount(2);
 
     // Lifted and put down again, it draws.
     await pen(page, 1, 'gone', box.x + 300, box.y + 260);
     await penStroke(page, 1, [100, 300], [300, 300]);
-    await expect(ink(page)).toHaveCount(1);
+    await expect(ink(page)).toHaveCount(3);
   });
 
   test('undo at a click of the button, and draw nothing for the touch the projector makes up', async ({ page }) => {
@@ -414,7 +415,7 @@ test.describe("an Epson projector's pens", () => {
     await pen(page, 1, 'held', box.x + 200, box.y + 200);
     await pen(page, 1, 'held', box.x + 200, box.y + 260);
     await letGo(page, 1, box.x + 200, box.y + 260);
-    await expect(classInk(page)).toHaveCount(0);
+    await expect(classInk(page)).toHaveCount(2);
     await expectTool(page, 'Pen');
   });
 
@@ -772,10 +773,11 @@ test.describe("an Epson projector's pens, with more than one lesson open", () =>
     await expectTool(page, 'Eraser');
     await pen(page, 1, 'held', outside, box.y + 300);
     await letGo(page, 1, outside, box.y + 300);
-    await expect(ink(page)).toHaveCount(0);
+    // Rubbed through where the pen crossed it.
+    await expect(ink(page)).toHaveCount(2);
     await expectTool(page, 'Pen');
     // Nothing is left under way: the pen draws again.
     await penStroke(page, 1, [100, 300], [300, 300]);
-    await expect(ink(page)).toHaveCount(1);
+    await expect(ink(page)).toHaveCount(3);
   });
 });

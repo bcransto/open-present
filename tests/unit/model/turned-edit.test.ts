@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
-import { LessonDocument, angleOf, edit, footingOf, landing, limitMove, updateObject } from '../../../src/model';
+import { LessonDocument, angleOf, edit, footingOf, inkMiddle, landing, limitMove, updateObject } from '../../../src/model';
+import { turnedAbout } from '../../../src/model/geometry';
 import { facePatch } from '../../../src/model/turn';
 import { footingInClass } from '../../../src/model/in-class';
 import { measureText, run } from '../../helpers/editing';
@@ -440,8 +441,20 @@ describe('a turned stroke of ink, carried by the other editing actions', () => {
 
   it('is rubbed out where it is drawn, and not where it lay before it was turned', () => {
     const { page } = open([standing]);
-    expect(edit.strokesTouched(page(), [190, 120], [210, 120], 2, true)).toEqual(['o1']);
-    expect(edit.strokesTouched(page(), [120, 190], [120, 210], 2, true)).toEqual([]);
+    expect([...edit.rubbedBy(page(), new Map(), [190, 120], [210, 120], 2, true).keys()]).toEqual(['o1']);
+    expect(edit.rubbedBy(page(), new Map(), [120, 190], [120, 210], 2, true).size).toBe(0);
+  });
+
+  it('is left in two parts by a rub across it, each turned as far and drawn where it was', () => {
+    const { doc, page } = open([standing]);
+    // Across it a fifth of the way down, with a reach of 3 either side.
+    run(doc, edit.rubOut(page(), edit.rubbedBy(page(), new Map(), [190, 140], [210, 140], 1, true), () => 'o2'));
+    const [top, bottom] = [byId<InkObject>(page(), 'o1'), byId<InkObject>(page(), 'o2')];
+    expect(top.rotation).toBe(90);
+    expect(bottom.rotation).toBe(90);
+    const drawn = (stroke: InkObject): Array<[number, number]> => stroke.points.map(([x, y]) => turnedAbout([x, y], inkMiddle(stroke.points), 90));
+    expect(drawn(top)).toEqual([[200, 100], [200, 137]]);
+    expect(drawn(bottom)).toEqual([[200, 143], [200, 300]]);
   });
 
   it('is copied turned, by a paste, a duplicate and a drag with Option', () => {

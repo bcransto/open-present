@@ -1,10 +1,10 @@
-import { isTextObject } from '../format';
-import type { AssetMap, LessonObject, Page } from '../format';
+import { isInkObject, isTextObject } from '../format';
+import type { AssetMap, InkPoint, LessonObject, Page } from '../format';
 import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, holdOf, isLocked, rotationOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { handleHold, wordsComeFirst } from './handle-hold';
-import { InkLayer } from './ink-element';
+import { InkLayer, drawInk, drawInkLeft } from './ink-element';
 import { ObjectLayer } from './object-layer';
 import { Overlay } from './overlay';
 import type { HeldPart, ShownHandles } from './overlay';
@@ -69,7 +69,8 @@ export class PageView {
   readonly measureText: TextMeasurer;
 
   readonly #background: PdfBackground;
-  #erasing = new Set<Element>();
+  /** The strokes shown part rubbed out, while the eraser is down: what is left of each, by its id. */
+  #rubbed: ReadonlyMap<string, readonly InkPoint[][]> = new Map();
   readonly #resizeObserver: ResizeObserver;
   #stopWatchingPixelRatio = (): void => {};
   #page: Page | null = null;
@@ -127,6 +128,7 @@ export class PageView {
       this.ink.clear();
       this.overlay.clear();
       this.#coverHeld = null;
+      this.#rubbed = new Map();
     }
     this.#page = page;
     this.#assets = assets;
@@ -137,6 +139,8 @@ export class PageView {
     this.#layout();
     this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
+    // Drawing the page again draws each stroke whole. What the eraser has taken so far stays taken.
+    for (const [id, left] of this.#rubbed) this.#drawRubbed(id, left);
     this.showHandlesOf(this.#handled(page, state), page);
     // Where the window has the cover. One that is being dragged stays where it is held.
     this.#cover = state.cover;
@@ -273,18 +277,27 @@ export class PageView {
   }
 
   /**
-   * Fades the strokes the eraser has touched so far, by their ids, whether
-   * permanent ink or class ink. They are removed when the eraser lifts.
+   * Shows strokes part rubbed out, while the eraser is down: of each, by its
+   * id, only the runs of points that are left, whether it is permanent ink
+   * or class ink. The lesson is not touched. A stroke that was shown so and
+   * is no longer among them is shown whole again, as the lesson has it, and
+   * `null` shows them all whole. The page can be drawn again meanwhile, as
+   * when a save finishes, and they stay as they are shown.
    */
-  markErasing(ids: ReadonlySet<string>): void {
-    for (const element of this.#erasing) element.classList.remove('is-erasing');
-    this.#erasing = new Set();
-    for (const id of ids) {
-      const element = this.objects.elementFor(id) ?? this.ink.pathFor(id);
-      if (!element) continue;
-      element.classList.add('is-erasing');
-      this.#erasing.add(element);
-    }
+  showRubbed(rubbed: ReadonlyMap<string, readonly InkPoint[][]> | null): void {
+    const was = this.#rubbed;
+    this.#rubbed = rubbed ?? new Map();
+    for (const id of was.keys()) if (!this.#rubbed.has(id)) this.#drawRubbed(id, null);
+    for (const [id, left] of this.#rubbed) if (was.get(id) !== left) this.#drawRubbed(id, left);
+  }
+
+  /** Draws what is left of one stroke, or with `null` the stroke as the page has it. One that is no longer on the page is passed over. */
+  #drawRubbed(id: string, left: readonly InkPoint[][] | null): void {
+    const stroke = this.#page && findObject(this.#page, id);
+    const path = this.objects.elementFor(id)?.querySelector('path') ?? this.ink.pathFor(id);
+    if (!stroke || !isInkObject(stroke) || !path) return;
+    if (left) drawInkLeft(path, stroke.width, left);
+    else drawInk(path, stroke);
   }
 
   destroy(): void {

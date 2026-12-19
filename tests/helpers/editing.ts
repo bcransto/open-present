@@ -1,7 +1,8 @@
 import { expect } from 'vitest';
 import { validateLesson } from '../../src/format';
-import type { TextObject } from '../../src/format';
-import type { Command, LessonDocument, TextMeasurer } from '../../src/model';
+import type { Page, TextObject } from '../../src/format';
+import { edit } from '../../src/model';
+import type { Command, LessonDocument, Locks, Rubbed, TextMeasurer } from '../../src/model';
 
 /**
  * What the tests of editing actions share: a stand-in for the screen, and a
@@ -59,4 +60,17 @@ export function run(doc: LessonDocument, command: Command | null): void {
   expect(JSON.stringify(doc.lesson)).toBe(JSON.stringify(before));
   expect(doc.redo()).toBe(true);
   expect(doc.lesson).toEqual(after);
+}
+
+/**
+ * What an eraser leaves of a page's strokes once it has been rubbed along a
+ * path, from each place to the next, as the Eraser tool rubs from one report
+ * of the pointer to the next. One place is an eraser pressed and lifted.
+ */
+export function rubbedAlong(page: Page, path: ReadonlyArray<readonly [number, number]>, radius: number, permanentToo: boolean, locks: Locks = 'kept'): Rubbed {
+  let rubbed: Rubbed = new Map();
+  path.forEach((to, index) => {
+    rubbed = edit.rubbedBy(page, rubbed, path[index - 1] ?? to, to, radius, permanentToo, locks);
+  });
+  return rubbed;
 }

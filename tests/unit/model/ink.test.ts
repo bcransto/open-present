@@ -14,9 +14,15 @@ import {
   penRefused,
   positionOf,
   inkMiddle,
-  inkTouched,
-  strokeTouches,
+  inkRubbed,
+  pieceOf,
+  pointsLeft,
+  toHundredths,
+  DEFAULT_ERASER,
+  ERASER_SIZES,
+  eraserRefused,
 } from '../../../src/model';
+import { turnedAbout } from '../../../src/model/geometry';
 import { sampleLesson } from '../../helpers/sample';
 
 /** A level stroke from (100, 200) to (300, 200), as a mouse would draw it. */
@@ -116,59 +122,122 @@ describe('inkBounds', () => {
   });
 });
 
-describe('strokeTouches', () => {
-  /** An eraser that has not moved. */
-  const at = (x: number, y: number, radius: number, points = level, width = 4): boolean =>
-    strokeTouches(points, width, [x, y], [x, y], radius);
+describe('pointsLeft', () => {
+  /** What an eraser held still leaves of the level stroke. */
+  const at = (x: number, y: number, radius: number, points = level, width = 4): InkPoint[][] | null => pointsLeft(points, width, [x, y], [x, y], radius);
 
-  it('is true on the stroke, and within reach of it', () => {
-    expect(at(200, 200, 0)).toBe(true);
-    expect(at(150, 201.9, 0)).toBe(true);
-    expect(at(150, 206, 5)).toBe(true);
+  it('is the stroke as it was, said as null, when the eraser is beyond reach: to the side or past an end', () => {
+    expect(at(150, 208, 5)).toBeNull();
+    expect(at(310, 200, 5)).toBeNull();
+    expect(at(90, 200, 5)).toBeNull();
+    // Down past the end of the stroke, along it a little way off, and toward it, stopping short.
+    expect(pointsLeft(level, 4, [320, 100], [320, 300], 5)).toBeNull();
+    expect(pointsLeft(level, 4, [100, 215], [300, 215], 5)).toBeNull();
+    expect(pointsLeft(level, 4, [200, 100], [200, 180], 5)).toBeNull();
   });
 
-  it('is false beyond reach, to the side or past an end', () => {
-    expect(at(150, 208, 5)).toBe(false);
-    expect(at(310, 200, 5)).toBe(false);
-    expect(at(90, 200, 5)).toBe(false);
+  it('takes out the part within reach, half the stroke’s width beyond the eraser’s own, and leaves a part each side', () => {
+    // A circle of 6 on a stroke 4 wide clears 8 each way along it.
+    expect(at(150, 200, 6)).toEqual([
+      [[100, 200, 0.5], [142, 200, 0.5]],
+      [[158, 200, 0.5], [200, 200, 0.5], [300, 200, 0.5]],
+    ]);
   });
 
-  it('measures to the line between points, not just to the points', () => {
-    const long: InkPoint[] = [[0, 0, 0.5], [1000, 0, 0.5]];
-    expect(at(500, 3, 3, long, 2)).toBe(true);
+  it('cuts where the edge of the eraser meets the middle of the stroke, when it is held to one side', () => {
+    // 6 below the stroke with a reach of 10: 8 each way along it.
+    expect(at(150, 206, 8)).toEqual([
+      [[100, 200, 0.5], [142, 200, 0.5]],
+      [[158, 200, 0.5], [200, 200, 0.5], [300, 200, 0.5]],
+    ]);
   });
 
-  it('catches a stroke the eraser crossed between two reports of where it was', () => {
-    // Straight down through the stroke, starting and ending well clear of it.
-    expect(strokeTouches(level, 4, [200, 100], [200, 300], 1)).toBe(true);
-    expect(strokeTouches(level, 4, [200, 300], [200, 100], 1)).toBe(true);
-    // A slanting pass that crosses it.
-    expect(strokeTouches(level, 4, [120, 150], [280, 250], 1)).toBe(true);
+  it('leaves one part when an end is rubbed out', () => {
+    expect(at(100, 200, 6)).toEqual([[[108, 200, 0.5], [200, 200, 0.5], [300, 200, 0.5]]]);
+    expect(at(302, 200, 6)).toEqual([[[100, 200, 0.5], [200, 200, 0.5], [294, 200, 0.5]]]);
   });
 
-  it('does not catch a stroke the eraser passed beside', () => {
-    // Down past the end of the stroke.
-    expect(strokeTouches(level, 4, [320, 100], [320, 300], 5)).toBe(false);
-    // Along it, a little way off.
-    expect(strokeTouches(level, 4, [100, 215], [300, 215], 5)).toBe(false);
-    // Toward it, stopping short.
-    expect(strokeTouches(level, 4, [200, 100], [200, 180], 5)).toBe(false);
+  it('takes a point of the stroke with the part round it, and cuts in the lines either side', () => {
+    expect(at(200, 200, 6)).toEqual([
+      [[100, 200, 0.5], [192, 200, 0.5]],
+      [[208, 200, 0.5], [300, 200, 0.5]],
+    ]);
   });
 
-  it('catches a stroke the eraser ran along within reach', () => {
-    expect(strokeTouches(level, 4, [100, 206], [300, 206], 5)).toBe(true);
+  it('takes out what the eraser crossed between two reports of where it was', () => {
+    // Straight down through the stroke, starting and ending well clear of it, either way.
+    const crossed = [
+      [[100, 200, 0.5], [197, 200, 0.5]],
+      [[203, 200, 0.5], [300, 200, 0.5]],
+    ];
+    expect(pointsLeft(level, 4, [200, 100], [200, 300], 1)).toEqual(crossed);
+    expect(pointsLeft(level, 4, [200, 300], [200, 100], 1)).toEqual(crossed);
   });
 
-  it('works for a dot', () => {
+  it('takes out all it ran along, and leaves nothing of a stroke it ran the length of', () => {
+    expect(pointsLeft(level, 4, [150, 206], [250, 206], 8)).toEqual([
+      [[100, 200, 0.5], [142, 200, 0.5]],
+      [[258, 200, 0.5], [300, 200, 0.5]],
+    ]);
+    expect(pointsLeft(level, 4, [100, 206], [300, 206], 5)).toEqual([]);
+  });
+
+  it('cuts a slanting stroke where it goes into the eraser’s reach and where it comes out', () => {
+    const slanting: InkPoint[] = [[0, 0, 0.5], [30, 40, 0.5]];
+    // Reach 5 about the middle, (15, 20): a tenth of the way along each side.
+    expect(pointsLeft(slanting, 2, [15, 20], [15, 20], 4)).toEqual([
+      [[0, 0, 0.5], [12, 16, 0.5]],
+      [[18, 24, 0.5], [30, 40, 0.5]],
+    ]);
+  });
+
+  it('gives a new end the pressure the pen had there, between the points either side', () => {
+    const pressed: InkPoint[] = [[0, 0, 0.2], [100, 0, 0.6]];
+    expect(pointsLeft(pressed, 2, [50, 0], [50, 0], 24)).toEqual([
+      [[0, 0, 0.2], [25, 0, 0.3]],
+      [[75, 0, 0.5], [100, 0, 0.6]],
+    ]);
+  });
+
+  it('puts a new end on the hundredths', () => {
+    const [before, after] = pointsLeft([[0, 0, 0.5], [100, 0, 0.5]], 2, [50, 2], [50, 2], 3)!;
+    // Reach 4, 2 off the line: the cut is the square root of 12 each way.
+    expect(before!.at(-1)).toEqual([46.54, 0, 0.5]);
+    expect(after![0]).toEqual([53.46, 0, 0.5]);
+  });
+
+  it('leaves no part that has no length', () => {
+    // The first point is just in reach, and so is all of the stroke up to a thousandth short of the second.
+    expect(pointsLeft([[0, 0, 0.5], [10, 0, 0.5], [20, 0, 0.5]], 2, [0, 0], [0, 0], 8.999)).toEqual([[[10, 0, 0.5], [20, 0, 0.5]]]);
+  });
+
+  it('says a stroke is as it was when all that is in reach is less than a hundredth of it', () => {
+    // What is in reach is too short to move the end on the hundredths.
+    expect(pointsLeft([[0, 0, 0.5], [10, 0, 0.5]], 2, [-4.002, 0], [-4.002, 0], 3.005)).toBeNull();
+  });
+
+  it('takes a dot whole, or leaves it', () => {
     const dot: InkPoint[] = [[100, 200, 0.5]];
-    expect(at(103, 200, 2, dot)).toBe(true);
-    expect(at(110, 200, 2, dot)).toBe(false);
-    expect(strokeTouches(dot, 4, [100, 150], [100, 250], 1)).toBe(true);
-    expect(strokeTouches(dot, 4, [120, 150], [120, 250], 1)).toBe(false);
+    expect(at(103, 200, 2, dot)).toEqual([]);
+    expect(at(110, 200, 2, dot)).toBeNull();
+    expect(pointsLeft(dot, 4, [100, 150], [100, 250], 1)).toEqual([]);
+    expect(pointsLeft(dot, 4, [120, 150], [120, 250], 1)).toBeNull();
   });
 
-  it('is false for no points at all', () => {
-    expect(strokeTouches([], 4, [0, 0], [0, 0], 100)).toBe(false);
+  it('takes two points in one place as it takes a dot', () => {
+    const twice: InkPoint[] = [[100, 200, 0.5], [100, 200, 0.5]];
+    expect(at(103, 200, 2, twice)).toEqual([]);
+    expect(at(110, 200, 2, twice)).toBeNull();
+  });
+
+  it('is as it was for no points at all', () => {
+    expect(pointsLeft([], 4, [0, 0], [0, 0], 100)).toBeNull();
+  });
+
+  it('does not alter the points it is given', () => {
+    const points = structuredClone(level);
+    at(150, 200, 6, points);
+    expect(points).toEqual(level);
   });
 });
 
@@ -243,27 +312,101 @@ describe('addPenPoint', () => {
   });
 });
 
-describe('rubbing out a turned stroke', () => {
-  /** Level from (100, 200) to (300, 200), then turned a quarter turn about its middle, (200, 200): it stands from (200, 100) to (200, 300). */
-  const stroke: InkObject = { id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 4, points: [[100, 200, 0.5], [300, 200, 0.5]], rotation: 90 };
+describe('rubbing out part of a stroke of ink', () => {
+  const stroke: InkObject = { id: 'o1', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 4, points: level };
 
-  it('goes by where the stroke is drawn, not where its points were put down', () => {
-    // Across where it now stands.
-    expect(inkTouched(stroke, [190, 120], [210, 120], 1)).toBe(true);
-    // Across where it lay before it was turned.
-    expect(inkTouched(stroke, [120, 190], [120, 210], 1)).toBe(false);
-    // An eraser held still on its top end.
-    expect(inkTouched(stroke, [200, 101], [200, 101], 1)).toBe(true);
+  it('gives back the very parts it was given when the eraser touches none of them', () => {
+    const left = [stroke.points];
+    expect(inkRubbed(stroke, left, [150, 250], [160, 250], 6)).toBe(left);
   });
 
-  it('is as it always was for a stroke that is not turned', () => {
-    const level: InkObject = { ...stroke, rotation: undefined };
-    expect(inkTouched(level, [120, 190], [120, 210], 1)).toBe(true);
-    expect(inkTouched(level, [190, 120], [210, 120], 1)).toBe(false);
+  it('rubs out of what an earlier pass left, so that a rub is many passes one after another', () => {
+    const once = inkRubbed(stroke, [stroke.points], [150, 200], [150, 200], 6);
+    const twice = inkRubbed(stroke, once, [250, 200], [250, 200], 6);
+    expect(twice).toEqual([
+      [[100, 200, 0.5], [142, 200, 0.5]],
+      [[158, 200, 0.5], [200, 200, 0.5], [242, 200, 0.5]],
+      [[258, 200, 0.5], [300, 200, 0.5]],
+    ]);
+    // The part the second pass did not touch is the very one the first left.
+    expect(twice[0]).toBe(once[0]);
   });
 
-  it('is in the middle of the box round its points that it turns', () => {
-    expect(inkMiddle([[100, 200, 0.5], [300, 260, 0.5], [120, 180, 0.5]])).toEqual([200, 220]);
+  it('leaves no parts of a stroke rubbed out bit by bit', () => {
+    let left: readonly InkPoint[][] = [stroke.points];
+    for (let x = 90; x <= 310; x += 5) left = inkRubbed(stroke, left, [x, 200], [x, 200], 6);
+    expect(left).toEqual([]);
+  });
+
+  describe('that is turned', () => {
+    /** Level from (100, 200) to (300, 200), then turned a quarter turn about its middle, (200, 200): it stands from (200, 100) to (200, 300). */
+    const turned: InkObject = { ...stroke, points: [[100, 200, 0.5], [300, 200, 0.5]], rotation: 90 };
+
+    it('goes by where the stroke is drawn, not where its points were put down', () => {
+      const left = [turned.points];
+      // Across where it lay before it was turned.
+      expect(inkRubbed(turned, left, [120, 190], [120, 210], 1)).toBe(left);
+      // Across where it now stands, a fifth of the way down it. The parts are in the points' own frame.
+      expect(inkRubbed(turned, left, [190, 140], [210, 140], 1)).toEqual([
+        [[100, 200, 0.5], [137, 200, 0.5]],
+        [[143, 200, 0.5], [300, 200, 0.5]],
+      ]);
+    });
+
+    it('is in the middle of the box round its points that it turns', () => {
+      expect(inkMiddle([[100, 200, 0.5], [300, 260, 0.5], [120, 180, 0.5]])).toEqual([200, 220]);
+    });
+
+    it('makes a part into a stroke that is drawn where the part was: turned as far, about a middle of its own', () => {
+      // The top part, as it stands: from (200, 100) to (200, 137). Its own middle is (200, 118.5).
+      const points = pieceOf(turned, [[100, 200, 0.5], [137, 200, 0.5]]);
+      expect(points).toEqual([[181.5, 118.5, 0.5], [218.5, 118.5, 0.5]]);
+      const middle = inkMiddle(points);
+      expect(turnedAbout([181.5, 118.5], middle, 90)).toEqual([200, 100]);
+      expect(turnedAbout([218.5, 118.5], middle, 90)).toEqual([200, 137]);
+    });
+
+    it('moves a part by whole hundredths, so that it keeps its shape, and is drawn within half a hundredth each way of where it was', () => {
+      const slanted: InkObject = { ...stroke, points: [[100, 200, 0.5], [163.37, 241.11, 0.7], [300, 260, 0.5]], rotation: 33 };
+      const run: InkPoint[] = [[120.55, 213.33, 0.5], [163.37, 241.11, 0.7], [200.01, 246.17, 0.6]];
+      const points = pieceOf(slanted, run);
+      const [dx, dy] = [points[0]![0] - run[0]![0], points[0]![1] - run[0]![1]];
+      points.forEach((point, index) => {
+        expect(point[0]).toBeCloseTo(run[index]![0] + dx, 9);
+        expect(point[1]).toBeCloseTo(run[index]![1] + dy, 9);
+        expect(point[2]).toBe(run[index]![2]);
+        expect(toHundredths(point[0])).toBe(point[0]);
+        expect(toHundredths(point[1])).toBe(point[1]);
+        const [wasX, wasY] = turnedAbout([run[index]![0], run[index]![1]], inkMiddle(slanted.points), 33);
+        const [isX, isY] = turnedAbout([point[0], point[1]], inkMiddle(points), 33);
+        expect(Math.abs(isX - wasX)).toBeLessThanOrEqual(0.005 + 1e-9);
+        expect(Math.abs(isY - wasY)).toBeLessThanOrEqual(0.005 + 1e-9);
+      });
+    });
+  });
+
+  it('makes a part of a stroke that is not turned into a stroke with the very points of the part', () => {
+    const run: InkPoint[] = [[100, 200, 0.5], [142, 200, 0.5]];
+    expect(pieceOf(stroke, run)).toBe(run);
+    expect(pieceOf({ ...stroke, rotation: 0 }, run)).toBe(run);
+  });
+});
+
+describe('the eraser’s sizes', () => {
+  it('are three, and it starts on one of them', () => {
+    expect(ERASER_SIZES.map((size) => size.name)).toEqual(['Small', 'Medium', 'Large']);
+    expect(ERASER_SIZES.map((size) => size.value)).toContain(DEFAULT_ERASER);
+  });
+
+  it('are each bigger than the last', () => {
+    const values = ERASER_SIZES.map((size) => size.value);
+    expect(values).toEqual([...values].sort((a, b) => a - b));
+    expect(new Set(values).size).toBe(3);
+  });
+
+  it('are the only ones: any other is refused, with the ones there are', () => {
+    for (const { value } of ERASER_SIZES) expect(eraserRefused(value)).toBeNull();
+    for (const size of [0, 7, -4, '10', null, undefined]) expect(eraserRefused(size)).toBe('size must be one of the eraser’s sizes: 4 (Small), 10 (Medium), 24 (Large).');
   });
 });
 

@@ -17,7 +17,11 @@ export const HIGHEST_STACKING_NUMBER = 90_000;
  *
  * Only when the numbers held no longer run upwards, as after a reorder, or
  * there is no room between two of them for something new, is everything
- * numbered afresh from 0.
+ * numbered afresh from 0. A stroke of permanent ink rubbed through the
+ * middle is one such: what is left beyond the cut is a new object straight
+ * above the stroke, with no number free between that and the next. That is
+ * once for a rub, when the eraser lifts, and only while preparing: class ink
+ * is not stacked by these numbers.
  *
  * @param held the number each thing has now, bottom first, or -1 for one that has none yet
  */

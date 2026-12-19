@@ -152,10 +152,13 @@ test.describe('while preparing', () => {
     expect(await touchedBy(page, () => dragOnPage(page, [60, 110], [300, 115]))).toEqual([`o${STROKES + 4}`]);
   });
 
-  test('rubbing out one stroke touches only that stroke', async ({ page }) => {
+  test('rubbing through one stroke touches that stroke and the stroke made of what is left beyond the cut, and restacks the objects above them', async ({ page }) => {
     await page.keyboard.press('e');
-    // Across the first stroke of permanent ink, and nothing else.
-    expect(await touchedBy(page, () => dragOnPage(page, [100, 126], [100, 139]))).toEqual(['o4']);
+    // Across the first stroke of permanent ink, and nothing else. What is left beyond the cut is a new object
+    // straight above it, and there is no stacking number between it and the next, so each object above is
+    // given a new one: see stacking.ts. Nothing under it is touched, and no class ink.
+    const strokes = Array.from({ length: STROKES + 1 }, (_, index) => `o${index + 4}`);
+    expect(await touchedBy(page, () => dragOnPage(page, [100, 126], [100, 139]))).toEqual(strokes);
   });
 
   test('locking a box by its padlock touches only the box', async ({ page }) => {
@@ -179,9 +182,9 @@ test.describe('while teaching', () => {
     expect(await touchedBy(page, () => dragOnPage(page, [60, 110], [300, 115]))).toEqual([`k${STROKES + 1}`]);
   });
 
-  test('rubbing out one stroke touches only that stroke', async ({ page }) => {
+  test('rubbing through one stroke touches only that stroke, and the stroke made of what is left beyond the cut', async ({ page }) => {
     await page.keyboard.press('e');
-    expect(await touchedBy(page, () => dragOnPage(page, [370, 126], [370, 139]))).toEqual(['k1']);
+    expect(await touchedBy(page, () => dragOnPage(page, [370, 126], [370, 139]))).toEqual(['k1', `k${STROKES + 1}`]);
   });
 
   test('drawing a shape touches only the new shape', async ({ page }) => {

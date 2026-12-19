@@ -132,13 +132,15 @@ test.describe('a finger', () => {
     expect(await scrollTop(page)).toBe(0);
   });
 
-  test('with the Eraser, removes the stroke it is dragged across', async ({ page }) => {
+  test('with the Eraser, rubs through the stroke it is dragged across, and rubs it out when dragged along it', async ({ page }) => {
     await page.keyboard.press('b');
     await fingerDrag(page, [150, 300], [400, 300]);
     await expect(page.locator('.op-ink')).toHaveCount(1);
 
     await page.keyboard.press('e');
     await fingerDrag(page, [280, 220], [280, 380]);
+    await expect(page.locator('.op-ink')).toHaveCount(2);
+    await fingerDrag(page, [140, 300], [410, 300]);
 
     await expect(page.locator('.op-ink')).toHaveCount(0);
     expect(await scrollTop(page)).toBe(0);

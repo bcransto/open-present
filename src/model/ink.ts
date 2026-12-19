@@ -151,60 +151,238 @@ function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: n
 
 type Point = readonly [number, number, ...number[]];
 
-/** Which side of the line from a to b the point c is on: positive, negative, or 0 for on it. */
-function side(a: Point, b: Point, c: Point): number {
-  return Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+/** A part of the line from one point to the next, by how far along it runs: 0 at the first point and 1 at the second. */
+type Span = readonly [from: number, to: number];
+
+/** The part of a line, from `a` by `d` for each 1 along it, that is within a distance of a point. `null` if none is. */
+function spanNear(a: Point, d: readonly [number, number], centre: readonly [number, number], reach: number): Span | null {
+  const ox = a[0] - centre[0];
+  const oy = a[1] - centre[1];
+  const squared = d[0] * d[0] + d[1] * d[1];
+  const half = ox * d[0] + oy * d[1];
+  const inside = half * half - squared * (ox * ox + oy * oy - reach * reach);
+  if (inside <= 0) return null;
+  const root = Math.sqrt(inside);
+  return [(-half - root) / squared, (-half + root) / squared];
 }
 
-/** How close two line segments come to each other. 0 if they cross. */
-function distanceBetweenSegments(a: Point, b: Point, c: Point, d: Point): number {
-  const crossing = side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
-  if (crossing) return 0;
-  return Math.min(
-    distanceToSegment(a[0], a[1], c[0], c[1], d[0], d[1]),
-    distanceToSegment(b[0], b[1], c[0], c[1], d[0], d[1]),
-    distanceToSegment(c[0], c[1], a[0], a[1], b[0], b[1]),
-    distanceToSegment(d[0], d[1], a[0], a[1], b[0], b[1]),
-  );
+/** The part of a line where a number that starts at `start` and grows by `step` for each 1 along it is from `least` to `most`. */
+function spanBetween(start: number, step: number, least: number, most: number): Span | null {
+  if (step === 0) return start >= least && start <= most ? [-Infinity, Infinity] : null;
+  const one = (least - start) / step;
+  const other = (most - start) / step;
+  return one < other ? [one, other] : [other, one];
 }
 
 /**
- * True if a circle touches a stroke anywhere along the straight line it
- * travelled. This is how the eraser decides which strokes it went over. The
- * pointer is only reported now and then, so checking the places it was
+ * The part of the line from `a` to `b` that is within a distance of the line
+ * from `from` to `to`, or `null` if none of it is. It is one part and never
+ * two: how far a point is from a straight line grows either side of where it
+ * is least, all the way along another straight line.
+ *
+ * What is within reach of the line is what is within reach of either of its
+ * ends, or between them and within reach of it to the side. Each of those is
+ * one part, and together they are one part too, so it runs from where the
+ * first begins to where the last ends.
+ */
+function spanInReach(a: Point, b: Point, from: readonly [number, number], to: readonly [number, number], reach: number): Span | null {
+  const d = [b[0] - a[0], b[1] - a[1]] as const;
+  const spans = [spanNear(a, d, from, reach), spanNear(a, d, to, reach)];
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (length > 0) {
+    const ux = (to[0] - from[0]) / length;
+    const uy = (to[1] - from[1]) / length;
+    const ox = a[0] - from[0];
+    const oy = a[1] - from[1];
+    const along = spanBetween(ox * ux + oy * uy, d[0] * ux + d[1] * uy, 0, length);
+    const beside = spanBetween(ox * uy - oy * ux, d[0] * uy - d[1] * ux, -reach, reach);
+    if (along && beside && Math.max(along[0], beside[0]) < Math.min(along[1], beside[1])) {
+      spans.push([Math.max(along[0], beside[0]), Math.min(along[1], beside[1])]);
+    }
+  }
+  const found = spans.filter((span) => span !== null);
+  if (found.length === 0) return null;
+  const start = Math.max(0, Math.min(...found.map((span) => span[0])));
+  const end = Math.min(1, Math.max(...found.map((span) => span[1])));
+  return start < end ? [start, end] : null;
+}
+
+/** The point of a stroke that is so far along the line from one of its points to the next, as it is stored, with the pressure the pen had there. */
+function pointAlong(a: InkPoint, b: InkPoint, along: number): InkPoint {
+  return inkPoint(a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along, a[2] + (b[2] - a[2]) * along);
+}
+
+const samePlace = (a: InkPoint, b: InkPoint): boolean => a[0] === b[0] && a[1] === b[1];
+
+/**
+ * What is left of a stroke's points once a circle has been rubbed over them
+ * along the straight line it travelled: the runs of points either side of
+ * what it took, in the order the stroke was drawn, and none if it took it
+ * all. `null` if the circle did not touch the stroke, which is as it was.
+ * This is the eraser's rule: it takes only what it touches.
+ *
+ * The circle takes the stroke where it touches the ink as it is drawn, which
+ * is half the stroke's width either side of its points. So what is left ends
+ * where a round end, as wide as the stroke, just touches the circle. The
+ * stroke is taken to be as wide as a mouse draws it all the way along: a pen
+ * that pressed hard drew wider, and the eraser has to come that much closer.
+ *
+ * The pointer is only reported now and then, so the circle is rubbed along
+ * the whole line from where it was last. Checking only the places it was
  * reported would let a quick drag jump clean over a stroke.
+ *
+ * A new end is put on the hundredths, as every point of ink is, with the
+ * pressure the pen had there. A part left with no length is not kept: it
+ * would be a dot the pen never made. So a stroke is as it was, too, when
+ * what is within reach is too short to move its end on the hundredths.
  *
  * @param from where the circle's middle was last
  * @param to where it is now. Give the same point twice for a circle that has not moved.
  * @param radius the circle's radius, in points
  */
-export function strokeTouches(
+export function pointsLeft(
   points: readonly InkPoint[],
   width: number,
   from: readonly [number, number],
   to: readonly [number, number],
   radius: number,
-): boolean {
+): InkPoint[][] | null {
   const reach = width / 2 + radius;
   const [first] = points;
-  if (!first) return false;
-  if (points.length === 1) return distanceToSegment(first[0], first[1], from[0], from[1], to[0], to[1]) <= reach;
+  if (!first) return null;
+  if (isOutOfReach(points, from, to, reach)) return null;
+  // A dot, however many times it was put down, is taken whole or left.
+  if (points.every((point) => samePlace(point, first))) return distanceToSegment(first[0], first[1], from[0], from[1], to[0], to[1]) <= reach ? [] : null;
+
+  const runs: InkPoint[][] = [];
+  let run: InkPoint[] = [first];
+  let touched = false;
+  /** Ends the run under way. One with no length is dropped. */
+  const endRun = (): void => {
+    if (run.length > 1) runs.push(run);
+    run = [];
+  };
+  /** Adds a point to the run under way, unless it is where the run already ends. */
+  const add = (point: InkPoint): void => {
+    const last = run.at(-1);
+    if (!last || !samePlace(last, point)) run.push(point);
+  };
+
   for (let i = 1; i < points.length; i++) {
-    if (distanceBetweenSegments(from, to, points[i - 1]!, points[i]!) <= reach) return true;
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const taken = samePlace(a, b) ? null : spanInReach(a, b, from, to, reach);
+    if (!taken) {
+      add(b);
+      continue;
+    }
+    touched = true;
+    if (taken[0] > 0) add(pointAlong(a, b, taken[0]));
+    endRun();
+    if (taken[1] < 1) {
+      add(pointAlong(a, b, taken[1]));
+      add(b);
+    }
   }
-  return false;
+  endRun();
+  if (!touched) return null;
+  // Rounding can leave every point where it was.
+  const [only] = runs;
+  const same = runs.length === 1 && only!.length === points.length && only!.every((point, index) => samePlace(point, points[index]!));
+  return same ? null : runs;
+}
+
+/** True if no point of a stroke is near enough the line a circle travelled for the circle to reach it, which is quick to say and true of most strokes on a page. */
+function isOutOfReach(points: readonly InkPoint[], from: readonly [number, number], to: readonly [number, number], reach: number): boolean {
+  const left = Math.min(from[0], to[0]) - reach;
+  const right = Math.max(from[0], to[0]) + reach;
+  const top = Math.min(from[1], to[1]) - reach;
+  const bottom = Math.max(from[1], to[1]) + reach;
+  let allLeft = true;
+  let allRight = true;
+  let allAbove = true;
+  let allBelow = true;
+  for (const [x, y] of points) {
+    allLeft &&= x < left;
+    allRight &&= x > right;
+    allAbove &&= y < top;
+    allBelow &&= y > bottom;
+  }
+  return allLeft || allRight || allAbove || allBelow;
 }
 
 /**
- * True if a circle touches a stroke of ink as it is drawn, anywhere along
- * the straight line the circle travelled: see `strokeTouches`. A stroke that
+ * What is left of a stroke of ink that is being rubbed out, once a circle
+ * has been rubbed along a straight line: see `pointsLeft`. A rub is many such
+ * lines one after another, so this takes what the ones before it left, and
+ * gives back the very same list if this one touched none of it.
+ *
+ * The parts are runs of points as the stroke's own points are. A stroke that
  * is turned keeps its points where they were put down, so the circle's path
  * is turned back the same amount about the stroke's middle, and met with the
- * points there.
+ * points there. `pieceOf` makes a part into a stroke of its own.
+ *
+ * @param left what is left of the stroke so far: its own points, in a list, before anything has touched it
  */
-export function inkTouched(stroke: InkObject, from: readonly [number, number], to: readonly [number, number], radius: number): boolean {
+export function inkRubbed(
+  stroke: InkObject,
+  left: readonly InkPoint[][],
+  from: readonly [number, number],
+  to: readonly [number, number],
+  radius: number,
+): readonly InkPoint[][] {
   const rotation = stroke.rotation ?? 0;
-  if (rotation === 0) return strokeTouches(stroke.points, stroke.width, from, to, radius);
-  const middle = inkMiddle(stroke.points);
-  return strokeTouches(stroke.points, stroke.width, turnedAbout(from, middle, -rotation), turnedAbout(to, middle, -rotation), radius);
+  const middle = rotation === 0 ? null : inkMiddle(stroke.points);
+  const start = middle ? turnedAbout(from, middle, -rotation) : from;
+  const end = middle ? turnedAbout(to, middle, -rotation) : to;
+  let touched = false;
+  const parts = left.flatMap((run) => {
+    const now = pointsLeft(run, stroke.width, start, end, radius);
+    if (now === null) return [run];
+    touched = true;
+    return now;
+  });
+  return touched ? parts : left;
+}
+
+/**
+ * The points of a stroke made from a part of another: a run of the points
+ * that `inkRubbed` left of it. The new stroke is drawn where the part was.
+ *
+ * For a stroke that is not turned those are the very points of the part. A
+ * turned stroke is turned about the middle of its own points, and a part of
+ * it has a middle of its own. So the part is moved to where turning it about
+ * that middle, as far as the stroke was turned, draws it where it was: by as
+ * far as the stroke's turn carries the part's middle.
+ *
+ * It is moved by whole hundredths, so that every point stays on them and the
+ * part keeps its shape exactly. It is then drawn within half a hundredth of
+ * a point, each way, of where it was.
+ */
+export function pieceOf(stroke: InkObject, run: InkPoint[]): InkPoint[] {
+  const rotation = stroke.rotation ?? 0;
+  if (rotation === 0) return run;
+  const middle = inkMiddle(run);
+  const drawnAt = turnedAbout(middle, inkMiddle(stroke.points), rotation);
+  const dx = round(drawnAt[0] - middle[0]);
+  const dy = round(drawnAt[1] - middle[1]);
+  return run.map(([x, y, pressure]) => [round(x + dx), round(y + dy), pressure]);
+}
+
+/** The eraser's sizes: how far from its middle it reaches, in points on the page. */
+export const ERASER_SIZES: ReadonlyArray<{ value: number; name: string }> = [
+  { value: 4, name: 'Small' },
+  { value: 10, name: 'Medium' },
+  { value: 24, name: 'Large' },
+];
+
+export const DEFAULT_ERASER = 10;
+
+/**
+ * Why a size is not one the eraser has, in words for whoever asked for it,
+ * or `null` if it is. The eraser comes in the sizes above, and in no others.
+ */
+export function eraserRefused(size: unknown): string | null {
+  if (ERASER_SIZES.some((each) => each.value === size)) return null;
+  return `size must be one of the eraser’s sizes: ${ERASER_SIZES.map(({ value, name }) => `${value} (${name})`).join(', ')}.`;
 }

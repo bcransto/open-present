@@ -87,7 +87,7 @@ export function cursorFor(handle: string, turned: number): string {
  * What is drawn over the page while something is being done to it, and is no
  * part of the lesson: the box being dragged to select with, the handles the
  * one selected object is resized and turned by, the copies a drag is about to
- * leave, the corners of a polygon being drawn, and the revealer's cover while teaching. It lies above every object,
+ * leave, the corners of a polygon being drawn, the ring round the eraser, and the revealer's cover while teaching. It lies above every object,
  * the class ink and a text box being typed in. Only a handle, the words of a
  * selected text box when they are short, which lie over its handles, and the cover take a press:
  * the rest lets it through to the page. At rest, with nothing
@@ -114,6 +114,8 @@ export class Overlay {
   #guide: SVGSVGElement | null = null;
   /** The lines that show what a drag is lined up with, while there are any. */
   #lines: SVGSVGElement | null = null;
+  /** The ring that shows how far the eraser reaches, while it is down. */
+  #eraser: HTMLDivElement | null = null;
 
   constructor(surface: HTMLElement) {
     this.#element = document.createElement('div');
@@ -347,6 +349,32 @@ export class Overlay {
   }
 
   /**
+   * Shows how far the eraser reaches, as a ring about where it is, or takes
+   * the ring away when given `null`.
+   *
+   * @param at the eraser's middle on the page, in points
+   * @param radius how far it reaches, in points
+   */
+  showEraser(at: readonly [x: number, y: number] | null, radius = 0): void {
+    if (!at) {
+      this.#eraser?.remove();
+      this.#eraser = null;
+      return;
+    }
+    if (!this.#eraser) {
+      this.#eraser = document.createElement('div');
+      this.#eraser.className = 'op-eraser';
+      // Under the revealer's cover, if there is one: the ring does not show on the cover.
+      this.#element.insertBefore(this.#eraser, this.#cover);
+    }
+    const style = this.#eraser.style;
+    style.left = `${at[0] - radius}px`;
+    style.top = `${at[1] - radius}px`;
+    style.width = `${radius * 2}px`;
+    style.height = `${radius * 2}px`;
+  }
+
+  /**
    * Shows the revealer's cover over a part of the page, or takes it away
    * when given `null`. Unlike the rest of what is here, the cover takes a
    * press anywhere on it, so that nothing under it does.
@@ -384,6 +412,7 @@ export class Overlay {
     this.showCopies(null);
     this.showPolygonGuide(null);
     this.showAlignmentLines([]);
+    this.showEraser(null);
     this.showCover(null);
   }
 }

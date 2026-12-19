@@ -223,22 +223,36 @@ describe('a step for each thing a person can do in the app', () => {
     );
   });
 
-  it('rubs out strokes of either kind, and nothing that is not ink', () => {
+  it('rubs ink out along a path, of both kinds or only of class ink, and takes only what the eraser touches', () => {
     const context = built();
     runSteps(context, [
-      { do: 'drawStroke', points: [[10, 10], [20, 20]] },
-      { do: 'drawStroke', ink: 'class', points: [[5, 5], [9, 9]] },
-      { do: 'drawStroke', ink: 'class', points: [[50, 5], [90, 9]] },
+      { do: 'drawStroke', points: [[10, 10], [110, 10]] },
+      { do: 'drawStroke', ink: 'class', points: [[10, 40], [110, 40]] },
+      { do: 'drawStroke', ink: 'class', points: [[200, 5], [200, 6]] },
     ]);
-    expect(() => runSteps(context, [{ do: 'eraseStrokes', ids: ['k1', 'o1'] }])).toThrow('"o1" is not ink.');
-    expect(() => runSteps(context, [{ do: 'eraseStrokes', ids: ['k9'] }])).toThrow('There is no stroke "k9" on this page.');
-    expect(did(context, [{ do: 'eraseStrokes', ids: ['o4', 'k1'] }])).toEqual(['Erase']);
-    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3', 'k2']);
+    // Down across both lines with the small eraser, as while teaching: only the class ink is cut, and what is left beyond the cut is a stroke of its own.
+    expect(runSteps(context, [{ do: 'rubOut', path: [[60, 0], [60, 60]], size: 4, inClass: true }])).toEqual([{ step: 'rubOut', did: 'Erase', ids: ['k3'] }]);
+    expect(object<InkObject>(context, 'k1').points).toEqual([[10, 40, 0.5], [54.5, 40, 0.5]]);
+    expect(object<InkObject>(context, 'k3')).toEqual({ ...object<InkObject>(context, 'k1'), id: 'k3', points: [[65.5, 40, 0.5], [110, 40, 0.5]] });
+    expect(object<InkObject>(context, 'o4').points).toEqual([[10, 10, 0.5], [110, 10, 0.5]]);
+    // The same again as while preparing takes the permanent ink too, and has nothing more to take from the class ink.
+    expect(runSteps(context, [{ do: 'rubOut', path: [[60, 0], [60, 60]], size: 4 }])).toEqual([{ step: 'rubOut', did: 'Erase', ids: ['o5'] }]);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'k1', 'k3', 'k2']);
+    // One place is an eraser pressed and lifted. It is the middle size unless the step says, and what has nothing left is gone.
+    expect(runSteps(context, [{ do: 'rubOut', path: [[210, 5]] }])).toEqual([{ step: 'rubOut', did: 'Erase', ids: [] }]);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'k1', 'k3']);
+    // It takes only ink: straight through the question, the button and its answer.
+    expect(runSteps(context, [{ do: 'rubOut', path: [[60, 100], [60, 400]], size: 24 }])).toEqual([{ step: 'rubOut', did: null, ids: [] }]);
+
+    expect(() => runSteps(context, [{ do: 'rubOut', path: [[60, 0]], size: 7 }])).toThrow('size must be one of the eraser’s sizes: 4 (Small), 10 (Medium), 24 (Large).');
+    for (const path of [[], [[60]], [[60, 0], [1, 2, 3]], [['60', 0]], 'across'] as unknown as Array<Array<[number, number]>>) {
+      expect(() => runSteps(context, [{ do: 'rubOut', path }])).toThrow('path must be a list with at least one place, each as [x, y].');
+    }
 
     // Clearing the class ink takes only the ink on the class layer.
     runSteps(context, [{ do: 'addShape', inClass: true, box: { x: 300, y: 300, width: 40, height: 40 } }]);
     expect(did(context, [{ do: 'wipeClassInk' }, { do: 'wipeClassInk' }])).toEqual(['Clear Class Ink', null]);
-    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3', 'o5']);
+    expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'o6']);
   });
 
   it('moves objects together, as a drag does, and no further than a drag could', () => {
@@ -692,7 +706,7 @@ describe('a step for each thing a person can do in the app', () => {
       [{ do: 'shiftObjects', ids: ['o1', 'o2'], shift: 'front' }, '"o2" is locked, so it cannot be reordered.'],
       [{ do: 'restackObjects', ids: ['o1', 'o2'], layer: 'base', index: 0 }, '"o2" is locked, so it cannot be reordered.'],
       [{ do: 'deleteObjects', ids: ['o2'] }, '"o2" is locked, so it cannot be deleted.'],
-      [{ do: 'eraseStrokes', ids: ['o4'] }, '"o4" is locked, so it cannot be rubbed out.'],
+      [{ do: 'rubOut', path: [[15, 0], [15, 30]] }, '"o4" is locked, so it cannot be rubbed out.'],
     ];
     const before = JSON.stringify(context.doc.lesson);
     for (const [step, message] of refusals) expect(() => runSteps(context, [step]), step.do).toThrow(message);
@@ -727,7 +741,7 @@ describe('a step for each thing a person can do in the app', () => {
       [{ do: 'restackObjects', ids: ['o1', 'o2'], layer: 'base', index: 0 }, ['o1', 'o2']],
       [{ do: 'deleteObjects', ids: ['o2'] }, ['o2'], []],
       [{ do: 'cutObjects', ids: ['o1', 'o2'] }, ['o2'], []],
-      [{ do: 'eraseStrokes', ids: ['o5'] }, ['o5'], []],
+      [{ do: 'rubOut', path: [[400, 500], [450, 540]] }, ['o5'], []],
       [{ do: 'editText', id: 'o3', words: '  ' }, ['o3'], []],
     ];
 

@@ -16,6 +16,7 @@ import { fakeDisk, readDiskFile, readFolderFile, setDisk } from './helpers/disk'
 import {
   addPictureFile,
   addText,
+  clickPage,
   counter,
   dragOnPage,
   dragRow,
@@ -526,6 +527,60 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
       expectSamePicture(testInfo, readFileSync(out), fromTheApp.png, `built-lesson-${mode}`);
     }
   });
+
+  test('a stroke rubbed through by one press of the eraser is the same two strokes', async ({ page }, testInfo) => {
+    // ---- In the app, by hand ----
+    await fakeDisk(page);
+    await page.goto('./');
+    await setDisk(page, { saveAs: 'Rubbed.op' });
+    const save = async (): Promise<Uint8Array> => {
+      await page.keyboard.press('Meta+s');
+      await expect(page.locator('header .state')).toHaveCount(0);
+      return (await readDiskFile(page, 'Rubbed.op'))!;
+    };
+    await page.keyboard.press('b');
+    await stroke(page, [100, 200], [200, 230], [320, 210]);
+    // Saved here, before it is rubbed, to learn where the mouse drew it.
+    const [drawn] = readLessonFile(await save()).lesson.pages[0]!.objects as [InkObject];
+
+    await page.keyboard.press('e');
+    // Where the press lands on the page, in points, as the app works it out: from the press itself, the sheet's place and the page's scale.
+    await page.evaluate(() => {
+      window.addEventListener(
+        'pointerdown',
+        (event) => {
+          const box = document.querySelector('.op-page')!.getBoundingClientRect();
+          const scale = Number(document.querySelector<HTMLElement>('.op-surface')!.style.getPropertyValue('--op-scale'));
+          Object.assign(window, { __pressed: [(event.clientX - box.left) / scale, (event.clientY - box.top) / scale] });
+        },
+        { capture: true, once: true },
+      );
+    });
+    // Pressed and lifted on the stroke, well along it.
+    await clickPage(page, 250, 222);
+    const pressed = await page.evaluate(() => (window as unknown as { __pressed: [number, number] }).__pressed);
+    const fromTheApp = await save();
+    expect(readLessonFile(fromTheApp).lesson.pages[0]!.objects.map((object) => object.id)).toEqual(['o1', 'o2']);
+
+    // ---- By the tool, from steps ----
+    const steps: Step[] = [
+      { do: 'drawStroke', points: drawn.points },
+      { do: 'rubOut', path: [pressed] },
+    ];
+    const stepsFile = testInfo.outputPath('steps.json');
+    const lessonFile = testInfo.outputPath('Rubbed.op');
+    writeFileSync(stepsFile, JSON.stringify(steps));
+    const report = JSON.parse(await op('run', stepsFile, '--out', lessonFile)) as { steps: StepResult[] };
+    expect(report.steps).toEqual([
+      { step: 'drawStroke', did: 'Draw', id: 'o1' },
+      { step: 'rubOut', did: 'Erase', ids: ['o2'] },
+    ]);
+
+    // The same file, to the byte.
+    const fromTheTool = new Uint8Array(readFileSync(lessonFile));
+    expect(readLessonFile(fromTheTool).lesson).toEqual(readLessonFile(fromTheApp).lesson);
+    expect(Buffer.from(fromTheTool).equals(Buffer.from(fromTheApp)), 'the two files are the same bytes').toBe(true);
+  });
 });
 
 /**
@@ -930,7 +985,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await stroke(page, [100, 200], [200, 230], [320, 210]);
     await stroke(page, [100, 320], [220, 330]);
     await page.keyboard.press('e');
-    await stroke(page, [160, 300], [160, 350]);
+    // Along the whole of the second, so that none of it is left.
+    await stroke(page, [100, 320], [220, 330]);
     await page.keyboard.press('ArrowLeft');
     await expect(counter(page)).toHaveText('1 / 2');
     // The ellipse dragged, put back by Reset Page, and dragged again by an
@@ -1232,7 +1288,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
 
       { do: 'drawStroke', page: 2, ink: 'class', pen: { color: onTheSecond!.color, width: onTheSecond!.width }, points: onTheSecond!.points },
       { do: 'drawStroke', page: 2, ink: 'class', points: anyStroke },
-      { do: 'eraseStrokes', page: 2, ids: ['k2'] },
+      // Along the whole of it, as in the app.
+      { do: 'rubOut', page: 2, path: anyStroke, inClass: true },
       // How far the first drag went makes no difference to the file: Reset Page put it back.
       { do: 'moveInClass', ids: ['o4'], by: [10, 10] },
       { do: 'resetPage' },

@@ -1,14 +1,14 @@
-import { edit } from '../model';
+import { DEFAULT_ERASER, edit } from '../model';
+import type { Rubbed } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
-/** How close the eraser must come to a stroke to take it, in screen pixels. */
-const REACH = 7;
-
 /**
- * The Eraser tool. A drag removes every stroke it touches, whole. The strokes
- * fade as they are touched and go when the eraser lifts, as one step that can
- * be undone.
+ * The Eraser tool. A drag rubs out the ink it passes over, and only that: a
+ * stroke rubbed through the middle is left as two. What is left shows as the
+ * eraser goes, with a ring for how far it reaches, and the lesson is changed
+ * when it lifts: the whole rub, from press to lift, is one step that can be
+ * undone. What it takes, and what it leaves, is the model's to say.
  *
  * While teaching it only touches class ink, so nothing built into the lesson
  * can be rubbed out by accident. While preparing it takes permanent ink too,
@@ -28,22 +28,26 @@ export class EraserTool implements Tool {
     const view = this.#view;
     const page = workspace.page;
     const teaching = workspace.mode === 'teach';
+    const radius = DEFAULT_ERASER;
     workspace.select([]);
 
-    /** Ids of the strokes touched so far: permanent ink and class ink alike. */
-    const touched = new Set<string>();
+    /** What the rub has left so far of each stroke it has touched: permanent ink and class ink alike. */
+    let rubbed: Rubbed = new Map();
     let last: [number, number] | null = null;
-    /** Takes every stroke the eraser passed over on its way from where it last was to here. */
+    /** Rubs out what the eraser passed over on its way from where it last was to here, and shows what is left. */
     const sweep = (clientX: number, clientY: number): void => {
       const to = view.pagePoint(clientX, clientY);
-      const from = last ?? to;
-      last = to;
-      const radius = REACH / view.scale;
       // While teaching, only class ink can be rubbed out. The lesson's own ink is safe.
-      for (const id of edit.strokesTouched(page, from, to, radius, !teaching, workspace.locks)) touched.add(id);
-      view.markErasing(touched);
+      rubbed = edit.rubbedBy(page, rubbed, last ?? to, to, radius, !teaching, workspace.locks);
+      last = to;
+      view.showRubbed(rubbed);
+      view.overlay.showEraser(to, radius);
     };
-    const unmark = (): void => view.markErasing(new Set());
+    /** Shows every stroke as the lesson has it again, and takes the ring away. */
+    const takeDown = (): void => {
+      view.showRubbed(null);
+      view.overlay.showEraser(null);
+    };
 
     sweep(pointer.clientX, pointer.clientY);
 
@@ -54,13 +58,13 @@ export class EraserTool implements Tool {
       },
 
       up() {
-        unmark();
-        const command = edit.eraseStrokes(page, touched, workspace.locks);
+        takeDown();
+        const command = edit.rubOut(page, rubbed, (prefix) => workspace.newId(prefix), workspace.locks);
         if (command) workspace.run(command);
       },
 
-      // Every stroke is left where it was.
-      cancel: unmark,
+      // Every stroke is left as it was.
+      cancel: takeDown,
     };
   }
 }

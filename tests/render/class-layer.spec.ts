@@ -162,12 +162,17 @@ test.describe('while teaching', () => {
     expect(after).not.toHaveProperty('movedInClass');
   });
 
-  test('the eraser takes class ink, and never a shape drawn in class', async ({ page }) => {
+  test('the eraser rubs out class ink, and never a shape drawn in class', async ({ page }) => {
     await drawInClass(page, [300, 300], [380, 360]);
     await writeInClass(page, [280, 330], [400, 330]);
     await expect(classInk(page)).toHaveCount(1);
     await page.keyboard.press('e');
     await dragOnPage(page, [340, 280], [340, 380]);
+    // The stroke is in two parts, either side of where the eraser went through it and the shape.
+    await expect(classInk(page)).toHaveCount(2);
+    await expect(shapes(page)).toHaveCount(2);
+    // And is gone once the eraser has been along it.
+    await dragOnPage(page, [280, 330], [400, 330]);
     await expect(classInk(page)).toHaveCount(0);
     await expect(shapes(page)).toHaveCount(2);
   });
