@@ -154,7 +154,7 @@ export {
   reorderPage,
   resizePage,
   setTitle,
-  splitObject,
+  splitObjects,
   updateObject,
 } from './commands';
 export type { ObjectPatch } from './commands';

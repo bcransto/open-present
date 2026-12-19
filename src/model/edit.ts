@@ -15,7 +15,7 @@ import {
   removePage,
   reorderPage,
   resizePage,
-  splitObject,
+  splitObjects,
   updateObject,
 } from './commands';
 import type { ObjectPatch } from './commands';
@@ -515,6 +515,8 @@ export function rubOut(page: Page, rubbed: Rubbed, newId: (prefix: 'o' | 'k') =>
   const label = 'Erase';
   const commands: Command[] = [];
   const gone: string[] = [];
+  /** What each stroke that is cut, and not all gone, becomes. All of them are one change: see `splitObjects`. */
+  const cut = new Map<string, InkObject[]>();
   for (const stroke of page.objects) {
     const left = rubbed.get(stroke.id);
     if (!left || !isInkObject(stroke) || isLocked(stroke, locks)) continue;
@@ -524,8 +526,9 @@ export function rubOut(page: Page, rubbed: Rubbed, newId: (prefix: 'o' | 'k') =>
     }
     if (left.length === 1 && left[0] === stroke.points) continue;
     const parts = left.map((run, index): InkObject => ({ ...stroke, ...(index > 0 ? { id: newId(isClassInk(stroke) ? 'k' : 'o') } : {}), points: pieceOf(stroke, run) }));
-    commands.push(splitObject(page.id, stroke.id, parts, label));
+    cut.set(stroke.id, parts);
   }
+  if (cut.size > 0) commands.push(splitObjects(page.id, cut, label));
   if (gone.length > 0) commands.push(removed(page, gone, label));
   return asOne(label, commands);
 }

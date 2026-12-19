@@ -167,28 +167,37 @@ export function removeObjects(
 }
 
 /**
- * Puts several objects where one was, as when the middle of a stroke of ink
- * is rubbed out and leaves two. The first of the parts is the object itself,
- * changed: it has the object's id. The rest have ids nothing in the lesson
- * has. They take the object's place among the page's objects, in the order
- * given, so parts that keep its layer and its `z` are drawn where it was
- * among the others. Whatever showed or hid the object shows or hides them all.
+ * Puts several objects where one was, for each of some of a page's objects,
+ * as when the middle of a stroke of ink is rubbed out and leaves two. The
+ * first of an object's parts is the object itself, changed: it has the
+ * object's id. The rest have ids nothing in the lesson has. They take the
+ * object's place among the page's objects, in the order given, so parts that
+ * keep its layer and its `z` are drawn where it was among the others.
+ * Whatever showed or hid an object shows or hides all its parts.
+ *
+ * It is one change however many objects it is given, and looks through the
+ * lesson once for all of them: a rub of the eraser can cut hundreds of strokes.
+ *
+ * @param parts what each object becomes, by the object's id
  */
-export function splitObject(pageId: string, id: string, parts: readonly LessonObject[], label = 'Split Object'): Command {
+export function splitObjects(pageId: string, parts: ReadonlyMap<string, readonly LessonObject[]>, label = 'Split Objects'): Command {
   return changesPages(label, (lesson) => {
-    const object = findObject(requirePage(lesson, pageId), id);
-    if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
-    const [first, ...rest] = parts;
-    if (first?.id !== id) throw new CommandError(`The first part of "${id}" has to be the object itself.`);
-    for (const part of parts) assertValid(validateObject(part), 'A part');
-    const ids = parts.map((part) => part.id);
-    if (new Set(ids).size !== ids.length) throw new CommandError('Two parts of an object cannot have one id.');
-    assertNewIds(
-      lesson,
-      rest.map((part) => part.id),
-    );
-    const pages = withPage(lesson, pageId, (page) => ({ ...page, objects: page.objects.flatMap((each) => (each === object ? parts : [each])) }));
-    return rest.length > 0 ? withReferencesSpread(pages, id, ids) : pages;
+    const onPage = new Set(requirePage(lesson, pageId).objects.map((object) => object.id));
+    const made: string[] = [];
+    /** For each object left in more than one part, the ids of its parts. */
+    const spread = new Map<string, string[]>();
+    for (const [id, into] of parts) {
+      if (!onPage.has(id)) throw new CommandError(`There is no object "${id}" on this page.`);
+      const [first, ...rest] = into;
+      if (first?.id !== id) throw new CommandError(`The first part of "${id}" has to be the object itself.`);
+      for (const part of into) assertValid(validateObject(part), 'A part');
+      for (const part of rest) made.push(part.id);
+      if (rest.length > 0) spread.set(id, into.map((part) => part.id));
+    }
+    if (new Set(made).size !== made.length) throw new CommandError('Two parts cannot have one id.');
+    assertNewIds(lesson, made);
+    const pages = withPage(lesson, pageId, (page) => ({ ...page, objects: page.objects.flatMap((each) => parts.get(each.id) ?? [each]) }));
+    return spread.size > 0 ? withReferencesSpread(pages, spread) : pages;
   });
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateLesson } from '../../../src/format';
-import type { InkObject, Lesson, Page, ShapeObject, TextObject } from '../../../src/format';
+import type { InkObject, Lesson, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
 import {
   CommandError,
   addObject,
@@ -11,7 +11,7 @@ import {
   reorderPage,
   resizePage,
   setTitle,
-  splitObject,
+  splitObjects,
   updateObject,
 } from '../../../src/model';
 import type { Command } from '../../../src/model';
@@ -275,7 +275,10 @@ describe('removeObjects', () => {
   });
 });
 
-describe('splitObject', () => {
+describe('splitObjects', () => {
+  /** One object put back as several. */
+  const splitObject = (pageId: string, id: string, into: readonly LessonObject[], label?: string): Command => splitObjects(pageId, new Map([[id, into]]), label);
+
   /** The sample page's stroke of ink, `o3`, in two parts: the first keeps its id. */
   const parts = (lesson: Lesson): InkObject[] => {
     const stroke = lesson.pages[0]!.objects.find((object) => object.id === 'o3') as InkObject;
@@ -313,6 +316,22 @@ describe('splitObject', () => {
     expect(lesson.pages[0]!.objects[0]).toBe(text);
     expect(lesson.pages[0]!.objects[1]).toBe(button);
     expect(lesson.pages[1]).toBe(other);
+  });
+
+  it('puts several objects back in parts as one change, each in its own place, with every link spread', () => {
+    const lesson = twoPageLesson();
+    const [first, second] = parts(lesson);
+    const classInk = lesson.pages[0]!.objects.find((object) => object.id === 'k1') as InkObject;
+    lesson.pages[0]!.objects[1]!.onTap = { toggle: ['k1', 'o3'] };
+    const split = new Map<string, LessonObject[]>([
+      ['k1', [classInk, { ...classInk, id: 'k2' }, { ...classInk, id: 'k3' }]],
+      ['o3', [first!, second!]],
+    ]);
+    const after = roundTrip(lesson, splitObjects('p1', split));
+    expect(after.pages[0]!.objects.map((object) => object.id)).toEqual(['o1', 'o2', 'o3', 'o9', 'k1', 'k2', 'k3']);
+    expect(after.pages[0]!.objects[1]!.onTap).toEqual({ toggle: ['k1', 'k2', 'k3', 'o3', 'o9'] });
+    // No two of them may be given one new id between them.
+    expectRefused(lesson, splitObjects('p1', new Map([['k1', [classInk, { ...classInk, id: 'o9' }]], ['o3', [first!, second!]]])));
   });
 
   it('takes its label from the caller', () => {

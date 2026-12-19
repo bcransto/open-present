@@ -1167,7 +1167,7 @@ within reach of it, and `inkRubbed` does that for a stroke, meeting a turned one
 eraser's path back into the frame the stroke's points are in. `rubbedBy` in `src/model/edit.ts`
 gathers what one rub has left of every stroke it touched, which the page shows while the eraser is
 down, and `rubOut` makes the one command of it when the eraser lifts: the Eraser tool and the
-tool's `rubOut` step both ask them. A stroke left in parts is put back by `splitObject` in
+tool's `rubOut` step both ask them. Strokes left in parts are put back by `splitObjects` in
 `src/model/commands.ts`, where the whole one was, the first part under the whole one's id. The
 page draws a saved angle in one place, `ObjectLayer` in `src/view/object-layer.ts`, for every kind
 that has one, so that the text drawer is left alone and text is always measured upright.

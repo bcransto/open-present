@@ -78,24 +78,26 @@ export function withoutReferences(pages: readonly Page[], ids: ReadonlySet<strin
 }
 
 /**
- * These pages with every link to one object made links to several, in its
- * place among whatever else is linked: for when an object becomes several,
- * as a stroke of ink does when the middle of it is rubbed out. So a button
- * that showed the object shows all of what it became. An object that held
- * such a link is a fresh copy, and so is its page. Everything else is the
- * same as it was.
+ * These pages with every link to certain objects made links to several each,
+ * in the object's place among whatever else is linked: for when an object
+ * becomes several, as a stroke of ink does when the middle of it is rubbed
+ * out. So a button that showed the object shows all of what it became. An
+ * object that held such a link is a fresh copy, and so is its page.
+ * Everything else is the same as it was.
  *
  * A group needs nothing done here: it is an id its members carry, and what
  * an object becomes carries what the object did.
+ *
+ * @param spread the ids each object became, its own among them, by the object's id
  */
-export function withReferencesSpread(pages: readonly Page[], id: string, ids: readonly string[]): Page[] {
+export function withReferencesSpread(pages: readonly Page[], spread: ReadonlyMap<string, readonly string[]>): Page[] {
   return pages.map((page) => {
     let touched = false;
     const objects = page.objects.map((object) => {
       const action = object.onTap;
-      if (!action || !action.toggle.includes(id)) return object;
+      if (!action || !action.toggle.some((id) => spread.has(id))) return object;
       touched = true;
-      return { ...object, onTap: { ...action, toggle: action.toggle.flatMap((each) => (each === id ? ids : [each])) } };
+      return { ...object, onTap: { ...action, toggle: action.toggle.flatMap((each) => spread.get(each) ?? [each]) } };
     });
     return touched ? { ...page, objects } : page;
   });

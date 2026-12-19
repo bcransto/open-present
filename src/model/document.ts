@@ -1,4 +1,4 @@
-import type { AssetMap, Lesson, LessonFile } from '../format';
+import type { AssetMap, Lesson, LessonFile, Page } from '../format';
 import { CommandError } from './command';
 import type { Command } from './command';
 import { History } from './history';
@@ -31,6 +31,8 @@ export class LessonDocument {
   #history = new History();
   #listeners = new Set<() => void>();
   #lastIssued = new Map<IdPrefix, number>();
+  /** The highest number found in use for each prefix, in the list of pages it was looked for in: see `newId`. */
+  #highestFound = new Map<IdPrefix, { pages: readonly Page[]; highest: number }>();
 
   constructor(file: LessonFile, options: DocumentOptions = {}) {
     this.lesson = file.lesson;
@@ -124,15 +126,26 @@ export class LessonDocument {
    * A group's id, such as `g2`, is one no group in the lesson has. It names
    * no object, so it is looked for among the groups and not among the ids of
    * pages and objects.
+   *
+   * The lesson is looked through for the highest number in use, and not
+   * again until it has changed: every change gives it a new list of pages.
+   * So the ids for all the parts a rub of the eraser leaves, which are asked
+   * for one after another before anything changes, cost one look between them.
    */
   newId(prefix: IdPrefix): string {
-    const pattern = new RegExp(`^${prefix}(\\d+)$`);
-    let highest = this.#lastIssued.get(prefix) ?? 0;
-    for (const id of prefix === 'g' ? groupIds(this.lesson) : allIds(this.lesson)) {
-      const match = pattern.exec(id);
-      if (match) highest = Math.max(highest, Number(match[1]));
+    const pages = this.lesson.pages;
+    let found = this.#highestFound.get(prefix);
+    if (found?.pages !== pages) {
+      const pattern = new RegExp(`^${prefix}(\\d+)$`);
+      let highest = 0;
+      for (const id of prefix === 'g' ? groupIds(this.lesson) : allIds(this.lesson)) {
+        const match = pattern.exec(id);
+        if (match) highest = Math.max(highest, Number(match[1]));
+      }
+      found = { pages, highest };
+      this.#highestFound.set(prefix, found);
     }
-    const next = highest + 1;
+    const next = Math.max(found.highest, this.#lastIssued.get(prefix) ?? 0) + 1;
     this.#lastIssued.set(prefix, next);
     return `${prefix}${next}`;
   }
