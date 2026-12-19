@@ -1364,6 +1364,14 @@ The polygon, in stage 13, is the latest worked example: `git log --grep=olygon` 
 drawer of its own: it opens the app's, on a bare page in a hidden copy of Chrome, and asks them.
 So what it reads, writes and draws is exactly what the app would.
 
+The tool is in two files. `cli/op.ts` reads what it is told on the command line and the files that
+names, and writes files and what is printed. `cli/engine.ts` does the work between, as functions
+that take and give back bytes and values and are told no path: it starts Vite's server and the
+hidden Chrome once, and gives each call a page of its own, which starts from an empty lesson and is
+closed when the call is over. So a program that stays running can ask the same things of one engine,
+one after another. What the page refuses, such as a lesson that will not open or a step that cannot
+be done, is thrown as a `UsageError` in the page's own words. Anything else thrown is a fault.
+
 ```bash
 npm run op -- check lesson.op
 ```
@@ -1557,6 +1565,10 @@ the app with the mouse and once by the tool, must be the same file to the byte, 
 pictures while preparing, while teaching, and after a button has been tapped. That test fails if
 there is a kind of step it does not use, so a new one has to be added to it. It saves an item to
 the library by hand and by the tool, and the two item files must be the same to the byte as well.
+
+`tests/render/engine.spec.ts` asks one engine many things in a row, as the tool never does: each
+call starts from an empty lesson with nothing an earlier one made or copied, a call that fails
+leaves the engine good for the next, and what the caller got wrong can be told from a fault.
 
 The same file holds the tool's picture of a page under the revealer to the app's: wholly covered,
 and with the cover where a drag left it and a button tapped on the part that shows. It checks too
