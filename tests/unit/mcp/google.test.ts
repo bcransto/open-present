@@ -133,7 +133,7 @@ describe('access to Google with the sign-in', () => {
     expect(refused).toBeInstanceOf(SignedOut);
     expect(refused.message).toContain("The school's Google Workspace admin has not let this client of the OpenPresent app have the access to Google Drive it asks for (admin_policy_enforced). It is the admin who can allow it");
     // Once allowed, it goes on with the sign-in it has.
-    expect(await access.accessToken(soon())).toMatch(/^access-/);
+    expect(await access.accessToken(soon())).toMatch(/^SECRET-access-/);
   });
 
   it('asks again after a while when Drive is busy or fails of itself, and gives up in time, in plain words', async () => {

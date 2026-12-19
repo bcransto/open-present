@@ -19,15 +19,20 @@ let google: FakeGoogle;
 let clientFile: string;
 let signInFile: string;
 let said: string[];
+/** What every sign-in was refused with. */
+let thrown: string[];
 beforeEach(async () => {
   place = mkdtempSync(join(tmpdir(), 'op-sign-in-'));
   google = await FakeGoogle.start();
   clientFile = join(place, 'client_secret.json');
   signInFile = join(place, 'Kept', 'sign-in.json');
   said = [];
+  thrown = [];
   writeFileSync(clientFile, JSON.stringify({ installed: { client_id: google.clientId, project_id: 'openpresent', client_secret: google.clientSecret, redirect_uris: ['http://localhost'] } }));
 });
 afterEach(async () => {
+  // Whatever happened, nothing printed, shown in the browser or refused with held a secret.
+  expect(google.secretsIn([...said, ...answers.map((answer) => answer.page), ...thrown].join('\n'))).toEqual([]);
   await google.close();
   rmSync(place, { recursive: true, force: true });
 });
@@ -53,6 +58,9 @@ async function signingIn(browse: (address: string) => Promise<void>, options: Pa
       waitSeconds: 5,
       ...options,
     });
+  } catch (error) {
+    thrown.push(error instanceof Error ? error.message : String(error));
+    throw error;
   } finally {
     await browsing;
   }
@@ -73,7 +81,7 @@ describe('signing the server in', () => {
     expect(statSync(signInFile).mode & 0o777).toBe(0o600);
     expect(answers.at(-1)!.page).toContain('is signed in to Google Drive');
     // And the server can use it.
-    expect(await new GoogleAccess(signInFile, google.endpoints).accessToken(Date.now() + 5000)).toMatch(/^access-/);
+    expect(await new GoogleAccess(signInFile, google.endpoints).accessToken(Date.now() + 5000)).toMatch(/^SECRET-access-/);
     // Nothing of the sign-in is printed: the address it prints holds no secret.
     expect(said.join('\n')).not.toContain(kept.refreshToken);
     expect(said.join('\n')).not.toContain(google.clientSecret);

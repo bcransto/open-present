@@ -36,6 +36,8 @@ let lessons: string;
 let energy: string;
 let secret: string;
 let faults: string[];
+/** Every reply a tool gave, as the client had it. */
+const replies: string[] = [];
 let server: Awaited<ReturnType<typeof startServer>>;
 let client: Client;
 
@@ -68,7 +70,11 @@ test.afterAll(async () => {
   rmSync(place, { recursive: true, force: true });
 });
 
-const call = async (name: string, args: Record<string, unknown> = {}): Promise<Result> => (await client.callTool({ name, arguments: args })) as Result;
+const call = async (name: string, args: Record<string, unknown> = {}): Promise<Result> => {
+  const result = (await client.callTool({ name, arguments: args })) as Result;
+  replies.push(JSON.stringify(result));
+  return result;
+};
 const textOf = (result: Result): string =>
   result.content
     .filter((each) => each.type === 'text')
@@ -175,4 +181,19 @@ test('says every call needs the server signing in again once its sign-in is turn
   expect(google.named('Waves.op', lessons)).toEqual([]);
   await writeSignIn(signInFile, { clientId: google.clientId, clientSecret: google.clientSecret, refreshToken: google.signedIn() });
   expect(valueOf<{ lessons: unknown[] }>(await call('list_lessons')).lessons.length).toBeGreaterThan(0);
+});
+
+test('never logs, keeps in the change log or gives back the client secret or a token, whatever went wrong', async () => {
+  // A save whose answer is lost with the sign-in turned down, and a download sent elsewhere, both logged as faults.
+  const revision = await revisionOf(energy);
+  google.misbehave('upload', { lose: true }, { before: () => (google.refreshTokens.clear(), google.expireAccessTokens()) });
+  expect((await call('change_lesson', { lesson: energy, revision, steps: [{ do: 'addBlankPage' }] })).isError).toBe(true);
+  await writeSignIn(signInFile, { clientId: google.clientId, clientSecret: google.clientSecret, refreshToken: google.signedIn() });
+  google.misbehave('media', { redirect: `https://download.example.test/?access_token=${google.issued.at(-1)}` });
+  expect((await call('describe_lesson', { lesson: energy })).isError).toBe(true);
+  expect(faults.length).toBeGreaterThan(1);
+  expect(google.secrets().length).toBeGreaterThan(3);
+  expect(google.secretsIn(faults.join('\n'))).toEqual([]);
+  expect(google.secretsIn(readFileSync(join(place, 'changes.log'), 'utf8'))).toEqual([]);
+  expect(google.secretsIn(replies.join('\n'))).toEqual([]);
 });

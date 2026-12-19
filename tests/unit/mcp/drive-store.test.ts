@@ -377,6 +377,27 @@ describe('a folder in Google Drive', () => {
     expect(refused.message).toContain('is in a shared drive');
   });
 
+  it('says nothing of the client secret or any token in what it refuses, logs or tells, whatever goes wrong', async () => {
+    const told: string[] = [];
+    const tell = (error: unknown): void => {
+      told.push(error instanceof Error ? error.message : String(error), error instanceof Unavailable ? error.detail : '');
+    };
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { lose: true }, { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app')) });
+    told.push((await drive.store.replace(drive.energy, bytes('from Claude'), revision)).note ?? '');
+    drive.google.misbehave('list', ...Array.from({ length: 30 }, () => ({ status: 503 })));
+    tell(await refusal(drive.store.list()));
+    drive.google.behave('list');
+    drive.google.misbehave('media', { redirect: `https://download.example.test/?access_token=${drive.google.issued.at(-1)}` });
+    tell(await refusal(drive.store.read(drive.energy)));
+    const now = (await drive.store.read(drive.energy)).revision;
+    drive.google.misbehave('upload', { lose: true }, { before: () => (drive.google.refreshTokens.clear(), drive.google.expireAccessTokens()) });
+    tell(await refusal(drive.store.replace(drive.energy, bytes('again'), now)));
+    tell(await refusal(drive.store.list()));
+    expect(told.filter((each) => each !== '').length).toBeGreaterThan(5);
+    expect(drive.google.secretsIn(told.join('\n'))).toEqual([]);
+  });
+
   it('follows no download Drive sends on to another address, and logs where it was sent', async () => {
     drive.google.misbehave('media', { redirect: 'https://download.example.test/secret/path?token=x' });
     const refused = (await refusal(drive.store.read(drive.energy))) as Error;

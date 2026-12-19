@@ -110,7 +110,8 @@ export class FakeGoogle {
   readonly files = new Map<string, FakeFile>();
   readonly asked: Asked[] = [];
   readonly clientId = 'fake-client.apps.googleusercontent.com';
-  readonly clientSecret = 'fake-client-secret';
+  /** Each secret is one of a kind, and says what it is, so that a test can look for it where none should be. */
+  readonly clientSecret = `SECRET-client-${id()}`;
   /** The refresh tokens Google would take now. Taking one out of here is taking the sign-in back. */
   readonly refreshTokens = new Set<string>();
   /** How long an access token lasts, in seconds. */
@@ -166,9 +167,19 @@ export class FakeGoogle {
     await new Promise((done) => this.server.close(done));
   }
 
+  /** The client's secret and every token given out: what must never be logged, kept in the change log, given back by a tool or printed. */
+  secrets(): string[] {
+    return [this.clientSecret, ...this.issued];
+  }
+
+  /** The secrets in some text, as it should have none of them. */
+  secretsIn(text: string): string[] {
+    return this.secrets().filter((secret) => text.includes(secret));
+  }
+
   /** A refresh token Google takes, as a sign-in would have given. */
   signedIn(): string {
-    const token = `refresh-${id()}`;
+    const token = `SECRET-refresh-${id()}`;
     this.refreshTokens.add(token);
     this.issued.push(token);
     return token;
@@ -349,7 +360,7 @@ export class FakeGoogle {
         const form = new URLSearchParams(new TextDecoder().decode(body));
         if (form.get('client_id') !== this.clientId || form.get('client_secret') !== this.clientSecret) return json(401, { error: 'invalid_client', error_description: 'The OAuth client was not found.' });
         const give = (): string => {
-          const token = `access-${id()}`;
+          const token = `SECRET-access-${id()}`;
           this.access.set(token, Date.now() + this.accessSeconds * 1000);
           this.issued.push(token);
           return token;
