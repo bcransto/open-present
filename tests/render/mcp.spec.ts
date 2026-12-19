@@ -876,6 +876,31 @@ test.describe('told to stop', () => {
     }
   });
 
+  test('finishes and saves the calls waiting their turn when it is told to stop', async () => {
+    const it = await startProgram('--max-seconds', '4');
+    try {
+      const id = await idOf(it.client, 'All Objects.op');
+      const [chrome] = chromesStartedBy(it.program.pid!);
+      // One held up at a Chrome that has stopped answering, and two waiting behind it.
+      process.kill(chrome!, 'SIGSTOP');
+      const held = call(it.client, 'describe_lesson', { lesson: id });
+      await new Promise((done) => setTimeout(done, 300));
+      const waiting = ['First.op', 'Second.op'].map((name) => call(it.client, 'create_lesson', { name, steps: [{ do: 'addText', at: [72, 60], words: name }] }));
+      await new Promise((done) => setTimeout(done, 300));
+      it.program.kill('SIGTERM');
+      expectRefused(await held, 'This took longer than 4 seconds, so it was stopped.');
+      // Those taken are done, by a new engine, and saved, before it ends.
+      for (const made of await Promise.all(waiting)) valueOf(made);
+      expect(await it.ended).toBe(0);
+      expect(it.said.printed.trimEnd().endsWith('Stopped.')).toBe(true);
+      expect(readdirSync(it.place.lessons)).toEqual(expect.arrayContaining(['First.op', 'Second.op']));
+      expect(linesOf(it.place.changes).map((entry) => entry.name).sort()).toEqual(['First.op', 'Second.op']);
+      await expect.poll(() => isRunning(chrome!), { timeout: 10_000 }).toBe(false);
+    } finally {
+      it.done();
+    }
+  });
+
   test('told again while it is stopping, ends there and then, Chrome with it', async () => {
     const it = await startProgram();
     try {
