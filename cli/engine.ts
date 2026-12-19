@@ -153,7 +153,7 @@ export interface Engine {
   withLesson<T>(lesson: Uint8Array, density: number, use: (opened: OpenedLesson) => Promise<T>): Promise<T>;
   /** Runs a list of steps, and gives back what each did and the lesson they made. */
   run(request: RunRequest): Promise<RunOutcome>;
-  /** Closes Chrome and the server. */
+  /** Closes Chrome, ending it if it does not answer, and the server. */
   close(): Promise<void>;
 }
 
@@ -178,15 +178,26 @@ async function pictureOf({ call, page }: BarePage, number: number, how: HowToDra
   return page.locator('.op-page').screenshot();
 }
 
+/** How long, in milliseconds, Chrome is given to close when asked before it is ended. */
+const CHROME_CLOSES_WITHIN = 5_000;
+
 export async function startEngine(): Promise<Engine> {
   // The page is served straight from the source by Vite, so it is never out of date.
   const server = await createServer({ root, logLevel: 'silent', clearScreen: false, server: { host: '127.0.0.1', port: 0 } });
   // Should the rest of the start fail, the server is closed again: left running, it would keep whoever started the engine from ending.
-  const { port, browser } = await (async () => {
+  const { port, chrome, browser } = await (async () => {
     await server.listen();
     const address = server.httpServer?.address();
     if (!address || typeof address === 'string') throw new Error('The page could not be served.');
-    return { port: address.port, browser: await chromium.launch() };
+    // Chrome is started as a server of its own and then connected to, rather than launched, because only
+    // a Chrome started so can be ended from here when it has stopped answering: see close().
+    const chrome = await chromium.launchServer();
+    try {
+      return { port: address.port, chrome, browser: await chromium.connect(chrome.wsEndpoint()) };
+    } catch (error) {
+      await chrome.kill();
+      throw error;
+    }
   })().catch(async (error: unknown) => {
     await server.close();
     throw error;
@@ -260,8 +271,19 @@ export async function startEngine(): Promise<Engine> {
       }),
 
     async close() {
-      await browser.close();
-      await server.close();
+      // Chrome is asked to close, and ended if it has not within a few seconds: one that has stopped
+      // answering never would. The server is closed whatever became of Chrome, as either left running
+      // would keep whoever started the engine from ending.
+      try {
+        const closed = chrome.close().then(
+          () => true,
+          () => false,
+        );
+        const inTime = await Promise.race([closed, new Promise<false>((done) => setTimeout(done, CHROME_CLOSES_WITHIN, false).unref())]);
+        if (!inTime) await chrome.kill();
+      } finally {
+        await server.close();
+      }
     },
   };
 }

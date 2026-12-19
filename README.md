@@ -1370,7 +1370,9 @@ that take and give back bytes and values and are told no path: it starts Vite's 
 hidden Chrome once, and gives each call a page of its own, which starts from an empty lesson and is
 closed when the call is over. So a program that stays running can ask the same things of one engine,
 one after another. What the page refuses, such as a lesson that will not open or a step that cannot
-be done, is thrown as a `UsageError` in the page's own words. Anything else thrown is a fault.
+be done, is thrown as a `UsageError` in the page's own words. Anything else thrown is a fault. Closing
+the engine asks Chrome to close and, if it has not within five seconds, ends it, as one that has
+stopped answering never would, and then closes the server whatever became of Chrome.
 
 ```bash
 npm run op -- check lesson.op

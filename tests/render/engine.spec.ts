@@ -6,6 +6,7 @@ import type { Engine, HowToDraw } from '../../cli/engine.ts';
 import { readLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
 import type { Step } from '../../src/headless/steps';
+import { isRunning } from './helpers/chrome';
 import { fixtures } from './helpers/pictures';
 import { root } from './helpers/tool';
 
@@ -165,5 +166,26 @@ test('an engine that cannot start leaves nothing running: the tool says why and 
   });
   expect(ended.killed, 'the tool had to be stopped').toBe(false);
   expect(ended.code).toBe(1);
-  expect(ended.stderr).toContain('browserType.launch');
+  expect(ended.stderr).toContain("Executable doesn't exist at /nowhere/");
+});
+
+test('an engine whose Chrome has stopped answering is closed all the same, with nothing left running', async () => {
+  test.setTimeout(60_000);
+  // A Chrome that hangs answers nothing, not even being asked to close. Left so, the engine could never be
+  // closed, and a program that keeps one and starts another in its place would gather hung copies of Chrome
+  // and servers that keep it from ending. As above, a program of its own, to hold that it ends.
+  const ended = await new Promise<{ code: unknown; killed: boolean; stdout: string; stderr: string }>((done) => {
+    execFile(process.execPath, ['tests/render/helpers/frozen-chrome.ts'], { cwd: root, timeout: 30_000 }, (error, stdout, stderr) =>
+      done({ code: error?.code, killed: error?.killed ?? false, stdout, stderr }),
+    );
+  });
+  const chrome = Number(ended.stdout.trim());
+  try {
+    expect(ended.killed, 'the program had to be stopped').toBe(false);
+    expect(ended.stderr).toBe('');
+    expect(ended.code).toBeUndefined();
+    expect(isRunning(chrome), 'the hung Chrome is still there').toBe(false);
+  } finally {
+    if (chrome > 0 && isRunning(chrome)) process.kill(chrome, 'SIGKILL');
+  }
 });
