@@ -69,11 +69,23 @@ export function coverPulled(from: number, by: number, pageHeight: number, strip:
  * @param edge the cover's edge as it is shown, or `null` with no cover
  * @param room how far what the pointer carries reaches from it, in points:
  *   half the width of a line, or as far as an eraser reaches. The pointer is
- *   held that far short of the edge, so that none of what it carries is under the cover.
+ *   held that far short of the edge, so that none of what it carries is under
+ *   the cover. Where less of the page shows than that, it is held off the top
+ *   of the page: an eraser there still reaches the edge and no further, and a
+ *   pen has no room to draw at all.
  */
 export function heldAboveCover(point: readonly [x: number, y: number], edge: number | null, room = 0): [x: number, y: number] {
   if (edge === null) return [point[0], point[1]];
-  return [point[0], Math.min(point[1], Math.max(COVERS_ALL, edge - room))];
+  return [point[0], Math.min(point[1], edge - room)];
+}
+
+/**
+ * True if a point is further down the page than the cover's edge: under the
+ * cover, or on the grey beside it. A press there is not a press on the part
+ * that shows, though `heldAboveCover` would hold it at the edge.
+ */
+export function pastCover(point: readonly [x: number, y: number], edge: number | null): boolean {
+  return edge !== null && point[1] > edge;
 }
 
 /**

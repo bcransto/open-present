@@ -23,9 +23,11 @@ export class EraserTool implements Tool {
     this.#view = view;
   }
 
-  pointerDown(pointer: PagePointer): Gesture {
+  pointerDown(pointer: PagePointer): Gesture | void {
     const workspace = this.#workspace;
     const view = this.#view;
+    // A press on the grey beside the revealer's cover is not on the part that shows, and must not rub as if it were at the cover's edge.
+    if (view.pastCover(pointer.clientX, pointer.clientY)) return;
     const page = workspace.page;
     const teaching = workspace.mode === 'teach';
     const radius = workspace.eraser;

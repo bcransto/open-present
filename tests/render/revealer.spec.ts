@@ -458,6 +458,68 @@ test.describe('what is done on the part that shows stops at the cover’s edge',
     expect(under.top).toBeGreaterThan(370);
   });
 
+  test('the largest eraser rubs nothing out under a cover whose edge is nearer the top of the page than the eraser reaches', async ({ page }) => {
+    // A line of class ink 22 points down the page, and the cover pulled only 12 points down: the line is under it.
+    await page.keyboard.press('Alt+r');
+    await page.keyboard.press('b');
+    await dragOnPage(page, [[100, 22], [400, 22]]);
+    await expect(classInk(page)).toHaveCount(1);
+    await page.keyboard.press('Alt+r');
+    await pullCoverTo(page, 12);
+
+    await page.keyboard.press('e');
+    await page.locator('.strip').getByRole('group', { name: 'Eraser size' }).getByRole('button', { name: 'Large' }).click();
+    await dragOnPage(page, [[150, 3], [350, 8]], { release: false });
+    // Its ring reaches the cover's edge and no further.
+    const ring = await drawnAt(page, page.locator('.op-eraser'));
+    expect(ring.bottom).toBeLessThan(12.6);
+    await page.mouse.up();
+
+    await page.keyboard.press('Alt+r');
+    await expect(classInk(page)).toHaveCount(1);
+    const line = await drawnAt(page, classInk(page));
+    expect(line.right - line.left).toBeGreaterThan(299);
+  });
+
+  test('a press of the eraser on the grey beside the cover rubs nothing out', async ({ page }) => {
+    // A line of class ink that shows, just above the cover's edge and close to the side of the page.
+    await page.keyboard.press('b');
+    await dragOnPage(page, [[4, 385], [60, 385]]);
+    await expect(classInk(page)).toHaveCount(1);
+
+    await page.keyboard.press('e');
+    await page.locator('.strip').getByRole('group', { name: 'Eraser size' }).getByRole('button', { name: 'Large' }).click();
+    // On the grey to the left of the page, well below the edge, where the cover is beside it.
+    const [, down] = await pointOnScreen(page, 0, 600);
+    const paper = (await sheet(page).boundingBox())!;
+    expect(paper.x, 'there is grey to the left of the page').toBeGreaterThan(8);
+    await page.mouse.move(paper.x / 2, down);
+    await page.mouse.down();
+    await page.mouse.move(paper.x / 2, down + 40, { steps: 3 });
+    await page.mouse.up();
+
+    await expect(classInk(page)).toHaveCount(1);
+    const line = await drawnAt(page, classInk(page));
+    expect(line.right - line.left).toBeGreaterThan(55);
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /Undo Draw/);
+  });
+
+  test('the pen draws nothing where less of the page shows than half its line is wide', async ({ page }) => {
+    await page.keyboard.press('Alt+r');
+    await page.keyboard.press('Alt+r');
+    await pullCoverTo(page, 5);
+    await page.keyboard.press('b');
+    await page.locator('.strip').getByRole('group', { name: 'Pen width' }).getByRole('button', { name: 'Marker' }).click();
+    await dragOnPage(page, [[100, 2], [300, 3]]);
+    await expect(classInk(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+    // A fine pen has room.
+    await page.locator('.strip').getByRole('group', { name: 'Pen width' }).getByRole('button', { name: 'Fine' }).click();
+    await dragOnPage(page, [[100, 2], [300, 3]]);
+    await expect(classInk(page)).toHaveCount(1);
+  });
+
   test('an object dragged down stops when the pointer reaches the edge, and is left there as one step', async ({ page }) => {
     const button = page.locator('[data-object-id="o2"]');
     const before = await drawnAt(page, button);

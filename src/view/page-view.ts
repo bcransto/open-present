@@ -1,6 +1,6 @@
 import { isInkObject, isTextObject } from '../format';
 import type { AssetMap, InkPoint, LessonObject, Page } from '../format';
-import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, heldAboveCover, holdOf, isLocked, rotationOf, showingOf, turnHandleOf } from '../model';
+import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, heldAboveCover, holdOf, isLocked, pastCover, rotationOf, showingOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import { handleHold, wordsComeFirst } from './handle-hold';
@@ -275,6 +275,11 @@ export class PageView {
    */
   pagePoint(clientX: number, clientY: number, room = 0): [x: number, y: number] {
     return heldAboveCover(this.sheetPoint(clientX, clientY), this.#coverEdge(), room);
+  }
+
+  /** True if a point on screen is further down the page than the revealer's cover's edge: on the cover, or on the grey beside it. */
+  pastCover(clientX: number, clientY: number): boolean {
+    return pastCover(this.sheetPoint(clientX, clientY), this.#coverEdge());
   }
 
   /**

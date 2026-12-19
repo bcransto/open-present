@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge, heldAboveCover, showingOf } from '../../../src/model';
+import { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge, heldAboveCover, pastCover, showingOf } from '../../../src/model';
 
 /** A Letter page, upright, in points. */
 const HEIGHT = 792;
@@ -102,6 +102,21 @@ describe('a pointer on a page with a cover', () => {
     expect(heldAboveCover([120, 390], 400, 24)).toEqual([120, 376]);
     expect(heldAboveCover([120, 396], 400, 7)).toEqual([120, 393]);
     expect(heldAboveCover([120, 300], 400, 24)).toEqual([120, 300]);
+  });
+
+  it('is held off the top of the page when the part that shows is not as deep as the room asked for', () => {
+    // An eraser that reaches 24 points, with 12 points of the page showing: its middle is 12 above the page, and it reaches the edge and no further.
+    expect(heldAboveCover([120, 8], 12, 24)).toEqual([120, -12]);
+    expect(heldAboveCover([120, 300], 12, 24)).toEqual([120, -12]);
+    expect(heldAboveCover([120, 300], COVERS_ALL, 7)).toEqual([120, -7]);
+  });
+
+  it('is past the cover when it is further down the page than the cover’s edge, on the page or beside it', () => {
+    expect(pastCover([120, 401], 400)).toBe(true);
+    expect(pastCover([-8, 600], 400)).toBe(true);
+    expect(pastCover([120, 400], 400)).toBe(false);
+    expect(pastCover([120, 20], 400)).toBe(false);
+    expect(pastCover([120, 600], null)).toBe(false);
   });
 
   it('is wherever it is when there is no cover', () => {
