@@ -1,0 +1,403 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
+import type { Endpoints } from '../../mcp/google.ts';
+
+/**
+ * A Google of the tests' own, on 127.0.0.1, for the MCP server's Drive store
+ * and its sign-in: the token endpoint, the consent page as far as the
+ * program sees it, and the calls to Drive the store makes, answered as
+ * Drive's API answers them. As Drive does under the `drive.file` scope, it
+ * answers for a file the app may not see as if there were none, and leaves
+ * it out of a folder's list. As Drive does, it saves over a file with no
+ * condition: there is none to give. And it can be told to misbehave as
+ * Google can: to say it is busy or failing, to answer slowly or not at all,
+ * to stop part way through an answer, or to do what was asked and lose the
+ * answer.
+ */
+
+export const FOLDER = 'application/vnd.google-apps.folder';
+export const SHORTCUT = 'application/vnd.google-apps.shortcut';
+export const DOCUMENT = 'application/vnd.google-apps.document';
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+export interface FakeFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  parents: string[];
+  trashed: boolean;
+  /** Whether the app may see it, as it may a file it made or was given. */
+  visible: boolean;
+  /** Each version of what it holds, the last the one it holds now. A folder holds none. */
+  revisions: Array<{ id: string; bytes: Uint8Array }>;
+}
+
+/** What the fake can be told to do in place of answering a request as Drive would. */
+export type Misdeed =
+  /** Answers with this status, as Drive says it is busy or has failed, with Drive's reason. */
+  | { status: number; reason?: string; retryAfter?: string }
+  /** Never answers. */
+  | { hang: true }
+  /** Answers only after so many milliseconds. */
+  | { slow: number }
+  /** Begins its answer, sends half of it and closes the connection. */
+  | { cut: true }
+  /** Does what was asked, then closes the connection with no answer. */
+  | { lose: true }
+  /** Has something happen just before it does what was asked, as another save coming at that moment. */
+  | { before: () => void };
+
+/** Which of the requests Drive answers. */
+export type Route = 'token' | 'list' | 'about' | 'media' | 'revisions' | 'start' | 'upload';
+
+export interface Asked {
+  route: Route;
+  method: string;
+  url: string;
+}
+
+const id = (): string => randomBytes(21).toString('base64url');
+const md5 = (bytes: Uint8Array): string => createHash('md5').update(bytes).digest('hex');
+const isGoogleKind = (mimeType: string): boolean => mimeType.startsWith('application/vnd.google-apps.');
+
+/** A file's details, as Drive gives them, of the fields asked for, top-level names alone. */
+function detailsOf(file: FakeFile, fields: string[]): Record<string, unknown> {
+  const head = file.revisions.at(-1);
+  const all: Record<string, unknown> = { kind: 'drive#file', id: file.id, name: file.name, mimeType: file.mimeType, parents: file.parents, trashed: file.trashed };
+  // Only a file with content of its own, not a folder, a shortcut or a Google Doc, has these.
+  if (head && !isGoogleKind(file.mimeType)) Object.assign(all, { size: String(head.bytes.byteLength), md5Checksum: md5(head.bytes), headRevisionId: head.id });
+  return Object.fromEntries(Object.entries(all).filter(([key]) => fields.includes(key)));
+}
+
+/** The fields asked for of files in a list, as `nextPageToken,files(id,name)` asks them. */
+const listFields = (fields: string): string[] => /files\(([^)]*)\)/.exec(fields)?.[1]?.split(',') ?? [];
+
+/** What a sign-in session that the consent page gave a code for was. */
+interface Consent {
+  clientId: string;
+  redirectUri: string;
+  challenge: string;
+}
+
+interface Session {
+  fileId: string | null;
+  name: string | null;
+  parents: string[];
+  declared: number | null;
+  fields: string[];
+  received: Uint8Array;
+  done: FakeFile | null;
+}
+
+export class FakeGoogle {
+  readonly files = new Map<string, FakeFile>();
+  readonly asked: Asked[] = [];
+  readonly clientId = 'fake-client.apps.googleusercontent.com';
+  readonly clientSecret = 'fake-client-secret';
+  /** The refresh tokens Google would take now. Taking one out of here is taking the sign-in back. */
+  readonly refreshTokens = new Set<string>();
+  /** How long an access token lasts, in seconds. */
+  accessSeconds = 3600;
+  /** The most files given in one page of a list, whatever is asked: Drive's is 1000. */
+  pageMost = 1000;
+  /** What the consent page grants, as a person can untick what they would not give. */
+  granted = SCOPE;
+
+  private readonly access = new Map<string, number>();
+  private readonly codes = new Map<string, Consent>();
+  private readonly sessions = new Map<string, Session>();
+  private readonly misdeeds = new Map<Route, Misdeed[]>();
+  private readonly sockets = new Set<Socket>();
+  private readonly server: Server;
+  readonly endpoints: Endpoints;
+
+  private constructor(server: Server) {
+    this.server = server;
+    const { port } = server.address() as AddressInfo;
+    const base = `http://127.0.0.1:${port}`;
+    this.endpoints = { signIn: `${base}/o/oauth2/v2/auth`, token: `${base}/token`, drive: base };
+  }
+
+  static async start(): Promise<FakeGoogle> {
+    let google: FakeGoogle | null = null;
+    const server = createServer((request, response) => {
+      void google!.answer(request, response);
+    });
+    server.on('connection', (socket: Socket) => {
+      google?.sockets.add(socket);
+      socket.on('close', () => google?.sockets.delete(socket));
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    google = new FakeGoogle(server);
+    return google;
+  }
+
+  async close(): Promise<void> {
+    for (const socket of this.sockets) socket.destroy();
+    await new Promise((done) => this.server.close(done));
+  }
+
+  /** A refresh token Google takes, as a sign-in would have given. */
+  signedIn(): string {
+    const token = `refresh-${id()}`;
+    this.refreshTokens.add(token);
+    return token;
+  }
+
+  /** Turns down every access token given out so far, as Google does once they have run out. */
+  expireAccessTokens(): void {
+    this.access.clear();
+  }
+
+  /** Makes the next requests of a route misbehave, one misdeed to a request, in order. */
+  misbehave(route: Route, ...misdeeds: Misdeed[]): void {
+    this.misdeeds.set(route, [...(this.misdeeds.get(route) ?? []), ...misdeeds]);
+  }
+
+  /** How many requests of a route have been asked. */
+  count(route: Route): number {
+    return this.asked.filter((each) => each.route === route).length;
+  }
+
+  folder(name: string, options: { parents?: string[]; visible?: boolean; trashed?: boolean } = {}): string {
+    const made: FakeFile = { id: id(), name, mimeType: FOLDER, parents: options.parents ?? ['root'], trashed: options.trashed ?? false, visible: options.visible ?? true, revisions: [] };
+    this.files.set(made.id, made);
+    return made.id;
+  }
+
+  /** Puts a file in Drive, as the app or the person would have. */
+  file(name: string, bytes: Uint8Array, options: { parent: string; mimeType?: string; visible?: boolean; trashed?: boolean }): string {
+    const made: FakeFile = {
+      id: id(),
+      name,
+      mimeType: options.mimeType ?? 'application/octet-stream',
+      parents: [options.parent],
+      trashed: options.trashed ?? false,
+      visible: options.visible ?? true,
+      revisions: [{ id: id(), bytes }],
+    };
+    this.files.set(made.id, made);
+    return made.id;
+  }
+
+  /** Saves new bytes into a file, as the app would. */
+  saveElsewhere(fileId: string, bytes: Uint8Array): void {
+    this.files.get(fileId)!.revisions.push({ id: id(), bytes });
+  }
+
+  /** The files of a name in a folder, binned or not, seen or not. */
+  named(name: string, parent: string): FakeFile[] {
+    return [...this.files.values()].filter((file) => file.name === name && file.parents.includes(parent));
+  }
+
+  /**
+   * Plays the person at Google's consent page, given the address the
+   * program sent them to: if it asks as a sign-in should, gives back the
+   * address Google would send the browser back to, with a code.
+   */
+  consent(address: string, options: { refuse?: string; state?: string } = {}): string {
+    const asked = new URL(address);
+    const query = asked.searchParams;
+    const redirect = query.get('redirect_uri') ?? '';
+    if (`${asked.origin}${asked.pathname}` !== this.endpoints.signIn) throw new Error(`The sign-in went to ${asked.origin}${asked.pathname}.`);
+    if (query.get('client_id') !== this.clientId) throw new Error('The sign-in named another client.');
+    if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(redirect)) throw new Error(`The sign-in is to come back to ${redirect}, which is not this Mac.`);
+    if (query.get('response_type') !== 'code') throw new Error('The sign-in does not ask for a code.');
+    if (query.get('scope') !== SCOPE) throw new Error(`The sign-in asks for ${query.get('scope')}.`);
+    if (query.get('code_challenge_method') !== 'S256' || !query.get('code_challenge')) throw new Error('The sign-in has no PKCE challenge.');
+    const back = new URL(redirect);
+    back.searchParams.set('state', options.state ?? query.get('state') ?? '');
+    if (options.refuse) {
+      back.searchParams.set('error', options.refuse);
+      return back.toString();
+    }
+    const code = `code-${id()}`;
+    this.codes.set(code, { clientId: this.clientId, redirectUri: redirect, challenge: query.get('code_challenge')! });
+    back.searchParams.set('code', code);
+    back.searchParams.set('scope', this.granted);
+    return back.toString();
+  }
+
+  private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const url = new URL(request.url ?? '/', this.endpoints.drive);
+    const method = request.method ?? 'GET';
+    const body = await new Promise<Uint8Array>((done) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => done(new Uint8Array(Buffer.concat(chunks))));
+    });
+    const route = this.routeOf(method, url);
+    if (!route) return void response.writeHead(404).end();
+    this.asked.push({ route, method, url: url.toString() });
+
+    const misdeed = this.misdeeds.get(route)?.shift();
+    if (misdeed && 'hang' in misdeed) return;
+    if (misdeed && 'slow' in misdeed) await new Promise((done) => setTimeout(done, misdeed.slow));
+    if (misdeed && 'status' in misdeed) {
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (misdeed.retryAfter) headers['retry-after'] = misdeed.retryAfter;
+      const reason = misdeed.reason ?? 'backendError';
+      return void response.writeHead(misdeed.status, headers).end(JSON.stringify({ error: { code: misdeed.status, message: `Drive said ${reason}.`, errors: [{ reason, message: `Drive said ${reason}.` }] } }));
+    }
+    if (misdeed && 'before' in misdeed) misdeed.before();
+
+    if (route !== 'token') {
+      const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
+      const until = token === undefined ? undefined : this.access.get(token);
+      if (until === undefined || until < Date.now()) return this.error(response, 401, 'authError', 'Invalid Credentials');
+    }
+    const answered = this.work(route, method, url, request, body);
+    if (misdeed && 'lose' in misdeed) return void response.socket?.destroy();
+    if (misdeed && 'cut' in misdeed) {
+      response.writeHead(answered.status, { ...answered.headers, 'content-length': String(answered.body.byteLength) });
+      response.write(answered.body.subarray(0, Math.floor(answered.body.byteLength / 2)));
+      setTimeout(() => response.socket?.destroy(), 20);
+      return;
+    }
+    response.writeHead(answered.status, answered.headers).end(answered.body);
+  }
+
+  private routeOf(method: string, url: URL): Route | null {
+    const path = url.pathname;
+    if (path === '/token' && method === 'POST') return 'token';
+    if (path === '/drive/v3/files' && method === 'GET') return 'list';
+    if (/^\/drive\/v3\/files\/[^/]+\/revisions$/.test(path) && method === 'GET') return 'revisions';
+    if (/^\/drive\/v3\/files\/[^/]+$/.test(path) && method === 'GET') return url.searchParams.get('alt') === 'media' ? 'media' : 'about';
+    if (path.startsWith('/upload/drive/v3/files') && method === 'PUT' && url.searchParams.has('upload_id')) return 'upload';
+    if (path.startsWith('/upload/drive/v3/files') && (method === 'POST' || method === 'PATCH')) return 'start';
+    return null;
+  }
+
+  private error(response: ServerResponse, status: number, reason: string, message: string): void {
+    response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { code: status, message, errors: [{ reason, message }] } }));
+  }
+
+  private work(route: Route, method: string, url: URL, request: IncomingMessage, body: Uint8Array): { status: number; headers: Record<string, string>; body: Uint8Array } {
+    const json = (status: number, value: unknown, headers: Record<string, string> = {}) => ({ status, headers: { 'content-type': 'application/json', ...headers }, body: new TextEncoder().encode(JSON.stringify(value)) });
+    const failed = (status: number, reason: string) => json(status, { error: { code: status, message: `Drive said ${reason}.`, errors: [{ reason, message: `Drive said ${reason}.` }] } });
+    const seen = (fileId: string): FakeFile | null => {
+      const file = this.files.get(fileId);
+      return file?.visible ? file : null;
+    };
+    const fileIdIn = (): string => decodeURIComponent(url.pathname.split('/')[4] ?? '');
+
+    switch (route) {
+      case 'token': {
+        const form = new URLSearchParams(new TextDecoder().decode(body));
+        if (form.get('client_id') !== this.clientId || form.get('client_secret') !== this.clientSecret) return json(401, { error: 'invalid_client', error_description: 'The OAuth client was not found.' });
+        const give = (): string => {
+          const token = `access-${id()}`;
+          this.access.set(token, Date.now() + this.accessSeconds * 1000);
+          return token;
+        };
+        if (form.get('grant_type') === 'refresh_token') {
+          if (!this.refreshTokens.has(form.get('refresh_token') ?? '')) return json(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
+          return json(200, { access_token: give(), expires_in: this.accessSeconds, scope: this.granted, token_type: 'Bearer' });
+        }
+        if (form.get('grant_type') === 'authorization_code') {
+          const consent = this.codes.get(form.get('code') ?? '');
+          this.codes.delete(form.get('code') ?? '');
+          const verifier = form.get('code_verifier') ?? '';
+          if (!consent || consent.redirectUri !== form.get('redirect_uri') || createHash('sha256').update(verifier).digest('base64url') !== consent.challenge) {
+            return json(400, { error: 'invalid_grant', error_description: 'Bad Request' });
+          }
+          return json(200, { access_token: give(), expires_in: this.accessSeconds, refresh_token: this.signedIn(), scope: this.granted, token_type: 'Bearer' });
+        }
+        return json(400, { error: 'unsupported_grant_type' });
+      }
+      case 'list': {
+        const parent = /^'([A-Za-z0-9_-]+)' in parents and trashed = false$/.exec(url.searchParams.get('q') ?? '')?.[1];
+        if (!parent) return failed(400, 'invalidQuery');
+        // In no order of its own, as Drive promises none.
+        const children = [...this.files.values()].filter((file) => file.visible && !file.trashed && file.parents.includes(parent)).reverse();
+        const size = Math.min(Number(url.searchParams.get('pageSize') ?? 100), this.pageMost);
+        const from = Number(url.searchParams.get('pageToken') ?? 0);
+        const fields = listFields(url.searchParams.get('fields') ?? '');
+        const page = children.slice(from, from + size).map((file) => detailsOf(file, fields));
+        return json(200, { files: page, ...(from + size < children.length ? { nextPageToken: String(from + size) } : {}) });
+      }
+      case 'about': {
+        const file = seen(fileIdIn());
+        if (!file) return failed(404, 'notFound');
+        return json(200, detailsOf(file, (url.searchParams.get('fields') ?? 'id,name,mimeType').split(',')));
+      }
+      case 'media': {
+        const file = seen(fileIdIn());
+        if (!file) return failed(404, 'notFound');
+        if (isGoogleKind(file.mimeType)) return failed(403, 'fileNotDownloadable');
+        return { status: 200, headers: { 'content-type': file.mimeType }, body: file.revisions.at(-1)!.bytes };
+      }
+      case 'revisions': {
+        const file = seen(fileIdIn());
+        if (!file) return failed(404, 'notFound');
+        const size = Math.min(Number(url.searchParams.get('pageSize') ?? 200), this.pageMost);
+        const from = Number(url.searchParams.get('pageToken') ?? 0);
+        const page = file.revisions.slice(from, from + size).map((revision) => ({ id: revision.id }));
+        return json(200, { revisions: page, ...(from + size < file.revisions.length ? { nextPageToken: String(from + size) } : {}) });
+      }
+      case 'start': {
+        if (url.searchParams.get('uploadType') !== 'resumable') return failed(400, 'badRequest');
+        const fields = (url.searchParams.get('fields') ?? 'id,name,mimeType').split(',');
+        const declared = request.headers['x-upload-content-length'] === undefined ? null : Number(request.headers['x-upload-content-length']);
+        const session: Session = { fileId: null, name: null, parents: [], declared, fields, received: new Uint8Array(), done: null };
+        if (method === 'PATCH') {
+          const file = seen(fileIdIn());
+          if (!file) return failed(404, 'notFound');
+          session.fileId = file.id;
+        } else {
+          const meta = JSON.parse(new TextDecoder().decode(body)) as { name?: string; parents?: string[] };
+          const parents = meta.parents ?? ['root'];
+          // Under drive.file, a file is made only in a folder the app may see.
+          if (parents.some((parent) => parent !== 'root' && !seen(parent))) return failed(404, 'notFound');
+          session.name = meta.name ?? 'Untitled';
+          session.parents = parents;
+        }
+        const upload = id();
+        this.sessions.set(upload, session);
+        const at = new URL(url.pathname, this.endpoints.drive);
+        at.searchParams.set('uploadType', 'resumable');
+        at.searchParams.set('upload_id', upload);
+        return { status: 200, headers: { location: at.toString(), 'content-length': '0' }, body: new Uint8Array() };
+      }
+      case 'upload': {
+        const session = this.sessions.get(url.searchParams.get('upload_id') ?? '');
+        if (!session) return failed(404, 'notFound');
+        const range = request.headers['content-range'];
+        const finished = (): ReturnType<typeof json> => json(200, detailsOf(session.done!, session.fields));
+        if (session.done) return finished();
+        let total: number;
+        if (range === undefined) {
+          session.received = body;
+          total = body.byteLength;
+        } else {
+          const asking = /^bytes \*\/(\d+)$/.exec(range);
+          const sending = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);
+          if (asking) {
+            const have = session.received.byteLength;
+            return { status: 308, headers: have > 0 ? { range: `bytes=0-${have - 1}`, 'content-length': '0' } : { 'content-length': '0' }, body: new Uint8Array() };
+          }
+          if (!sending || Number(sending[1]) !== session.received.byteLength) return failed(400, 'badContentRange');
+          const joined = new Uint8Array(session.received.byteLength + body.byteLength);
+          joined.set(session.received);
+          joined.set(body, session.received.byteLength);
+          session.received = joined;
+          total = Number(sending[3]);
+          if (session.received.byteLength < total) return { status: 308, headers: { range: `bytes=0-${session.received.byteLength - 1}`, 'content-length': '0' }, body: new Uint8Array() };
+        }
+        if (session.declared !== null && session.declared !== total) return failed(400, 'badContentLength');
+        if (session.fileId) {
+          const file = this.files.get(session.fileId)!;
+          file.revisions.push({ id: id(), bytes: session.received });
+          session.done = file;
+        } else {
+          const made: FakeFile = { id: id(), name: session.name!, mimeType: 'application/octet-stream', parents: session.parents, trashed: false, visible: true, revisions: [{ id: id(), bytes: session.received }] };
+          this.files.set(made.id, made);
+          session.done = made;
+        }
+        return finished();
+      }
+    }
+  }
+}

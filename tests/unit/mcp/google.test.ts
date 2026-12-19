@@ -1,0 +1,163 @@
+import { chmodSync, lstatSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { UsageError } from '../../../cli/engine.ts';
+import { GoogleAccess, SignedOut, readSignIn, writeSignIn } from '../../../mcp/google.ts';
+import { Unavailable } from '../../../mcp/store.ts';
+import { FakeGoogle } from '../../helpers/fake-google.ts';
+import { refusal } from './store-contract.ts';
+
+/**
+ * The sign-in the MCP server keeps on this Mac, and the access tokens it
+ * gets with it, against a Google of the tests' own.
+ */
+
+let place: string;
+let google: FakeGoogle;
+let file: string;
+beforeEach(async () => {
+  place = mkdtempSync(join(tmpdir(), 'op-google-'));
+  google = await FakeGoogle.start();
+  file = join(place, 'Kept', 'sign-in.json');
+});
+afterEach(async () => {
+  await google.close();
+  rmSync(place, { recursive: true, force: true });
+});
+
+const signIn = (refreshToken = google.signedIn()) => ({ clientId: google.clientId, clientSecret: google.clientSecret, refreshToken });
+const soon = (seconds = 10): number => Date.now() + seconds * 1000;
+const asking = (access: GoogleAccess) => access.ask('list the lessons', { url: `${google.endpoints.drive}/drive/v3/files?q=${encodeURIComponent("'x' in parents and trashed = false")}` }, soon());
+
+/** Every word the server could say of what went wrong, so that a test can look for what must never be in it. */
+const saidOf = (error: unknown): string => `${(error as Error).message} ${(error as Unavailable).detail ?? ''} ${(error as Error).stack ?? ''}`;
+
+describe('the sign-in kept on this Mac', () => {
+  it('is kept in a file only its owner can read, in a folder only its owner can open, and read back', async () => {
+    await writeSignIn(file, signIn('refresh-kept'));
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(statSync(join(place, 'Kept')).mode & 0o777).toBe(0o700);
+    expect(await readSignIn(file)).toEqual(signIn('refresh-kept'));
+    // Kept again, it takes the place of the one before, and leaves nothing beside it.
+    await writeSignIn(file, signIn('refresh-again'));
+    expect((await readSignIn(file)).refreshToken).toBe('refresh-again');
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it('is not used if anyone else could read it, nor through a link, nor if it is not one the server made', async () => {
+    await writeSignIn(file, signIn());
+    chmodSync(file, 0o644);
+    const open = (await refusal(readSignIn(file))) as Error;
+    expect(open).toBeInstanceOf(UsageError);
+    expect(open.message).toContain('could be read or changed by someone other than you');
+    chmodSync(file, 0o600);
+
+    const linked = join(place, 'linked.json');
+    symlinkSync(file, linked);
+    expect(lstatSync(linked).isSymbolicLink()).toBe(true);
+    expect(await refusal(readSignIn(linked))).toBeInstanceOf(Error);
+
+    const other = join(place, 'other.json');
+    writeFileSync(other, '{"installed":{}}', { mode: 0o600 });
+    expect(((await refusal(readSignIn(other))) as Error).message).toContain('is not a sign-in the server made');
+    writeFileSync(other, 'not json', { mode: 0o600 });
+    expect(((await refusal(readSignIn(other))) as Error).message).toContain('is not a sign-in the server made');
+  });
+
+  it('when there is none, says how to sign in', async () => {
+    const refused = await refusal(new GoogleAccess(file, google.endpoints, 20).accessToken(soon()));
+    expect(refused).toBeInstanceOf(SignedOut);
+    expect((refused as Error).message).toContain('npm run mcp -- sign-in --client');
+  });
+});
+
+describe('access to Google with the sign-in', () => {
+  it('gets an access token when one is needed, and keeps it while it lasts', async () => {
+    await writeSignIn(file, signIn());
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    expect((await asking(access)).status).toBe(200);
+    expect((await asking(access)).status).toBe(200);
+    expect(google.count('token')).toBe(1);
+  });
+
+  it('gets a new token before the one it has runs out, rather than once it has', async () => {
+    google.accessSeconds = 50;
+    await writeSignIn(file, signIn());
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    await asking(access);
+    await asking(access);
+    // Each would last less than a minute more, so each request has a new one.
+    expect(google.count('token')).toBe(2);
+  });
+
+  it('gets a new token when Drive turns one down, and asks again with it', async () => {
+    await writeSignIn(file, signIn());
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    await asking(access);
+    google.expireAccessTokens();
+    expect((await asking(access)).status).toBe(200);
+    expect(google.count('token')).toBe(2);
+    expect(google.count('list')).toBe(3);
+  });
+
+  it('says in plain words that it must be signed in again when the sign-in is taken back, and is signed in once it has been, without starting again', async () => {
+    const kept = signIn();
+    await writeSignIn(file, kept);
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    await asking(access);
+    google.refreshTokens.delete(kept.refreshToken);
+    google.expireAccessTokens();
+    const refused = await refusal(asking(access));
+    expect(refused).toBeInstanceOf(SignedOut);
+    expect((refused as Error).message).toContain('sign-in to Google Drive was turned down');
+    expect((refused as Error).message).toContain('npm run mcp -- sign-in');
+    expect((refused as Unavailable).detail).toContain('invalid_grant');
+    expect(saidOf(refused)).not.toContain(kept.refreshToken);
+    expect(saidOf(refused)).not.toContain(google.clientSecret);
+
+    await writeSignIn(file, signIn());
+    expect((await asking(access)).status).toBe(200);
+  });
+
+  it('asks again after a while when Drive is busy or fails of itself, and gives up in time, in plain words', async () => {
+    await writeSignIn(file, signIn());
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    google.misbehave('list', { status: 403, reason: 'userRateLimitExceeded' }, { status: 429, reason: 'rateLimitExceeded' }, { status: 503 });
+    expect((await asking(access)).status).toBe(200);
+    expect(google.count('list')).toBe(4);
+
+    google.misbehave('list', ...Array.from({ length: 10 }, () => ({ status: 500 })));
+    const refused = await refusal(asking(access));
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect((refused as Error).message).toBe('Google Drive could not be reached, or was too busy to answer, so the server could not list the lessons. Ask again in a while.');
+    expect((refused as Unavailable).detail).toContain('500 backendError');
+  });
+
+  it('gives back a refusal Drive means, such as a file it has none of, at once', async () => {
+    await writeSignIn(file, signIn());
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    google.misbehave('list', { status: 403, reason: 'insufficientFilePermissions' });
+    const answer = await asking(access);
+    expect(answer.status).toBe(403);
+    expect(await answer.json()).toMatchObject({ error: { errors: [{ reason: 'insufficientFilePermissions' }] } });
+    expect(google.count('list')).toBe(1);
+  });
+
+  it('gives up on Google out of reach, or not answering, by the time it was given', async () => {
+    await writeSignIn(file, signIn());
+    const nowhere = new GoogleAccess(file, { ...google.endpoints, token: 'http://127.0.0.1:9/token' }, 20);
+    const unreached = await refusal(nowhere.accessToken(soon(3)));
+    expect(unreached).toBeInstanceOf(Unavailable);
+    expect((unreached as Error).message).toContain('Google could not be reached to sign the server in to Drive');
+
+    const access = new GoogleAccess(file, google.endpoints, 20);
+    await asking(access);
+    google.misbehave('list', { hang: true }, { hang: true }, { hang: true });
+    const started = Date.now();
+    const hung = await refusal(access.ask('list the lessons', { url: `${google.endpoints.drive}/drive/v3/files?q=${encodeURIComponent("'x' in parents and trashed = false")}` }, soon(2)));
+    expect(hung).toBeInstanceOf(Unavailable);
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+
+});

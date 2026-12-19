@@ -60,6 +60,20 @@ export interface LessonStore {
 }
 
 /**
+ * A refusal of something the caller did not get wrong and cannot put right,
+ * such as a store that cannot be reached, but can act on: by asking again in
+ * a while, say. It is told in plain words, and what is known of it, which
+ * the caller is not to be told, is logged as a fault is.
+ */
+export class Unavailable extends UsageError {
+  readonly detail: string;
+  constructor(message: string, detail: string) {
+    super(message);
+    this.detail = detail;
+  }
+}
+
+/**
  * What is said of a change refused because the lesson is not the revision it was to be made to. Which
  * revisions a lesson has had is not kept, so a revision it had once cannot be told from one made up.
  */
