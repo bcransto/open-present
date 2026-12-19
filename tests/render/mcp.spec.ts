@@ -342,6 +342,9 @@ test.describe('in ordinary use', () => {
       [[{ do: 'addText', at: [1, 2], words: 'x' }, { do: 'moveObjects', ids: 'o1', by: [1, 1] }], 'Step 2 (moveObjects) could not be done. ids must be string[], not "o1".'],
       [[{ do: 'labelShapes', ids: ['o1'], label: 5 }], 'label must be string, not 5.'],
       [[{ do: 'setLocked', ids: ['o1'], locked: 'yes' }], 'locked must be boolean, not "yes".'],
+      // A name every object answers to, from what all objects are made from, is no field of a step.
+      [[{ do: 'addText', at: [1, 2], words: 'x', constructor: [[1]] }], 'There is no "constructor"'],
+      [[{ do: 'addText', at: [1, 2], words: 'x', hasOwnProperty: 1 }], 'There is no "hasOwnProperty"'],
       // Checked by the app, in its own words.
       [[{ do: 'pasteObjects' }], 'Step 1 (pasteObjects) could not be done. Nothing has been copied or cut by the steps before this one.'],
       [[{ do: 'addText', at: [1, 2], words: 'x', style: { fontSize: 900 } }], 'Step 1 (addText) could not be done.'],
@@ -349,6 +352,13 @@ test.describe('in ordinary use', () => {
     for (const [steps, says] of refusals) {
       expectRefused(await call(it.client, 'try_steps', steps === undefined ? {} : { steps }), says);
     }
+  });
+
+  test('refuses what a tool does not take, whatever it is called', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    expectRefused(await call(it.client, 'describe_lesson', { lesson: id, constructor: [[1]] }), 'There is no "constructor"');
+    expectRefused(await call(it.client, 'describe_lesson', { lesson: id, toString: 'x' }), 'There is no "toString"');
+    expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [1], mode: 'teach', valueOf: 1 }), 'There is no "valueOf"');
   });
 
   test('refuses a lesson that is not there, and a change with no steps', async () => {

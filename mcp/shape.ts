@@ -161,15 +161,17 @@ export function misfit(shape: Shape, value: unknown, where: string): string | nu
       const fields = shape.properties ?? {};
       const given = value as Record<string, unknown>;
       const inside = (name: string): string => (where === '' ? name : `${where}.${name}`);
+      // Its own fields alone, as `in` would find `constructor` and the like in what every object is made from.
+      const has = (of: object, name: string): boolean => Object.hasOwn(of, name);
       if (shape.additionalProperties === false) {
-        const other = Object.keys(given).find((name) => !(name in fields));
+        const other = Object.keys(given).find((name) => !has(fields, name));
         const takes = Object.keys(fields).map((name) => `"${name}"`);
         if (other !== undefined) return `There is no "${inside(other)}": ${where === '' ? 'the fields are' : `${where} takes`} ${takes.length === 0 ? 'none' : takes.join(', ')}.`;
       }
-      const missing = (shape.required ?? []).find((name) => !(name in given));
+      const missing = (shape.required ?? []).find((name) => !has(given, name));
       if (missing !== undefined) return `"${inside(missing)}" is needed.`;
       for (const [name, field] of Object.entries(fields)) {
-        if (!(name in given)) continue;
+        if (!has(given, name)) continue;
         const wrong = misfit(field, given[name], inside(name));
         if (wrong !== null) return wrong;
       }
