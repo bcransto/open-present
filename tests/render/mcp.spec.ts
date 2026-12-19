@@ -10,6 +10,8 @@ import { readLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
 import { STEP_NAMES } from '../../src/headless/steps';
 import type { LessonDescription } from '../../src/headless/steps';
+import { startEngine } from '../../cli/engine.ts';
+import type { Engine } from '../../cli/engine.ts';
 import { ChangeLog } from '../../mcp/change-log.ts';
 import { startServer } from '../../mcp/server.ts';
 import type { Limits, RunningServer } from '../../mcp/server.ts';
@@ -87,8 +89,8 @@ class WatchedStore implements LessonStore {
   }
 }
 
-/** A server on a new place, and a client connected to it, as Claude would be. */
-async function serve(limits: Partial<Limits> = {}) {
+/** A server on a new place, and a client connected to it, as Claude would be; with the engine given, if one is. */
+async function serve(limits: Partial<Limits> = {}, engine?: () => Promise<Engine>) {
   const place = makePlace();
   const store = new WatchedStore(await FolderStore.open(place.lessons));
   const faults: string[] = [];
@@ -99,6 +101,7 @@ async function serve(limits: Partial<Limits> = {}) {
     changes: await ChangeLog.open(place.changes),
     limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, waiting: 20, megapixels: 16, callSeconds: 60, ...limits },
     logFault: (line) => faults.push(line),
+    startEngine: engine,
   });
   const client = await connect(server);
   /** The engine's Chrome, as it is now: none that was running before the server started. */
@@ -528,6 +531,44 @@ test('a call that runs past its time is stopped, its engine replaced, and the ne
     // The hung Chrome has been ended.
     await expect.poll(() => isRunning(chrome!), { timeout: 15_000 }).toBe(false);
     expect(it.faults.join('\n')).toContain('took longer than 4 seconds');
+  } finally {
+    for (const pid of it.engineChromes()) process.kill(pid, 'SIGCONT');
+    await it.client.close();
+    await it.server.close();
+    rmSync(it.place, { recursive: true, force: true });
+  }
+});
+
+test('a call whose Chrome stops answering part way through is stopped, its engine replaced, and the next request answered', async () => {
+  test.setTimeout(90_000);
+  const before = chromesStartedBy(process.pid);
+  let freezing = true;
+  // The engine as ever, but for one call, in which Chrome is stopped once the page is open and the lesson
+  // open in it: what was asked of the engine is under way, and what it asks of Chrome next is never answered.
+  const freezesOnce = async (): Promise<Engine> => {
+    const engine = await startEngine({ endsOnSignal: false });
+    return {
+      ...engine,
+      withLesson: (lesson, density, use) =>
+        engine.withLesson(lesson, density, (opened) => {
+          if (freezing) {
+            freezing = false;
+            for (const pid of chromesStartedBy(process.pid).filter((each) => !before.includes(each))) process.kill(pid, 'SIGSTOP');
+          }
+          return use(opened);
+        }),
+    };
+  };
+  const it = await serve({ callSeconds: 4 }, freezesOnce);
+  try {
+    const id = await idOf(it.client, 'All Objects.op');
+    const [chrome] = it.engineChromes();
+    const started = Date.now();
+    expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [1, 2] }), 'This took longer than 4 seconds, so it was stopped.');
+    expect(freezing).toBe(false);
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(picturesIn(await call(it.client, 'draw_pages', { lesson: id, pages: [1, 2] }))).toHaveLength(2);
+    await expect.poll(() => isRunning(chrome!), { timeout: 15_000 }).toBe(false);
   } finally {
     for (const pid of it.engineChromes()) process.kill(pid, 'SIGCONT');
     await it.client.close();
