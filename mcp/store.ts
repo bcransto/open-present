@@ -23,11 +23,15 @@ export interface StoredLesson {
   name: string;
 }
 
-/** A lesson as it was read. */
-export interface ReadLesson extends StoredLesson {
-  bytes: Uint8Array;
+/** A lesson as it was saved or read: which version of it that was. */
+export interface SavedLesson extends StoredLesson {
   /** Which version of the lesson this is: it changes whenever the lesson does. */
   revision: string;
+}
+
+/** A lesson as it was read. */
+export interface ReadLesson extends SavedLesson {
+  bytes: Uint8Array;
 }
 
 /**
@@ -41,15 +45,21 @@ export interface LessonStore {
   read(id: string): Promise<ReadLesson>;
   /**
    * Puts new bytes in the place of a lesson, unless it is no longer the
-   * revision that was read, in which case it is left as it is and that is
-   * refused: whatever changed it would be lost.
+   * revision given, in which case it is left as it is and that is refused
+   * (see changedSince): whatever changed it would be lost. Gives back the
+   * revision it now is.
    */
-  replace(id: string, bytes: Uint8Array, revision: string): Promise<void>;
+  replace(id: string, bytes: Uint8Array, revision: string): Promise<string>;
   /** Keeps a new lesson under a name. A lesson that has the name already is never written over: that is refused. */
-  create(name: string, bytes: Uint8Array): Promise<StoredLesson>;
+  create(name: string, bytes: Uint8Array): Promise<SavedLesson>;
 }
 
-const revisionOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+/** What is said of a change refused because the lesson is no longer the revision it was to be made to. */
+export const changedSince = (name: string): UsageError =>
+  new UsageError(`${name} has changed since it was read, so nothing was saved: what changed it would have been lost. Describe it again and work from what it holds now.`);
+
+/** A revision is what the bytes are, which is short enough to be given back as it is and long enough that no two versions share one. */
+const revisionOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 /** A file's id: the same for as long as the file has its name, and no way to say a path. */
 const idOf = (fileName: string): string => createHash('sha256').update(fileName).digest('hex').slice(0, 16);
 
@@ -146,15 +156,13 @@ export class FolderStore implements LessonStore {
     return name;
   }
 
-  async replace(id: string, bytes: Uint8Array, revision: string): Promise<void> {
+  async replace(id: string, bytes: Uint8Array, revision: string): Promise<string> {
     const lesson = await this.find(id);
     const now = await this.bytesOf(lesson.name);
     if (!now) throw notThere(id);
     // Something else can still change the file in the moment between this look and the move below. A
     // folder gives no way to close that gap: Drive, which will take the folder's place, does.
-    if (revisionOf(now) !== revision) {
-      throw new UsageError(`${lesson.name} has changed since it was read for this, so nothing was saved: what changed it would have been lost. Describe it again and work from what it holds now.`);
-    }
+    if (revisionOf(now) !== revision) throw changedSince(lesson.name);
     const beside = await this.written(bytes);
     try {
       await rename(join(this.folder, beside), join(this.folder, lesson.name));
@@ -162,9 +170,10 @@ export class FolderStore implements LessonStore {
       await rm(join(this.folder, beside), { force: true });
       throw error;
     }
+    return revisionOf(bytes);
   }
 
-  async create(name: string, bytes: Uint8Array): Promise<StoredLesson> {
+  async create(name: string, bytes: Uint8Array): Promise<SavedLesson> {
     if (!isLessonFileName(name)) throw new UsageError(`A lesson is kept in a file whose name ends in ${LESSON_EXTENSION}. "${name}" does not.`);
     // The name is the file's, and nothing else: it is never a path, and a name that a file could not
     // have as it is, which the app would change before it saved, is refused rather than changed.
@@ -183,6 +192,6 @@ export class FolderStore implements LessonStore {
     } finally {
       await rm(join(this.folder, beside), { force: true });
     }
-    return { id: idOf(name), name };
+    return { id: idOf(name), name, revision: revisionOf(bytes) };
   }
 }

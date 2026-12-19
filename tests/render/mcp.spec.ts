@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -139,6 +139,9 @@ function expectRefused(result: Result, says: string): void {
   expect(textOf(result)).not.toContain(FAULT);
 }
 
+/** The revision of a lesson as it is now, as describe_lesson gives it. */
+const revisionOf = async (client: Client, lesson: string): Promise<string> => valueOf<{ revision: string }>(await call(client, 'describe_lesson', { lesson })).revision;
+
 const idOf = async (client: Client, name: string): Promise<string> => {
   const { lessons } = valueOf<{ lessons: Array<{ id: string; name: string }> }>(await call(client, 'list_lessons'));
   const found = lessons.find((lesson) => lesson.name === name);
@@ -191,8 +194,10 @@ test.describe('in ordinary use', () => {
 
   test('describes a lesson: every page, and every object with its id and the box it covers', async () => {
     const id = await idOf(it.client, 'All Objects.op');
-    const { lesson, readOnly, warnings } = valueOf<{ lesson: LessonDescription; readOnly: boolean; warnings: string[] }>(await call(it.client, 'describe_lesson', { lesson: id }));
+    const { lesson, readOnly, warnings, revision } = valueOf<{ lesson: LessonDescription; readOnly: boolean; warnings: string[]; revision: string }>(await call(it.client, 'describe_lesson', { lesson: id }));
     expect(lesson.title).toBe('All Objects');
+    // Which version of the lesson it was: what change_lesson is to be told it changes.
+    expect(revision).toMatch(/^[0-9a-f]{16}$/);
     expect(lesson.pages).toHaveLength(2);
     expect(lesson.pages[0]!.objects.length).toBeGreaterThan(3);
     for (const object of lesson.pages[0]!.objects) expect(object.box, object.id).not.toBeNull();
@@ -203,6 +208,7 @@ test.describe('in ordinary use', () => {
   test('draws pages as pictures, as Prep or Teach shows them, the size asked', async () => {
     const id = await idOf(it.client, 'All Objects.op');
     const every = await call(it.client, 'draw_pages', { lesson: id });
+    expect(valueOf<{ revision: string }>(every).revision).toBe(await revisionOf(it.client, id));
     const pictures = picturesIn(every);
     expect(pictures).toHaveLength(2);
     for (const picture of pictures) expect(picture.subarray(0, 8)).toEqual(PNG);
@@ -249,8 +255,11 @@ test.describe('in ordinary use', () => {
 
     const id = await idOf(it.client, 'All Objects.op');
     const bytes = readFileSync(join(it.lessons, 'All Objects.op'));
-    const onLesson = valueOf<{ lesson: LessonDescription }>(await call(it.client, 'try_steps', { lesson: id, steps: [{ do: 'addBlankPage' }] }));
+    const onLesson = valueOf<{ lesson: LessonDescription; revision: string }>(await call(it.client, 'try_steps', { lesson: id, steps: [{ do: 'addBlankPage' }] }));
     expect(onLesson.lesson.pages).toHaveLength(3);
+    // The revision of the lesson the steps were tried on, which change_lesson is to be told to run them on the same.
+    expect(onLesson.revision).toBe(await revisionOf(it.client, id));
+    expect(tried).not.toHaveProperty('revision');
     expect(onLesson.lesson.title).toBe('All Objects');
     expect(readFileSync(join(it.lessons, 'All Objects.op'))).toEqual(bytes);
     expect(readdirSync(it.lessons).sort()).toEqual(before);
@@ -260,8 +269,12 @@ test.describe('in ordinary use', () => {
   test('changes a lesson and saves it to the folder, and logs the change', async () => {
     const id = await idOf(it.client, 'All Objects.op');
     const steps = [{ do: 'addText', page: 2, at: [72, 400], words: 'Added by Claude' }];
-    const changed = await call(it.client, 'change_lesson', { lesson: id, steps, draw: { pages: [2] } });
-    const { lesson } = valueOf<{ lesson: LessonDescription }>(changed);
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, steps }), '"revision" is needed.');
+    const revision = await revisionOf(it.client, id);
+    const changed = await call(it.client, 'change_lesson', { lesson: id, revision, steps, draw: { pages: [2] } });
+    const { lesson, revision: now } = valueOf<{ lesson: LessonDescription; revision: string }>(changed);
+    expect(now).not.toBe(revision);
+    expect(now).toBe(await revisionOf(it.client, id));
     expect(picturesIn(changed)).toHaveLength(1);
 
     const saved = readLessonFile(readFileSync(join(it.lessons, 'All Objects.op'))).lesson;
@@ -278,13 +291,14 @@ test.describe('in ordinary use', () => {
   });
 
   test('creates a lesson in the folder under a name, titled by it, and never over one that is there', async () => {
-    const created = valueOf<{ id: string; name: string; lesson: LessonDescription }>(
+    const created = valueOf<{ id: string; name: string; lesson: LessonDescription; revision: string }>(
       await call(it.client, 'create_lesson', { name: 'Energy Transfer.op', steps: [{ do: 'addText', at: [72, 60], words: 'Energy' }, { do: 'addBlankPage', orientation: 'landscape' }] }),
     );
     expect(created.name).toBe('Energy Transfer.op');
     expect(created.lesson.title).toBe('Energy Transfer');
     expect(created.lesson.pages).toHaveLength(2);
     expect(await idOf(it.client, 'Energy Transfer.op')).toBe(created.id);
+    expect(created.revision).toBe(await revisionOf(it.client, created.id));
     expect(readLessonFile(readFileSync(join(it.lessons, 'Energy Transfer.op'))).lesson.title).toBe('Energy Transfer');
     expect(linesOf(it.changes).at(-1)).toMatchObject({ tool: 'create_lesson', lesson: created.id, name: 'Energy Transfer.op' });
 
@@ -309,7 +323,7 @@ test.describe('in ordinary use', () => {
         ['describe_lesson', { lesson }],
         ['draw_pages', { lesson }],
         ['try_steps', { lesson, steps: [] }],
-        ['change_lesson', { lesson, steps: [{ do: 'addBlankPage' }] }],
+        ['change_lesson', { lesson, revision: '0123456789abcdef', steps: [{ do: 'addBlankPage' }] }],
       ] as const) {
         expectRefused(await call(it.client, tool, args), 'There is no lesson');
       }
@@ -401,7 +415,7 @@ test.describe('in ordinary use', () => {
 
   test('refuses a lesson that is not there, and a change with no steps', async () => {
     expectRefused(await call(it.client, 'describe_lesson', { lesson: '0123456789abcdef' }), 'There is no lesson "0123456789abcdef".');
-    expectRefused(await call(it.client, 'change_lesson', { lesson: await idOf(it.client, 'All Objects.op'), steps: [] }), 'steps must have at least 1 in it.');
+    expectRefused(await call(it.client, 'change_lesson', { lesson: await idOf(it.client, 'All Objects.op'), revision: '0123456789abcdef', steps: [] }), 'steps must have at least 1 in it.');
   });
 
   test('refuses to save over a lesson that changed in the folder since it was read, and keeps that change', async () => {
@@ -409,9 +423,10 @@ test.describe('in ordinary use', () => {
     const path = join(it.lessons, 'Energy Transfer.op');
     const changedElsewhere = readFileSync(allObjects);
     const logged = linesOf(it.changes).length;
+    const revision = await revisionOf(it.client, id);
     it.store.afterRead = () => writeFileSync(path, changedElsewhere);
     try {
-      expectRefused(await call(it.client, 'change_lesson', { lesson: id, steps: [{ do: 'addBlankPage' }] }), 'Energy Transfer.op has changed since it was read for this, so nothing was saved');
+      expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision, steps: [{ do: 'addBlankPage' }] }), 'Energy Transfer.op has changed since it was read, so nothing was saved');
     } finally {
       it.store.afterRead = null;
     }
@@ -419,23 +434,48 @@ test.describe('in ordinary use', () => {
     expect(linesOf(it.changes)).toHaveLength(logged);
   });
 
-  test('serves two requests at once one after the other: each change is made to the lesson the one before saved', async () => {
+  test('saves a change only to the revision it was told, so that one changed since, or sent again, is refused', async () => {
+    const path = join(it.lessons, 'Energy Transfer.op');
     const id = await idOf(it.client, 'Energy Transfer.op');
+    const addPage = [{ do: 'addBlankPage' }];
+
+    // Changed in the app between being described and being changed: the app's change is kept.
+    const described = await revisionOf(it.client, id);
+    // What the app saved: another lesson's bytes, as any change in the app makes them other than they were.
+    const inTheApp = readFileSync(join(it.lessons, 'All Objects.op'));
+    expect(inTheApp).not.toEqual(readFileSync(path));
+    writeFileSync(path, inTheApp);
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: described, steps: addPage }), 'Energy Transfer.op has changed since it was read, so nothing was saved');
+    expect(readFileSync(path)).toEqual(inTheApp);
+
+    // Renamed, and another saved under the old name, which has the same id: neither is changed.
+    const revision = await revisionOf(it.client, id);
+    renameSync(path, join(it.lessons, 'Renamed.op'));
+    await call(it.client, 'create_lesson', { name: 'Another.op', steps: [{ do: 'addText', at: [72, 60], words: 'Another' }] });
+    renameSync(join(it.lessons, 'Another.op'), path);
+    expect(await idOf(it.client, 'Energy Transfer.op')).toBe(id);
+    const underTheOldName = readFileSync(path);
+    expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision, steps: addPage }), 'Energy Transfer.op has changed since it was read, so nothing was saved');
+    expect(readFileSync(path)).toEqual(underTheOldName);
+    expect(readFileSync(join(it.lessons, 'Renamed.op'))).toEqual(inTheApp);
+
+    // Sent again, as a client that gave up waiting for the answer would send it: the steps are run once.
+    const now = await revisionOf(it.client, id);
+    const pages = valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.pages.length;
     const other = await connect(it.server);
     try {
-      const pagesBefore = valueOf<{ lesson: LessonDescription }>(await call(it.client, 'describe_lesson', { lesson: id })).lesson.pages.length;
-      // Were they run side by side, both would read the same lesson, and the second to save would be refused.
-      const [first, second] = await Promise.all([
-        call(it.client, 'change_lesson', { lesson: id, steps: [{ do: 'addBlankPage' }] }),
-        call(other, 'change_lesson', { lesson: id, steps: [{ do: 'addBlankPage', orientation: 'landscape' }] }),
+      const [first, again] = await Promise.all([
+        call(it.client, 'change_lesson', { lesson: id, revision: now, steps: addPage }),
+        call(other, 'change_lesson', { lesson: id, revision: now, steps: addPage }),
       ]);
-      const counts = [valueOf<{ lesson: LessonDescription }>(first).lesson.pages.length, valueOf<{ lesson: LessonDescription }>(second).lesson.pages.length];
-      expect(counts.sort()).toEqual([pagesBefore + 1, pagesBefore + 2]);
-      const saved = readLessonFile(readFileSync(join(it.lessons, 'Energy Transfer.op'))).lesson;
-      expect(saved.pages).toHaveLength(pagesBefore + 2);
+      const [saved, refusedOne] = first.isError ? [again, first] : [first, again];
+      expect(valueOf<{ lesson: LessonDescription }>(saved).lesson.pages).toHaveLength(pages + 1);
+      expectRefused(refusedOne, 'Energy Transfer.op has changed since it was read, so nothing was saved');
+      expectRefused(await call(it.client, 'change_lesson', { lesson: id, revision: now, steps: addPage }), 'has changed since it was read');
     } finally {
       await other.close();
     }
+    expect(readLessonFile(readFileSync(path)).lesson.pages).toHaveLength(pages + 1);
   });
 
   test('a fault is logged with what went wrong, and the caller told only that it was a fault', async () => {
@@ -584,6 +624,7 @@ test('lets no more wait than may, and does not do what was asked by a caller who
   try {
     const id = await idOf(it.client, 'All Objects.op');
     const before = readFileSync(join(it.lessons, 'All Objects.op'));
+    const revision = await revisionOf(it.client, id);
     const [chrome] = it.engineChromes();
     process.kill(chrome!, 'SIGSTOP');
     // One at the engine, which hangs there, and one waiting behind it, whose caller gives up and goes,
@@ -593,7 +634,7 @@ test('lets no more wait than may, and does not do what was asked by a caller who
     const url = new URL(it.server.url);
     const given = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
     given.on('error', () => undefined);
-    given.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'change_lesson', arguments: { lesson: id, steps: [{ do: 'addBlankPage' }] } } }));
+    given.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'change_lesson', arguments: { lesson: id, revision, steps: [{ do: 'addBlankPage' }] } } }));
     await new Promise((done) => setTimeout(done, 500));
     // As many wait as may, so one more is refused there and then.
     expectRefused(await call(other, 'describe_lesson', { lesson: id }), '1 requests are waiting already, which is as many as may wait at once: ask again in a while.');

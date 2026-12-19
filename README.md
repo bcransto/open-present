@@ -1662,16 +1662,30 @@ with `claude --mcp-config openpresent.json`.
 It offers seven tools:
 
 - **list_lessons**: the lessons in the folder, each with an id and the name of its file.
-- **describe_lesson**: what `describe` prints: every page, and every object with its id and box.
+- **describe_lesson**: what `describe` prints: every page, and every object with its id and box;
+  and the lesson's revision.
 - **draw_pages**: pictures of pages, with the choices `draw` has: `mode`, `tapped`, `cover`, and
-  `width` or `area`, and `density`. Each picture comes after a line that says how it was drawn.
+  `width` or `area`, and `density`. Each picture comes after a line that says how it was drawn. The
+  lesson's revision comes first.
 - **try_steps**: runs steps on a lesson or an empty one, and gives back what `run` prints, and
-  pictures if asked. Nothing is saved.
-- **change_lesson**: runs steps on a lesson and saves it over itself. It is refused, and nothing
-  saved, if the file changed after it was read for this, such as in the app meanwhile.
+  pictures if asked. Nothing is saved. Run on a lesson, it gives back that lesson's revision.
+- **change_lesson**: runs steps on a lesson and saves it over itself, if the lesson is still the
+  revision it is given, and gives back the revision it then is.
 - **create_lesson**: makes a new lesson from steps and saves it under a name ending in `.op`, which
   titles it as Save does. A name that is taken, in any capitals, is refused: it never writes over a
-  file.
+  file. It gives back the new lesson's revision.
+
+A revision is which version of a lesson it is: the first 16 hex digits of the SHA-256 of its file,
+so it is another whenever the file is another by a byte. `change_lesson` is to be given the
+revision of what the steps were written for, from the tool that showed it, and it is refused, with
+nothing saved, unless the file is that revision when the steps are run and still is when it is
+saved. That covers three cases: the lesson changed since, as in the app; the lesson renamed and
+another saved under its old name, which has the same id, as an id is its file's name; and a change
+sent again, as a client that gave up waiting for the answer to it would send it, which would run
+the same steps twice. What it does not cover is the moment between the last look and the move into
+place, which a folder gives no way to close: a change saved in that moment is lost. A lesson
+changed and changed back to the same bytes is the same revision, as nothing of it is other.
+`list_lessons` gives no revision, as it would have to read every lesson in the folder to give one.
 - **list_steps**: every step and its fields, with the words written above each in `Step`.
 
 There is no tool for each thing a step does: the three that run steps take a list, as `run` does.

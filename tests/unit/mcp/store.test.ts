@@ -77,10 +77,11 @@ describe('the folder of lessons', () => {
     const store = await FolderStore.open(folder);
     const [energy] = await store.list();
     const { revision } = await store.read(energy!.id);
-    await store.replace(energy!.id, bytes('changed'), revision);
+    const now = await store.replace(energy!.id, bytes('changed'), revision);
     const again = await store.read(energy!.id);
     expect(text(again.bytes)).toBe('changed');
     expect(again.revision).not.toBe(revision);
+    expect(again.revision).toBe(now);
     expect(readdirSync(folder)).toEqual(['Energy.op']);
   });
 
@@ -103,7 +104,7 @@ describe('the folder of lessons', () => {
     writeFileSync(join(folder, 'Energy.op'), 'changed in the app');
     const refused = await refusal(store.replace(energy!.id, bytes('from Claude'), revision));
     expect(refused).toBeInstanceOf(UsageError);
-    expect((refused as Error).message).toContain('Energy.op has changed since it was read for this, so nothing was saved');
+    expect((refused as Error).message).toContain('Energy.op has changed since it was read, so nothing was saved');
     expect(readFileSync(join(folder, 'Energy.op'), 'utf8')).toBe('changed in the app');
   });
 
@@ -113,6 +114,7 @@ describe('the folder of lessons', () => {
     mkdirSync(join(folder, 'Folder.op'));
     const store = await FolderStore.open(folder);
     const made = await store.create('Momentum.op', bytes('momentum'));
+    expect(made.revision).toBe((await store.read(made.id)).revision);
     expect(made.name).toBe('Momentum.op');
     expect(text((await store.read(made.id)).bytes)).toBe('momentum');
 

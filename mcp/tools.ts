@@ -23,6 +23,7 @@ import type { AskEngine, EngineKeeper } from './keeper.ts';
 import { misfit, understood } from './shape.ts';
 import type { Shape } from './shape.ts';
 import type { OfferedSteps } from './steps.ts';
+import { changedSince } from './store.ts';
 import type { LessonStore } from './store.ts';
 
 /** How much the server takes on in one call. */
@@ -78,6 +79,11 @@ const object = (properties: Record<string, Shape>, required: string[] = []): Sha
 
 const LESSON: Shape = { type: 'string', maxLength: 200, description: 'The id of a lesson, as list_lessons gives it.' };
 const LESSON_OBJECT: Shape = { type: 'string', maxLength: 200 };
+const REVISION: Shape = {
+  type: 'string',
+  maxLength: 200,
+  description: 'Which version of the lesson the steps were written for, as describe_lesson, draw_pages or try_steps gave it. The change is saved only if the lesson is that version still.',
+};
 
 /** How pages are to be drawn: the choices the command line tool's draw has. */
 function drawing(limits: Limits): Record<string, Shape> {
@@ -260,14 +266,14 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     {
       title: 'Describe a lesson',
       description:
-        'What is in a lesson: its title, and each page with every object on it, its id, kind, layer and the box it covers in points, how far it was moved in class, its group, what it shows or hides when tapped, and whether it is locked or starts hidden. readOnly is true for a lesson saved by a newer version, which can be shown but not changed.',
+        'What is in a lesson: its title, and each page with every object on it, its id, kind, layer and the box it covers in points, how far it was moved in class, its group, what it shows or hides when tapped, and whether it is locked or starts hidden. readOnly is true for a lesson saved by a newer version, which can be shown but not changed. revision is which version of the lesson this is, which change_lesson is to be given.',
       readOnly: true,
     },
     object({ lesson: LESSON }, ['lesson']),
     async ({ lesson: id }, ask) => {
-      const { bytes } = await store.read(id);
+      const { bytes, revision } = await store.read(id);
       const described = await ask((engine) => engine.withLesson(bytes, 1, async (lesson) => ({ lesson: await lesson.describe(), readOnly: lesson.readOnly, warnings: lesson.warnings })));
-      return { content: [json(described)] };
+      return { content: [json({ ...described, revision })] };
     },
   );
 
@@ -275,14 +281,15 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     'draw_pages',
     {
       title: 'Draw pages',
-      description: 'Pictures of pages of a lesson, as the app shows them while preparing or while teaching: after buttons have been tapped, with the revealer pulled part way, and the size asked.',
+      description:
+        'Pictures of pages of a lesson, as the app shows them while preparing or while teaching: after buttons have been tapped, with the revealer pulled part way, and the size asked. Says first which version of the lesson they are of, its revision.',
       readOnly: true,
     },
     object({ lesson: LESSON, ...drawing(limits) }, ['lesson']),
     async ({ lesson: id, ...asked }, ask) => {
       checkDrawing(asked);
-      const { bytes } = await store.read(id);
-      return { content: await ask((engine) => engine.withLesson(bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits))) };
+      const { bytes, revision } = await store.read(id);
+      return { content: [json({ revision }), ...(await ask((engine) => engine.withLesson(bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits))))] };
     },
   );
 
@@ -293,7 +300,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     {
       title: 'Try steps',
       description:
-        'Runs a list of steps on a lesson, or on an empty one, and says what each did and what the lesson then holds, and can draw its pages. Nothing is saved: this is for trying steps out before change_lesson or create_lesson. list_steps gives the steps there are.',
+        'Runs a list of steps on a lesson, or on an empty one, and says what each did and what the lesson then holds, and can draw its pages. Nothing is saved: this is for trying steps out before change_lesson or create_lesson. Tried on a lesson, it says which version of the lesson they were tried on, its revision. list_steps gives the steps there are.',
       readOnly: true,
     },
     object({ steps: stepsShape(limits, 0), lesson: { ...LESSON, description: 'The id of the lesson to start from, as list_lessons gives it. Left out, the steps start from an empty lesson.' }, draw }, ['steps']),
@@ -304,27 +311,31 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       // A file name that is nothing but the ending titles a lesson as the app titles one with no name.
       const outcome = await ask((engine) => engine.run({ steps: checked, ...(start ? { start: { lesson: start.bytes } } : {}), saveAs: start?.name ?? LESSON_EXTENSION }));
       const pictures = asked ? await ask((engine) => engine.withLesson(outcome.saved, density(asked), (lesson) => picturesOf(lesson, asked, limits))) : [];
-      return { content: [json({ steps: outcome.steps, lesson: outcome.lesson }), ...pictures] };
+      // Tried on a lesson, which version of it they were tried on, so that they can be saved to the same.
+      return { content: [json({ steps: outcome.steps, lesson: outcome.lesson, ...(start ? { revision: start.revision } : {}) }), ...pictures] };
     },
   );
 
-  tool<{ lesson: string; steps: unknown[]; draw?: Drawing }>(
+  tool<{ lesson: string; revision: string; steps: unknown[]; draw?: Drawing }>(
     'change_lesson',
     {
       title: 'Change a lesson',
       description:
-        'Runs a list of steps on a lesson and saves it. If a step cannot be done, nothing is saved. Nor is anything saved if the lesson was changed by anything else after this read it: describe it again and work from what it holds then. Says what each step did and what the lesson then holds, and can draw its pages. list_steps gives the steps there are.',
+        'Runs a list of steps on a lesson and saves it. If a step cannot be done, nothing is saved. Nor is anything saved unless the lesson is still the revision given, as it was when the steps were written: if it has changed since, describe it again and work from what it holds then. Says what each step did, what the lesson then holds and its new revision, and can draw its pages. list_steps gives the steps there are.',
       readOnly: false,
     },
-    object({ lesson: LESSON, steps: stepsShape(limits, 1), draw }, ['lesson', 'steps']),
-    async ({ lesson: id, steps: given, draw: asked }, ask) => {
+    object({ lesson: LESSON, revision: REVISION, steps: stepsShape(limits, 1), draw }, ['lesson', 'revision', 'steps']),
+    async ({ lesson: id, revision, steps: given, draw: asked }, ask) => {
       const checked = steps.check(given);
       if (asked) checkDrawing(asked);
       const read = await store.read(id);
+      // Refused now, rather than once the steps have been run for nothing: the store refuses it all the same,
+      // and also when the lesson changes while they run.
+      if (read.revision !== revision) throw changedSince(read.name);
       const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
-      await store.replace(id, outcome.saved, read.revision);
+      const now = await store.replace(id, outcome.saved, revision);
       const after = await afterSaving('change_lesson', { lesson: id, name: read.name, steps: checked, bytes: outcome.saved }, asked, ask);
-      return { content: [json({ id, name: read.name, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
+      return { content: [json({ id, name: read.name, revision: now, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
     },
   );
 
@@ -350,7 +361,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       const outcome = await ask((engine) => engine.run({ steps: checked, saveAs: name }));
       const made = await store.create(name, outcome.saved);
       const after = await afterSaving('create_lesson', { lesson: made.id, name: made.name, steps: checked, bytes: outcome.saved }, asked, ask);
-      return { content: [json({ id: made.id, name: made.name, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
+      return { content: [json({ id: made.id, name: made.name, revision: made.revision, steps: outcome.steps, lesson: outcome.lesson }), ...after] };
     },
   );
 
