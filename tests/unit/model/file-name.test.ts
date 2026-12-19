@@ -33,6 +33,17 @@ describe('a name made fit for a file', () => {
       'line separator': ' ',
       'paragraph separator': ' ',
       'a control character': '\u0007',
+      'inhibit symmetric swapping': '\u206a',
+      'nominal digit shapes': '\u206f',
+      'interlinear annotation anchor': '\ufff9',
+      'interlinear annotation terminator': '\ufffb',
+      'Hangul filler': '\u3164',
+      'Hangul choseong filler': '\u115f',
+      'Hangul jungseong filler': '\u1160',
+      'halfwidth Hangul filler': '\uffa0',
+      'a tag, outside a flag': '\u{e0041}',
+      'the cancel tag, outside a flag': '\u{e007f}',
+      'the language tag': '\u{e0001}',
     };
     for (const [what, character] of Object.entries(unseen)) expect(fileNameFor(`Energy${character}Transfer`), what).toBe('Energy-Transfer.op');
   });
@@ -55,5 +66,15 @@ describe('a name made fit for a file', () => {
       'Devanagari, with a joiner': 'क्‍ष',
     };
     for (const [what, title] of Object.entries(whole)) expect(fileNameFor(title), what).toBe(`${title}.op`);
+  });
+
+  // Tags write text nobody sees, which a name could carry to whoever reads it, a model among them.
+  it('keeps tags only where they make a flag', () => {
+    const scotland = '\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}';
+    const hidden = '\u{e0069}\u{e0067}\u{e006e}\u{e006f}\u{e0072}\u{e0065}';
+    expect(fileNameFor(`Energy${hidden}`)).toBe('Energy------.op');
+    expect(fileNameFor(`${scotland} Energy${hidden}`)).toBe(`${scotland} Energy------.op`);
+    // A flag left open, with no cancel tag to end it, is no flag.
+    expect(fileNameFor('\u{1f3f4}\u{e0067}\u{e0062} Energy')).toBe('\u{1f3f4}-- Energy.op');
   });
 });
