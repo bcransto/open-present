@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateLesson } from '../../../src/format';
-import type { Lesson, Page, ShapeObject, TextObject } from '../../../src/format';
+import type { InkObject, Lesson, Page, ShapeObject, TextObject } from '../../../src/format';
 import {
   CommandError,
   addObject,
@@ -11,6 +11,7 @@ import {
   reorderPage,
   resizePage,
   setTitle,
+  splitObject,
   updateObject,
 } from '../../../src/model';
 import type { Command } from '../../../src/model';
@@ -271,6 +272,67 @@ describe('removeObjects', () => {
 
   it('refuses an object that is not on the page, and removes none of the others', () => {
     expectRefused(sampleLesson(), removeObjects('p1', ['o1', 'o9']));
+  });
+});
+
+describe('splitObject', () => {
+  /** The sample page's stroke of ink, `o3`, in two parts: the first keeps its id. */
+  const parts = (lesson: Lesson): InkObject[] => {
+    const stroke = lesson.pages[0]!.objects.find((object) => object.id === 'o3') as InkObject;
+    return [
+      { ...stroke, points: [[100, 200, 0.5], [101, 201, 0.5]] },
+      { ...stroke, id: 'o9', points: [[103, 202, 0.5], [104, 203, 0.6]] },
+    ];
+  };
+
+  it('puts the parts where the object was among the page’s objects, and the object back on undo', () => {
+    const lesson = sampleLesson();
+    const after = roundTrip(lesson, splitObject('p1', 'o3', parts(lesson)));
+    expect(after.pages[0]!.objects.map((object) => object.id)).toEqual(['o1', 'o2', 'o3', 'o9', 'k1']);
+    expect(after.pages[0]!.objects[3]).toMatchObject({ id: 'o9', z: 0, layer: 'upper', points: [[103, 202, 0.5], [104, 203, 0.6]] });
+  });
+
+  it('has a button that showed the object show every part of it, in the object’s place among what it shows', () => {
+    const lesson = twoPageLesson();
+    const button = lesson.pages[0]!.objects[1]!;
+    button.onTap = { toggle: ['o1', 'o3', 'k1'] };
+    // And one on another page, which shows only the object.
+    lesson.pages[1]!.objects.push({ ...button, id: 'o7', onTap: { toggle: ['o3'] } });
+
+    const after = roundTrip(lesson, splitObject('p1', 'o3', parts(lesson)));
+
+    expect(after.pages[0]!.objects[1]!.onTap).toEqual({ toggle: ['o1', 'o3', 'o9', 'k1'] });
+    expect(after.pages[1]!.objects[0]!.onTap).toEqual({ toggle: ['o3', 'o9'] });
+  });
+
+  it('leaves every other object, and every other page, the very one it was', () => {
+    const lesson = twoPageLesson();
+    const [text, button] = lesson.pages[0]!.objects;
+    const other = lesson.pages[1];
+    splitObject('p1', 'o3', parts(lesson)).do(lesson);
+    expect(lesson.pages[0]!.objects[0]).toBe(text);
+    expect(lesson.pages[0]!.objects[1]).toBe(button);
+    expect(lesson.pages[1]).toBe(other);
+  });
+
+  it('takes its label from the caller', () => {
+    expect(splitObject('p1', 'o3', [], 'Erase').label).toBe('Erase');
+  });
+
+  it('refuses parts the first of which is not the object, by its id', () => {
+    const lesson = sampleLesson();
+    const [first, second] = parts(lesson);
+    expectRefused(lesson, splitObject('p1', 'o3', [second!, first!]));
+    expectRefused(lesson, splitObject('p1', 'o3', []));
+  });
+
+  it('refuses a part whose id is taken, a part that breaks the format, and an object that is not on the page', () => {
+    const lesson = sampleLesson();
+    const [first, second] = parts(lesson);
+    expectRefused(lesson, splitObject('p1', 'o3', [first!, { ...second!, id: 'k1' }]));
+    expectRefused(lesson, splitObject('p1', 'o3', [first!, { ...second!, id: 'o3' }]));
+    expectRefused(lesson, splitObject('p1', 'o3', [first!, { ...second!, width: -1 }]));
+    expectRefused(lesson, splitObject('p1', 'o8', [{ ...first!, id: 'o8' }]));
   });
 });
 

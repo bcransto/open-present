@@ -4,7 +4,7 @@ import { LARGEST_PAGE_SIDE, SMALLEST_PAGE_SIDE } from './blank';
 import { CommandError } from './command';
 import type { Command } from './command';
 import { allIds, findObject, idsOnPage, requirePage } from './lookup';
-import { withoutReferences } from './references';
+import { withReferencesSpread, withoutReferences } from './references';
 
 /**
  * New values for some of an object's fields. `undefined` removes an optional
@@ -163,6 +163,32 @@ export function removeObjects(
   return changesPages(label, (lesson) => {
     const pages = withPage(lesson, pageId, (page) => ({ ...page, objects: without(page.objects, ids, 'object') }));
     return withoutReferences(pages, new Set(ids));
+  });
+}
+
+/**
+ * Puts several objects where one was, as when the middle of a stroke of ink
+ * is rubbed out and leaves two. The first of the parts is the object itself,
+ * changed: it has the object's id. The rest have ids nothing in the lesson
+ * has. They take the object's place among the page's objects, in the order
+ * given, so parts that keep its layer and its `z` are drawn where it was
+ * among the others. Whatever showed or hid the object shows or hides them all.
+ */
+export function splitObject(pageId: string, id: string, parts: readonly LessonObject[], label = 'Split Object'): Command {
+  return changesPages(label, (lesson) => {
+    const object = findObject(requirePage(lesson, pageId), id);
+    if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
+    const [first, ...rest] = parts;
+    if (first?.id !== id) throw new CommandError(`The first part of "${id}" has to be the object itself.`);
+    for (const part of parts) assertValid(validateObject(part), 'A part');
+    const ids = parts.map((part) => part.id);
+    if (new Set(ids).size !== ids.length) throw new CommandError('Two parts of an object cannot have one id.');
+    assertNewIds(
+      lesson,
+      rest.map((part) => part.id),
+    );
+    const pages = withPage(lesson, pageId, (page) => ({ ...page, objects: page.objects.flatMap((each) => (each === object ? parts : [each])) }));
+    return rest.length > 0 ? withReferencesSpread(pages, id, ids) : pages;
   });
 }
 
