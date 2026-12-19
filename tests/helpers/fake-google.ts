@@ -47,7 +47,9 @@ export type Misdeed =
   /** Does what was asked, then closes the connection with no answer. */
   | { lose: true }
   /** Has something happen just before it does what was asked, as another save coming at that moment. */
-  | { before: () => void };
+  | { before: () => void }
+  /** Answers that what was asked is to be asked of another address. */
+  | { redirect: string };
 
 /** Which of the requests Drive answers. */
 export type Route = 'token' | 'list' | 'about' | 'media' | 'revisions' | 'start' | 'upload';
@@ -242,6 +244,7 @@ export class FakeGoogle {
       return void response.writeHead(misdeed.status, headers).end(JSON.stringify({ error: { code: misdeed.status, message: `Drive said ${reason}.`, errors: [{ reason, message: `Drive said ${reason}.` }] } }));
     }
     if (misdeed && 'before' in misdeed) misdeed.before();
+    if (misdeed && 'redirect' in misdeed) return void response.writeHead(302, { location: misdeed.redirect }).end();
 
     if (route !== 'token') {
       const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
@@ -281,7 +284,8 @@ export class FakeGoogle {
       const file = this.files.get(fileId);
       return file?.visible ? file : null;
     };
-    const fileIdIn = (): string => decodeURIComponent(url.pathname.split('/')[4] ?? '');
+    // The part of the path after files/: /drive/v3/files/<id>, /drive/v3/files/<id>/revisions, /upload/drive/v3/files/<id>.
+    const fileIdIn = (): string => decodeURIComponent(/\/files\/([^/]+)/.exec(url.pathname)?.[1] ?? '');
 
     switch (route) {
       case 'token': {

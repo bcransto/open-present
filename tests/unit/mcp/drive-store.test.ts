@@ -1,0 +1,284 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { UsageError } from '../../../cli/engine.ts';
+import { DriveStore } from '../../../mcp/drive-store.ts';
+import { GoogleAccess, SignedOut, writeSignIn } from '../../../mcp/google.ts';
+import { Unavailable } from '../../../mcp/store.ts';
+import { DOCUMENT, FakeGoogle, SHORTCUT } from '../../helpers/fake-google.ts';
+import { bytes, lessonStoreContract, refusal, text } from './store-contract.ts';
+
+/**
+ * The lessons in a folder in Google Drive, against a Google of the tests'
+ * own that answers as Drive does. Nothing here reaches the real Google.
+ */
+
+/** A Drive with a folder of lessons holding Energy.op, another folder beside it, and a store on the first, signed in. */
+async function makeDrive(options: { seconds?: number; maxBytes?: number } = {}) {
+  const google = await FakeGoogle.start();
+  const place = mkdtempSync(join(tmpdir(), 'op-drive-'));
+  const signInFile = join(place, 'sign-in.json');
+  const refreshToken = google.signedIn();
+  await writeSignIn(signInFile, { clientId: google.clientId, clientSecret: google.clientSecret, refreshToken });
+  const lessons = google.folder('openPresent');
+  const elsewhere = google.folder('Elsewhere');
+  const energy = google.file('Energy.op', bytes('energy'), { parent: lessons });
+  const store = DriveStore.on({ folder: lessons, access: new GoogleAccess(signInFile, google.endpoints, 20), drive: google.endpoints.drive, seconds: options.seconds ?? 10, maxBytes: options.maxBytes ?? 1024 * 1024 });
+  return {
+    google,
+    store,
+    lessons,
+    elsewhere,
+    energy,
+    signInFile,
+    refreshToken,
+    /** What every file of a name in the folder holds now, binned ones apart. */
+    contentsOf: (name: string) =>
+      google
+        .named(name, lessons)
+        .filter((file) => !file.trashed)
+        .map((file) => file.revisions.at(-1)!.bytes),
+    end: async () => {
+      await google.close();
+      rmSync(place, { recursive: true, force: true });
+    },
+  };
+}
+
+lessonStoreContract('a folder in Google Drive', async () => {
+  const drive = await makeDrive();
+  await drive.store.checkFolder();
+  return {
+    store: drive.store,
+    put: async (name, saved) => {
+      const [there] = drive.google.named(name, drive.lessons);
+      if (there) drive.google.saveElsewhere(there.id, saved);
+      else drive.google.file(name, saved, { parent: drive.lessons });
+    },
+    contentsOf: async (name) => drive.contentsOf(name),
+    names: async () =>
+      [...drive.google.files.values()]
+        .filter((file) => file.parents.includes(drive.lessons) && !file.trashed)
+        .map((file) => file.name)
+        .sort(),
+    end: drive.end,
+  };
+});
+
+describe('a folder in Google Drive', () => {
+  let drive: Awaited<ReturnType<typeof makeDrive>>;
+  beforeEach(async () => {
+    drive = await makeDrive();
+  });
+  afterEach(() => drive.end());
+
+  it('finds its folder, and says what is to be done when it cannot see it, or it is no folder, or is in the bin', async () => {
+    expect(await drive.store.checkFolder()).toBe('openPresent');
+    const on = (folder: string) => DriveStore.on({ folder, access: new GoogleAccess(drive.signInFile, drive.google.endpoints, 20), drive: drive.google.endpoints.drive, seconds: 10, maxBytes: 1024 });
+    const unseen = drive.google.folder('openPresent', { visible: false });
+    const notSeen = (await refusal(on(unseen).checkFolder())) as Error;
+    expect(notSeen).toBeInstanceOf(UsageError);
+    expect(notSeen.message).toContain(`The server cannot see the Google Drive folder ${unseen}.`);
+    expect(notSeen.message).toContain('In OpenPresent, save a lesson to Google Drive into that folder, choosing it in Google');
+    // And nothing is listed from it as if it were empty.
+    expect(await refusal(on(unseen).list())).toBeInstanceOf(UsageError);
+    expect(((await refusal(on(drive.energy).checkFolder())) as Error).message).toContain('which is a file and not a folder');
+    expect(((await refusal(on(drive.google.folder('Old', { trashed: true })).checkFolder())) as Error).message).toContain('is in the bin');
+    expect(() => on("x' or '1' = '1")).toThrow('is not the id of a folder in Google Drive');
+  });
+
+  it('lists no file in the bin, no shortcut, folder or Google Doc, nothing it cannot see and nothing outside its folder, and reads and saves over none of them by its id', async () => {
+    const { google, lessons, elsewhere } = drive;
+    const others = [
+      google.file('Binned.op', bytes('binned'), { parent: lessons, trashed: true }),
+      google.file('Shortcut.op', bytes(''), { parent: lessons, mimeType: SHORTCUT }),
+      google.folder('Folder.op', { parents: [lessons] }),
+      google.file('Document.op', bytes(''), { parent: lessons, mimeType: DOCUMENT }),
+      google.file('Unseen.op', bytes('unseen'), { parent: lessons, visible: false }),
+      google.file('Secret.op', bytes('secret'), { parent: elsewhere }),
+      google.file('Notes.txt', bytes('notes'), { parent: lessons }),
+      google.file('.Hidden.op', bytes('hidden'), { parent: lessons }),
+    ];
+    expect((await drive.store.list()).map((lesson) => lesson.name)).toEqual(['Energy.op']);
+    for (const id of [...others, lessons, elsewhere]) {
+      const before = google.files.get(id)!.revisions.length;
+      expect(((await refusal(drive.store.read(id))) as Error).message).toContain('There is no lesson');
+      expect(((await refusal(drive.store.replace(id, bytes('from Claude'), 'whatever'))) as Error).message).toContain('There is no lesson');
+      expect(google.files.get(id)!.revisions).toHaveLength(before);
+    }
+    expect(google.count('start')).toBe(0);
+  });
+
+  it('sends Drive nothing of an id that is not one of Drive’s', async () => {
+    await drive.store.checkFolder();
+    const asked = drive.google.asked.length;
+    for (const id of ["x' or name contains '", 'x?alt=media', 'x/../y', '../Elsewhere', '%2e%2e', 'a b']) {
+      await refusal(drive.store.read(id));
+    }
+    expect(drive.google.asked.slice(asked)).toEqual([]);
+  });
+
+  it('lists two lessons of one name, each by its own id, and makes no third of that name, nor one that differs from it only in capitals', async () => {
+    const twin = drive.google.file('Energy.op', bytes('the other'), { parent: drive.lessons });
+    const listed = await drive.store.list();
+    expect(listed.map((lesson) => lesson.name)).toEqual(['Energy.op', 'Energy.op']);
+    expect(listed.map((lesson) => lesson.id).sort()).toEqual([drive.energy, twin].sort());
+    expect(text((await drive.store.read(twin)).bytes)).toBe('the other');
+    for (const name of ['Energy.op', 'ENERGY.OP', 'energy.op']) {
+      expect(((await refusal(drive.store.create(name, bytes('a third')))) as Error).message, name).toContain('There is a lesson called');
+    }
+    expect(drive.google.count('start')).toBe(0);
+  });
+
+  it('lists every lesson in a folder with more than one page of them', async () => {
+    drive.google.pageMost = 2;
+    for (const name of ['Atoms', 'Bonds', 'Cells', 'Density', 'Forces']) drive.google.file(`${name}.op`, bytes(name), { parent: drive.lessons });
+    expect((await drive.store.list()).map((lesson) => lesson.name)).toEqual(['Atoms.op', 'Bonds.op', 'Cells.op', 'Density.op', 'Energy.op', 'Forces.op']);
+    expect(drive.google.count('list')).toBe(3);
+  });
+
+  it('reads no lesson larger than it may, and refuses it before any of it is downloaded', async () => {
+    const small = await makeDrive({ maxBytes: 5 });
+    try {
+      const refused = (await refusal(small.store.read(small.energy))) as Error;
+      expect(refused).toBeInstanceOf(UsageError);
+      expect(refused.message).toBe('Energy.op is 6 bytes, and the server reads no lesson larger than 5 bytes, so it was not read.');
+      expect(small.google.count('media')).toBe(0);
+    } finally {
+      await small.end();
+    }
+  });
+
+  it('asks again for a lesson that came cut short, or changed as it came, and never takes part of one for the lesson', async () => {
+    drive.google.misbehave('media', { cut: true });
+    const read = await drive.store.read(drive.energy);
+    expect(text(read.bytes)).toBe('energy');
+    expect(drive.google.count('media')).toBe(2);
+
+    // Saved again in the app between Drive saying what it held and its bytes coming.
+    drive.google.misbehave('media', { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app')) });
+    const changed = await drive.store.read(drive.energy);
+    expect(text(changed.bytes)).toBe('changed in the app');
+    expect(changed.revision).not.toBe(read.revision);
+
+    drive.google.misbehave('media', { cut: true }, { cut: true }, { cut: true });
+    const refused = (await refusal(drive.store.read(drive.energy))) as Unavailable;
+    expect(refused).toBeInstanceOf(Unavailable);
+    expect(refused.message).toBe('Energy.op came from Google Drive cut short, or other than Drive said it was, each time it was asked for, so it was not read. Ask again in a while.');
+    expect(refused.detail).toContain('it stopped after 9 of 18 bytes');
+  });
+
+  it('asks again when Drive is busy, failing or turns down a token that has run out, and gets a new token for it', async () => {
+    drive.google.misbehave('about', { status: 403, reason: 'userRateLimitExceeded' }, { status: 500 });
+    drive.google.misbehave('media', { status: 503 });
+    expect(text((await drive.store.read(drive.energy)).bytes)).toBe('energy');
+    drive.google.expireAccessTokens();
+    expect(await drive.store.list()).toHaveLength(1);
+    expect(drive.google.count('token')).toBe(2);
+  });
+
+  it('says it must be signed in again when the sign-in is taken back, and goes on once it has been', async () => {
+    await drive.store.list();
+    drive.google.refreshTokens.clear();
+    drive.google.expireAccessTokens();
+    const refused = (await refusal(drive.store.list())) as SignedOut;
+    expect(refused).toBeInstanceOf(SignedOut);
+    expect(refused.message).toContain('npm run mcp -- sign-in');
+    await writeSignIn(drive.signInFile, { clientId: drive.google.clientId, clientSecret: drive.google.clientSecret, refreshToken: drive.google.signedIn() });
+    expect(await drive.store.list()).toHaveLength(1);
+  });
+
+  it('gives up on Drive not answering within the time it has, in plain words', async () => {
+    const quick = await makeDrive({ seconds: 2 });
+    try {
+      await quick.store.list();
+      quick.google.misbehave('about', { hang: true }, { hang: true }, { hang: true });
+      const started = Date.now();
+      const refused = (await refusal(quick.store.read(quick.energy))) as Error;
+      expect(refused).toBeInstanceOf(Unavailable);
+      expect(refused.message).toContain('so the server could not look at the lesson. Ask again in a while.');
+      expect(Date.now() - started).toBeLessThan(3500);
+    } finally {
+      await quick.end();
+    }
+  });
+
+  it('saves over a lesson whose answer is lost, finding out from Drive that it was saved, and saves it once', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { lose: true });
+    const saved = await drive.store.replace(drive.energy, bytes('changed'), revision);
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed']);
+    expect(drive.google.files.get(drive.energy)!.revisions).toHaveLength(2);
+    expect(saved.revision).toBe((await drive.store.read(drive.energy)).revision);
+    expect(saved.note).toBeUndefined();
+  });
+
+  it('sends again what did not come when Drive fails part way through a save, from where it got to', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { status: 503 }, { status: 500 });
+    await drive.store.replace(drive.energy, bytes('changed'), revision);
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed']);
+    expect(drive.google.files.get(drive.energy)!.revisions).toHaveLength(2);
+  });
+
+  it('says it is not known whether a lesson was saved when its answer is lost and Drive cannot be asked in time, and then a change sent again is made once', async () => {
+    const quick = await makeDrive({ seconds: 2 });
+    try {
+      const { revision } = await quick.store.read(quick.energy);
+      quick.google.misbehave('upload', { lose: true }, { hang: true }, { hang: true }, { hang: true }, { hang: true });
+      const refused = (await refusal(quick.store.replace(quick.energy, bytes('changed'), revision))) as Unavailable;
+      expect(refused).toBeInstanceOf(Unavailable);
+      expect(refused.message).toContain('It is not known whether Energy.op was saved');
+      expect(refused.message).toContain('it can be sent again as it was');
+      // It was saved: sent again with the same revision, it is refused, and the change is not made twice.
+      expect(quick.contentsOf('Energy.op').map(text)).toEqual(['changed']);
+      expect(((await refusal(quick.store.replace(quick.energy, bytes('changed twice'), revision))) as Error).message).toContain('is not that revision');
+      expect(quick.google.files.get(quick.energy)!.revisions).toHaveLength(2);
+    } finally {
+      await quick.end();
+    }
+  });
+
+  it('refuses a save when the lesson changes after it is looked at, as late as it can be, and says so when it changes later still', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    // Saved in the app while Drive was being asked where to send the lesson: seen in the last look, and refused.
+    drive.google.misbehave('start', { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app')) });
+    expect(((await refusal(drive.store.replace(drive.energy, bytes('from Claude'), revision))) as Error).message).toContain('Energy.op is not that revision');
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['changed in the app']);
+
+    // Saved in the app after the last look, as the lesson was being sent: Drive takes no condition, so it is
+    // saved over, and the caller is told where what the app saved is.
+    const now = (await drive.store.read(drive.energy)).revision;
+    drive.google.misbehave('upload', { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app again')) });
+    const saved = await drive.store.replace(drive.energy, bytes('from Claude'), now);
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['from Claude']);
+    expect(saved.note).toContain('Another save of Energy.op came in Drive at the same moment as this one');
+    expect(saved.note).toContain('version history');
+    expect(text(drive.google.files.get(drive.energy)!.revisions.at(-2)!.bytes)).toBe('changed in the app again');
+  });
+
+  it('refuses a save Drive will not take, in plain words, and saves nothing', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { status: 403, reason: 'storageQuotaExceeded' });
+    expect(((await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Error).message).toBe(
+      'The Google Drive the lessons are in is full, so the server could not save Energy.op, and nothing was saved.',
+    );
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['energy']);
+  });
+
+  it('makes a lesson in its folder whose answer is lost once, finding out from Drive that it was made', async () => {
+    drive.google.misbehave('upload', { lose: true });
+    const made = await drive.store.create('Momentum.op', bytes('momentum'));
+    expect(drive.google.named('Momentum.op', drive.lessons)).toHaveLength(1);
+    expect(drive.google.files.get(made.id)!.parents).toEqual([drive.lessons]);
+    expect(text((await drive.store.read(made.id)).bytes)).toBe('momentum');
+  });
+
+  it('says so when another lesson of the name is made at the same moment as one it makes, and keeps both', async () => {
+    drive.google.misbehave('upload', { before: () => drive.google.file('Momentum.op', bytes('the app'), { parent: drive.lessons }) });
+    const made = await drive.store.create('Momentum.op', bytes('momentum'));
+    expect(made.note).toContain('Another lesson called Momentum.op was made in the folder at the same moment as this one. Both are kept');
+    expect(drive.contentsOf('Momentum.op').map(text).sort()).toEqual(['momentum', 'the app']);
+  });
+});

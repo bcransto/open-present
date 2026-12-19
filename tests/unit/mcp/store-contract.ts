@@ -94,6 +94,7 @@ export function lessonStoreContract(kind: string, makePlace: () => Promise<Place
       expect(text(again.bytes)).toBe('changed');
       expect(again.revision).not.toBe(revision);
       expect(again.revision).toBe(now.revision);
+      expect(now.note).toBeUndefined();
       expect(await place.names()).toEqual(['Energy.op']);
     });
 
@@ -131,6 +132,7 @@ export function lessonStoreContract(kind: string, makePlace: () => Promise<Place
     it('creates a lesson under a name, and never over one that is taken', async () => {
       const made = await place.store.create('Momentum.op', bytes('momentum'));
       expect(made.name).toBe('Momentum.op');
+      expect(made.note).toBeUndefined();
       const read = await place.store.read(made.id);
       expect(made.revision).toBe(read.revision);
       expect(text(read.bytes)).toBe('momentum');

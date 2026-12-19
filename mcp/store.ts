@@ -38,7 +38,16 @@ export interface ReadLesson extends SavedLesson {
 export interface Saved {
   /** The revision the lesson now is. */
   revision: string;
+  /**
+   * What the caller is to be told of the saving beside that it was done, in
+   * plain words, when the store knows something they would want to: that
+   * another save came at the same moment, say. Left out when there is nothing.
+   */
+  note?: string;
 }
+
+/** A lesson as it was made. */
+export type MadeLesson = SavedLesson & Pick<Saved, 'note'>;
 
 /**
  * The lessons, kept somewhere. What it is asked that it cannot do because of
@@ -56,7 +65,7 @@ export interface LessonStore {
    */
   replace(id: string, bytes: Uint8Array, revision: string): Promise<Saved>;
   /** Keeps a new lesson under a name. A lesson that has the name already is never written over: that is refused. */
-  create(name: string, bytes: Uint8Array): Promise<SavedLesson>;
+  create(name: string, bytes: Uint8Array): Promise<MadeLesson>;
 }
 
 /**
@@ -221,7 +230,7 @@ export class FolderStore implements LessonStore {
     return { revision: revisionOf(bytes) };
   }
 
-  async create(name: string, bytes: Uint8Array): Promise<SavedLesson> {
+  async create(name: string, bytes: Uint8Array): Promise<MadeLesson> {
     checkNewName(name);
     const beside = await this.written(bytes);
     try {
