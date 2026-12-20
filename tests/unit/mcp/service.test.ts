@@ -129,6 +129,17 @@ describe('the agent written', () => {
     expect(() => settingsOf([...DRIVE, '--max-seconds', 'soon'], io())).toThrow('--max-seconds must be a whole number from 1.');
   });
 
+  it('is refused a name, team, tag or port the server would refuse, rather than leave launchd starting it again every thirty seconds', () => {
+    const host = ['--public-host', 'openpresent.example.org'];
+    expect(() => settingsOf([...DRIVE, '--public-host', 'https://openpresent.example.org'], io())).toThrow('--public-host must be the name the server is reached at through Cloudflare');
+    expect(settingsOf([...DRIVE, '--public-host', 'OpenPresent.Example.org'], io()).serverArgs.join(' ')).toContain('--public-host openpresent.example.org ');
+    expect(() => settingsOf([...DRIVE, ...host, '--access-team', 'school.cloudflareaccess.com', '--access-audience', 'a'.repeat(64)], io())).toThrow('--access-team must be the team name alone');
+    expect(() => settingsOf([...DRIVE, ...host, '--access-team', 'school', '--access-audience', 'not-a-tag'], io())).toThrow("--access-audience must be the application's audience tag");
+    expect(() => settingsOf([...DRIVE, '--port', '80000'], io())).toThrow('--port must be a whole number from 1 to 65535.');
+    expect(() => settingsOf([...DRIVE, ...host, '--tunnel-port', 'next'], io())).toThrow('--tunnel-port must be a whole number from 1 to 65535.');
+    expect(() => settingsOf([...DRIVE, ...host, '--tunnel-port', '8787'], io())).toThrow('--tunnel-port must be another port than --port.');
+  });
+
   it.runIf(process.platform === 'darwin')('is a property list launchd can read', () => {
     const path = join(home, 'agent.plist');
     writeFileSync(path, agentOf(settingsOf([...DRIVE, ...TUNNEL], io()), places));

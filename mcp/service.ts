@@ -26,7 +26,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
-import { STOPPING_DEFAULTS } from './command.ts';
+import { AccessCheck } from './access.ts';
+import { STOPPING_DEFAULTS, publicHostOf } from './command.ts';
 
 /** The agent's name in launchd. */
 export const LABEL = 'org.openpresent.mcp-server';
@@ -176,8 +177,17 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
 
   const store = values['drive-folder'] !== undefined ? ['--drive-folder', values['drive-folder'], '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
   if (values['tunnel-port'] !== undefined && values['public-host'] === undefined) throw new UsageError('--tunnel-port is for --public-host.');
+  // What the server would refuse is refused now, once, and not by a service that launchd starts again every thirty seconds.
+  const portOf = (name: string, given: string): string => {
+    if (!/^\d+$/.test(given) || Number(given) < 1 || Number(given) > 65535) throw new UsageError(`--${name} must be a whole number from 1 to 65535.`);
+    return String(Number(given));
+  };
+  const port = portOf('port', values.port ?? '8787');
+  const tunnelPort = portOf('tunnel-port', values['tunnel-port'] ?? '8788');
+  if (values['public-host'] !== undefined && tunnelPort === port) throw new UsageError('--tunnel-port must be another port than --port.');
+  if (values['access-team'] !== undefined) new AccessCheck({ team: values['access-team'], audience: values['access-audience']! });
   const tunnel = [
-    ...(values['public-host'] !== undefined ? ['--public-host', values['public-host'], '--tunnel-port', values['tunnel-port'] ?? '8788'] : []),
+    ...(values['public-host'] !== undefined ? ['--public-host', publicHostOf(values['public-host']), '--tunnel-port', tunnelPort] : []),
     ...(values['access-team'] !== undefined ? ['--access-team', values['access-team'], '--access-audience', values['access-audience']!] : []),
   ];
   const passed = { 'max-waiting': String(SERVICE_WAITING), ...Object.fromEntries(PASSED_ON.filter((name) => values[name] !== undefined).map((name) => [name, values[name]!])) } as Record<string, string>;
@@ -194,7 +204,7 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
       '--changes',
       resolve(values.changes ?? places.changes),
       '--port',
-      values.port ?? '8787',
+      port,
       '--log',
       places.log,
       ...tunnel,
