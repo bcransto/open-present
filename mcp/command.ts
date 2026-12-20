@@ -12,6 +12,7 @@ import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
 import { ChangeLog } from './change-log.ts';
 import { DriveStore } from './drive-store.ts';
+import { LogFile } from './log-file.ts';
 import { GoogleAccess, SIGN_IN_FILE, readSignIn } from './google.ts';
 import type { Endpoints } from './google.ts';
 import { startServer } from './server.ts';
@@ -59,6 +60,9 @@ const USAGE = `Usage:
   --max-waiting 20           the most requests that may wait for their turn at once
   --max-megapixels 16        the most pixels drawn in one call, in millions, for all its pictures
   --max-seconds 120          the longest a call may take at the engine, from when its turn comes
+  --log <file>               write what it says, and its faults, to this file in place of the Terminal,
+                             as a service does: kept to --log-bytes, with the one before beside it as <file>.1
+  --log-bytes 10485760       the most the log file holds (10 MiB)
   --public-host <name>       the name it is reached at through a Cloudflare Tunnel, behind Cloudflare Access,
                              such as openpresent.example.org: a request through Cloudflare is taken only for it,
                              and only with a token Access signed. Needs both of:
@@ -107,6 +111,9 @@ function given(args: string[]) {
         'max-waiting': { type: 'string' },
         'max-megapixels': { type: 'string' },
         'max-seconds': { type: 'string' },
+        // Read by logOf, before the rest, so that what is wrong with the rest is logged.
+        log: { type: 'string' },
+        'log-bytes': { type: 'string' },
         'public-host': { type: 'string' },
         'access-team': { type: 'string' },
         'access-audience': { type: 'string' },
@@ -136,6 +143,23 @@ async function signingIn(args: string[], io: Io): Promise<void> {
     const name = await store.checkFolder();
     const lessons = await store.list();
     io.out(`It can see the Google Drive folder ${JSON.stringify(name)}, and ${lessons.length === 1 ? '1 lesson' : `${lessons.length} lessons`} in it.`);
+  }
+}
+
+/**
+ * The log the server is to write to in place of the Terminal, if it is given
+ * one, opened before anything else is looked at: so that why it did not start
+ * is in it, as it is all that is read of a service.
+ */
+export function logOf(args: string[]): LogFile | null {
+  if (args[0] === 'sign-in') return null;
+  const { values } = parseArgs({ args, strict: false, options: { log: { type: 'string' }, 'log-bytes': { type: 'string' } } });
+  if (typeof values.log !== 'string') return null;
+  const most = whole(typeof values['log-bytes'] === 'string' ? values['log-bytes'] : undefined, 10 * 1024 * 1024, '--log-bytes', 64 * 1024);
+  try {
+    return LogFile.open(resolve(values.log), most);
+  } catch (error) {
+    throw new UsageError(`The server cannot log to ${values.log}: ${pageMessage(error)}`);
   }
 }
 
@@ -236,7 +260,7 @@ export async function command(args: string[], io: Io): Promise<Running | null> {
       try {
         await server.close();
       } catch (error) {
-        io.err(`It did not stop cleanly: ${pageMessage(error)}`);
+        io.err(`${new Date().toISOString()} It did not stop cleanly: ${pageMessage(error)}`);
         throw error;
       }
       io.out('Stopped.');

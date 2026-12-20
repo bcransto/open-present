@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -67,4 +67,15 @@ describe('the MCP server from the command line', () => {
     for (const [at, { err }] of said.entries()) expect(err, hosts[at]).toContain('--public-host must be the name the server is reached at through Cloudflare, such as openpresent.example.org');
     expect((await run(...lessons, '--public-host', 'openpresent.example.org', '--access-team', 'school', '--access-audience', 'xyz')).err).toContain('--access-audience must be');
   }, 30_000);
+
+  it('writes what it says to its log, when given one, and why it could not start, with when', async () => {
+    const log = join(place, 'mcp-server.log');
+    const { code, out, err } = await run('--changes', join(place, 'changes.log'), '--log', log);
+    expect(code).toBe(1);
+    expect(out + err).toBe('');
+    expect(readFileSync(log, 'utf8')).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z Say which folder of lessons to keep, with --lessons or --drive-folder\./);
+    // What cannot go to the log is said where it can be.
+    expect((await run('--changes', join(place, 'changes.log'), '--log', log, '--log-bytes', '1000')).err).toContain('--log-bytes must be a whole number from 65536');
+    expect((await run('--changes', join(place, 'changes.log'), '--log', join(place, 'none', 'mcp-server.log'))).err).toContain('The server cannot log to');
+  });
 });
