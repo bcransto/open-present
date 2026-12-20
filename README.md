@@ -1652,13 +1652,14 @@ written to its standard error.
 | `--max-steps` | 1000 | the most steps in one call |
 | `--max-pages` | 10 | the most pages drawn in one call |
 | `--max-lesson-bytes` | 33554432 (32 MiB) | the largest lesson it saves. A change or a new lesson that would be larger is refused, and nothing saved, as one call can make a lesson many times what it was, and one too large could not be opened again within `--max-seconds`. |
-| `--max-connections` | 50 | the most connections it holds open at once. One past it is answered 503 and closed. |
+| `--max-connections` | 50 | the most connections it holds open at once, at each of its ports. One past it is answered 503 and closed. |
 | `--max-sending-seconds` | 30 | the longest a request may take to come, all of it. One that takes longer is answered 408 and closed. |
 | `--max-waiting` | 20 | the most requests, each one call, that may wait for their turn at once. One more is refused at once. |
 | `--max-megapixels` | 16 | the most pixels drawn in one call, in millions, for all its pictures together. It is worked out from each page's size before any is drawn, as a picture takes room for every pixel while it is made. |
 | `--max-seconds` | 120 | the longest a call may take at the engine, from when its turn comes. Reading the lesson first is counted in it; saving it after is not. |
-| `--public-host <name>` | none | the name it is reached at through a Cloudflare Tunnel, such as `openpresent.938752.xyz`. A request through Cloudflare is taken only for this name, and calls a tool only with a token Cloudflare Access signed. Without it, anything through Cloudflare is refused. |
-| `--access-team <name>` | none | with `--public-host`, the Cloudflare Zero Trust team whose keys sign the token: the part of its address before `.cloudflareaccess.com`. Without it and `--access-audience`, the server lists its tools through Cloudflare and calls none. |
+| `--public-host <name>` | none | with `--tunnel-port`, the name it is reached at through a Cloudflare Tunnel, such as `openpresent.938752.xyz`. What comes to the tunnel's port is taken only for this name. Without it, the server has no port for the tunnel, and its own port refuses anything through Cloudflare. |
+| `--tunnel-port` | none | with `--public-host`, the port of its own, on `127.0.0.1` alone, that the tunnel is pointed at; another than `--port`. All that comes to it is taken to have come through Cloudflare, whatever it carries. It holds up to `--max-connections` of its own, apart from `--port`'s. |
+| `--access-team <name>` | none | with `--public-host`, the Cloudflare Zero Trust team whose keys sign the token: the part of its address before `.cloudflareaccess.com`. With it and `--access-audience`, every request at the tunnel's port needs a token Cloudflare Access signed, to begin or to list the tools as much as to call one. Without them, the server only lists its tools there, and calls none: for setting up, alone. |
 | `--access-audience <tag>` | none | with `--access-team`, the audience tag of the Access application in front of the server, which its tokens carry |
 | `--log <file>` | none | write what it says and its faults to this file in place of the Terminal, as a service does |
 | `--log-bytes` | 10485760 (10 MiB) | the most the log file holds. Past it the file is moved to `<file>.1`, in place of the one there, and another begun. |
@@ -1764,9 +1765,12 @@ known of it is logged, with a reference the caller is given.
 
 What the server opens on this Mac, while it runs:
 
-- **Its own port**, `--port` on `127.0.0.1`, for the MCP requests. It answers no request whose
-  `Host` is not this Mac's, nor one from a page of another site, but for one through Cloudflare for
-  `--public-host` (see [As a service, reached from claude.ai](#as-a-service-reached-from-claudeai)).
+- **Its own port**, `--port` on `127.0.0.1`, for the MCP requests from this Mac. It answers no
+  request whose `Host` is not this Mac's, nor one from a page of another site, nor anything that
+  came through Cloudflare.
+- **The tunnel's port**, `--tunnel-port` on `127.0.0.1`, when it is given `--public-host`: for what
+  Cloudflare's tunnel sends, alone (see
+  [As a service, reached from claude.ai](#as-a-service-reached-from-claudeai)).
 - **The engine's page server**, Vite's, on `127.0.0.1` at a port the system picks. It serves this
   repository, as the app is built from it, to the engine's Chrome. Any program on this Mac can read
   from it what it could read from the disk: Vite turns away a request whose `Host` is not this
@@ -1789,7 +1793,7 @@ Known limits:
 
 - The cap on connections counts those a client keeps open between its requests, which Node holds
   for about five seconds after each. With a low `--max-connections`, a client that keeps its
-  connections can keep another out for that long. At the default of 50 that is not met: through a
+  connections can keep another at the same port out for that long, but never one at the other. At the default of 50 that is not met: through a
   proxy that keeps up to 100 connections open for 90 seconds, as cloudflared does, the server had
   let go of every idle one five seconds after the last answer, and 60 requests sent at once had 57
   answered and 3 turned away.
@@ -2034,8 +2038,10 @@ reaches the owner's other MCP servers:
 ```
 claude.ai → the MCP portal, openpresent-portal.938752.xyz (Cloudflare, email sign-in)
           → Cloudflare Access on openpresent.938752.xyz (the server's own Access application)
-          → Cloudflare Tunnel → cloudflared on Taurus → http://127.0.0.1:8787/mcp
+          → Cloudflare Tunnel → cloudflared on Taurus → http://127.0.0.1:8788/mcp, the tunnel's port
 ```
+
+This Mac's own use goes to `http://127.0.0.1:8787/mcp`, a port of its own.
 
 **The service.** `npm run mcp:service` runs it as a launchd agent of the user's, in
 `~/Library/LaunchAgents/org.openpresent.mcp-server.plist`: started when the user logs in, which
@@ -2047,15 +2053,17 @@ sign-in file and Chrome.
   made from `main` on GitHub, and never from the folder the work is done in: there, a change half
   made, another branch checked out or packages installed would change or break the running server.
   macOS also keeps a service from reading `~/Documents`: a Node started by launchd was refused the
-  repository there (`EPERM`). `update` makes the new copy beside the running one, installs its
-  packages and Chrome, then stops the service, puts the copy in place and starts it, and puts the
-  one before back if it does not start.
+  repository there (`EPERM`). So `install` refuses `--lessons`, `--changes` or `--sign-in` in
+  `~/Documents`, `~/Desktop` or `~/Downloads`. `update` makes the new copy beside the running one,
+  installs its packages and Chrome, then stops the service, puts the copy in place and starts it,
+  and puts the one before back if it does not start.
 - **Its file** is written for this Mac by `install`, from the options given, and holds no secret:
-  where the copy, the lessons, the sign-in file and the logs are, the port, and how it is reached
-  through Cloudflare. One there already that `install` did not write is never written over or
-  taken away. It runs the Node that ran `install`, by its full path: with nvm that path has the
-  version in it, so after Node is upgraded, run `install` again (`status` says when that Node is
-  gone).
+  where the copy, the lessons, the sign-in file and the logs are, the ports, and how it is reached
+  through Cloudflare. `install` refuses a public name, team, tag or port the server would refuse,
+  rather than leave launchd starting it again every 30 seconds. One there already that `install`
+  did not write is never written over or taken away. It runs the Node that ran `install`, by its
+  full path: with nvm that path has the version in it, so after Node is upgraded, run `install`
+  again (`status` says when that Node is gone).
 - **Stopping.** launchd sends SIGTERM once and waits `ExitTimeOut` before it ends the server. That
   is worked out from the server's own limits: the call running and each waiting, every one with
   `--max-seconds` and, in Drive, a read and a save of `--drive-seconds`, then `--max-sending-seconds`,
@@ -2065,21 +2073,29 @@ sign-in file and Chrome.
   with five calls under way, every one of them answered.
 - **Its logs** are in `~/Library/Logs/OpenPresent/`. `mcp-server.log` has what the server says and
   its faults, written by the server itself (`--log`), kept to 10 MiB with the one before beside it
-  as `mcp-server.log.1`, so 20 MiB at most. `mcp-server.launchd.log` has only what Node says outside
-  the server's own log, such as a crash: it has no bound, but stays empty in ordinary use. The
-  change log, `~/Library/Application Support/OpenPresent/lesson-changes.log`, has no bound either,
-  as it is the record of every change: a line of a few kilobytes for each. To start it afresh, stop
-  the service, move the file away, and start it. Everything the service writes only its user can
-  read.
+  as `mcp-server.log.1`, so 20 MiB at most. Anyone who can reach a port can send as many requests
+  as they like: those turned away at either port are logged ten a minute, and the rest counted
+  (`... more requests were turned away in that minute ...`), so a flood of them never pushes the
+  faults out of it. `mcp-server.launchd.log` has only what Node writes itself: a warning, or a
+  fault past catching that ends the server, a few lines each time, and empty in ordinary use. As
+  launchd starts it again 30 seconds at the soonest after it ends, a server that keeps ending adds
+  a few lines every 30 seconds, some megabytes a day, until it is stopped or mended; `status` says
+  when it keeps ending. Past 1 MiB that file is moved to `mcp-server.launchd.log.1`, in place of
+  the one there, whenever the service is installed, started or updated. The change log,
+  `~/Library/Application Support/OpenPresent/lesson-changes.log`, has no bound, as it is the record
+  of every change: a line of a few kilobytes for each. To start it afresh, stop the service, move
+  the file away, and start it. Everything the service writes only its user can read.
 
-**The Host.** Cloudflare sends a request on with the `Host` it was asked for, and the tunnel is
-not to change it. The server is given its public name with `--public-host`, and takes a request
-through Cloudflare only for that name. A request is taken to have come through Cloudflare when it
-names that name, or carries any header Cloudflare's edge adds (`Cf-Ray`, `Cf-Connecting-Ip` and the
-rest, `cf-` and `cdn-loop`). So a tunnel set to change the `Host` to `localhost`, or one put in
-front of the server with no `--public-host`, is refused, not taken for this Mac; and a request from
-this Mac, which carries none of them, is served as before. A request from a page of another site is
-refused through Cloudflare as it is on this Mac.
+**Two ports.** The tunnel is pointed at a port of the server's own, `--tunnel-port` (8788 for the
+service), and this Mac uses `--port` (8787). All that comes to the tunnel's port is taken to have
+come through Cloudflare, whatever it carries. It must name the public name, `--public-host`:
+Cloudflare sends a request on with the `Host` it was asked for, and the tunnel is not to change it.
+It must come from no page of another site, and it must carry Access's token (below). The port for
+this Mac takes only this Mac's names, and refuses anything that names the public name or carries
+any header Cloudflare's edge adds (`Cf-Ray`, `Cf-Connecting-Ip` and the rest, `cf-` and
+`cdn-loop`): a second check, that the tunnel is pointed at the right port. Each port holds up to
+`--max-connections` of its own, so whoever holds all the tunnel's never keeps this Mac out. Both
+share one engine and one queue of calls.
 
 **Access's sign-in, checked by the server too.** With the tunnel up, anything that reaches
 `openpresent.938752.xyz` reaches the server, unless Cloudflare Access stops it. Access does, when
@@ -2089,17 +2105,19 @@ request it lets through a token, `Cf-Access-Jwt-Assertion`, signed with the team
 one application; Cloudflare says to check it against the keys at
 `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`, and to turn on Access's managed OAuth
 only for servers that do. Given `--access-team` and `--access-audience`, the server checks, for
-every request through Cloudflare, that the token is signed by one of those keys (RS256 alone), is
+every request at the tunnel's port, that the token is signed by one of those keys (RS256 alone), is
 from the team, is for the application's audience tag, and is in its time, with half a minute for
-the clocks. The keys are fetched, never written in, as Cloudflare changes them every six weeks:
-again after an hour, or for a key it does not have, but not more than once in 30 seconds; used for a
-day at most if Cloudflare cannot be reached. A request through Cloudflare without such a token may
-only begin and list the tools (`initialize`, `ping`, `tools/list`), which is what Cloudflare's first
-sync of a new server asks and which can come before Access covers the name; what that gives is in
-this repository, which is public. Every call of a tool needs the token. Each such request is logged
-(`... was only given the list of tools ...`), and once Access is in front no request should be: one
-in the log means it is not. Each refusal is logged with why, and with its `Cf-Ray`, which
-Cloudflare's own logs know it by; never the token, nor who it was.
+the clocks. Without such a token a request is refused, to begin or to list the tools as much as to
+call one; and while the team's keys cannot be had, every one is. The keys are fetched, never
+written in, as Cloudflare changes them every six weeks: again after an hour, or for a key it does
+not have, but not more than once in 30 seconds; used for a day at most if Cloudflare cannot be
+reached. Given `--public-host` alone, the server is in set-up mode: at the tunnel's port it only
+lists its tools (`initialize`, `ping`, `tools/list`) and calls none, which is what Cloudflare's
+first sync of a new server asks before Access covers the name; what that gives is in this
+repository, which is public. Each request listed so is logged (`... was only given the list of
+tools ...`). Set-up mode is for steps 5 to 9 below and no longer. Each refusal is logged with why,
+and with its `Cf-Ray`, which Cloudflare's own logs know it by; never the token, nor who it was.
+What a request sent is written in the log quoted, so that no request can begin a line of its own.
 
 **What the portal needs, and what only the first connection will show.** Cloudflare's portal
 reaches a server whose address ends in `/mcp` over streamable HTTP alone. The server is stateless,
@@ -2114,9 +2132,10 @@ first call:
   `x-names` for a pair such as a point, which the owner's other servers' tools do not. If the sync
   fails with "failed to get information", that is where to look.
 - That the token comes with every request Access lets through to the server, for the MCP server's
-  application: Cloudflare's documents imply it but do not say so of the portal. If it does not,
-  every call through the portal is refused, with "carries no Access token" in the log. Do not take
-  away `--access-team` and `--access-audience` to get past that: tell the main session.
+  application, the sync's among them: Cloudflare's documents imply it but do not say so of the
+  portal. If it does not, the sync in step 10 or every call through the portal is refused, with
+  "carries no Access token" in the log. Do not take away `--access-team` and `--access-audience` to
+  get past that: tell the main session.
 - What `Origin` the portal's requests carry. None is expected, as the portal calls the server from
   Cloudflare and not from a page; one that is refused is logged with the site it names.
 
@@ -2133,81 +2152,100 @@ and a plain one as about 10,000; the two pages of `all-objects` came to 88,320 i
 density 2 to 192,392. So if pictures count against that limit, three busy pages at the defaults may
 be too many, and only a first real `draw_pages` will say.
 
-**What the owner does, once,** on Taurus, after this stage is merged into `main`. Steps 4 to 9
-follow the owner's own guide for the Raspberry Pi; where Taurus differs, it says so.
+**What the owner does, once,** on Taurus, after this stage is merged into `main`. Steps 6 to 12
+follow the owner's own guide for the Raspberry Pi; where Taurus differs, it says so. The name is
+routed to a running server without Access in front only from step 5 to step 7, and then in set-up
+mode alone, which calls nothing: do steps 5 to 7 at one sitting. In that time anyone who finds the
+name can list the tools, and hold the tunnel's port's 50 connections; this Mac's own port keeps its
+own.
 
 1. Install cloudflared:
    ```bash
    brew install cloudflared
    ```
-2. Make the copy the service runs from, and install the service on this Mac alone:
+2. Make the copy the service runs from, and install the service for this Mac alone, with no
+   tunnel's port yet:
    ```bash
    cd ~/Documents/AppDev/open-present
    npm run mcp:service -- update
-   npm run mcp:service -- install --drive-folder <folder id> --public-host openpresent.938752.xyz
+   npm run mcp:service -- install --drive-folder <folder id>
    ```
-   It says `Started: http://127.0.0.1:8787/mcp, ...`. Through Cloudflare it now lists its tools and
-   calls none.
+   It says `Started: http://127.0.0.1:8787/mcp, ...`.
 3. In Cloudflare Zero Trust, **Networks → Tunnels → Create a tunnel**, of the kind Cloudflared,
    named `taurus-apps-tunnel`. Choose **macOS**, and run the command it shows in the Terminal on
    Taurus: `sudo cloudflared service install <token>`. Unlike the Pi's, it runs as a launch daemon,
    started when Taurus starts, with its logs in `/Library/Logs/com.cloudflare.cloudflared.err.log`.
-   The token is the tunnel's secret: it is not to be put anywhere else.
+   The token is the tunnel's secret: it is not to be put anywhere else. That command writes it into
+   `/Library/LaunchDaemons/com.cloudflare.cloudflared.plist`, which every account and program on
+   Taurus can read (`ls -l` shows it). With the token, one could run this tunnel's connector
+   elsewhere and be sent some of what comes for its names: signed in by Access already, so the
+   owner's own calls, to read or to answer falsely, but never a way into the server. On Taurus,
+   with the owner's account alone, what can read that file can read the source code and the
+   sign-ins already; making it root's alone (`sudo chmod 600` on it) has not been tried here.
 4. In the tunnel, **Published application routes → Add**: subdomain `openpresent`, domain
-   `938752.xyz`, service `http://127.0.0.1:8787` (not `localhost`, which can be taken as `::1`,
-   where nothing listens). Leave **HTTP Host Header** empty: the server refuses a request whose
-   Host was changed. Then check, until it gives two addresses:
+   `938752.xyz`, service `http://127.0.0.1:8788`, the tunnel's port (not `localhost`, which can be
+   taken as `::1`, where nothing listens; not 8787, which refuses all that comes through
+   Cloudflare). Leave **HTTP Host Header** empty: the server refuses a request whose Host was
+   changed. Nothing listens at 8788 yet, so Cloudflare answers every request with an error of its
+   own. Check, until it gives two addresses:
    ```bash
    dig @1.1.1.1 openpresent.938752.xyz +short
    ```
-5. **Access → AI Controls → MCP servers → Add**: URL `https://openpresent.938752.xyz/mcp`,
+5. Install the service in set-up mode, with the tunnel's port: until step 9, through
+   Cloudflare it lists its tools and calls none.
+   ```bash
+   npm run mcp:service -- install --drive-folder <folder id> --public-host openpresent.938752.xyz
+   ```
+6. **Access → AI Controls → MCP servers → Add**: URL `https://openpresent.938752.xyz/mcp`,
    authentication **OAuth**, credentials **Automatic**, policy Allow → Emails → the owner's email
    alone. Never **None**. If saving with OAuth fails with "An error occurred while fetching the MCP
-   server configuration", save it as None, do step 6, and then switch it to OAuth. It should show
+   server configuration", save it as None, do step 7, and then switch it to OAuth. It should show
    **Ready** with 7 tools.
-6. **Access → Applications**, open the new application for the server (type MCP): fill in
-   subdomain `openpresent` and domain `938752.xyz`, set **Session Duration** to 1 month, and save.
-   Note its **Application Audience (AUD) Tag**, and the team's name, the part before
-   `.cloudflareaccess.com` in the team domain under **Settings**.
-7. Check that the name now asks for the sign-in: this must answer `401` with `invalid_token`. A
+7. **The step not to skip.** **Access → Applications**, open the new application for the server
+   (type MCP): fill in subdomain `openpresent` and domain `938752.xyz`, set **Session Duration** to
+   1 month, and save. This is what puts Access in front of the name. Note its **Application
+   Audience (AUD) Tag**, and the team's name, the part before `.cloudflareaccess.com` in the team
+   domain under **Settings**.
+8. Check that the name now asks for the sign-in: this must answer `401` with `invalid_token`. A
    `403` or anything else means the name is open: stop the server (`npm run mcp:service -- stop`)
    until it is right.
    ```bash
    curl -s -w '\n%{http_code}\n' -X POST https://openpresent.938752.xyz/mcp -H 'Content-Type: application/json' -d '{}'
    ```
-8. Install the service again with the team and the tag, so that it calls tools for a request Access
-   signed in:
+9. Install the service again with the team and the tag, which ends set-up mode: from now on every
+   request through Cloudflare needs Access's token.
    ```bash
    npm run mcp:service -- install --drive-folder <folder id> --public-host openpresent.938752.xyz --access-team <team> --access-audience <tag>
    ```
-   Then **AI Controls → MCP servers → ⋯ → Sync capabilities**: it must stay **Ready** with 7 tools.
-9. **AI Controls → MCP server portals → Add**: URL `https://openpresent-portal.938752.xyz/mcp`,
-   attach the server, policy Allow → Emails → the owner's email alone; code mode off, no Gateway
-   routing. Then in **Access → Applications**, the portal's application (type MCP Portal): Session
-   Duration 1 month.
-10. In claude.ai, **Settings → Connectors → Add custom connector**: URL
+10. **AI Controls → MCP servers → ⋯ → Sync capabilities**: it must stay **Ready** with 7 tools.
+11. **AI Controls → MCP server portals → Add**: URL `https://openpresent-portal.938752.xyz/mcp`,
+    attach the server, policy Allow → Emails → the owner's email alone; code mode off, no Gateway
+    routing. Then in **Access → Applications**, the portal's application (type MCP Portal): Session
+    Duration 1 month.
+12. In claude.ai, **Settings → Connectors → Add custom connector**: URL
     `https://openpresent-portal.938752.xyz/mcp`, the defaults it finds, OAuth fields blank. Connect,
     sign in with the email code, and choose the server.
-11. Check, in a new chat in claude.ai: list the lessons; describe one; draw a page of it; and
+13. Check, in a new chat in claude.ai: list the lessons; describe one; draw a page of it; and
     create a lesson called `Connector Test.op` and change it. Then, on Taurus:
     ```bash
     npm run mcp:service -- status
     ```
-    Its log is to have no `was only given the list of tools` and no `was refused` since step 8.
+    Its log is to have no `was only given the list of tools` and no `was refused` since step 9.
     The change log has a line for each of the two changes. Put `Connector Test.op` in the bin in
     Drive afterwards: no tool deletes a lesson.
-12. Check from outside, signed in to nothing: both must answer `401`, from Cloudflare.
+14. Check from outside, signed in to nothing: both must answer `401`, from Cloudflare.
     ```bash
     curl -s -o /dev/null -w '%{http_code}\n' -X POST https://openpresent.938752.xyz/mcp -H 'Content-Type: application/json' -d '{}'
     curl -s -o /dev/null -w '%{http_code}\n' -X POST https://openpresent-portal.938752.xyz/mcp -H 'Content-Type: application/json' -d '{}'
     ```
 
 What keeps the sign-in mandatory, in Cloudflare: the server's Access application on
-`openpresent.938752.xyz` (step 6) with its one Allow policy, the server's authentication **OAuth**
-(step 5), and the portal's own policy (step 9). A server set to **None** answered from anywhere on
-the owner's other servers, and an Access application of one's own on the same name blocks the one
-AI Controls made: neither is to be done. Nor is any other route to port 8787, or a Hostname route.
-Step 12 is the check, and is worth making again after anything in Cloudflare is changed.
+`openpresent.938752.xyz` (step 7) with its one Allow policy, the server's authentication **OAuth**
+(step 6), and the portal's own policy (step 11); and on Taurus, the server refusing every request
+without Access's token (step 9). A server set to **None** answered from anywhere on the owner's
+other servers, and an Access application of one's own on the same name blocks the one AI Controls
+made: neither is to be done. Nor is any other route to port 8787 or 8788, or a Hostname route.
+Step 14 is the check, and is worth making again after anything in Cloudflare is changed.
 
 **Afterwards:**
 
@@ -2231,11 +2269,14 @@ Step 12 is the check, and is worth making again after anything in Cloudflare is 
   Taurus, as Google sends the browser back to the server on this Mac; the service goes on with the
   new sign-in with no restart:
   ```bash
+  cd ~/Documents/AppDev/open-present
+  ```
+  ```bash
   npm run mcp -- sign-in
   ```
 - After a macOS update: nothing, as long as Taurus still logs in by itself; check with `status`.
   After Node is upgraded (with nvm, a new version is a new folder): install the service again,
-  with the same options as in step 8, from a Terminal where `node -v` is the new one. `status`
+  with the same options as in step 9, from a Terminal where `node -v` is the new one. `status`
   says when the Node it runs with is gone.
 - Take it away (the copy, the logs and the change log are left):
   ```bash
@@ -2343,8 +2384,10 @@ Step 12 is the check, and is worth making again after anything in Cloudflare is 
   Google, so what the fake was written from, and the checks listed under
   [The lessons in Google Drive](#the-lessons-in-google-drive), are what has to be tried by hand.
   `tests/unit/mcp/server.test.ts` asks the server as Cloudflare would send a request down the
-  tunnel, with an engine that does nothing: what it lists, the Host and page it takes, and a token
-  signed, forged, missing or for another application; `access.test.ts` checks the token against keys
+  tunnel, with an engine that does nothing: what it lists, the Host and page it takes, a token
+  signed, forged, missing or for another application, each port refusing what is the other's, each
+  holding its connections apart, a forged line in what is logged, and a flood of refusals;
+  `refusal-log.test.ts` how many refusals a minute are logged; `access.test.ts` checks the token against keys
   made in the test and served by a fetch of its own, as they change and when they cannot be had; and
   `service.test.ts` writes the service's agent and makes its copy in a home folder of its own, with a
   launchd, git and npm of its own, so that no test touches the user's launchd. Nothing in the tests
@@ -2511,8 +2554,9 @@ Not built: dragging one corner of a finished polygon to reshape it. A polygon is
 the box around it.
 
 Being built, a stage at a time: the MCP server. It works on a folder on this Mac or in Google
-Drive. Running it as a service, and reaching it from claude.ai through a sign-in, are still to
-come.
+Drive, and runs as a service. Reaching it from claude.ai through Cloudflare's sign-in is built and
+tried as far as can be without Cloudflare: the owner's steps are under
+[As a service, reached from claude.ai](#as-a-service-reached-from-claudeai).
 
 Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), Drive's own New > OpenPresent, an installable offline app, importing
 `.flipchart` files, export to standalone HTML, and browsers other than Chrome.
