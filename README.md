@@ -1785,6 +1785,12 @@ Known limits:
   short.
 - The MCP library still agrees to version 2025-03-26 of the protocol, which had batches of calls.
   The server refuses a batch whatever version was agreed.
+- In Google Drive, if Drive's list of the folder is behind, a lesson made a moment before is not in
+  it yet: making the same lesson again, as a caller told it is not known whether it was made may,
+  can then make a second of the name, which `list_lessons` gives beside the first.
+- In Google Drive, a save whose address Drive said had run out, and that Drive makes even so once
+  the server has looked and found the lesson as it was, is told as not saved. Sending it again is
+  refused as not that revision, so it is never saved twice; the change log has no line for it.
 
 Where lessons come from and go to is `LessonStore` in `mcp/store.ts`: to list them, read one with a
 revision, put new bytes in its place unless its revision has changed, and create one under a name
@@ -1889,9 +1895,11 @@ with `rateLimitExceeded` or `userRateLimitExceeded`, and 429) or failed of itsel
 504), and a network that is down, are asked again after a wait that doubles from half a second,
 with a part left to chance: each request is made five times at most. An answer that stops part
 way is asked for again, five times at most, each of them so made, so that one list, look or page
-of versions is up to 25 requests. Sending a lesson is up to seven requests, each sending what has
-not come or asking how it went. All of it is within `--drive-seconds`; then the call is refused in
-plain words, to ask again in a while. A lesson is sent to the address Drive gives for it (a
+of versions is up to 25 tries. Sending a lesson is up to seven tries, each sending what has not
+come or asking how it went. A try that Drive turns down for its token is made once more with a new
+token, so that each try is up to two requests, besides those for the tokens: up to 50 for a list,
+look or page of versions, and up to 14 to the address a lesson is sent to. All of it is within
+`--drive-seconds`; then the call is refused in plain words, to ask again in a while. A lesson is sent to the address Drive gives for it (a
 resumable upload). If the answer to sending it does not come, Drive is asked how much of it came
 and whether it was saved, and what did not come is sent: so a save whose answer was lost is found
 to have been made, and is made once. If Drive says all of it came but not that it was saved, it is
@@ -1900,7 +1908,9 @@ asked again. A new lesson is sent with an id Drive gives out first for a file to
 Drive's answer gives, as Drive does not say that it keeps to the one asked for.
 
 What the caller is then told, and what the change log has, is decided in one place
-(`mcp/outcome.ts`), from whether the lesson was changed: yes, no, or not known.
+(`mcp/outcome.ts`), from whether the lesson was changed: yes, no, or not known. From the moment
+anything of the lesson has been sent, one of those three is what comes of the call, and nothing
+else: what was sent may have been saved.
 
 - **Yes**, whenever Drive said it was saved, or what the lesson holds, or a version of it since the
   one looked at, is what was sent. The revision given is that of what was sent, and the change is
@@ -1908,27 +1918,34 @@ What the caller is then told, and what the change log has, is decided in one pla
   - another save came just before it;
   - another came just after, so the lesson now holds that one;
   - whether another came could not be found out, as the versions could not be read, or lack the
-    one looked at;
+    one looked at or the one sent;
   - what Drive held afterwards could not be looked at;
+  - the lesson has been put in the bin or moved out of the folder since;
   - for a new lesson, that another of the name was made at the same moment, or that Drive did not
     say its id;
   - and the server needs signing in again, if that is why.
-- **No**, when Drive lost the sending and the lesson, and its versions since the one looked at, do
-  not hold what was sent. Nothing is logged.
+- **No**, when Drive turned down the one request that was sent (as when the Drive is full, which
+  the caller is told), or when it lost the sending and the lesson is still the version looked at
+  before it was sent, so that nothing at all has been saved since. Nothing is logged.
 - **Not known**, when Drive cannot be asked in time, the sign-in is turned down part way, or what
-  the lesson or its versions hold cannot be found out: for a change whose lesson now holds other
-  than was sent, when the versions cannot be read or lack the one looked at; for a new lesson
-  whose answer was lost, when there is no file of the id asked for, as Drive may have made it under
-  one of its own. The caller is told how to find out (describe the lesson, or list the lessons),
-  and how to sign the server in again if that is why. The change is logged, marked as not known,
-  as it may have been made.
+  the lesson holds cannot be found out: the lesson could not be looked at, or has left the folder;
+  or it has been saved since and its versions cannot be read, or do not say whether this was among
+  them, as Drive need not keep a version of a save another came straight after; or Drive's answer
+  to the sending says other bytes were saved than were sent. For a new lesson whose answer was
+  lost, it is not known when there is no file of the id it was sent with, as Drive may have made it
+  under one of its own. The caller is told why, how to find out (describe the lesson, or list the
+  lessons, which is where a lesson no longer in the folder sends it), and how to sign the server in
+  again if that is why. The change is logged, marked as not known, as it may have been made.
 
-A fault, logged and not told as anything but a fault, is Drive's answer to the sending giving
-another MD5 than that of what was sent, or the file of the id asked for, for a new lesson, holding
-other than was sent. Sending the same change again with the same revision is always safe, as one
-that was saved is refused as not that revision, and so is making the same lesson again, as one that
-was made is refused as a name that is taken. `tests/unit/mcp/save-outcomes.test.ts` holds every way
-this can come out as a row, each against what Drive then holds.
+A call is refused as a fault, with nothing logged, only before anything is sent, so that nothing
+can have been saved: a lesson not of the revision read, a name that is taken, a folder or lesson
+that is not there, Drive giving no id for a new lesson, Drive turning down the request for the
+address to send it to, or Google not answering in time before then. Sending the same change again
+with the same revision is safe, as one that was saved is refused as not that revision, and so is
+making the same lesson again, as one that was made is refused as a name that is taken, as long as
+Drive's list of the folder has it (see the known limits below). One that has left the folder may
+be made again, as the caller was told. `tests/unit/mcp/save-outcomes.test.ts` holds every way this
+can come out as a row, each against what Drive then holds, and what two stores told at once are.
 
 **The sign-in.** `sign-in` is Google's way for a program on a computer: the browser is opened at
 Google's page, and Google sends it back to a listener of the program's own, on `127.0.0.1` at a
@@ -1978,6 +1995,9 @@ lose which files the app was given: it is for a sign-in file someone else may ha
   as not known. `create_lesson` on the real folder says whether the request is taken; if it is
   refused, the server cannot make lessons. Whether Drive kept to the id cannot be seen from
   outside, and matters only for a lesson whose answer is lost.
+- That a lesson the server has just made is in `list_lessons` at once, and that making the same
+  name again straight away is refused as taken. That making a lesson again is safe rests on Drive's
+  list being current, which only real Google can show.
 - That Drive's version history of a lesson can be read with `drive.file`: a save through the server
   that says it could not be found out whether another save came at the same moment means it cannot.
 - That the sign-in still works more than seven days after it was made. Google says a sign-in made
