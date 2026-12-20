@@ -495,13 +495,15 @@ export class DriveStore implements LessonStore {
     if (!('file' in look)) return notKnown(`${sent.detail}; then ${'failed' in look ? look.failed : 'Drive says the file is not there'}`, 'failed' in look ? look.signedOut : null);
     const left: Told[] = this.inFolder(look.file) ? [] : [{ of: 'leftFolder' }];
     if (look.file.md5Checksum === ours) return changed([...DriveStore.between(await this.versions(before, by), before.headRevisionId, look.file.headRevisionId!), ...left], sent.detail);
+    // Still the version looked at before sending: nothing at all was saved since, so not this.
+    if (look.file.headRevisionId === before.headRevisionId) return { changed: 'no', id, name, revision: null, told: [], detail: sent.detail };
+    // Saved since by something: this, if it is among the versions since the one looked at; else not known, as Drive
+    // need not keep a version of a save another came straight after.
     const versions = await this.versions(before, by);
     if (!Array.isArray(versions)) return notKnown(`${sent.detail}; then ${versions.failed}`, versions.signedOut);
     const checked = versions.findIndex((each) => each.id === before.headRevisionId);
-    // Without the one looked at among them, which versions came since is not known, and none is taken for it.
-    if (checked < 0) return notKnown(`${sent.detail}; then the version looked at is not among those Drive lists`, null);
-    if (versions.slice(checked + 1).some((each) => each.md5Checksum === ours)) return changed([{ of: 'savedOver' }, ...left], sent.detail);
-    return { changed: 'no', id, name, revision: null, told: [], detail: sent.detail };
+    if (checked >= 0 && versions.slice(checked + 1).some((each) => each.md5Checksum === ours)) return changed([{ of: 'savedOver' }, ...left], sent.detail);
+    return notKnown(`${sent.detail}; then the lesson was saved since, and ${checked < 0 ? 'the version looked at is' : 'what was sent is'} not among the versions Drive lists`, null);
   }
 
   /**

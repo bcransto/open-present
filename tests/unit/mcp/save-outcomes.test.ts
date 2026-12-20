@@ -57,7 +57,7 @@ type Upload =
 type Look = 'not made' | 'what was sent' | 'what it held before' | 'another save' | '503 till the end' | 'signed out' | 'no answer in time' | 'no such file' | 'in the bin' | 'moved out of the folder';
 
 /** What Drive's list of the lesson's versions said. */
-type Versions = 'not asked' | 'as they are' | 'another save just before' | 'without the version read' | 'unreadable';
+type Versions = 'not asked' | 'as they are' | 'another save just before' | 'another save just after' | 'without the version read' | 'without the one sent' | 'unreadable';
 
 /** What Drive holds at the end, as the tests' Google says. */
 type Holds = 'what was sent' | 'what it held before' | 'another save' | 'no such file' | 'nothing of the name' | 'one lesson of the name' | 'two lessons of the name';
@@ -101,14 +101,16 @@ const changing: Row[] = [
   { upload: 'lost, then asked: saved', look: 'not made', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
   { upload: 'lost, then asked: saved, the answer bare', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
   { upload: 'lost, then asked: saved, the answer bare', look: 'another save', versions: 'not asked', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'] },
-  { upload: 'lost, then 404: nothing saved', look: 'what it held before', versions: 'as they are', holds: 'what it held before', truth: false, told: 'no', notes: [] },
-  { upload: 'lost, then 404: nothing saved', look: 'what it held before', versions: 'without the version read', holds: 'what it held before', truth: false, told: 'not known', notes: [] },
-  { upload: 'lost, then 404: nothing saved', look: 'what it held before', versions: 'unreadable', holds: 'what it held before', truth: false, told: 'not known', notes: [] },
+
+  { upload: 'lost, then 404: nothing saved', look: 'what it held before', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: [] },
+  // Another save since, and none of what was sent among the versions: Drive need not keep one of a save another came straight after.
+  { upload: 'lost, then 404: nothing saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: false, told: 'not known', notes: [] },
   { upload: 'lost, then 404: nothing saved', look: 'no answer in time', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: [] },
   { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
   { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'without the version read', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'] },
   { upload: 'lost, then 404: saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'] },
   { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the version read', holds: 'another save', truth: true, told: 'not known', notes: [] },
+  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the one sent', holds: 'another save', truth: true, told: 'not known', notes: [] },
   { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: [] },
   { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['signIn'] },
   { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', holds: 'no such file', truth: true, told: 'not known', notes: [] },
@@ -261,6 +263,12 @@ function misbehave(place: Place, row: Row, looks: number, target: () => string |
   if (look.length > 0) google.misbehave('about', ...first, ...look);
   if (row.versions === 'without the version read') google.revisionsLeftOut.add(google.files.get(place.energy)!.revisions.at(-1)!.id);
   if (row.versions === 'unreadable') google.misbehave('revisions', { status: 403, reason: 'insufficientPermissions' });
+  // Drive may keep no version of a save another came straight after: it is left out of the list.
+  const sentVersions = () => {
+    for (const version of google.files.get(place.energy)?.revisions ?? []) if (text(version.bytes) === SENT) google.revisionsLeftOut.add(version.id);
+  };
+  if (row.versions === 'without the one sent') google.misbehave('revisions', { before: sentVersions });
+  if (row.versions === 'another save just after') google.misbehave('revisions', { before: () => google.saveElsewhere(place.energy, bytes(OTHER)) });
   if (row.idIgnored) google.ignoreChosenIds = true;
   // The lists of lessons in the folder before the sending, and the one after it, just before which the other lesson of the name is made.
   if (row.twin) google.misbehave('list', { slow: 0 }, { slow: 0 }, { before: () => google.file('Momentum.op', bytes('another'), { parent: place.lessons }) });
@@ -332,7 +340,9 @@ describe('what a change to a lesson in Google Drive is told as, and logged as, h
       () => null,
       (error: unknown) => error,
     );
-    if (holding) expect(sentTimes()).toBe(1);
+    // Saved once in all: by the call, or else by the second over a lesson as it was; never over a lesson saved
+    // since, which is not of the revision read.
+    if (holding) expect(sentTimes()).toBe(row.truth || row.holds === 'what it held before' ? 1 : 0);
     // A lesson put in the bin or out of the folder is none of the lessons, as the caller was told.
     const among = holding && !holding.trashed && holding.parents.includes(lessons);
     if (row.truth) expect((again as Error).message).toMatch(among ? /is not that revision, so nothing was saved/ : /There is no lesson/);
