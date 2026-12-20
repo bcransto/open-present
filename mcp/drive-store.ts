@@ -373,7 +373,8 @@ export class DriveStore implements LessonStore {
         // which says it is not saved yet, Drive is asked again how it went: there is nothing more to send.
         const end = /^bytes=0-(\d+)$/.exec(response.headers.get('range') ?? '')?.[1];
         from = end === undefined ? 0 : Number(end) + 1 >= size ? null : Number(end) + 1;
-        await response.body?.cancel();
+        // What was sent may be saved by now, so nothing here may throw: a body that will not be let go is let be.
+        await response.body?.cancel().catch(() => undefined);
         tried.push(`308 with ${end === undefined ? 'none' : Number(end) + 1} of ${size} bytes come`);
         continue;
       }
