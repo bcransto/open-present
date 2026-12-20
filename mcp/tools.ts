@@ -239,14 +239,15 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   /** Registers a tool whose work waits its turn, and tells what the caller got wrong from a fault. */
   function tool<A>(
     name: string,
-    about: { title: string; description: string; readOnly: boolean },
+    about: { description: string; readOnly: boolean },
     input: Shape,
     work: (args: A, ask: AskEngine) => Promise<CallToolResult>,
   ): void {
     server.registerTool(
       name,
       {
-        title: about.title,
+        // No title: Cloudflare's MCP portal, which claude.ai reaches the server through, has been found to
+        // fail to sync a server whose tools carry more than these (see the README). The description says it.
         description: about.description,
         inputSchema: fromJsonSchema<A>(understood(input) as JsonSchemaType, checker),
         annotations: { readOnlyHint: about.readOnly, destructiveHint: false, idempotentHint: about.readOnly, openWorldHint: false },
@@ -289,7 +290,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
 
   tool<Record<string, never>>(
     'list_lessons',
-    { title: 'List lessons', description: 'The lessons there are, each with the id the other tools know it by and the name of its file.', readOnly: true },
+    { description: 'The lessons there are, each with the id the other tools know it by and the name of its file.', readOnly: true },
     object({}),
     async () => ({ content: [json({ lessons: await store.list() })] }),
   );
@@ -297,7 +298,6 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   tool<{ lesson: string }>(
     'describe_lesson',
     {
-      title: 'Describe a lesson',
       description:
         'What is in a lesson: its title, and each page with every object on it, its id, kind, layer and the box it covers in points, how far it was moved in class, its group, what it shows or hides when tapped, and whether it is locked or starts hidden. readOnly is true for a lesson saved by a newer version, which can be shown but not changed. revision is which version of the lesson this is, which change_lesson is to be given.',
       readOnly: true,
@@ -313,7 +313,6 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   tool<{ lesson: string } & Drawing>(
     'draw_pages',
     {
-      title: 'Draw pages',
       description:
         'Pictures of pages of a lesson, as the app shows them while preparing or while teaching: after buttons have been tapped, with the revealer pulled part way, and the size asked. Says first which version of the lesson they are of, its revision.',
       readOnly: true,
@@ -331,7 +330,6 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   tool<{ steps: unknown[]; lesson?: string; draw?: Drawing }>(
     'try_steps',
     {
-      title: 'Try steps',
       description:
         'Runs a list of steps on a lesson, or on an empty one, and says what each did and what the lesson then holds, and can draw its pages. Nothing is saved: this is for trying steps out before change_lesson or create_lesson. Tried on a lesson, it says which version of the lesson they were tried on, its revision. list_steps gives the steps there are.',
       readOnly: true,
@@ -352,7 +350,6 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   tool<{ lesson: string; revision: string; steps: unknown[]; draw?: Drawing }>(
     'change_lesson',
     {
-      title: 'Change a lesson',
       description:
         'Runs a list of steps on a lesson and saves it. If a step cannot be done, nothing is saved. Nor is anything saved unless the lesson is still the revision given, as it was when the steps were written: if it has changed since, describe it again and work from what it holds then. Says what each step did, what the lesson then holds and its new revision, and can draw its pages. list_steps gives the steps there are.',
       readOnly: false,
@@ -383,7 +380,6 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   tool<{ name: string; steps: unknown[]; draw?: Drawing }>(
     'create_lesson',
     {
-      title: 'Create a lesson',
       description:
         'Makes a new lesson from a list of steps, starting from an empty one, and saves it under a name. It never writes over a lesson: a name that is taken is refused. Says what each step did and what the lesson holds, and can draw its pages. list_steps gives the steps there are.',
       readOnly: false,
@@ -410,7 +406,6 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   server.registerTool(
     'list_steps',
     {
-      title: 'List the steps',
       description: 'Every step that try_steps, change_lesson and create_lesson take, what each does, and its fields: read this before writing steps.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
