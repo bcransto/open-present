@@ -574,6 +574,14 @@ test.describe('in ordinary use', () => {
     expect(linesOf(it.changes).at(-1)).toMatchObject({ tool: 'change_lesson', lesson: id, saved: 'not known' });
   });
 
+  test("names a lesson saved by the name the store gives for it once saved, as it may have been renamed while the steps ran", async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    it.store.onSaving = (outcome) => ({ ...outcome, name: 'Renamed.op' });
+    const saved = valueOf<{ name: string }>(await call(it.client, 'change_lesson', { lesson: id, revision: await revisionOf(it.client, id), steps: [{ do: 'addBlankPage' }] }));
+    expect(saved.name).toBe('Renamed.op');
+    expect(linesOf(it.changes).at(-1)).toMatchObject({ name: 'Renamed.op' });
+  });
+
   test('an engine that has died is replaced, and the next request answered', async () => {
     const id = await idOf(it.client, 'All Objects.op');
     const [chrome] = it.engineChromes();

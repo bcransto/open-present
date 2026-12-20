@@ -367,7 +367,8 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
       fitToSave(outcome.saved);
       const { saved, notes } = await afterSaving('change_lesson', await store.replace(id, outcome.saved, revision), checked, outcome.saved, asked, ask);
-      return { content: [json({ id, name: read.name, revision: saved.revision, steps: outcome.steps, lesson: outcome.lesson }), ...notes] };
+      // The name the store gives once it is saved, as the lesson may have been renamed while the steps ran.
+      return { content: [json({ id, name: saved.name, revision: saved.revision, steps: outcome.steps, lesson: outcome.lesson }), ...notes] };
     },
   );
 
