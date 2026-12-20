@@ -418,7 +418,9 @@ export class DriveStore implements LessonStore {
     try {
       const versions: Version[] = [];
       let page: string | undefined;
-      for (let pages = 0; pages < MOST_PAGES; pages += 1) {
+      for (let pages = 0; ; pages += 1) {
+        // Past the most pages, some versions would be left out unsaid: so what they say is not taken at all.
+        if (pages === MOST_PAGES) return { failed: `Drive lists more than ${MOST_PAGES} pages of versions of ${file.name}`, signedOut: null };
         const url = new URL(`${this.drive}/drive/v3/files/${file.id}/revisions`);
         url.searchParams.set('fields', 'nextPageToken,revisions(id,md5Checksum,modifiedTime)');
         url.searchParams.set('pageSize', '1000');

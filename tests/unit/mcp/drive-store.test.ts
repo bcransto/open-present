@@ -427,6 +427,25 @@ describe('a folder in Google Drive', () => {
     expect(refused.message).toContain('the change was not saved');
   });
 
+  it('reads every page of a lesson\'s versions, and finds a save that came between on a later one', async () => {
+    for (const each of ['one', 'two', 'three']) drive.google.saveElsewhere(drive.energy, bytes(each));
+    drive.google.pageMost = 2;
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app')) });
+    const saved = await drive.store.replace(drive.energy, bytes('from Claude'), revision);
+    expect(saved.note).toContain('Another save of Energy.op came in Drive at the same moment as this one');
+  });
+
+  it('says it could not be found out whether another save came, when the versions run past the most pages read', async () => {
+    for (let each = 0; each < 25; each += 1) drive.google.saveElsewhere(drive.energy, bytes(`save ${each}`));
+    // Newest first, so that the pages read hold all a save needs, and the ones past them are left out unsaid.
+    drive.google.revisionsBackwards = true;
+    drive.google.pageMost = 1;
+    const { revision } = await drive.store.read(drive.energy);
+    const saved = await drive.store.replace(drive.energy, bytes('from Claude'), revision);
+    expect(saved.note).toContain('It could not be found out whether another save of Energy.op came');
+  });
+
   it('tells a save that came between from one that did not, in whatever order Drive lists the versions', async () => {
     drive.google.revisionsBackwards = true;
     const { revision } = await drive.store.read(drive.energy);
