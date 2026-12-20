@@ -272,6 +272,32 @@ install writes the agent, ~/Library/LaunchAgents/${LABEL}.plist, and starts it. 
 stop stops it until it is started again or the user logs in again; uninstall stops it and takes
 the agent away, and leaves the copy, the logs and the change log.`;
 
+/**
+ * How the service is reached, from the server's arguments: from this Mac
+ * alone, or through Cloudflare too, in set-up mode or with Access's token
+ * checked. Set-up mode is said as a warning, so that an install that left out
+ * the team and the tag, as after Node was upgraded, is not passed over.
+ */
+function reachOf(serverArgs: string[]): string {
+  const value = (name: string): string | undefined => {
+    const at = serverArgs.indexOf(`--${name}`);
+    return at === -1 ? undefined : serverArgs[at + 1];
+  };
+  const [port, host, tunnelPort, team] = [value('port'), value('public-host'), value('tunnel-port'), value('access-team')];
+  if (host === undefined) return `It is reached from this Mac alone, at port ${port}: nothing reaches it through Cloudflare.`;
+  if (team === undefined)
+    return `Warning: it is in set-up mode. Through Cloudflare, for ${host} at port ${tunnelPort}, it lists its tools and calls none, as it was not given --access-team and --access-audience. Once Cloudflare Access is in front of that name, install it again with them.`;
+  return `Through Cloudflare, for ${host} at port ${tunnelPort}, it takes only what Cloudflare Access signed in, for the team ${team}; and this Mac at port ${port}.`;
+}
+
+/** The server's arguments as the agent's file has them, after the Node and the server it runs. */
+function serverArgsIn(path: string): string[] {
+  const array = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(readFileSync(path, 'utf8'))?.[1] ?? '';
+  // As escaped wrote them.
+  const unescaped = (text: string): string => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return [...array.matchAll(/<string>([^<]*)<\/string>/g)].map((found) => unescaped(found[1]!)).slice(2);
+}
+
 /** The agent's state in launchd: not loaded, or loaded and running as a process, or loaded and not running. */
 async function stateOf(io: ServiceIo): Promise<{ loaded: false } | { loaded: true; pid: number | null; lastExit: string | null }> {
   const { code, out } = await io.run('launchctl', ['print', `gui/${io.uid}/${LABEL}`]);
@@ -371,6 +397,7 @@ async function install(args: string[], io: ServiceIo): Promise<void> {
   }
   renameSync(writing, places.agent);
   io.out(`Wrote ${places.agent}: it runs ${settings.copy} with Node at ${settings.node}, and is given ${settings.stopSeconds} seconds to stop.`);
+  io.out(reachOf(settings.serverArgs));
   await start(io);
 }
 
@@ -404,6 +431,7 @@ async function status(io: ServiceIo): Promise<void> {
     const node = /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]*)<\/string>/.exec(readFileSync(places.agent, 'utf8'))?.[1];
     if (node && !existsSync(node)) io.out(`The Node it runs with, ${node}, is not there any more: install it again, which takes the Node running this.`);
     else if (node) io.out(`It runs with Node at ${node}.`);
+    io.out(reachOf(serverArgsIn(places.agent)));
   }
   const commit = await io.run('git', ['-C', places.copy, 'log', '-1', '--format=%h %cs %s']);
   io.out(commit.code === 0 ? `It runs from ${places.copy}, at ${commit.out.trim()}.` : `There is no copy to run at ${places.copy}.`);

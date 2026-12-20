@@ -230,6 +230,25 @@ describe('installing it', () => {
 });
 
 describe('stopping, starting and taking it away', () => {
+  it('says how it is reached, as it is installed and in its status, and warns of set-up mode plainly', async () => {
+    makeCopy();
+    const lastSaid = async (args: string[]): Promise<string[]> => {
+      said = [];
+      await service(args, io());
+      return said;
+    };
+    const LOCAL = 'It is reached from this Mac alone, at port 8787: nothing reaches it through Cloudflare.';
+    expect(await lastSaid(['install', ...DRIVE])).toContain(LOCAL);
+    expect(await lastSaid(['status'])).toContain(LOCAL);
+    const SETTING_UP =
+      'Warning: it is in set-up mode. Through Cloudflare, for openpresent.example.org at port 8788, it lists its tools and calls none, as it was not given --access-team and --access-audience. Once Cloudflare Access is in front of that name, install it again with them.';
+    expect(await lastSaid(['install', ...DRIVE, '--public-host', 'openpresent.example.org'])).toContain(SETTING_UP);
+    expect(await lastSaid(['status'])).toContain(SETTING_UP);
+    const STRICT = 'Through Cloudflare, for openpresent.example.org at port 8788, it takes only what Cloudflare Access signed in, for the team school; and this Mac at port 8787.';
+    expect(await lastSaid(['install', ...DRIVE, ...TUNNEL])).toContain(STRICT);
+    expect(await lastSaid(['status'])).toContain(STRICT);
+  });
+
   it('stops and starts it, and says what it is', async () => {
     makeCopy();
     await service(['install', ...DRIVE], io());
