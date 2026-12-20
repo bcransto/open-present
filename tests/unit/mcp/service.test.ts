@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LABEL, agentOf, placesOf, service, settingsOf, stopSecondsOf } from '../../../mcp/service.ts';
 import type { ServiceIo } from '../../../mcp/service.ts';
@@ -164,6 +164,20 @@ describe('installing it', () => {
     expect(ran).toContain(`launchctl bootstrap gui/501 ${places.agent}`);
     expect(said.at(-1)).toBe('Started: http://127.0.0.1:8787/mcp, keeping the lessons in somewhere.');
     expect(existsSync(`${places.agent}.writing`)).toBe(false);
+  });
+
+  it('sets launchd\u2019s own log aside as it starts the service, once that is past a mebibyte, keeping one before it', async () => {
+    makeCopy();
+    mkdirSync(dirname(places.launchdLog), { recursive: true });
+    writeFileSync(places.launchdLog, 'x'.repeat(1024 * 1024 + 1));
+    writeFileSync(`${places.launchdLog}.1`, 'older');
+    await service(['install', ...DRIVE], io());
+    expect(statSync(`${places.launchdLog}.1`).size).toBe(1024 * 1024 + 1);
+    expect(existsSync(places.launchdLog)).toBe(false);
+    await service(['stop'], io());
+    writeFileSync(places.launchdLog, 'Node said this as it ended\n');
+    await service(['start'], io());
+    expect(readFileSync(places.launchdLog, 'utf8')).toBe('Node said this as it ended\n');
   });
 
   it('writes its own agent again, stopping it first, but never one it did not write', async () => {

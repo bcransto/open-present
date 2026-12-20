@@ -286,6 +286,8 @@ async function stop(io: ServiceIo): Promise<void> {
   io.out('Stopped.');
 }
 
+const LAUNCHD_LOG_BYTES = 1024 * 1024;
+
 /** Starts the agent from its file, and waits to see the server listening, or says why it is not. */
 async function start(io: ServiceIo): Promise<boolean> {
   const places = placesOf(io.home);
@@ -294,6 +296,9 @@ async function start(io: ServiceIo): Promise<boolean> {
     io.out('The service is running already.');
     return true;
   }
+  // launchd's own log has only what Node says itself, a warning or a fault past catching that ends it, and what is said before the server's log is open:
+  // a few lines a start, and starts are 30 seconds apart at the least. Past a mebibyte it is set aside as the service starts.
+  if (existsSync(places.launchdLog) && statSync(places.launchdLog).size > LAUNCHD_LOG_BYTES) renameSync(places.launchdLog, `${places.launchdLog}.1`);
   const from = existsSync(places.log) ? statSync(places.log).size : 0;
   const loaded = await io.run('launchctl', ['bootstrap', `gui/${io.uid}`, places.agent]);
   if (loaded.code !== 0) throw new UsageError(`launchd did not take the service: ${(loaded.err || loaded.out).trim()}`);
