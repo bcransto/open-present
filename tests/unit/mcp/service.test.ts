@@ -90,7 +90,11 @@ describe('the agent written', () => {
       '8797',
       '--log',
       places.log,
-      ...TUNNEL,
+      '--public-host',
+      'openpresent.example.org',
+      '--tunnel-port',
+      '8788',
+      ...TUNNEL.slice(2),
       '--max-waiting',
       '4',
       '--max-seconds',
@@ -119,7 +123,8 @@ describe('the agent written', () => {
     expect(() => settingsOf([...DRIVE, '--lessons', home], io())).toThrow('Say which lessons the service keeps');
     expect(() => settingsOf([...DRIVE, '--public-host', 'openpresent.example.org', '--access-team', 'school'], io())).toThrow('--access-team and --access-audience go together, with --public-host.');
     expect(() => settingsOf([...DRIVE, '--access-team', 'school', '--access-audience', 'a'.repeat(64)], io())).toThrow('--access-team and --access-audience go together, with --public-host.');
-    expect(settingsOf([...DRIVE, '--public-host', 'openpresent.example.org'], io()).serverArgs).toContain('openpresent.example.org');
+    expect(settingsOf([...DRIVE, '--public-host', 'openpresent.example.org', '--tunnel-port', '9000'], io()).serverArgs.join(' ')).toContain('--public-host openpresent.example.org --tunnel-port 9000 --max-waiting');
+    expect(() => settingsOf([...DRIVE, '--tunnel-port', '9000'], io())).toThrow('--tunnel-port is for --public-host.');
     expect(() => settingsOf([...DRIVE, '--node', join(home, 'no-node')], io())).toThrow(`There is no Node at ${join(home, 'no-node')}.`);
     expect(() => settingsOf([...DRIVE, '--max-seconds', 'soon'], io())).toThrow('--max-seconds must be a whole number from 1.');
   });

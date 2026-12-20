@@ -59,12 +59,16 @@ describe('the MCP server from the command line', () => {
     const changes = join(place, 'changes.log');
     const lessons = ['--lessons', place, '--changes', changes];
     const audience = 'a'.repeat(64);
-    expect((await run(...lessons, '--public-host', 'openpresent.example.org', '--access-team', 'school')).err).toContain('--access-team and --access-audience go together.');
+    const door = ['--tunnel-port', '8788'];
+    expect((await run(...lessons, '--public-host', 'openpresent.example.org')).err).toContain('--public-host and --tunnel-port go together: the tunnel is pointed at a port of its own.');
+    expect((await run(...lessons, ...door)).err).toContain('--public-host and --tunnel-port go together');
+    expect((await run(...lessons, '--public-host', 'openpresent.example.org', '--tunnel-port', '8787')).err).toContain('--tunnel-port must be another port than --port.');
+    expect((await run(...lessons, '--public-host', 'openpresent.example.org', ...door, '--access-team', 'school')).err).toContain('--access-team and --access-audience go together.');
     expect((await run(...lessons, '--access-team', 'school', '--access-audience', audience)).err).toContain('--access-team and --access-audience are for --public-host');
     const hosts = ['localhost', '127.0.0.1', 'openpresent', 'https://openpresent.example.org', 'openpresent.example.org:443'];
-    const said = await Promise.all(hosts.map((host) => run(...lessons, '--public-host', host, '--access-team', 'school', '--access-audience', audience)));
+    const said = await Promise.all(hosts.map((host) => run(...lessons, '--public-host', host, ...door, '--access-team', 'school', '--access-audience', audience)));
     for (const [at, { err }] of said.entries()) expect(err, hosts[at]).toContain('--public-host must be the name the server is reached at through Cloudflare, such as openpresent.example.org');
-    expect((await run(...lessons, '--public-host', 'openpresent.example.org', '--access-team', 'school', '--access-audience', 'xyz')).err).toContain('--access-audience must be');
+    expect((await run(...lessons, '--public-host', 'openpresent.example.org', ...door, '--access-team', 'school', '--access-audience', 'xyz')).err).toContain('--access-audience must be');
   }, 30_000);
 
   it('writes what it says to its log, when given one, and why it could not start, with when', async () => {

@@ -159,6 +159,7 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
         changes: { type: 'string' },
         port: { type: 'string' },
         'public-host': { type: 'string' },
+        'tunnel-port': { type: 'string' },
         'access-team': { type: 'string' },
         'access-audience': { type: 'string' },
         node: { type: 'string' },
@@ -174,8 +175,9 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
   if (!existsSync(node)) throw new UsageError(`There is no Node at ${node}.`);
 
   const store = values['drive-folder'] !== undefined ? ['--drive-folder', values['drive-folder'], '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
+  if (values['tunnel-port'] !== undefined && values['public-host'] === undefined) throw new UsageError('--tunnel-port is for --public-host.');
   const tunnel = [
-    ...(values['public-host'] !== undefined ? ['--public-host', values['public-host']] : []),
+    ...(values['public-host'] !== undefined ? ['--public-host', values['public-host'], '--tunnel-port', values['tunnel-port'] ?? '8788'] : []),
     ...(values['access-team'] !== undefined ? ['--access-team', values['access-team'], '--access-audience', values['access-audience']!] : []),
   ];
   const passed = { 'max-waiting': String(SERVICE_WAITING), ...Object.fromEntries(PASSED_ON.filter((name) => values[name] !== undefined).map((name) => [name, values[name]!])) } as Record<string, string>;
@@ -221,9 +223,9 @@ install writes the agent, ~/Library/LaunchAgents/${LABEL}.plist, and starts it. 
   --drive-folder <id>, --sign-in <file>, or --lessons <folder>   the lessons it keeps, as the server takes them
   --changes <file>       the change log (~/Library/Application Support/OpenPresent/lesson-changes.log)
   --port 8787            the port it listens on, on 127.0.0.1 alone
-  --public-host <name> [--access-team <name> --access-audience <tag>]
-                         to be reached through a Cloudflare Tunnel, behind Cloudflare Access (see the README):
-                         with the name alone it lists its tools there and calls none
+  --public-host <name> [--tunnel-port 8788] [--access-team <name> --access-audience <tag>]
+                         to be reached through a Cloudflare Tunnel, pointed at --tunnel-port, behind Cloudflare
+                         Access (see the README): without the team and tag it lists its tools there and calls none
   --node <path>          the Node to run it with (the one running this: ${process.execPath})
   and the server's limits, passed on as given: ${PASSED_ON.map((name) => `--${name}`).join(', ')}
   (--max-waiting is ${SERVICE_WAITING} unless given)

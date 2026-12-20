@@ -15,6 +15,7 @@
  * that needs compiling.
  */
 import { createServer } from 'node:http';
+import type { Server } from 'node:http';
 import type { ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import type { IncomingMessage } from 'node:http';
@@ -54,20 +55,20 @@ export interface ServerOptions {
   /** Starts an engine: the command line tool's, unless another is given. */
   startEngine?: () => Promise<Engine>;
   /**
-   * For a server reached through a Cloudflare Tunnel: its public name, and the check that Cloudflare Access
-   * let a request through. With no check, as while Cloudflare is being set up, no tool is called through it.
+   * For a server reached through a Cloudflare Tunnel: its public name; the port of its own, on 127.0.0.1,
+   * that the tunnel is pointed at; and the check that Cloudflare Access let a request through. With no
+   * check, as while Cloudflare is being set up, the tools are only listed through it.
    */
-  tunnel?: { host: string; access?: AccessCheck };
+  tunnel?: { host: string; port: number; access?: AccessCheck };
 }
 
 /**
- * Whether a request came through Cloudflare: it carries what Cloudflare's edge
- * puts on all it sends on, or names the server's public name, which nothing
- * on this Mac has cause to. Such a request is taken only as one through the
- * tunnel, whatever else it names: so one from a tunnel set to change the Host
- * to this Mac's is turned away, and one with no Access in front calls no tool.
+ * Whether a request bears the marks of having come through Cloudflare: what
+ * Cloudflare's edge puts on all it sends on, or the server's public name,
+ * which nothing on this Mac has cause to send. The port for this Mac refuses
+ * such a request, as a second check that the tunnel is pointed at its own.
  */
-function throughCloudflare(request: IncomingMessage, host: string | undefined): boolean {
+function markedByCloudflare(request: IncomingMessage, host: string | undefined): boolean {
   return Object.keys(request.headers).some((name) => name.startsWith('cf-') || name === 'cdn-loop') || (host !== undefined && hostnameOf(request) === host);
 }
 
@@ -85,8 +86,7 @@ function hostnameOf(request: IncomingMessage): string | null {
  * sentence for the log, or null if it may be: it must name the public name,
  * and come from no page of another site.
  */
-function placeRefusal(request: IncomingMessage, tunnel: ServerOptions['tunnel']): string | null {
-  if (!tunnel) return 'the server was not started with --public-host to be reached through Cloudflare';
+function placeRefusal(request: IncomingMessage, tunnel: NonNullable<ServerOptions['tunnel']>): string | null {
   const hostname = hostnameOf(request);
   if (hostname !== tunnel.host) return `it names the host ${String(hostname)}, not ${tunnel.host}: the tunnel is to send the Host it was asked for`;
   if (!validateOriginHeader(request.headers.origin, localhostAllowedOrigins()).ok) return `it comes from a page of ${String(request.headers.origin).slice(0, 200)}`;
@@ -105,8 +105,10 @@ function placeRefusal(request: IncomingMessage, tunnel: ServerOptions['tunnel'])
 const LISTING = new Set(['initialize', 'notifications/initialized', 'ping', 'tools/list']);
 
 export interface RunningServer {
-  /** Where an MCP client reaches it. */
+  /** Where an MCP client on this Mac reaches it. */
   url: string;
+  /** Where the tunnel is to send what comes through it, if it is to be reached so. */
+  tunnelUrl?: string;
   /** Stops taking requests, waits for those already taken, and closes the engine. */
   close(): Promise<void>;
 }
@@ -149,40 +151,45 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   /** The requests being served, which stopping waits for. */
   const serving = new Set<ServerResponse>();
 
-  // Node looks at how long each request has been coming only so often: by default, every thirty seconds.
-  const http = createServer({ requestTimeout: limits.sendingSeconds * 1000, headersTimeout: limits.sendingSeconds * 1000, connectionsCheckingInterval: 1000 }, (request, response) => {
-    // Answered already, on a connection past the most the server holds: what it sends is not taken.
-    if (turnedAway.has(request.socket)) return;
-    if (throughCloudflare(request, options.tunnel?.host)) {
-      const misplaced = placeRefusal(request, options.tunnel);
-      if (misplaced !== null) {
-        logFault(`${throughCloudflareAs(request)} was refused, as ${misplaced}.`);
-        refuse(response, 403, NOT_SIGNED_IN);
-        return;
-      }
-      const token = request.headers['cf-access-jwt-assertion'];
-      const access = options.tunnel!.access;
-      if (!access) {
-        take(request, response, 'the server was not given --access-team and --access-audience to check its token by');
-        return;
-      }
-      access
-        .refusal(Array.isArray(token) ? undefined : token)
-        .then((why) => {
-          if (why === null) return take(request, response);
-          logFault(`${throughCloudflareAs(request)} was refused, as ${why}.`);
-          refuse(response, 403, NOT_SIGNED_IN);
-        })
-        .catch((error: unknown) => {
-          logFault(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
-          response.destroy();
-        });
+  /** The door for this Mac: it takes only this Mac's names, from no page of another site, and nothing that came through Cloudflare. */
+  const fromHere = (request: IncomingMessage, response: ServerResponse): void => {
+    if (markedByCloudflare(request, options.tunnel?.host)) {
+      logFault(
+        `${throughCloudflareAs(request)} came to the port for this Mac, and was refused: ${options.tunnel ? `the tunnel is to be pointed at the port of its own, ${options.tunnel.port}` : 'the server was not started with --public-host and --tunnel-port to be reached through Cloudflare'}.`,
+      );
+      refuse(response, 403, NOT_SIGNED_IN);
       return;
     }
     // Each answers 403 itself to what it turns away.
     if (!hostIsThisMac(request, response) || !fromThisMac(request, response)) return;
     take(request, response);
-  });
+  };
+
+  /** The tunnel's door: all that comes to it is taken to have come through Cloudflare, whatever it carries. */
+  const throughTunnel = (tunnel: NonNullable<ServerOptions['tunnel']>) => (request: IncomingMessage, response: ServerResponse): void => {
+    const misplaced = placeRefusal(request, tunnel);
+    if (misplaced !== null) {
+      logFault(`${throughCloudflareAs(request)} was refused, as ${misplaced}.`);
+      refuse(response, 403, NOT_SIGNED_IN);
+      return;
+    }
+    if (!tunnel.access) {
+      take(request, response, 'the server was not given --access-team and --access-audience to check its token by');
+      return;
+    }
+    const token = request.headers['cf-access-jwt-assertion'];
+    tunnel.access
+      .refusal(Array.isArray(token) ? undefined : token)
+      .then((why) => {
+        if (why === null) return take(request, response);
+        logFault(`${throughCloudflareAs(request)} was refused, as ${why}.`);
+        refuse(response, 403, NOT_SIGNED_IN);
+      })
+      .catch((error: unknown) => {
+        logFault(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+        response.destroy();
+      });
+  };
 
   /** Serves a request from where it may come; one through Cloudflare while there is no way to check Access's token, for why there is none, only to list. */
   function take(request: IncomingMessage, response: ServerResponse, unsigned: string | null = null): void {
@@ -232,41 +239,60 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       });
   }
 
-  // Each connection held open holds what has come of its request, and a sender that is slow on purpose
-  // could hold enough to keep any other from being served. One past the most is answered and closed.
-  const open = new Set<Socket>();
-  const turnedAway = new WeakSet<Socket>();
   const tooMany = JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'The server has as many connections open as it may. Ask again in a while.' } });
-  http.on('connection', (socket: Socket) => {
-    if (open.size >= limits.connections) {
-      turnedAway.add(socket);
-      socket.on('error', () => undefined);
-      socket.end(`HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(tooMany)}\r\nConnection: close\r\n\r\n${tooMany}`);
-      return;
-    }
-    open.add(socket);
-    socket.on('close', () => open.delete(socket));
-  });
-
-  try {
+  /**
+   * Opens a door: a port on 127.0.0.1 alone, answered as given. Each door
+   * holds its own connections, up to the most: so those held through the
+   * tunnel never keep this Mac's own requests out.
+   */
+  const door = async (port: number, answer: (request: IncomingMessage, response: ServerResponse) => void) => {
+    // Node looks at how long each request has been coming only so often: by default, every thirty seconds.
+    const http = createServer({ requestTimeout: limits.sendingSeconds * 1000, headersTimeout: limits.sendingSeconds * 1000, connectionsCheckingInterval: 1000 }, (request, response) => {
+      // Answered already, on a connection past the most the door holds: what it sends is not taken.
+      if (turnedAway.has(request.socket)) return;
+      answer(request, response);
+    });
+    // Each connection held open holds what has come of its request, and a sender that is slow on purpose
+    // could hold enough to keep any other from being served. One past the most is answered and closed.
+    const open = new Set<Socket>();
+    const turnedAway = new WeakSet<Socket>();
+    http.on('connection', (socket: Socket) => {
+      if (open.size >= limits.connections) {
+        turnedAway.add(socket);
+        socket.on('error', () => undefined);
+        socket.end(`HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(tooMany)}\r\nConnection: close\r\n\r\n${tooMany}`);
+        return;
+      }
+      open.add(socket);
+      socket.on('close', () => open.delete(socket));
+    });
     await new Promise<void>((listening, failed) => {
       http.once('error', failed);
-      http.listen(options.port, '127.0.0.1', () => listening());
+      http.listen(port, '127.0.0.1', () => listening());
     });
+    return http;
+  };
+
+  const doors: Server[] = [];
+  try {
+    doors.push(await door(options.port, fromHere));
+    if (options.tunnel) doors.push(await door(options.tunnel.port, throughTunnel(options.tunnel)));
   } catch (error) {
+    for (const http of doors) http.close();
     await keeper.close();
     throw error;
   }
-  const { port } = http.address() as AddressInfo;
+  const urlOf = (http: Server): string => `http://127.0.0.1:${(http.address() as AddressInfo).port}${PATH}`;
 
   return {
-    url: `http://127.0.0.1:${port}${PATH}`,
+    url: urlOf(doors[0]!),
+    ...(doors[1] ? { tunnelUrl: urlOf(doors[1]) } : {}),
     async close() {
-      // No request is taken from now on, on a new connection or an open one; those taken are finished; and
-      // those still being sent are answered that they are not taken, once they have come or for so long.
+      // No request is taken from now on, at either door, on a new connection or an open one; those taken are
+      // finished; and those still being sent are answered that they are not taken, once they have come or for so long.
       stopping = true;
-      const stopped = new Promise((done) => http.close(done));
-      http.closeIdleConnections();
+      const stopped = Promise.all(doors.map((http) => new Promise((done) => http.close(done))));
+      for (const http of doors) http.closeIdleConnections();
       await keeper.close();
       await new Promise<void>((done) => {
         // None is still coming past this, by when it would have been let go as too long coming.
@@ -280,7 +306,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         look();
       });
       await handler.close();
-      http.closeAllConnections();
+      for (const http of doors) http.closeAllConnections();
       await stopped;
     },
   };

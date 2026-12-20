@@ -64,11 +64,14 @@ const USAGE = `Usage:
                              as a service does: kept to --log-bytes, with the one before beside it as <file>.1
   --log-bytes 10485760       the most the log file holds (10 MiB)
   --public-host <name>       the name it is reached at through a Cloudflare Tunnel, behind Cloudflare Access,
-                             such as openpresent.example.org: a request through Cloudflare is taken only for it,
-                             and calls a tool only with a token Access signed, checked by both of:
+                             such as openpresent.example.org, with
+  --tunnel-port <port>       the port of its own the tunnel is pointed at, on 127.0.0.1 alone: all that comes
+                             to it is taken to be through Cloudflare, is taken only for the public name, and
+                             only with a token Access signed, checked by both of:
   --access-team <name>       the Cloudflare Zero Trust team, the part before .cloudflareaccess.com
   --access-audience <tag>    the audience tag of the Access application in front of the server
-                             (without them, it lists its tools through Cloudflare and calls none)
+                             (without them, it lists its tools through the tunnel and calls none)
+                             The --port for this Mac then refuses anything that came through Cloudflare.
 
 sign-in opens the browser at Google's page to sign the server in to Google Drive, and keeps
 the sign-in in --sign-in's file, which only you can read:
@@ -119,6 +122,7 @@ function given(args: string[]) {
         log: { type: 'string' },
         'log-bytes': { type: 'string' },
         'public-host': { type: 'string' },
+        'tunnel-port': { type: 'string' },
         'access-team': { type: 'string' },
         'access-audience': { type: 'string' },
         help: { type: 'boolean', short: 'h' },
@@ -173,17 +177,25 @@ export function logOf(args: string[]): LogFile | null {
  * there and calls none; given the Access team and application too, it calls
  * them for a request that Access signed in.
  */
-function tunnelOf(values: ReturnType<typeof given>): { host: string; access?: AccessCheck } | undefined {
+function tunnelOf(values: ReturnType<typeof given>, port: number): { host: string; port: number; access?: AccessCheck } | undefined {
   const [host, team, audience] = [values['public-host'], values['access-team'], values['access-audience']];
+  if ((host === undefined) !== (values['tunnel-port'] === undefined)) throw new UsageError(`--public-host and --tunnel-port go together: the tunnel is pointed at a port of its own.\n\n${USAGE}`);
   if ((team === undefined) !== (audience === undefined)) throw new UsageError(`--access-team and --access-audience go together.\n\n${USAGE}`);
   if (host === undefined) {
     if (team !== undefined) throw new UsageError(`--access-team and --access-audience are for --public-host.\n\n${USAGE}`);
     return undefined;
   }
-  // A name of a site: not this Mac's, nor an address, nor with a scheme or a port, as a request's Host would have it.
-  const name = host.toLowerCase();
+  // 0 takes any port that is free, as a test does, for each door.
+  const tunnelPort = whole(values['tunnel-port'], 0, '--tunnel-port', 0, 65535);
+  if (tunnelPort === port && port !== 0) throw new UsageError('--tunnel-port must be another port than --port.');
+  return { host: publicHostOf(host), port: tunnelPort, ...(team !== undefined && audience !== undefined ? { access: new AccessCheck({ team, audience }) } : {}) };
+}
+
+/** The public name given, as a request's Host would have it, or a refusal: a name of a site, not this Mac's, nor an address, nor with a scheme or a port. */
+export function publicHostOf(given: string): string {
+  const name = given.toLowerCase();
   if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name) || name.endsWith('.localhost')) throw new UsageError('--public-host must be the name the server is reached at through Cloudflare, such as openpresent.example.org, with no scheme or port.');
-  return { host: name, ...(team !== undefined && audience !== undefined ? { access: new AccessCheck({ team, audience }) } : {}) };
+  return name;
 }
 
 /** The store of lessons asked for: a folder on this Mac, or one in Google Drive, which is looked at if it can be. */
@@ -249,7 +261,7 @@ export async function command(args: string[], io: Io): Promise<Running | null> {
   };
   // 0 takes any port that is free, as a test does: the address the server prints says which.
   const port = whole(values.port, 8787, '--port', 0, 65535);
-  const tunnel = tunnelOf(values);
+  const tunnel = tunnelOf(values, port);
   const { store, called } = await storeOf(values, limits.lessonBytes, io);
   const changes = await ChangeLog.open(resolve(values.changes)).catch((error: unknown) => {
     throw new UsageError(`The changes cannot be logged to ${values.changes}: ${pageMessage(error)}`);
@@ -257,6 +269,7 @@ export async function command(args: string[], io: Io): Promise<Running | null> {
 
   const server = await startServer({ port, store, changes, limits, logFault: io.err, tunnel });
   io.out(`The OpenPresent MCP server is at ${server.url}, keeping the lessons in ${called}.`);
+  if (server.tunnelUrl) io.out(`The tunnel is to send what comes through it for ${tunnel!.host} to ${server.tunnelUrl}.`);
   io.out(
     !tunnel
       ? 'It has no sign-in: it answers this Mac alone, and must not be reached from anywhere else but through one.'
