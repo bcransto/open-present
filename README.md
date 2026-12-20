@@ -2157,7 +2157,13 @@ follow the owner's own guide for the Raspberry Pi; where Taurus differs, it says
 routed to a running server without Access in front only from step 5 to step 7, and then in set-up
 mode alone, which calls nothing: do steps 5 to 7 at one sitting. In that time anyone who finds the
 name can list the tools, and hold the tunnel's port's 50 connections; this Mac's own port keeps its
-own.
+own. Cloudflare's menus are named here as the owner's guide has them; they may now read
+**Access controls** where this says **Access → AI Controls** or **Access**, as in **Access controls →
+MCP Portals** and **Access controls → Applications**.
+
+A `401` is always Cloudflare's: the server itself never answers one, and answers `403` to a
+request through Cloudflare that is not signed in. So from outside, a `403` means a request reached
+the server with no Access in front of it.
 
 1. Install cloudflared:
    ```bash
@@ -2196,18 +2202,20 @@ own.
    ```bash
    npm run mcp:service -- install --drive-folder <folder id> --public-host openpresent.938752.xyz
    ```
+   It warns that it is in set-up mode, as `status` does until step 9.
 6. **Access → AI Controls → MCP servers → Add**: URL `https://openpresent.938752.xyz/mcp`,
    authentication **OAuth**, credentials **Automatic**, policy Allow → Emails → the owner's email
    alone. Never **None**. If saving with OAuth fails with "An error occurred while fetching the MCP
    server configuration", save it as None, do step 7, and then switch it to OAuth. It should show
    **Ready** with 7 tools.
-7. **The step not to skip.** **Access → Applications**, open the new application for the server
+7. **The step not to skip.** **Access → Applications** (or **Access controls → Applications**), open the new application for the server
    (type MCP): fill in subdomain `openpresent` and domain `938752.xyz`, set **Session Duration** to
    1 month, and save. This is what puts Access in front of the name. Note its **Application
    Audience (AUD) Tag**, and the team's name, the part before `.cloudflareaccess.com` in the team
    domain under **Settings**.
-8. Check that the name now asks for the sign-in: this must answer `401` with `invalid_token`. A
-   `403` or anything else means the name is open: stop the server (`npm run mcp:service -- stop`)
+8. Check that the name now asks for the sign-in: this must answer `401` with `invalid_token`, which
+   is Cloudflare's. A `403` is the server's own, and means the request reached it with no Access in
+   front; that, or anything else, means the name is open: stop the server (`npm run mcp:service -- stop`)
    until it is right.
    ```bash
    curl -s -w '\n%{http_code}\n' -X POST https://openpresent.938752.xyz/mcp -H 'Content-Type: application/json' -d '{}'
@@ -2217,10 +2225,12 @@ own.
    ```bash
    npm run mcp:service -- install --drive-folder <folder id> --public-host openpresent.938752.xyz --access-team <team> --access-audience <tag>
    ```
+   It says `Through Cloudflare, for openpresent.938752.xyz at port 8788, it takes only what
+   Cloudflare Access signed in, ...`, and no longer warns of set-up mode.
 10. **AI Controls → MCP servers → ⋯ → Sync capabilities**: it must stay **Ready** with 7 tools.
-11. **AI Controls → MCP server portals → Add**: URL `https://openpresent-portal.938752.xyz/mcp`,
+11. **AI Controls → MCP server portals → Add** (or **Access controls → MCP Portals**): URL `https://openpresent-portal.938752.xyz/mcp`,
     attach the server, policy Allow → Emails → the owner's email alone; code mode off, no Gateway
-    routing. Then in **Access → Applications**, the portal's application (type MCP Portal): Session
+    routing. Then in **Access → Applications** (or **Access controls → Applications**), the portal's application (type MCP Portal): Session
     Duration 1 month.
 12. In claude.ai, **Settings → Connectors → Add custom connector**: URL
     `https://openpresent-portal.938752.xyz/mcp`, the defaults it finds, OAuth fields blank. Connect,
@@ -2230,10 +2240,13 @@ own.
     ```bash
     npm run mcp:service -- status
     ```
-    Its log is to have no `was only given the list of tools` and no `was refused` since step 9.
+    It is not to warn of set-up mode. Its log is to have no `was only given the list of tools` and
+    no `was refused` since step 9.
     The change log has a line for each of the two changes. Put `Connector Test.op` in the bin in
     Drive afterwards: no tool deletes a lesson.
-14. Check from outside, signed in to nothing: both must answer `401`, from Cloudflare.
+14. Check from outside, signed in to nothing: both must answer `401`, which only Cloudflare
+    answers. The server itself answers such a request `403`, never `401`: a `403` here means the request reached it
+    with no Access in front, and the name is open. Stop the server until it is right.
     ```bash
     curl -s -o /dev/null -w '%{http_code}\n' -X POST https://openpresent.938752.xyz/mcp -H 'Content-Type: application/json' -d '{}'
     curl -s -o /dev/null -w '%{http_code}\n' -X POST https://openpresent-portal.938752.xyz/mcp -H 'Content-Type: application/json' -d '{}'
@@ -2277,7 +2290,8 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
 - After a macOS update: nothing, as long as Taurus still logs in by itself; check with `status`.
   After Node is upgraded (with nvm, a new version is a new folder): install the service again,
   with the same options as in step 9, from a Terminal where `node -v` is the new one. `status`
-  says when the Node it runs with is gone.
+  says when the Node it runs with is gone, and warns if it was installed again without the team
+  and the tag.
 - Take it away (the copy, the logs and the change log are left):
   ```bash
   npm run mcp:service -- uninstall
