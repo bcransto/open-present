@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -302,6 +302,32 @@ describe('a folder in Google Drive', () => {
     const message = ((await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Error).message;
     expect(message).toBe('The Google Drive the lessons are in is full, so Energy.op was not saved.');
     expect(drive.contentsOf('Energy.op').map(text)).toEqual(['energy']);
+  });
+
+  it('says the sign-in file is the trouble, and how to put it right, when it cannot be used part way through a save', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    // The answer lost; then, before Drive is asked how it went, the token runs out and the sign-in is made readable by others.
+    drive.google.misbehave('upload', { lose: true }, {
+      before: () => {
+        chmodSync(drive.signInFile, 0o644);
+        drive.google.expireAccessTokens();
+      },
+    });
+    const message = ((await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Error).message;
+    expect(message).toContain('It is not known whether Energy.op was saved: the sign-in could not be used part way through saving it');
+    expect(message).toContain('could be read or changed by someone other than you');
+    expect(message).not.toContain('in time');
+  });
+
+  it('sends the caller to the list of lessons, when a lesson whose save was lost and not made was put in the bin meanwhile', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
+    drive.google.misbehave('about', { slow: 0 }, { slow: 0 }, { before: () => (drive.google.files.get(drive.energy)!.trashed = true) });
+    const message = ((await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Error).message;
+    expect(message).toContain('the change was not saved');
+    expect(message).toContain('Energy.op is no longer among the lessons');
+    expect(message).toContain('list_lessons gives those there are');
+    expect(message).not.toContain('Ask again');
   });
 
   it('sends the caller to the list of lessons, and says why, when a lesson whose save was lost has left the folder', async () => {

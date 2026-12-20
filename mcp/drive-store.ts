@@ -27,7 +27,7 @@
  */
 import { createHash } from 'node:crypto';
 import { UsageError } from '../cli/engine.ts';
-import { NoAnswer, SignedOut, TRIES, answerless, isPassing, reasonIn, sentOnTo, waitToTryAgain } from './google.ts';
+import { BadSignIn, NoAnswer, SignedOut, TRIES, answerless, isPassing, reasonIn, sentOnTo, waitToTryAgain } from './google.ts';
 import type { GoogleAccess, Request } from './google.ts';
 import { Unavailable, checkNewName, isListedName, nameTaken, notThatRevision, notThere } from './store.ts';
 import type { LessonStore, ReadLesson, StoredLesson } from './store.ts';
@@ -90,19 +90,22 @@ type Sent =
   | { kind: 'lost'; detail: string; refused: Told[] }
   /** Refused at once: the one request that was sent was turned down, so nothing of it was saved. */
   | { kind: 'refused'; detail: string; told: Told[] }
-  | { kind: 'unknown'; detail: string; signedOut: SignedOut | null };
+  | { kind: 'unknown'; detail: string; signedOut: SignInTrouble | null };
 
 /** Why something could not be found out from Drive, for the fault log, and the sign-in turned down, if that was why. */
 interface Failed {
   failed: string;
-  signedOut: SignedOut | null;
+  signedOut: SignInTrouble | null;
 }
 
 /** What Drive holds of a file once it was sent. */
 type Look = { file: DriveFile } | { gone: true } | Failed;
 
 /** That the server must be signed in again, if a sign-in was turned down. */
-const signingInAgain = (signedOut: SignedOut | null): Told[] => (signedOut ? [{ of: 'signIn', words: signedOut.message }] : []);
+/** The sign-in as the trouble: turned down by Google, or a file that cannot be used as it is. */
+type SignInTrouble = SignedOut | BadSignIn;
+const signInTrouble = (error: unknown): SignInTrouble | null => (error instanceof SignedOut || error instanceof BadSignIn ? error : null);
+const signingInAgain = (trouble: SignInTrouble | null): Told[] => (trouble ? [{ of: 'signIn', words: trouble.message, ...(trouble instanceof BadSignIn ? { file: true as const } : {}) }] : []);
 
 /**
  * Whether Drive's own answer to the sending says other bytes were saved than
@@ -354,7 +357,7 @@ export class DriveStore implements LessonStore {
         // Turned down the first time, nothing of it was taken: after that, what was sent may have been saved.
         if (tries === 0 && error instanceof SignedOut) return { kind: 'refused', detail: `${what}: ${error.detail}`, told: signingInAgain(error) };
         if (tries === 0) throw error;
-        return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}; then ${error instanceof Error ? error.message : String(error)}`, signedOut: error instanceof SignedOut ? error : null };
+        return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}; then ${error instanceof Error ? error.message : String(error)}`, signedOut: signInTrouble(error) };
       }
       if (response.ok) {
         try {
@@ -409,7 +412,7 @@ export class DriveStore implements LessonStore {
       }
       return { failed: `Drive gave no MD5 for ${id} for as long as it was asked`, signedOut: null };
     } catch (error) {
-      return { failed: error instanceof Unavailable ? error.detail : error instanceof Error ? error.message : String(error), signedOut: error instanceof SignedOut ? error : null };
+      return { failed: error instanceof Unavailable ? error.detail : error instanceof Error ? error.message : String(error), signedOut: signInTrouble(error) };
     }
   }
 
@@ -434,7 +437,7 @@ export class DriveStore implements LessonStore {
       // Drive does not say in which order it lists them: they are put in the order they were made.
       return versions.sort((a, b) => (a.modifiedTime ?? '').localeCompare(b.modifiedTime ?? ''));
     } catch (error) {
-      return { failed: error instanceof Unavailable ? error.detail : error instanceof Error ? error.message : String(error), signedOut: error instanceof SignedOut ? error : null };
+      return { failed: error instanceof Unavailable ? error.detail : error instanceof Error ? error.message : String(error), signedOut: signInTrouble(error) };
     }
   }
 
@@ -479,7 +482,7 @@ export class DriveStore implements LessonStore {
     const name = before.name;
     const ours = md5Of(bytes);
     const changed = (told: Told[], detail: string): Outcome => ({ changed: 'yes', id, name, revision: ours, told, detail });
-    const notKnown = (detail: string, signedOut: SignedOut | null, told: Told[] = []): Outcome => ({ changed: 'not known', id, name, revision: null, told: [...told, ...signingInAgain(signedOut)], detail });
+    const notKnown = (detail: string, signedOut: SignInTrouble | null, told: Told[] = []): Outcome => ({ changed: 'not known', id, name, revision: null, told: [...told, ...signingInAgain(signedOut)], detail });
 
     // From here, what was sent may be saved: nothing is thrown, and what came of it is given back.
     const sent = await this.send(what, at, bytes, by);
@@ -503,7 +506,7 @@ export class DriveStore implements LessonStore {
     const left: Told[] = this.inFolder(look.file) ? [] : [{ of: 'leftFolder' }];
     if (look.file.md5Checksum === ours) return changed([...DriveStore.between(await this.versions(before, by), before.headRevisionId, look.file.headRevisionId!), ...left], sent.detail);
     // Still the version looked at before sending: nothing at all was saved since, so not this.
-    if (look.file.headRevisionId === before.headRevisionId) return { changed: 'no', id, name, revision: null, told: sent.refused, detail: sent.detail };
+    if (look.file.headRevisionId === before.headRevisionId) return { changed: 'no', id, name, revision: null, told: [...sent.refused, ...left], detail: sent.detail };
     // Saved since by something: this, if it is among the versions since the one looked at; else not known, as Drive
     // need not keep a version of a save another came straight after.
     const versions = await this.versions(before, by);
@@ -548,14 +551,14 @@ export class DriveStore implements LessonStore {
     // Looked at again, as late as can be, as Drive would make a second file of the name.
     if ((await taken()).length > 0) throw nameTaken(name);
     const ours = md5Of(bytes);
-    const notKnown = (detail: string, signedOut: SignedOut | null, told: Told[] = []): Outcome => ({ changed: 'not known', id: null, name, revision: null, told: [...told, ...signingInAgain(signedOut)], detail });
+    const notKnown = (detail: string, signedOut: SignInTrouble | null, told: Told[] = []): Outcome => ({ changed: 'not known', id: null, name, revision: null, told: [...told, ...signingInAgain(signedOut)], detail });
     /** Made, under an id: with whether another of the name was made at the same moment. */
     const made = async (id: string, told: Told[], detail: string): Promise<Outcome> => {
       let twins: Told[];
       try {
         twins = (await taken()).some((lesson) => lesson.id !== id) ? [{ of: 'twin' }] : [];
       } catch (error) {
-        twins = [{ of: 'twinNotFoundOut' }, ...signingInAgain(error instanceof SignedOut ? error : null)];
+        twins = [{ of: 'twinNotFoundOut' }, ...signingInAgain(signInTrouble(error))];
       }
       return { changed: 'yes', id, name, revision: ours, told: [...told, ...twins], detail };
     };

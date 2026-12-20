@@ -78,6 +78,9 @@ export const ADMIN_STOPPED =
 /** A sign-in Google turned down, or none there is: told in plain words, with Google's word for why logged. */
 export class SignedOut extends Unavailable {}
 
+/** The sign-in file cannot be used as it is: a link, not a file, readable by others, or not one the server made. */
+export class BadSignIn extends UsageError {}
+
 /**
  * Where an answer sends its request on to, if it does: the host alone, as
  * the rest of the address may hold what is not to be logged. Null for an
@@ -100,27 +103,27 @@ export async function readSignIn(path: string): Promise<SignIn> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') throw new SignedOut(`The server has no sign-in to Google Drive: none is kept at ${path}. ${signingIn(path, true)}`, `no sign-in file at ${path}`);
     if (error.code === 'ELOOP') {
-      throw new UsageError(`The sign-in at ${path} is a link to another file, and the server follows no link to its sign-in, so it is not used. Remove the link, and then: ${signingIn(path, true).replace(/^W/, 'w')}`);
+      throw new BadSignIn(`The sign-in at ${path} is a link to another file, and the server follows no link to its sign-in, so it is not used. Remove the link, and then: ${signingIn(path, true).replace(/^W/, 'w')}`);
     }
     throw error;
   });
   try {
     const about = await file.stat();
-    if (!about.isFile()) throw new UsageError(`${path} is not a file, so it holds no sign-in.`);
+    if (!about.isFile()) throw new BadSignIn(`${path} is not a file, so it holds no sign-in.`);
     // Anyone else on this Mac who could read it could reach the lessons, as the server does.
     if ((about.mode & 0o077) !== 0 || (process.getuid && about.uid !== process.getuid())) {
-      throw new UsageError(
+      throw new BadSignIn(
         `The sign-in at ${path} could be read or changed by someone other than you, so it is not used. If it is yours, make it yours alone, with: chmod 600 "${path}". If it is not, remove it, and then: ${signingIn(path, true).replace(/^W/, 'w')}`,
       );
     }
     const kept = JSON.parse(await file.readFile('utf8')) as Record<string, unknown>;
     const { kind, client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken } = kept;
     if (kind !== KIND || typeof clientId !== 'string' || typeof clientSecret !== 'string' || typeof refreshToken !== 'string') {
-      throw new UsageError(`${path} is not a sign-in the server made. ${signingIn(path, true)}`);
+      throw new BadSignIn(`${path} is not a sign-in the server made. ${signingIn(path, true)}`);
     }
     return { clientId, clientSecret, refreshToken };
   } catch (error) {
-    if (error instanceof SyntaxError) throw new UsageError(`${path} is not a sign-in the server made. ${signingIn(path, true)}`);
+    if (error instanceof SyntaxError) throw new BadSignIn(`${path} is not a sign-in the server made. ${signingIn(path, true)}`);
     throw error;
   } finally {
     await file.close();

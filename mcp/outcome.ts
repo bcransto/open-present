@@ -46,8 +46,8 @@ export type Told =
   | { of: 'full' }
   /** Not saved, as Drive would not take it: with Drive's own words, when it gave them. */
   | { of: 'refused'; words: string | null }
-  /** The server must be signed in again: the words say how. */
-  | { of: 'signIn'; words: string };
+  /** The sign-in is the trouble, turned down by Google or its file not usable as it is (`file`): the words say how to put it right. */
+  | { of: 'signIn'; words: string; file?: true };
 
 /** What came of it. */
 export interface Outcome {
@@ -86,14 +86,16 @@ export function wordsOf(saving: Saving, outcome: Outcome): string {
         ? `Google Drive would not let the server ${made ? 'make' : 'save'} ${name}, so it was not ${done}${refused.words ? `: ${refused.words}` : '. Ask again.'}`
         : signIn
           ? `So ${made ? `${name} was not made` : 'the change was not saved'}.`
-          : `Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`;
+          : outcome.told.some((each) => each.of === 'leftFolder')
+            ? `Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. ${name} is no longer among the lessons: it has been put in the bin or moved out of the folder. list_lessons gives those there are.`
+            : `Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`;
     return [...first, why].join(' ');
   }
   if (outcome.changed === 'not known') {
     const because = outcome.told.find((each) => each.of === 'notKnown')?.why;
     const lost = "Google Drive's answer was lost";
     const why = signIn
-      ? `the sign-in was turned down part way through ${made ? 'making' : 'saving'} it`
+      ? `the sign-in ${signIn.file ? 'could not be used' : 'was turned down'} part way through ${made ? 'making' : 'saving'} it`
       : outcome.told.some((each) => each.of === 'answerWrong')
         ? `Google Drive's answer to the sending says other than was sent was ${done}`
         : {
