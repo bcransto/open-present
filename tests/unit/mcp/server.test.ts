@@ -134,6 +134,16 @@ describe('reached through Cloudflare', () => {
     expect(faults[0]).toContain("could not be checked: the team's keys could not be fetched (Cloudflare answered 503)");
   });
 
+  it('logs every request whose token could not be checked as the fault it is, never counted among those turned away', async () => {
+    const broken = { refusal: () => Promise.reject(new Error('the check broke')) } as unknown as AccessCheck;
+    const { running, door } = await serveTunnel({ host: HOST, port: 0, access: broken });
+    for (let sent = 0; sent < 12; sent += 1) await expect(ask(door, 'tools/list', { host: HOST, 'cf-access-jwt-assertion': signedIn() })).rejects.toThrow();
+    await running.close();
+    server = null;
+    expect(faults.length).toBe(12);
+    for (const fault of faults) expect(fault).toContain('A request through Cloudflare could not be checked: Error: the check broke');
+  });
+
   it('only lists its tools at the tunnel\u2019s door, and calls none, while it has no way to check the token', async () => {
     const { door } = await serveTunnel({ host: HOST, port: 0 });
     expect((await ask(door, 'tools/list', { host: HOST })).status).toBe(200);

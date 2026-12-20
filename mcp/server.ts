@@ -200,7 +200,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         refuse(response, 403, NOT_SIGNED_IN);
       })
       .catch((error: unknown) => {
-        refusals.write(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+        // A fault in the check itself, not a refusal: keys that cannot be had are a refusal of their own, so this comes only of a mistake here, and each is kept.
+        logFault(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
         response.destroy();
       });
   };
