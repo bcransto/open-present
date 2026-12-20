@@ -59,7 +59,7 @@ type Upload =
   | 'refused at once: signed out';
 
 /** What the look at the lesson afterwards found. */
-type Look = 'not made' | 'what was sent' | 'what it held before' | 'another save' | '503 till the end' | 'signed out' | 'no answer in time' | 'no such file' | 'in the bin' | 'moved out of the folder';
+type Look = 'not made' | 'what was sent' | 'what it held before' | 'another save' | 'another save of what it held before' | '503 till the end' | 'signed out' | 'no answer in time' | 'no such file' | 'in the bin' | 'moved out of the folder';
 
 /** What Drive's list of the lesson's versions said. */
 type Versions = 'not asked' | 'as they are' | 'another save just before' | 'another save just after' | 'without the version read' | 'without the one sent' | 'unreadable' | 'signed out' | 'no such file';
@@ -122,6 +122,7 @@ const changing: Row[] = [
   { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [], says: '' },
   { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'without the version read', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'], says: 'could not be found out whether another save' },
   { upload: 'lost, then 404: saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'], says: 'came in Drive just after' },
+  { upload: 'lost, then 404: saved', look: 'another save of what it held before', versions: 'as they are', holds: 'what it held before', truth: true, told: 'yes', notes: ['savedOver'], says: 'came in Drive just after' },
   { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the version read', holds: 'another save', truth: true, told: 'not known', notes: ['because not listed'], says: 'does not say whether this change was among them' },
   { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the one sent', holds: 'another save', truth: true, told: 'not known', notes: ['because not listed'], says: 'does not say whether this change was among them' },
   { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['because not looked at'], says: 'could not be looked at in time' },
@@ -292,6 +293,8 @@ function misbehave(place: Place, row: Row, looks: number, target: () => string |
     'what was sent': [],
     'what it held before': [],
     'another save': [{ before: () => google.saveElsewhere(target()!, bytes(OTHER)) }],
+    // The bytes it held before, saved again, under a version of their own.
+    'another save of what it held before': [{ before: () => google.saveElsewhere(target()!, bytes(BEFORE)) }],
     '503 till the end': Array.from({ length: 30 }, () => ({ status: 503 })),
     'signed out': [{ before: signOut(google) }],
     'no answer in time': Array.from({ length: 10 }, () => ({ hang: true as const })),
@@ -386,12 +389,13 @@ describe('what a change to a lesson in Google Drive is told as, and logged as, h
       () => null,
       (error: unknown) => error,
     );
-    // Saved once in all: by the call, or else by the second over a lesson as it was; never over a lesson saved
-    // since, which is not of the revision read.
-    if (holding) expect(sentTimes()).toBe(row.truth || row.holds === 'what it held before' ? 1 : 0);
+    // Saved by the call if it was, and by the second only over a lesson that holds the bytes read, as it did or does
+    // again, which is that revision: the change is a whole lesson made from those bytes, so its steps are never put
+    // over themselves. Never over a lesson saved since with other bytes.
+    if (holding) expect(sentTimes()).toBe((row.truth ? 1 : 0) + (row.holds === 'what it held before' ? 1 : 0));
     // A lesson put in the bin or out of the folder is none of the lessons, as the caller was told.
     const among = holding && !holding.trashed && holding.parents.includes(lessons);
-    if (row.truth) expect((again as Error).message).toMatch(among ? /is not that revision, so nothing was saved/ : /There is no lesson/);
+    if (row.truth && row.holds !== 'what it held before') expect((again as Error).message).toMatch(among ? /is not that revision, so nothing was saved/ : /There is no lesson/);
   });
 });
 
