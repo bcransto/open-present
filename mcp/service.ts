@@ -175,6 +175,14 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
   const node = resolve(values.node ?? io.node);
   if (!existsSync(node)) throw new UsageError(`There is no Node at ${node}.`);
 
+  // macOS keeps these folders from what launchd starts, unless it is given leave in System Settings, which Node is not to be:
+  // the server would be refused its files there, and started again every thirty seconds.
+  const kept = ['Documents', 'Desktop', 'Downloads'].map((folder) => join(io.home, folder));
+  for (const name of ['lessons', 'changes', 'sign-in']) {
+    const given = values[name] === undefined ? undefined : resolve(values[name]);
+    const within = kept.find((folder) => given === folder || given?.startsWith(`${folder}/`));
+    if (within) throw new UsageError(`--${name} is in ${within}, and macOS keeps what launchd starts out of ${within}: put it elsewhere, such as in ${join(io.home, 'OpenPresent')}.`);
+  }
   const store = values['drive-folder'] !== undefined ? ['--drive-folder', values['drive-folder'], '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
   if (values['tunnel-port'] !== undefined && values['public-host'] === undefined) throw new UsageError('--tunnel-port is for --public-host.');
   // What the server would refuse is refused now, once, and not by a service that launchd starts again every thirty seconds.

@@ -140,6 +140,14 @@ describe('the agent written', () => {
     expect(() => settingsOf([...DRIVE, ...host, '--tunnel-port', '8787'], io())).toThrow('--tunnel-port must be another port than --port.');
   });
 
+  it('is refused lessons in Documents, Desktop or Downloads, which macOS keeps from what launchd starts', () => {
+    for (const folder of ['Documents', 'Desktop', 'Downloads']) {
+      expect(() => settingsOf(['--lessons', join(home, folder, 'Lessons')], io()), folder).toThrow(`macOS keeps what launchd starts out of ${join(home, folder)}`);
+    }
+    expect(() => settingsOf([...DRIVE, '--changes', join(home, 'Documents', 'changes.log')], io())).toThrow('--changes is in');
+    expect(settingsOf(['--lessons', join(home, 'Lessons')], io()).serverArgs).toContain(join(home, 'Lessons'));
+  });
+
   it.runIf(process.platform === 'darwin')('is a property list launchd can read', () => {
     const path = join(home, 'agent.plist');
     writeFileSync(path, agentOf(settingsOf([...DRIVE, ...TUNNEL], io()), places));
