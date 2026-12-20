@@ -86,7 +86,8 @@ interface LessonFile extends DriveFile {
 type Sent =
   /** Saved, as Drive's answer to the sending said, or to asking how it went (`asked`), which says what the file is now. */
   | { kind: 'saved'; file: Partial<DriveFile>; asked: boolean }
-  | { kind: 'lost'; detail: string }
+  /** Lost: Drive did not say how it went, or turned a later request down, which is told as `refused` if it was not saved. */
+  | { kind: 'lost'; detail: string; refused: Told[] }
   /** Refused at once: the one request that was sent was turned down, so nothing of it was saved. */
   | { kind: 'refused'; detail: string; told: Told[] }
   | { kind: 'unknown'; detail: string; signedOut: SignedOut | null };
@@ -379,10 +380,12 @@ export class DriveStore implements LessonStore {
         from = null;
         continue;
       }
-      // Turned down after an earlier request, which may have been saved: what Drive holds says.
-      if (tries > 0) return { kind: 'lost', detail: `${what}: ${tried.join('; ')}` };
-      // Turned down the one request sent: nothing of it was saved.
       const told: Told[] = reason === 'storageQuotaExceeded' ? [{ of: 'full' }] : [{ of: 'refused', words: response.status === 403 ? message : null }];
+      // Drive says only that the address has run out, or turns down a request after an earlier one, which may have
+      // been saved: what Drive holds says.
+      if (response.status === 404 || response.status === 410) return { kind: 'lost', detail: `${what}: ${tried.join('; ')}`, refused: [] };
+      if (tries > 0) return { kind: 'lost', detail: `${what}: ${tried.join('; ')}: ${message}`, refused: told };
+      // Turned down the one request sent: nothing of it was saved.
       return { kind: 'refused', detail: `${what}: ${tried.join('; ')}: ${message}`, told };
     }
     return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}`, signedOut: null };
@@ -478,7 +481,7 @@ export class DriveStore implements LessonStore {
 
     // From here, what was sent may be saved: nothing is thrown, and what came of it is given back.
     const sent = await this.send(what, at, bytes, by);
-    if (sent.kind === 'unknown') return notKnown(sent.detail, sent.signedOut);
+    if (sent.kind === 'unknown') return notKnown(sent.detail, sent.signedOut, sent.signedOut ? [] : [{ of: 'notKnown', why: 'no answer' }]);
     if (sent.kind === 'refused') return { changed: 'no', id, name, revision: null, told: sent.told, detail: sent.detail };
     if (sent.kind === 'saved') {
       const detail = `${what}: saved`;
@@ -493,18 +496,19 @@ export class DriveStore implements LessonStore {
     }
     // Lost: what Drive holds now, and the versions since the one looked at, say whether it was saved.
     const look = await this.look(id, null, by);
-    if (!('file' in look)) return notKnown(`${sent.detail}; then ${'failed' in look ? look.failed : 'Drive says the file is not there'}`, 'failed' in look ? look.signedOut : null);
+    if ('gone' in look) return notKnown(`${sent.detail}; then Drive says the file is not there`, null, [{ of: 'notKnown', why: 'gone' }]);
+    if ('failed' in look) return notKnown(`${sent.detail}; then ${look.failed}`, look.signedOut, [{ of: 'notKnown', why: 'not looked at' }]);
     const left: Told[] = this.inFolder(look.file) ? [] : [{ of: 'leftFolder' }];
     if (look.file.md5Checksum === ours) return changed([...DriveStore.between(await this.versions(before, by), before.headRevisionId, look.file.headRevisionId!), ...left], sent.detail);
     // Still the version looked at before sending: nothing at all was saved since, so not this.
-    if (look.file.headRevisionId === before.headRevisionId) return { changed: 'no', id, name, revision: null, told: [], detail: sent.detail };
+    if (look.file.headRevisionId === before.headRevisionId) return { changed: 'no', id, name, revision: null, told: sent.refused, detail: sent.detail };
     // Saved since by something: this, if it is among the versions since the one looked at; else not known, as Drive
     // need not keep a version of a save another came straight after.
     const versions = await this.versions(before, by);
-    if (!Array.isArray(versions)) return notKnown(`${sent.detail}; then ${versions.failed}`, versions.signedOut);
+    if (!Array.isArray(versions)) return notKnown(`${sent.detail}; then ${versions.failed}`, versions.signedOut, [{ of: 'notKnown', why: 'versions unread' }]);
     const checked = versions.findIndex((each) => each.id === before.headRevisionId);
     if (checked >= 0 && versions.slice(checked + 1).some((each) => each.md5Checksum === ours)) return changed([{ of: 'savedOver' }, ...left], sent.detail);
-    return notKnown(`${sent.detail}; then the lesson was saved since, and ${checked < 0 ? 'the version looked at is' : 'what was sent is'} not among the versions Drive lists`, null);
+    return notKnown(`${sent.detail}; then the lesson was saved since, and ${checked < 0 ? 'the version looked at is' : 'what was sent is'} not among the versions Drive lists`, null, [{ of: 'notKnown', why: 'not listed' }]);
   }
 
   /**
@@ -542,7 +546,7 @@ export class DriveStore implements LessonStore {
     // Looked at again, as late as can be, as Drive would make a second file of the name.
     if ((await taken()).length > 0) throw nameTaken(name);
     const ours = md5Of(bytes);
-    const notKnown = (detail: string, signedOut: SignedOut | null): Outcome => ({ changed: 'not known', id: null, name, revision: null, told: signingInAgain(signedOut), detail });
+    const notKnown = (detail: string, signedOut: SignedOut | null, told: Told[] = []): Outcome => ({ changed: 'not known', id: null, name, revision: null, told: [...told, ...signingInAgain(signedOut)], detail });
     /** Made, under an id: with whether another of the name was made at the same moment. */
     const made = async (id: string, told: Told[], detail: string): Promise<Outcome> => {
       let twins: Told[];
@@ -558,7 +562,7 @@ export class DriveStore implements LessonStore {
 
     // From here, what was sent may be made: nothing is thrown, and what came of it is given back.
     const sent = await this.send(what, at, bytes, by);
-    if (sent.kind === 'unknown') return notKnown(sent.detail, sent.signedOut);
+    if (sent.kind === 'unknown') return notKnown(sent.detail, sent.signedOut, sent.signedOut ? [] : [{ of: 'notKnown', why: 'no answer' }]);
     if (sent.kind === 'refused') return { changed: 'no', id: null, name, revision: null, told: sent.told, detail: sent.detail };
     if (sent.kind === 'saved') {
       const detail = `${what}: saved`;
@@ -578,8 +582,8 @@ export class DriveStore implements LessonStore {
     // Lost: the file of the id asked for is it, if Drive made it so, however it is now: no other can have that id.
     // If there is none, Drive may have made it under one of its own.
     const look = await this.look(chosen, null, by);
-    if ('gone' in look) return notKnown(`${sent.detail}; then there is no file of the id asked for`, null);
-    if ('failed' in look) return notKnown(`${sent.detail}; then ${look.failed}`, look.signedOut);
+    if ('gone' in look) return notKnown(`${sent.detail}; then there is no file of the id asked for`, null, [{ of: 'notKnown', why: 'not under its id' }]);
+    if ('failed' in look) return notKnown(`${sent.detail}; then ${look.failed}`, look.signedOut, [{ of: 'notKnown', why: 'not looked at' }]);
     return made(chosen, since(look.file), sent.detail);
   }
 }

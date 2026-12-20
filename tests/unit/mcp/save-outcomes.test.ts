@@ -8,7 +8,7 @@ import { ChangeLog } from '../../../mcp/change-log.ts';
 import { DriveStore } from '../../../mcp/drive-store.ts';
 import { GoogleAccess, writeSignIn } from '../../../mcp/google.ts';
 import { settle } from '../../../mcp/outcome.ts';
-import type { Outcome, Saving, Told } from '../../../mcp/outcome.ts';
+import type { NotKnownWhy, Outcome, Saving, Told } from '../../../mcp/outcome.ts';
 import { FakeGoogle } from '../../helpers/fake-google.ts';
 import type { Misdeed } from '../../helpers/fake-google.ts';
 import { bytes, text } from './store-contract.ts';
@@ -76,7 +76,8 @@ interface Row {
   /** What the caller is told. */
   told: Outcome['changed'];
   /** What more the caller is told, in order. */
-  notes: Array<Told['of']>;
+  /** What more the caller is told, and why it is not known, as `because ...`. */
+  notes: Array<Exclude<Told['of'], 'notKnown'> | `because ${NotKnownWhy}`>;
 }
 
 const SENT = 'from Claude';
@@ -105,19 +106,19 @@ const changing: Row[] = [
 
   { upload: 'lost, then 404: nothing saved', look: 'what it held before', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: [] },
   // Another save since, and none of what was sent among the versions: Drive need not keep one of a save another came straight after.
-  { upload: 'lost, then 404: nothing saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: false, told: 'not known', notes: [] },
-  { upload: 'lost, then 404: nothing saved', look: 'no answer in time', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: [] },
+  { upload: 'lost, then 404: nothing saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: false, told: 'not known', notes: ['because not listed'] },
+  { upload: 'lost, then 404: nothing saved', look: 'no answer in time', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['because not looked at'] },
   { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
   { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'without the version read', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'] },
   { upload: 'lost, then 404: saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'] },
-  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the version read', holds: 'another save', truth: true, told: 'not known', notes: [] },
-  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the one sent', holds: 'another save', truth: true, told: 'not known', notes: [] },
-  { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: [] },
-  { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['signIn'] },
-  { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', holds: 'no such file', truth: true, told: 'not known', notes: [] },
+  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the version read', holds: 'another save', truth: true, told: 'not known', notes: ['because not listed'] },
+  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the one sent', holds: 'another save', truth: true, told: 'not known', notes: ['because not listed'] },
+  { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['because not looked at'] },
+  { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['because not looked at', 'signIn'] },
+  { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', holds: 'no such file', truth: true, told: 'not known', notes: ['because gone'] },
   { upload: 'lost, then signed out: nothing saved', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['signIn'] },
   { upload: 'lost, then signed out: saved', look: 'not made', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['signIn'] },
-  { upload: 'no answer in time: nothing saved', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: [] },
+  { upload: 'no answer in time: nothing saved', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['because no answer'] },
   { upload: 'refused at once: Drive is full', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['full'] },
   { upload: 'refused at once: forbidden', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['refused'] },
   { upload: 'refused at once: 400', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['refused'] },
@@ -140,15 +141,15 @@ const making: Row[] = [
   { upload: 'saved, without its MD5', look: 'no such file', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'] },
   { upload: 'saved, without its MD5', look: 'in the bin', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'] },
   { upload: 'lost, then asked: saved', look: 'not made', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [] },
-  { upload: 'lost, then 404: nothing saved', look: 'no such file', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: [] },
+  { upload: 'lost, then 404: nothing saved', look: 'no such file', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['because not under its id'] },
   { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [] },
   { upload: 'lost, then 404: saved', look: 'another save', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['savedOver'] },
   { upload: 'lost, then 404: saved', look: 'moved out of the folder', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'] },
-  { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', idIgnored: true, holds: 'one lesson of the name', truth: true, told: 'not known', notes: [] },
-  { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: [] },
-  { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['signIn'] },
+  { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', idIgnored: true, holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not under its id'] },
+  { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not looked at'] },
+  { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not looked at', 'signIn'] },
   { upload: 'lost, then signed out: nothing saved', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['signIn'] },
-  { upload: 'no answer in time: nothing saved', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: [] },
+  { upload: 'no answer in time: nothing saved', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['because no answer'] },
   { upload: 'refused at once: Drive is full', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['full'] },
   { upload: 'refused at once: forbidden', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['refused'] },
   { upload: 'refused at once: signed out', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['signIn'] },
@@ -306,7 +307,7 @@ function expectAgreeing(row: Row, saving: Saving, got: Awaited<ReturnType<typeof
   expect('outcome' in got, `no fault: ${'fault' in got ? String(got.fault) : ''}`).toBe(true);
   const { outcome, told } = got as Extract<typeof got, { outcome: Outcome }>;
   expect(outcome.changed).toBe(row.told);
-  expect(outcome.told.map((each) => each.of)).toEqual(row.notes);
+  expect(outcome.told.map((each) => (each.of === 'notKnown' ? `because ${each.why}` : each.of))).toEqual(row.notes);
   // Told that it was, or was not, changed, only when it was, or was not.
   if (row.told === 'yes') expect(row.truth).toBe(true);
   if (row.told === 'no') expect(row.truth).toBe(false);

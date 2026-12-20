@@ -296,6 +296,27 @@ describe('a folder in Google Drive', () => {
     expect(drive.contentsOf('Energy.op').map(text)).toEqual(['energy']);
   });
 
+  it('says a save was not made as the Drive is full, and not to ask again, when Drive says so to a request after the first', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { drop: true }, { status: 403, reason: 'storageQuotaExceeded' });
+    const message = ((await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Error).message;
+    expect(message).toBe('The Google Drive the lessons are in is full, so Energy.op was not saved.');
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['energy']);
+  });
+
+  it('sends the caller to the list of lessons, and says why, when a lesson whose save was lost has left the folder', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    drive.google.misbehave('upload', { drop: true }, { status: 404, reason: 'notFound' });
+    // The two looks before it is sent, and then the lesson is gone.
+    drive.google.misbehave('about', { slow: 0 }, { slow: 0 }, { before: () => drive.google.files.delete(drive.energy) });
+    const message = ((await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Error).message;
+    expect(message).toContain('It is not known whether Energy.op was saved');
+    expect(message).toContain('Energy.op is no longer among the lessons');
+    expect(message).toContain('List the lessons to see');
+    expect(message).not.toContain('in time');
+    expect(message).not.toContain('Describe the lesson');
+  });
+
   it('asks how a save went when Drive says all of it has come and not that it was saved, and sends nothing that is not a range', async () => {
     const { revision } = await drive.store.read(drive.energy);
     drive.google.misbehave('upload', { notYet: true });

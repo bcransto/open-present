@@ -11,6 +11,16 @@
 import { Unavailable } from './store.ts';
 
 /** Something more of a saving that the caller is to know. */
+/**
+ * Why it is not known: Drive could not be asked in time; the answer was lost
+ * and then what the lesson held could not be looked at, or the lesson is no
+ * longer in the folder, or it was saved since and its versions could not be
+ * read, or do not say whether this was among them; or, for a new lesson,
+ * there is no file of the id it was sent with, as Drive may have made it
+ * under one of its own.
+ */
+export type NotKnownWhy = 'no answer' | 'not looked at' | 'gone' | 'versions unread' | 'not listed' | 'not under its id';
+
 export type Told =
   /** Another save came just before this one, and this one was saved over it. */
   | { of: 'cameBefore' }
@@ -30,6 +40,8 @@ export type Told =
   | { of: 'leftFolder' }
   /** Drive's answer to the sending says other bytes were saved than were sent. */
   | { of: 'answerWrong' }
+  /** Why it is not known whether it was saved or made. */
+  | { of: 'notKnown'; why: NotKnownWhy }
   /** Not saved, as the Drive the lessons are in is full. */
   | { of: 'full' }
   /** Not saved, as Drive would not take it: with Drive's own words, when it gave them. */
@@ -78,21 +90,33 @@ export function wordsOf(saving: Saving, outcome: Outcome): string {
     return [...first, why].join(' ');
   }
   if (outcome.changed === 'not known') {
+    const because = outcome.told.find((each) => each.of === 'notKnown')?.why;
+    const lost = "Google Drive's answer was lost";
     const why = signIn
       ? `the sign-in was turned down part way through ${made ? 'making' : 'saving'} it`
       : outcome.told.some((each) => each.of === 'answerWrong')
         ? `Google Drive's answer to the sending says other than was sent was ${done}`
-        : "Google Drive's answer was lost, and what it then held could not be found out in time";
-    const after = made
-      ? `List the lessons to see. If ${name} is not there, it was not made, and it can be made again as it was. If it was, making it again is refused as a name that is taken, so it is never made twice.`
-      : 'Describe the lesson to see. If it is still the revision the change was sent with, the change was not saved, and it can be sent again as it was. If it was saved, sending it again is refused as not that revision, so a change is never made twice.';
-    return [...first, `It is not known whether ${name} was ${made ? 'made' : 'saved'}: ${why}. ${after}`].join(' ');
+        : {
+            'no answer': 'Google Drive could not be asked in time how it went',
+            'not looked at': `${lost}, and what it then held could not be looked at in time`,
+            gone: `${lost}, and ${name} is no longer among the lessons: it has been put in the bin or moved out of the folder`,
+            'versions unread': `${lost}, the lesson has been saved since, and its versions in Drive could not be read`,
+            'not listed': `${lost}, the lesson has been saved since, and Drive's list of its versions does not say whether this change was among them`,
+            'not under its id': `${lost}, and there is no file of the id it was sent with, as Drive may have made it under one of its own`,
+            none: `${lost}`,
+          }[because ?? 'none'];
+    const after =
+      made || because === 'gone'
+        ? `List the lessons to see. If ${name} is not there, it was not ${done}${made ? ', and it can be made again as it was. If it was, making it again is refused as a name that is taken, so it is never made twice.' : ', or has since left the folder.'}`
+        : 'Describe the lesson to see. If it is still the revision the change was sent with, the change was not saved, and it can be sent again as it was. If it was saved, sending it again is refused as not that revision, so a change is never made twice.';
+    return [...first, `It is not known whether ${name} was ${done}: ${why}. ${after}`].join(' ');
   }
   const history = "the lesson's version history in Google Drive (Manage versions)";
   const words = outcome.told.map((each): string => {
     switch (each.of) {
       case 'signIn':
       case 'answerWrong':
+      case 'notKnown':
       case 'full':
       case 'refused':
         return '';
