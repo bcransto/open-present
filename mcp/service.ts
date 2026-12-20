@@ -390,7 +390,8 @@ async function update(args: string[], io: ServiceIo): Promise<void> {
   // Left by an update that went wrong part way: it was never run.
   rmSync(made, { recursive: true, force: true });
   mkdirSync(dirname(places.copy), { recursive: true });
-  await step(io, `Copying ${ref} of ${from}`, 'git', ['clone', '--quiet', '--depth', '1', '--branch', ref, from, made]);
+  // After --, what --from gives is the place to copy from, even one that begins as an option would.
+  await step(io, `Copying ${ref} of ${from}`, 'git', ['clone', '--quiet', '--depth', '1', '--branch', ref, '--', from, made]);
   // At the commit itself rather than on a branch, as nothing is to be done in it.
   await step(io, 'Leaving it at its commit', 'git', ['-C', made, 'checkout', '--quiet', '--detach']);
   await step(io, 'Installing its packages', 'npm', ['ci', '--no-audit', '--no-fund'], made);

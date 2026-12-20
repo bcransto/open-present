@@ -220,7 +220,7 @@ describe('bringing the copy up to date', () => {
   it('makes the copy from main of GitHub, its packages and its Chrome, at its commit', async () => {
     await service(['update'], io());
     expect(ran).toEqual([
-      `git clone --quiet --depth 1 --branch main https://github.com/bcransto/open-present.git ${places.copy}.new`,
+      `git clone --quiet --depth 1 --branch main -- https://github.com/bcransto/open-present.git ${places.copy}.new`,
       `git -C ${places.copy}.new checkout --quiet --detach`,
       `npm ci --no-audit --no-fund (in ${places.copy}.new)`,
       `npx playwright install chromium (in ${places.copy}.new)`,
@@ -236,7 +236,7 @@ describe('bringing the copy up to date', () => {
     await service(['install', ...DRIVE], io());
     ran = [];
     await service(['update', '--from', '/somewhere/open-present', '--ref', 'phase-3'], io());
-    expect(ran[0]).toBe(`git clone --quiet --depth 1 --branch phase-3 /somewhere/open-present ${places.copy}.new`);
+    expect(ran[0]).toBe(`git clone --quiet --depth 1 --branch phase-3 -- /somewhere/open-present ${places.copy}.new`);
     expect(readFileSync(join(places.copy, 'mcp', 'main.ts'), 'utf8')).toBe('the new server');
     expect(launchd.pid).toBe(4242);
     expect(existsSync(`${places.copy}.before`)).toBe(false);
