@@ -7,7 +7,7 @@ import { UsageError } from '../../../cli/engine.ts';
 import { ChangeLog } from '../../../mcp/change-log.ts';
 import { DriveStore } from '../../../mcp/drive-store.ts';
 import { GoogleAccess, writeSignIn } from '../../../mcp/google.ts';
-import { settle } from '../../../mcp/outcome.ts';
+import { settle, wordsOf } from '../../../mcp/outcome.ts';
 import type { NotKnownWhy, Outcome, Saving, Told } from '../../../mcp/outcome.ts';
 import { FakeGoogle } from '../../helpers/fake-google.ts';
 import type { Misdeed } from '../../helpers/fake-google.ts';
@@ -47,6 +47,11 @@ type Upload =
   | 'lost, then 404: saved'
   | 'lost, then signed out: nothing saved'
   | 'lost, then signed out: saved'
+  | 'lost, then no answer in time: saved'
+  | 'lost, then Drive is full: nothing saved'
+  | 'lost, then forbidden: saved'
+  | 'lost, then 400: nothing saved'
+  | 'the answer cut part way: saved'
   | 'no answer in time: nothing saved'
   | 'refused at once: Drive is full'
   | 'refused at once: forbidden'
@@ -57,7 +62,7 @@ type Upload =
 type Look = 'not made' | 'what was sent' | 'what it held before' | 'another save' | '503 till the end' | 'signed out' | 'no answer in time' | 'no such file' | 'in the bin' | 'moved out of the folder';
 
 /** What Drive's list of the lesson's versions said. */
-type Versions = 'not asked' | 'as they are' | 'another save just before' | 'another save just after' | 'without the version read' | 'without the one sent' | 'unreadable';
+type Versions = 'not asked' | 'as they are' | 'another save just before' | 'another save just after' | 'without the version read' | 'without the one sent' | 'unreadable' | 'signed out' | 'no such file';
 
 /** What Drive holds at the end, as the tests' Google says. */
 type Holds = 'what was sent' | 'what it held before' | 'another save' | 'no such file' | 'nothing of the name' | 'one lesson of the name' | 'two lessons of the name';
@@ -76,6 +81,8 @@ interface Row {
   /** What the caller is told. */
   told: Outcome['changed'];
   /** What more the caller is told, in order. */
+  /** A telling part of the words the caller is given, or none for a plain yes, which says nothing more. */
+  says: string;
   /** What more the caller is told, and why it is not known, as `because ...`. */
   notes: Array<Exclude<Told['of'], 'notKnown'> | `because ${NotKnownWhy}`>;
 }
@@ -86,73 +93,89 @@ const OTHER = 'changed in the app';
 const md5 = (words: string): string => createHash('md5').update(bytes(words)).digest('hex');
 
 const changing: Row[] = [
-  { upload: 'saved with its MD5', look: 'not made', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
-  { upload: 'saved with its MD5', look: 'not made', versions: 'another save just before', holds: 'what was sent', truth: true, told: 'yes', notes: ['cameBefore'] },
-  { upload: 'saved with its MD5', look: 'not made', versions: 'another save just after', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'] },
-  { upload: 'saved with its MD5', look: 'not made', versions: 'without the version read', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'] },
-  { upload: 'saved with its MD5', look: 'not made', versions: 'unreadable', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'] },
-  { upload: 'saved with an MD5 not what was sent', look: 'not made', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['answerWrong'] },
-  { upload: 'saved, without its MD5', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
-  { upload: 'saved, without its MD5', look: 'another save', versions: 'not asked', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'] },
-  { upload: 'saved, without its MD5', look: '503 till the end', versions: 'not asked', holds: 'what was sent', truth: true, told: 'yes', notes: ['notLookedAt'] },
-  { upload: 'saved, without its MD5', look: 'signed out', versions: 'not asked', holds: 'what was sent', truth: true, told: 'yes', notes: ['notLookedAt', 'signIn'] },
-  { upload: 'saved, without its MD5', look: 'no answer in time', versions: 'not asked', holds: 'what was sent', truth: true, told: 'yes', notes: ['notLookedAt'] },
-  { upload: 'saved, without its MD5', look: 'no such file', versions: 'not asked', holds: 'no such file', truth: true, told: 'yes', notes: ['leftFolder'] },
-  { upload: 'saved, without its MD5', look: 'in the bin', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: ['leftFolder'] },
-  { upload: 'saved, without its MD5', look: 'moved out of the folder', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: ['leftFolder'] },
-  { upload: 'lost, then asked: saved', look: 'not made', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
-  { upload: 'lost, then asked: saved, the answer bare', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
-  { upload: 'lost, then asked: saved, the answer bare', look: 'another save', versions: 'not asked', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'] },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'another save just before', holds: 'what was sent', truth: true, told: 'yes', notes: ['cameBefore'], says: 'just before it, and this one was saved over it' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'another save just after', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'], says: 'came in Drive just after' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'without the version read', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'], says: 'could not be found out whether another save' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'unreadable', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'], says: 'could not be found out whether another save' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'without the one sent', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'], says: 'could not be found out whether another save' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'signed out', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut', 'signIn'], says: 'could not be found out whether another save' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'no such file', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'], says: 'could not be found out whether another save' },
+  { upload: 'the answer cut part way: saved', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'saved with an MD5 not what was sent', look: 'not made', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['answerWrong'], says: 'says other than was sent was' },
+  { upload: 'saved, without its MD5', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'saved, without its MD5', look: 'another save', versions: 'not asked', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'], says: 'came in Drive just after' },
+  { upload: 'saved, without its MD5', look: '503 till the end', versions: 'not asked', holds: 'what was sent', truth: true, told: 'yes', notes: ['notLookedAt'], says: 'could not be looked at' },
+  { upload: 'saved, without its MD5', look: 'signed out', versions: 'not asked', holds: 'what was sent', truth: true, told: 'yes', notes: ['notLookedAt', 'signIn'], says: 'could not be looked at' },
+  { upload: 'saved, without its MD5', look: 'no answer in time', versions: 'not asked', holds: 'what was sent', truth: true, told: 'yes', notes: ['notLookedAt'], says: 'could not be looked at' },
+  { upload: 'saved, without its MD5', look: 'no such file', versions: 'not asked', holds: 'no such file', truth: true, told: 'yes', notes: ['leftFolder'], says: 'has been put in the bin, or moved out of the folder' },
+  { upload: 'saved, without its MD5', look: 'in the bin', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: ['leftFolder'], says: 'has been put in the bin, or moved out of the folder' },
+  { upload: 'saved, without its MD5', look: 'moved out of the folder', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: ['leftFolder'], says: 'has been put in the bin, or moved out of the folder' },
+  { upload: 'lost, then asked: saved', look: 'not made', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'lost, then asked: saved, the answer bare', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'lost, then asked: saved, the answer bare', look: 'another save', versions: 'not asked', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'], says: 'came in Drive just after' },
 
-  { upload: 'lost, then 404: nothing saved', look: 'what it held before', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: [] },
+  { upload: 'lost, then 404: nothing saved', look: 'what it held before', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: [], says: 'so the change was not saved. Ask again.' },
   // Another save since, and none of what was sent among the versions: Drive need not keep one of a save another came straight after.
-  { upload: 'lost, then 404: nothing saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: false, told: 'not known', notes: ['because not listed'] },
-  { upload: 'lost, then 404: nothing saved', look: 'no answer in time', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['because not looked at'] },
-  { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
-  { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'without the version read', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'] },
-  { upload: 'lost, then 404: saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'] },
-  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the version read', holds: 'another save', truth: true, told: 'not known', notes: ['because not listed'] },
-  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the one sent', holds: 'another save', truth: true, told: 'not known', notes: ['because not listed'] },
-  { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['because not looked at'] },
-  { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['because not looked at', 'signIn'] },
-  { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', holds: 'no such file', truth: true, told: 'not known', notes: ['because gone'] },
-  { upload: 'lost, then signed out: nothing saved', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['signIn'] },
-  { upload: 'lost, then signed out: saved', look: 'not made', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['signIn'] },
-  { upload: 'no answer in time: nothing saved', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['because no answer'] },
-  { upload: 'refused at once: Drive is full', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['full'] },
-  { upload: 'refused at once: forbidden', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['refused'] },
-  { upload: 'refused at once: 400', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['refused'] },
-  { upload: 'refused at once: signed out', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['signIn'] },
+  { upload: 'lost, then 404: nothing saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: false, told: 'not known', notes: ['because not listed'], says: 'does not say whether this change was among them' },
+  { upload: 'lost, then 404: nothing saved', look: 'no answer in time', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['because not looked at'], says: 'could not be looked at in time' },
+  { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'without the version read', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'], says: 'could not be found out whether another save' },
+  { upload: 'lost, then 404: saved', look: 'another save', versions: 'as they are', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'], says: 'came in Drive just after' },
+  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the version read', holds: 'another save', truth: true, told: 'not known', notes: ['because not listed'], says: 'does not say whether this change was among them' },
+  { upload: 'lost, then 404: saved', look: 'another save', versions: 'without the one sent', holds: 'another save', truth: true, told: 'not known', notes: ['because not listed'], says: 'does not say whether this change was among them' },
+  { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['because not looked at'], says: 'could not be looked at in time' },
+  { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['because not looked at', 'signIn'], says: 'the sign-in was turned down part way' },
+  { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', holds: 'no such file', truth: true, told: 'not known', notes: ['because gone'], says: 'is no longer among the lessons' },
+  { upload: 'lost, then 404: saved', look: 'in the bin', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: ['leftFolder'], says: 'has been put in the bin, or moved out of the folder' },
+  { upload: 'lost, then 404: saved', look: 'another save', versions: 'unreadable', holds: 'another save', truth: true, told: 'not known', notes: ['because versions unread'], says: 'its versions in Drive could not be read' },
+  { upload: 'lost, then no answer in time: saved', look: 'not made', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['because no answer'], says: 'could not be asked in time' },
+  { upload: 'lost, then Drive is full: nothing saved', look: 'what it held before', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['full'], says: 'The Google Drive the lessons are in is full, so' },
+  { upload: 'lost, then forbidden: saved', look: 'what was sent', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'lost, then 400: nothing saved', look: 'what it held before', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['refused'], says: 'Google Drive would not let the server' },
+  { upload: 'lost, then signed out: nothing saved', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['signIn'], says: 'the sign-in was turned down part way' },
+  { upload: 'lost, then signed out: saved', look: 'not made', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['signIn'], says: 'the sign-in was turned down part way' },
+  { upload: 'no answer in time: nothing saved', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'not known', notes: ['because no answer'], says: 'could not be asked in time' },
+  { upload: 'refused at once: Drive is full', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['full'], says: 'The Google Drive the lessons are in is full, so' },
+  { upload: 'refused at once: forbidden', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['refused'], says: 'Google Drive would not let the server' },
+  { upload: 'refused at once: 400', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['refused'], says: 'Google Drive would not let the server' },
+  { upload: 'refused at once: signed out', look: 'not made', versions: 'not asked', holds: 'what it held before', truth: false, told: 'no', notes: ['signIn'], says: 'So the change was not saved' },
 ];
 
 const making: Row[] = [
-  { upload: 'saved with its MD5', look: 'not made', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [] },
-  { upload: 'saved with its MD5', look: 'not made', versions: 'not asked', idIgnored: true, holds: 'one lesson of the name', truth: true, told: 'yes', notes: [] },
-  { upload: 'saved with its MD5', look: 'not made', versions: 'not asked', twin: true, holds: 'two lessons of the name', truth: true, told: 'yes', notes: ['twin'] },
-  { upload: 'saved with an MD5 not what was sent', look: 'not made', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['answerWrong'] },
-  { upload: 'saved, without its id', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [] },
-  { upload: 'saved, without its id', look: 'no such file', versions: 'not asked', idIgnored: true, holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['noId'] },
-  { upload: 'saved, without its id', look: 'another save', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['savedOver'] },
-  { upload: 'saved, without its MD5', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [] },
-  { upload: 'saved, without its MD5', look: 'another save', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['savedOver'] },
-  { upload: 'saved, without its MD5', look: '503 till the end', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['notLookedAt'] },
-  { upload: 'saved, without its MD5', look: 'signed out', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['notLookedAt', 'signIn', 'twinNotFoundOut', 'signIn'] },
-  { upload: 'saved, without its MD5', look: 'no answer in time', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['notLookedAt', 'twinNotFoundOut'] },
-  { upload: 'saved, without its MD5', look: 'no such file', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'] },
-  { upload: 'saved, without its MD5', look: 'in the bin', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'] },
-  { upload: 'lost, then asked: saved', look: 'not made', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [] },
-  { upload: 'lost, then 404: nothing saved', look: 'no such file', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['because not under its id'] },
-  { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [] },
-  { upload: 'lost, then 404: saved', look: 'another save', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['savedOver'] },
-  { upload: 'lost, then 404: saved', look: 'moved out of the folder', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'] },
-  { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', idIgnored: true, holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not under its id'] },
-  { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not looked at'] },
-  { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not looked at', 'signIn'] },
-  { upload: 'lost, then signed out: nothing saved', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['signIn'] },
-  { upload: 'no answer in time: nothing saved', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['because no answer'] },
-  { upload: 'refused at once: Drive is full', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['full'] },
-  { upload: 'refused at once: forbidden', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['refused'] },
-  { upload: 'refused at once: signed out', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['signIn'] },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'not asked', idIgnored: true, holds: 'one lesson of the name', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'not asked', twin: true, holds: 'two lessons of the name', truth: true, told: 'yes', notes: ['twin'], says: 'Another lesson called Momentum.op was made in the folder at the same moment' },
+  { upload: 'saved with an MD5 not what was sent', look: 'not made', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['answerWrong'], says: 'says other than was sent was' },
+  { upload: 'saved, without its id', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'saved, without its id', look: 'no such file', versions: 'not asked', idIgnored: true, holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['noId'], says: 'Google Drive did not say its id' },
+  { upload: 'saved, without its id', look: 'another save', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['savedOver'], says: 'Momentum.op was made, and another save of it came in Drive just after' },
+  { upload: 'saved, without its id', look: 'what was sent', versions: 'not asked', twin: true, holds: 'two lessons of the name', truth: true, told: 'yes', notes: ['twin'], says: 'Another lesson called Momentum.op was made in the folder at the same moment' },
+  { upload: 'saved, without its MD5', look: 'moved out of the folder', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'], says: 'has been put in the bin, or moved out of the folder' },
+  { upload: 'the answer cut part way: saved', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'lost, then no answer in time: saved', look: 'not made', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because no answer'], says: 'could not be asked in time' },
+  { upload: 'lost, then Drive is full: nothing saved', look: 'no such file', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['because not under its id'], says: 'there is no file of the id it was sent with' },
+  { upload: 'lost, then forbidden: saved', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'saved, without its MD5', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'saved, without its MD5', look: 'another save', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['savedOver'], says: 'Momentum.op was made, and another save of it came in Drive just after' },
+  { upload: 'saved, without its MD5', look: '503 till the end', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['notLookedAt'], says: 'Momentum.op was made, but what Drive held once it was could not be looked at' },
+  { upload: 'saved, without its MD5', look: 'signed out', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['notLookedAt', 'signIn', 'twinNotFoundOut', 'signIn'], says: 'Momentum.op was made, but what Drive held once it was could not be looked at' },
+  { upload: 'saved, without its MD5', look: 'no answer in time', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['notLookedAt', 'twinNotFoundOut'], says: 'Momentum.op was made, but what Drive held once it was could not be looked at' },
+  { upload: 'saved, without its MD5', look: 'no such file', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'], says: 'has been put in the bin, or moved out of the folder' },
+  { upload: 'saved, without its MD5', look: 'in the bin', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'], says: 'has been put in the bin, or moved out of the folder' },
+  { upload: 'lost, then asked: saved', look: 'not made', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'lost, then 404: nothing saved', look: 'no such file', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['because not under its id'], says: 'there is no file of the id it was sent with' },
+  { upload: 'lost, then 404: saved', look: 'what was sent', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: [], says: '' },
+  { upload: 'lost, then 404: saved', look: 'another save', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'yes', notes: ['savedOver'], says: 'Momentum.op was made, and another save of it came in Drive just after' },
+  { upload: 'lost, then 404: saved', look: 'moved out of the folder', versions: 'not asked', holds: 'nothing of the name', truth: true, told: 'yes', notes: ['leftFolder'], says: 'has been put in the bin, or moved out of the folder' },
+  { upload: 'lost, then 404: saved', look: 'no such file', versions: 'not asked', idIgnored: true, holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not under its id'], says: 'there is no file of the id it was sent with' },
+  { upload: 'lost, then 404: saved', look: '503 till the end', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not looked at'], says: 'could not be looked at in time' },
+  { upload: 'lost, then 404: saved', look: 'signed out', versions: 'not asked', holds: 'one lesson of the name', truth: true, told: 'not known', notes: ['because not looked at', 'signIn'], says: 'the sign-in was turned down part way' },
+  { upload: 'lost, then signed out: nothing saved', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['signIn'], says: 'the sign-in was turned down part way' },
+  { upload: 'no answer in time: nothing saved', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'not known', notes: ['because no answer'], says: 'could not be asked in time' },
+  { upload: 'refused at once: Drive is full', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['full'], says: 'The Google Drive the lessons are in is full, so' },
+  { upload: 'refused at once: forbidden', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['refused'], says: 'Google Drive would not let the server' },
+  { upload: 'refused at once: signed out', look: 'not made', versions: 'not asked', holds: 'nothing of the name', truth: false, told: 'no', notes: ['signIn'], says: 'So Momentum.op was not made' },
 ];
 
 const name = (row: Row): string =>
@@ -161,7 +184,7 @@ const name = (row: Row): string =>
     .join('; ') + ` => ${row.told}${row.notes.length > 0 ? ` (${row.notes.join(', ')})` : ''}`;
 
 /** The rows that wait for the store's time to run out are given a short one. */
-const waitsOut = (row: Row): boolean => row.upload.startsWith('no answer in time') || row.look === 'no answer in time';
+const waitsOut = (row: Row): boolean => row.upload.includes('no answer in time') || row.look === 'no answer in time';
 
 let ended: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -188,7 +211,7 @@ async function setUp(row: Row) {
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => JSON.parse(line) as Record<string, unknown>);
-  return { google, lessons, energy, store, changes, logged, signIn };
+  return { google, lessons, energy, store, changes, logged, signIn, signInFile };
 }
 
 type Place = Awaited<ReturnType<typeof setUp>>;
@@ -234,6 +257,21 @@ function misbehave(place: Place, row: Row, looks: number, target: () => string |
     case 'no answer in time: nothing saved':
       upload.push(...Array.from({ length: 10 }, () => ({ hang: true as const })));
       break;
+    case 'lost, then no answer in time: saved':
+      upload.push({ lose: true }, ...Array.from({ length: 10 }, () => ({ hang: true as const })));
+      break;
+    case 'lost, then Drive is full: nothing saved':
+      upload.push({ drop: true }, { status: 403, reason: 'storageQuotaExceeded' });
+      break;
+    case 'lost, then forbidden: saved':
+      upload.push({ lose: true }, { status: 403, reason: 'forbidden' });
+      break;
+    case 'lost, then 400: nothing saved':
+      upload.push({ drop: true }, { status: 400, reason: 'badRequest' });
+      break;
+    case 'the answer cut part way: saved':
+      upload.push({ cut: true });
+      break;
     case 'refused at once: Drive is full':
       upload.push({ status: 403, reason: 'storageQuotaExceeded' });
       break;
@@ -269,6 +307,8 @@ function misbehave(place: Place, row: Row, looks: number, target: () => string |
   const sentVersions = () => {
     for (const version of google.files.get(place.energy)?.revisions ?? []) if (text(version.bytes) === SENT) google.revisionsLeftOut.add(version.id);
   };
+  if (row.versions === 'signed out') google.misbehave('revisions', { before: signOut(google) });
+  if (row.versions === 'no such file') google.misbehave('revisions', { status: 404, reason: 'notFound' });
   if (row.versions === 'without the one sent') google.misbehave('revisions', { before: sentVersions });
   if (row.versions === 'another save just after') google.misbehave('revisions', { before: () => google.saveElsewhere(place.energy, bytes(OTHER)) });
   if (row.idIgnored) google.ignoreChosenIds = true;
@@ -307,6 +347,10 @@ function expectAgreeing(row: Row, saving: Saving, got: Awaited<ReturnType<typeof
   expect('outcome' in got, `no fault: ${'fault' in got ? String(got.fault) : ''}`).toBe(true);
   const { outcome, told } = got as Extract<typeof got, { outcome: Outcome }>;
   expect(outcome.changed).toBe(row.told);
+  // The words, which say as the outcome does.
+  const words = wordsOf(saving, outcome);
+  if (row.says === '') expect(words).toBe('');
+  else expect(words).toContain(row.says);
   expect(outcome.told.map((each) => (each.of === 'notKnown' ? `because ${each.why}` : each.of))).toEqual(row.notes);
   // Told that it was, or was not, changed, only when it was, or was not.
   if (row.told === 'yes') expect(row.truth).toBe(true);
@@ -378,3 +422,74 @@ describe('what the making of a lesson in Google Drive is told as, and logged as,
     expect(made().filter((each) => !each.trashed && each.parents.includes(lessons)).length).toBeLessThanOrEqual(1);
   });
 });
+
+/**
+ * What a table of single calls cannot hold: two stores on one Drive, as the
+ * server and the app, or two servers, at the same moment; and Drive saving
+ * an upload after saying its address had run out. Each says what each
+ * caller is told and what Drive then holds.
+ */
+describe('two at once on one Google Drive, and a save Drive makes late', () => {
+  const plain = { upload: 'saved with its MD5', look: 'not made' } as Row;
+  const another = (place: Place) => DriveStore.on({ folder: place.lessons, access: new GoogleAccess(place.signInFile, place.google.endpoints, 20), drive: place.google.endpoints.drive, seconds: 10, maxBytes: 1024 * 1024 });
+  const notesOf = (outcome: Outcome) => outcome.told.map((each) => each.of);
+
+  it('both saving one lesson from one revision: both are told saved, the one saved first that it was saved over, the other that one came just before; Drive holds the second', async () => {
+    const place = await setUp(plain);
+    const { google, energy, store } = place;
+    const other = another(place);
+    const { revision } = await store.read(energy);
+    // The first to send waits, so the other's looks find the lesson as it was and it is saved first; and the first
+    // versions read wait, so that both are saved by then.
+    google.misbehave('upload', { slow: 300 });
+    google.misbehave('revisions', { slow: 600 });
+    const [one, two] = await Promise.all([store.replace(energy, bytes('from one'), revision), other.replace(energy, bytes('from the other'), revision)]);
+    const holds = text(google.files.get(energy)!.revisions.at(-1)!.bytes);
+    const [last, first] = md5(holds) === one.revision ? [one, two] : [two, one];
+    expect([first.changed, last.changed]).toEqual(['yes', 'yes']);
+    expect(notesOf(first)).toEqual(['savedOver']);
+    expect(notesOf(last)).toEqual(['cameBefore']);
+    expect(google.files.get(energy)!.revisions.map((each) => text(each.bytes))).toEqual([BEFORE, holds === 'from one' ? 'from the other' : 'from one', holds]);
+  });
+
+  it('both making one name: both are made, each told of the other, and Drive holds two of the name, each with its own id', async () => {
+    const place = await setUp(plain);
+    const { google, lessons, store } = place;
+    const other = another(place);
+    // Both wait to be sent, so that each one's last look for the name comes before either is made.
+    google.misbehave('upload', { slow: 300 }, { slow: 300 });
+    const [one, two] = await Promise.all([store.create('Momentum.op', bytes('momentum')), other.create('Momentum.op', bytes('momentum'))]);
+    expect([one.changed, two.changed]).toEqual(['yes', 'yes']);
+    expect([notesOf(one), notesOf(two)]).toEqual([['twin'], ['twin']]);
+    const made = google.named('Momentum.op', lessons);
+    expect(made).toHaveLength(2);
+    expect(new Set([one.id, two.id])).toEqual(new Set(made.map((each) => each.id)));
+  });
+
+  it('a save Drive makes after saying its address has run out, before the server looks: told saved', async () => {
+    const place = await setUp(plain);
+    const { google, energy, store } = place;
+    const { revision } = await store.read(energy);
+    google.misbehave('upload', { notYet: true }, { status: 404, reason: 'notFound' });
+    // The two looks before it is sent, then Drive saves it just before the look after.
+    google.misbehave('about', { slow: 0 }, { slow: 0 }, { before: () => google.commitWaiting() });
+    const outcome = await store.replace(energy, bytes(SENT), revision);
+    expect(outcome).toMatchObject({ changed: 'yes', revision: md5(SENT), told: [] });
+    expect(text(google.files.get(energy)!.revisions.at(-1)!.bytes)).toBe(SENT);
+  });
+
+  it('a save Drive makes after saying its address has run out, once the server has looked: told not saved, as nothing had been then; sent again, it is refused, so never saved twice', async () => {
+    const place = await setUp(plain);
+    const { google, energy, store } = place;
+    const { revision } = await store.read(energy);
+    google.misbehave('upload', { notYet: true }, { status: 404, reason: 'notFound' });
+    const outcome = await store.replace(energy, bytes(SENT), revision);
+    expect(outcome.changed).toBe('no');
+    // Drive saves it only now, which no look can see: a limit the README gives.
+    google.commitWaiting();
+    expect(text(google.files.get(energy)!.revisions.at(-1)!.bytes)).toBe(SENT);
+    await expect(store.replace(energy, bytes(SENT), revision)).rejects.toThrow(/is not that revision, so nothing was saved/);
+    expect(google.files.get(energy)!.revisions.filter((each) => text(each.bytes) === SENT)).toHaveLength(1);
+  });
+});
+

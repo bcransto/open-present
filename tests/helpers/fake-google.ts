@@ -250,6 +250,11 @@ export class FakeGoogle {
     this.files.get(fileId)!.revisions.push(version(bytes));
   }
 
+  /** Saves every upload that has all come and is not saved yet, as Drive may after saying its address has run out. */
+  commitWaiting(): void {
+    for (const session of this.sessions.values()) if (session.waiting) this.commit(session);
+  }
+
   /** The files of a name in a folder, binned or not, seen or not. */
   named(name: string, parent: string): FakeFile[] {
     return [...this.files.values()].filter((file) => file.name === name && file.parents.includes(parent));
