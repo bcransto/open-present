@@ -1767,7 +1767,9 @@ What the server opens on this Mac, while it runs:
   a browser, so the engine launches Chrome instead, asks it which process it is, and ends that
   process itself if Chrome stops answering.
 
-Each change saved is logged, as a line of JSON: when, the store it went to (`the folder ...` or
+Each change saved is logged, as a line of JSON: when the line was written (`at`, just after the
+store said what came of it, which for a change not known to be saved is not when it may have been,
+and for any is not Drive's own time), the store it went to (`the folder ...` or
 `the Google Drive folder <id>`), the lesson's id and name, the tool, and the steps. In Drive the
 lesson's id is its file's id, or null for a new lesson whose id Drive did not say. A change that
 may or may not have been saved, as Drive could not say which, is logged with `"saved": "not

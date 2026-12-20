@@ -10,7 +10,7 @@ import { appendFile, open } from 'node:fs/promises';
 
 /** One change, as it is logged. */
 export interface Change {
-  /** When it was saved, as an ISO 8601 time. */
+  /** When the line was written, once the store had said what came of it, as an ISO 8601 time: not when Drive saved it, which the store does not know. */
   at: string;
   tool: string;
   /** Where the lesson is kept, as the store says: a folder on this Mac, or one in Google Drive. */
