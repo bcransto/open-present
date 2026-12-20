@@ -135,6 +135,13 @@ describe('reached through Cloudflare', () => {
     expect(faults[0]).toContain('was refused, as it comes from a page of https://somewhere.example.');
   });
 
+  it('lists its tools through Cloudflare and calls none when it has no way to check the token yet', async () => {
+    const running = await serve({ tunnel: { host: HOST } });
+    expect((await ask(running, 'tools/list', { host: HOST, ...cloudflare, 'cf-access-jwt-assertion': signedIn() })).status).toBe(200);
+    expect((await ask(running, 'tools/call', { host: HOST, ...cloudflare, 'cf-access-jwt-assertion': signedIn() })).status).toBe(403);
+    expect(faults[1]).toContain('was refused, as the server was not given --access-team and --access-audience to check its token by, and it asks for tools/call');
+  });
+
   it('refuses anything through Cloudflare when it was not started to be reached so', async () => {
     const running = await serve();
     expect((await ask(running, 'tools/list', { ...cloudflare, 'cf-access-jwt-assertion': signedIn() })).status).toBe(403);

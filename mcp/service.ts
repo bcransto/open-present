@@ -169,12 +169,15 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
     throw new UsageError(`${pageMessage(error)}\n\n${USAGE}`);
   }
   if ((values['drive-folder'] === undefined) === (values.lessons === undefined)) throw new UsageError(`Say which lessons the service keeps, with --drive-folder or --lessons.\n\n${USAGE}`);
-  if (values['public-host'] !== undefined && (values['access-team'] === undefined || values['access-audience'] === undefined)) throw new UsageError('--public-host needs --access-team and --access-audience: the server is never reached through Cloudflare without them.');
+  if ((values['access-team'] === undefined) !== (values['access-audience'] === undefined) || (values['access-team'] !== undefined && values['public-host'] === undefined)) throw new UsageError('--access-team and --access-audience go together, with --public-host.');
   const node = resolve(values.node ?? io.node);
   if (!existsSync(node)) throw new UsageError(`There is no Node at ${node}.`);
 
   const store = values['drive-folder'] !== undefined ? ['--drive-folder', values['drive-folder'], '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
-  const tunnel = values['public-host'] !== undefined ? ['--public-host', values['public-host'], '--access-team', values['access-team']!, '--access-audience', values['access-audience']!] : [];
+  const tunnel = [
+    ...(values['public-host'] !== undefined ? ['--public-host', values['public-host']] : []),
+    ...(values['access-team'] !== undefined ? ['--access-team', values['access-team'], '--access-audience', values['access-audience']!] : []),
+  ];
   const passed = { 'max-waiting': String(SERVICE_WAITING), ...Object.fromEntries(PASSED_ON.filter((name) => values[name] !== undefined).map((name) => [name, values[name]!])) } as Record<string, string>;
   const number = (name: keyof typeof STOPPING_DEFAULTS): number => {
     const given = passed[name] ?? String(STOPPING_DEFAULTS[name]);
@@ -218,8 +221,9 @@ install writes the agent, ~/Library/LaunchAgents/${LABEL}.plist, and starts it. 
   --drive-folder <id>, --sign-in <file>, or --lessons <folder>   the lessons it keeps, as the server takes them
   --changes <file>       the change log (~/Library/Application Support/OpenPresent/lesson-changes.log)
   --port 8787            the port it listens on, on 127.0.0.1 alone
-  --public-host <name> --access-team <name> --access-audience <tag>
-                         to be reached through a Cloudflare Tunnel, behind Cloudflare Access (see the README)
+  --public-host <name> [--access-team <name> --access-audience <tag>]
+                         to be reached through a Cloudflare Tunnel, behind Cloudflare Access (see the README):
+                         with the name alone it lists its tools there and calls none
   --node <path>          the Node to run it with (the one running this: ${process.execPath})
   and the server's limits, passed on as given: ${PASSED_ON.map((name) => `--${name}`).join(', ')}
   (--max-waiting is ${SERVICE_WAITING} unless given)

@@ -55,12 +55,11 @@ describe('the MCP server from the command line', () => {
     expect((await run('sign-in', '--client', web)).err).toContain('is for a client of the kind Web application');
   });
 
-  it('is reached through Cloudflare only with Access checked, and on a name that is not this Mac\'s', async () => {
+  it('is reached through Cloudflare on a name that is not this Mac\'s, with the Access team and application together', async () => {
     const changes = join(place, 'changes.log');
     const lessons = ['--lessons', place, '--changes', changes];
     const audience = 'a'.repeat(64);
-    expect((await run(...lessons, '--public-host', 'openpresent.example.org')).err).toContain('--public-host needs --access-team and --access-audience');
-    expect((await run(...lessons, '--public-host', 'openpresent.example.org', '--access-team', 'school')).err).toContain('--public-host needs --access-team and --access-audience');
+    expect((await run(...lessons, '--public-host', 'openpresent.example.org', '--access-team', 'school')).err).toContain('--access-team and --access-audience go together.');
     expect((await run(...lessons, '--access-team', 'school', '--access-audience', audience)).err).toContain('--access-team and --access-audience are for --public-host');
     const hosts = ['localhost', '127.0.0.1', 'openpresent', 'https://openpresent.example.org', 'openpresent.example.org:443'];
     const said = await Promise.all(hosts.map((host) => run(...lessons, '--public-host', host, '--access-team', 'school', '--access-audience', audience)));

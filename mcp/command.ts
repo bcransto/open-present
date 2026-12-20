@@ -65,9 +65,10 @@ const USAGE = `Usage:
   --log-bytes 10485760       the most the log file holds (10 MiB)
   --public-host <name>       the name it is reached at through a Cloudflare Tunnel, behind Cloudflare Access,
                              such as openpresent.example.org: a request through Cloudflare is taken only for it,
-                             and only with a token Access signed. Needs both of:
+                             and calls a tool only with a token Access signed, checked by both of:
   --access-team <name>       the Cloudflare Zero Trust team, the part before .cloudflareaccess.com
   --access-audience <tag>    the audience tag of the Access application in front of the server
+                             (without them, it lists its tools through Cloudflare and calls none)
 
 sign-in opens the browser at Google's page to sign the server in to Google Drive, and keeps
 the sign-in in --sign-in's file, which only you can read:
@@ -166,18 +167,23 @@ export function logOf(args: string[]): LogFile | null {
   }
 }
 
-/** How the server is reached through Cloudflare, if it is to be: never without Access checked. */
-function tunnelOf(values: ReturnType<typeof given>): { host: string; access: AccessCheck } | undefined {
+/**
+ * How the server is reached through Cloudflare, if it is to be: given its
+ * public name alone, as while Cloudflare is being set up, it lists its tools
+ * there and calls none; given the Access team and application too, it calls
+ * them for a request that Access signed in.
+ */
+function tunnelOf(values: ReturnType<typeof given>): { host: string; access?: AccessCheck } | undefined {
   const [host, team, audience] = [values['public-host'], values['access-team'], values['access-audience']];
+  if ((team === undefined) !== (audience === undefined)) throw new UsageError(`--access-team and --access-audience go together.\n\n${USAGE}`);
   if (host === undefined) {
-    if (team !== undefined || audience !== undefined) throw new UsageError(`--access-team and --access-audience are for --public-host.\n\n${USAGE}`);
+    if (team !== undefined) throw new UsageError(`--access-team and --access-audience are for --public-host.\n\n${USAGE}`);
     return undefined;
   }
-  if (team === undefined || audience === undefined) throw new UsageError(`--public-host needs --access-team and --access-audience: the server is never reached through Cloudflare without checking that Cloudflare Access let each request through.\n\n${USAGE}`);
   // A name of a site: not this Mac's, nor an address, nor with a scheme or a port, as a request's Host would have it.
   const name = host.toLowerCase();
   if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name) || name.endsWith('.localhost')) throw new UsageError('--public-host must be the name the server is reached at through Cloudflare, such as openpresent.example.org, with no scheme or port.');
-  return { host: name, access: new AccessCheck({ team, audience }) };
+  return { host: name, ...(team !== undefined && audience !== undefined ? { access: new AccessCheck({ team, audience }) } : {}) };
 }
 
 /** The store of lessons asked for: a folder on this Mac, or one in Google Drive, which is looked at if it can be. */
@@ -252,9 +258,11 @@ export async function command(args: string[], io: Io): Promise<Running | null> {
   const server = await startServer({ port, store, changes, limits, logFault: io.err, tunnel });
   io.out(`The OpenPresent MCP server is at ${server.url}, keeping the lessons in ${called}.`);
   io.out(
-    tunnel
-      ? `It answers this Mac, and through Cloudflare requests for ${tunnel.host} alone that Cloudflare Access signed in.`
-      : 'It has no sign-in: it answers this Mac alone, and must not be reached from anywhere else but through one.',
+    !tunnel
+      ? 'It has no sign-in: it answers this Mac alone, and must not be reached from anywhere else but through one.'
+      : tunnel.access
+        ? `It answers this Mac, and through Cloudflare requests for ${tunnel.host} alone that Cloudflare Access signed in.`
+        : `It answers this Mac; through Cloudflare, for ${tunnel.host}, it lists its tools and calls none until it is given --access-team and --access-audience.`,
   );
 
   return {

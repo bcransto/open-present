@@ -53,8 +53,11 @@ export interface ServerOptions {
   logFault: (line: string) => void;
   /** Starts an engine: the command line tool's, unless another is given. */
   startEngine?: () => Promise<Engine>;
-  /** For a server reached through a Cloudflare Tunnel: its public name, and the check that Cloudflare Access let a request through. */
-  tunnel?: { host: string; access: AccessCheck };
+  /**
+   * For a server reached through a Cloudflare Tunnel: its public name, and the check that Cloudflare Access
+   * let a request through. With no check, as while Cloudflare is being set up, no tool is called through it.
+   */
+  tunnel?: { host: string; access?: AccessCheck };
 }
 
 /**
@@ -156,8 +159,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         return;
       }
       const token = request.headers['cf-access-jwt-assertion'];
-      options
-        .tunnel!.access.refusal(Array.isArray(token) ? undefined : token)
+      const access = options.tunnel!.access;
+      (access ? access.refusal(Array.isArray(token) ? undefined : token) : Promise.resolve('the server was not given --access-team and --access-audience to check its token by'))
         .then((unsigned) => take(request, response, unsigned))
         .catch((error: unknown) => {
           logFault(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);

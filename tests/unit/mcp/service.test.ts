@@ -114,10 +114,12 @@ describe('the agent written', () => {
     expect(settingsOf(['--lessons', home, '--max-waiting', '1'], io()).stopSeconds).toBe(2 * 120 + 30 + 30);
   });
 
-  it('is refused without the lessons it keeps, or reached through Cloudflare without Access', () => {
+  it('is refused without the lessons it keeps, or with half of how Access is checked', () => {
     expect(() => settingsOf([], io())).toThrow('Say which lessons the service keeps, with --drive-folder or --lessons.');
     expect(() => settingsOf([...DRIVE, '--lessons', home], io())).toThrow('Say which lessons the service keeps');
-    expect(() => settingsOf([...DRIVE, '--public-host', 'openpresent.example.org'], io())).toThrow('--public-host needs --access-team and --access-audience');
+    expect(() => settingsOf([...DRIVE, '--public-host', 'openpresent.example.org', '--access-team', 'school'], io())).toThrow('--access-team and --access-audience go together, with --public-host.');
+    expect(() => settingsOf([...DRIVE, '--access-team', 'school', '--access-audience', 'a'.repeat(64)], io())).toThrow('--access-team and --access-audience go together, with --public-host.');
+    expect(settingsOf([...DRIVE, '--public-host', 'openpresent.example.org'], io()).serverArgs).toContain('openpresent.example.org');
     expect(() => settingsOf([...DRIVE, '--node', join(home, 'no-node')], io())).toThrow(`There is no Node at ${join(home, 'no-node')}.`);
     expect(() => settingsOf([...DRIVE, '--max-seconds', 'soon'], io())).toThrow('--max-seconds must be a whole number from 1.');
   });
