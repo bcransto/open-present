@@ -24,6 +24,7 @@ import { McpServer, createMcpHandler, localhostAllowedOrigins, validateOriginHea
 import { startEngine } from '../cli/engine.ts';
 import type { AccessCheck } from './access.ts';
 import { quoted } from './quoted.ts';
+import { RefusalLog } from './refusal-log.ts';
 import type { Engine } from '../cli/engine.ts';
 import type { ChangeLog } from './change-log.ts';
 import { EngineKeeper, STOPPING } from './keeper.ts';
@@ -151,6 +152,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const ray = request.headers['cf-ray'];
     return `A request through Cloudflare${typeof ray === 'string' ? ` (Cf-Ray ${quoted(ray, 64)})` : ''}`;
   };
+  // Anyone who can reach a door can send as many requests as they like: those turned away there are
+  // logged ten to a minute, and the rest counted, so that they never push the lines worth keeping out of the log.
+  const refusals = new RefusalLog(logFault, { most: 10, seconds: 60 });
   let stopping = false;
   /** The requests being served, which stopping waits for. */
   const serving = new Set<ServerResponse>();
@@ -158,7 +162,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   /** The door for this Mac: it takes only this Mac's names, from no page of another site, and nothing that came through Cloudflare. */
   const fromHere = (request: IncomingMessage, response: ServerResponse): void => {
     if (markedByCloudflare(request, options.tunnel?.host)) {
-      logFault(
+      refusals.write(
         `${throughCloudflareAs(request)} came to the port for this Mac, and was refused: ${options.tunnel ? `the tunnel is to be pointed at the port of its own, ${options.tunnel.port}` : 'the server was not started with --public-host and --tunnel-port to be reached through Cloudflare'}.`,
       );
       refuse(response, 403, NOT_SIGNED_IN);
@@ -173,7 +177,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const throughTunnel = (tunnel: NonNullable<ServerOptions['tunnel']>) => (request: IncomingMessage, response: ServerResponse): void => {
     const misplaced = placeRefusal(request, tunnel);
     if (misplaced !== null) {
-      logFault(`${throughCloudflareAs(request)} was refused, as ${misplaced}.`);
+      refusals.write(`${throughCloudflareAs(request)} was refused, as ${misplaced}.`);
       refuse(response, 403, NOT_SIGNED_IN);
       return;
     }
@@ -186,11 +190,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       .refusal(Array.isArray(token) ? undefined : token)
       .then((why) => {
         if (why === null) return take(request, response);
-        logFault(`${throughCloudflareAs(request)} was refused, as ${why}.`);
+        refusals.write(`${throughCloudflareAs(request)} was refused, as ${why}.`);
         refuse(response, 403, NOT_SIGNED_IN);
       })
       .catch((error: unknown) => {
-        logFault(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+        refusals.write(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
         response.destroy();
       });
   };
@@ -220,11 +224,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         else {
           const method = (body as { method?: unknown }).method;
           if (typeof method !== 'string' || !LISTING.has(method)) {
-            logFault(`${throughCloudflareAs(request)} was refused, as ${unsigned}, and it asks for ${quoted(method, 100)}: without it only the tools are listed.`);
+            refusals.write(`${throughCloudflareAs(request)} was refused, as ${unsigned}, and it asks for ${quoted(method, 100)}: without it only the tools are listed.`);
             refuse(response, 403, NOT_SIGNED_IN);
             return;
           }
-          logFault(`${throughCloudflareAs(request)} was only given the list of tools, as ${unsigned}.`);
+          refusals.write(`${throughCloudflareAs(request)} was only given the list of tools, as ${unsigned}.`);
           return serve(request, response, body);
         }
       })
@@ -312,6 +316,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       await handler.close();
       for (const http of doors) http.closeAllConnections();
       await stopped;
+      refusals.close();
     },
   };
 }

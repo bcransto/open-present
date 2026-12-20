@@ -172,6 +172,16 @@ describe('reached through Cloudflare', () => {
     expect(faults[0]).toContain('the server was not started with --public-host and --tunnel-port to be reached through Cloudflare');
   });
 
+  it('logs ten refusals a minute and counts the rest, so that a flood of them never fills the log', async () => {
+    const { running, door } = await serveTunnel();
+    for (let sent = 0; sent < 25; sent += 1) expect((await ask(door, 'tools/list', { host: HOST, ...cloudflare })).status).toBe(403);
+    expect(faults.length).toBe(10);
+    await running.close();
+    server = null;
+    expect(faults.length).toBe(11);
+    expect(faults[10]).toMatch(/ 15 more requests were turned away in that minute, and not logged one by one\.$/);
+  });
+
   it('holds the connections of each door apart, so that those held through the tunnel never keep this Mac out', async () => {
     const { running, door } = await serveTunnel(tunnel, { limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, waiting: 20, megapixels: 16, callSeconds: 60, connections: 2, sendingSeconds: 30, lessonBytes: 32 * 1024 * 1024 } });
     const url = new URL(door);
