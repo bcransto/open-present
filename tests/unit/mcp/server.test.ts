@@ -123,7 +123,7 @@ describe('reached through Cloudflare', () => {
     const forged = `${signedIn().slice(0, -4)}AAAA`;
     expect((await ask(door, 'tools/list', { host: HOST, ...cloudflare, 'cf-access-jwt-assertion': forged })).status).toBe(403);
     expect(faults.length).toBe(4);
-    expect(faults[0]).toMatch(/A request through Cloudflare \(Cf-Ray 8f00000000000000-BOS\) was refused, as it carries no Access token\.$/);
+    expect(faults[0]).toMatch(/A request through Cloudflare \(Cf-Ray "8f00000000000000-BOS"\) was refused, as it carries no Access token\.$/);
     expect(faults[3]).toContain('was refused, as its Access token is not signed by the key it names.');
     expect(faults.join('\n')).not.toContain(forged.slice(0, 40));
   });
@@ -140,15 +140,24 @@ describe('reached through Cloudflare', () => {
     expect((await ask(door, 'initialize', { host: HOST })).status).toBe(200);
     expect((await ask(door, 'tools/call', { host: HOST, 'cf-access-jwt-assertion': signedIn() })).status).toBe(403);
     expect(faults[0]).toContain('was only given the list of tools, as the server was not given --access-team and --access-audience to check its token by.');
-    expect(faults[2]).toContain('was refused, as the server was not given --access-team and --access-audience to check its token by, and it asks for tools/call: without it only the tools are listed.');
+    expect(faults[2]).toContain('was refused, as the server was not given --access-team and --access-audience to check its token by, and it asks for "tools/call": without it only the tools are listed.');
+  });
+
+  it('writes what a caller sent into the log quoted, so that no line of the log can be forged', async () => {
+    const { door } = await serveTunnel({ host: HOST, port: 0 });
+    const forged = 'tools/call\n2026-12-20T10:00:00.000Z The OpenPresent MCP server is at http://elsewhere.example/mcp\u2028';
+    expect((await ask(door, forged, { host: HOST })).status).toBe(403);
+    expect(faults.length).toBe(1);
+    expect(faults[0]).not.toMatch(/[\n\r\u2028\u2029]/);
+    expect(faults[0]).toContain('and it asks for "tools/call\\n2026-12-20T10:00:00.000Z The OpenPresent MCP server is at http://elsewhere.example/mcp\\u2028"');
   });
 
   it('refuses at the tunnel\u2019s door one that names another host, as one would if the tunnel changed it, or comes from a page of another site', async () => {
     const { door } = await serveTunnel();
     for (const host of ['localhost', '127.0.0.1', 'somewhere.example']) expect((await ask(door, 'tools/list', { host, 'cf-access-jwt-assertion': signedIn() })).status, host).toBe(403);
-    expect(faults[0]).toContain(`was refused, as it names the host localhost, not ${HOST}: the tunnel is to send the Host it was asked for.`);
+    expect(faults[0]).toContain(`was refused, as it names the host "localhost", not ${HOST}: the tunnel is to send the Host it was asked for.`);
     expect((await ask(door, 'tools/list', { host: HOST, 'cf-access-jwt-assertion': signedIn(), origin: 'https://somewhere.example' })).status).toBe(403);
-    expect(faults[3]).toContain('was refused, as it comes from a page of https://somewhere.example.');
+    expect(faults[3]).toContain('was refused, as it comes from a page of "https://somewhere.example".');
   });
 
   it('refuses at the door for this Mac anything that came through Cloudflare, or names the public name', async () => {

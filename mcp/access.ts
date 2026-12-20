@@ -19,6 +19,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 import type { JsonWebKey, KeyObject } from 'node:crypto';
 import { UsageError } from '../cli/engine.ts';
+import { quoted } from './quoted.ts';
 
 export interface AccessOptions {
   /** The team's name: the part of its address before `.cloudflareaccess.com`. */
@@ -93,14 +94,14 @@ export class AccessCheck {
     const [head, body] = [jsonOf(parts[0]!), jsonOf(parts[1]!)];
     if (!head || !body) return 'its Access token is not a token';
     // Only the one way Access signs: never none, nor a secret shared, which the public key would pass for.
-    if (head.alg !== 'RS256') return `its Access token is signed with ${String(head.alg)}, not RS256`;
+    if (head.alg !== 'RS256') return `its Access token is signed with ${quoted(head.alg)}, not RS256`;
     if (typeof head.kid !== 'string') return 'its Access token names no key';
 
     const key = await this.keyOf(head.kid);
     if (typeof key === 'string') return key;
     if (!verify('sha256', Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2]!, 'base64url'))) return 'its Access token is not signed by the key it names';
 
-    if (body.iss !== this.issuer) return `its Access token is from ${String(body.iss)}, not this team`;
+    if (body.iss !== this.issuer) return `its Access token is from ${quoted(body.iss)}, not this team`;
     const audiences = Array.isArray(body.aud) ? body.aud : [body.aud];
     if (!audiences.includes(this.audience)) return 'its Access token is for another application';
     const seconds = this.now() / 1000;

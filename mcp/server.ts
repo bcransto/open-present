@@ -23,6 +23,7 @@ import { localhostHostValidation, localhostOriginValidation, toNodeHandler } fro
 import { McpServer, createMcpHandler, localhostAllowedOrigins, validateOriginHeader } from '@modelcontextprotocol/server';
 import { startEngine } from '../cli/engine.ts';
 import type { AccessCheck } from './access.ts';
+import { quoted } from './quoted.ts';
 import type { Engine } from '../cli/engine.ts';
 import type { ChangeLog } from './change-log.ts';
 import { EngineKeeper, STOPPING } from './keeper.ts';
@@ -88,8 +89,8 @@ function hostnameOf(request: IncomingMessage): string | null {
  */
 function placeRefusal(request: IncomingMessage, tunnel: NonNullable<ServerOptions['tunnel']>): string | null {
   const hostname = hostnameOf(request);
-  if (hostname !== tunnel.host) return `it names the host ${String(hostname)}, not ${tunnel.host}: the tunnel is to send the Host it was asked for`;
-  if (!validateOriginHeader(request.headers.origin, localhostAllowedOrigins()).ok) return `it comes from a page of ${String(request.headers.origin).slice(0, 200)}`;
+  if (hostname !== tunnel.host) return `it names the host ${quoted(hostname)}, not ${tunnel.host}: the tunnel is to send the Host it was asked for`;
+  if (!validateOriginHeader(request.headers.origin, localhostAllowedOrigins()).ok) return `it comes from a page of ${quoted(request.headers.origin)}`;
   return null;
 }
 
@@ -142,10 +143,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const refuse = (response: ServerResponse, status: number, message: string): void => {
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message } }));
   };
-  /** A request through Cloudflare as the log names it: by its ray, which is how Cloudflare's own logs know it, and which says nothing of who sent it. */
+  /**
+   * A request through Cloudflare as the log names it: by its ray, which is how Cloudflare's own logs know
+   * it, and which says nothing of who sent it. All that comes from the request is quoted in the log.
+   */
   const throughCloudflareAs = (request: IncomingMessage): string => {
     const ray = request.headers['cf-ray'];
-    return `A request through Cloudflare${typeof ray === 'string' ? ` (Cf-Ray ${ray.slice(0, 64)})` : ''}`;
+    return `A request through Cloudflare${typeof ray === 'string' ? ` (Cf-Ray ${quoted(ray, 64)})` : ''}`;
   };
   let stopping = false;
   /** The requests being served, which stopping waits for. */
@@ -216,7 +220,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         else {
           const method = (body as { method?: unknown }).method;
           if (typeof method !== 'string' || !LISTING.has(method)) {
-            logFault(`${throughCloudflareAs(request)} was refused, as ${unsigned}, and it asks for ${String(method).slice(0, 100)}: without it only the tools are listed.`);
+            logFault(`${throughCloudflareAs(request)} was refused, as ${unsigned}, and it asks for ${quoted(method, 100)}: without it only the tools are listed.`);
             refuse(response, 403, NOT_SIGNED_IN);
             return;
           }

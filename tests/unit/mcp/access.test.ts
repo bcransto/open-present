@@ -53,8 +53,10 @@ describe('the Access token', () => {
     const access = check();
     // A token that says it needs no signature, or one made with a secret any could guess, is never taken.
     const unsigned = tokenOf(first.privateKey, 'one', {}, { alg: 'none' }).split('.').slice(0, 2).join('.') + '.';
-    expect(await access.refusal(unsigned)).toBe('its Access token is signed with none, not RS256');
-    expect(await access.refusal(tokenOf(first.privateKey, 'one', {}, { alg: 'HS256' }))).toBe('its Access token is signed with HS256, not RS256');
+    expect(await access.refusal(unsigned)).toBe('its Access token is signed with "none", not RS256');
+    expect(await access.refusal(tokenOf(first.privateKey, 'one', {}, { alg: 'HS256' }))).toBe('its Access token is signed with "HS256", not RS256');
+    // What the token says goes into the log, so it is said quoted: a line break in it cannot begin a line there.
+    expect(await access.refusal(tokenOf(first.privateKey, 'one', {}, { alg: 'x\n2026 forged' }))).toBe('its Access token is signed with "x\\n2026 forged", not RS256');
     expect(await access.refusal(tokenOf(second.privateKey, 'one'))).toBe('its Access token is not signed by the key it names');
     expect(await access.refusal(tokenOf(first.privateKey, 'one', {}, { kid: undefined }))).toBe('its Access token names no key');
     // Changed after it was signed.
@@ -66,7 +68,7 @@ describe('the Access token', () => {
   it('is refused when it is for another team or application, or out of its time', async () => {
     const access = check();
     const seconds = Math.floor(now / 1000);
-    expect(await access.refusal(tokenOf(first.privateKey, 'one', { iss: 'https://another.cloudflareaccess.com' }))).toBe('its Access token is from https://another.cloudflareaccess.com, not this team');
+    expect(await access.refusal(tokenOf(first.privateKey, 'one', { iss: 'https://another.cloudflareaccess.com' }))).toBe('its Access token is from "https://another.cloudflareaccess.com", not this team');
     expect(await access.refusal(tokenOf(first.privateKey, 'one', { aud: ['b'.repeat(64)] }))).toBe('its Access token is for another application');
     expect(await access.refusal(tokenOf(first.privateKey, 'one', { aud: undefined }))).toBe('its Access token is for another application');
     expect(await access.refusal(tokenOf(first.privateKey, 'one', { exp: seconds - 60 }))).toBe('its Access token has run out');
