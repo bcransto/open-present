@@ -1791,8 +1791,12 @@ Known limits:
   it yet: making the same lesson again, as a caller told it is not known whether it was made may,
   can then make a second of the name, which `list_lessons` gives beside the first.
 - In Google Drive, a save whose address Drive said had run out, and that Drive makes even so once
-  the server has looked and found the lesson as it was, is told as not saved. Sending it again is
-  refused as not that revision, so it is never saved twice; the change log has no line for it.
+  the server has looked and found the lesson as it was, is told as not saved; the change log has
+  no line for it. Sending it again is refused as not that revision, so its steps are not put on
+  the lesson a second time: each save is the whole lesson, made from the one revision read.
+- In Google Drive, a lesson's versions are put in order by the time Drive gives each
+  (`modifiedTime`), which another program can set for itself. One that sets it out of order can
+  have a save told as coming before or after another when it did not.
 
 Where lessons come from and go to is `LessonStore` in `mcp/store.ts`: to list them, read one with a
 revision, put new bytes in its place unless its revision has changed, and create one under a name
@@ -1942,9 +1946,12 @@ else: what was sent may have been saved.
 A call is refused as a fault, with nothing logged, only before anything is sent, so that nothing
 can have been saved: a lesson not of the revision read, a name that is taken, a folder or lesson
 that is not there, Drive giving no id for a new lesson, Drive turning down the request for the
-address to send it to, or Google not answering in time before then. Sending the same change again
-with the same revision is safe, as one that was saved is refused as not that revision, and so is
-making the same lesson again, as one that was made is refused as a name that is taken, as long as
+address to send it to, Google not answering in time before then, or the first request to send the
+lesson turned down for its token when no new one can then be got, of which Drive took nothing.
+Sending the same change again with the same revision is safe, as one that was saved is refused as
+not that revision; a lesson that holds the bytes it was read with again is that revision, and the
+change, a whole lesson made from those bytes, is saved onto them, so its steps are never put over
+themselves. Making the same lesson again is safe too, as one that was made is refused as a name that is taken, as long as
 Drive's list of the folder has it (see the known limits below). One that has left the folder may
 be made again, as the caller was told. `tests/unit/mcp/save-outcomes.test.ts` holds every way this
 can come out as a row, each against what Drive then holds, and what two stores told at once are.
