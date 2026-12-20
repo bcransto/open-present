@@ -77,9 +77,10 @@ export class AccessCheck {
   constructor(options: AccessOptions) {
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(options.team)) throw new UsageError('--access-team must be the team name alone, the part before .cloudflareaccess.com in its address.');
     if (!/^[0-9a-f]{64}$/i.test(options.audience)) throw new UsageError("--access-audience must be the application's audience tag, 64 hex digits, as Cloudflare shows it with the application.");
-    this.issuer = `https://${options.team}.cloudflareaccess.com`;
+    // As the token has them: a team's domain is a host name, which has no capitals, and the tag is hex in small letters.
+    this.issuer = `https://${options.team.toLowerCase()}.cloudflareaccess.com`;
     this.certs = `${this.issuer}/cdn-cgi/access/certs`;
-    this.audience = options.audience;
+    this.audience = options.audience.toLowerCase();
     this.fetch = options.fetch ?? fetch;
     this.now = options.now ?? Date.now;
   }

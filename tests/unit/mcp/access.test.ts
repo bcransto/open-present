@@ -124,6 +124,12 @@ describe('the Access token', () => {
     expect(await check().refusal(tokenOf(first.privateKey, 'one'))).toBe("its Access token could not be checked: the team's keys could not be fetched (fetch failed)");
   });
 
+  it('is checked against the team however its name is written, as a team domain has no capitals', async () => {
+    const access = new AccessCheck({ team: 'School', audience: AUDIENCE.toUpperCase(), fetch: fakeFetch, now: () => now });
+    expect(await access.refusal(tokenOf(first.privateKey, 'one'))).toBeNull();
+    expect(fetched).toEqual([CERTS]);
+  });
+
   it('is checked against the team and application given, which must look like them', () => {
     expect(() => new AccessCheck({ team: 'school.cloudflareaccess.com', audience: AUDIENCE })).toThrow('--access-team must be the team name alone, the part before .cloudflareaccess.com');
     expect(() => new AccessCheck({ team: TEAM, audience: 'not hex' })).toThrow("--access-audience must be the application's audience tag, 64 hex digits");
