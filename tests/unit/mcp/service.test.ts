@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -154,6 +154,20 @@ describe('the agent written', () => {
     }
     expect(() => settingsOf([...DRIVE, '--changes', join(home, 'Documents', 'changes.log')], io())).toThrow('--changes is in');
     expect(settingsOf(['--lessons', join(home, 'Lessons')], io()).serverArgs).toContain(join(home, 'Lessons'));
+  });
+
+  it('is refused lessons that reach Documents by a link', () => {
+    mkdirSync(join(home, 'Documents', 'Lessons'), { recursive: true });
+    symlinkSync(join(home, 'Documents', 'Lessons'), join(home, 'Lessons'));
+    expect(() => settingsOf(['--lessons', join(home, 'Lessons')], io())).toThrow(`--lessons is in ${join(home, 'Documents')}`);
+    expect(() => settingsOf(['--lessons', join(home, 'Lessons', 'new', 'deeper')], io())).toThrow(`--lessons is in ${join(home, 'Documents')}`);
+  });
+
+  // The disk of a Mac, as macOS makes it, takes a name in any capitals as the same.
+  it.runIf(process.platform === 'darwin')('is refused lessons in Documents named in other capitals, as the file system takes them as the same', () => {
+    mkdirSync(join(home, 'Documents'), { recursive: true });
+    expect(() => settingsOf(['--lessons', join(home, 'documents', 'Lessons')], io())).toThrow(`--lessons is in ${join(home, 'Documents')}`);
+    expect(() => settingsOf(['--lessons', join(home, 'DESKTOP')], io())).toThrow(`--lessons is in ${join(home, 'Desktop')}`);
   });
 
   it.runIf(process.platform === 'darwin')('is a property list launchd can read', () => {

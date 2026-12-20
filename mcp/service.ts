@@ -22,8 +22,8 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
@@ -146,6 +146,19 @@ ${WRITTEN_HERE}
 `;
 }
 
+/** The path as it really is, links followed, as far as it is there; the rest of it, still to be made, as given. */
+function realOf(path: string): string {
+  const rest: string[] = [];
+  for (let at = resolve(path); ; at = dirname(at)) {
+    try {
+      return join(realpathSync.native(at), ...rest.reverse());
+    } catch {
+      if (dirname(at) === at) return resolve(path);
+      rest.push(basename(at));
+    }
+  }
+}
+
 /** The settings the options given to install come to, or a refusal that says what is wrong with them. */
 export function settingsOf(args: string[], io: ServiceIo): Settings {
   const places = placesOf(io.home);
@@ -177,10 +190,14 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
 
   // macOS keeps these folders from what launchd starts, unless it is given leave in System Settings, which Node is not to be:
   // the server would be refused its files there, and started again every thirty seconds.
+  // A folder is found as the file system finds it: through links, and in any capitals where it takes those as the same.
+  const real = realOf(io.home);
+  const anyCapitals = real !== real.toUpperCase() && existsSync(real.toUpperCase());
+  const asFound = (path: string): string => (anyCapitals ? realOf(path).toLowerCase() : realOf(path));
   const kept = ['Documents', 'Desktop', 'Downloads'].map((folder) => join(io.home, folder));
   for (const name of ['lessons', 'changes', 'sign-in']) {
-    const given = values[name] === undefined ? undefined : resolve(values[name]);
-    const within = kept.find((folder) => given === folder || given?.startsWith(`${folder}/`));
+    const given = values[name] === undefined ? undefined : asFound(values[name]);
+    const within = kept.find((folder) => given === asFound(folder) || given?.startsWith(`${asFound(folder)}/`));
     if (within) throw new UsageError(`--${name} is in ${within}, and macOS keeps what launchd starts out of ${within}: put it elsewhere, such as in ${join(io.home, 'OpenPresent')}.`);
   }
   // A value the server would read as an option of its own, as --drive-folder=--public-host=... is, it refuses, and the folder is Drive's id or address.
