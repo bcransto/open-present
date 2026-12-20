@@ -27,7 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
-import { STOPPING_DEFAULTS, publicHostOf } from './command.ts';
+import { STOPPING_DEFAULTS, folderIdOf, publicHostOf } from './command.ts';
 
 /** The agent's name in launchd. */
 export const LABEL = 'org.openpresent.mcp-server';
@@ -183,7 +183,10 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
     const within = kept.find((folder) => given === folder || given?.startsWith(`${folder}/`));
     if (within) throw new UsageError(`--${name} is in ${within}, and macOS keeps what launchd starts out of ${within}: put it elsewhere, such as in ${join(io.home, 'OpenPresent')}.`);
   }
-  const store = values['drive-folder'] !== undefined ? ['--drive-folder', values['drive-folder'], '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
+  // A value the server would read as an option of its own, as --drive-folder=--public-host=... is, it refuses, and the folder is Drive's id or address.
+  const folder = values['drive-folder'] === undefined ? undefined : folderIdOf(values['drive-folder']);
+  if (folder !== undefined && !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(folder)) throw new UsageError("--drive-folder must be the id of a folder in Google Drive, the last part of its address in Drive, or that address.");
+  const store = folder !== undefined ? ['--drive-folder', folder, '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
   if (values['tunnel-port'] !== undefined && values['public-host'] === undefined) throw new UsageError('--tunnel-port is for --public-host.');
   // What the server would refuse is refused now, once, and not by a service that launchd starts again every thirty seconds.
   const portOf = (name: string, given: string): string => {
@@ -199,11 +202,12 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
     ...(values['access-team'] !== undefined ? ['--access-team', values['access-team'], '--access-audience', values['access-audience']!] : []),
   ];
   const passed = { 'max-waiting': String(SERVICE_WAITING), ...Object.fromEntries(PASSED_ON.filter((name) => values[name] !== undefined).map((name) => [name, values[name]!])) } as Record<string, string>;
-  const number = (name: keyof typeof STOPPING_DEFAULTS): number => {
-    const given = passed[name] ?? String(STOPPING_DEFAULTS[name]);
+  const wholeOf = (name: string, given: string): number => {
     if (!/^\d+$/.test(given) || Number(given) < 1) throw new UsageError(`--${name} must be a whole number from 1.`);
     return Number(given);
   };
+  for (const [name, given] of Object.entries(passed)) wholeOf(name, given);
+  const number = (name: keyof typeof STOPPING_DEFAULTS): number => wholeOf(name, passed[name] ?? String(STOPPING_DEFAULTS[name]));
   return {
     node,
     copy: places.copy,

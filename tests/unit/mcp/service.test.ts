@@ -140,6 +140,14 @@ describe('the agent written', () => {
     expect(() => settingsOf([...DRIVE, ...host, '--tunnel-port', '8787'], io())).toThrow('--tunnel-port must be another port than --port.');
   });
 
+  it('is refused a value that the server would take as an option, or a folder that is not Drive\u2019s, and writes a Drive address as its id', () => {
+    expect(() => settingsOf(['--drive-folder=--public-host=evil.example.org'], io())).toThrow('--drive-folder must be the id of a folder in Google Drive');
+    expect(() => settingsOf(['--drive-folder', 'folder id'], io())).toThrow('--drive-folder must be the id of a folder in Google Drive');
+    expect(settingsOf(['--drive-folder', 'https://drive.google.com/drive/folders/abc_D-1?usp=sharing'], io()).serverArgs.slice(0, 2)).toEqual(['--drive-folder', 'abc_D-1']);
+    expect(() => settingsOf([...DRIVE, '--max-steps=--public-host=evil.example.org'], io())).toThrow('--max-steps must be a whole number from 1.');
+    expect(() => settingsOf([...DRIVE, '--log-bytes', '1e9'], io())).toThrow('--log-bytes must be a whole number from 1.');
+  });
+
   it('is refused lessons in Documents, Desktop or Downloads, which macOS keeps from what launchd starts', () => {
     for (const folder of ['Documents', 'Desktop', 'Downloads']) {
       expect(() => settingsOf(['--lessons', join(home, folder, 'Lessons')], io()), folder).toThrow(`macOS keeps what launchd starts out of ${join(home, folder)}`);

@@ -92,7 +92,7 @@ function whole(text: string | undefined, fallback: number, what: string, least =
 }
 
 /** A Drive folder's id, from the id or from the folder's address in Drive. */
-function folderIdOf(given: string): string {
+export function folderIdOf(given: string): string {
   return /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)(?:[?#].*)?$/.exec(given)?.[1] ?? given;
 }
 
