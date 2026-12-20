@@ -64,8 +64,8 @@ export interface ServerOptions {
  * Whether a request came through Cloudflare: it carries what Cloudflare's edge
  * puts on all it sends on, or names the server's public name, which nothing
  * on this Mac has cause to. Such a request is taken only as one through the
- * tunnel, signed in, whatever else it names: so a tunnel set to change the
- * Host to this Mac's, or sent here with no Access in front, is turned away.
+ * tunnel, whatever else it names: so one from a tunnel set to change the Host
+ * to this Mac's is turned away, and one with no Access in front calls no tool.
  */
 function throughCloudflare(request: IncomingMessage, host: string | undefined): boolean {
   return Object.keys(request.headers).some((name) => name.startsWith('cf-') || name === 'cdn-loop') || (host !== undefined && hostnameOf(request) === host);
