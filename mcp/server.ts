@@ -94,11 +94,13 @@ function placeRefusal(request: IncomingMessage, tunnel: ServerOptions['tunnel'])
 }
 
 /**
- * What a request through Cloudflare may ask without a token Access signed:
- * to begin and to list the tools, which is all that Cloudflare's first sync
- * of the server asks, and which may come before Access is in front of it.
- * What that gives is in the repository, which is public: no lesson, and
- * nothing of this Mac. Every call of a tool needs the token.
+ * What a request through Cloudflare may ask while the server has no way to
+ * check Access's token, as while Cloudflare is being set up: to begin and to
+ * list the tools, which is all that Cloudflare's first sync of the server
+ * asks, and which comes before the Access application, and so its audience
+ * tag, is there. What that gives is in the repository, which is public: no
+ * lesson, and nothing of this Mac. Once the token can be checked, nothing at
+ * all is taken without it.
  */
 const LISTING = new Set(['initialize', 'notifications/initialized', 'ping', 'tools/list']);
 
@@ -160,8 +162,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       }
       const token = request.headers['cf-access-jwt-assertion'];
       const access = options.tunnel!.access;
-      (access ? access.refusal(Array.isArray(token) ? undefined : token) : Promise.resolve('the server was not given --access-team and --access-audience to check its token by'))
-        .then((unsigned) => take(request, response, unsigned))
+      if (!access) {
+        take(request, response, 'the server was not given --access-team and --access-audience to check its token by');
+        return;
+      }
+      access
+        .refusal(Array.isArray(token) ? undefined : token)
+        .then((why) => {
+          if (why === null) return take(request, response);
+          logFault(`${throughCloudflareAs(request)} was refused, as ${why}.`);
+          refuse(response, 403, NOT_SIGNED_IN);
+        })
         .catch((error: unknown) => {
           logFault(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
           response.destroy();
@@ -173,7 +184,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     take(request, response);
   });
 
-  /** Serves a request from where it may come; one through Cloudflare with no token Access signed, for why it has none, only to list. */
+  /** Serves a request from where it may come; one through Cloudflare while there is no way to check Access's token, for why there is none, only to list. */
   function take(request: IncomingMessage, response: ServerResponse, unsigned: string | null = null): void {
     // One sent once stopping has begun, on a connection that was open already, is not taken.
     if (stopping) {
@@ -202,8 +213,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
             refuse(response, 403, NOT_SIGNED_IN);
             return;
           }
-          // Once Access is in front of the server, every request it lets through carries its token.
-          logFault(`${throughCloudflareAs(request)} was only given the list of tools, as ${unsigned}: if Cloudflare Access is meant to be in front of the server by now, it is not.`);
+          logFault(`${throughCloudflareAs(request)} was only given the list of tools, as ${unsigned}.`);
           return serve(request, response, body);
         }
       })
