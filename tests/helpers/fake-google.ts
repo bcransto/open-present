@@ -55,7 +55,9 @@ export type Misdeed =
   /** Closes the connection with no answer, having done nothing of what was asked. */
   | { drop: true }
   /** Takes all of an upload but says only that all of it has come, and saves it at the next request to its address. */
-  | { notYet: true };
+  | { notYet: true }
+  /** Takes only so many bytes of what an upload request sends, and says how many of all it has. */
+  | { partly: number };
 
 /** Which of the requests Drive answers. */
 export type Route = 'token' | 'list' | 'ids' | 'about' | 'media' | 'revisions' | 'start' | 'upload';
@@ -64,6 +66,8 @@ export interface Asked {
   route: Route;
   method: string;
   url: string;
+  /** The range an upload request said it sent or asked about, if any. */
+  range?: string;
 }
 
 const id = (): string => randomBytes(21).toString('base64url');
@@ -298,7 +302,8 @@ export class FakeGoogle {
     });
     const route = this.routeOf(method, url);
     if (!route) return void response.writeHead(404).end();
-    this.asked.push({ route, method, url: url.toString() });
+    const range = request.headers['content-range'];
+    this.asked.push({ route, method, url: url.toString(), ...(range === undefined ? {} : { range }) });
 
     const misdeed = this.misdeeds.get(route)?.shift();
     if (misdeed && 'hang' in misdeed) return;
@@ -318,7 +323,8 @@ export class FakeGoogle {
       const until = token === undefined ? undefined : this.access.get(token);
       if (until === undefined || until < Date.now()) return this.error(response, 401, 'authError', 'Invalid Credentials');
     }
-    const answered = this.work(route, method, url, request, body, misdeed !== undefined && 'notYet' in misdeed);
+    const taken = misdeed && 'partly' in misdeed ? body.subarray(0, misdeed.partly) : body;
+    const answered = this.work(route, method, url, request, taken, misdeed !== undefined && 'notYet' in misdeed);
     if (misdeed && 'lose' in misdeed) return void response.socket?.destroy();
     if (misdeed && 'cut' in misdeed) {
       response.writeHead(answered.status, { ...answered.headers, 'content-length': String(answered.body.byteLength) });

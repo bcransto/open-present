@@ -317,6 +317,17 @@ describe('a folder in Google Drive', () => {
     expect(message).not.toContain('Describe the lesson');
   });
 
+  it('sends the rest of a lesson from the byte after the last that came, when Drive takes only part of it, and the lesson is whole', async () => {
+    const { revision } = await drive.store.read(drive.energy);
+    const sent = bytes('a change long enough to come in parts');
+    drive.google.misbehave('upload', { partly: 5 }, { partly: 9 });
+    const saved = await drive.store.replace(drive.energy, sent, revision);
+    expect(saved.revision).toBe((await drive.store.read(drive.energy)).revision);
+    expect(drive.contentsOf('Energy.op').map(text)).toEqual(['a change long enough to come in parts']);
+    const size = sent.byteLength;
+    expect(drive.google.asked.filter((each) => each.route === 'upload').map((each) => each.range)).toEqual([`bytes 0-${size - 1}/${size}`, `bytes 5-${size - 1}/${size}`, `bytes 14-${size - 1}/${size}`]);
+  });
+
   it('asks how a save went when Drive says all of it has come and not that it was saved, and sends nothing that is not a range', async () => {
     const { revision } = await drive.store.read(drive.energy);
     drive.google.misbehave('upload', { notYet: true });
