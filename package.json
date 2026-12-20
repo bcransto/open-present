@@ -18,6 +18,7 @@
     "test:linux": "tests/in-linux.sh",
     "op": "node cli/op.ts",
     "mcp": "node mcp/main.ts",
+    "mcp:service": "node mcp/service-main.ts",
     "speed": "SPEED=full playwright test speed --workers=1",
     "pictures": "playwright test fixtures --update-snapshots --grep-invert \"a damaged lesson is noticed\"",
     "test:all": "npm run check && npm run test && npm run test:render"

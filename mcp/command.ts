@@ -76,6 +76,9 @@ the sign-in in --sign-in's file, which only you can read:
                              needed the first time, and not again, as the client is kept with the sign-in
   --drive-folder <id>        a folder to look for once signed in, to say how many lessons it can see there`;
 
+/** The options that bound how long the server takes to stop, as they are when not given: the service works out its own wait from them. */
+export const STOPPING_DEFAULTS = { 'max-seconds': 120, 'max-waiting': 20, 'drive-seconds': 60, 'max-sending-seconds': 30 } as const;
+
 /** A whole number above 0, from the command line, or what it is if not given. */
 function whole(text: string | undefined, fallback: number, what: string, least = 1, most = Number.MAX_SAFE_INTEGER): number {
   if (text === undefined) return fallback;
@@ -197,7 +200,7 @@ async function storeOf(values: ReturnType<typeof given>, lessonBytes: number, io
     folder,
     access: new GoogleAccess(signInFile, io.endpoints, io.firstWait),
     drive: io.endpoints.drive,
-    seconds: whole(values['drive-seconds'], 60, '--drive-seconds'),
+    seconds: whole(values['drive-seconds'], STOPPING_DEFAULTS['drive-seconds'], '--drive-seconds'),
     maxBytes: lessonBytes,
   });
   try {
@@ -233,10 +236,10 @@ export async function command(args: string[], io: Io): Promise<Running | null> {
     pages: whole(values['max-pages'], 10, '--max-pages'),
     lessonBytes: whole(values['max-lesson-bytes'], 32 * 1024 * 1024, '--max-lesson-bytes'),
     connections: whole(values['max-connections'], 50, '--max-connections'),
-    sendingSeconds: whole(values['max-sending-seconds'], 30, '--max-sending-seconds'),
-    waiting: whole(values['max-waiting'], 20, '--max-waiting'),
+    sendingSeconds: whole(values['max-sending-seconds'], STOPPING_DEFAULTS['max-sending-seconds'], '--max-sending-seconds'),
+    waiting: whole(values['max-waiting'], STOPPING_DEFAULTS['max-waiting'], '--max-waiting'),
     megapixels: whole(values['max-megapixels'], 16, '--max-megapixels'),
-    callSeconds: whole(values['max-seconds'], 120, '--max-seconds'),
+    callSeconds: whole(values['max-seconds'], STOPPING_DEFAULTS['max-seconds'], '--max-seconds'),
   };
   // 0 takes any port that is free, as a test does: the address the server prints says which.
   const port = whole(values.port, 8787, '--port', 0, 65535);

@@ -1,0 +1,254 @@
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LABEL, agentOf, placesOf, service, settingsOf, stopSecondsOf } from '../../../mcp/service.ts';
+import type { ServiceIo } from '../../../mcp/service.ts';
+
+/**
+ * The command that runs the MCP server as a launchd agent, run against a
+ * home folder made for each test and a launchd, git and npm of the test's
+ * own, so that nothing here touches the user's own launchd or packages.
+ */
+
+let home: string;
+let places: ReturnType<typeof placesOf>;
+let said: string[];
+let ran: string[];
+/** The test's launchd: whether the agent is loaded, its process, and whether the server it starts can start. */
+let launchd: { loaded: boolean; pid: number | null; starts: boolean; lastExit: string };
+/** Whether the copy made by update is one that starts. */
+let madeStarts: boolean;
+
+const NODE = process.execPath;
+const io = (): ServiceIo => ({
+  home,
+  uid: 501,
+  node: NODE,
+  out: (line) => said.push(line),
+  wait: () => Promise.resolve(),
+  run: (program, args, cwd) => {
+    ran.push([program, ...args].join(' ') + (cwd ? ` (in ${cwd})` : ''));
+    const done = (code = 0, out = '') => Promise.resolve({ code, out, err: code === 0 ? '' : 'it failed' });
+    if (program === 'launchctl' && args[0] === 'print') return launchd.loaded ? done(0, `${LABEL} = {\n\tstate = ${launchd.pid ? 'running' : 'not running'}\n${launchd.pid ? `\tpid = ${launchd.pid}\n` : ''}\tlast exit code = ${launchd.lastExit}\n}`) : done(113);
+    if (program === 'launchctl' && args[0] === 'bootstrap') {
+      launchd.loaded = true;
+      // As the server does: it says where it is listening, or why it cannot start, and ends.
+      const starts = launchd.starts && !readFileSync(join(places.copy, 'mcp', 'main.ts'), 'utf8').includes('fails');
+      appendFileSync(places.log, starts ? `2026-12-20T10:00:00.000Z The OpenPresent MCP server is at http://127.0.0.1:8787/mcp, keeping the lessons in somewhere.\n` : '2026-12-20T10:00:00.000Z Say where to log the changes made, with --changes.\n');
+      launchd.pid = starts ? 4242 : null;
+      launchd.lastExit = starts ? '(never exited)' : '1';
+      return done();
+    }
+    if (program === 'launchctl' && args[0] === 'bootout') {
+      launchd.loaded = false;
+      launchd.pid = null;
+      return done();
+    }
+    if (program === 'git' && args[0] === 'clone') {
+      const made = args.at(-1)!;
+      mkdirSync(join(made, 'mcp'), { recursive: true });
+      writeFileSync(join(made, 'mcp', 'main.ts'), madeStarts ? 'the new server' : 'a server that fails');
+      return done();
+    }
+    if (program === 'git' && args.includes('log')) return existsSync(args[1]!) ? done(0, 'abc1234 2026-12-20 The latest\n') : done(128);
+    return done();
+  },
+});
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'op-service-'));
+  places = placesOf(home);
+  said = [];
+  ran = [];
+  launchd = { loaded: false, pid: null, starts: true, lastExit: '(never exited)' };
+  madeStarts = true;
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+/** A copy to run from, as update makes. */
+function makeCopy(content = 'the server'): void {
+  mkdirSync(join(places.copy, 'mcp'), { recursive: true });
+  writeFileSync(join(places.copy, 'mcp', 'main.ts'), content);
+}
+
+const DRIVE = ['--drive-folder', 'folder-id'];
+const TUNNEL = ['--public-host', 'openpresent.example.org', '--access-team', 'school', '--access-audience', 'a'.repeat(64)];
+
+describe('the agent written', () => {
+  it('runs the copy with the Node given, on the store, change log, port and log, and passes on the limits', () => {
+    const settings = settingsOf([...DRIVE, ...TUNNEL, '--max-seconds', '90', '--port', '8797'], io());
+    expect(settings.serverArgs).toEqual([
+      '--drive-folder',
+      'folder-id',
+      '--sign-in',
+      places.signIn,
+      '--changes',
+      places.changes,
+      '--port',
+      '8797',
+      '--log',
+      places.log,
+      ...TUNNEL,
+      '--max-waiting',
+      '4',
+      '--max-seconds',
+      '90',
+    ]);
+    const agent = agentOf(settings, places);
+    expect(agent).toContain(`<string>${NODE}</string>\n    <string>${places.copy}/mcp/main.ts</string>`);
+    expect(agent).toContain(`<key>WorkingDirectory</key>\n  <string>${places.copy}</string>`);
+    expect(agent).toContain('<key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>');
+    expect(agent).toContain(`<key>StandardErrorPath</key>\n  <string>${places.launchdLog}</string>`);
+    expect(agent).toContain('<key>Umask</key>\n  <integer>63</integer>');
+    // Waiting four, ninety seconds each, and a read and a save in Drive.
+    expect(agent).toContain(`<key>ExitTimeOut</key>\n  <integer>${5 * (90 + 120) + 30 + 30}</integer>`);
+    // Nothing of the repository's working folder: it runs from the copy alone.
+    expect(agent).not.toContain(process.cwd());
+  });
+
+  it('is given as long to stop as the server can take, from its limits', () => {
+    expect(stopSecondsOf({ seconds: 120, waiting: 4, driveSeconds: 60, sendingSeconds: 30 })).toBe(1260);
+    expect(stopSecondsOf({ seconds: 120, waiting: 4, driveSeconds: null, sendingSeconds: 30 })).toBe(660);
+    expect(settingsOf(['--lessons', home, '--max-waiting', '1'], io()).stopSeconds).toBe(2 * 120 + 30 + 30);
+  });
+
+  it('is refused without the lessons it keeps, or reached through Cloudflare without Access', () => {
+    expect(() => settingsOf([], io())).toThrow('Say which lessons the service keeps, with --drive-folder or --lessons.');
+    expect(() => settingsOf([...DRIVE, '--lessons', home], io())).toThrow('Say which lessons the service keeps');
+    expect(() => settingsOf([...DRIVE, '--public-host', 'openpresent.example.org'], io())).toThrow('--public-host needs --access-team and --access-audience');
+    expect(() => settingsOf([...DRIVE, '--node', join(home, 'no-node')], io())).toThrow(`There is no Node at ${join(home, 'no-node')}.`);
+    expect(() => settingsOf([...DRIVE, '--max-seconds', 'soon'], io())).toThrow('--max-seconds must be a whole number from 1.');
+  });
+
+  it.runIf(process.platform === 'darwin')('is a property list launchd can read', () => {
+    const path = join(home, 'agent.plist');
+    writeFileSync(path, agentOf(settingsOf([...DRIVE, ...TUNNEL], io()), places));
+    expect(execFileSync('plutil', ['-lint', path], { encoding: 'utf8' })).toContain('OK');
+    expect(JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', path], { encoding: 'utf8' })).Label).toBe(LABEL);
+  });
+});
+
+describe('installing it', () => {
+  it('writes the agent and starts it, and says where it is listening', async () => {
+    makeCopy();
+    await service(['install', ...DRIVE], io());
+    expect(readFileSync(places.agent, 'utf8')).toContain('<string>folder-id</string>');
+    expect(ran).toContain(`launchctl bootstrap gui/501 ${places.agent}`);
+    expect(said.at(-1)).toBe('Started: http://127.0.0.1:8787/mcp, keeping the lessons in somewhere.');
+    expect(existsSync(`${places.agent}.writing`)).toBe(false);
+  });
+
+  it('writes its own agent again, stopping it first, but never one it did not write', async () => {
+    makeCopy();
+    await service(['install', ...DRIVE], io());
+    ran = [];
+    await service(['install', ...DRIVE, '--port', '8797'], io());
+    expect(ran.indexOf(`launchctl bootout gui/501/${LABEL}`)).toBeLessThan(ran.indexOf(`launchctl bootstrap gui/501 ${places.agent}`));
+    expect(readFileSync(places.agent, 'utf8')).toContain('<string>8797</string>');
+
+    writeFileSync(places.agent, '<?xml version="1.0"?>\n<plist>someone else\'s</plist>\n');
+    await expect(service(['install', ...DRIVE], io())).rejects.toThrow('that this did not write: it is not written over');
+    await expect(service(['uninstall'], io())).rejects.toThrow('was not written by this: it is not taken away');
+    expect(readFileSync(places.agent, 'utf8')).toContain("someone else's");
+  });
+
+  it('is refused with no copy to run', async () => {
+    await expect(service(['install', ...DRIVE], io())).rejects.toThrow(`There is no copy of the server to run at ${places.copy}: make it with npm run mcp:service -- update.`);
+    expect(existsSync(places.agent)).toBe(false);
+  });
+
+  it('says why the server did not start, as its log has it', async () => {
+    makeCopy();
+    launchd.starts = false;
+    await service(['install', ...DRIVE], io());
+    expect(said.at(-1)).toContain('It did not start. It says:\n  2026-12-20T10:00:00.000Z Say where to log the changes made, with --changes.');
+  });
+});
+
+describe('stopping, starting and taking it away', () => {
+  it('stops and starts it, and says what it is', async () => {
+    makeCopy();
+    await service(['install', ...DRIVE], io());
+    await service(['status'], io());
+    expect(said).toContain('The service is running, as process 4242.');
+    expect(said).toContain(`It runs with Node at ${NODE}.`);
+    expect(said).toContain(`It runs from ${places.copy}, at abc1234 2026-12-20 The latest.`);
+    await service(['stop'], io());
+    expect(said).toContain('Stopping the service: it finishes what it has taken first, which can take up to 1260 seconds.');
+    expect(launchd.loaded).toBe(false);
+    said = [];
+    await service(['status'], io());
+    expect(said[0]).toBe('The service is installed, and stopped: npm run mcp:service -- start starts it.');
+    await service(['start'], io());
+    expect(launchd.loaded).toBe(true);
+
+    // Ended by a signal from outside launchd, it is not started again; ended by a fault, it is.
+    Object.assign(launchd, { pid: null, lastExit: '0' });
+    said = [];
+    await service(['status'], io());
+    expect(said[0]).toBe('The service is installed and not running: it was told to stop, and did. npm run mcp:service -- restart starts it.');
+    Object.assign(launchd, { lastExit: '1' });
+    said = [];
+    await service(['status'], io());
+    expect(said[0]).toBe('The service is installed and not running: it ended with 1, and launchd starts it again every 30 seconds.');
+  });
+
+  it('takes away the agent it wrote, and leaves the copy, the logs and the change log', async () => {
+    makeCopy();
+    await service(['install', ...DRIVE], io());
+    await service(['uninstall'], io());
+    expect(launchd.loaded).toBe(false);
+    expect(existsSync(places.agent)).toBe(false);
+    expect(existsSync(places.copy)).toBe(true);
+    expect(existsSync(places.log)).toBe(true);
+    said = [];
+    await service(['status'], io());
+    expect(said[0]).toBe(`The service is not installed: there is no ${places.agent}.`);
+  });
+});
+
+describe('bringing the copy up to date', () => {
+  it('makes the copy from main of GitHub, its packages and its Chrome, at its commit', async () => {
+    await service(['update'], io());
+    expect(ran).toEqual([
+      `git clone --quiet --depth 1 --branch main https://github.com/bcransto/open-present.git ${places.copy}.new`,
+      `git -C ${places.copy}.new checkout --quiet --detach`,
+      `npm ci --no-audit --no-fund (in ${places.copy}.new)`,
+      `npx playwright install chromium (in ${places.copy}.new)`,
+      `git -C ${places.copy}.new log -1 --format=%h %cs %s`,
+      `launchctl print gui/501/${LABEL}`,
+    ]);
+    expect(readFileSync(join(places.copy, 'mcp', 'main.ts'), 'utf8')).toBe('the new server');
+    expect(said.at(-1)).toBe(`The copy at ${places.copy} is at abc1234 2026-12-20 The latest. Install the service with npm run mcp:service -- install.`);
+  });
+
+  it('puts the new copy in place of the running one, and restarts the service on it', async () => {
+    makeCopy();
+    await service(['install', ...DRIVE], io());
+    ran = [];
+    await service(['update', '--from', '/somewhere/open-present', '--ref', 'phase-3'], io());
+    expect(ran[0]).toBe(`git clone --quiet --depth 1 --branch phase-3 /somewhere/open-present ${places.copy}.new`);
+    expect(readFileSync(join(places.copy, 'mcp', 'main.ts'), 'utf8')).toBe('the new server');
+    expect(launchd.pid).toBe(4242);
+    expect(existsSync(`${places.copy}.before`)).toBe(false);
+  });
+
+  it('puts the one before back if the new one does not start, and keeps the new one to look at', async () => {
+    makeCopy();
+    await service(['install', ...DRIVE], io());
+    madeStarts = false;
+    await expect(service(['update'], io())).rejects.toThrow('The service was not brought up to abc1234 2026-12-20 The latest');
+    expect(readFileSync(join(places.copy, 'mcp', 'main.ts'), 'utf8')).toBe('the server');
+    expect(readFileSync(join(`${places.copy}.new`, 'mcp', 'main.ts'), 'utf8')).toBe('a server that fails');
+    expect(launchd.pid).toBe(4242);
+  });
+
+  it('leaves the running copy as it is when the new one cannot be made', async () => {
+    makeCopy();
+    const failing: ServiceIo = { ...io(), run: (program, args, cwd) => (program === 'npm' ? Promise.resolve({ code: 1, out: '', err: 'npm ERR! no network' }) : io().run(program, args, cwd)) };
+    await expect(service(['update'], failing)).rejects.toThrow('Installing its packages failed:\nnpm ERR! no network');
+    expect(readFileSync(join(places.copy, 'mcp', 'main.ts'), 'utf8')).toBe('the server');
+  });
+});
