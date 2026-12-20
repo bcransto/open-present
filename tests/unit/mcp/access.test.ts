@@ -1,7 +1,7 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AccessCheck } from '../../../mcp/access.ts';
+import { AUDIENCE, CERTS, TEAM, base64url, certsOf, keyPair, tokenOf as tokenAt } from '../../helpers/access-tokens.ts';
 
 /**
  * The check of the token Cloudflare Access puts on each request it lets
@@ -9,24 +9,8 @@ import { AccessCheck } from '../../../mcp/access.ts';
  * here, served by a fetch of the test's own in place of Cloudflare's.
  */
 
-const TEAM = 'school';
-const AUDIENCE = 'a'.repeat(64);
-const CERTS = `https://${TEAM}.cloudflareaccess.com/cdn-cgi/access/certs`;
-
-const keyPair = (): { privateKey: KeyObject; publicKey: KeyObject } => generateKeyPairSync('rsa', { modulusLength: 2048 });
-const base64url = (value: string | Buffer): string => Buffer.from(value).toString('base64url');
-
-/** A token as Access makes one, signed with the key given, with the claims changed as asked. */
-function tokenOf(key: KeyObject, kid: string, claims: Record<string, unknown> = {}, header: Record<string, unknown> = {}): string {
-  const seconds = Math.floor(now / 1000);
-  const head = base64url(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT', ...header }));
-  const body = base64url(JSON.stringify({ aud: [AUDIENCE], iss: `https://${TEAM}.cloudflareaccess.com`, iat: seconds, nbf: seconds, exp: seconds + 3600, type: 'app', ...claims }));
-  return `${head}.${body}.${base64url(sign('sha256', Buffer.from(`${head}.${body}`), key))}`;
-}
-
-/** What Cloudflare serves at the certs address: the keys as JWKs, and certificates beside them, which are not read. */
-const certsOf = (keys: Record<string, KeyObject>): string =>
-  JSON.stringify({ keys: Object.entries(keys).map(([kid, key]) => ({ kid, alg: 'RS256', use: 'sig', ...key.export({ format: 'jwk' }) })), public_cert: { kid: 'x', cert: '...' }, public_certs: [] });
+/** A token made now, as the test's clock has it. */
+const tokenOf = (key: KeyObject, kid: string, claims: Record<string, unknown> = {}, header: Record<string, unknown> = {}): string => tokenAt(key, kid, now, claims, header);
 
 let served: Record<string, KeyObject>;
 let fetched: string[];

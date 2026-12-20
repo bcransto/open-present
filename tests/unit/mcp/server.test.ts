@@ -4,10 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Engine } from '../../../cli/engine.ts';
+import { AccessCheck } from '../../../mcp/access.ts';
 import { ChangeLog } from '../../../mcp/change-log.ts';
 import { startServer } from '../../../mcp/server.ts';
 import type { RunningServer, ServerOptions } from '../../../mcp/server.ts';
 import { FolderStore } from '../../../mcp/store.ts';
+import { AUDIENCE, TEAM, certsOf, keyPair, tokenOf } from '../../helpers/access-tokens.ts';
 
 /**
  * The MCP server's HTTP side, asked as a proxy in front of it would ask it:
@@ -76,5 +78,57 @@ describe('the tools it lists', () => {
     const { tools } = message!.result as { tools: Array<Record<string, unknown>> };
     expect(tools.length).toBe(7);
     for (const tool of tools) expect(Object.keys(tool).sort(), String(tool.name)).toEqual(['annotations', 'description', 'inputSchema', 'name']);
+  });
+});
+
+describe('reached through Cloudflare', () => {
+  const HOST = 'openpresent.example.org';
+  const team = keyPair();
+  const signedIn = (): string => tokenOf(team.privateKey, 'one', Date.now());
+  /** The headers Cloudflare's edge puts on what it sends down the tunnel. */
+  const cloudflare = { 'cf-ray': '8f00000000000000-BOS', 'cf-connecting-ip': '192.0.2.1' };
+  const tunnel = { host: HOST, access: new AccessCheck({ team: TEAM, audience: AUDIENCE, fetch: (async () => new Response(certsOf({ one: team.publicKey }))) as typeof fetch }) };
+
+  it('takes a request for its public name, signed in through Access, and one from this Mac as before', async () => {
+    const running = await serve({ tunnel });
+    expect((await ask(running, 'tools/list', { host: HOST, ...cloudflare, 'cf-access-jwt-assertion': signedIn() })).status).toBe(200);
+    expect((await ask(running, 'tools/list')).status).toBe(200);
+    expect(faults).toEqual([]);
+  });
+
+  it('refuses one not signed in, and logs why but never the token', async () => {
+    const running = await serve({ tunnel });
+    const none = await ask(running, 'tools/list', { host: HOST, ...cloudflare });
+    expect(none.status).toBe(403);
+    expect(none.message?.error?.message).toBe('This request did not come through Cloudflare Access, signed in.');
+    const forged = `${signedIn().slice(0, -4)}AAAA`;
+    expect((await ask(running, 'tools/list', { host: HOST, ...cloudflare, 'cf-access-jwt-assertion': forged })).status).toBe(403);
+    // Named by its public name alone, without what Cloudflare adds, it is as one through the tunnel.
+    expect((await ask(running, 'tools/list', { host: HOST })).status).toBe(403);
+    expect(faults.length).toBe(3);
+    expect(faults[0]).toMatch(/A request through Cloudflare \(Cf-Ray 8f00000000000000-BOS\) was refused, as it carries no Access token\.$/);
+    expect(faults[1]).toContain('as its Access token is not signed by the key it names.');
+    expect(faults.join('\n')).not.toContain(forged.slice(0, 40));
+  });
+
+  it('refuses one through the tunnel that names another host, as one would if the tunnel changed it', async () => {
+    const running = await serve({ tunnel });
+    const rewritten = await ask(running, 'tools/list', { host: 'localhost', ...cloudflare, 'cf-access-jwt-assertion': signedIn() });
+    expect(rewritten.status).toBe(403);
+    expect(faults[0]).toContain(`was refused, as it names the host localhost, not ${HOST}: the tunnel is to send the Host it was asked for.`);
+    expect((await ask(running, 'tools/list', { host: 'somewhere.example', 'cf-access-jwt-assertion': signedIn() })).status).toBe(403);
+  });
+
+  it('refuses one from a page of another site, signed in or not', async () => {
+    const running = await serve({ tunnel });
+    expect((await ask(running, 'tools/list', { host: HOST, ...cloudflare, 'cf-access-jwt-assertion': signedIn(), origin: 'https://somewhere.example' })).status).toBe(403);
+    expect(faults[0]).toContain('was refused, as it comes from a page of https://somewhere.example.');
+  });
+
+  it('refuses anything through Cloudflare when it was not started to be reached so', async () => {
+    const running = await serve();
+    expect((await ask(running, 'tools/list', { ...cloudflare, 'cf-access-jwt-assertion': signedIn() })).status).toBe(403);
+    expect(faults[0]).toContain('was refused, as the server was not started with --public-host to be reached through Cloudflare.');
+    expect((await ask(running, 'tools/list', { host: HOST })).status).toBe(403);
   });
 });

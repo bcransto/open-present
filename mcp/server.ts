@@ -7,8 +7,9 @@
  * It is served over streamable HTTP, on this Mac alone: it listens on
  * 127.0.0.1, and turns away a request that names another host or comes from
  * a page of another site. It has no sign-in of its own. It must not be
- * reached from anywhere else except through one, such as the portal that is
- * to be put in front of it.
+ * reached from anywhere else except through one: Cloudflare Access, in front
+ * of a Cloudflare Tunnel to it, when it is given its public name and how to
+ * check that Access let a request through.
  *
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
@@ -16,9 +17,11 @@
 import { createServer } from 'node:http';
 import type { ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
+import type { IncomingMessage } from 'node:http';
 import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
-import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
+import { McpServer, createMcpHandler, localhostAllowedOrigins, validateOriginHeader } from '@modelcontextprotocol/server';
 import { startEngine } from '../cli/engine.ts';
+import type { AccessCheck } from './access.ts';
 import type { Engine } from '../cli/engine.ts';
 import type { ChangeLog } from './change-log.ts';
 import { EngineKeeper, STOPPING } from './keeper.ts';
@@ -47,6 +50,42 @@ export interface ServerOptions {
   logFault: (line: string) => void;
   /** Starts an engine: the command line tool's, unless another is given. */
   startEngine?: () => Promise<Engine>;
+  /** For a server reached through a Cloudflare Tunnel: its public name, and the check that Cloudflare Access let a request through. */
+  tunnel?: { host: string; access: AccessCheck };
+}
+
+/**
+ * Whether a request came through Cloudflare: it carries what Cloudflare's edge
+ * puts on all it sends on, or names the server's public name, which nothing
+ * on this Mac has cause to. Such a request is taken only as one through the
+ * tunnel, signed in, whatever else it names: so a tunnel set to change the
+ * Host to this Mac's, or sent here with no Access in front, is turned away.
+ */
+function throughCloudflare(request: IncomingMessage, host: string | undefined): boolean {
+  return Object.keys(request.headers).some((name) => name.startsWith('cf-') || name === 'cdn-loop') || (host !== undefined && hostnameOf(request) === host);
+}
+
+/** The name a request asks for, from its Host, without the port. */
+function hostnameOf(request: IncomingMessage): string | null {
+  try {
+    return new URL(`http://${request.headers.host ?? ''}`).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Why a request through Cloudflare is not to be taken, as the end of a
+ * sentence for the log, or null if it is: it must name the public name,
+ * come from no page of another site, and carry a token Access signed.
+ */
+async function refusalThroughCloudflare(request: IncomingMessage, tunnel: ServerOptions['tunnel']): Promise<string | null> {
+  if (!tunnel) return 'the server was not started with --public-host to be reached through Cloudflare';
+  const hostname = hostnameOf(request);
+  if (hostname !== tunnel.host) return `it names the host ${String(hostname)}, not ${tunnel.host}: the tunnel is to send the Host it was asked for`;
+  if (!validateOriginHeader(request.headers.origin, localhostAllowedOrigins()).ok) return `it comes from a page of ${String(request.headers.origin).slice(0, 200)}`;
+  const token = request.headers['cf-access-jwt-assertion'];
+  return tunnel.access.refusal(Array.isArray(token) ? undefined : token);
 }
 
 export interface RunningServer {
@@ -93,8 +132,28 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const http = createServer({ requestTimeout: limits.sendingSeconds * 1000, headersTimeout: limits.sendingSeconds * 1000, connectionsCheckingInterval: 1000 }, (request, response) => {
     // Answered already, on a connection past the most the server holds: what it sends is not taken.
     if (turnedAway.has(request.socket)) return;
+    if (throughCloudflare(request, options.tunnel?.host)) {
+      refusalThroughCloudflare(request, options.tunnel)
+        .then((why) => {
+          if (why === null) return take(request, response);
+          // Its ray is how Cloudflare's own logs know it; it says nothing of who sent it.
+          const ray = request.headers['cf-ray'];
+          logFault(`A request through Cloudflare${typeof ray === 'string' ? ` (Cf-Ray ${ray.slice(0, 64)})` : ''} was refused, as ${why}.`);
+          refuse(response, 403, 'This request did not come through Cloudflare Access, signed in.');
+        })
+        .catch((error: unknown) => {
+          logFault(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+          response.destroy();
+        });
+      return;
+    }
     // Each answers 403 itself to what it turns away.
     if (!hostIsThisMac(request, response) || !fromThisMac(request, response)) return;
+    take(request, response);
+  });
+
+  /** Serves a request from where it may come. */
+  function take(request: IncomingMessage, response: ServerResponse): void {
     // One sent once stopping has begun, on a connection that was open already, is not taken.
     if (stopping) {
       refuse(response, 503, STOPPING);
@@ -129,7 +188,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         }
         refuse(response, error.status, error.message);
       });
-  });
+  }
 
   // Each connection held open holds what has come of its request, and a sender that is slow on purpose
   // could hold enough to keep any other from being served. One past the most is answered and closed.

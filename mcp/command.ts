@@ -9,6 +9,7 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
+import { AccessCheck } from './access.ts';
 import { ChangeLog } from './change-log.ts';
 import { DriveStore } from './drive-store.ts';
 import { GoogleAccess, SIGN_IN_FILE, readSignIn } from './google.ts';
@@ -58,6 +59,11 @@ const USAGE = `Usage:
   --max-waiting 20           the most requests that may wait for their turn at once
   --max-megapixels 16        the most pixels drawn in one call, in millions, for all its pictures
   --max-seconds 120          the longest a call may take at the engine, from when its turn comes
+  --public-host <name>       the name it is reached at through a Cloudflare Tunnel, behind Cloudflare Access,
+                             such as openpresent.example.org: a request through Cloudflare is taken only for it,
+                             and only with a token Access signed. Needs both of:
+  --access-team <name>       the Cloudflare Zero Trust team, the part before .cloudflareaccess.com
+  --access-audience <tag>    the audience tag of the Access application in front of the server
 
 sign-in opens the browser at Google's page to sign the server in to Google Drive, and keeps
 the sign-in in --sign-in's file, which only you can read:
@@ -101,6 +107,9 @@ function given(args: string[]) {
         'max-waiting': { type: 'string' },
         'max-megapixels': { type: 'string' },
         'max-seconds': { type: 'string' },
+        'public-host': { type: 'string' },
+        'access-team': { type: 'string' },
+        'access-audience': { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
     }).values;
@@ -128,6 +137,20 @@ async function signingIn(args: string[], io: Io): Promise<void> {
     const lessons = await store.list();
     io.out(`It can see the Google Drive folder ${JSON.stringify(name)}, and ${lessons.length === 1 ? '1 lesson' : `${lessons.length} lessons`} in it.`);
   }
+}
+
+/** How the server is reached through Cloudflare, if it is to be: never without Access checked. */
+function tunnelOf(values: ReturnType<typeof given>): { host: string; access: AccessCheck } | undefined {
+  const [host, team, audience] = [values['public-host'], values['access-team'], values['access-audience']];
+  if (host === undefined) {
+    if (team !== undefined || audience !== undefined) throw new UsageError(`--access-team and --access-audience are for --public-host.\n\n${USAGE}`);
+    return undefined;
+  }
+  if (team === undefined || audience === undefined) throw new UsageError(`--public-host needs --access-team and --access-audience: the server is never reached through Cloudflare without checking that Cloudflare Access let each request through.\n\n${USAGE}`);
+  // A name of a site: not this Mac's, nor an address, nor with a scheme or a port, as a request's Host would have it.
+  const name = host.toLowerCase();
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name) || name.endsWith('.localhost')) throw new UsageError('--public-host must be the name the server is reached at through Cloudflare, such as openpresent.example.org, with no scheme or port.');
+  return { host: name, access: new AccessCheck({ team, audience }) };
 }
 
 /** The store of lessons asked for: a folder on this Mac, or one in Google Drive, which is looked at if it can be. */
@@ -193,14 +216,19 @@ export async function command(args: string[], io: Io): Promise<Running | null> {
   };
   // 0 takes any port that is free, as a test does: the address the server prints says which.
   const port = whole(values.port, 8787, '--port', 0, 65535);
+  const tunnel = tunnelOf(values);
   const { store, called } = await storeOf(values, limits.lessonBytes, io);
   const changes = await ChangeLog.open(resolve(values.changes)).catch((error: unknown) => {
     throw new UsageError(`The changes cannot be logged to ${values.changes}: ${pageMessage(error)}`);
   });
 
-  const server = await startServer({ port, store, changes, limits, logFault: io.err });
+  const server = await startServer({ port, store, changes, limits, logFault: io.err, tunnel });
   io.out(`The OpenPresent MCP server is at ${server.url}, keeping the lessons in ${called}.`);
-  io.out('It has no sign-in: it answers this Mac alone, and must not be reached from anywhere else but through one.');
+  io.out(
+    tunnel
+      ? `It answers this Mac, and through Cloudflare requests for ${tunnel.host} alone that Cloudflare Access signed in.`
+      : 'It has no sign-in: it answers this Mac alone, and must not be reached from anywhere else but through one.',
+  );
 
   return {
     stop: async () => {
