@@ -53,7 +53,7 @@ const isGoogleKind = (mimeType: string): boolean => mimeType.startsWith('applica
 /** What is asked of a file before it is read or saved over. */
 const FILE_FIELDS = 'id,name,mimeType,parents,trashed,size,md5Checksum,headRevisionId';
 /** What is asked of a file just saved. */
-const SAVED_FIELDS = 'id,name,parents,md5Checksum,headRevisionId';
+const SAVED_FIELDS = 'id,name,parents,trashed,md5Checksum,headRevisionId';
 /** The most pages of a folder's list read: a thousand files to a page. */
 const MOST_PAGES = 20;
 
@@ -87,6 +87,8 @@ type Sent =
   /** Saved, as Drive's answer to the sending said, or to asking how it went (`asked`), which says what the file is now. */
   | { kind: 'saved'; file: Partial<DriveFile>; asked: boolean }
   | { kind: 'lost'; detail: string }
+  /** Refused at once: the one request that was sent was turned down, so nothing of it was saved. */
+  | { kind: 'refused'; detail: string; told: Told[] }
   | { kind: 'unknown'; detail: string; signedOut: SignedOut | null };
 
 /** Why something could not be found out from Drive, for the fault log, and the sign-in turned down, if that was why. */
@@ -102,15 +104,12 @@ type Look = { file: DriveFile } | { gone: true } | Failed;
 const signingInAgain = (signedOut: SignedOut | null): Told[] => (signedOut ? [{ of: 'signIn', words: signedOut.message }] : []);
 
 /**
- * Drive's own answer to the sending says what it saved: an MD5 there that is
- * not that of what was sent is a fault. An answer to asking how it went says
- * what the file is now, which another save may have changed since.
+ * Whether Drive's own answer to the sending says other bytes were saved than
+ * were sent, as Drive is not known to answer: then what it holds is not
+ * known. An answer to asking how it went says what the file is now, which
+ * another save may have changed since, and is no such answer.
  */
-function checkAnswer(sent: { file: Partial<DriveFile>; asked: boolean }, ours: string, name: string): void {
-  if (!sent.asked && typeof sent.file.md5Checksum === 'string' && sent.file.md5Checksum !== ours) {
-    throw new Error(`Google Drive says ${name}, as it was saved, holds other than what was sent: its MD5 is ${sent.file.md5Checksum}.`);
-  }
-}
+const answeredWrong = (sent: { file: Partial<DriveFile>; asked: boolean }, ours: string): boolean => !sent.asked && typeof sent.file.md5Checksum === 'string' && sent.file.md5Checksum !== ours;
 
 /** A version of a file, as Drive lists it. */
 interface Version {
@@ -351,7 +350,8 @@ export class DriveStore implements LessonStore {
           from = null;
           continue;
         }
-        // Nothing was sent yet the first time: after that, what was sent may have been saved.
+        // Turned down the first time, nothing of it was taken: after that, what was sent may have been saved.
+        if (tries === 0 && error instanceof SignedOut) return { kind: 'refused', detail: `${what}: ${error.detail}`, told: signingInAgain(error) };
         if (tries === 0) throw error;
         return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}; then ${error instanceof Error ? error.message : String(error)}`, signedOut: error instanceof SignedOut ? error : null };
       }
@@ -379,11 +379,11 @@ export class DriveStore implements LessonStore {
         from = null;
         continue;
       }
-      // Drive says only that the address has run out, and has to be begun again: what was sent before may be saved.
-      if (response.status === 404 || response.status === 410 || tries > 0) return { kind: 'lost', detail: `${what}: ${tried.join('; ')}` };
-      if (reason === 'storageQuotaExceeded') throw new UsageError(`The Google Drive the lessons are in is full, so the server could not ${what}, and nothing was saved.`);
-      if (response.status === 403) throw new UsageError(`Google Drive would not let the server ${what}, so nothing was saved: ${message}`);
-      throw new Error(`Google Drive answered ${response.status} ${reason} when the server went to ${what}: ${message}`);
+      // Turned down after an earlier request, which may have been saved: what Drive holds says.
+      if (tries > 0) return { kind: 'lost', detail: `${what}: ${tried.join('; ')}` };
+      // Turned down the one request sent: nothing of it was saved.
+      const told: Told[] = reason === 'storageQuotaExceeded' ? [{ of: 'full' }] : [{ of: 'refused', words: response.status === 403 ? message : null }];
+      return { kind: 'refused', detail: `${what}: ${tried.join('; ')}: ${message}`, told };
     }
     return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}`, signedOut: null };
   }
@@ -447,6 +447,11 @@ export class DriveStore implements LessonStore {
     return at === checked + 1 ? [] : [{ of: 'cameBefore' }];
   }
 
+  /** Whether a file is in the folder and not in the bin: one of the lessons. */
+  private inFolder(file: DriveFile): boolean {
+    return file.parents?.includes(this.folder) === true && file.trashed !== true;
+  }
+
   async replace(id: string, bytes: Uint8Array, revision: string): Promise<Outcome> {
     const by = this.deadline();
     const was = await this.lessonFile(id, by);
@@ -468,29 +473,34 @@ export class DriveStore implements LessonStore {
     const name = before.name;
     const ours = md5Of(bytes);
     const changed = (told: Told[], detail: string): Outcome => ({ changed: 'yes', id, name, revision: ours, told, detail });
-    const notKnown = (detail: string, signedOut: SignedOut | null): Outcome => ({ changed: 'not known', id, name, revision: null, told: signingInAgain(signedOut), detail });
+    const notKnown = (detail: string, signedOut: SignedOut | null, told: Told[] = []): Outcome => ({ changed: 'not known', id, name, revision: null, told: [...told, ...signingInAgain(signedOut)], detail });
 
+    // From here, what was sent may be saved: nothing is thrown, and what came of it is given back.
     const sent = await this.send(what, at, bytes, by);
     if (sent.kind === 'unknown') return notKnown(sent.detail, sent.signedOut);
+    if (sent.kind === 'refused') return { changed: 'no', id, name, revision: null, told: sent.told, detail: sent.detail };
     if (sent.kind === 'saved') {
-      checkAnswer(sent, ours, name);
       const detail = `${what}: saved`;
+      if (answeredWrong(sent, ours)) return notKnown(`${detail}, Drive said, with the MD5 ${sent.file.md5Checksum} and not ${ours}`, null, [{ of: 'answerWrong' }]);
       const look = await this.look(id, sent.file, by);
-      if (!('file' in look)) return changed([{ of: 'notLookedAt' }, ...signingInAgain('failed' in look ? look.signedOut : null)], `${detail}; then ${'failed' in look ? look.failed : 'Drive says the file is not there'}`);
+      if ('gone' in look) return changed([{ of: 'leftFolder' }], `${detail}; then Drive says the file is not there`);
+      if ('failed' in look) return changed([{ of: 'notLookedAt' }, ...signingInAgain(look.signedOut)], `${detail}; then ${look.failed}`);
+      const left: Told[] = this.inFolder(look.file) ? [] : [{ of: 'leftFolder' }];
       // Saved, as Drive said: holding other bytes now, it was saved over since.
-      if (look.file.md5Checksum !== ours) return changed([{ of: 'savedOver' }], detail);
-      return changed(DriveStore.between(await this.versions(before, by), before.headRevisionId, look.file.headRevisionId!), detail);
+      if (look.file.md5Checksum !== ours) return changed([{ of: 'savedOver' }, ...left], detail);
+      return changed([...DriveStore.between(await this.versions(before, by), before.headRevisionId, look.file.headRevisionId!), ...left], detail);
     }
     // Lost: what Drive holds now, and the versions since the one looked at, say whether it was saved.
     const look = await this.look(id, null, by);
     if (!('file' in look)) return notKnown(`${sent.detail}; then ${'failed' in look ? look.failed : 'Drive says the file is not there'}`, 'failed' in look ? look.signedOut : null);
-    if (look.file.md5Checksum === ours) return changed(DriveStore.between(await this.versions(before, by), before.headRevisionId, look.file.headRevisionId!), sent.detail);
+    const left: Told[] = this.inFolder(look.file) ? [] : [{ of: 'leftFolder' }];
+    if (look.file.md5Checksum === ours) return changed([...DriveStore.between(await this.versions(before, by), before.headRevisionId, look.file.headRevisionId!), ...left], sent.detail);
     const versions = await this.versions(before, by);
     if (!Array.isArray(versions)) return notKnown(`${sent.detail}; then ${versions.failed}`, versions.signedOut);
     const checked = versions.findIndex((each) => each.id === before.headRevisionId);
     // Without the one looked at among them, which versions came since is not known, and none is taken for it.
     if (checked < 0) return notKnown(`${sent.detail}; then the version looked at is not among those Drive lists`, null);
-    if (versions.slice(checked + 1).some((each) => each.md5Checksum === ours)) return changed([{ of: 'savedOver' }], sent.detail);
+    if (versions.slice(checked + 1).some((each) => each.md5Checksum === ours)) return changed([{ of: 'savedOver' }, ...left], sent.detail);
     return { changed: 'no', id, name, revision: null, told: [], detail: sent.detail };
   }
 
@@ -540,38 +550,33 @@ export class DriveStore implements LessonStore {
       }
       return { changed: 'yes', id, name, revision: ours, told: [...told, ...twins], detail };
     };
-    /** What the file of an id holds, once made: a file that is not what was sent, or not in the folder, is a fault. */
-    const checkMade = (file: DriveFile): void => {
-      if (!file.parents?.includes(this.folder)) throw new Error(`Google Drive says ${name}, as it was made, is not in the folder.`);
-    };
+    /** What more is to be said of a file made, as Drive holds it now: saved over since, or no longer in the folder. */
+    const since = (file: DriveFile): Told[] => [...(file.md5Checksum === ours ? [] : [{ of: 'savedOver' } as const]), ...(this.inFolder(file) ? [] : [{ of: 'leftFolder' } as const])];
 
+    // From here, what was sent may be made: nothing is thrown, and what came of it is given back.
     const sent = await this.send(what, at, bytes, by);
     if (sent.kind === 'unknown') return notKnown(sent.detail, sent.signedOut);
+    if (sent.kind === 'refused') return { changed: 'no', id: null, name, revision: null, told: sent.told, detail: sent.detail };
     if (sent.kind === 'saved') {
-      checkAnswer(sent, ours, name);
       const detail = `${what}: saved`;
       // The id Drive's answer gives is the lesson's, whatever was asked for: Drive does not say that it keeps to the one asked.
       const answered = typeof sent.file.id === 'string' && ID.test(sent.file.id) ? sent.file.id : null;
+      if (answeredWrong(sent, ours)) return { ...notKnown(`${detail}, Drive said, with the MD5 ${sent.file.md5Checksum} and not ${ours}`, null), id: answered, told: [{ of: 'answerWrong' }] };
       const look = await this.look(answered ?? chosen, answered ? sent.file : null, by);
       if (!answered) {
-        // No id in the answer: the one asked for, if Drive made it with that.
-        if ('file' in look && look.file.md5Checksum === ours) {
-          checkMade(look.file);
-          return made(chosen, [], detail);
-        }
+        // No id in the answer: the file of the one asked for, if there is one, is it, however it is now.
+        if ('file' in look) return made(chosen, since(look.file), detail);
         return { changed: 'yes', id: null, name, revision: ours, told: [{ of: 'noId' }, ...signingInAgain('failed' in look ? look.signedOut : null)], detail };
       }
-      if (!('file' in look)) return made(answered, [{ of: 'notLookedAt' }, ...signingInAgain('failed' in look ? look.signedOut : null)], `${detail}; then ${'failed' in look ? look.failed : 'Drive says the file is not there'}`);
-      checkMade(look.file);
-      return made(answered, look.file.md5Checksum === ours ? [] : [{ of: 'savedOver' }], detail);
+      if ('gone' in look) return made(answered, [{ of: 'leftFolder' }], `${detail}; then Drive says the file is not there`);
+      if ('failed' in look) return made(answered, [{ of: 'notLookedAt' }, ...signingInAgain(look.signedOut)], `${detail}; then ${look.failed}`);
+      return made(answered, since(look.file), detail);
     }
-    // Lost: the file of the id asked for is it, if Drive made it so; if there is none, Drive may have made it under another.
+    // Lost: the file of the id asked for is it, if Drive made it so, however it is now: no other can have that id.
+    // If there is none, Drive may have made it under one of its own.
     const look = await this.look(chosen, null, by);
     if ('gone' in look) return notKnown(`${sent.detail}; then there is no file of the id asked for`, null);
     if ('failed' in look) return notKnown(`${sent.detail}; then ${look.failed}`, look.signedOut);
-    checkMade(look.file);
-    // No other file can have the id: holding other than what was sent, it is a fault.
-    if (look.file.md5Checksum !== ours) throw new Error(`Google Drive says the file made as ${name} holds other than what was sent: its MD5 is ${look.file.md5Checksum}.`);
-    return made(chosen, [], sent.detail);
+    return made(chosen, since(look.file), sent.detail);
   }
 }

@@ -291,7 +291,7 @@ describe('a folder in Google Drive', () => {
     const { revision } = await drive.store.read(drive.energy);
     drive.google.misbehave('upload', { status: 403, reason: 'storageQuotaExceeded' });
     expect(((await refusal(drive.store.replace(drive.energy, bytes('changed'), revision))) as Error).message).toBe(
-      'The Google Drive the lessons are in is full, so the server could not save Energy.op, and nothing was saved.',
+      'The Google Drive the lessons are in is full, so Energy.op was not saved.',
     );
     expect(drive.contentsOf('Energy.op').map(text)).toEqual(['energy']);
   });

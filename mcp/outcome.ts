@@ -26,6 +26,14 @@ export type Told =
   | { of: 'twinNotFoundOut' }
   /** It was made, and Drive did not say under which id. */
   | { of: 'noId' }
+  /** Saved, and since put in the bin or moved out of the folder. */
+  | { of: 'leftFolder' }
+  /** Drive's answer to the sending says other bytes were saved than were sent. */
+  | { of: 'answerWrong' }
+  /** Not saved, as the Drive the lessons are in is full. */
+  | { of: 'full' }
+  /** Not saved, as Drive would not take it: with Drive's own words, when it gave them. */
+  | { of: 'refused'; words: string | null }
   /** The server must be signed in again: the words say how. */
   | { of: 'signIn'; words: string };
 
@@ -57,9 +65,24 @@ export function wordsOf(saving: Saving, outcome: Outcome): string {
   const made = saving === 'create_lesson';
   const signIn = outcome.told.find((each) => each.of === 'signIn');
   const first = signIn ? [signIn.words] : [];
-  if (outcome.changed === 'no') return [...first, `Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`].join(' ');
+  const done = made ? 'made' : 'saved';
+  if (outcome.changed === 'no') {
+    const refused = outcome.told.find((each) => each.of === 'refused');
+    const why = outcome.told.some((each) => each.of === 'full')
+      ? `The Google Drive the lessons are in is full, so ${name} was not ${done}.`
+      : refused
+        ? `Google Drive would not let the server ${made ? 'make' : 'save'} ${name}, so it was not ${done}${refused.words ? `: ${refused.words}` : '. Ask again.'}`
+        : signIn
+          ? `So ${made ? `${name} was not made` : 'the change was not saved'}.`
+          : `Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`;
+    return [...first, why].join(' ');
+  }
   if (outcome.changed === 'not known') {
-    const why = signIn ? `the sign-in was turned down part way through ${made ? 'making' : 'saving'} it` : "Google Drive's answer was lost, and what it then held could not be found out in time";
+    const why = signIn
+      ? `the sign-in was turned down part way through ${made ? 'making' : 'saving'} it`
+      : outcome.told.some((each) => each.of === 'answerWrong')
+        ? `Google Drive's answer to the sending says other than was sent was ${done}`
+        : "Google Drive's answer was lost, and what it then held could not be found out in time";
     const after = made
       ? `List the lessons to see. If ${name} is not there, it was not made, and it can be made again as it was. If it was, making it again is refused as a name that is taken, so it is never made twice.`
       : 'Describe the lesson to see. If it is still the revision the change was sent with, the change was not saved, and it can be sent again as it was. If it was saved, sending it again is refused as not that revision, so a change is never made twice.';
@@ -69,7 +92,12 @@ export function wordsOf(saving: Saving, outcome: Outcome): string {
   const words = outcome.told.map((each): string => {
     switch (each.of) {
       case 'signIn':
+      case 'answerWrong':
+      case 'full':
+      case 'refused':
         return '';
+      case 'leftFolder':
+        return `Since it was ${done}, ${name} has been put in the bin, or moved out of the folder, in Google Drive: it is no longer among the lessons. list_lessons gives those there are.`;
       case 'cameBefore':
         return `Another save of ${name} came in Drive at the same moment as this one, just before it, and this one was saved over it. What that save held is not in the lesson now: it is in ${history}, which keeps it for 30 days, or less once the lesson has 100 versions.`;
       case 'savedOver':
