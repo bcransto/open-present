@@ -1691,6 +1691,8 @@ It offers seven tools:
 - **change_lesson**: runs steps on a lesson and saves it over itself, if the lesson is still the
   revision it is given, and gives back the revision it then is. Anything the store knows of the
   save that the caller would want to, such as another save in Drive at the same moment, comes next.
+  Steps that leave the lesson as it was, to the byte, save nothing and log nothing, and the caller
+  is told so.
 - **create_lesson**: makes a new lesson from steps and saves it under a name ending in `.op`, which
   titles it as Save does. A name that is taken, in any capitals, is refused: it never writes over a
   file. It gives back the new lesson's revision.

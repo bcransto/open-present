@@ -574,6 +574,22 @@ test.describe('in ordinary use', () => {
     expect(linesOf(it.changes).at(-1)).toMatchObject({ tool: 'change_lesson', lesson: id, saved: 'not known' });
   });
 
+  test('saves nothing and logs nothing when the steps leave the lesson as it was, and says so', async () => {
+    const id = await idOf(it.client, 'All Objects.op');
+    const revision = await revisionOf(it.client, id);
+    const logged = linesOf(it.changes).length;
+    // Were the store asked, this would say it was saved.
+    it.store.onSaving = () => {
+      throw new Error('the store was asked to save a lesson the steps left as it was');
+    };
+    const result = await call(it.client, 'change_lesson', { lesson: id, revision, steps: [{ do: 'addBlankPage' }, { do: 'undo' }] });
+    const saved = valueOf<{ revision: string }>(result);
+    expect(saved.revision).toBe(revision);
+    expect(JSON.stringify(result.content)).toContain('The steps left All Objects.op as it was, so nothing was saved.');
+    expect(linesOf(it.changes)).toHaveLength(logged);
+    it.store.onSaving = null;
+  });
+
   test("names a lesson saved by the name the store gives for it once saved, as it may have been renamed while the steps ran", async () => {
     const id = await idOf(it.client, 'All Objects.op');
     it.store.onSaving = (outcome) => ({ ...outcome, name: 'Renamed.op' });

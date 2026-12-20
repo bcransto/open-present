@@ -11,6 +11,7 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
+import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { fromJsonSchema } from '@modelcontextprotocol/server';
 import type { CallToolResult, JsonSchemaType, McpServer, jsonSchemaValidator } from '@modelcontextprotocol/server';
@@ -366,6 +367,13 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       if (read.revision !== revision) throw notThatRevision(read.name, revision);
       const outcome = await ask((engine) => engine.run({ steps: checked, start: { lesson: read.bytes }, saveAs: read.name }));
       fitToSave(outcome.saved);
+      // Steps that leave the lesson as it was have nothing to save: no store is asked, as one that was could not
+      // always tell a save of the same bytes from none, and nothing is logged.
+      if (Buffer.from(outcome.saved).equals(Buffer.from(read.bytes))) {
+        const notes: CallToolResult['content'] = [{ type: 'text', text: `The steps left ${read.name} as it was, so nothing was saved.` }];
+        if (asked) notes.push(...(await ask((engine) => engine.withLesson(outcome.saved, density(asked), (lesson) => picturesOf(lesson, asked, limits)))));
+        return { content: [json({ id, name: read.name, revision, steps: outcome.steps, lesson: outcome.lesson }), ...notes] };
+      }
       const { saved, notes } = await afterSaving('change_lesson', await store.replace(id, outcome.saved, revision), checked, outcome.saved, asked, ask);
       // The name the store gives once it is saved, as the lesson may have been renamed while the steps ran.
       return { content: [json({ id, name: saved.name, revision: saved.revision, steps: outcome.steps, lesson: outcome.lesson }), ...notes] };
