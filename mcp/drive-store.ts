@@ -435,8 +435,8 @@ export class DriveStore implements LessonStore {
 
   /**
    * Whether another save came between the version looked at last and this
-   * one's, as the versions say: only when both are among them, in that
-   * order, is it known.
+   * one's, or after this one's, as the versions say: only when both are
+   * among them, in that order, is it known.
    */
   private static between(versions: Version[] | Failed, looked: string, ours: string): Told[] {
     if (!Array.isArray(versions)) return [{ of: 'notFoundOut' }, ...signingInAgain(versions.signedOut)];
@@ -444,7 +444,8 @@ export class DriveStore implements LessonStore {
     const checked = ids.indexOf(looked);
     const at = ids.indexOf(ours);
     if (checked < 0 || at <= checked) return [{ of: 'notFoundOut' }];
-    return at === checked + 1 ? [] : [{ of: 'cameBefore' }];
+    // Any listed after it was saved after it, so that the lesson holds that one now.
+    return [...(at === checked + 1 ? [] : [{ of: 'cameBefore' } as const]), ...(at === ids.length - 1 ? [] : [{ of: 'savedOver' } as const])];
   }
 
   /** Whether a file is in the folder and not in the bin: one of the lessons. */

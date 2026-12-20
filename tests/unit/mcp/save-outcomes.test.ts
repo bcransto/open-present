@@ -87,6 +87,7 @@ const md5 = (words: string): string => createHash('md5').update(bytes(words)).di
 const changing: Row[] = [
   { upload: 'saved with its MD5', look: 'not made', versions: 'as they are', holds: 'what was sent', truth: true, told: 'yes', notes: [] },
   { upload: 'saved with its MD5', look: 'not made', versions: 'another save just before', holds: 'what was sent', truth: true, told: 'yes', notes: ['cameBefore'] },
+  { upload: 'saved with its MD5', look: 'not made', versions: 'another save just after', holds: 'another save', truth: true, told: 'yes', notes: ['savedOver'] },
   { upload: 'saved with its MD5', look: 'not made', versions: 'without the version read', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'] },
   { upload: 'saved with its MD5', look: 'not made', versions: 'unreadable', holds: 'what was sent', truth: true, told: 'yes', notes: ['notFoundOut'] },
   { upload: 'saved with an MD5 not what was sent', look: 'not made', versions: 'not asked', holds: 'what was sent', truth: true, told: 'not known', notes: ['answerWrong'] },
