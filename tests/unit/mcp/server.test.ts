@@ -160,6 +160,17 @@ describe('reached through Cloudflare', () => {
     expect(faults[3]).toContain('was refused, as it comes from a page of "https://somewhere.example".');
   });
 
+  it('refuses a Host that is no name of a host as an ordinary refusal, at either door, before the library sees it', async () => {
+    const { running, door } = await serveTunnel({ host: HOST, port: 0 });
+    for (const host of [`x@${HOST}`, `${HOST}/mcp`, `${HOST}:80:80`, `${HOST}?x`]) {
+      expect((await ask(door, 'tools/list', { host })).status, host).toBe(403);
+    }
+    expect((await ask(running, 'tools/list', { host: 'x@localhost' })).status).toBe(403);
+    expect(faults.length).toBe(5);
+    expect(faults[4]).toContain('A request to the port for this Mac was refused');
+    for (const fault of faults) expect(fault).toMatch(/was refused, as its Host, ".*", is not the name of a host\.$/);
+  });
+
   it('refuses at the door for this Mac anything that came through Cloudflare, or names the public name', async () => {
     const { running } = await serveTunnel();
     expect((await ask(running, 'tools/list', { ...cloudflare, 'cf-access-jwt-assertion': signedIn() })).status).toBe(403);

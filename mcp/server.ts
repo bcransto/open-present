@@ -74,10 +74,16 @@ function markedByCloudflare(request: IncomingMessage, host: string | undefined):
   return Object.keys(request.headers).some((name) => name.startsWith('cf-') || name === 'cdn-loop') || (host !== undefined && hostnameOf(request) === host);
 }
 
-/** The name a request asks for, from its Host, without the port. */
+/**
+ * The name a request asks for, from its Host, without the port; or null for a
+ * Host that is no name of a host and port alone, such as one with a user or a
+ * path in it, which the URL of the request could not be made from.
+ */
 function hostnameOf(request: IncomingMessage): string | null {
+  const host = request.headers.host ?? '';
+  if (!/^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i.test(host)) return null;
   try {
-    return new URL(`http://${request.headers.host ?? ''}`).hostname;
+    return new URL(`http://${host}`).hostname;
   } catch {
     return null;
   }
@@ -253,11 +259,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
    * holds its own connections, up to the most: so those held through the
    * tunnel never keep this Mac's own requests out.
    */
-  const door = async (port: number, answer: (request: IncomingMessage, response: ServerResponse) => void) => {
+  const door = async (port: number, answer: (request: IncomingMessage, response: ServerResponse) => void, as: (request: IncomingMessage) => string) => {
     // Node looks at how long each request has been coming only so often: by default, every thirty seconds.
     const http = createServer({ requestTimeout: limits.sendingSeconds * 1000, headersTimeout: limits.sendingSeconds * 1000, connectionsCheckingInterval: 1000 }, (request, response) => {
       // Answered already, on a connection past the most the door holds: what it sends is not taken.
       if (turnedAway.has(request.socket)) return;
+      // The library would make the request's URL of it, and fail with a fault logged in full, for anyone to cause at will.
+      if (hostnameOf(request) === null) {
+        refusals.write(`${as(request)} was refused, as its Host, ${quoted(request.headers.host)}, is not the name of a host.`);
+        refuse(response, 403, 'The Host of this request is not the name of a host.');
+        return;
+      }
       answer(request, response);
     });
     // Each connection held open holds what has come of its request, and a sender that is slow on purpose
@@ -283,8 +295,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   const doors: Server[] = [];
   try {
-    doors.push(await door(options.port, fromHere));
-    if (options.tunnel) doors.push(await door(options.tunnel.port, throughTunnel(options.tunnel)));
+    doors.push(await door(options.port, fromHere, () => 'A request to the port for this Mac'));
+    if (options.tunnel) doors.push(await door(options.tunnel.port, throughTunnel(options.tunnel), throughCloudflareAs));
   } catch (error) {
     for (const http of doors) http.close();
     await keeper.close();
