@@ -2112,7 +2112,8 @@ call one; and while the team's keys cannot be had, every one is. The keys are fe
 written in, as Cloudflare changes them every six weeks: again after an hour, or for a key it does
 not have, but not more than once in 30 seconds; used for a day at most if Cloudflare cannot be
 reached. Given `--public-host` alone, the server is in set-up mode: at the tunnel's port it only
-lists its tools (`initialize`, `ping`, `tools/list`) and calls none, which is what Cloudflare's
+lists its tools (`initialize`, or `server/discover` as clients of the 2026-07-28 revision begin,
+`ping`, `tools/list`) and calls none, which is what Cloudflare's
 first sync of a new server asks before Access covers the name; what that gives is in this
 repository, which is public. Each request listed so is logged (`... was only given the list of
 tools ...`). Set-up mode is for steps 5 to 9 below and no longer. Each refusal is logged with why,

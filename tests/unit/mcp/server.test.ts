@@ -53,7 +53,12 @@ async function serve(options: Partial<ServerOptions> = {}): Promise<RunningServe
 }
 
 /** Sends one MCP request with the headers given, and gives back the status and the message the answer carries, if any. */
-function ask(to: RunningServer | string, method: string, headers: Record<string, string> = {}): Promise<{ status: number; message: { result?: unknown; error?: { message: string } } | null }> {
+function ask(
+  to: RunningServer | string,
+  method: string,
+  headers: Record<string, string> = {},
+  params: Record<string, unknown> = {},
+): Promise<{ status: number; message: { result?: unknown; error?: { message: string } } | null }> {
   const url = new URL(typeof to === 'string' ? to : to.url);
   return new Promise((done, failed) => {
     const asked = request(
@@ -69,8 +74,18 @@ function ask(to: RunningServer | string, method: string, headers: Record<string,
       },
     );
     asked.on('error', failed);
-    asked.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {} }));
+    asked.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
   });
+}
+
+/**
+ * Asks as a client of the 2026-07-28 revision asks, which begins with
+ * `server/discover` in place of `initialize`: the revision in a header and
+ * in each request's own `_meta`, as the library's client sends them.
+ */
+function askAsOfNow(to: RunningServer | string, method: string, headers: Record<string, string> = {}): ReturnType<typeof ask> {
+  const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'a client', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} };
+  return ask(to, method, { 'mcp-protocol-version': '2026-07-28', 'mcp-method': method, ...headers }, { _meta: meta });
 }
 
 describe('the tools it lists', () => {
@@ -151,6 +166,28 @@ describe('reached through Cloudflare', () => {
     expect((await ask(door, 'tools/call', { host: HOST, 'cf-access-jwt-assertion': signedIn() })).status).toBe(403);
     expect(faults[0]).toContain('was only given the list of tools, as the server was not given --access-team and --access-audience to check its token by.');
     expect(faults[2]).toContain('was refused, as the server was not given --access-team and --access-audience to check its token by, and it asks for "tools/call": without it only the tools are listed.');
+  });
+
+  it('answers a client of the newest revision, which begins with server/discover, as it answers one that begins with initialize, while it has no way to check the token', async () => {
+    const { door } = await serveTunnel({ host: HOST, port: 0 });
+    const discovered = await askAsOfNow(door, 'server/discover', { host: HOST });
+    expect(discovered.status).toBe(200);
+    // No more than initialize gives: the revisions, what it can do, what it says of itself, and how the answer may be kept.
+    const result = discovered.message!.result as Record<string, unknown>;
+    expect(Object.keys(result).sort()).toEqual(['_meta', 'cacheScope', 'capabilities', 'instructions', 'resultType', 'supportedVersions', 'ttlMs']);
+    expect(Object.keys(result._meta as object)).toEqual(['io.modelcontextprotocol/serverInfo']);
+    expect((discovered.message!.result as { supportedVersions: string[] }).supportedVersions).toContain('2026-07-28');
+    const listed = await askAsOfNow(door, 'tools/list', { host: HOST });
+    expect(listed.status).toBe(200);
+    expect((listed.message!.result as { tools: unknown[] }).tools.length).toBe(7);
+    expect((await askAsOfNow(door, 'tools/call', { host: HOST, 'mcp-name': 'list_lessons' })).status).toBe(403);
+    expect(faults[2]).toContain('it asks for "tools/call": without it only the tools are listed.');
+  });
+
+  it('refuses server/discover at the tunnel’s door not signed in, as it refuses everything, once it can check the token', async () => {
+    const { door } = await serveTunnel();
+    expect((await askAsOfNow(door, 'server/discover', { host: HOST, ...cloudflare })).status).toBe(403);
+    expect((await askAsOfNow(door, 'server/discover', { host: HOST, ...cloudflare, 'cf-access-jwt-assertion': signedIn() })).status).toBe(200);
   });
 
   it('writes what a caller sent into the log quoted, so that no line of the log can be forged', async () => {

@@ -106,11 +106,15 @@ function placeRefusal(request: IncomingMessage, tunnel: NonNullable<ServerOption
  * check Access's token, as while Cloudflare is being set up: to begin and to
  * list the tools, which is all that Cloudflare's first sync of the server
  * asks, and which comes before the Access application, and so its audience
- * tag, is there. What that gives is in the repository, which is public: no
- * lesson, and nothing of this Mac. Once the token can be checked, nothing at
- * all is taken without it.
+ * tag, is there. A client of the 2026-07-28 revision begins with
+ * `server/discover` where one of an earlier revision begins with
+ * `initialize`, and is given the same: the revisions served, what the server
+ * can do and its instructions. It takes a refusal of it as final, falling
+ * back to `initialize` only on an answer that is not 401 or 403. What all
+ * this gives is in the repository, which is public: no lesson, and nothing of
+ * this Mac. Once the token can be checked, nothing at all is taken without it.
  */
-const LISTING = new Set(['initialize', 'notifications/initialized', 'ping', 'tools/list']);
+const LISTING = new Set(['initialize', 'notifications/initialized', 'server/discover', 'ping', 'tools/list']);
 
 export interface RunningServer {
   /** Where an MCP client on this Mac reaches it. */
