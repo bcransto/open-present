@@ -1,8 +1,8 @@
 /**
  * What the app remembers on this Mac that belongs to no lesson and to no one
  * window: whether the revealer is on, the colour and width each holder of a
- * pen draws with, and highlights with, the eraser's size, which of the side panels are hidden,
- * which add-ons have been turned on, and the settings.
+ * pen draws with, and highlights with, which of the side panels are hidden,
+ * which add-ons have been turned on, and the settings, the eraser's size among them.
  *
  * It is kept in the browser's local storage, which every window of the app
  * shares and which outlasts them all. The autosaved copy of a lesson would
@@ -19,14 +19,19 @@
  * next opened.
  */
 
-import { DEFAULT_ERASER, DEFAULT_INK_STYLES, eraserRefused, penRefused } from '../model';
+import { DEFAULT_INK_STYLES, penRefused } from '../model';
 import type { InkStyles, InkTool, PenStyle, PenStyles } from '../model';
 import { BOTH_PANELS } from '../panels';
 import type { PanelSide, PanelsShown } from '../panels';
 import type { KeptSettings } from '../settings';
 
 const ADDONS_KEY = 'openpresent.addons';
+/**
+ * Where the eraser's size was kept before it was a setting, and what it is kept by now. What is still kept the old
+ * way is read as the setting until the settings are next kept, which takes it away.
+ */
 const ERASER_KEY = 'openpresent.eraser';
+const ERASER_SETTING = 'eraser.size';
 /** The sides whose panel is hidden, as a list. While both show nothing is kept. */
 const PANELS_KEY = 'openpresent.panels';
 /** Where each tool that draws ink has its holders' colours and widths kept. The pen's are where they were before there was a highlighter. */
@@ -128,36 +133,6 @@ export function rememberInkStyles(styles: InkStyles, storage: () => KeptOnThisMa
 }
 
 /**
- * The eraser's size when it was last changed, in any window on this Mac. With
- * nothing kept, with something that cannot be read, or with a size the
- * eraser does not have, by the model's rule, it is the size it starts at.
- *
- * @param storage gives the browser's local storage: `() => localStorage`
- */
-export function eraserAsLeft(storage: () => KeptOnThisMac): number {
-  try {
-    const kept: unknown = JSON.parse(storage().getItem(ERASER_KEY) ?? 'null');
-    return eraserRefused(kept) === null ? (kept as number) : DEFAULT_ERASER;
-  } catch {
-    // Without the browser's storage, or with something unreadable in it, the eraser starts as new.
-    return DEFAULT_ERASER;
-  }
-}
-
-/**
- * Remembers the eraser's size, for the next window that starts.
- *
- * @param storage gives the browser's local storage: `() => localStorage`
- */
-export function rememberEraser(size: number, storage: () => KeptOnThisMac): void {
-  try {
-    storage().setItem(ERASER_KEY, JSON.stringify(size));
-  } catch {
-    // Nothing to be done: it will not be remembered.
-  }
-}
-
-/**
  * Which side panels showed when one was last hidden or shown, in any window
  * on this Mac. A panel shows unless what was kept says plainly that it is
  * hidden: so both show with nothing kept, or with something that cannot be read.
@@ -226,12 +201,20 @@ export function rememberAddons(names: readonly string[], storage: () => KeptOnTh
  * @param storage gives the browser's local storage: `() => localStorage`
  */
 export function settingsAsLeft(storage: () => KeptOnThisMac): KeptSettings {
+  let settings: KeptSettings = {};
   try {
     const kept: unknown = JSON.parse(storage().getItem(SETTINGS_KEY) ?? '{}');
-    return typeof kept === 'object' && kept !== null && !Array.isArray(kept) ? (kept as KeptSettings) : {};
+    if (typeof kept === 'object' && kept !== null && !Array.isArray(kept)) settings = kept as KeptSettings;
   } catch {
     // Without the browser's storage, or with something unreadable in it, every setting is its default.
-    return {};
+  }
+  if (Object.hasOwn(settings, ERASER_SETTING)) return settings;
+  try {
+    const eraser = storage().getItem(ERASER_KEY);
+    return eraser === null ? settings : { ...settings, [ERASER_SETTING]: JSON.parse(eraser) as unknown };
+  } catch {
+    // The size kept the old way is lost, and the eraser is Medium.
+    return settings;
   }
 }
 
@@ -244,6 +227,8 @@ export function rememberSettings(kept: KeptSettings, storage: () => KeptOnThisMa
   try {
     if (Object.keys(kept).length > 0) storage().setItem(SETTINGS_KEY, JSON.stringify(kept));
     else storage().removeItem(SETTINGS_KEY);
+    // The eraser's size is among them now, so what was kept of it the old way is no longer what it is.
+    storage().removeItem(ERASER_KEY);
   } catch {
     // Nothing to be done: they will not be remembered.
   }

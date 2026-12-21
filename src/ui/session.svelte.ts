@@ -14,7 +14,6 @@ import type {
 import {
   COVERS_ALL,
   CommandError,
-  DEFAULT_ERASER,
   DEFAULT_INK_STYLES,
   DEFAULT_PAINT,
   HAND,
@@ -28,7 +27,6 @@ import {
   clipOfItem,
   coveredBy,
   edit,
-  eraserRefused,
   findObject,
   groupedWith,
   hasAction,
@@ -69,7 +67,7 @@ import type {
 } from '../model';
 import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
-import { NEW_TEXT_BOX_WIDTH } from '../settings/core';
+import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
 import type { Elsewhere, KeepNew } from './elsewhere';
 import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
@@ -82,8 +80,6 @@ export interface SessionOptions {
   revealer?: boolean;
   /** The colour and width each holder of a pen draws with, and highlights with, as they were left on this Mac. Left out, all start the same. */
   inkStyles?: InkStyles;
-  /** The eraser's size, as it was left on this Mac. Left out, it starts at the size every eraser starts at. */
-  eraser?: number;
   /** This Mac's settings. */
   settings: Settings;
 }
@@ -151,8 +147,6 @@ export class Session implements Workspace {
   #inkStyles = $state.raw<InkStyles>(DEFAULT_INK_STYLES);
   /** Who pressed last: the hand on the mouse, or a holder that an add-on has named. */
   #penHolder = $state<PenHolder>(HAND);
-  /** The eraser's size. Like the pens, it is not the window's to keep: whoever makes the session says how it starts, and reads `eraser` to remember it. */
-  #eraser = $state(DEFAULT_ERASER);
   #selection = $state.raw<readonly string[]>([]);
   /**
    * The row the selection was last chosen by, in the Layers panel, with the selection that left.
@@ -181,7 +175,6 @@ export class Session implements Workspace {
     this.#settings = options.settings;
     this.#revealer = options.revealer ?? false;
     this.#inkStyles = options.inkStyles ?? DEFAULT_INK_STYLES;
-    this.#eraser = options.eraser ?? DEFAULT_ERASER;
     this.#stopListening = this.#listen();
   }
 
@@ -565,12 +558,12 @@ export class Session implements Workspace {
 
   /** How far the eraser reaches from its middle, in points on the page, in both modes: one of its sizes, and the same whoever holds it. */
   get eraser(): number {
-    return this.#eraser;
+    return this.#settings.value(ERASER_SIZE);
   }
 
-  /** Gives the eraser a size. One it does not have, by the model's rule, is not taken. */
+  /** Gives the eraser a size, which is this Mac's setting. One it does not have, among the model's sizes, is not taken. */
   setEraser(size: number): void {
-    if (eraserRefused(size) === null) this.#eraser = size;
+    this.#settings.set(ERASER_SIZE, size);
   }
 
   // ---- Tools and selection ----

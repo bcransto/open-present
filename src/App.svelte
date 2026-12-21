@@ -14,10 +14,8 @@
   import type { MenuItem } from './addons';
   import { withBothPanelsToggled, withPanelToggled } from './panels';
   import {
-    eraserAsLeft,
     inkStylesAsLeft,
     panelsAsLeft,
-    rememberEraser,
     rememberInkStyles,
     rememberPanels,
     rememberRevealer,
@@ -52,8 +50,6 @@
     revealer: revealerWasOn(() => localStorage),
     // So is what the pen and the highlighter draw with, for each who draws.
     inkStyles: inkStylesAsLeft(() => localStorage),
-    // And the eraser's size.
-    eraser: eraserAsLeft(() => localStorage),
     settings,
   });
   const files = new Files(session);
@@ -194,7 +190,6 @@
   // Whether the revealer is on is remembered on this Mac, apart from any lesson.
   $effect(() => rememberRevealer(session.revealer, () => localStorage));
   $effect(() => rememberInkStyles(session.inkStyles, () => localStorage));
-  $effect(() => rememberEraser(session.eraser, () => localStorage));
   $effect(() => rememberPanels(panels, () => localStorage));
 
   // The window's title, which Chrome shows in the app window's title bar.

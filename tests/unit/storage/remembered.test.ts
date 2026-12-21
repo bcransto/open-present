@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ERASER, DEFAULT_INK_STYLES } from '../../../src/model';
+import { DEFAULT_INK_STYLES } from '../../../src/model';
 import { BOTH_PANELS } from '../../../src/panels';
 import {
-  eraserAsLeft,
   inkStylesAsLeft,
   panelsAsLeft,
-  rememberEraser,
   rememberInkStyles,
   rememberPanels,
   rememberRevealer,
@@ -141,28 +139,6 @@ describe('what the pen and the highlighter draw with, as remembered on this Mac'
   });
 });
 
-describe('the eraser’s size, as remembered on this Mac', () => {
-  it('is the one it starts at when nothing has been remembered', () => {
-    expect(eraserAsLeft(() => storage())).toBe(DEFAULT_ERASER);
-  });
-
-  it('is what was remembered, and leaves whatever else is kept there alone', () => {
-    const kept = storage({ 'openpresent.revealer': 'on' });
-    rememberEraser(24, () => kept);
-    expect(eraserAsLeft(() => kept)).toBe(24);
-    expect(kept.held).toEqual({ 'openpresent.revealer': 'on', 'openpresent.eraser': '24' });
-  });
-
-  it('is the one it starts at when what was kept is not a size the eraser has, or cannot be read', () => {
-    for (const held of ['7', '"10"', 'big', 'null', '']) expect(eraserAsLeft(() => storage({ 'openpresent.eraser': held })), held).toBe(DEFAULT_ERASER);
-  });
-
-  it('does without the browser’s storage where a page may not use it', () => {
-    expect(eraserAsLeft(refused)).toBe(DEFAULT_ERASER);
-    expect(() => rememberEraser(4, refused)).not.toThrow();
-  });
-});
-
 describe('which side panels show, as remembered on this Mac', () => {
   it('is both when nothing has been remembered', () => {
     expect(panelsAsLeft(() => storage())).toEqual(BOTH_PANELS);
@@ -226,6 +202,25 @@ describe('the settings, as kept on this Mac', () => {
     for (const held of ['', 'not json', 'null', '7', '"text"', '[0.75]', '{"text.newBoxWidth":']) {
       expect(settingsAsLeft(() => storage({ 'openpresent.settings': held })), held).toEqual({});
     }
+  });
+
+  it('take the eraser’s size from where it was kept before it was a setting, as it was kept, while they hold none of their own', () => {
+    expect(settingsAsLeft(() => storage({ 'openpresent.eraser': '24' }))).toEqual({ 'eraser.size': 24 });
+    expect(settingsAsLeft(() => storage({ 'openpresent.eraser': '7', 'openpresent.settings': '{"text.newBoxWidth":1}' }))).toEqual({
+      'text.newBoxWidth': 1,
+      'eraser.size': 7,
+    });
+    expect(settingsAsLeft(() => storage({ 'openpresent.eraser': 'big' }))).toEqual({});
+    // A size kept since, Medium among them, which is kept as none, is the setting's own.
+    expect(settingsAsLeft(() => storage({ 'openpresent.eraser': '24', 'openpresent.settings': '{"eraser.size":4}' }))).toEqual({ 'eraser.size': 4 });
+  });
+
+  it('take away the eraser’s size kept before it was a setting once they are kept, so that it is not read again over one put back to its default', () => {
+    const kept = storage({ 'openpresent.eraser': '24' });
+    rememberSettings({ 'eraser.size': 24 }, () => kept);
+    rememberSettings({}, () => kept);
+    expect(kept.held).toEqual({});
+    expect(settingsAsLeft(() => kept)).toEqual({});
   });
 
   it('do without the browser’s storage where a page may not use it', () => {

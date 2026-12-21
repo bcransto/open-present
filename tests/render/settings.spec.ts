@@ -100,6 +100,36 @@ test.describe('the Settings screen', () => {
   });
 });
 
+test.describe('the eraser’s size', () => {
+  const eraserSize = (page: Page) => dialog(page).getByRole('combobox', { name: 'Size of the eraser' });
+  const sizeButton = (page: Page, name: string) => page.getByRole('region', { name: 'Eraser' }).getByRole('group', { name: 'Eraser size' }).getByRole('button', { name });
+
+  test('is a setting, the same one the eraser’s own buttons choose', async ({ page }) => {
+    await openSettings(page);
+    await expect(eraserSize(page).locator('option:checked')).toHaveText('Medium');
+    await eraserSize(page).selectOption('Large');
+    await dialog(page).getByRole('button', { name: 'Done' }).click();
+    await page.keyboard.press('e');
+    await expect(sizeButton(page, 'Large')).toHaveAttribute('aria-pressed', 'true');
+
+    await sizeButton(page, 'Small').click();
+    await openSettings(page);
+    await expect(eraserSize(page).locator('option:checked')).toHaveText('Small');
+    await dialog(page).getByRole('button', { name: 'Use the default for Size of the eraser' }).click();
+    await page.keyboard.press('Escape');
+    await expect(sizeButton(page, 'Medium')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('kept on this Mac before it was a setting is kept as the setting', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('openpresent.eraser', '24'));
+    await page.reload();
+    await page.keyboard.press('e');
+    await expect(sizeButton(page, 'Large')).toHaveAttribute('aria-pressed', 'true');
+    await openSettings(page);
+    await expect(eraserSize(page).locator('option:checked')).toHaveText('Large');
+  });
+});
+
 test.describe('a settings file', () => {
   const importer = (page: Page) => dialog(page).getByLabel('Settings file to import');
   const said = (page: Page) => dialog(page).getByRole('status');
