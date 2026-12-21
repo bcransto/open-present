@@ -15,7 +15,8 @@
  *
  * What an add-on may do to the app is what a `Host` lets it: use the session
  * as the app's own buttons do, keep a lesson somewhere of its own
- * (`ui/elsewhere.ts`), and put items in the File menu. Whatever else
+ * (`ui/elsewhere.ts`), put items in the File menu, and add settings of its
+ * own to the Settings screen, defined as the app's own are. Whatever else
  * it needs, it listens for on the window itself, and stops when it is
  * stopped.
  */

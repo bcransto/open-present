@@ -7,6 +7,7 @@
  * Which add-ons there are is in `index.ts`.
  */
 
+import type { Setting, SettingValue } from '../settings';
 import { addonsTurnedOn, rememberAddons } from '../storage/remembered';
 import type { KeptOnThisMac } from '../storage/remembered';
 
@@ -16,11 +17,31 @@ export interface MenuItem {
   run(): void | Promise<void>;
 }
 
+/** As much of the app's settings as add-ons are given. */
+export interface SettingsDoor {
+  /**
+   * Adds settings to those the Settings screen lists, defined as the app's own are. Thrown if any would be refused
+   * among those there are already, as for a name that is taken.
+   *
+   * @returns takes them away again
+   */
+  add(settings: readonly Setting[]): () => void;
+  value<V extends SettingValue>(setting: Setting<V>): V;
+}
+
 /** The app, as much as an add-on is given of it. */
 export interface Host<S> {
   session: S;
   /** Puts an item in the File menu, which is there for as long as the add-on is on. */
   addFileMenuItem(item: MenuItem): void;
+  /**
+   * Adds settings of the add-on's own, which the Settings screen lists for as long as it is on. What is kept for them
+   * is kept while it is off. Each name begins with the add-on's name and a dot, so that no add-on's can be taken for
+   * the app's own or another's: a list that breaks that, or the rules every setting keeps to, is thrown.
+   */
+  addSettings(settings: readonly Setting[]): void;
+  /** What a setting is now, by what is kept for it: its default unless that is one of its values. */
+  settingValue<V extends SettingValue>(setting: Setting<V>): V;
   /**
    * Stores the window's lesson in the browser now, changes and all, as it is stored when the window closes.
    * For an add-on about to send the page somewhere it will come back from.
@@ -59,12 +80,15 @@ export interface AddonsIn<S> {
   storage: () => KeptOnThisMac;
   /** Stores the window's lesson in the browser now. Resolves to false if it could not be stored. */
   keepLesson(): Promise<boolean>;
+  settings: SettingsDoor;
 }
 
 interface Running<S> {
   listed: Listed<S>;
   on: boolean;
   items: MenuItem[];
+  /** Takes away the settings it added. */
+  unsettle: (() => void)[];
   stop: (() => void) | null;
 }
 
@@ -77,7 +101,7 @@ interface Running<S> {
  */
 export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): () => void {
   const wasOn = addonsTurnedOn(app.storage);
-  const all: Running<S>[] = addons.filter((listed) => listed.possible()).map((listed) => ({ listed, on: false, items: [], stop: null }));
+  const all: Running<S>[] = addons.filter((listed) => listed.possible()).map((listed) => ({ listed, on: false, items: [], unsettle: [], stop: null }));
   /** True for an add-on that has an item in the File menu now: one the page's address asks for has none until it is on. */
   const offered = (addon: Running<S>): boolean => addon.on || !addon.listed.wanted;
   let stopped = false;
@@ -117,6 +141,13 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
         addon.items.push(item);
         show();
       },
+      addSettings: (settings) => {
+        const prefix = `${addon.listed.name}.`;
+        const stray = settings.find((setting) => !setting.name.startsWith(prefix));
+        if (stray) throw new Error(`The add-on ${addon.listed.name} gave a setting the name ${stray.name}, which does not begin with ${addon.listed.name} and a dot.`);
+        addon.unsettle.push(app.settings.add(settings));
+      },
+      settingValue: (setting) => app.settings.value(setting),
     });
   };
   const turnOff = (addon: Running<S>): void => {
@@ -124,6 +155,7 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     addon.stop?.();
     addon.stop = null;
     addon.items = [];
+    for (const unsettle of addon.unsettle.splice(0)) unsettle();
     show();
   };
 

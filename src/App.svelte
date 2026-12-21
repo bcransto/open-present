@@ -94,6 +94,7 @@
         showFileMenuItems: (items) => (fileMenuExtras = items),
         storage: () => localStorage,
         keepLesson: () => autosaver.keep(),
+        settings,
       });
     });
 

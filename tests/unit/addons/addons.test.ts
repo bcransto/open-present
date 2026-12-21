@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { runAddons } from '../../../src/addons/run';
 import type * as Run from '../../../src/addons/run';
+import { settingValue, settingsRefused } from '../../../src/settings';
+import type { KeptSettings, Setting } from '../../../src/settings';
+import { CORE_SETTINGS } from '../../../src/settings/core';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
 // The session is nothing to the code that runs add-ons, so here it is nothing.
@@ -49,9 +52,39 @@ function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: strin
       // Fetching an add-on takes a moment.
       await new Promise((resolve) => setTimeout(resolve));
     },
-    in: { session: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept, keepLesson: async () => true },
+    in: { session: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept, keepLesson: async () => true, settings: settings() },
   };
 }
+
+/**
+ * The app's settings, by the rules the window's own keep them by: the app's own, and those added since, with what
+ * is kept for each read by the one rule.
+ */
+function settings(kept: KeptSettings = {}): Run.SettingsDoor & { list: () => readonly Setting[] } {
+  let added: (readonly Setting[])[] = [];
+  const list = (): readonly Setting[] => [...CORE_SETTINGS, ...added.flat()];
+  return {
+    list,
+    add: (more) => {
+      const refused = settingsRefused([...list(), ...more]);
+      if (refused) throw new Error(refused);
+      added = [...added, more];
+      return () => void (added = added.filter((each) => each !== more));
+    },
+    value: (setting) => settingValue(setting, kept),
+  };
+}
+
+/** A setting an add-on named Pens could have. */
+const presses: Setting<string> = {
+  name: 'Pens.press',
+  label: 'A press of the button',
+  choices: [
+    { value: 'undo', label: 'Undo' },
+    { value: 'next', label: 'Next page' },
+  ],
+  default: 'undo',
+};
 
 describe('add-ons', () => {
   it('are off, unfetched, and offered in the File menu, until one is turned on', async () => {
@@ -157,5 +190,67 @@ describe('add-ons', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(window.menu()).toEqual(['Turn On Pens']);
     expect(kept.kept['openpresent.addons']).toBe('["Pens"]');
+  });
+});
+
+describe('an add-on’s settings', () => {
+  /** An add-on named Pens with settings of its own, which writes down what they were when it started. */
+  function withSettings(own: readonly Setting[]): Listed & { log: string[] } {
+    const log: string[] = [];
+    const start: Addon = (host) => {
+      try {
+        host.addSettings(own);
+        log.push(`started with ${own.map((setting) => `${setting.name} = ${String(host.settingValue(setting))}`).join(', ')}`);
+      } catch (error) {
+        log.push(`refused: ${(error as Error).message}`);
+      }
+      return () => {};
+    };
+    return { log, name: 'Pens', label: 'Pens', possible: () => true, load: async () => start };
+  }
+
+  it('are added to the app’s own through the same door while it is on, read with what is kept for them, and go when it is turned off', async () => {
+    const pens = withSettings([presses]);
+    const window = app(storage());
+    const door = settings({ 'Pens.press': 'next' });
+    startAddons({ ...window.in, settings: door }, [pens]);
+    expect(door.list()).toEqual(CORE_SETTINGS);
+
+    await window.choose('Turn On Pens');
+    expect(pens.log).toEqual(['started with Pens.press = next']);
+    expect(door.list()).toEqual([...CORE_SETTINGS, presses]);
+
+    await window.choose('Turn Off Pens');
+    expect(door.list()).toEqual(CORE_SETTINGS);
+  });
+
+  it('are read as their default where nothing is kept for them, or what is kept is not one of their values', async () => {
+    for (const kept of [{}, { 'Pens.press': 'redo' }]) {
+      const pens = withSettings([presses]);
+      const window = app(storage());
+      startAddons({ ...window.in, settings: settings(kept) }, [pens]);
+      await window.choose('Turn On Pens');
+      expect(pens.log).toEqual(['started with Pens.press = undo']);
+    }
+  });
+
+  it('are refused, and none of them added, unless each name begins with the add-on’s own name and a dot', async () => {
+    for (const name of ['press', 'Pensive.press', 'text.newBoxWidth']) {
+      const pens = withSettings([{ ...presses, name: `${presses.name}.too` }, { ...presses, name }]);
+      const window = app(storage());
+      const door = settings();
+      startAddons({ ...window.in, settings: door }, [pens]);
+      await window.choose('Turn On Pens');
+      expect(pens.log).toEqual([`refused: The add-on Pens gave a setting the name ${name}, which does not begin with Pens and a dot.`]);
+      expect(door.list()).toEqual(CORE_SETTINGS);
+    }
+  });
+
+  it('are refused by the same rule as the app’s own, such as for a default that is not one of their values', async () => {
+    const pens = withSettings([{ ...presses, default: 'redo' }]);
+    const window = app(storage());
+    startAddons(window.in, [pens]);
+    await window.choose('Turn On Pens');
+    expect(pens.log).toEqual(['refused: The setting Pens.press has a default that is not one of its choices.']);
   });
 });

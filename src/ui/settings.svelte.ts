@@ -2,11 +2,14 @@ import { settingValue, settingsRefused, withSetting, withoutSetting } from '../s
 import type { KeptSettings, Setting, SettingValue } from '../settings';
 
 /**
- * The settings in force in this window, and what is kept for them. The rules are in `src/settings/`; this holds them
- * where Svelte can watch them, and keeps each change on this Mac as it is made.
+ * The settings in force in this window, and what is kept for them: the app's own, and those of the add-ons that are
+ * on. The rules are in `src/settings/`; this holds them where Svelte can watch them, and keeps each change on this
+ * Mac as it is made.
  */
 export class Settings {
   readonly #own: readonly Setting[];
+  /** The lists added since, as by the add-ons that are on, in the order they were added. */
+  #added = $state.raw<ReadonlyArray<readonly Setting[]>>([]);
   #kept = $state.raw<KeptSettings>({});
   readonly #remember: (kept: KeptSettings) => void;
 
@@ -23,9 +26,25 @@ export class Settings {
     this.#remember = remember;
   }
 
-  /** Every setting in force, in the order the Settings screen lists them. */
+  /** Every setting in force, the app's own first, in the order the Settings screen lists them. */
   get list(): readonly Setting[] {
-    return this.#own;
+    return [...this.#own, ...this.#added.flat()];
+  }
+
+  /**
+   * Adds settings that are not the app's own, such as an add-on's, listed after the app's own until they are taken
+   * away. What is kept for them is kept either way. A list that would give a name twice, or breaks another rule every
+   * setting keeps to, is a fault in whatever added it, and is thrown.
+   *
+   * @returns takes them away again
+   */
+  add(settings: readonly Setting[]): () => void {
+    const refused = settingsRefused([...this.list, ...settings]);
+    if (refused) throw new Error(refused);
+    this.#added = [...this.#added, settings];
+    return () => {
+      this.#added = this.#added.filter((each) => each !== settings);
+    };
   }
 
   value<V extends SettingValue>(setting: Setting<V>): V {
