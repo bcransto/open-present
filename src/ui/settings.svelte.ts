@@ -2,6 +2,8 @@ import { settingValue, settingsRefused, withSetting, withoutSetting } from '../s
 import type { KeptSettings, Setting, SettingValue } from '../settings';
 import { LARGEST_SETTINGS_FILE, NOT_SETTINGS, readSettingsFile, settingsFile } from '../settings/file';
 import type { ReadSettings } from '../settings/file';
+import { changeSettings, rememberSettings, settingsAsLeft } from '../storage/remembered';
+import type { KeptOnThisMac } from '../storage/remembered';
 
 /**
  * The settings in force in this window, and what is kept for them: the app's own, and those of the add-ons that are
@@ -13,19 +15,18 @@ export class Settings {
   /** The lists added since, as by the add-ons that are on, in the order they were added. */
   #added = $state.raw<ReadonlyArray<readonly Setting[]>>([]);
   #kept = $state.raw<KeptSettings>({});
-  readonly #remember: (kept: KeptSettings) => void;
+  readonly #storage: () => KeptOnThisMac;
 
   /**
    * @param own the app's own settings
-   * @param kept what was kept on this Mac when the window opened
-   * @param remember keeps on this Mac what is kept, once it changes
+   * @param storage gives the browser's local storage, where they are kept: `() => localStorage`
    */
-  constructor(own: readonly Setting[], kept: KeptSettings, remember: (kept: KeptSettings) => void) {
+  constructor(own: readonly Setting[], storage: () => KeptOnThisMac) {
     const refused = settingsRefused(own);
     if (refused) throw new Error(refused);
     this.#own = own;
-    this.#kept = kept;
-    this.#remember = remember;
+    this.#storage = storage;
+    this.#kept = settingsAsLeft(storage);
   }
 
   /** Every setting in force, the app's own first, in the order the Settings screen lists them. */
@@ -53,15 +54,15 @@ export class Settings {
     return settingValue(setting, this.#kept);
   }
 
-  /** Changes a setting. A value it may not have is not taken. */
+  /** Changes a setting, and that one alone of what is kept on this Mac. A value it may not have is not taken. */
   set<V extends SettingValue>(setting: Setting<V>, value: V): void {
-    const kept = withSetting(this.#kept, setting, value);
-    if (kept) this.#keep(kept);
+    if (withSetting(this.#kept, setting, value) === null) return;
+    this.#change((kept) => withSetting(kept, setting, value)!);
   }
 
-  /** Puts a setting back to its default. */
+  /** Puts a setting back to its default, and that one alone of what is kept on this Mac. */
   reset(setting: Setting): void {
-    this.#keep(withoutSetting(this.#kept, setting));
+    this.#change((kept) => withoutSetting(kept, setting));
   }
 
   /** What is kept, as a settings file to take to another Mac. */
@@ -73,12 +74,15 @@ export class Settings {
   async import(file: Blob): Promise<ReadSettings | { refused: string }> {
     if (file.size > LARGEST_SETTINGS_FILE) return { refused: NOT_SETTINGS };
     const read = readSettingsFile(await file.text(), this.list);
-    if ('kept' in read) this.#keep(read.kept);
+    if ('kept' in read) {
+      // A file is all the settings of the Mac it came from, so it takes the place of all that is kept here.
+      this.#kept = read.kept;
+      rememberSettings(read.kept, this.#storage);
+    }
     return read;
   }
 
-  #keep(kept: KeptSettings): void {
-    this.#kept = kept;
-    this.#remember(kept);
+  #change(change: (kept: KeptSettings) => KeptSettings): void {
+    this.#kept = changeSettings(change, this.#kept, this.#storage).kept;
   }
 }

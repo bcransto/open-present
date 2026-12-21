@@ -100,6 +100,22 @@ test.describe('the Settings screen', () => {
   });
 });
 
+test.describe('two windows open at once', () => {
+  test('keep each other’s changes', async ({ page, context }) => {
+    const other = await context.newPage();
+    await other.goto('./');
+    await openSettings(page);
+    await dialog(page).getByRole('combobox', { name: 'Size of the eraser' }).selectOption('Large');
+    // The other window opened before the eraser was changed.
+    await openSettings(other);
+    await boxWidth(other).selectOption('A quarter of the page');
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('openpresent.settings')))!)).toEqual({
+      'eraser.size': 24,
+      'text.newBoxWidth': 0.25,
+    });
+  });
+});
+
 test.describe('the eraser’s size', () => {
   const eraserSize = (page: Page) => dialog(page).getByRole('combobox', { name: 'Size of the eraser' });
   const sizeButton = (page: Page, name: string) => page.getByRole('region', { name: 'Eraser' }).getByRole('group', { name: 'Eraser size' }).getByRole('button', { name });

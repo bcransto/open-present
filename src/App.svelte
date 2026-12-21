@@ -19,9 +19,7 @@
     rememberInkStyles,
     rememberPanels,
     rememberRevealer,
-    rememberSettings,
     revealerWasOn,
-    settingsAsLeft,
   } from './storage/remembered';
   import { CORE_SETTINGS } from './settings/core';
   import { Autosaver } from './ui/autosaver';
@@ -39,7 +37,7 @@
   // The page area, which moves the selection with the arrow keys.
   let stage: ReturnType<typeof PageStage>;
   // The settings are about this Mac and the teacher's hands, and not about any lesson. Each change is kept at once.
-  const settings = new Settings(CORE_SETTINGS, settingsAsLeft(() => localStorage), (kept) => rememberSettings(kept, () => localStorage));
+  const settings = new Settings(CORE_SETTINGS, () => localStorage);
   let settingsDialog: ReturnType<typeof SettingsDialog>;
   const session = new Session({
     measureText(text, pageWidth) {

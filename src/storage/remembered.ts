@@ -202,36 +202,75 @@ export function rememberAddons(names: readonly string[], storage: () => KeptOnTh
  * @param storage gives the browser's local storage: `() => localStorage`
  */
 export function settingsAsLeft(storage: () => KeptOnThisMac): KeptSettings {
-  let settings: KeptSettings = {};
   try {
-    const kept: unknown = JSON.parse(storage().getItem(SETTINGS_KEY) ?? '{}');
+    return settingsIn(storage());
+  } catch {
+    // Without the browser's storage every setting is its default.
+    return {};
+  }
+}
+
+/** What is kept for the settings in the browser's storage. Thrown only where the storage cannot be used. */
+function settingsIn(store: KeptOnThisMac): KeptSettings {
+  let settings: KeptSettings = {};
+  const text = store.getItem(SETTINGS_KEY);
+  try {
+    const kept: unknown = JSON.parse(text ?? '{}');
     if (typeof kept === 'object' && kept !== null && !Array.isArray(kept)) settings = kept as KeptSettings;
   } catch {
-    // Without the browser's storage, or with something unreadable in it, every setting is its default.
+    // Something unreadable is as nothing kept, and the next change is kept over it.
   }
   if (Object.hasOwn(settings, ERASER_SIZE.name)) return settings;
+  const eraser = store.getItem(ERASER_KEY);
   try {
-    const eraser: unknown = JSON.parse(storage().getItem(ERASER_KEY) ?? 'null');
     // Taken as a change to the setting: Medium, its default, is kept as nothing, and what is no size of its is not kept.
-    return withSetting(settings, ERASER_SIZE, eraser as number) ?? settings;
+    return withSetting(settings, ERASER_SIZE, JSON.parse(eraser ?? 'null') as number) ?? settings;
   } catch {
-    // The size kept the old way is lost, and the eraser is Medium.
+    // The size kept the old way cannot be read, and the eraser is Medium.
     return settings;
   }
 }
 
 /**
- * Keeps what is kept for the settings, for the next window that starts.
+ * Changes the settings kept on this Mac, making the change to what is kept there now and not to what one window
+ * read when it opened, so that two windows open at once do not lose each other's changes. Where the storage cannot
+ * be read, the change is made to what the window has.
+ *
+ * @param change what the change makes of what is kept
+ * @param here what the window has
+ * @param storage gives the browser's local storage: `() => localStorage`
+ * @returns what is kept once changed, and whether the browser's storage took it: when it did not, the change holds
+ *   only for the window it was made in
+ */
+export function changeSettings(
+  change: (kept: KeptSettings) => KeptSettings,
+  here: KeptSettings,
+  storage: () => KeptOnThisMac,
+): { kept: KeptSettings; keptOnThisMac: boolean } {
+  let now = here;
+  try {
+    now = settingsIn(storage());
+  } catch {
+    // Nothing can be kept either, as `rememberSettings` will find.
+  }
+  const kept = change(now);
+  return { kept, keptOnThisMac: rememberSettings(kept, storage) };
+}
+
+/**
+ * Keeps what is kept for the settings, all of it, for the next window that starts.
  *
  * @param storage gives the browser's local storage: `() => localStorage`
+ * @returns false where the browser's storage would not take them, as when it is full or may not be used
  */
-export function rememberSettings(kept: KeptSettings, storage: () => KeptOnThisMac): void {
+export function rememberSettings(kept: KeptSettings, storage: () => KeptOnThisMac): boolean {
   try {
     if (Object.keys(kept).length > 0) storage().setItem(SETTINGS_KEY, JSON.stringify(kept));
     else storage().removeItem(SETTINGS_KEY);
     // The eraser's size is among them now, so what was kept of it the old way is no longer what it is.
     storage().removeItem(ERASER_KEY);
+    return true;
   } catch {
-    // Nothing to be done: they will not be remembered.
+    return false;
   }
 }

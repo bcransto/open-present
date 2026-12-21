@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_INK_STYLES } from '../../../src/model';
 import { BOTH_PANELS } from '../../../src/panels';
+import { withSetting } from '../../../src/settings';
+import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../../../src/settings/core';
 import {
   inkStylesAsLeft,
   panelsAsLeft,
   rememberInkStyles,
   rememberPanels,
   rememberRevealer,
+  changeSettings,
   rememberSettings,
   revealerWasOn,
   settingsAsLeft,
@@ -243,3 +246,51 @@ describe('the settings, as kept on this Mac', () => {
     expect(() => rememberSettings({}, refused)).not.toThrow();
   });
 });
+
+describe('a setting changed in one window', () => {
+  it('is made to what is kept on this Mac now, so that two windows open at once keep each other’s changes', () => {
+    const kept = storage();
+    // Each window read what was kept when it opened, before either changed anything.
+    const first = settingsAsLeft(() => kept);
+    const second = settingsAsLeft(() => kept);
+    const large = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, first, () => kept);
+    expect(large).toEqual({ kept: { 'eraser.size': 24 }, keptOnThisMac: true });
+    const wide = changeSettings((settings) => withSetting(settings, NEW_TEXT_BOX_WIDTH, 1)!, second, () => kept);
+    expect(wide).toEqual({ kept: { 'eraser.size': 24, 'text.newBoxWidth': 1 }, keptOnThisMac: true });
+    expect(settingsAsLeft(() => kept)).toEqual({ 'eraser.size': 24, 'text.newBoxWidth': 1 });
+  });
+
+  it('takes away from what is kept only the setting put back, and leaves another window’s', () => {
+    const kept = storage({ 'openpresent.settings': '{"eraser.size":24,"text.newBoxWidth":1}' });
+    const back = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 10)!, { 'eraser.size': 24 }, () => kept);
+    expect(back).toEqual({ kept: { 'text.newBoxWidth': 1 }, keptOnThisMac: true });
+  });
+
+  it('is made to what the window has, and said not to be kept, where the browser’s storage cannot be used', () => {
+    expect(changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, { 'text.newBoxWidth': 1 }, refused)).toEqual({
+      kept: { 'text.newBoxWidth': 1, 'eraser.size': 24 },
+      keptOnThisMac: false,
+    });
+  });
+
+  it('is said not to be kept when the browser’s storage will not take it, as when it is full', () => {
+    const full: KeptOnThisMac = {
+      ...storage({ 'openpresent.settings': '{"text.newBoxWidth":1}' }),
+      setItem: () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      },
+    };
+    expect(changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, {}, () => full)).toEqual({
+      kept: { 'text.newBoxWidth': 1, 'eraser.size': 24 },
+      keptOnThisMac: false,
+    });
+  });
+});
+
+describe('the settings kept whole', () => {
+  it('say whether the browser’s storage took them', () => {
+    expect(rememberSettings({ 'eraser.size': 24 }, () => storage())).toBe(true);
+    expect(rememberSettings({ 'eraser.size': 24 }, refused)).toBe(false);
+  });
+});
+
