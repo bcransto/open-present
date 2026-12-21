@@ -603,7 +603,8 @@ covered.
 **Settings.** **Settings…** in the File menu opens a screen of the choices that are about this Mac
 and the teacher's hands rather than a lesson: how wide a new text box is and how big the eraser is.
 None is saved in a lesson. Each is a list to choose from, and takes effect at once, and **Use
-Default** beside it puts it back. They are kept on this Mac for every window that starts after.
+Default** beside it puts it back. They are kept on this Mac, and a change made in one window is
+made in every other window of the app at once, which also keeps the changes the others made.
 **Export** saves them as `OpenPresent Settings.json`, where Chrome saves what it downloads, and
 **Import** reads such a file, so that the work Mac and the home Mac can match. An import makes this
 Mac's settings those in the file: a setting the file leaves out, or gives a value it cannot have,
@@ -1190,7 +1191,9 @@ still says what a new text box's widths are (`TEXT_BOX_SHARES` and `DEFAULT_TEXT
 `src/model/text.ts`) and what the eraser's sizes are. The model reads no settings: a new box's share
 of its page is given to `newTextBoxWidth` and `addText`, which the Text tool asks the session for,
 and the command line tool's steps always give the default. The settings are kept in the browser's
-storage under one name, `openpresent.settings` (`src/storage/remembered.ts`), and a file is written
+storage under one name, `openpresent.settings` (`src/storage/remembered.ts`). A change is made to
+what is kept there at that moment, `changeSettings`, and not to what the window read when it opened,
+and each window follows the browser's `storage` event to show what another kept. A file is written
 and read in `src/settings/file.ts`. An add-on's settings come in by the same door, `addSettings` on
 its `Host`, each named with the add-on's name and a dot first, and `src/addons/run.ts` takes them
 away when it is turned off, without the app knowing any add-on.
@@ -2596,9 +2599,6 @@ Not built in the library: folders inside the folder, searching, and putting the 
 of your own: they are in order of their names. An item is not changed in place: it is saved again
 under its name, or its file is opened as a lesson. The panel does not rename or remove a file it
 cannot read as an item. Nothing ships with the app.
-
-Not built: a change of a setting reaching windows that are already open. Each takes it when it is
-next opened.
 
 Not built: two Epson pens writing at the same time. They take turns.
 

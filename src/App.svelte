@@ -79,6 +79,8 @@
     // Add-ons are extras for one setup or another, each off until it is turned on. The app is whole without them.
     // They start once this window's lesson is back, so that bringing it back does not undo what one of them did,
     // such as a lesson it opened or a notice it showed.
+    // What another window changes in the settings is what this one shows and does too.
+    const stopFollowing = settings.follow();
     let stopAddons = (): void => {};
     let closed = false;
     void autosaver.start().finally(() => {
@@ -164,6 +166,7 @@
     window.addEventListener('drop', refuseDrop);
 
     return () => {
+      stopFollowing();
       stopShortcuts();
       closed = true;
       stopAddons();

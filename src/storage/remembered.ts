@@ -232,6 +232,14 @@ function settingsIn(store: KeptOnThisMac): KeptSettings {
 }
 
 /**
+ * True if a change another window made to the browser's storage, by the key it changed, may have changed the
+ * settings: a change to where they are kept, or the storage cleared, which the browser tells without a key.
+ */
+export function settingsChangedBy(key: string | null): boolean {
+  return key === null || key === SETTINGS_KEY;
+}
+
+/**
  * Changes the settings kept on this Mac, making the change to what is kept there now and not to what one window
  * read when it opened, so that two windows open at once do not lose each other's changes. Where the storage cannot
  * be read, the change is made to what the window has.

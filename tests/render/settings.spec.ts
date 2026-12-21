@@ -114,6 +114,19 @@ test.describe('two windows open at once', () => {
       'text.newBoxWidth': 0.25,
     });
   });
+
+  test('each show at once what the other set, on the Settings screen and in what it does', async ({ page, context }) => {
+    const other = await context.newPage();
+    await other.goto('./');
+    await openSettings(other);
+    await openSettings(page);
+    await boxWidth(page).selectOption('Three quarters of the page');
+    await dialog(page).getByRole('combobox', { name: 'Size of the eraser' }).selectOption('Large');
+    await expect(chosen(other)).toHaveText('Three quarters of the page');
+    await expect(dialog(other).getByRole('combobox', { name: 'Size of the eraser' }).locator('option:checked')).toHaveText('Large');
+    await dialog(other).getByRole('button', { name: 'Done' }).click();
+    expect(await newBoxShare(other)).toBeCloseTo(0.75, 2);
+  });
 });
 
 test.describe('the eraser’s size', () => {

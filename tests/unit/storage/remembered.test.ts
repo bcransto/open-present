@@ -12,6 +12,7 @@ import {
   changeSettings,
   rememberSettings,
   revealerWasOn,
+  settingsChangedBy,
   settingsAsLeft,
 } from '../../../src/storage/remembered';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
@@ -291,6 +292,19 @@ describe('the settings kept whole', () => {
   it('say whether the browser’s storage took them', () => {
     expect(rememberSettings({ 'eraser.size': 24 }, () => storage())).toBe(true);
     expect(rememberSettings({ 'eraser.size': 24 }, refused)).toBe(false);
+  });
+});
+
+describe('a change to the browser’s storage that another window made', () => {
+  it('is a change to the settings when it is to where they are kept, or clears the storage', () => {
+    expect(settingsChangedBy('openpresent.settings')).toBe(true);
+    expect(settingsChangedBy(null)).toBe(true);
+  });
+
+  it('is not one when it is to anything else kept there', () => {
+    for (const key of ['openpresent.revealer', 'openpresent.pens', 'openpresent.eraser', 'openpresent.settings.other', '']) {
+      expect(settingsChangedBy(key), key).toBe(false);
+    }
   });
 });
 

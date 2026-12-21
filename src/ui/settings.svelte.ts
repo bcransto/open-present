@@ -2,7 +2,7 @@ import { settingValue, settingsRefused, withSetting, withoutSetting } from '../s
 import type { KeptSettings, Setting, SettingValue } from '../settings';
 import { LARGEST_SETTINGS_FILE, NOT_SETTINGS, readSettingsFile, settingsFile } from '../settings/file';
 import type { ReadSettings } from '../settings/file';
-import { changeSettings, rememberSettings, settingsAsLeft } from '../storage/remembered';
+import { changeSettings, rememberSettings, settingsAsLeft, settingsChangedBy } from '../storage/remembered';
 import type { KeptOnThisMac } from '../storage/remembered';
 
 /**
@@ -27,6 +27,21 @@ export class Settings {
     this.#own = own;
     this.#storage = storage;
     this.#kept = settingsAsLeft(storage);
+  }
+
+  /**
+   * Follows the changes other windows make to the settings, so that every window shows and does what is kept on this
+   * Mac, and none exports what it read when it opened. The browser tells every window of a change but the one that
+   * made it.
+   *
+   * @returns stops following them
+   */
+  follow(): () => void {
+    const changed = (event: StorageEvent): void => {
+      if (settingsChangedBy(event.key)) this.#kept = settingsAsLeft(this.#storage);
+    };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
   }
 
   /** Every setting in force, the app's own first, in the order the Settings screen lists them. */
