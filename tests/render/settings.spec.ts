@@ -83,6 +83,27 @@ test.describe('the Settings screen', () => {
     await expect(dialog(page)).toBeHidden();
   });
 
+  test('gives the window its shortcuts back once closed, by Done or by Esc, and is not closed by a click outside it', async ({ page }) => {
+    const tool = page.locator('.op-viewport');
+    await openSettings(page);
+    await dialog(page).getByRole('button', { name: 'Done' }).click();
+    await page.keyboard.press('t');
+    await expect(tool).toHaveAttribute('data-tool', 'text');
+
+    await openSettings(page);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('e');
+    await expect(tool).toHaveAttribute('data-tool', 'eraser');
+
+    // Every change is made at once, so a click outside it would lose nothing; it is left open all the same, so that a
+    // click meant for it that misses does not take it away.
+    await openSettings(page);
+    await page.mouse.click(5, 450);
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press('h');
+    await expect(tool).toHaveAttribute('data-tool', 'eraser');
+  });
+
   test('shows the default for a value kept on this Mac that is not one the setting may have, and the app opens as ever', async ({ page }) => {
     await page.evaluate(() => localStorage.setItem('openpresent.settings', JSON.stringify({ 'text.newBoxWidth': 0.6, 'gone.addon': 1 })));
     await page.reload();
