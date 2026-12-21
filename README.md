@@ -612,8 +612,10 @@ goes back to its default, and the screen names any it gave a value it cannot hav
 holds for settings this Mac has nothing for now, such as an add-on's that is off, is kept as it is.
 A file that is not a settings file, is damaged or is of another version is not imported, and nothing
 changes, and the screen says which; so is a file over a mebibyte, which is not read, as it is too
-large to be one. The screen is worked by mouse or keyboard, and while it is open the
-app's shortcuts are off: `Esc` closes it.
+large to be one. Where this Mac's storage will not take the settings, as when it is full, the screen
+says that they hold in this window alone until it is closed. The screen is worked by mouse or
+keyboard, and while it is open every key is its own, so neither the app's shortcuts nor a polygon
+being drawn beneath it take one: **Done** or `Esc` closes it, and a click outside it does not.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
