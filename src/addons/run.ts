@@ -138,10 +138,13 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     if (stopped || !addon.on || addon.stop) return;
     const run = {};
     addon.run = run;
+    /** True until this start is over, as when the add-on is turned off: what it adds then, nothing would take away. */
+    const running = (): boolean => addon.run === run;
     const host: Host<S> = {
       session: app.session,
       keepLesson: () => app.keepLesson(),
       addFileMenuItem: (item) => {
+        if (!running()) return;
         addon.items.push(item);
         show();
       },
@@ -149,8 +152,7 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
         const prefix = `${addon.listed.name}.`;
         const stray = settings.find((setting) => !setting.name.startsWith(prefix));
         if (stray) throw new Error(`The add-on ${addon.listed.name} gave a setting the name ${stray.name}, which does not begin with ${addon.listed.name} and a dot.`);
-        // Once this start is over, as when the add-on has been turned off, there would be nothing to take them away.
-        if (addon.run !== run) return;
+        if (!running()) return;
         addon.unsettle.push(app.settings.add(settings));
       },
       settingValue: (setting) => app.settings.value(setting),

@@ -193,6 +193,16 @@ describe('add-ons', () => {
   });
 });
 
+/** An add-on named Pens that keeps what it is given, to use after it has started, as one that waits on a device does. */
+function keeping(): Listed & { hosts: Run.Host<Session>[] } {
+  const hosts: Run.Host<Session>[] = [];
+  const start: Addon = (host) => {
+    hosts.push(host);
+    return () => {};
+  };
+  return { hosts, name: 'Pens', label: 'Pens', possible: () => true, load: async () => start };
+}
+
 describe('an add-on’s settings', () => {
   /** An add-on named Pens with settings of its own, which writes down what they were when it started. */
   function withSettings(own: readonly Setting[]): Listed & { log: string[] } {
@@ -254,16 +264,6 @@ describe('an add-on’s settings', () => {
     expect(pens.log).toEqual(['refused: The setting Pens.press has a default that is not one of its choices.']);
   });
 
-  /** An add-on named Pens that keeps what it is given, to use after it has started, as one that waits on a device does. */
-  function keeping(): Listed & { hosts: Run.Host<Session>[] } {
-    const hosts: Run.Host<Session>[] = [];
-    const start: Addon = (host) => {
-      hosts.push(host);
-      return () => {};
-    };
-    return { hosts, name: 'Pens', label: 'Pens', possible: () => true, load: async () => start };
-  }
-
   it('added once it has been turned off are not added', async () => {
     const pens = keeping();
     const window = app(storage());
@@ -316,3 +316,27 @@ describe('an add-on’s settings', () => {
   });
 });
 
+describe('an add-on’s items in the File menu', () => {
+  it('put there once it has been turned off are not put there', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    startAddons(window.in, [pens]);
+    await window.choose('Turn On Pens');
+    await window.choose('Turn Off Pens');
+    pens.hosts[0]!.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
+    expect(window.menu()).toEqual(['Turn On Pens']);
+  });
+
+  it('put there by a start that has been turned off are not put there when it is turned on again, and that start’s own are', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    startAddons(window.in, [pens]);
+    await window.choose('Turn On Pens');
+    await window.choose('Turn Off Pens');
+    await window.choose('Turn On Pens');
+    pens.hosts[0]!.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
+    expect(window.menu()).toEqual(['Turn Off Pens']);
+    pens.hosts[1]!.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
+    expect(window.menu()).toEqual(['Choose Projector…', 'Turn Off Pens']);
+  });
+});
