@@ -204,15 +204,29 @@ describe('the settings, as kept on this Mac', () => {
     }
   });
 
-  it('take the eraser’s size from where it was kept before it was a setting, as it was kept, while they hold none of their own', () => {
+  it('take the eraser’s size from where it was kept before it was a setting, by the setting’s rule, while they hold none of their own', () => {
     expect(settingsAsLeft(() => storage({ 'openpresent.eraser': '24' }))).toEqual({ 'eraser.size': 24 });
-    expect(settingsAsLeft(() => storage({ 'openpresent.eraser': '7', 'openpresent.settings': '{"text.newBoxWidth":1}' }))).toEqual({
+    expect(settingsAsLeft(() => storage({ 'openpresent.eraser': '4', 'openpresent.settings': '{"text.newBoxWidth":1}' }))).toEqual({
       'text.newBoxWidth': 1,
-      'eraser.size': 7,
+      'eraser.size': 4,
     });
-    expect(settingsAsLeft(() => storage({ 'openpresent.eraser': 'big' }))).toEqual({});
     // A size kept since, Medium among them, which is kept as none, is the setting's own.
     expect(settingsAsLeft(() => storage({ 'openpresent.eraser': '24', 'openpresent.settings': '{"eraser.size":4}' }))).toEqual({ 'eraser.size': 4 });
+  });
+
+  it('take nothing from where the eraser’s size was kept before for Medium, which is its default, or for what is no size it has', () => {
+    for (const held of ['10', '7', '"24"', 'big', 'null', '']) {
+      expect(settingsAsLeft(() => storage({ 'openpresent.eraser': held })), held).toEqual({});
+      expect(settingsAsLeft(() => storage({ 'openpresent.eraser': held, 'openpresent.settings': '{"text.newBoxWidth":1}' })), held).toEqual({
+        'text.newBoxWidth': 1,
+      });
+    }
+  });
+
+  it('keep nothing for the eraser at Medium once a Mac whose size was kept the old way keeps its settings', () => {
+    const kept = storage({ 'openpresent.eraser': '10' });
+    rememberSettings({ ...settingsAsLeft(() => kept), 'text.newBoxWidth': 1 }, () => kept);
+    expect(kept.held).toEqual({ 'openpresent.settings': '{"text.newBoxWidth":1}' });
   });
 
   it('take away the eraser’s size kept before it was a setting once they are kept, so that it is not read again over one put back to its default', () => {

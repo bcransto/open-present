@@ -23,15 +23,16 @@ import { DEFAULT_INK_STYLES, penRefused } from '../model';
 import type { InkStyles, InkTool, PenStyle, PenStyles } from '../model';
 import { BOTH_PANELS } from '../panels';
 import type { PanelSide, PanelsShown } from '../panels';
+import { withSetting } from '../settings';
 import type { KeptSettings } from '../settings';
+import { ERASER_SIZE } from '../settings/core';
 
 const ADDONS_KEY = 'openpresent.addons';
 /**
- * Where the eraser's size was kept before it was a setting, and what it is kept by now. What is still kept the old
- * way is read as the setting until the settings are next kept, which takes it away.
+ * Where the eraser's size was kept before it was a setting. What is still kept there is read as the setting, by its
+ * rule, until the settings are next kept, which takes it away.
  */
 const ERASER_KEY = 'openpresent.eraser';
-const ERASER_SETTING = 'eraser.size';
 /** The sides whose panel is hidden, as a list. While both show nothing is kept. */
 const PANELS_KEY = 'openpresent.panels';
 /** Where each tool that draws ink has its holders' colours and widths kept. The pen's are where they were before there was a highlighter. */
@@ -208,10 +209,11 @@ export function settingsAsLeft(storage: () => KeptOnThisMac): KeptSettings {
   } catch {
     // Without the browser's storage, or with something unreadable in it, every setting is its default.
   }
-  if (Object.hasOwn(settings, ERASER_SETTING)) return settings;
+  if (Object.hasOwn(settings, ERASER_SIZE.name)) return settings;
   try {
-    const eraser = storage().getItem(ERASER_KEY);
-    return eraser === null ? settings : { ...settings, [ERASER_SETTING]: JSON.parse(eraser) as unknown };
+    const eraser: unknown = JSON.parse(storage().getItem(ERASER_KEY) ?? 'null');
+    // Taken as a change to the setting: Medium, its default, is kept as nothing, and what is no size of its is not kept.
+    return withSetting(settings, ERASER_SIZE, eraser as number) ?? settings;
   } catch {
     // The size kept the old way is lost, and the eraser is Medium.
     return settings;
