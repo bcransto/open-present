@@ -5,6 +5,7 @@
   import LayersPanel from './ui/LayersPanel.svelte';
   import LibraryPanel from './ui/LibraryPanel.svelte';
   import Notice from './ui/Notice.svelte';
+  import SettingsDialog from './ui/SettingsDialog.svelte';
   import PanelEdge from './ui/PanelEdge.svelte';
   import PageStage from './ui/PageStage.svelte';
   import ToolStrip from './ui/ToolStrip.svelte';
@@ -20,9 +21,11 @@
     rememberInkStyles,
     rememberPanels,
     rememberRevealer,
+    rememberSettings,
     revealerWasOn,
     settingsAsLeft,
   } from './storage/remembered';
+  import { CORE_SETTINGS } from './settings/core';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
@@ -37,6 +40,9 @@
   let pageView: PageView | null = null;
   // The page area, which moves the selection with the arrow keys.
   let stage: ReturnType<typeof PageStage>;
+  // The settings are about this Mac and the teacher's hands, and not about any lesson. Each change is kept at once.
+  const settings = new Settings(CORE_SETTINGS, settingsAsLeft(() => localStorage), (kept) => rememberSettings(kept, () => localStorage));
+  let settingsDialog: ReturnType<typeof SettingsDialog>;
   const session = new Session({
     measureText(text, pageWidth) {
       if (!pageView) throw new Error('Text was measured before there was a page to draw it on.');
@@ -48,8 +54,7 @@
     inkStyles: inkStylesAsLeft(() => localStorage),
     // And the eraser's size.
     eraser: eraserAsLeft(() => localStorage),
-    // And the settings, which are about this Mac and the teacher's hands, and not about any lesson.
-    settings: new Settings(settingsAsLeft(() => localStorage)),
+    settings,
   });
   const files = new Files(session);
   const pictures = new Pictures(session);
@@ -203,7 +208,7 @@
      Either panel can be hidden, which leaves a narrow strip to show it again by.
      While teaching, both panels go, and the page has the room. -->
 <div class="window" data-mode={session.mode} data-left={panels.left ? 'shown' : 'hidden'} data-right={panels.right ? 'shown' : 'hidden'}>
-  <TopBar {session} {files} {fileMenuExtras} libraryOpen={libraryOpen && panels.left} ontogglelibrary={toggleLibrary} />
+  <TopBar {session} {files} {fileMenuExtras} libraryOpen={libraryOpen && panels.left} ontogglelibrary={toggleLibrary} onopensettings={() => settingsDialog.open()} />
   {#if session.mode === 'prep'}
     {#if panels.left}
       {#if libraryOpen}
@@ -224,6 +229,7 @@
   {/if}
   <ToolStrip {session} {pictures} />
   <Notice {session} />
+  <SettingsDialog bind:this={settingsDialog} {settings} />
 </div>
 
 <style>

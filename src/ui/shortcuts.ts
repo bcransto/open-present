@@ -49,6 +49,12 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
     released();
   };
 
+  /**
+   * True while a screen such as Settings is open over the window. The window takes no keys then, and its shortcuts
+   * none either: a key pressed there is the screen's, and Esc closes it.
+   */
+  const screenOpen = (): boolean => document.querySelector('dialog:modal') !== null;
+
   /** What the window is doing, as an event aimed at this target finds it. */
   const contextAt = (target: EventTarget | null): KeyContext => {
     const now = context();
@@ -58,6 +64,7 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
   const onKeyDown = (event: KeyboardEvent): void => {
     // Another key ends what the last one was doing, before it does anything itself.
     if (event.key !== down && !MODIFIERS.has(event.key)) letGo();
+    if (screenOpen()) return;
     const action = actionFor(event, contextAt(event.target));
     if (!action) return;
     event.preventDefault();
@@ -73,6 +80,7 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
   const onClipboard = (event: ClipboardEvent): void => {
     // It may have come from the browser's menu, with no key pressed to end what the last one was doing.
     letGo();
+    if (screenOpen()) return;
     const action = clipboardActionFor(event.type as ClipboardEventName, contextAt(event.target));
     if (!action || !event.clipboardData) return;
     // The app's own copy or paste takes the place of the browser's. A copy that puts nothing on the clipboard leaves it as it was.

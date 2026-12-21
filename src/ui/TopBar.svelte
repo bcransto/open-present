@@ -15,16 +15,18 @@
     libraryOpen: boolean;
     /** Told when the Library button is pressed. */
     ontogglelibrary: () => void;
+    /** Told when Settings is chosen in the File menu. */
+    onopensettings: () => void;
   }
 
-  let { session, files, fileMenuExtras = [], libraryOpen, ontogglelibrary }: Props = $props();
+  let { session, files, fileMenuExtras = [], libraryOpen, ontogglelibrary, onopensettings }: Props = $props();
 
   const pageNumber = $derived(session.pageIndex + 1);
 </script>
 
 <header class="bar" data-mode={session.mode}>
   <div class="start">
-    <FileMenu {session} {files} extras={fileMenuExtras} />
+    <FileMenu {session} {files} extras={fileMenuExtras} {onopensettings} />
     <!-- Pages are rearranged while preparing a lesson, not while giving it. -->
     {#if session.mode === 'prep'}
       <PageMenu {session} />

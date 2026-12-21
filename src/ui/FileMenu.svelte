@@ -5,8 +5,16 @@
   import type { Files } from './files';
   import type { Session } from './session.svelte';
 
-  // `extras` are the items for add-ons. They come last.
-  let { session, files, extras = [] }: { session: Session; files: Files; extras?: readonly MenuItem[] } = $props();
+  interface Props {
+    session: Session;
+    files: Files;
+    /** The items for add-ons. They come last. */
+    extras?: readonly MenuItem[];
+    /** Told when Settings is chosen. */
+    onopensettings: () => void;
+  }
+
+  let { session, files, extras = [], onopensettings }: Props = $props();
 
   let pdfPicker: HTMLInputElement;
 
@@ -51,6 +59,8 @@
     </button>
     <hr />
     <button type="button" role="menuitem" disabled={!session.canResetLesson} onclick={() => choose(resetLesson)}>Reset Lesson for the Next Class…</button>
+    <hr />
+    <button type="button" role="menuitem" onclick={() => choose(onopensettings)}>Settings…</button>
     {#if extras.length > 0}
       <hr />
       {#each extras as item (item.label)}

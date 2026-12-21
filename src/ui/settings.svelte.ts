@@ -1,19 +1,50 @@
-import { settingValue } from '../settings';
+import { settingValue, settingsRefused, withSetting, withoutSetting } from '../settings';
 import type { KeptSettings, Setting, SettingValue } from '../settings';
 
 /**
  * The settings in force in this window, and what is kept for them. The rules are in `src/settings/`; this holds them
- * where Svelte can watch them.
+ * where Svelte can watch them, and keeps each change on this Mac as it is made.
  */
 export class Settings {
+  readonly #own: readonly Setting[];
   #kept = $state.raw<KeptSettings>({});
+  readonly #remember: (kept: KeptSettings) => void;
 
-  /** @param kept what was kept on this Mac when the window opened */
-  constructor(kept: KeptSettings) {
+  /**
+   * @param own the app's own settings
+   * @param kept what was kept on this Mac when the window opened
+   * @param remember keeps on this Mac what is kept, once it changes
+   */
+  constructor(own: readonly Setting[], kept: KeptSettings, remember: (kept: KeptSettings) => void) {
+    const refused = settingsRefused(own);
+    if (refused) throw new Error(refused);
+    this.#own = own;
     this.#kept = kept;
+    this.#remember = remember;
+  }
+
+  /** Every setting in force, in the order the Settings screen lists them. */
+  get list(): readonly Setting[] {
+    return this.#own;
   }
 
   value<V extends SettingValue>(setting: Setting<V>): V {
     return settingValue(setting, this.#kept);
+  }
+
+  /** Changes a setting. A value it may not have is not taken. */
+  set<V extends SettingValue>(setting: Setting<V>, value: V): void {
+    const kept = withSetting(this.#kept, setting, value);
+    if (kept) this.#keep(kept);
+  }
+
+  /** Puts a setting back to its default. */
+  reset(setting: Setting): void {
+    this.#keep(withoutSetting(this.#kept, setting));
+  }
+
+  #keep(kept: KeptSettings): void {
+    this.#kept = kept;
+    this.#remember(kept);
   }
 }
