@@ -15,13 +15,8 @@ import type { KeptSettings, Setting } from '.';
 const KIND = 'settings';
 /** The one shape of the file there is yet. A file of another is not read. */
 const VERSION = 1;
-/**
- * The most a settings file can be, in bytes, and far more than one ever is. A larger file is not one, and is refused
- * without being read, so that choosing a film by mistake cannot hold the window up.
- */
-export const LARGEST_SETTINGS_FILE = 1024 * 1024;
-/** Why a file is refused that is not a settings file at all. */
-export const NOT_SETTINGS = 'This is not an OpenPresent settings file.';
+/** The most a settings file can be, in bytes, and far more than one ever is. */
+const LARGEST = 1024 * 1024;
 
 /** What a settings file says once read: what to keep on this Mac in place of what is kept there now, and what of it was not taken. */
 export interface ReadSettings {
@@ -36,6 +31,15 @@ export interface ReadSettings {
 /** What is kept on this Mac, as a settings file. */
 export function settingsFile(kept: KeptSettings): string {
   return `${JSON.stringify({ openpresent: KIND, version: VERSION, settings: kept }, null, 2)}\n`;
+}
+
+/**
+ * Why a file of this many bytes is not imported, in words for the teacher, or `null` if it may be read. A larger file
+ * than a settings file can be is refused before it is read, so that choosing a film by mistake cannot hold the
+ * window up.
+ */
+export function settingsFileSizeRefused(bytes: number): string | null {
+  return bytes > LARGEST ? 'This file is too large to be a settings file, which is never more than a mebibyte.' : null;
 }
 
 /**
@@ -54,7 +58,7 @@ export function readSettingsFile(text: string, settings: readonly Setting[]): Re
     file = null;
   }
   if (typeof file !== 'object' || file === null || (file as { openpresent?: unknown }).openpresent !== KIND) {
-    return { refused: NOT_SETTINGS };
+    return { refused: 'This is not an OpenPresent settings file.' };
   }
   const { version, settings: given } = file as { version?: unknown; settings?: unknown };
   if (version !== VERSION) return { refused: 'This settings file is of a kind this version of OpenPresent cannot read.' };

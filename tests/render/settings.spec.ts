@@ -242,6 +242,8 @@ test.describe('a settings file', () => {
   test('too large to be one is refused without being read', async ({ page }) => {
     await openSettings(page);
     await importer(page).setInputFiles({ name: 'Big.json', mimeType: 'application/json', buffer: Buffer.alloc(1024 * 1024 + 1, 32) });
-    await expect(said(page)).toHaveText('“Big.json” was not imported. This is not an OpenPresent settings file. Nothing was changed.');
+    await expect(said(page)).toHaveText(
+      '“Big.json” was not imported. This file is too large to be a settings file, which is never more than a mebibyte. Nothing was changed.',
+    );
   });
 });

@@ -610,8 +610,9 @@ made in every other window of the app at once, which also keeps the changes the 
 Mac's settings those in the file: a setting the file leaves out, or gives a value it cannot have,
 goes back to its default, and the screen names any it gave a value it cannot have. What the file
 holds for settings this Mac has nothing for now, such as an add-on's that is off, is kept as it is.
-A file that is not a settings file, is damaged, is of another version or is over a mebibyte is not
-imported, and nothing changes. The screen is worked by mouse or keyboard, and while it is open the
+A file that is not a settings file, is damaged or is of another version is not imported, and nothing
+changes, and the screen says which; so is a file over a mebibyte, which is not read, as it is too
+large to be one. The screen is worked by mouse or keyboard, and while it is open the
 app's shortcuts are off: `Esc` closes it.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each

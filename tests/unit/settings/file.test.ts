@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSettingsFile, settingsFile } from '../../../src/settings/file';
+import { readSettingsFile, settingsFile, settingsFileSizeRefused } from '../../../src/settings/file';
 import type { Setting } from '../../../src/settings';
 
 const size: Setting<number> = {
@@ -92,3 +92,15 @@ describe('importing a settings file', () => {
     expect(readSettingsFile(file({}), [named])).toEqual({ kept: {}, notTaken: [], unknown: [] });
   });
 });
+
+describe('the size of a file to import', () => {
+  it('is up to a mebibyte, far more than a settings file ever is', () => {
+    expect(settingsFileSizeRefused(0)).toBeNull();
+    expect(settingsFileSizeRefused(1024 * 1024)).toBeNull();
+  });
+
+  it('is refused past that, for its size, so that a large file chosen by mistake is never read', () => {
+    expect(settingsFileSizeRefused(1024 * 1024 + 1)).toBe('This file is too large to be a settings file, which is never more than a mebibyte.');
+  });
+});
+

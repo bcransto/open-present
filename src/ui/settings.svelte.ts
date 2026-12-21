@@ -1,6 +1,6 @@
 import { settingValue, settingsRefused, withSetting, withoutSetting } from '../settings';
 import type { KeptSettings, Setting, SettingValue } from '../settings';
-import { LARGEST_SETTINGS_FILE, NOT_SETTINGS, readSettingsFile, settingsFile } from '../settings/file';
+import { readSettingsFile, settingsFile, settingsFileSizeRefused } from '../settings/file';
 import type { ReadSettings } from '../settings/file';
 import { changeSettings, rememberSettings, settingsAsLeft, settingsChangedBy } from '../storage/remembered';
 import type { KeptOnThisMac } from '../storage/remembered';
@@ -87,7 +87,8 @@ export class Settings {
 
   /** Reads a settings file, and keeps what it says in place of all that was kept, unless it is refused. */
   async import(file: Blob): Promise<ReadSettings | { refused: string }> {
-    if (file.size > LARGEST_SETTINGS_FILE) return { refused: NOT_SETTINGS };
+    const tooLarge = settingsFileSizeRefused(file.size);
+    if (tooLarge) return { refused: tooLarge };
     const read = readSettingsFile(await file.text(), this.list);
     if ('kept' in read) {
       // A file is all the settings of the Mac it came from, so it takes the place of all that is kept here.
