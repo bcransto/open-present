@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { runAddons } from '../../../src/addons/run';
 import type * as Run from '../../../src/addons/run';
 import { settingValue, settingsRefused } from '../../../src/settings';
@@ -253,4 +253,66 @@ describe('an add-on’s settings', () => {
     await window.choose('Turn On Pens');
     expect(pens.log).toEqual(['refused: The setting Pens.press has a default that is not one of its choices.']);
   });
+
+  /** An add-on named Pens that keeps what it is given, to use after it has started, as one that waits on a device does. */
+  function keeping(): Listed & { hosts: Run.Host<Session>[] } {
+    const hosts: Run.Host<Session>[] = [];
+    const start: Addon = (host) => {
+      hosts.push(host);
+      return () => {};
+    };
+    return { hosts, name: 'Pens', label: 'Pens', possible: () => true, load: async () => start };
+  }
+
+  it('added once it has been turned off are not added', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    const door = settings();
+    startAddons({ ...window.in, settings: door }, [pens]);
+    await window.choose('Turn On Pens');
+    await window.choose('Turn Off Pens');
+    pens.hosts[0]!.addSettings([presses]);
+    expect(door.list()).toEqual(CORE_SETTINGS);
+  });
+
+  it('added by a start that has been turned off are not added when it is turned on again, and that start’s own are', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    const door = settings();
+    startAddons({ ...window.in, settings: door }, [pens]);
+    await window.choose('Turn On Pens');
+    await window.choose('Turn Off Pens');
+    await window.choose('Turn On Pens');
+    pens.hosts[0]!.addSettings([presses]);
+    expect(door.list()).toEqual(CORE_SETTINGS);
+    pens.hosts[1]!.addSettings([presses]);
+    expect(door.list()).toEqual([...CORE_SETTINGS, presses]);
+    await window.choose('Turn Off Pens');
+    expect(door.list()).toEqual(CORE_SETTINGS);
+  });
+
+  it('go, with its items in the File menu, when its start fails after adding them, and it is done without and still wanted the next time', async () => {
+    const failed = new Error('The projector could not be found.');
+    const start: Addon = (host) => {
+      host.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
+      host.addSettings([presses]);
+      throw failed;
+    };
+    const pens: Listed = { name: 'Pens', label: 'Pens', possible: () => true, load: async () => start };
+    const kept = storage();
+    const window = app(kept);
+    const door = settings();
+    const told = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      startAddons({ ...window.in, settings: door }, [pens]);
+      await window.choose('Turn On Pens');
+      expect(door.list()).toEqual(CORE_SETTINGS);
+      expect(window.menu()).toEqual(['Turn On Pens']);
+      expect(kept.kept['openpresent.addons']).toBe('["Pens"]');
+      expect(told).toHaveBeenCalledWith(failed);
+    } finally {
+      told.mockRestore();
+    }
+  });
 });
+

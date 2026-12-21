@@ -89,6 +89,8 @@ interface Running<S> {
   items: MenuItem[];
   /** Takes away the settings it added. */
   unsettle: (() => void)[];
+  /** Stands for the start that is running, until the add-on is turned off. A start that is over can add nothing. */
+  run: object | null;
   stop: (() => void) | null;
 }
 
@@ -101,7 +103,7 @@ interface Running<S> {
  */
 export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): () => void {
   const wasOn = addonsTurnedOn(app.storage);
-  const all: Running<S>[] = addons.filter((listed) => listed.possible()).map((listed) => ({ listed, on: false, items: [], unsettle: [], stop: null }));
+  const all: Running<S>[] = addons.filter((listed) => listed.possible()).map((listed) => ({ listed, on: false, items: [], unsettle: [], run: null, stop: null }));
   /** True for an add-on that has an item in the File menu now: one the page's address asks for has none until it is on. */
   const offered = (addon: Running<S>): boolean => addon.on || !addon.listed.wanted;
   let stopped = false;
@@ -134,7 +136,9 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     }
     // It may have been turned off again, or the app closed, while it was fetched.
     if (stopped || !addon.on || addon.stop) return;
-    addon.stop = start({
+    const run = {};
+    addon.run = run;
+    const host: Host<S> = {
       session: app.session,
       keepLesson: () => app.keepLesson(),
       addFileMenuItem: (item) => {
@@ -145,13 +149,23 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
         const prefix = `${addon.listed.name}.`;
         const stray = settings.find((setting) => !setting.name.startsWith(prefix));
         if (stray) throw new Error(`The add-on ${addon.listed.name} gave a setting the name ${stray.name}, which does not begin with ${addon.listed.name} and a dot.`);
+        // Once this start is over, as when the add-on has been turned off, there would be nothing to take them away.
+        if (addon.run !== run) return;
         addon.unsettle.push(app.settings.add(settings));
       },
       settingValue: (setting) => app.settings.value(setting),
-    });
+    };
+    try {
+      addon.stop = start(host);
+    } catch (error) {
+      // An add-on that fails to start is done without, as one that cannot be fetched is, and leaves nothing of itself.
+      console.error(error);
+      turnOff(addon);
+    }
   };
   const turnOff = (addon: Running<S>): void => {
     addon.on = false;
+    addon.run = null;
     addon.stop?.();
     addon.stop = null;
     addon.items = [];
