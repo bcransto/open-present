@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ERASER, DEFAULT_INK_STYLES } from '../../../src/model';
 import { BOTH_PANELS } from '../../../src/panels';
-import { eraserAsLeft, inkStylesAsLeft, panelsAsLeft, rememberEraser, rememberInkStyles, rememberPanels, rememberRevealer, revealerWasOn } from '../../../src/storage/remembered';
+import {
+  eraserAsLeft,
+  inkStylesAsLeft,
+  panelsAsLeft,
+  rememberEraser,
+  rememberInkStyles,
+  rememberPanels,
+  rememberRevealer,
+  rememberSettings,
+  revealerWasOn,
+  settingsAsLeft,
+} from '../../../src/storage/remembered';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
 /** A stand-in for the browser's local storage, which shows what is in it. */
@@ -188,5 +199,38 @@ describe('which side panels show, as remembered on this Mac', () => {
     expect(panelsAsLeft(refused)).toEqual(BOTH_PANELS);
     expect(() => rememberPanels({ left: false, right: false }, refused)).not.toThrow();
     expect(() => rememberPanels(BOTH_PANELS, refused)).not.toThrow();
+  });
+});
+
+describe('the settings, as kept on this Mac', () => {
+  it('are none when nothing has been kept', () => {
+    expect(settingsAsLeft(() => storage())).toEqual({});
+  });
+
+  it('are what was kept, as it was, names and values nobody defines now among them, and whatever else is kept there is left alone', () => {
+    const kept = storage({ 'openpresent.revealer': 'on' });
+    const settings = { 'text.newBoxWidth': 0.75, 'an-addon.thing': 'kept for when it is on', 'from.a.newer.version': [1, 2] };
+    rememberSettings(settings, () => kept);
+    expect(settingsAsLeft(() => kept)).toEqual(settings);
+    expect(Object.keys(kept.held).sort()).toEqual(['openpresent.revealer', 'openpresent.settings']);
+  });
+
+  it('leave nothing behind once none is kept', () => {
+    const kept = storage({ 'openpresent.revealer': 'on' });
+    rememberSettings({ 'text.newBoxWidth': 0.75 }, () => kept);
+    rememberSettings({}, () => kept);
+    expect(kept.held).toEqual({ 'openpresent.revealer': 'on' });
+  });
+
+  it('are none when what was kept cannot be read as settings, so that a damaged store never stops the app opening', () => {
+    for (const held of ['', 'not json', 'null', '7', '"text"', '[0.75]', '{"text.newBoxWidth":']) {
+      expect(settingsAsLeft(() => storage({ 'openpresent.settings': held })), held).toEqual({});
+    }
+  });
+
+  it('do without the browser’s storage where a page may not use it', () => {
+    expect(settingsAsLeft(refused)).toEqual({});
+    expect(() => rememberSettings({ 'text.newBoxWidth': 0.75 }, refused)).not.toThrow();
+    expect(() => rememberSettings({}, refused)).not.toThrow();
   });
 });

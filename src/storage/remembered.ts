@@ -2,7 +2,7 @@
  * What the app remembers on this Mac that belongs to no lesson and to no one
  * window: whether the revealer is on, the colour and width each holder of a
  * pen draws with, and highlights with, the eraser's size, which of the side panels are hidden,
- * and which add-ons have been turned on.
+ * which add-ons have been turned on, and the settings.
  *
  * It is kept in the browser's local storage, which every window of the app
  * shares and which outlasts them all. The autosaved copy of a lesson would
@@ -23,6 +23,7 @@ import { DEFAULT_ERASER, DEFAULT_INK_STYLES, eraserRefused, penRefused } from '.
 import type { InkStyles, InkTool, PenStyle, PenStyles } from '../model';
 import { BOTH_PANELS } from '../panels';
 import type { PanelSide, PanelsShown } from '../panels';
+import type { KeptSettings } from '../settings';
 
 const ADDONS_KEY = 'openpresent.addons';
 const ERASER_KEY = 'openpresent.eraser';
@@ -31,6 +32,8 @@ const PANELS_KEY = 'openpresent.panels';
 /** Where each tool that draws ink has its holders' colours and widths kept. The pen's are where they were before there was a highlighter. */
 const INK_KEYS: Readonly<Record<InkTool, string>> = { pen: 'openpresent.pens', highlighter: 'openpresent.highlighters' };
 const REVEALER_KEY = 'openpresent.revealer';
+/** What is kept for each setting changed from its default, by its name. While none is, nothing is kept. */
+const SETTINGS_KEY = 'openpresent.settings';
 /** What is kept while the revealer is on. While it is off nothing is kept, and anything else found there counts as off. */
 const ON = 'on';
 
@@ -211,6 +214,36 @@ export function addonsTurnedOn(storage: () => KeptOnThisMac): string[] {
 export function rememberAddons(names: readonly string[], storage: () => KeptOnThisMac): void {
   try {
     storage().setItem(ADDONS_KEY, JSON.stringify(names));
+  } catch {
+    // Nothing to be done: they will not be remembered.
+  }
+}
+
+/**
+ * What was kept for the settings when one was last changed, in any window on this Mac, as it was kept: what each
+ * is read as is for the settings' own rule to say. Anything that cannot be read as settings counts as none kept.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function settingsAsLeft(storage: () => KeptOnThisMac): KeptSettings {
+  try {
+    const kept: unknown = JSON.parse(storage().getItem(SETTINGS_KEY) ?? '{}');
+    return typeof kept === 'object' && kept !== null && !Array.isArray(kept) ? (kept as KeptSettings) : {};
+  } catch {
+    // Without the browser's storage, or with something unreadable in it, every setting is its default.
+    return {};
+  }
+}
+
+/**
+ * Keeps what is kept for the settings, for the next window that starts.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function rememberSettings(kept: KeptSettings, storage: () => KeptOnThisMac): void {
+  try {
+    if (Object.keys(kept).length > 0) storage().setItem(SETTINGS_KEY, JSON.stringify(kept));
+    else storage().removeItem(SETTINGS_KEY);
   } catch {
     // Nothing to be done: they will not be remembered.
   }
