@@ -12,7 +12,7 @@
  */
 
 /** What a setting can be set to. */
-export type SettingValue = string | number | boolean;
+export type SettingValue = string | number;
 
 /** One of the values a setting can take, with what it is called on the Settings screen. */
 export interface Choice<V extends SettingValue> {
