@@ -1,0 +1,71 @@
+/**
+ * A settings file: this Mac's settings written out, to be read on another Mac so that the two match.
+ *
+ * ```json
+ * { "openpresent": "settings", "version": 1, "settings": { "text.newBoxWidth": 0.75 } }
+ * ```
+ *
+ * `settings` holds what is kept on this Mac, as it is kept: a value for each setting changed from its default.
+ */
+
+import { settingValue, withSetting } from '.';
+import type { KeptSettings, Setting } from '.';
+
+/** What a settings file says it is, so that no other file is taken for one. */
+const KIND = 'settings';
+/** The one shape of the file there is yet. A file of another is not read. */
+const VERSION = 1;
+
+/** What a settings file says once read: what to keep on this Mac in place of what is kept there now, and what of it was not taken. */
+export interface ReadSettings {
+  /** What this Mac is to keep, all of it: a setting it has nothing for is its default. */
+  kept: KeptSettings;
+  /** Settings the file gave a value they may not have. Each is left at its default. */
+  notTaken: Setting[];
+  /** The names in the file that no setting here has, kept as they are for an add-on turned on later or a newer version. */
+  unknown: string[];
+}
+
+/** What is kept on this Mac, as a settings file. */
+export function settingsFile(kept: KeptSettings): string {
+  return `${JSON.stringify({ openpresent: KIND, version: VERSION, settings: kept }, null, 2)}\n`;
+}
+
+/**
+ * Reads a settings file against the settings there are, or says in words for the teacher why it is not taken. A file
+ * that is not one, is damaged or is of another version is not taken at all.
+ *
+ * One that is taken is all the settings of the Mac it came from. So each setting takes what the file gives it if it
+ * may have that, and is otherwise its default: those it gave a value they may not have are named. What the file holds
+ * for names no setting here has is kept as it is, and those are named too.
+ */
+export function readSettingsFile(text: string, settings: readonly Setting[]): ReadSettings | { refused: string } {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    file = null;
+  }
+  if (typeof file !== 'object' || file === null || (file as { openpresent?: unknown }).openpresent !== KIND) {
+    return { refused: 'This is not an OpenPresent settings file.' };
+  }
+  const { version, settings: given } = file as { version?: unknown; settings?: unknown };
+  if (version !== VERSION) return { refused: 'This settings file is of a kind this version of OpenPresent cannot read.' };
+  if (typeof given !== 'object' || given === null || Array.isArray(given)) {
+    return { refused: 'This settings file is damaged: it has no settings in it to read.' };
+  }
+
+  const values = given as KeptSettings;
+  const known = new Set(settings.map((setting) => setting.name));
+  const unknown = Object.keys(values).filter((name) => !known.has(name));
+  let kept: KeptSettings = Object.fromEntries(unknown.map((name) => [name, values[name]]));
+  const notTaken: Setting[] = [];
+  for (const setting of settings) {
+    if (!Object.hasOwn(values, setting.name)) continue;
+    const value = settingValue(setting, values);
+    // What the rule gives back as the default, when that is not what the file said, was not taken.
+    if (value !== values[setting.name]) notTaken.push(setting);
+    kept = withSetting(kept, setting, value)!;
+  }
+  return { kept, notTaken, unknown };
+}
