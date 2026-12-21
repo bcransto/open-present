@@ -261,6 +261,17 @@ test.describe('the eraser’s size', () => {
     await openSettings(page);
     await expect(eraserSize(page).locator('option:checked')).toHaveText('Large');
   });
+  test('kept on this Mac before it was a setting, and put back to its default in one window, is put back in another', async ({ page, context }) => {
+    await page.evaluate(() => localStorage.setItem('openpresent.eraser', '24'));
+    await page.reload();
+    const other = await context.newPage();
+    await other.goto('./');
+    await openSettings(other);
+    await expect(eraserChosen(other)).toHaveText('Large');
+    await openSettings(page);
+    await dialog(page).getByRole('button', { name: 'Use the default for Size of the eraser' }).click();
+    await expect(eraserChosen(other)).toHaveText('Medium');
+  });
 
 });
 

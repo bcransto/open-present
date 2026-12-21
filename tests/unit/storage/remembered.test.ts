@@ -364,8 +364,12 @@ describe('a change to the browser’s storage that another window made', () => {
     expect(settingsChangedBy(null)).toBe(true);
   });
 
+  it('is a change to the settings when it takes away the eraser’s size kept before it was a setting, as when that size is put back to its default and nothing else is kept', () => {
+    expect(settingsChangedBy('openpresent.eraser')).toBe(true);
+  });
+
   it('is not one when it is to anything else kept there', () => {
-    for (const key of ['openpresent.revealer', 'openpresent.pens', 'openpresent.eraser', 'openpresent.settings.other', '']) {
+    for (const key of ['openpresent.revealer', 'openpresent.pens', 'openpresent.settings.other', '']) {
       expect(settingsChangedBy(key), key).toBe(false);
     }
   });

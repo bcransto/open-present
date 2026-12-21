@@ -233,10 +233,12 @@ function settingsIn(store: KeptOnThisMac): KeptSettings {
 
 /**
  * True if a change another window made to the browser's storage, by the key it changed, may have changed the
- * settings: a change to where they are kept, or the storage cleared, which the browser tells without a key.
+ * settings: a change to where they are kept, the eraser's size kept the old way taken away, which is the only change
+ * when that size is put back to its default and nothing else is kept, or the storage cleared, which the browser tells
+ * without a key.
  */
 export function settingsChangedBy(key: string | null): boolean {
-  return key === null || key === SETTINGS_KEY;
+  return key === null || key === SETTINGS_KEY || key === ERASER_KEY;
 }
 
 /**
