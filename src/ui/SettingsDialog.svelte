@@ -12,10 +12,25 @@
   /** What the last import came to, in words. It goes when the screen is closed. */
   let said = $state('');
 
+  /** What had the keyboard when the screen was opened, which has it back once the screen is closed. */
+  let before: HTMLElement | null = null;
+
   /** Shows the screen over the window, which takes no clicks or keys until it is closed. */
   export function open(): void {
     said = '';
+    before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
+  }
+
+  function closed(): void {
+    before?.focus();
+    before = null;
+  }
+
+  /** Puts a setting back to its default, and gives the keyboard to its list, as its button is of no use now. */
+  function useDefault(setting: Setting): void {
+    settings.reset(setting);
+    document.getElementById(`setting-${setting.name}`)?.focus();
   }
 
   /** Hands this Mac's settings to the browser as a file, which it saves where it saves what is downloaded. */
@@ -58,7 +73,7 @@
 </script>
 
 <!-- Drawn from the list of settings in force, one row for each, so that a setting is never written here by hand. -->
-<dialog bind:this={dialog} class="settings" aria-labelledby="settings-title">
+<dialog bind:this={dialog} class="settings" aria-labelledby="settings-title" onclose={closed}>
   <h2 id="settings-title">Settings</h2>
   <p class="about">These are kept on this Mac, for every lesson, and are not saved in any lesson.</p>
   <div class="rows">
@@ -79,7 +94,7 @@
         aria-label="Use the default for {setting.label}"
         title="Use the default: {defaultOf(setting)}"
         disabled={setting.choices[index]?.value === setting.default}
-        onclick={() => settings.reset(setting)}
+        onclick={() => useDefault(setting)}
       >
         Use Default
       </button>

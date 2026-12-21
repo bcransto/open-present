@@ -83,6 +83,22 @@ test.describe('the Settings screen', () => {
     await expect(dialog(page)).toBeHidden();
   });
 
+  test('keeps the keyboard where it can go on: on the setting put back to its default, and on the File menu once closed', async ({ page }) => {
+    const file = page.getByRole('button', { name: 'File' });
+    for (const close of ['Done', 'Escape']) {
+      await openSettings(page);
+      await boxWidth(page).selectOption('A quarter of the page');
+      await dialog(page).getByRole('button', { name: 'Use the default for Width of a new text box' }).focus();
+      await page.keyboard.press('Enter');
+      // The button is no use now, and cannot keep the keyboard.
+      await expect(boxWidth(page)).toBeFocused();
+      if (close === 'Done') await dialog(page).getByRole('button', { name: 'Done' }).click();
+      else await page.keyboard.press('Escape');
+      await expect(dialog(page)).toBeHidden();
+      await expect(file, close).toBeFocused();
+    }
+  });
+
   test('gives the window its shortcuts back once closed, by Done or by Esc, and is not closed by a click outside it', async ({ page }) => {
     const tool = page.locator('.op-viewport');
     await openSettings(page);
