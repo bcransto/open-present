@@ -246,4 +246,53 @@ test.describe('a settings file', () => {
       '“Big.json” was not imported. This file is too large to be a settings file, which is never more than a mebibyte. Nothing was changed.',
     );
   });
+
+  test('that cannot be read once chosen is said not to have been imported, and nothing is changed', async ({ page }) => {
+    // As when the file is moved or deleted between being chosen and being read.
+    await page.evaluate(() => {
+      File.prototype.text = () => Promise.reject(new DOMException('The file could not be read.', 'NotReadableError'));
+    });
+    await openSettings(page);
+    await importer(page).setInputFiles(file({ 'text.newBoxWidth': 1 }, 'Gone.json'));
+    await expect(said(page)).toHaveText('“Gone.json” was not imported. It could not be read: it may have been moved or deleted. Nothing was changed.');
+    await expect(chosen(page)).toHaveText('Half the page');
+  });
 });
+
+test.describe('settings this Mac’s storage will not take, as when it is full,', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'openpresent.settings') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        setItem.call(this, key, value);
+      };
+    });
+    await page.reload();
+  });
+
+  const warning = 'These settings could not be kept on this Mac. They hold in this window until it is closed.';
+
+  test('hold in this window, and the screen says they are not kept', async ({ page }) => {
+    await openSettings(page);
+    await expect(dialog(page)).not.toContainText(warning);
+    await boxWidth(page).selectOption('Three quarters of the page');
+    await expect(dialog(page)).toContainText(warning);
+    await dialog(page).getByRole('button', { name: 'Done' }).click();
+    expect(await newBoxShare(page)).toBeCloseTo(0.75, 2);
+  });
+
+  test('imported are said to be this window’s alone', async ({ page }) => {
+    await openSettings(page);
+    await dialog(page).getByLabel('Settings file to import').setInputFiles({
+      name: 'Settings.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ openpresent: 'settings', version: 1, settings: { 'text.newBoxWidth': 1 } })),
+    });
+    await expect(dialog(page).getByRole('status')).toHaveText(
+      'The settings in “Settings.json” are in force in this window, but could not be kept on this Mac, so they go when it is closed.',
+    );
+    await expect(chosen(page)).toHaveText('As far as the page’s right edge');
+  });
+});
+

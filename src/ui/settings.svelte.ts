@@ -15,6 +15,8 @@ export class Settings {
   /** The lists added since, as by the add-ons that are on, in the order they were added. */
   #added = $state.raw<ReadonlyArray<readonly Setting[]>>([]);
   #kept = $state.raw<KeptSettings>({});
+  /** False once the browser's storage would not take a change, until one is taken: what is held then is this window's alone. */
+  #keptOnThisMac = $state(true);
   readonly #storage: () => KeptOnThisMac;
 
   /**
@@ -80,25 +82,42 @@ export class Settings {
     this.#change((kept) => withoutSetting(kept, setting));
   }
 
+  /** True unless the last change could not be kept on this Mac, as when the browser's storage is full. */
+  get keptOnThisMac(): boolean {
+    return this.#keptOnThisMac;
+  }
+
   /** What is kept, as a settings file to take to another Mac. */
   get file(): string {
     return settingsFile(this.#kept);
   }
 
-  /** Reads a settings file, and keeps what it says in place of all that was kept, unless it is refused. */
+  /**
+   * Reads a settings file, and keeps what it says in place of all that was kept, unless it is refused.
+   *
+   * @returns what was taken, or why nothing was, in words for the teacher
+   */
   async import(file: Blob): Promise<ReadSettings | { refused: string }> {
     const tooLarge = settingsFileSizeRefused(file.size);
     if (tooLarge) return { refused: tooLarge };
-    const read = readSettingsFile(await file.text(), this.list);
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      return { refused: 'It could not be read: it may have been moved or deleted.' };
+    }
+    const read = readSettingsFile(text, this.list);
     if ('kept' in read) {
       // A file is all the settings of the Mac it came from, so it takes the place of all that is kept here.
       this.#kept = read.kept;
-      rememberSettings(read.kept, this.#storage);
+      this.#keptOnThisMac = rememberSettings(read.kept, this.#storage);
     }
     return read;
   }
 
   #change(change: (kept: KeptSettings) => KeptSettings): void {
-    this.#kept = changeSettings(change, this.#kept, this.#storage).kept;
+    const changed = changeSettings(change, this.#kept, this.#storage);
+    this.#kept = changed.kept;
+    this.#keptOnThisMac = changed.keptOnThisMac;
   }
 }

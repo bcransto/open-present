@@ -41,7 +41,9 @@
     }
     const notTaken = read.notTaken.map((setting) => setting.label);
     said =
-      `The settings in “${file.name}” are this Mac’s now` +
+      (settings.keptOnThisMac
+        ? `The settings in “${file.name}” are this Mac’s now`
+        : `The settings in “${file.name}” are in force in this window, but could not be kept on this Mac, so they go when it is closed`) +
       (notTaken.length === 0
         ? '.'
         : `, but for ${notTaken.join(', ')}, which it gives ${notTaken.length === 1 ? 'a value it cannot have: that is' : 'values they cannot have: those are'} back to ${notTaken.length === 1 ? 'its default' : 'their defaults'}.`) +
@@ -93,6 +95,9 @@
     Export saves these to a file, to import on another Mac so that the two match. Import makes this Mac’s settings those in the
     file. A setting the file leaves out, or gives a value it cannot have, goes back to its default.
   </p>
+  {#if !settings.keptOnThisMac}
+    <p class="unkept">These settings could not be kept on this Mac. They hold in this window until it is closed.</p>
+  {/if}
   <p class="said" role="status">{said}</p>
   <input bind:this={importer} type="file" accept=".json,application/json" aria-label="Settings file to import" hidden onchange={imported} />
 </dialog>
@@ -176,6 +181,14 @@
 
   .gap {
     flex: 1;
+  }
+
+  .unkept {
+    margin: 12px 0 0;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #fdecea;
+    color: #8a1c13;
   }
 
   .said:empty {
