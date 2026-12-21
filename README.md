@@ -613,7 +613,9 @@ holds for settings this Mac has nothing for now, such as an add-on's that is off
 A file that is not a settings file, is damaged or is of another version is not imported, and nothing
 changes, and the screen says which; so is a file over a mebibyte, which is not read, as it is too
 large to be one. Where this Mac's storage will not take the settings, as when it is full, the screen
-says that they hold in this window alone until it is closed. The screen is worked by mouse or
+says that they hold in this window alone until it is closed: each change after is made to them, and
+a change another window makes is taken for every setting but those, until this window's next change
+is kept, or the other window chooses the same. The screen is worked by mouse or
 keyboard, and while it is open every key is its own, so neither the app's shortcuts nor a polygon
 being drawn beneath it take one: **Done** or `Esc` closes it, and a click outside it does not.
 
@@ -1196,7 +1198,9 @@ of its page is given to `newTextBoxWidth` and `addText`, which the Text tool ask
 and the command line tool's steps always give the default. The settings are kept in the browser's
 storage under one name, `openpresent.settings` (`src/storage/remembered.ts`). A change is made to
 what is kept there at that moment, `changeSettings`, and not to what the window read when it opened,
-and each window follows the browser's `storage` event to show what another kept. A file is written
+and each window follows the browser's `storage` event to show what another kept. What a window holds
+that the storage would not take is named in its `HeldSettings` and laid over what is kept, by a
+change and by another window's (`settingsHeld`), until what is kept is the same. A file is written
 and read in `src/settings/file.ts`. An add-on's settings come in by the same door, `addSettings` on
 its `Host`, each named with the add-on's name and a dot first, and `src/addons/run.ts` takes them
 away when it is turned off, without the app knowing any add-on.

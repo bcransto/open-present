@@ -8,6 +8,8 @@ const boxWidth = (page: Page) => dialog(page).getByRole('combobox', { name: 'Wid
 const editor = (page: Page) => page.locator('.op-text-editor');
 /** What a setting's list shows as chosen. */
 const chosen = (page: Page) => boxWidth(page).locator('option:checked');
+const eraserChosen = (page: Page) => dialog(page).getByRole('combobox', { name: 'Size of the eraser' }).locator('option:checked');
+const unkeptWarning = 'These settings could not be kept on this Mac. They hold in this window until it is closed.';
 
 async function openSettings(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'File' }).click();
@@ -205,6 +207,32 @@ test.describe('two windows open at once', () => {
   });
 });
 
+test.describe('two windows open at once, where one could not keep its settings', () => {
+  test('the one goes on holding what it could not keep, takes the other’s change to the rest, and says it is kept once the other keeps the same', async ({ page, context }) => {
+    const other = await context.newPage();
+    await other.goto('./');
+    // This window alone is refused by the storage, as when it was full until the other made room.
+    await page.evaluate(() => {
+      localStorage.setItem = () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      };
+    });
+    await openSettings(page);
+    await dialog(page).getByRole('combobox', { name: 'Size of the eraser' }).selectOption('Large');
+    await expect(dialog(page)).toContainText(unkeptWarning);
+
+    await openSettings(other);
+    await boxWidth(other).selectOption('A quarter of the page');
+    await expect(chosen(page)).toHaveText('A quarter of the page');
+    await expect(eraserChosen(page)).toHaveText('Large');
+    await expect(dialog(page)).toContainText(unkeptWarning);
+
+    await dialog(other).getByRole('combobox', { name: 'Size of the eraser' }).selectOption('Large');
+    await expect(dialog(page)).not.toContainText(unkeptWarning);
+    await expect(eraserChosen(page)).toHaveText('Large');
+  });
+});
+
 test.describe('the eraser’s size', () => {
   const eraserSize = (page: Page) => dialog(page).getByRole('combobox', { name: 'Size of the eraser' });
   const sizeButton = (page: Page, name: string) => page.getByRole('region', { name: 'Eraser' }).getByRole('group', { name: 'Eraser size' }).getByRole('button', { name });
@@ -233,6 +261,7 @@ test.describe('the eraser’s size', () => {
     await openSettings(page);
     await expect(eraserSize(page).locator('option:checked')).toHaveText('Large');
   });
+
 });
 
 test.describe('a settings file', () => {
@@ -347,15 +376,36 @@ test.describe('settings this Mac’s storage will not take, as when it is full,'
     await page.reload();
   });
 
-  const warning = 'These settings could not be kept on this Mac. They hold in this window until it is closed.';
 
   test('hold in this window, and the screen says they are not kept', async ({ page }) => {
     await openSettings(page);
-    await expect(dialog(page)).not.toContainText(warning);
+    await expect(dialog(page)).not.toContainText(unkeptWarning);
     await boxWidth(page).selectOption('Three quarters of the page');
-    await expect(dialog(page)).toContainText(warning);
+    await expect(dialog(page)).toContainText(unkeptWarning);
     await dialog(page).getByRole('button', { name: 'Done' }).click();
     expect(await newBoxShare(page)).toBeCloseTo(0.75, 2);
+  });
+
+  test('hold in this window one after another, a change not losing the one before it', async ({ page }) => {
+    await openSettings(page);
+    await dialog(page).getByRole('combobox', { name: 'Size of the eraser' }).selectOption('Large');
+    await boxWidth(page).selectOption('Three quarters of the page');
+    await expect(eraserChosen(page)).toHaveText('Large');
+    await expect(chosen(page)).toHaveText('Three quarters of the page');
+    await expect(dialog(page)).toContainText(unkeptWarning);
+  });
+
+  test('imported hold in this window when a setting is changed after', async ({ page }) => {
+    await openSettings(page);
+    await dialog(page).getByLabel('Settings file to import').setInputFiles({
+      name: 'Settings.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ openpresent: 'settings', version: 1, settings: { 'text.newBoxWidth': 1 } })),
+    });
+    await expect(chosen(page)).toHaveText('As far as the page’s right edge');
+    await dialog(page).getByRole('combobox', { name: 'Size of the eraser' }).selectOption('Large');
+    await expect(chosen(page)).toHaveText('As far as the page’s right edge');
+    await expect(eraserChosen(page)).toHaveText('Large');
   });
 
   test('imported are said to be this window’s alone', async ({ page }) => {

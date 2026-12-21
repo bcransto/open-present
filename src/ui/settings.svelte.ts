@@ -2,8 +2,8 @@ import { settingValue, settingsRefused, withSetting, withoutSetting } from '../s
 import type { KeptSettings, Setting, SettingValue } from '../settings';
 import { readSettingsFile, settingsFile, settingsFileSizeRefused } from '../settings/file';
 import type { ReadSettings } from '../settings/file';
-import { changeSettings, rememberSettings, settingsAsLeft, settingsChangedBy } from '../storage/remembered';
-import type { KeptOnThisMac } from '../storage/remembered';
+import { changeSettings, rememberSettings, settingsAsLeft, settingsChangedBy, settingsHeld, settingsUnkept } from '../storage/remembered';
+import type { HeldSettings, KeptOnThisMac } from '../storage/remembered';
 
 /**
  * The settings in force in this window, and what is kept for them: the app's own, and those of the add-ons that are
@@ -15,8 +15,8 @@ export class Settings {
   /** The lists added since, as by the add-ons that are on, in the order they were added. */
   #added = $state.raw<ReadonlyArray<readonly Setting[]>>([]);
   #kept = $state.raw<KeptSettings>({});
-  /** False once the browser's storage would not take a change, until one is taken: what is held then is this window's alone. */
-  #keptOnThisMac = $state(true);
+  /** The names of those this window holds that the browser's storage would not take, as when it was full: they are its alone. */
+  #unkept = $state.raw<ReadonlySet<string>>(new Set());
   readonly #storage: () => KeptOnThisMac;
 
   /**
@@ -34,13 +34,13 @@ export class Settings {
   /**
    * Follows the changes other windows make to the settings, so that every window shows and does what is kept on this
    * Mac, and none exports what it read when it opened. The browser tells every window of a change but the one that
-   * made it.
+   * made it. What this window holds that could not be kept it goes on holding, as the teacher was told it would.
    *
    * @returns stops following them
    */
   follow(): () => void {
     const changed = (event: StorageEvent): void => {
-      if (settingsChangedBy(event.key)) this.#kept = settingsAsLeft(this.#storage);
+      if (settingsChangedBy(event.key)) this.#hold(settingsHeld(settingsAsLeft(this.#storage), { kept: this.#kept, unkept: this.#unkept }));
     };
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
@@ -82,9 +82,9 @@ export class Settings {
     this.#change((kept) => withoutSetting(kept, setting));
   }
 
-  /** True unless the last change could not be kept on this Mac, as when the browser's storage is full. */
+  /** True unless this window holds settings that could not be kept on this Mac, as when the browser's storage is full. */
   get keptOnThisMac(): boolean {
-    return this.#keptOnThisMac;
+    return this.#unkept.size === 0;
   }
 
   /** What is kept, as a settings file to take to another Mac. */
@@ -109,15 +109,18 @@ export class Settings {
     const read = readSettingsFile(text, this.list);
     if ('kept' in read) {
       // A file is all the settings of the Mac it came from, so it takes the place of all that is kept here.
-      this.#kept = read.kept;
-      this.#keptOnThisMac = rememberSettings(read.kept, this.#storage);
+      const stored = settingsAsLeft(this.#storage);
+      this.#hold({ kept: read.kept, unkept: rememberSettings(read.kept, this.#storage) ? new Set() : settingsUnkept(stored, read.kept) });
     }
     return read;
   }
 
   #change(change: (kept: KeptSettings) => KeptSettings): void {
-    const changed = changeSettings(change, this.#kept, this.#storage);
-    this.#kept = changed.kept;
-    this.#keptOnThisMac = changed.keptOnThisMac;
+    this.#hold(changeSettings(change, { kept: this.#kept, unkept: this.#unkept }, this.#storage));
+  }
+
+  #hold(held: HeldSettings): void {
+    this.#kept = held.kept;
+    this.#unkept = held.unkept;
   }
 }

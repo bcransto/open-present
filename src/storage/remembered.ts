@@ -240,29 +240,55 @@ export function settingsChangedBy(key: string | null): boolean {
 }
 
 /**
+ * The settings a window holds: what it has of each, and the names of those it holds that this Mac's storage did not
+ * take, as when it was full. Those are the window's alone, and are held over what other windows keep, until kept.
+ */
+export interface HeldSettings {
+  readonly kept: KeptSettings;
+  readonly unkept: ReadonlySet<string>;
+}
+
+/** The names of the settings that `held` has otherwise than `stored`: a value for one the other has not, or another. */
+export function settingsUnkept(stored: KeptSettings, held: KeptSettings): ReadonlySet<string> {
+  const names = new Set([...Object.keys(stored), ...Object.keys(held)]);
+  return new Set([...names].filter((name) => Object.hasOwn(stored, name) !== Object.hasOwn(held, name) || stored[name] !== held[name]));
+}
+
+/**
+ * What a window holds once what is kept on this Mac is changed, as by another window: what is kept, with what the
+ * window holds that was not kept laid over it, which is the window's alone until what is kept is the same.
+ */
+export function settingsHeld(stored: KeptSettings, held: HeldSettings): HeldSettings {
+  const kept: Record<string, KeptSettings[string]> = { ...stored };
+  for (const name of held.unkept) {
+    if (Object.hasOwn(held.kept, name)) kept[name] = held.kept[name];
+    else delete kept[name];
+  }
+  return { kept, unkept: settingsUnkept(stored, kept) };
+}
+
+/**
  * Changes the settings kept on this Mac, making the change to what is kept there now and not to what one window
- * read when it opened, so that two windows open at once do not lose each other's changes. Where the storage cannot
- * be read, the change is made to what the window has.
+ * read when it opened, so that two windows open at once do not lose each other's changes; what the window holds that
+ * was not kept is laid over it first, so that a change does not lose the one before it. Where the storage cannot be
+ * read, the change is made to what the window has.
  *
  * @param change what the change makes of what is kept
- * @param here what the window has
+ * @param held what the window holds
  * @param storage gives the browser's local storage: `() => localStorage`
- * @returns what is kept once changed, and whether the browser's storage took it: when it did not, the change holds
- *   only for the window it was made in
+ * @returns what the window holds once changed: all of it kept, or those that are not kept named
  */
-export function changeSettings(
-  change: (kept: KeptSettings) => KeptSettings,
-  here: KeptSettings,
-  storage: () => KeptOnThisMac,
-): { kept: KeptSettings; keptOnThisMac: boolean } {
-  let now = here;
+export function changeSettings(change: (kept: KeptSettings) => KeptSettings, held: HeldSettings, storage: () => KeptOnThisMac): HeldSettings {
+  let stored: KeptSettings | null = null;
   try {
-    now = settingsIn(storage());
+    stored = settingsIn(storage());
   } catch {
     // Nothing can be kept either, as `rememberSettings` will find.
   }
-  const kept = change(now);
-  return { kept, keptOnThisMac: rememberSettings(kept, storage) };
+  const before = stored ? settingsHeld(stored, held).kept : held.kept;
+  const kept = change(before);
+  if (rememberSettings(kept, storage)) return { kept, unkept: new Set() };
+  return { kept, unkept: stored ? settingsUnkept(stored, kept) : new Set([...held.unkept, ...settingsUnkept(before, kept)]) };
 }
 
 /**

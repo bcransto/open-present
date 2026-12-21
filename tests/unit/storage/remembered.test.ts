@@ -14,6 +14,8 @@ import {
   revealerWasOn,
   settingsChangedBy,
   settingsAsLeft,
+  settingsHeld,
+  settingsUnkept,
 } from '../../../src/storage/remembered';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
@@ -254,23 +256,23 @@ describe('a setting changed in one window', () => {
     // Each window read what was kept when it opened, before either changed anything.
     const first = settingsAsLeft(() => kept);
     const second = settingsAsLeft(() => kept);
-    const large = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, first, () => kept);
-    expect(large).toEqual({ kept: { 'eraser.size': 24 }, keptOnThisMac: true });
-    const wide = changeSettings((settings) => withSetting(settings, NEW_TEXT_BOX_WIDTH, 1)!, second, () => kept);
-    expect(wide).toEqual({ kept: { 'eraser.size': 24, 'text.newBoxWidth': 1 }, keptOnThisMac: true });
+    const large = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, { kept: first, unkept: new Set() }, () => kept);
+    expect(large).toEqual({ kept: { 'eraser.size': 24 }, unkept: new Set() });
+    const wide = changeSettings((settings) => withSetting(settings, NEW_TEXT_BOX_WIDTH, 1)!, { kept: second, unkept: new Set() }, () => kept);
+    expect(wide).toEqual({ kept: { 'eraser.size': 24, 'text.newBoxWidth': 1 }, unkept: new Set() });
     expect(settingsAsLeft(() => kept)).toEqual({ 'eraser.size': 24, 'text.newBoxWidth': 1 });
   });
 
   it('takes away from what is kept only the setting put back, and leaves another window’s', () => {
     const kept = storage({ 'openpresent.settings': '{"eraser.size":24,"text.newBoxWidth":1}' });
-    const back = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 10)!, { 'eraser.size': 24 }, () => kept);
-    expect(back).toEqual({ kept: { 'text.newBoxWidth': 1 }, keptOnThisMac: true });
+    const back = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 10)!, { kept: { 'eraser.size': 24 }, unkept: new Set() }, () => kept);
+    expect(back).toEqual({ kept: { 'text.newBoxWidth': 1 }, unkept: new Set() });
   });
 
   it('is made to what the window has, and said not to be kept, where the browser’s storage cannot be used', () => {
-    expect(changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, { 'text.newBoxWidth': 1 }, refused)).toEqual({
+    expect(changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, { kept: { 'text.newBoxWidth': 1 }, unkept: new Set() }, refused)).toEqual({
       kept: { 'text.newBoxWidth': 1, 'eraser.size': 24 },
-      keptOnThisMac: false,
+      unkept: new Set(['eraser.size']),
     });
   });
 
@@ -281,10 +283,71 @@ describe('a setting changed in one window', () => {
         throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
       },
     };
-    expect(changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, {}, () => full)).toEqual({
+    expect(changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, { kept: {}, unkept: new Set() }, () => full)).toEqual({
       kept: { 'text.newBoxWidth': 1, 'eraser.size': 24 },
-      keptOnThisMac: false,
+      unkept: new Set(['eraser.size']),
     });
+  });
+
+  it('is made, when what the window has could not be kept, to what is kept with what the window has laid over it, so that a change does not lose the one before it', () => {
+    const held = storage({ 'openpresent.settings': '{"text.newBoxWidth":0.25}' });
+    const full: KeptOnThisMac = {
+      ...held,
+      setItem: () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      },
+    };
+    const large = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, { kept: { 'text.newBoxWidth': 0.25 }, unkept: new Set() }, () => full);
+    const wide = changeSettings((settings) => withSetting(settings, NEW_TEXT_BOX_WIDTH, 1)!, large, () => full);
+    expect(wide).toEqual({ kept: { 'text.newBoxWidth': 1, 'eraser.size': 24 }, unkept: new Set(['eraser.size', 'text.newBoxWidth']) });
+    // Once the storage has room, the next change keeps all that the window held.
+    const small = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 4)!, wide, () => held);
+    expect(small).toEqual({ kept: { 'text.newBoxWidth': 1, 'eraser.size': 4 }, unkept: new Set() });
+    expect(settingsAsLeft(() => held)).toEqual({ 'text.newBoxWidth': 1, 'eraser.size': 4 });
+  });
+
+  it('put back to its default, when it could not be kept, is held so, over a value for it kept on this Mac', () => {
+    const full: KeptOnThisMac = {
+      ...storage({ 'openpresent.settings': '{"eraser.size":24}' }),
+      setItem: () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      },
+      removeItem: () => {
+        throw new DOMException('The storage may not be used.', 'SecurityError');
+      },
+    };
+    const back = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 10)!, { kept: { 'eraser.size': 24 }, unkept: new Set() }, () => full);
+    expect(back).toEqual({ kept: {}, unkept: new Set(['eraser.size']) });
+    const wide = changeSettings((settings) => withSetting(settings, NEW_TEXT_BOX_WIDTH, 1)!, back, () => full);
+    expect(wide).toEqual({ kept: { 'text.newBoxWidth': 1 }, unkept: new Set(['eraser.size', 'text.newBoxWidth']) });
+  });
+});
+
+describe('what a window holds that this Mac’s storage did not take, when another window changes the settings', () => {
+  it('is held over what the other window kept, which the window takes for every other setting', () => {
+    expect(settingsHeld({ 'text.newBoxWidth': 0.25, 'eraser.size': 4 }, { kept: { 'eraser.size': 24 }, unkept: new Set(['eraser.size']) })).toEqual({
+      kept: { 'text.newBoxWidth': 0.25, 'eraser.size': 24 },
+      unkept: new Set(['eraser.size']),
+    });
+  });
+
+  it('is held at its default, where it was put back to it, over a value the other window kept', () => {
+    expect(settingsHeld({ 'eraser.size': 4 }, { kept: {}, unkept: new Set(['eraser.size']) })).toEqual({ kept: {}, unkept: new Set(['eraser.size']) });
+  });
+
+  it('is no longer the window’s alone once the other window kept the same', () => {
+    expect(settingsHeld({ 'eraser.size': 24 }, { kept: { 'eraser.size': 24 }, unkept: new Set(['eraser.size']) })).toEqual({
+      kept: { 'eraser.size': 24 },
+      unkept: new Set(),
+    });
+  });
+});
+
+describe('the settings a file read in made this window’s', () => {
+  it('are held as this window’s alone where they differ from what this Mac keeps', () => {
+    expect(settingsUnkept({ 'eraser.size': 24, 'text.newBoxWidth': 1 }, { 'eraser.size': 24, 'addon.other': 'x' })).toEqual(
+      new Set(['text.newBoxWidth', 'addon.other']),
+    );
   });
 });
 
