@@ -12,3 +12,12 @@ export function isTextTarget(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) return !NOT_TYPED_IN.has(target.type);
   return target.isContentEditable || target.matches('textarea, select');
 }
+
+/**
+ * True while a screen such as Settings is open over the window. Every key pressed then is the screen's: its own
+ * Esc and Return, and none for the window's shortcuts or for a drawing left under way beneath it. Whatever else
+ * listens for keys asks here.
+ */
+export function isScreenOpen(): boolean {
+  return document.querySelector('dialog:modal') !== null;
+}

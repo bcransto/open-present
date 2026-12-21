@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { clickPage, sheet } from './helpers/page';
+import { clickPage, pointOnScreen, sheet } from './helpers/page';
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 const boxWidth = (page: Page) => dialog(page).getByRole('combobox', { name: 'Width of a new text box' });
@@ -97,6 +97,45 @@ test.describe('the Settings screen', () => {
     expect(await newBoxShare(page)).toBeCloseTo(0.5, 2);
     await openSettings(page);
     await expect(chosen(page)).toHaveText('Half the page');
+  });
+});
+
+test.describe('the Settings screen over a polygon being drawn corner by corner', () => {
+  /** What is shown over the page while a polygon is drawn corner by corner. */
+  const guide = (page: Page) => page.locator('.op-polygon-guide');
+
+  test.beforeEach(async ({ page }) => {
+    await page.keyboard.press('u');
+    await page.getByRole('region', { name: 'Shape' }).getByRole('button', { name: 'Freeform' }).click();
+    for (const place of [[100, 100], [300, 180], [100, 260]] as Array<[number, number]>) await page.mouse.click(...(await pointOnScreen(page, ...place)));
+    await expect(guide(page)).toHaveCount(1);
+    await openSettings(page);
+  });
+
+  test('takes Esc to close itself, and leaves the drawing for the next Esc', async ({ page }) => {
+    // With a button and not a list in hand, which keeps every key of its own.
+    await dialog(page).getByRole('button', { name: 'Export' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(guide(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(guide(page)).toHaveCount(0);
+    // Nothing was added to the lesson.
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  });
+
+  test('takes Return for the button that has the keyboard, and leaves the drawing as it was', async ({ page }) => {
+    await boxWidth(page).selectOption('A quarter of the page');
+    await dialog(page).getByRole('button', { name: 'Use the default for Width of a new text box' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(chosen(page)).toHaveText('Half the page');
+    await expect(dialog(page)).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Done' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog(page)).toBeHidden();
+    await expect(guide(page)).toHaveCount(1);
+    // Nothing was added to the lesson.
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
   });
 });
 
