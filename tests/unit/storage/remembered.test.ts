@@ -272,8 +272,13 @@ describe('a setting changed in one window', () => {
   it('is made to what the window has, and said not to be kept, where the browser’s storage cannot be used', () => {
     expect(changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, { kept: { 'text.newBoxWidth': 1 }, unkept: new Set() }, refused)).toEqual({
       kept: { 'text.newBoxWidth': 1, 'eraser.size': 24 },
-      unkept: new Set(['eraser.size']),
+      unkept: new Set(['text.newBoxWidth', 'eraser.size']),
     });
+  });
+
+  it('put back to its default where the browser’s storage cannot be used is no longer said not to be kept, as a window opened now would have the same', () => {
+    const large = changeSettings((settings) => withSetting(settings, ERASER_SIZE, 24)!, { kept: {}, unkept: new Set() }, refused);
+    expect(changeSettings((settings) => withSetting(settings, ERASER_SIZE, 10)!, large, refused)).toEqual({ kept: {}, unkept: new Set() });
   });
 
   it('is said not to be kept when the browser’s storage will not take it, as when it is full', () => {

@@ -290,7 +290,8 @@ export function changeSettings(change: (kept: KeptSettings) => KeptSettings, hel
   const before = stored ? settingsHeld(stored, held).kept : held.kept;
   const kept = change(before);
   if (rememberSettings(kept, storage)) return { kept, unkept: new Set() };
-  return { kept, unkept: stored ? settingsUnkept(stored, kept) : new Set([...held.unkept, ...settingsUnkept(before, kept)]) };
+  // Where nothing can be read, a window opened now would have every setting at its default.
+  return { kept, unkept: settingsUnkept(stored ?? {}, kept) };
 }
 
 /**
