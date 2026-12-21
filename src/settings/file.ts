@@ -15,6 +15,13 @@ import type { KeptSettings, Setting } from '.';
 const KIND = 'settings';
 /** The one shape of the file there is yet. A file of another is not read. */
 const VERSION = 1;
+/**
+ * The most a settings file can be, in bytes, and far more than one ever is. A larger file is not one, and is refused
+ * without being read, so that choosing a film by mistake cannot hold the window up.
+ */
+export const LARGEST_SETTINGS_FILE = 1024 * 1024;
+/** Why a file is refused that is not a settings file at all. */
+export const NOT_SETTINGS = 'This is not an OpenPresent settings file.';
 
 /** What a settings file says once read: what to keep on this Mac in place of what is kept there now, and what of it was not taken. */
 export interface ReadSettings {
@@ -47,7 +54,7 @@ export function readSettingsFile(text: string, settings: readonly Setting[]): Re
     file = null;
   }
   if (typeof file !== 'object' || file === null || (file as { openpresent?: unknown }).openpresent !== KIND) {
-    return { refused: 'This is not an OpenPresent settings file.' };
+    return { refused: NOT_SETTINGS };
   }
   const { version, settings: given } = file as { version?: unknown; settings?: unknown };
   if (version !== VERSION) return { refused: 'This settings file is of a kind this version of OpenPresent cannot read.' };

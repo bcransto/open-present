@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { clickPage, sheet } from './helpers/page';
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
@@ -96,5 +97,92 @@ test.describe('the Settings screen', () => {
     expect(await newBoxShare(page)).toBeCloseTo(0.5, 2);
     await openSettings(page);
     await expect(chosen(page)).toHaveText('Half the page');
+  });
+});
+
+test.describe('a settings file', () => {
+  const importer = (page: Page) => dialog(page).getByLabel('Settings file to import');
+  const said = (page: Page) => dialog(page).getByRole('status');
+  const file = (settings: unknown, name = 'Settings.json') => ({
+    name,
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ openpresent: 'settings', version: 1, settings })),
+  });
+  const keptHere = (page: Page) => page.evaluate(() => localStorage.getItem('openpresent.settings'));
+
+  test('is exported with what is set on this Mac, and imported on another to match it', async ({ page }) => {
+    await openSettings(page);
+    await boxWidth(page).selectOption('A quarter of the page');
+    const downloading = page.waitForEvent('download');
+    await dialog(page).getByRole('button', { name: 'Export' }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('OpenPresent Settings.json');
+    const exported = await readFile((await download.path())!, 'utf8');
+    expect(JSON.parse(exported)).toEqual({ openpresent: 'settings', version: 1, settings: { 'text.newBoxWidth': 0.25 } });
+
+    // Another Mac, as this one with nothing kept.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await openSettings(page);
+    await expect(chosen(page)).toHaveText('Half the page');
+    await importer(page).setInputFiles({ name: 'OpenPresent Settings.json', mimeType: 'application/json', buffer: Buffer.from(exported) });
+    await expect(said(page)).toHaveText('The settings in “OpenPresent Settings.json” are this Mac’s now.');
+    await expect(chosen(page)).toHaveText('A quarter of the page');
+    await dialog(page).getByRole('button', { name: 'Done' }).click();
+    expect(await newBoxShare(page)).toBeCloseTo(0.25, 2);
+    await page.reload();
+    expect(await newBoxShare(page)).toBeCloseTo(0.25, 2);
+  });
+
+  test('that is not one is refused, and nothing on this Mac is changed', async ({ page }) => {
+    await openSettings(page);
+    await boxWidth(page).selectOption('Three quarters of the page');
+    const before = await keptHere(page);
+    for (const bad of [
+      { name: 'Lesson.op', mimeType: 'application/octet-stream', buffer: Buffer.from('PK\u0003\u0004 not settings') },
+      { name: 'Other.json', mimeType: 'application/json', buffer: Buffer.from('{"settings": {"text.newBoxWidth": 0.25}}') },
+    ]) {
+      await importer(page).setInputFiles(bad);
+      await expect(said(page)).toHaveText(`“${bad.name}” was not imported. This is not an OpenPresent settings file. Nothing was changed.`);
+      await expect(chosen(page)).toHaveText('Three quarters of the page');
+      expect(await keptHere(page)).toBe(before);
+    }
+  });
+
+  test('of another version, or with no settings in it, is refused', async ({ page }) => {
+    await openSettings(page);
+    await importer(page).setInputFiles({ name: 'New.json', mimeType: 'application/json', buffer: Buffer.from('{"openpresent":"settings","version":2,"settings":{}}') });
+    await expect(said(page)).toHaveText('“New.json” was not imported. This settings file is of a kind this version of OpenPresent cannot read. Nothing was changed.');
+    await importer(page).setInputFiles({ name: 'Bare.json', mimeType: 'application/json', buffer: Buffer.from('{"openpresent":"settings","version":1}') });
+    await expect(said(page)).toHaveText('“Bare.json” was not imported. This settings file is damaged: it has no settings in it to read. Nothing was changed.');
+  });
+
+  test('is taken in part, by a rule said on the screen: each setting it gives a value it cannot have is named, and put back to its default', async ({ page }) => {
+    await openSettings(page);
+    await expect(dialog(page)).toContainText(
+      'Import makes this Mac’s settings those in the file. A setting the file leaves out, or gives a value it cannot have, goes back to its default.',
+    );
+    await boxWidth(page).selectOption('Three quarters of the page');
+    await importer(page).setInputFiles(file({ 'text.newBoxWidth': 0.6, 'an-addon.thing': 'on', 'another.thing': 2 }));
+    await expect(said(page)).toHaveText(
+      'The settings in “Settings.json” are this Mac’s now, but for Width of a new text box, which it gives a value it cannot have: that is back to its default. 2 more in it are for nothing on this Mac now, such as an add-on that is off, and are kept as they are.',
+    );
+    await expect(chosen(page)).toHaveText('Half the page');
+    expect(JSON.parse((await keptHere(page))!)).toEqual({ 'an-addon.thing': 'on', 'another.thing': 2 });
+  });
+
+  test('that leaves a setting out puts it back to its default, as the file is all the settings of the Mac it came from', async ({ page }) => {
+    await openSettings(page);
+    await boxWidth(page).selectOption('Three quarters of the page');
+    await importer(page).setInputFiles(file({}));
+    await expect(said(page)).toHaveText('The settings in “Settings.json” are this Mac’s now.');
+    await expect(chosen(page)).toHaveText('Half the page');
+    expect(await keptHere(page)).toBeNull();
+  });
+
+  test('too large to be one is refused without being read', async ({ page }) => {
+    await openSettings(page);
+    await importer(page).setInputFiles({ name: 'Big.json', mimeType: 'application/json', buffer: Buffer.alloc(1024 * 1024 + 1, 32) });
+    await expect(said(page)).toHaveText('“Big.json” was not imported. This is not an OpenPresent settings file. Nothing was changed.');
   });
 });

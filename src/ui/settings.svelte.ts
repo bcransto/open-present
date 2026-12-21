@@ -1,5 +1,7 @@
 import { settingValue, settingsRefused, withSetting, withoutSetting } from '../settings';
 import type { KeptSettings, Setting, SettingValue } from '../settings';
+import { LARGEST_SETTINGS_FILE, NOT_SETTINGS, readSettingsFile, settingsFile } from '../settings/file';
+import type { ReadSettings } from '../settings/file';
 
 /**
  * The settings in force in this window, and what is kept for them: the app's own, and those of the add-ons that are
@@ -60,6 +62,19 @@ export class Settings {
   /** Puts a setting back to its default. */
   reset(setting: Setting): void {
     this.#keep(withoutSetting(this.#kept, setting));
+  }
+
+  /** What is kept, as a settings file to take to another Mac. */
+  get file(): string {
+    return settingsFile(this.#kept);
+  }
+
+  /** Reads a settings file, and keeps what it says in place of all that was kept, unless it is refused. */
+  async import(file: Blob): Promise<ReadSettings | { refused: string }> {
+    if (file.size > LARGEST_SETTINGS_FILE) return { refused: NOT_SETTINGS };
+    const read = readSettingsFile(await file.text(), this.list);
+    if ('kept' in read) this.#keep(read.kept);
+    return read;
   }
 
   #keep(kept: KeptSettings): void {

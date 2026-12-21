@@ -4,11 +4,50 @@
 
   let { settings }: { settings: Settings } = $props();
 
+  /** The name an exported settings file is given, which says what it is wherever it ends up. */
+  const FILE_NAME = 'OpenPresent Settings.json';
+
   let dialog: HTMLDialogElement;
+  let importer: HTMLInputElement;
+  /** What the last import came to, in words. It goes when the screen is closed. */
+  let said = $state('');
 
   /** Shows the screen over the window, which takes no clicks or keys until it is closed. */
   export function open(): void {
+    said = '';
     dialog.showModal();
+  }
+
+  /** Hands this Mac's settings to the browser as a file, which it saves where it saves what is downloaded. */
+  function exportFile(): void {
+    const url = URL.createObjectURL(new Blob([settings.file], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = FILE_NAME;
+    link.click();
+    // Not at once: Chrome may still be reading it.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  async function imported(): Promise<void> {
+    const file = importer.files?.[0];
+    // Empty the picker, so choosing the same file again still counts as a change.
+    importer.value = '';
+    if (!file) return;
+    const read = await settings.import(file);
+    if ('refused' in read) {
+      said = `“${file.name}” was not imported. ${read.refused} Nothing was changed.`;
+      return;
+    }
+    const notTaken = read.notTaken.map((setting) => setting.label);
+    said =
+      `The settings in “${file.name}” are this Mac’s now` +
+      (notTaken.length === 0
+        ? '.'
+        : `, but for ${notTaken.join(', ')}, which it gives ${notTaken.length === 1 ? 'a value it cannot have: that is' : 'values they cannot have: those are'} back to ${notTaken.length === 1 ? 'its default' : 'their defaults'}.`) +
+      (read.unknown.length === 0
+        ? ''
+        : ` ${read.unknown.length} more in it ${read.unknown.length === 1 ? 'is' : 'are'} for nothing on this Mac now, such as an add-on that is off, and ${read.unknown.length === 1 ? 'is' : 'are'} kept as ${read.unknown.length === 1 ? 'it is' : 'they are'}.`);
   }
 
   /** Where a setting's value is among its choices, which is what its list holds: a value may be a number or a word. */
@@ -45,8 +84,17 @@
     {/each}
   </div>
   <div class="end">
+    <button type="button" onclick={exportFile}>Export</button>
+    <button type="button" onclick={() => importer.click()}>Import…</button>
+    <span class="gap"></span>
     <button type="button" class="done" onclick={() => dialog.close()}>Done</button>
   </div>
+  <p class="about">
+    Export saves these to a file, to import on another Mac so that the two match. Import makes this Mac’s settings those in the
+    file. A setting the file leaves out, or gives a value it cannot have, goes back to its default.
+  </p>
+  <p class="said" role="status">{said}</p>
+  <input bind:this={importer} type="file" accept=".json,application/json" aria-label="Settings file to import" hidden onchange={imported} />
 </dialog>
 
 <style>
@@ -122,9 +170,23 @@
 
   .end {
     display: flex;
-    justify-content: flex-end;
     gap: 8px;
-    margin-top: 20px;
+    margin: 20px 0 12px;
+  }
+
+  .gap {
+    flex: 1;
+  }
+
+  .said:empty {
+    display: none;
+  }
+
+  .said {
+    margin: 12px 0 0;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #f4f5f7;
   }
 
   .done {
