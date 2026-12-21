@@ -12,12 +12,23 @@
   import { startAddons } from './addons';
   import type { MenuItem } from './addons';
   import { withBothPanelsToggled, withPanelToggled } from './panels';
-  import { eraserAsLeft, inkStylesAsLeft, panelsAsLeft, rememberEraser, rememberInkStyles, rememberPanels, rememberRevealer, revealerWasOn } from './storage/remembered';
+  import {
+    eraserAsLeft,
+    inkStylesAsLeft,
+    panelsAsLeft,
+    rememberEraser,
+    rememberInkStyles,
+    rememberPanels,
+    rememberRevealer,
+    revealerWasOn,
+    settingsAsLeft,
+  } from './storage/remembered';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
   import { Pictures } from './ui/pictures';
   import { Session } from './ui/session.svelte';
+  import { Settings } from './ui/settings.svelte';
   import { listenForShortcuts } from './ui/shortcuts';
   import type { PageView } from './view/page-view';
 
@@ -37,6 +48,8 @@
     inkStyles: inkStylesAsLeft(() => localStorage),
     // And the eraser's size.
     eraser: eraserAsLeft(() => localStorage),
+    // And the settings, which are about this Mac and the teacher's hands, and not about any lesson.
+    settings: new Settings(settingsAsLeft(() => localStorage)),
   });
   const files = new Files(session);
   const pictures = new Pictures(session);

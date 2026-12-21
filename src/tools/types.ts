@@ -96,6 +96,9 @@ export interface Workspace {
   /** The colour and width the pen draws with, or the highlighter. */
   inkStyle(tool: InkTool): PenStyle;
 
+  /** How much of its page's width a text box made by a click is given: one of `TEXT_BOX_SHARES`. */
+  readonly newTextBoxShare: number;
+
   /** How far the eraser reaches from its middle, in points on the page: one of its sizes. */
   readonly eraser: number;
 

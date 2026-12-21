@@ -69,7 +69,9 @@ import type {
 } from '../model';
 import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
+import { NEW_TEXT_BOX_WIDTH } from '../settings/core';
 import type { Elsewhere, KeepNew } from './elsewhere';
+import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
 /** What a session has to be given, because it cannot work it out from the lesson. */
@@ -82,6 +84,8 @@ export interface SessionOptions {
   inkStyles?: InkStyles;
   /** The eraser's size, as it was left on this Mac. Left out, it starts at the size every eraser starts at. */
   eraser?: number;
+  /** This Mac's settings. */
+  settings: Settings;
 }
 
 /**
@@ -170,9 +174,11 @@ export class Session implements Workspace {
   /** How many sides the next polygon drawn by a drag has. */
   #polygonSides = $state(DEFAULT_SIDES);
   readonly #measureText: TextMeasurer;
+  readonly #settings: Settings;
 
   constructor(options: SessionOptions) {
     this.#measureText = options.measureText;
+    this.#settings = options.settings;
     this.#revealer = options.revealer ?? false;
     this.#inkStyles = options.inkStyles ?? DEFAULT_INK_STYLES;
     this.#eraser = options.eraser ?? DEFAULT_ERASER;
@@ -550,6 +556,11 @@ export class Session implements Workspace {
   /** Says who is pressing, just before the press. */
   setPenHolder(holder: PenHolder): void {
     this.#penHolder = holder;
+  }
+
+  /** How much of its page's width a text box made by a click is given, as this Mac's settings say. */
+  get newTextBoxShare(): number {
+    return this.#settings.value(NEW_TEXT_BOX_WIDTH);
   }
 
   /** How far the eraser reaches from its middle, in points on the page, in both modes: one of its sizes, and the same whoever holds it. */

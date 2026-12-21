@@ -36,9 +36,10 @@ export class TextEditing {
     const style = workspace.textStyle;
     const page = workspace.page;
     const [x, y] = placeTextBox(point, style.fontSize, page.size);
+    const share = workspace.newTextBoxShare;
 
     // As wide as it will be saved, and wrapping there, so what is typed is seen as it will be kept.
-    const look = { ...style, x, y, width: newTextBoxWidth(page.size[0], x), autoWidth: false };
+    const look = { ...style, x, y, width: newTextBoxWidth(page.size[0], x, share), autoWidth: false };
     const box = new TextBoxEditor(this.#view.surface, this.#view.ruler, look, '', page.size[0]);
     this.#box = box;
     workspace.beginEditing(
@@ -52,7 +53,7 @@ export class TextEditing {
           if (isBlank(text)) return;
 
           const id = workspace.newId('o');
-          const command = edit.addText(page, id, { x, y }, text, typed);
+          const command = edit.addText(page, id, { x, y }, text, typed, share);
           if (command) workspace.run(command);
           workspace.select([id]);
         },

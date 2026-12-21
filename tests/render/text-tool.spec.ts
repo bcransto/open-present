@@ -293,6 +293,17 @@ test.describe('a new text box starts with a width', () => {
     await expect(arrange(page).getByLabel('W', { exact: true })).toHaveValue('396');
   });
 
+  test('it is the share of its page this Mac’s settings give it, typed in and saved alike', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('openpresent.settings', JSON.stringify({ 'text.newBoxWidth': 0.75 })));
+    await page.reload();
+    await clickAcross(page, 0.1, 150);
+    expect((await across(page, editor(page))).width).toBeCloseTo(0.75, 2);
+    await page.keyboard.type('Wide');
+    await page.keyboard.press('Escape');
+    // Three quarters of a page 612 points across.
+    await expect(arrange(page).getByLabel('W', { exact: true })).toHaveValue('459');
+  });
+
   test('a click in the empty part of a box that is there starts another box, beside the first', async ({ page }) => {
     await clickAcross(page, 0.2, 150);
     await page.keyboard.type('Kinetic');
