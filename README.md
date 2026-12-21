@@ -55,7 +55,8 @@ you would expect: a new or copied page, the page you moved, or the page that too
 you deleted. Undo brings a deleted page back and shows it.
 
 **Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge
-is at the click, and its first line is level with it. The box is half as wide as the page, and
+is at the click, and its first line is level with it. The box is half as wide as the page, or as
+wide as **Width of a new text box** in Settings says, and
 what is typed in it wraps at that width, so a sentence runs down the page and not off the side of
 it. A click too near the page's right edge for a box that wide gives one that stops at the edge.
 The box is outlined while it is typed in, at the width it will have. A click outside it, `Esc` or
@@ -516,7 +517,7 @@ controls on the right while preparing.
 
 The eraser rubs out only the ink it touches. A stroke rubbed through the middle is left as two
 strokes, one either side, and one rubbed at its end is left shorter. It comes in three sizes,
-Small, Medium and Large, chosen where the colours are, and the size is remembered on this Mac. A
+Small, Medium and Large, chosen where the colours are or in Settings, and the size is a setting of this Mac's. A
 ring follows it to show how far it reaches. Everything rubbed out between pressing and lifting is
 one step: one Undo brings all of it back. While preparing, the strokes left either side are
 objects like any other stroke, in the place the whole one had among the page's objects, and a
@@ -599,11 +600,25 @@ covered.
 
   Across the page all of these go on as the pointer does.
 
+**Settings.** **Settings…** in the File menu opens a screen of the choices that are about this Mac
+and the teacher's hands rather than a lesson: how wide a new text box is and how big the eraser is.
+None is saved in a lesson. Each is a list to choose from, and takes effect at once, and **Use
+Default** beside it puts it back. They are kept on this Mac for every window that starts after.
+**Export** saves them as `OpenPresent Settings.json`, where Chrome saves what it downloads, and
+**Import** reads such a file, so that the work Mac and the home Mac can match. An import makes this
+Mac's settings those in the file: a setting the file leaves out, or gives a value it cannot have,
+goes back to its default, and the screen names any it gave a value it cannot have. What the file
+holds for settings this Mac has nothing for now, such as an add-on's that is off, is kept as it is.
+A file that is not a settings file, is damaged, is of another version or is over a mebibyte is not
+imported, and nothing changes. The screen is worked by mouse or keyboard, and while it is open the
+app's shortcuts are off: `Esc` closes it.
+
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
 the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to
 (`src/ui/elsewhere.ts`), offer to keep a lesson that is kept nowhere yet, which Save then uses in
-place of asking for a file on this Mac, and put items in the File menu, and that is all it is given. An
+place of asking for a file on this Mac, put items in the File menu, and add settings of its own to the
+Settings screen while it is on, and that is all it is given. An
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item
 for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
 it is fetched or run, and in a browser where it could not work it is not offered. Google Drive's
@@ -1016,6 +1031,7 @@ src/
 ├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
 │   ├── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
 │   └── drive-link/  a lesson opened from Google Drive and saved back there
+├── settings/    what a setting is, the rule its kept value is read by, the app's own settings, and the settings file
 ├── storage/     files on disk, the library's folder, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool
@@ -1155,13 +1171,29 @@ six hex digits in small letters, which is what a swatch holds and what Another c
 four colours and four widths and no others, `PEN_COLOURS` and `PEN_WIDTHS` in `src/model/ink.ts`,
 and the highlighter four colours and three widths of its own, `HIGHLIGHTER_COLOURS` and
 `HIGHLIGHTER_WIDTHS` beside them. The eraser has three sizes, `ERASER_SIZES`.
-A pen, a highlighter or an eraser's size remembered on this Mac is asked the same, so one left by a version with other colours,
-widths or sizes is not kept, and its holder starts with what every lesson starts with.
+A pen or a highlighter remembered on this Mac is asked the same, so one left by a version with other colours
+or widths is not kept, and its holder starts with what every lesson starts with.
 A label is on one line. Beside each is what the tool asks of a step, `textStyleRefused`,
 `paintRefused`, `penRefused`, `eraserRefused` and `labelRefused`, which says in words what is wrong with a look
 the controls would never give. These are rules for making and changing, not for reading: the
 format allows more, and a lesson that holds a size of 500 or a pen of another colour opens, is
 drawn and is saved as it is.
+
+A setting is defined once, as a `Setting` in `src/settings/index.ts`: the name it is kept by, the
+words for the Settings screen, the values it may take and its default. The screen,
+`src/ui/SettingsDialog.svelte`, is drawn from the list of settings in force and has nothing written
+for any one of them. What is kept for a setting is read by one rule, `settingValue`: one of its
+values is taken, and anything else, a value from another version or a store that was damaged, is
+its default, so nothing kept can stop the app opening. A setting put back to its default is kept as
+nothing. The app's own are in `src/settings/core.ts`, made from the model's own lists, so the model
+still says what a new text box's widths are (`TEXT_BOX_SHARES` and `DEFAULT_TEXT_BOX_SHARE` in
+`src/model/text.ts`) and what the eraser's sizes are. The model reads no settings: a new box's share
+of its page is given to `newTextBoxWidth` and `addText`, which the Text tool asks the session for,
+and the command line tool's steps always give the default. The settings are kept in the browser's
+storage under one name, `openpresent.settings` (`src/storage/remembered.ts`), and a file is written
+and read in `src/settings/file.ts`. An add-on's settings come in by the same door, `addSettings` on
+its `Host`, each named with the add-on's name and a dot first, and `src/addons/run.ts` takes them
+away when it is turned off, without the app knowing any add-on.
 
 A polygon's corners are worked out in `src/model/polygon.ts` with no screen: those of one with
 equal sides fitted to a box (`regularPolygon`), the box a drag makes for it
@@ -1457,7 +1489,7 @@ app's own tool calls:
 A text box that a step types is the box a click would have made with its corner there, and a
 corner given off the page is brought onto it, ten points inside its right and bottom edges, as a
 click is: as wide
-as a new box is in the app, half its page or as far as the page's right edge, and wrapping. A
+as a new box is in the app with its setting at the default, half its page or as far as the page's right edge, and wrapping. A
 `setFitsWidth` step makes it hug its words, as ticking Fit Width to Text does.
 
 Objects are numbered as they are made: `o1`, `o2` and so on, and strokes of class ink `k1`, `k2`. A step is about the first page unless
@@ -2321,6 +2353,10 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   For the fixture of polygons, `tests/fixtures/v2/polygons.op`, a polygon's corners, angle, fill
   and outline are changed. A polygon's line in the list gives its corners, since a corner can move
   inside the box around the rest and leave the box as it was.
+- **Settings tests**, in `settings.spec.ts`, open the Settings screen from the File menu, change
+  each setting and see it take effect and be kept across a reload, work the screen by the keyboard
+  alone, and export a settings file and import it, a good one, one taken in part and files refused.
+  The rules are held by unit tests in `tests/unit/settings/`.
 - **Text hold tests**, in `text-hold.spec.ts`, press, drag, tap and box-select a text box by its
   words and by the empty part of its box, with the mouse, in Prep and in Teach, and put three
   labels side by side with the Text tool. The rule itself is held by unit tests of `holdOf`. No
@@ -2561,7 +2597,8 @@ of your own: they are in order of their names. An item is not changed in place: 
 under its name, or its file is opened as a lesson. The panel does not rename or remove a file it
 cannot read as an item. Nothing ships with the app.
 
-Not built: a setting for how wide a new text box starts. It is half its page.
+Not built: a change of a setting reaching windows that are already open. Each takes it when it is
+next opened.
 
 Not built: two Epson pens writing at the same time. They take turns.
 
