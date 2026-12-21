@@ -2,7 +2,7 @@ import { settingValue, settingsRefused, withSetting, withoutSetting } from '../s
 import type { KeptSettings, Setting, SettingValue } from '../settings';
 import { readSettingsFile, settingsFile, settingsFileSizeRefused } from '../settings/file';
 import type { ReadSettings } from '../settings/file';
-import { changeSettings, rememberSettings, settingsAsLeft, settingsChangedBy, settingsHeld, settingsUnkept } from '../storage/remembered';
+import { changeSettings, settingsAsLeft, settingsChangedBy, settingsHeld } from '../storage/remembered';
 import type { HeldSettings, KeptOnThisMac } from '../storage/remembered';
 
 /**
@@ -109,8 +109,7 @@ export class Settings {
     const read = readSettingsFile(text, this.list);
     if ('kept' in read) {
       // A file is all the settings of the Mac it came from, so it takes the place of all that is kept here.
-      const stored = settingsAsLeft(this.#storage);
-      this.#hold({ kept: read.kept, unkept: rememberSettings(read.kept, this.#storage) ? new Set() : settingsUnkept(stored, read.kept) });
+      this.#change(() => read.kept);
     }
     return read;
   }
