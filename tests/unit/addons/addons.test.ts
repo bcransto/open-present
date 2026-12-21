@@ -339,4 +339,17 @@ describe('an add-on’s items in the File menu', () => {
     pens.hosts[1]!.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
     expect(window.menu()).toEqual(['Choose Projector…', 'Turn Off Pens']);
   });
+
+  it('put there, or settings added, once the app has stopped its add-ons, are not', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    const door = settings();
+    const stop = startAddons({ ...window.in, settings: door }, [pens]);
+    await window.choose('Turn On Pens');
+    stop();
+    pens.hosts[0]!.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
+    pens.hosts[0]!.addSettings([presses]);
+    expect(window.menu()).toEqual(['Turn Off Pens']);
+    expect(door.list()).toEqual(CORE_SETTINGS);
+  });
 });

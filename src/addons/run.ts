@@ -138,8 +138,8 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     if (stopped || !addon.on || addon.stop) return;
     const run = {};
     addon.run = run;
-    /** True until this start is over, as when the add-on is turned off: what it adds then, nothing would take away. */
-    const running = (): boolean => addon.run === run;
+    /** True until this start is over, as when the add-on is turned off or the app stops them all: what it adds then, nothing would take away. */
+    const running = (): boolean => !stopped && addon.run === run;
     const host: Host<S> = {
       session: app.session,
       keepLesson: () => app.keepLesson(),
