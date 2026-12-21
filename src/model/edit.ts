@@ -198,12 +198,20 @@ function measuredAgain(object: LessonObject, patch: ObjectPatch, pageWidth: numb
  * `setFitsWidth`. `null` if there is nothing to see in the words.
  *
  * @param at where its top-left corner is wanted, in points. It is kept on the page, as a click is.
+ * @param share how much of its page's width it is given, one of `TEXT_BOX_SHARES`
  */
-export function addText(page: Page, id: string, at: { x: number; y: number }, words: string, style: TextStyle): Command | null {
+export function addText(
+  page: Page,
+  id: string,
+  at: { x: number; y: number },
+  words: string,
+  style: TextStyle,
+  share?: number,
+): Command | null {
   if (isBlank(words)) return null;
   // Wherever it is wanted, it goes where a click could have put it: on the page, and on the hundredths.
   const [x, y] = newTextBoxCorner(at.x, at.y, page.size);
-  const width = newTextBoxWidth(page.size[0], x);
+  const width = newTextBoxWidth(page.size[0], x, share);
   const object: TextObject = { id, type: 'text', layer: 'middle', z: nextZ(page, 'middle'), x, y, width, text: words, ...style };
   return addObject(page.id, object, 'Add Text');
 }

@@ -116,18 +116,29 @@ export function placeTextBox(
 }
 
 /**
- * How wide a new text box is, as a share of the width of its page: half.
+ * How wide a new text box can be, as a share of the width of its page, with what each is called. Which of them a
+ * box is given is a setting of this Mac's; with none given, it is `DEFAULT_TEXT_BOX_SHARE`.
  *
  * A share and not a number of points, because pages come in several sizes:
  * half of any page is a box that is on it, with room beside it, where 300
- * points is half a Letter page and most of a small one. This is the one place
- * that says how wide a new box is. `newTextBoxWidth` is the one function that
- * reads it, so whatever is to say it instead has one place to be given.
+ * points is half a Letter page and most of a small one. All of the page is as
+ * far as its right edge, from wherever the box starts.
  */
-const NEW_TEXT_BOX_SHARE = 0.5;
+export const TEXT_BOX_SHARES: ReadonlyArray<{ value: number; name: string }> = [
+  { value: 0.25, name: 'A quarter of the page' },
+  { value: 0.5, name: 'Half the page' },
+  { value: 0.75, name: 'Three quarters of the page' },
+  { value: 1, name: 'As far as the page’s right edge' },
+];
 
 /**
- * The width a new text box wraps at: `NEW_TEXT_BOX_SHARE` of its page, to a
+ * The share a new text box is given when it is given none: half. This is the one place that says it.
+ * The command line tool's steps have no Mac's settings, and always give a box this.
+ */
+export const DEFAULT_TEXT_BOX_SHARE = 0.5;
+
+/**
+ * The width a new text box wraps at: `share` of its page, to a
  * hundredth of a point. One that starts too near the page's right edge for
  * that stops at the edge instead, so that what is typed in it is on the page,
  * and is never narrower than a text box can be made. Its left edge stays
@@ -137,8 +148,9 @@ const NEW_TEXT_BOX_SHARE = 0.5;
  * does a step of the command line tool.
  *
  * @param x where the box's left edge is, in points
+ * @param share one of `TEXT_BOX_SHARES`
  */
-export function newTextBoxWidth(pageWidth: number, x: number): number {
-  const wanted = Math.min(NEW_TEXT_BOX_SHARE * pageWidth, pageWidth - x);
+export function newTextBoxWidth(pageWidth: number, x: number, share = DEFAULT_TEXT_BOX_SHARE): number {
+  const wanted = Math.min(share * pageWidth, pageWidth - x);
   return saved(Math.max(NARROWEST_TEXT_BOX, wanted));
 }

@@ -301,6 +301,13 @@ describe('text', () => {
     expect(byId<TextObject>(second(), wide).width).toBe(396);
   });
 
+  it('adds a box the share of its page it is given wide', async () => {
+    const { doc, page } = await open();
+    const id = doc.newId('o');
+    run(doc, edit.addText(page(), id, { x: 40, y: 50 }, 'Momentum', style, 0.75));
+    expect(byId<TextObject>(page(), id).width).toBe(459);
+  });
+
   it('saves a new box on the hundredths of a point, wherever the click that placed it fell', async () => {
     const { doc, page } = await open();
     const id = doc.newId('o');

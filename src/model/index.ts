@@ -129,9 +129,11 @@ export {
   regularPolygon,
 } from './polygon';
 export {
+  DEFAULT_TEXT_BOX_SHARE,
   DEFAULT_TEXT_STYLE,
   LARGEST_TEXT_SIZE,
   SMALLEST_TEXT_SIZE,
+  TEXT_BOX_SHARES,
   TEXT_SIZE_STEP,
   cleanText,
   hugWidth,

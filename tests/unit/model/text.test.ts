@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { validateObject } from '../../../src/format';
 import type { LessonObject, Page, TextObject } from '../../../src/format';
 import {
+  DEFAULT_TEXT_BOX_SHARE,
   DEFAULT_TEXT_STYLE,
   LARGEST_TEXT_SIZE,
   SMALLEST_TEXT_SIZE,
+  TEXT_BOX_SHARES,
   TEXT_SIZE_STEP,
   TEXT_LINE_HEIGHT,
   cleanText,
@@ -107,6 +109,24 @@ describe('the width of a new text box', () => {
   it('is on the hundredths of a point', () => {
     expect(newTextBoxWidth(500.25, 0)).toBe(250.13);
     expect(newTextBoxWidth(612, 400.337)).toBe(211.66);
+  });
+
+  it('is the share of its page it is given, one of the shares there are, with the same edges', () => {
+    expect(newTextBoxWidth(612, 72, 0.25)).toBe(153);
+    expect(newTextBoxWidth(612, 72, 0.75)).toBe(459);
+    expect(newTextBoxWidth(612, 72, 0.5)).toBe(newTextBoxWidth(612, 72));
+    // The whole page's width is as far as its right edge, from wherever the box starts.
+    expect(newTextBoxWidth(612, 72, 1)).toBe(540);
+    expect(newTextBoxWidth(612, 700, 1)).toBe(10);
+    expect(newTextBoxWidth(500.25, 0, 0.25)).toBe(125.06);
+  });
+});
+
+describe('the shares of its page a new text box can be', () => {
+  it('are a quarter, a half, three quarters and all of it, and half is the one given when none is', () => {
+    expect(TEXT_BOX_SHARES.map(({ value }) => value)).toEqual([0.25, 0.5, 0.75, 1]);
+    expect(DEFAULT_TEXT_BOX_SHARE).toBe(0.5);
+    expect(newTextBoxWidth(612, 0)).toBe(newTextBoxWidth(612, 0, DEFAULT_TEXT_BOX_SHARE));
   });
 });
 
