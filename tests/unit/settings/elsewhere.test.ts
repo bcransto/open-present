@@ -69,6 +69,48 @@ class Settings implements WindowSettings {
   }
 }
 
+/** A Mac whose windows keep their settings in one store, as `Settings` keeps them in the browser's storage. */
+class Mac {
+  kept: KeptSettings = {};
+  changedAt: number | null = null;
+  readonly windows = new Set<MacWindow>();
+}
+
+/**
+ * A window of a `Mac`, as `Settings` is: a change is made to what the Mac keeps now, and the other windows are told of
+ * it a moment after, as the browser tells them.
+ */
+class MacWindow implements WindowSettings {
+  readonly list = CORE_SETTINGS;
+  readonly keptOnThisMac = true;
+  kept: KeptSettings;
+  changedAt: number | null;
+  readonly #listeners = new Set<() => void>();
+  constructor(readonly mac: Mac) {
+    this.kept = mac.kept;
+    this.changedAt = mac.changedAt;
+    mac.windows.add(this);
+  }
+  set<V extends SettingValue>(setting: Setting<V>, value: V): void {
+    this.take(withSetting(this.mac.kept, setting, value)!, Date.now());
+  }
+  take(kept: KeptSettings, at: number | null): void {
+    this.mac.kept = kept;
+    this.mac.changedAt = at;
+    this.#hold();
+    for (const other of this.mac.windows) if (other !== this) setTimeout(() => other.#hold(), 0);
+  }
+  whenChanged(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+  #hold(): void {
+    this.kept = this.mac.kept;
+    this.changedAt = this.mac.changedAt;
+    for (const listener of this.#listeners) listener();
+  }
+}
+
 /** No other window changes anything. */
 const noChanges: StorageChanges = () => () => {};
 
@@ -203,27 +245,37 @@ describe('settings kept in a second place', () => {
     expect(JSON.parse(kept.held['openpresent.settingsPlace']!)).toMatchObject({ base: before, last: { matched: { kind: 'failed' } } });
   });
 
-  it('matched by two windows of this Mac at once, come to one set, which both remember as matched', async () => {
-    elsewhere.offer(place);
-    await elsewhere.turnOn();
-    const second = new Settings(settings.kept, settings.changedAt);
+  it('matched by two windows of this Mac at once, come to one set, the one changed last, which both hold and remember as matched', async () => {
+    const mac = new Mac();
+    const first = new MacWindow(mac);
+    const second = new MacWindow(mac);
+    const one = new SettingsElsewhere(first, () => kept);
     const other = new SettingsElsewhere(second, () => kept);
-    const stopOther = other.follow(noChanges);
+    const stops = [one.follow(noChanges), other.follow(noChanges)];
+    one.offer(place);
     other.offer(place);
-    await vi.advanceTimersByTimeAsync(0);
-    // Each changed differently, as before the browser tells the other window.
-    settings.set(ERASER_SIZE, 24);
+    await one.turnOn();
+    first.set(ERASER_SIZE, 24);
     await vi.advanceTimersByTimeAsync(1000);
+    // Made in the second window on what this Mac keeps, before the browser has told the first of either.
     second.set(NEW_TEXT_BOX_WIDTH, 1);
     place.asked.length = 0;
-    await Promise.all([elsewhere.matchByHand(), other.matchByHand()]);
-    // Both read the same; the first to write wins that, and the other, finding it moved on, reads again and, its set
-    // changed later, writes over it.
+    await Promise.all([one.matchByHand(), other.matchByHand()]);
+    // Both read the same; the first window writes its set, and the second, finding it moved on, reads again and,
+    // its set changed later, writes it over.
     expect(place.asked).toEqual(['read', 'read', 'write', 'write', 'read', 'write']);
-    const there = JSON.parse(place.text!).settings;
-    expect(there).toEqual({ 'text.newBoxWidth': 1 });
-    expect(JSON.parse(kept.held['openpresent.settingsPlace']!).base).toMatchObject({ revision: String(place.revision), kept: there });
-    stopOther();
+    const both = { 'eraser.size': 24, 'text.newBoxWidth': 1 };
+    expect(JSON.parse(place.text!).settings).toEqual(both);
+    // Told by the browser, and matched again a few seconds after: nothing more is written.
+    place.asked.length = 0;
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER * 2);
+    expect(first.kept).toEqual(both);
+    expect(second.kept).toEqual(both);
+    expect(place.asked.filter((asked) => asked === 'write')).toEqual([]);
+    await one.matchByHand();
+    expect(one.last).toContain('were the same');
+    expect(JSON.parse(kept.held['openpresent.settingsPlace']!).base).toMatchObject({ revision: String(place.revision), kept: both });
+    for (const stop of stops) stop();
   });
 
   it('are matched as the place is offered in a window signed in already, as one reloaded', async () => {
