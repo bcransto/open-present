@@ -695,8 +695,9 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   Drive**, which turns it on for that Mac, and **Stop Keeping in Google Drive** turns it off
   again. Nothing is put in Drive until it is pressed. Then the settings are kept in a file the
   teacher can see, `OpenPresent Settings.json`, which the app makes at the top of My Drive and
-  finds again from any Mac, in whatever folder it is moved to and whatever it is renamed, with no
-  window for choosing. All the settings go there, an add-on's too, as Export writes them; nothing
+  finds again from any Mac, in whatever folder of My Drive it is moved to and whatever it is
+  renamed, with no window for choosing. Only the teacher's own is used: one a colleague shares with
+  them, or one moved to a shared drive, which is then the drive's, is not. All the settings go there, an add-on's too, as Export writes them; nothing
   else remembered on the Mac does. The copy on the Mac stays, and is what the app runs on.
   - **When.** They are matched only while the window is signed in to Google, which happens when a
     lesson is opened from Drive or saved to it: as it comes back signed in, as a signed-in window

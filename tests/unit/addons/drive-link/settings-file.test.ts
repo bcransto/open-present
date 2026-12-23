@@ -71,6 +71,14 @@ describe('the settings in Google Drive, read', () => {
     });
   });
 
+  it('are not found in a file that is not the teacher’s own, as a colleague’s shared with them or one in a shared drive', async () => {
+    google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 24 })), { parent: 'root', appProperties: MARK, owner: 'a colleague' });
+    google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 4 })), { parent: google.folder('Science', { driveId: 'science' }), appProperties: MARK, driveId: 'science' });
+    expect(await readSettings(null, token, drive)).toMatchObject({ kind: 'none' });
+    const mine = google.file(SETTINGS_NAME, bytes(text({})), { parent: 'root', appProperties: MARK });
+    expect(await readSettings(null, token, drive)).toMatchObject({ kind: 'found', where: mine, note: null });
+  });
+
   it('are not fetched from a file far larger than settings ever are, which is read as nothing', async () => {
     google.file(SETTINGS_NAME, new Uint8Array(1024 * 1024 + 1), { parent: 'root', appProperties: MARK });
     expect(await readSettings(null, token, drive)).toMatchObject({ kind: 'found', text: '' });

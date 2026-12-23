@@ -38,6 +38,8 @@ export interface FakeFile {
   appProperties?: Record<string, string>;
   /** When it was made. */
   createdTime: string;
+  /** Whose it is, when it is not the teacher's own: someone else's, shared with them. */
+  owner?: string;
 }
 
 /** What the fake can be told to do in place of answering a request as Drive would. */
@@ -258,7 +260,11 @@ export class FakeGoogle {
   }
 
   /** Puts a file in Drive, as the app or the person would have. */
-  file(name: string, bytes: Uint8Array, options: { parent: string; mimeType?: string; visible?: boolean; trashed?: boolean; appProperties?: Record<string, string> }): string {
+  file(
+    name: string,
+    bytes: Uint8Array,
+    options: { parent: string; mimeType?: string; visible?: boolean; trashed?: boolean; appProperties?: Record<string, string>; owner?: string; driveId?: string },
+  ): string {
     const first = version(bytes);
     const made: FakeFile = {
       id: id(),
@@ -270,6 +276,8 @@ export class FakeGoogle {
       revisions: [first],
       createdTime: first.modifiedTime,
       ...(options.appProperties ? { appProperties: options.appProperties } : {}),
+      ...(options.owner ? { owner: options.owner } : {}),
+      ...(options.driveId ? { driveId: options.driveId } : {}),
     };
     this.files.set(made.id, made);
     return made.id;
@@ -444,15 +452,14 @@ export class FakeGoogle {
       case 'list': {
         const q = url.searchParams.get('q') ?? '';
         const parent = /^'([A-Za-z0-9_-]+)' in parents and trashed = false$/.exec(q)?.[1];
-        // A file the app set a property on for itself, or of a name, as the app's settings are looked for.
-        const kept = /^\(appProperties has \{ key='([^']+)' and value='([^']+)' \} or name = '([^']+)'\) and trashed = false$/.exec(q);
+        // The teacher's own files the app set a property on for itself, or of a name, as the app's settings are looked for.
+        const kept = /^\(appProperties has \{ key='([^']+)' and value='([^']+)' \} or name = '([^']+)'\) and 'me' in owners and trashed = false$/.exec(q);
         if (!parent && !kept) return failed(400, 'invalidQuery');
-        // A file in a shared drive is listed by such a search only to a request that asks for them.
-        const allDrives = url.searchParams.get('includeItemsFromAllDrives') === 'true' && url.searchParams.get('supportsAllDrives') === 'true';
+        // A file in a shared drive is the drive's, and no one's own.
         const asked = (file: FakeFile): boolean =>
-          parent ? file.parents.includes(parent) : file.appProperties?.[kept![1]!] === kept![2] || file.name === kept![3];
+          parent ? file.parents.includes(parent) : (file.appProperties?.[kept![1]!] === kept![2] || file.name === kept![3]) && !file.owner && !file.driveId;
         // In no order of its own, as Drive promises none.
-        const children = [...this.files.values()].filter((file) => file.visible && !file.trashed && asked(file) && (parent !== undefined || !file.driveId || allDrives)).reverse();
+        const children = [...this.files.values()].filter((file) => file.visible && !file.trashed && asked(file)).reverse();
         const size = Math.min(Number(url.searchParams.get('pageSize') ?? 100), this.pageMost);
         const from = Number(url.searchParams.get('pageToken') ?? 0);
         const fields = listFields(url.searchParams.get('fields') ?? '');

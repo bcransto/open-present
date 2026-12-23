@@ -20,7 +20,8 @@ import type { Fetch, Refusal } from './drive';
 export const SETTINGS_NAME = 'OpenPresent Settings.json';
 /** What the app sets on the file for itself, which no one else sees, to find it by wherever it is and whatever it is called. */
 const MARK = { key: 'openpresent', value: 'settings' };
-const QUERY = `(appProperties has { key='${MARK.key}' and value='${MARK.value}' } or name = '${SETTINGS_NAME}') and trashed = false`;
+// The teacher's own alone: a colleague's shared with them, or one in a shared drive, is never taken for theirs.
+const QUERY = `(appProperties has { key='${MARK.key}' and value='${MARK.value}' } or name = '${SETTINGS_NAME}') and 'me' in owners and trashed = false`;
 const SETTINGS_TYPE = 'application/json';
 const FIELDS = 'id,createdTime,modifiedTime,headRevisionId,size,trashed';
 /** The most a settings file can be, as a settings file chosen to import can, so that a file of that name that is no settings file is not fetched. */
@@ -55,17 +56,9 @@ function foundIn(body: unknown): Found | null {
   };
 }
 
-/** Every file of the app's settings in Drive the teacher can reach, the one made first first, with Google's time. */
+/** Every file of the app's settings in Drive that is the teacher's own, the one made first first, with Google's time. */
 async function settingsFiles(token: string, fetch: Fetch): Promise<{ files: Found[]; now: number | null }> {
-  const query = new URLSearchParams({
-    q: QUERY,
-    fields: `files(${FIELDS})`,
-    pageSize: '100',
-    // Wherever the teacher moved it, a shared drive among them.
-    corpora: 'allDrives',
-    includeItemsFromAllDrives: 'true',
-    supportsAllDrives: 'true',
-  });
+  const query = new URLSearchParams({ q: QUERY, fields: `files(${FIELDS})`, pageSize: '100' });
   const answer = await ask(`${FILES}?${query}`, token, fetch);
   const listed = (await answer.json().catch(() => null)) as { files?: unknown } | null;
   if (!Array.isArray(listed?.files)) throw new Refused({ kind: 'failed', message: 'Google Drive gave an answer that was not a list of files.' });
