@@ -66,6 +66,18 @@ export interface SettingsPlace {
   write(text: string, over: { where: string; revision: string } | null): Promise<PlaceWrite>;
 }
 
+/** What an add-on that offers a place to keep the settings in tells the app by. */
+export interface PlaceOffered {
+  /**
+   * Says this window has just signed in to the place, so that the settings are matched with it if this Mac keeps them
+   * there. Once the add-on is turned off it does nothing.
+   *
+   * @param byHand whether the teacher asked to match, as the Settings screen's button does before the page goes to sign in
+   * @returns what came of it, in words for the teacher, or null if they were not matched
+   */
+  signedIn(byHand: boolean): Promise<string | null>;
+}
+
 /** This Mac's settings, as matching is given them. */
 export interface Here {
   readonly kept: KeptSettings;

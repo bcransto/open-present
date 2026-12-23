@@ -30,6 +30,7 @@
   import { Pictures } from './ui/pictures';
   import { Session } from './ui/session.svelte';
   import { Settings } from './ui/settings.svelte';
+  import { SettingsElsewhere } from './ui/settings-elsewhere.svelte';
   import { listenForShortcuts } from './ui/shortcuts';
   import type { PageView } from './view/page-view';
 
@@ -40,6 +41,8 @@
   let stage: ReturnType<typeof PageStage>;
   // The settings are about this Mac and the teacher's hands, and not about any lesson. Each change is kept at once.
   const settings = new Settings(CORE_SETTINGS, () => localStorage);
+  // And kept in a second place too, such as Google Drive, where an add-on offers one and the teacher turns it on.
+  const elsewhere = new SettingsElsewhere(settings, () => localStorage);
   let settingsDialog: ReturnType<typeof SettingsDialog>;
   /** Whether the browser agreed to keep what is kept on this Mac, which the Settings screen says: null until it answers. */
   let storageKept = $state<StorageKept | null>(null);
@@ -85,6 +88,11 @@
     // such as a lesson it opened or a notice it showed.
     // What another window changes in the settings is what this one shows and does too.
     const stopFollowing = settings.follow();
+    const stopMatching = elsewhere.follow((listener) => {
+      const changed = (event: StorageEvent): void => listener(event.key);
+      window.addEventListener('storage', changed);
+      return () => window.removeEventListener('storage', changed);
+    });
     // So that the browser does not clear what is kept on this Mac by itself. Opening never waits on the answer.
     void keepStorage(navigator.storage).then((answer) => (storageKept = answer));
     let stopAddons = (): void => {};
@@ -96,7 +104,7 @@
         showFileMenuItems: (items) => (fileMenuExtras = items),
         storage: () => localStorage,
         keepLesson: () => autosaver.keep(),
-        settings,
+        settings: { add: (list) => settings.add(list), value: (setting) => settings.value(setting), offerPlace: (place) => elsewhere.offer(place) },
       });
     });
 
@@ -173,6 +181,7 @@
 
     return () => {
       stopFollowing();
+      stopMatching();
       stopShortcuts();
       closed = true;
       stopAddons();
@@ -232,7 +241,7 @@
   {/if}
   <ToolStrip {session} {pictures} />
   <Notice {session} />
-  <SettingsDialog bind:this={settingsDialog} {settings} {storageKept} />
+  <SettingsDialog bind:this={settingsDialog} {settings} {elsewhere} {storageKept} />
 </div>
 
 <style>

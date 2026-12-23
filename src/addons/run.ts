@@ -8,6 +8,7 @@
  */
 
 import type { Setting, SettingValue } from '../settings';
+import type { PlaceOffered, SettingsPlace } from '../settings/place';
 import { addonsTurnedOn, rememberAddons } from '../storage/remembered';
 import type { KeptOnThisMac } from '../storage/remembered';
 
@@ -27,7 +28,15 @@ export interface SettingsDoor {
    */
   add(settings: readonly Setting[]): () => void;
   value<V extends SettingValue>(setting: Setting<V>): V;
+  /**
+   * Offers a place other than this Mac to keep the settings in too, which the Settings screen lets the teacher turn
+   * on. One at a time: a second is thrown.
+   *
+   * @returns what the add-on tells the app by, and what takes the place away again
+   */
+  offerPlace(place: SettingsPlace): { offered: PlaceOffered; remove: () => void };
 }
+
 
 /** The app, as much as an add-on is given of it. */
 export interface Host<S> {
@@ -40,6 +49,11 @@ export interface Host<S> {
    * the app's own or another's: a list that breaks that, or the rules every setting keeps to, is thrown.
    */
   addSettings(settings: readonly Setting[]): void;
+  /**
+   * Offers a place of the add-on's own to keep the settings in too, such as a file in Google Drive, for as long as it
+   * is on. The Settings screen offers to keep them there, and nothing is put there until the teacher turns it on.
+   */
+  addSettingsPlace(place: SettingsPlace): PlaceOffered;
   /** What a setting is now, by what is kept for it: its default unless that is one of its values. */
   settingValue<V extends SettingValue>(setting: Setting<V>): V;
   /**
@@ -87,7 +101,7 @@ interface Running<S> {
   listed: Listed<S>;
   on: boolean;
   items: MenuItem[];
-  /** Takes away the settings it added. */
+  /** Takes away the settings it added, and the place to keep them it offered. */
   unsettle: (() => void)[];
   /** Stands for the start that is running, until the add-on is turned off. A start that is over can add nothing. */
   run: object | null;
@@ -154,6 +168,12 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
         if (stray) throw new Error(`The add-on ${addon.listed.name} gave a setting the name ${stray.name}, which does not begin with ${addon.listed.name} and a dot.`);
         if (!running()) return;
         addon.unsettle.push(app.settings.add(settings));
+      },
+      addSettingsPlace: (place) => {
+        if (!running()) return { signedIn: async () => null };
+        const { offered, remove } = app.settings.offerPlace(place);
+        addon.unsettle.push(remove);
+        return offered;
       },
       settingValue: (setting) => app.settings.value(setting),
     };

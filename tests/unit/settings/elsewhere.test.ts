@@ -1,0 +1,258 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CORE_SETTINGS, ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../../../src/settings/core';
+import { settingsFile } from '../../../src/settings/file';
+import type { PlaceRead, PlaceWrite, SettingsPlace } from '../../../src/settings/place';
+import type { KeptOnThisMac } from '../../../src/storage/remembered';
+import type { KeptSettings, Setting, SettingValue } from '../../../src/settings';
+import { withSetting } from '../../../src/settings';
+import { MATCH_AFTER, SettingsElsewhere, matchedSaid } from '../../../src/ui/settings-elsewhere.svelte';
+import type { HeldSettings, StorageChanges } from '../../../src/ui/settings-elsewhere.svelte';
+
+/** A time on this Mac's clock, as the screen says it. */
+const at = (time: string): number => new Date(time).getTime();
+
+function storage(held: Record<string, string> = {}): KeptOnThisMac & { held: Record<string, string> } {
+  return { held, getItem: (key) => held[key] ?? null, setItem: (key, value) => void (held[key] = value), removeItem: (key) => void delete held[key] };
+}
+
+/** A place holding one file, or none, which writes down what it was asked and can be signed in to or not. */
+class Place implements SettingsPlace {
+  readonly label = 'Google Drive';
+  readonly about = 'in a file.';
+  text: string | null = null;
+  revision = 0;
+  in = true;
+  signIns = 0;
+  readonly asked: string[] = [];
+  signedIn = () => this.in;
+  signIn = async () => {
+    this.signIns += 1;
+    return true;
+  };
+  async read(): Promise<PlaceRead> {
+    this.asked.push('read');
+    if (!this.in) return { kind: 'signed-out', now: null };
+    return this.text === null ? { kind: 'none', now: Date.now() } : { kind: 'found', text: this.text, where: 'file-1', revision: String(this.revision), savedAt: null, others: 0, now: Date.now() };
+  }
+  async write(text: string): Promise<PlaceWrite> {
+    this.asked.push('write');
+    this.text = text;
+    this.revision += 1;
+    return { kind: 'written', where: 'file-1', now: Date.now() };
+  }
+}
+
+/** A window's settings, as `Settings` holds them, without the browser: a change made here is told, and keeps its time. */
+class Settings implements HeldSettings {
+  readonly list = CORE_SETTINGS;
+  kept: KeptSettings;
+  changedAt: number | null;
+  readonly #listeners = new Set<() => void>();
+  constructor(kept: KeptSettings = {}, changedAt: number | null = null) {
+    this.kept = kept;
+    this.changedAt = changedAt;
+  }
+  set<V extends SettingValue>(setting: Setting<V>, value: V): void {
+    this.take(withSetting(this.kept, setting, value)!, Date.now());
+  }
+  take(kept: KeptSettings, at: number | null): void {
+    this.kept = kept;
+    this.changedAt = at;
+    for (const listener of this.#listeners) listener();
+  }
+  whenChanged(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+}
+
+/** No other window changes anything. */
+const noChanges: StorageChanges = () => () => {};
+
+let kept: ReturnType<typeof storage>;
+let settings: Settings;
+let elsewhere: SettingsElsewhere;
+let place: Place;
+let stop: () => void;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: at('2026-12-23T12:00:00') });
+  kept = storage();
+  settings = new Settings();
+  elsewhere = new SettingsElsewhere(settings, () => kept);
+  stop = elsewhere.follow(noChanges);
+  place = new Place();
+});
+
+afterEach(() => {
+  stop();
+  vi.useRealTimers();
+});
+
+describe('settings kept in a second place', () => {
+  it('are not, and nothing is put there or read, until the teacher turns it on', async () => {
+    const { offered } = elsewhere.offer(place);
+    settings.set(ERASER_SIZE, 24);
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER * 2);
+    expect(await offered.signedIn(false)).toBeNull();
+    expect(place.asked).toEqual([]);
+    expect(elsewhere.on).toBe(false);
+  });
+
+  it('are put there when it is turned on, which this Mac remembers', async () => {
+    elsewhere.offer(place);
+    settings.set(ERASER_SIZE, 24);
+    await elsewhere.turnOn();
+    expect(JSON.parse(place.text!)).toMatchObject({ settings: { 'eraser.size': 24 } });
+    expect(JSON.parse(kept.held['openpresent.settingsPlace']!)).toMatchObject({ where: 'file-1', last: { matched: { kind: 'matched', way: 'made' } } });
+    expect(elsewhere.last).toBe('Matched with Google Drive at 12:00: Google Drive had none, so this Mac’s are there now.');
+  });
+
+  it('turned on in a window not signed in, sign in first, and are matched once the add-on says it has', async () => {
+    place.in = false;
+    const { offered } = elsewhere.offer(place);
+    await elsewhere.turnOn();
+    expect(place.signIns).toBe(1);
+    expect(place.asked).toEqual([]);
+    place.in = true;
+    expect(await offered.signedIn(true)).toBe('Matched with Google Drive at 12:00: Google Drive had none, so this Mac’s are there now.');
+  });
+
+  it('are matched a few seconds after the last of a run of changes, once', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    place.asked.length = 0;
+    settings.set(ERASER_SIZE, 24);
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER - 100);
+    settings.set(NEW_TEXT_BOX_WIDTH, 1);
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER - 100);
+    expect(place.asked).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(place.asked).toEqual(['read', 'write']);
+    expect(JSON.parse(place.text!)).toMatchObject({ settings: { 'eraser.size': 24, 'text.newBoxWidth': 1 } });
+  });
+
+  it('are not matched after a change in a window not signed in, which matches them once it is', async () => {
+    const { offered } = elsewhere.offer(place);
+    await elsewhere.turnOn();
+    place.in = false;
+    place.asked.length = 0;
+    settings.set(ERASER_SIZE, 24);
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER * 2);
+    expect(place.asked).toEqual([]);
+    place.in = true;
+    await offered.signedIn(false);
+    expect(JSON.parse(place.text!)).toMatchObject({ settings: { 'eraser.size': 24 } });
+  });
+
+  it('take what is there, changed later on another Mac, with no matching again for that', async () => {
+    place.text = settingsFile({ 'text.newBoxWidth': 1 }, at('2026-12-23T11:00:00'));
+    const fresh = new Settings({ 'eraser.size': 24 }, at('2026-12-23T10:00:00'));
+    const other = new SettingsElsewhere(fresh, () => kept);
+    const stopOther = other.follow(noChanges);
+    other.offer(place);
+    await other.turnOn();
+    expect(fresh.kept).toEqual({ 'text.newBoxWidth': 1 });
+    expect(fresh.changedAt).toBe(at('2026-12-23T11:00:00'));
+    expect(other.last).toBe('Matched with Google Drive at 12:00: the settings in Google Drive, changed at 11:00, were the newer, and are this Mac’s now.');
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER * 2);
+    expect(place.asked).toEqual(['read']);
+    stopOther();
+  });
+
+  it('are matched as the place is offered in a window signed in already, as one reloaded', async () => {
+    kept.held['openpresent.settingsPlace'] = JSON.stringify({ where: 'file-1', last: null });
+    const reloaded = new SettingsElsewhere(settings, () => kept);
+    reloaded.offer(place);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(place.asked).toEqual(['read', 'write']);
+  });
+
+  it('turned off are no longer matched, and what is there is left as it is', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    const there = place.text;
+    elsewhere.turnOff();
+    expect(kept.held['openpresent.settingsPlace']).toBeUndefined();
+    expect(elsewhere.turnedOff).toBe(true);
+    settings.set(ERASER_SIZE, 24);
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER * 2);
+    expect(place.text).toBe(there);
+  });
+
+  it('are no longer matched once the place is taken away, as when its add-on is turned off', async () => {
+    const { offered, remove } = elsewhere.offer(place);
+    await elsewhere.turnOn();
+    remove();
+    place.asked.length = 0;
+    settings.set(ERASER_SIZE, 24);
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER * 2);
+    expect(await offered.signedIn(true)).toBeNull();
+    expect(place.asked).toEqual([]);
+    expect(elsewhere.place).toBeNull();
+    // Still on for this Mac, for when the add-on is on again.
+    expect(elsewhere.on).toBe(true);
+  });
+
+  it('are offered in one place at a time', () => {
+    elsewhere.offer(place);
+    expect(() => elsewhere.offer(new Place())).toThrow('A place to keep the settings in is offered already: Google Drive.');
+  });
+
+  it('say so when this Mac’s storage would not keep that they are kept there', async () => {
+    const refusing: KeptOnThisMac = { ...storage(), setItem: () => { throw new DOMException('Full.', 'QuotaExceededError'); } };
+    const held = new SettingsElsewhere(new Settings(), () => refusing);
+    held.offer(place);
+    await held.turnOn();
+    expect(held.on).toBe(true);
+    expect(held.keptOnThisMac).toBe(false);
+  });
+
+  it('say what went wrong when the place did, and leave this Mac’s settings as they were', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    place.read = async () => { throw new Error('A fault in the add-on.'); };
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await elsewhere.matchByHand();
+    expect(elsewhere.last).toBe('Not matched with Google Drive at 12:00: Something went wrong in the add-on. Nothing here was changed, and they are matched the next time.');
+    expect(error).toHaveBeenCalled();
+  });
+});
+
+describe('what came of matching, in words', () => {
+  const NOW = new Date(2026, 11, 23, 12, 0).getTime();
+  const today = new Date(2026, 11, 23, 10, 2).getTime();
+  const before = new Date(2026, 11, 20, 9, 5).getTime();
+  const said = (matched: Parameters<typeof matchedSaid>[0]) => matchedSaid(matched, 'Google Drive', today, NOW);
+  const matched = { kind: 'matched' as const, changed: before, where: 'f', others: 0, notTaken: [] as string[] };
+
+  it('says which way it went, and when each was changed', () => {
+    expect(said({ ...matched, way: 'same' })).toBe('Matched with Google Drive at 10:02: the settings here and in Google Drive were the same.');
+    expect(said({ ...matched, way: 'took' })).toBe('Matched with Google Drive at 10:02: the settings in Google Drive, changed at 09:05 on 20 December, were the newer, and are this Mac’s now.');
+    expect(said({ ...matched, way: 'gave' })).toBe('Matched with Google Drive at 10:02: this Mac’s settings, changed at 09:05 on 20 December, were the newer, and are in Google Drive now.');
+    expect(said({ ...matched, way: 'took', changed: null })).toBe('Matched with Google Drive at 10:02: the settings in Google Drive were the newer, and are this Mac’s now.');
+  });
+
+  it('names the settings taken at their defaults, and the other files left alone', () => {
+    expect(said({ ...matched, way: 'took', notTaken: ['Size of the eraser'] })).toBe(
+      'Matched with Google Drive at 10:02: the settings in Google Drive, changed at 09:05 on 20 December, were the newer, and are this Mac’s now, but for Size of the eraser, which they give a value it cannot have: that is back to its default.',
+    );
+    expect(said({ ...matched, way: 'same', others: 2 })).toBe(
+      'Matched with Google Drive at 10:02: the settings here and in Google Drive were the same. Google Drive has 2 more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.',
+    );
+  });
+
+  it('says plainly why they were not matched, and what to do', () => {
+    expect(said({ kind: 'signed-out' })).toBe('Not matched at 10:02: the sign-in had run out. Sign In and Match Now matches them.');
+    expect(said({ kind: 'gone', why: 'binned' })).toBe('Not matched at 10:02: the settings file in Google Drive is in its bin. Take it out of the bin, or Match Now makes a new one.');
+    expect(said({ kind: 'gone', why: 'deleted' })).toBe('Not matched at 10:02: the settings file is no longer in Google Drive. Match Now makes a new one.');
+    expect(said({ kind: 'unreadable', refused: 'This settings file is of a kind this version of OpenPresent cannot read.' })).toBe(
+      'Not matched at 10:02: the settings file in Google Drive could not be read. This settings file is of a kind this version of OpenPresent cannot read. It is left as it is, and nothing here was changed.',
+    );
+    expect(said({ kind: 'clock', off: -3 * 3_600_000 })).toBe(
+      'Not matched at 10:02: this Mac’s clock is 3 hours behind Google Drive’s, so which settings are the newer cannot be told. Set the time in System Settings, under General > Date & Time.',
+    );
+    expect(said({ kind: 'clock', off: 7 * 60_000 })).toContain('7 minutes ahead of');
+    expect(said({ kind: 'busy' })).toBe('Not matched at 10:02: another Mac or window was saving them in Google Drive each time. They are matched the next time.');
+  });
+});

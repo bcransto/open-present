@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Setting } from '../settings';
   import type { StorageKept } from '../storage/persist';
+  import type { SettingsElsewhere } from './settings-elsewhere.svelte';
   import type { Settings } from './settings.svelte';
 
   /** `storageKept` is null until the browser has answered whether it keeps what is kept on this Mac. */
-  let { settings, storageKept }: { settings: Settings; storageKept: StorageKept | null } = $props();
+  let { settings, elsewhere, storageKept }: { settings: Settings; elsewhere: SettingsElsewhere; storageKept: StorageKept | null } = $props();
 
   /** Whether the browser keeps them, in a teacher's words. */
   const KEPT_SAID: Record<StorageKept, string> = {
@@ -122,6 +123,43 @@
     Export saves these to a file, to import on another Mac so that the two match. Import makes this Mac’s settings those in the
     file. A setting the file leaves out, or gives a value it cannot have, goes back to its default.
   </p>
+  {#if elsewhere.place}
+    {@const label = elsewhere.place.label}
+    <!-- Drawn for whatever place an add-on offers, by what it is called and where in it they are kept. -->
+    <section class="elsewhere" aria-label="Kept in {label}">
+      {#if elsewhere.on}
+        <p class="about">
+          These are kept in {label} too, {elsewhere.place.about} They are matched with it while this window is signed in, a few
+          seconds after each change, and with Match Now: whichever were changed last, here or there, are taken by the other.
+        </p>
+        <p class="matched" aria-live="polite">{elsewhere.matching ? `Matching with ${label}…` : (elsewhere.last ?? `Not matched with ${label} yet.`)}</p>
+        <div class="end">
+          <button type="button" disabled={elsewhere.matching} onclick={() => void elsewhere.matchByHand()}>
+            {elsewhere.signedIn ? 'Match Now' : 'Sign In and Match Now'}
+          </button>
+          <span class="gap"></span>
+          <button type="button" onclick={() => elsewhere.turnOff()}>Stop Keeping in {label}</button>
+        </div>
+      {:else}
+        <p class="about">
+          These can be kept in {label} too, {elsewhere.place.about} Then they outlast this browser being cleared, and follow you to
+          any Mac where this is turned on. Nothing is put in {label} until it is.
+        </p>
+        {#if elsewhere.turnedOff}
+          <p class="matched" aria-live="polite">
+            They are no longer matched with {label} on this Mac. The file there is left as it is, for any other Mac that matches with
+            it: put it in the bin there if none does.
+          </p>
+        {/if}
+        <div class="end">
+          <button type="button" onclick={() => void elsewhere.turnOn()}>Keep in {label}</button>
+        </div>
+      {/if}
+      {#if !elsewhere.keptOnThisMac}
+        <p class="unkept">This Mac’s storage would not keep whether they are kept in {label}, so that holds in this window until it is closed.</p>
+      {/if}
+    </section>
+  {/if}
   {#if !settings.keptOnThisMac}
     <p class="unkept">These settings could not be kept on this Mac. They hold in this window until it is closed.</p>
   {/if}
@@ -227,6 +265,27 @@
     padding: 8px 10px;
     border-radius: 6px;
     background: #f4f5f7;
+  }
+
+  .elsewhere {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e3e6ea;
+  }
+
+  .elsewhere .about {
+    margin-bottom: 10px;
+  }
+
+  .matched {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #f4f5f7;
+  }
+
+  .elsewhere .end {
+    margin: 12px 0 0;
   }
 
   .done {

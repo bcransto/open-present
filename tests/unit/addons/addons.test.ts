@@ -4,6 +4,7 @@ import type * as Run from '../../../src/addons/run';
 import { settingValue, settingsRefused } from '../../../src/settings';
 import type { KeptSettings, Setting } from '../../../src/settings';
 import { CORE_SETTINGS } from '../../../src/settings/core';
+import type { SettingsPlace } from '../../../src/settings/place';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
 // The session is nothing to the code that runs add-ons, so here it is nothing.
@@ -60,11 +61,20 @@ function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: strin
  * The app's settings, by the rules the window's own keep them by: the app's own, and those added since, with what
  * is kept for each read by the one rule.
  */
-function settings(kept: KeptSettings = {}): Run.SettingsDoor & { list: () => readonly Setting[] } {
+function settings(kept: KeptSettings = {}): Run.SettingsDoor & { list: () => readonly Setting[]; places: SettingsPlace[] } {
   let added: (readonly Setting[])[] = [];
   const list = (): readonly Setting[] => [...CORE_SETTINGS, ...added.flat()];
+  const places: SettingsPlace[] = [];
   return {
     list,
+    places,
+    offerPlace: (place) => {
+      places.push(place);
+      return {
+        offered: { signedIn: async () => `matched with ${place.label}` },
+        remove: () => void places.splice(places.indexOf(place), 1),
+      };
+    },
     add: (more) => {
       const refused = settingsRefused([...list(), ...more]);
       if (refused) throw new Error(refused);
@@ -313,6 +323,42 @@ describe('an add-on’s settings', () => {
     } finally {
       told.mockRestore();
     }
+  });
+});
+
+describe('a place an add-on offers to keep the settings in', () => {
+  const drive: SettingsPlace = {
+    label: 'Drive',
+    about: 'in a file.',
+    signedIn: () => true,
+    signIn: async () => true,
+    read: async () => ({ kind: 'none', now: null }),
+    write: async () => ({ kind: 'moved-on', now: null }),
+  };
+
+  it('is offered through the app’s door while it is on, and goes when it is turned off', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    const door = settings();
+    startAddons({ ...window.in, settings: door }, [pens]);
+    await window.choose('Turn On Pens');
+    const offered = pens.hosts[0]!.addSettingsPlace(drive);
+    expect(door.places).toEqual([drive]);
+    expect(await offered.signedIn(false)).toBe('matched with Drive');
+    await window.choose('Turn Off Pens');
+    expect(door.places).toEqual([]);
+  });
+
+  it('offered once it has been turned off is not offered, and what it is given back does nothing', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    const door = settings();
+    startAddons({ ...window.in, settings: door }, [pens]);
+    await window.choose('Turn On Pens');
+    await window.choose('Turn Off Pens');
+    const offered = pens.hosts[0]!.addSettingsPlace(drive);
+    expect(door.places).toEqual([]);
+    expect(await offered.signedIn(true)).toBeNull();
   });
 });
 

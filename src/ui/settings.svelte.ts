@@ -119,9 +119,9 @@ export class Settings {
    * Makes a whole set of settings this Mac's in place of all that is kept, changed when it says: as one kept in a
    * second place, and changed there later than here, is taken.
    *
-   * @param at when it was changed, in milliseconds since 1970
+   * @param at when it was changed, in milliseconds since 1970, or null if the place does not know
    */
-  take(kept: KeptSettings, at: number): void {
+  take(kept: KeptSettings, at: number | null): void {
     this.#change(() => kept, at);
   }
 
@@ -153,7 +153,7 @@ export class Settings {
   }
 
   /** @param at when the change was made, by this Mac's clock unless it is said otherwise */
-  #change(change: (kept: KeptSettings) => KeptSettings, at = Date.now()): void {
+  #change(change: (kept: KeptSettings) => KeptSettings, at: number | null = Date.now()): void {
     const before = this.#kept;
     this.#hold(changeSettings(change, { kept: before, unkept: this.#unkept }, this.#storage));
     // Choosing again what a setting is already is no change, and makes this Mac's settings no newer.
