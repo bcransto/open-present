@@ -104,3 +104,33 @@ describe('the size of a file to import', () => {
   });
 });
 
+
+describe('the time a settings file says its settings were changed', () => {
+  const at = Date.parse('2026-12-23T10:02:00.000Z');
+
+  it('is written, when it is given, as a time a person can read, beside the settings', () => {
+    expect(JSON.parse(settingsFile({ 'test.size': 24 }, at))).toEqual({ openpresent: 'settings', version: 1, changed: '2026-12-23T10:02:00.000Z', settings: { 'test.size': 24 } });
+  });
+
+  it('is not written when it is not given, as by Export, so that the file is as it was', () => {
+    expect(settingsFile({ 'test.size': 24 })).toBe('{\n  "openpresent": "settings",\n  "version": 1,\n  "settings": {\n    "test.size": 24\n  }\n}\n');
+  });
+
+  it('is read back as it was written', () => {
+    expect(readSettingsFile(settingsFile({ 'test.size': 24 }, at), [size, side])).toEqual({ kept: { 'test.size': 24 }, notTaken: [], unknown: [], changed: at });
+  });
+
+  it('is not known for a file that says none, as one exported, which is read as ever', () => {
+    const read = readSettingsFile(file({ 'test.size': 24 }), [size, side]);
+    expect(read).toEqual({ kept: { 'test.size': 24 }, notTaken: [], unknown: [] });
+    expect('changed' in read).toBe(false);
+  });
+
+  it('is not known for a file that says something that is no time, and the file is read all the same', () => {
+    for (const changed of ['soon', '', 7, null, '2026-13-45T99:00:00Z', { at: 1 }]) {
+      const read = readSettingsFile(file({ 'test.size': 24 }, { changed }), [size, side]);
+      expect(read, String(changed)).toEqual({ kept: { 'test.size': 24 }, notTaken: [], unknown: [] });
+      expect('changed' in read, String(changed)).toBe(false);
+    }
+  });
+});
