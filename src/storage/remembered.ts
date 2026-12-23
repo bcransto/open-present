@@ -2,7 +2,8 @@
  * What the app remembers on this Mac that belongs to no lesson and to no one
  * window: whether the revealer is on, the colour and width each holder of a
  * pen draws with, and highlights with, which of the side panels are hidden,
- * which add-ons have been turned on, and the settings, the eraser's size among them.
+ * which add-ons have been turned on, and the settings, the eraser's size among them,
+ * with when they were last changed and whether they are kept in a second place too.
  *
  * It is kept in the browser's local storage, which every window of the app
  * shares and which outlasts them all. The autosaved copy of a lesson would
