@@ -96,8 +96,12 @@ describe('matching by the times, where both changed or they were never matched',
     expect(matchWay(here, there(large, null), null, { here: fast, there: NOW })).toEqual({ way: 'same' });
   });
 
-  it('goes by this Mac’s clock alone when the place gives none of its own', () => {
-    expect(matchWay({ kept: large, changed: at('2026-12-23T10:00:00Z') }, there(wide, at('2026-12-23T11:00:00Z')), null, { here: NOW, there: null })).toMatchObject({ way: 'take' });
+  it('neither takes nor gives by the times when the place gives no time of its own, as the clocks cannot be compared', () => {
+    const noClock = { here: NOW, there: null };
+    expect(matchWay({ kept: large, changed: at('2026-12-23T10:00:00Z') }, there(wide, at('2026-12-23T11:00:00Z')), null, noClock)).toEqual({ way: 'clock', off: null });
+    // What was last matched still says which side changed, and the place holding nothing is no matter of time.
+    expect(matchWay({ kept: large, changed: NOW }, there(wide, null), last, noClock)).toMatchObject({ way: 'take' });
+    expect(matchWay({ kept: large, changed: NOW }, null, null, noClock)).toMatchObject({ way: 'give' });
   });
 });
 

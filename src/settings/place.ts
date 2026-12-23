@@ -107,8 +107,8 @@ export type Matched =
   | { kind: 'gone'; why: 'binned' | 'deleted' }
   /** What the place holds is not a settings file this version can read: `refused` says why. It is left as it is. */
   | { kind: 'unreadable'; refused: string }
-  /** This Mac's clock is off from the place's by `off` milliseconds. */
-  | { kind: 'clock'; off: number }
+  /** This Mac's clock is off from the place's by `off` milliseconds, or null when the place gave no time to compare it with. */
+  | { kind: 'clock'; off: number | null }
   /** Another Mac or window saved there each time this one went to. */
   | { kind: 'busy' };
 

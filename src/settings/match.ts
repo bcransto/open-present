@@ -9,8 +9,8 @@
  * Those times are each Mac's own clock, so three guards keep a clock that is wrong from making the wrong set win
  * unsaid: this Mac's counts as changed no later than now, as nothing is changed in the future; what the place holds
  * counts as changed no later than the place, by its own clock, says it was put there; and while this Mac's clock is
- * off from the place's by more than a few minutes, nothing is taken or given. Whoever
- * matches says which way it went, and why.
+ * off from the place's by more than a few minutes, or the place gives no time to tell by, nothing is taken or given.
+ * Whoever matches says which way it went, and why.
  *
  * Nothing here uses the browser.
  */
@@ -65,8 +65,11 @@ export type Way =
   | { way: 'take'; at: number | null; why: Exclude<Why, 'none'> }
   /** This Mac's are the newer, or the place holds none, and are to be put there, saying they were changed when `at` says. */
   | { way: 'give'; at: number | null; why: Why }
-  /** The times had to be compared, and this Mac's clock is `off` from the place's, in milliseconds, ahead if more than nothing: nothing is to be done. */
-  | { way: 'clock'; off: number };
+  /**
+   * The times had to be compared, and this Mac's clock is `off` from the place's, in milliseconds, ahead if more than
+   * nothing, or null when the place gave no time to compare it with: nothing is to be done.
+   */
+  | { way: 'clock'; off: number | null };
 
 /**
  * Which way matching goes.
@@ -83,6 +86,7 @@ export function matchWay(here: Side, there: There | null, last: Matching | null,
   if (there && last && sameSettings(here.kept, last.kept)) return { way: 'take', at: thereAt, why: 'changed' };
 
   // Both changed since, or never matched: only the times can say, and only if the clocks can be trusted.
+  if (there && clocks.there === null) return { way: 'clock', off: null };
   const off = clocks.there === null ? null : clocks.here - clocks.there;
   if (off !== null && Math.abs(off) > CLOCK_LEEWAY) return { way: 'clock', off };
   if (!there) return { way: 'give', at: hereAt, why: 'none' };

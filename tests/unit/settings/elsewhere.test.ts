@@ -264,6 +264,9 @@ describe('what came of matching, in words', () => {
       'Not matched at 10:02: this Mac’s clock is 3 hours behind Google Drive’s, so which settings are the newer cannot be told. Set the time in System Settings, under General > Date & Time.',
     );
     expect(said({ kind: 'clock', off: 7 * 60_000 })).toContain('7 minutes ahead of');
+    expect(said({ kind: 'clock', off: null })).toBe(
+      'Not matched at 10:02: Google Drive did not say the time by its clock, so this Mac’s could not be compared with it, and which settings are the newer cannot be told. They are matched the next time.',
+    );
     expect(said({ kind: 'busy' })).toBe('Not matched at 10:02: another Mac or window was saving them in Google Drive each time. They are matched the next time.');
   });
 });
