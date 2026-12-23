@@ -12,7 +12,7 @@
 
 import type { KeptSettings, Setting } from '.';
 import { readSettingsFile, settingsFile } from './file';
-import { matchWay } from './match';
+import { matchWay, matchingIn } from './match';
 import type { Matching, Why } from './match';
 
 /** Why a place did not do what was asked. */
@@ -114,6 +114,36 @@ export type Matched =
   | { kind: 'clock'; off: number | null }
   /** Another Mac or window saved there each time this one went to. */
   | { kind: 'busy' };
+
+/** What came of matching, as this Mac remembered it, or null if any part of it is not what it would be. */
+export function matchedIn(remembered: unknown): Matched | null {
+  const given = (typeof remembered === 'object' && remembered !== null ? remembered : {}) as Record<string, unknown>;
+  const said = (value: unknown): value is string => typeof value === 'string';
+  switch (given.kind) {
+    case 'matched': {
+      const { way, why, changed, note, notTaken } = given;
+      const base = matchingIn(given.base);
+      if (way !== 'same' && way !== 'took' && way !== 'gave' && way !== 'made') return null;
+      if (why !== null && why !== 'changed' && why !== 'later' && why !== 'untimed') return null;
+      if ((changed !== null && typeof changed !== 'number') || (note !== null && !said(note)) || !base) return null;
+      if (!Array.isArray(notTaken) || !notTaken.every(said)) return null;
+      return { kind: 'matched', way, why, changed, base, note, notTaken };
+    }
+    case 'signed-out':
+    case 'busy':
+      return { kind: given.kind };
+    case 'failed':
+      return said(given.message) ? { kind: 'failed', message: given.message } : null;
+    case 'gone':
+      return given.why === 'binned' || given.why === 'deleted' ? { kind: 'gone', why: given.why } : null;
+    case 'unreadable':
+      return said(given.refused) ? { kind: 'unreadable', refused: given.refused } : null;
+    case 'clock':
+      return given.off === null || typeof given.off === 'number' ? { kind: 'clock', off: given.off } : null;
+    default:
+      return null;
+  }
+}
 
 /** How many times matching begins again when what the place holds has moved on while it matched. */
 const TRIES = 3;

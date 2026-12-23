@@ -420,7 +420,7 @@ describe('a second place the settings are kept in, as remembered on this Mac', (
   });
 
   it('is on, knowing nothing of what was matched or how it went, when what is kept of those cannot be read', () => {
-    for (const held of ['{}', '{"base":7,"last":{"at":"x"}}', '{"where":"f","last":{"at":1,"matched":{}}}', '{"last":{"at":1,"matched":"no"}}']) {
+    for (const held of ['{}', '{"base":7,"last":{"at":"x"}}', '{"where":"f","last":{"at":1,"matched":{}}}', '{"last":{"at":1,"matched":"no"}}', '{"last":{"at":1,"matched":{"kind":"matched"}}}']) {
       expect(settingsPlaceAsLeft(() => storage({ 'openpresent.settingsPlace': held })), held).toMatchObject({ last: null });
     }
     expect(settingsPlaceAsLeft(() => storage({ 'openpresent.settingsPlace': JSON.stringify({ base }) }))).toEqual({ base, last: null });

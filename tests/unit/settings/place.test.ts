@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { KeptSettings } from '../../../src/settings';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../../../src/settings/core';
 import { settingsFile } from '../../../src/settings/file';
-import { matchWith } from '../../../src/settings/place';
-import type { PlaceRead, PlaceWrite, SettingsPlace } from '../../../src/settings/place';
+import { matchWith, matchedIn } from '../../../src/settings/place';
+import type { Matched, PlaceRead, PlaceWrite, SettingsPlace } from '../../../src/settings/place';
 
 const SETTINGS = [NEW_TEXT_BOX_WIDTH, ERASER_SIZE];
 const at = (time: string): number => Date.parse(time);
@@ -233,5 +233,47 @@ describe('matching that cannot be done', () => {
     expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'signed-out' });
     expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'failed', message: 'Google Drive could not be reached.' });
     expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'signed-out' });
+  });
+});
+
+describe('what came of matching, as remembered', () => {
+  const base = { where: 'file-1', revision: 'r1', kept: { 'eraser.size': 24 } };
+  const each: Matched[] = [
+    { kind: 'matched', way: 'took', why: 'changed', changed: 5, base, note: 'There is another.', notTaken: ['Size of the eraser'] },
+    { kind: 'matched', way: 'same', why: null, changed: null, base, note: null, notTaken: [] },
+    { kind: 'signed-out' },
+    { kind: 'failed', message: 'Google Drive could not be reached.' },
+    { kind: 'gone', why: 'binned' },
+    { kind: 'unreadable', refused: 'It is damaged.' },
+    { kind: 'clock', off: 3_600_000 },
+    { kind: 'clock', off: null },
+    { kind: 'busy' },
+  ];
+
+  it('is read back as it was kept', () => {
+    for (const matched of each) expect(matchedIn(JSON.parse(JSON.stringify(matched)))).toEqual(matched);
+  });
+
+  it('is nothing known when any part of it is not what it would be', () => {
+    const [took] = each;
+    for (const damaged of [
+      null,
+      'matched',
+      { kind: 'matched' },
+      { ...took, way: 'kept' },
+      { ...took, why: 'none' },
+      { ...took, changed: '5' },
+      { ...took, base: { where: 'file-1' } },
+      { ...took, note: 7 },
+      { ...took, notTaken: 'Size of the eraser' },
+      { ...took, notTaken: [7] },
+      { kind: 'failed' },
+      { kind: 'gone', why: 'lost' },
+      { kind: 'unreadable' },
+      { kind: 'clock', off: 'ahead' },
+      { kind: 'other' },
+    ]) {
+      expect(matchedIn(damaged), JSON.stringify(damaged)).toBeNull();
+    }
   });
 });

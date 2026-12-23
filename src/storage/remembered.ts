@@ -29,6 +29,7 @@ import type { KeptSettings } from '../settings';
 import { ERASER_SIZE } from '../settings/core';
 import { matchingIn } from '../settings/match';
 import type { Matching } from '../settings/match';
+import { matchedIn } from '../settings/place';
 import type { Matched } from '../settings/place';
 
 const ADDONS_KEY = 'openpresent.addons';
@@ -382,8 +383,8 @@ export function settingsPlaceAsLeft(storage: () => KeptOnThisMac): SettingsPlace
   if (typeof kept !== 'object' || kept === null || Array.isArray(kept)) return null;
   const { base, last } = kept as { base?: unknown; last?: unknown };
   const { at, matched } = (typeof last === 'object' && last !== null ? last : {}) as { at?: unknown; matched?: unknown };
-  const readable = typeof at === 'number' && typeof matched === 'object' && matched !== null && typeof (matched as { kind?: unknown }).kind === 'string';
-  return { base: matchingIn(base), last: readable ? { at, matched: matched as Matched } : null };
+  const said = matchedIn(matched);
+  return { base: matchingIn(base), last: typeof at === 'number' && said ? { at, matched: said } : null };
 }
 
 /**
