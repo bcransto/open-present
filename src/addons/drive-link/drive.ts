@@ -1,5 +1,6 @@
 /**
- * A lesson file in Google Drive: what it is, what is in it, and saving over it.
+ * A file in Google Drive: what it is, what is in it, and saving over it, as a lesson is, and as the settings are
+ * (`settings-file.ts`).
  *
  * The token is for the files the teacher has opened with OpenPresent, and no
  * others: Drive answers for any other file as if there were none.
@@ -7,7 +8,7 @@
  * It is given `fetch`, so the unit tests can give it a Drive of their own.
  */
 
-const FILES = 'https://www.googleapis.com/drive/v3/files';
+export const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FIELDS = 'id,name,mimeType,headRevisionId,modifiedTime,capabilities/canEdit';
 
@@ -45,14 +46,14 @@ export type Refusal =
   | { kind: 'failed'; message: string };
 
 /** What Drive said instead of an answer. */
-class Refused extends Error {
+export class Refused extends Error {
   constructor(readonly why: Refusal) {
     super(why.kind);
   }
 }
 
 /** Runs something that asks Drive, giving back what Drive refused with if it did. */
-async function orRefusal<T>(asking: () => Promise<T>): Promise<T | Refusal> {
+export async function orRefusal<T>(asking: () => Promise<T>): Promise<T | Refusal> {
   try {
     return await asking();
   } catch (error) {
@@ -120,28 +121,43 @@ export function replace(
  * As with saving over one, Drive is first asked for an address to send the file to. Should it give
  * none, the file and what it is called are sent together in the one asking.
  *
- * @param folderId the folder's ID, as the teacher chose it
+ * @param folderId the folder's ID, as the teacher chose it, or `root` for the top of My Drive
+ * @param as what kind of file it is, a lesson unless it says, and what the app sets on it for itself alone, to find it by
  * @returns the file as Drive knows it
  */
-export function create(name: string, folderId: string, bytes: Uint8Array, token: string, fetch: Fetch): Promise<{ kind: 'saved'; file: DriveFile } | Refusal> {
+export function create(
+  name: string,
+  folderId: string,
+  bytes: Uint8Array,
+  token: string,
+  fetch: Fetch,
+  as: { mimeType: string; appProperties?: Record<string, string> } = { mimeType: LESSON_TYPE },
+): Promise<{ kind: 'saved'; file: DriveFile } | Refusal> {
+  const type = as.mimeType;
   return orRefusal(async () => {
     const to = `${UPLOAD}?supportsAllDrives=true&fields=${FIELDS}`;
-    const called = new TextEncoder().encode(JSON.stringify({ name, parents: [folderId] }));
+    const called = new TextEncoder().encode(JSON.stringify({
+        name,
+        parents: [folderId],
+        // A lesson's kind Drive knows by its name's ending, and it is sent as no more than that.
+        ...(type === LESSON_TYPE ? {} : { mimeType: type }),
+        ...(as.appProperties ? { appProperties: as.appProperties } : {}),
+      }));
     const start = await ask(`${to}&uploadType=resumable`, token, fetch, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': LESSON_TYPE, 'X-Upload-Content-Length': String(bytes.byteLength) },
+      headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(bytes.byteLength) },
       body: called,
     });
     const where = start.headers.get('Location');
     const sent = where
-      ? await ask(where, token, fetch, { method: 'PUT', headers: { 'Content-Type': LESSON_TYPE }, body: bytes })
+      ? await ask(where, token, fetch, { method: 'PUT', headers: { 'Content-Type': type }, body: bytes })
       : await ask(`${to}&uploadType=multipart`, token, fetch, {
           method: 'POST',
           headers: { 'Content-Type': `multipart/related; boundary=${BOUNDARY}` },
           body: joined(
             new TextEncoder().encode(`--${BOUNDARY}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`),
             called,
-            new TextEncoder().encode(`\r\n--${BOUNDARY}\r\nContent-Type: ${LESSON_TYPE}\r\n\r\n`),
+            new TextEncoder().encode(`\r\n--${BOUNDARY}\r\nContent-Type: ${type}\r\n\r\n`),
             bytes,
             new TextEncoder().encode(`\r\n--${BOUNDARY}--`),
           ),
@@ -165,7 +181,7 @@ function joined(...parts: Uint8Array[]): Uint8Array {
 }
 
 /** Asks Drive for something, and has its answer, or throws what Drive said instead. */
-async function ask(
+export async function ask(
   url: string,
   token: string,
   fetch: Fetch,

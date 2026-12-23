@@ -34,6 +34,10 @@ export interface FakeFile {
   revisions: Array<{ id: string; bytes: Uint8Array; modifiedTime: string }>;
   /** The shared drive it is in, if it is in one rather than in My Drive. */
   driveId?: string;
+  /** What the app that made it set on it for itself alone, as Drive's `appProperties`. */
+  appProperties?: Record<string, string>;
+  /** When it was made. */
+  createdTime: string;
 }
 
 /** What the fake can be told to do in place of answering a request as Drive would. */
@@ -71,9 +75,12 @@ export interface Asked {
 }
 
 const id = (): string => randomBytes(21).toString('base64url');
-/** A time for each new version, each later than the one before, as Drive gives a version the time it was made. */
+/**
+ * A time for each new version, each later than the one before, as Drive gives a version the time it was made: now, by
+ * the clock of the Mac the tests run on, unless the one before was later.
+ */
 let clock = Date.parse('2026-12-01T00:00:00Z');
-const later = (): string => new Date((clock += 1000)).toISOString();
+const later = (): string => new Date((clock = Math.max(clock + 1000, Date.now()))).toISOString();
 const version = (bytes: Uint8Array) => ({ id: id(), bytes, modifiedTime: later() });
 const md5 = (bytes: Uint8Array): string => createHash('md5').update(bytes).digest('hex');
 const isGoogleKind = (mimeType: string): boolean => mimeType.startsWith('application/vnd.google-apps.');
@@ -81,7 +88,9 @@ const isGoogleKind = (mimeType: string): boolean => mimeType.startsWith('applica
 /** A file's details, as Drive gives them, of the fields asked for, top-level names alone. */
 function detailsOf(file: FakeFile, fields: string[]): Record<string, unknown> {
   const head = file.revisions.at(-1);
-  const all: Record<string, unknown> = { kind: 'drive#file', id: file.id, name: file.name, mimeType: file.mimeType, parents: file.parents, trashed: file.trashed };
+  const all: Record<string, unknown> = { kind: 'drive#file', id: file.id, name: file.name, mimeType: file.mimeType, parents: file.parents, trashed: file.trashed, createdTime: file.createdTime };
+  if (head) all.modifiedTime = head.modifiedTime;
+  if (file.appProperties) all.appProperties = file.appProperties;
   // Only a file with content of its own, not a folder, a shortcut or a Google Doc, has these.
   if (head && !isGoogleKind(file.mimeType)) Object.assign(all, { size: String(head.bytes.byteLength), md5Checksum: md5(head.bytes), headRevisionId: head.id });
   if (file.driveId) all.driveId = file.driveId;
@@ -110,6 +119,9 @@ interface Session {
   fields: string[];
   received: Uint8Array;
   done: FakeFile | null;
+  /** What a new file is made as, and what its maker sets on it for itself. */
+  mimeType: string;
+  appProperties?: Record<string, string>;
 }
 
 export class FakeGoogle {
@@ -146,6 +158,8 @@ export class FakeGoogle {
   readonly issued: string[] = [];
   /** What the consent page grants, as a person can untick what they would not give. */
   granted = SCOPE;
+  /** How far Google's clock, as each answer's `Date` says it, is from the clock of the Mac the tests run on, in milliseconds. */
+  clockOff = 0;
 
   private readonly access = new Map<string, number>();
   private readonly codes = new Map<string, Consent>();
@@ -199,6 +213,14 @@ export class FakeGoogle {
     return token;
   }
 
+  /** An access token Google takes, as the browser's sign-in gives one straight back to the page. */
+  accessToken(): string {
+    const token = `SECRET-access-${id()}`;
+    this.access.set(token, Date.now() + this.accessSeconds * 1000);
+    this.issued.push(token);
+    return token;
+  }
+
   /** Turns down every access token given out so far, as Google does once they have run out. */
   expireAccessTokens(): void {
     this.access.clear();
@@ -228,6 +250,7 @@ export class FakeGoogle {
       trashed: options.trashed ?? false,
       visible: options.visible ?? true,
       revisions: [],
+      createdTime: later(),
       ...(options.driveId ? { driveId: options.driveId } : {}),
     };
     this.files.set(made.id, made);
@@ -235,7 +258,8 @@ export class FakeGoogle {
   }
 
   /** Puts a file in Drive, as the app or the person would have. */
-  file(name: string, bytes: Uint8Array, options: { parent: string; mimeType?: string; visible?: boolean; trashed?: boolean }): string {
+  file(name: string, bytes: Uint8Array, options: { parent: string; mimeType?: string; visible?: boolean; trashed?: boolean; appProperties?: Record<string, string> }): string {
+    const first = version(bytes);
     const made: FakeFile = {
       id: id(),
       name,
@@ -243,7 +267,9 @@ export class FakeGoogle {
       parents: [options.parent],
       trashed: options.trashed ?? false,
       visible: options.visible ?? true,
-      revisions: [version(bytes)],
+      revisions: [first],
+      createdTime: first.modifiedTime,
+      ...(options.appProperties ? { appProperties: options.appProperties } : {}),
     };
     this.files.set(made.id, made);
     return made.id;
@@ -300,6 +326,8 @@ export class FakeGoogle {
       request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => done(new Uint8Array(Buffer.concat(chunks))));
     });
+    // As Google's API does, every answer says the time by Google's clock.
+    response.setHeader('date', new Date(Date.now() + this.clockOff).toUTCString());
     const route = this.routeOf(method, url);
     if (!route) return void response.writeHead(404).end();
     const range = request.headers['content-range'];
@@ -356,7 +384,18 @@ export class FakeGoogle {
       file.revisions.push(version(session.received));
       session.done = file;
     } else {
-      const made: FakeFile = { id: session.newId ?? id(), name: session.name!, mimeType: 'application/octet-stream', parents: session.parents, trashed: false, visible: true, revisions: [version(session.received)] };
+      const first = version(session.received);
+      const made: FakeFile = {
+        id: session.newId ?? id(),
+        name: session.name!,
+        mimeType: session.mimeType,
+        parents: session.parents,
+        trashed: false,
+        visible: true,
+        revisions: [first],
+        createdTime: first.modifiedTime,
+        ...(session.appProperties ? { appProperties: session.appProperties } : {}),
+      };
       this.files.set(made.id, made);
       session.done = made;
     }
@@ -403,10 +442,17 @@ export class FakeGoogle {
         return json(400, { error: 'unsupported_grant_type' });
       }
       case 'list': {
-        const parent = /^'([A-Za-z0-9_-]+)' in parents and trashed = false$/.exec(url.searchParams.get('q') ?? '')?.[1];
-        if (!parent) return failed(400, 'invalidQuery');
+        const q = url.searchParams.get('q') ?? '';
+        const parent = /^'([A-Za-z0-9_-]+)' in parents and trashed = false$/.exec(q)?.[1];
+        // A file the app set a property on for itself, or of a name, as the app's settings are looked for.
+        const kept = /^\(appProperties has \{ key='([^']+)' and value='([^']+)' \} or name = '([^']+)'\) and trashed = false$/.exec(q);
+        if (!parent && !kept) return failed(400, 'invalidQuery');
+        // A file in a shared drive is listed by such a search only to a request that asks for them.
+        const allDrives = url.searchParams.get('includeItemsFromAllDrives') === 'true' && url.searchParams.get('supportsAllDrives') === 'true';
+        const asked = (file: FakeFile): boolean =>
+          parent ? file.parents.includes(parent) : file.appProperties?.[kept![1]!] === kept![2] || file.name === kept![3];
         // In no order of its own, as Drive promises none.
-        const children = [...this.files.values()].filter((file) => file.visible && !file.trashed && file.parents.includes(parent)).reverse();
+        const children = [...this.files.values()].filter((file) => file.visible && !file.trashed && asked(file) && (parent !== undefined || !file.driveId || allDrives)).reverse();
         const size = Math.min(Number(url.searchParams.get('pageSize') ?? 100), this.pageMost);
         const from = Number(url.searchParams.get('pageToken') ?? 0);
         const fields = listFields(url.searchParams.get('fields') ?? '');
@@ -455,13 +501,16 @@ export class FakeGoogle {
         if (url.searchParams.get('uploadType') !== 'resumable') return failed(400, 'badRequest');
         const fields = (url.searchParams.get('fields') ?? 'id,name,mimeType').split(',');
         const declared = request.headers['x-upload-content-length'] === undefined ? null : Number(request.headers['x-upload-content-length']);
-        const session: Session = { fileId: null, newId: null, name: null, parents: [], declared, fields, received: new Uint8Array(), done: null };
+        const declaredType = request.headers['x-upload-content-type'];
+        const session: Session = { fileId: null, newId: null, name: null, parents: [], declared, fields, received: new Uint8Array(), done: null, mimeType: typeof declaredType === 'string' ? declaredType : 'application/octet-stream' };
         if (method === 'PATCH') {
           const file = seen(fileIdIn());
           if (!file) return failed(404, 'notFound');
           session.fileId = file.id;
         } else {
-          const meta = JSON.parse(new TextDecoder().decode(body)) as { id?: string; name?: string; parents?: string[] };
+          const meta = JSON.parse(new TextDecoder().decode(body)) as { id?: string; name?: string; parents?: string[]; mimeType?: string; appProperties?: Record<string, string> };
+          if (meta.mimeType) session.mimeType = meta.mimeType;
+          if (meta.appProperties) session.appProperties = meta.appProperties;
           if (meta.id !== undefined && !this.ignoreChosenIds) {
             if (!this.generated.has(meta.id)) return failed(400, 'invalidParameter');
             // Made with it already: Drive says so, and makes no second file.
