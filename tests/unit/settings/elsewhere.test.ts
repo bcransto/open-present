@@ -6,7 +6,7 @@ import type { KeptOnThisMac } from '../../../src/storage/remembered';
 import type { KeptSettings, Setting, SettingValue } from '../../../src/settings';
 import { withSetting } from '../../../src/settings';
 import { MATCH_AFTER, SettingsElsewhere, matchedSaid } from '../../../src/ui/settings-elsewhere.svelte';
-import type { HeldSettings, StorageChanges } from '../../../src/ui/settings-elsewhere.svelte';
+import type { StorageChanges, WindowSettings } from '../../../src/ui/settings-elsewhere.svelte';
 
 /** A time on this Mac's clock, as the screen says it. */
 const at = (time: string): number => new Date(time).getTime();
@@ -43,7 +43,7 @@ class Place implements SettingsPlace {
 }
 
 /** A window's settings, as `Settings` holds them, without the browser: a change made here is told, and keeps its time. */
-class Settings implements HeldSettings {
+class Settings implements WindowSettings {
   readonly list = CORE_SETTINGS;
   kept: KeptSettings;
   changedAt: number | null;

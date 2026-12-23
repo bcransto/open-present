@@ -5,7 +5,7 @@ import { rememberSettingsPlace, settingsPlaceAsLeft, settingsPlaceChangedBy } fr
 import type { KeptOnThisMac, SettingsPlaceKept } from '../storage/remembered';
 
 /** As much of the window's settings as matching needs: what `Settings` in `settings.svelte.ts` has. */
-export interface HeldSettings {
+export interface WindowSettings {
   readonly kept: KeptSettings;
   readonly changedAt: number | null;
   readonly list: readonly Setting[];
@@ -27,7 +27,7 @@ export const MATCH_AFTER = 5000;
  * any change to them in any window, and when the teacher asks. Nothing is put there until the teacher turns it on.
  */
 export class SettingsElsewhere {
-  readonly #settings: HeldSettings;
+  readonly #settings: WindowSettings;
   readonly #storage: () => KeptOnThisMac;
   readonly #now: () => number;
   #place = $state.raw<SettingsPlace | null>(null);
@@ -51,7 +51,7 @@ export class SettingsElsewhere {
    * @param storage gives the browser's local storage: `() => localStorage`
    * @param now this Mac's clock
    */
-  constructor(settings: HeldSettings, storage: () => KeptOnThisMac, now: () => number = Date.now) {
+  constructor(settings: WindowSettings, storage: () => KeptOnThisMac, now: () => number = Date.now) {
     this.#settings = settings;
     this.#storage = storage;
     this.#now = now;
