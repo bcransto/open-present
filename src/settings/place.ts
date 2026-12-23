@@ -1,0 +1,156 @@
+/**
+ * A place other than this Mac where the settings are kept too, so that they outlast the browser being cleared and
+ * follow the teacher to another Mac: such as Google Drive, which an add-on offers. The app knows of no one place.
+ *
+ * What is kept there is a settings file (`file.ts`) that says when its settings were last changed. Matching reads it,
+ * and either takes it or puts this Mac's there in its place, by the rule in `match.ts`. A place need not let a file be
+ * written on a condition, as Drive does not: it says when what it holds has moved on since it was read, and matching
+ * then begins again from what it holds then, so that two Macs matching at once both come to the set changed last.
+ *
+ * Nothing here uses the browser.
+ */
+
+import type { KeptSettings, Setting } from '.';
+import { readSettingsFile, settingsFile } from './file';
+import { matchWay } from './match';
+
+/** Why a place did not do what was asked. */
+export type Trouble =
+  /** This window is not signed in to it, or its sign-in has run out. */
+  | { kind: 'signed-out' }
+  /** It said no, or could not be reached: `message` says why, in words for the teacher. */
+  | { kind: 'failed'; message: string };
+
+/** What a place holds, as read. Each answer also gives the time by the place's own clock, if it gives it. */
+export type PlaceRead = (
+  | { kind: 'none' }
+  /** What this Mac matched with before is in the bin, or is gone, and nothing else is kept there. */
+  | { kind: 'gone'; why: 'binned' | 'deleted' }
+  | {
+      kind: 'found';
+      text: string;
+      /** Where it is, for the next read to look first: a file's ID. */
+      where: string;
+      /** What tells one saving of it from the next. */
+      revision: string;
+      /** When the place, by its own clock, says what it holds was put there. */
+      savedAt: number | null;
+      /** How many more the place holds that could be taken for it, which are left alone. */
+      others: number;
+    }
+  | Trouble
+) & { now: number | null };
+
+export type PlaceWrite = (
+  | { kind: 'written'; where: string }
+  /** What it holds is no longer what was read: another saved it since. Nothing was written over it. */
+  | { kind: 'moved-on' }
+  | Trouble
+) & { now: number | null };
+
+export interface SettingsPlace {
+  /** What the place is called, as on the Settings screen: "Google Drive". */
+  readonly label: string;
+  /** Where in it they are kept, in a sentence for the teacher. */
+  readonly about: string;
+  /** True while this window can reach the place without sending the page anywhere. */
+  signedIn(): boolean;
+  /** Signs in, which may send the page away and back. Resolves to false if it cannot be done now. */
+  signIn(): Promise<boolean>;
+  /** @param where where it was found the last time, if it was */
+  read(where: string | null): Promise<PlaceRead>;
+  /**
+   * Puts a settings file there: over what was read, unless that has moved on since, or, with nothing read, as a new
+   * file, unless one has come since.
+   */
+  write(text: string, over: { where: string; revision: string } | null): Promise<PlaceWrite>;
+}
+
+/** This Mac's settings, as matching is given them. */
+export interface Here {
+  readonly kept: KeptSettings;
+  readonly changed: number | null;
+  /** Makes these all of this Mac's settings, changed when `at` says. */
+  take(kept: KeptSettings, at: number | null): void;
+}
+
+/** What came of matching. */
+export type Matched =
+  | {
+      kind: 'matched';
+      /** Nothing to do; what the place held was taken; this Mac's were put there over it; or in a new file there. */
+      way: 'same' | 'took' | 'gave' | 'made';
+      /** When the settings both sides hold now were changed, if that is known. */
+      changed: number | null;
+      where: string;
+      others: number;
+      /** Settings what was taken gave a value they may not have, which are at their defaults. */
+      notTaken: Setting[];
+    }
+  | Trouble
+  /** What was matched with before is in the bin or gone. A new file is made only when the teacher asks. */
+  | { kind: 'gone'; why: 'binned' | 'deleted' }
+  /** What the place holds is not a settings file this version can read: `refused` says why. It is left as it is. */
+  | { kind: 'unreadable'; refused: string }
+  /** This Mac's clock is off from the place's by `off` milliseconds. */
+  | { kind: 'clock'; off: number }
+  /** Another Mac or window saved there each time this one went to. */
+  | { kind: 'busy' };
+
+/** How many times matching begins again when what the place holds has moved on while it matched. */
+const TRIES = 3;
+
+/**
+ * Matches this Mac's settings with those kept in a place, once.
+ *
+ * @param settings the settings in force, by which what is read there is read
+ * @param where where it was found the last time, if it was
+ * @param byHand whether the teacher asked, as only then is a new file made in place of one in the bin or gone
+ * @param now this Mac's clock
+ */
+export async function matchWith(
+  place: SettingsPlace,
+  here: Here,
+  settings: readonly Setting[],
+  where: string | null,
+  byHand: boolean,
+  now: () => number = Date.now,
+): Promise<Matched> {
+  for (let tried = 0; tried < TRIES; tried += 1) {
+    const read = await place.read(where);
+    if (read.kind === 'signed-out' || read.kind === 'failed') return trouble(read);
+    if (read.kind === 'gone' && !byHand) return { kind: 'gone', why: read.why };
+
+    if (read.kind !== 'found') {
+      const way = matchWay(here, null, { here: now(), there: read.now });
+      if (way.way === 'clock') return { kind: 'clock', off: way.off };
+      const changed = here.changed;
+      const written = await place.write(settingsFile(here.kept, changed ?? undefined), null);
+      if (written.kind === 'moved-on') continue;
+      if (written.kind !== 'written') return trouble(written);
+      return { kind: 'matched', way: 'made', changed, where: written.where, others: 0, notTaken: [] };
+    }
+
+    const there = readSettingsFile(read.text, settings);
+    if ('refused' in there) return { kind: 'unreadable', refused: there.refused };
+    // Decided and done with no waiting between, so that a change made here meanwhile is never taken over.
+    const way = matchWay(here, { kept: there.kept, changed: there.changed ?? null, savedAt: read.savedAt }, { here: now(), there: read.now });
+    const found = { where: read.where, others: read.others };
+    if (way.way === 'clock') return { kind: 'clock', off: way.off };
+    if (way.way === 'same') return { kind: 'matched', way: 'same', changed: here.changed, ...found, notTaken: [] };
+    if (way.way === 'take') {
+      here.take(there.kept, way.at);
+      return { kind: 'matched', way: 'took', changed: way.at, ...found, notTaken: there.notTaken };
+    }
+    const changed = here.changed;
+    const written = await place.write(settingsFile(here.kept, changed ?? undefined), { where: read.where, revision: read.revision });
+    if (written.kind === 'moved-on') continue;
+    if (written.kind !== 'written') return trouble(written);
+    return { kind: 'matched', way: 'gave', changed, where: written.where, others: read.others, notTaken: [] };
+  }
+  return { kind: 'busy' };
+}
+
+function trouble(why: Trouble): Trouble {
+  return why.kind === 'failed' ? { kind: 'failed', message: why.message } : { kind: 'signed-out' };
+}
