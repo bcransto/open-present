@@ -10,7 +10,9 @@
 
 export const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-const FIELDS = 'id,name,mimeType,headRevisionId,modifiedTime,capabilities/canEdit';
+/** What Drive is asked for to tell one saving of a file from the next, as `revisionIn` reads it. */
+export const REVISION_FIELDS = 'headRevisionId,modifiedTime';
+const FIELDS = `id,name,mimeType,${REVISION_FIELDS},capabilities/canEdit`;
 
 /** As much of `fetch` as is used here. */
 export type Fetch = (
@@ -205,7 +207,7 @@ export async function ask(
 function fileIn(body: unknown): DriveFile {
   const { id, name, mimeType, headRevisionId, modifiedTime, capabilities } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
   if (typeof id !== 'string' || typeof name !== 'string') throw new Refused({ kind: 'failed', message: 'Google Drive gave an answer that was not a file.' });
-  const revision = typeof headRevisionId === 'string' ? headRevisionId : typeof modifiedTime === 'string' ? modifiedTime : null;
+  const revision = revisionIn({ headRevisionId, modifiedTime });
   return {
     id,
     name,
@@ -214,6 +216,11 @@ function fileIn(body: unknown): DriveFile {
     // Drive is believed when it says no. Said nothing, the saving itself will tell.
     canEdit: (capabilities as { canEdit?: unknown } | null | undefined)?.canEdit !== false,
   };
+}
+
+/** What tells one saving of a file from the next, of what Drive said of it: its head revision, or else when it was last saved. */
+export function revisionIn({ headRevisionId, modifiedTime }: { headRevisionId?: unknown; modifiedTime?: unknown }): string | null {
+  return typeof headRevisionId === 'string' ? headRevisionId : typeof modifiedTime === 'string' ? modifiedTime : null;
 }
 
 /** Drive's own words for what went wrong, as in `{ error: { message } }`. */

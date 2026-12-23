@@ -14,7 +14,7 @@
  */
 
 import type { PlaceRead, PlaceWrite, Trouble } from '../../settings/place';
-import { FILES, Refused, ask, contents, create, orRefusal, replace } from './drive';
+import { FILES, REVISION_FIELDS, Refused, ask, contents, create, orRefusal, replace, revisionIn } from './drive';
 import type { Fetch, Refusal } from './drive';
 
 export const SETTINGS_NAME = 'OpenPresent Settings.json';
@@ -23,7 +23,7 @@ const MARK = { key: 'openpresent', value: 'settings' };
 // The teacher's own alone: a colleague's shared with them, or one in a shared drive, is never taken for theirs.
 const QUERY = `(appProperties has { key='${MARK.key}' and value='${MARK.value}' } or name = '${SETTINGS_NAME}') and 'me' in owners and trashed = false`;
 const SETTINGS_TYPE = 'application/json';
-const FIELDS = 'id,createdTime,modifiedTime,headRevisionId,size,trashed';
+const FIELDS = `id,createdTime,${REVISION_FIELDS},size,trashed`;
 /** The most a settings file can be, as a settings file chosen to import can, so that a file of that name that is no settings file is not fetched. */
 const LARGEST = 1024 * 1024;
 
@@ -50,7 +50,7 @@ function foundIn(body: unknown): Found | null {
     id,
     createdTime: typeof createdTime === 'string' ? createdTime : '',
     modifiedTime: typeof modifiedTime === 'string' ? modifiedTime : null,
-    revision: typeof headRevisionId === 'string' ? headRevisionId : typeof modifiedTime === 'string' ? modifiedTime : null,
+    revision: revisionIn({ headRevisionId, modifiedTime }),
     size: Number(size ?? 0),
     trashed: trashed === true,
   };
