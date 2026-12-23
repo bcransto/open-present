@@ -40,6 +40,8 @@ export class SettingsElsewhere {
   #signedIn = $state(false);
   /** What turning it off came to, in words, until it is turned on again. */
   #turnedOff = $state(false);
+  /** True once this window found it off in this Mac's storage while it held it on, until it is turned on again. */
+  #foundOff = $state(false);
   /** Set when the settings change while they are matched, so that they are matched again after. */
   #again = false;
   /** True while what the place holds is being taken, which is no change to match. */
@@ -139,6 +141,11 @@ export class SettingsElsewhere {
     return this.#turnedOff;
   }
 
+  /** True once it was found off on this Mac, turned off in another window or the browser's data cleared, until it is turned on again. */
+  get foundOff(): boolean {
+    return this.#foundOff;
+  }
+
   /** How the last matching went, in words, or null if they have not been matched. */
   get last(): string | null {
     return this.#kept?.last ? this.said(this.#kept.last.matched, this.#kept.last.at) : null;
@@ -148,6 +155,7 @@ export class SettingsElsewhere {
   async turnOn(): Promise<void> {
     if (!this.#place || this.on) return;
     this.#turnedOff = false;
+    this.#foundOff = false;
     this.#since = {};
     this.#remember({ base: null, last: null });
     await this.matchByHand();
@@ -164,6 +172,7 @@ export class SettingsElsewhere {
 
   /** Matches now, as the teacher asks, signing in to the place first if this window is not, which may send the page away. */
   async matchByHand(): Promise<void> {
+    this.#reread();
     const place = this.#place;
     if (!place || !this.on) return;
     this.#signedIn = place.signedIn();
@@ -284,7 +293,10 @@ export class SettingsElsewhere {
    * matching is no longer this Mac's to go by. What this window holds that the storage would not take it goes on holding.
    */
   #reread(): void {
-    if (!this.#unkept) this.#kept = settingsPlaceAsLeft(this.#storage);
+    if (this.#unkept) return;
+    const was = this.on;
+    this.#kept = settingsPlaceAsLeft(this.#storage);
+    if (was && !this.on) this.#foundOff = true;
   }
 
   #remember(kept: SettingsPlaceKept | null): void {

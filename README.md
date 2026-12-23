@@ -745,8 +745,8 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
     the screen says so: the app never deletes it. A matching under way as it is turned off, or as
     the add-on is, takes nothing from Drive and begins no saving there after; a saving already sent
     to Drive may still arrive. Clearing the browser's data turns it off too, even under a window
-    left open, which then matches nothing until it is turned on again. Export and Import are as they
-    were, and an exported file carries no time.
+    left open, which then matches nothing until it is turned on again, and says so as it finds it
+    off. Export and Import are as they were, and an exported file carries no time.
 
 The sign-in is the "OpenPresent" client in the school's Google Cloud project (`google.ts`), and
 only the school's accounts can use it. Google gives the app a file opened with Open with only when

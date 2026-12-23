@@ -290,6 +290,21 @@ test.describe('the settings kept in Google Drive', () => {
     await expect(dialog(page).getByRole('combobox', { name: 'Width of a new text box' }).locator('option:checked')).toHaveText('As far as the page’s right edge');
   });
 
+  test('asked to match once this browser’s data was cleared under the window, say they are no longer kept there, and go nowhere', async ({ page }) => {
+    page = await mac(page.context());
+    await turnOn(page);
+    // Cleared as by the browser's own settings, of which the window hears nothing.
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) if (key !== 'openpresent.addons') localStorage.removeItem(key);
+    });
+    await openSettings(page);
+    const asked = google.count('list');
+    await section(page).getByRole('button', { name: 'Match Now' }).click();
+    await expect(section(page)).toContainText('They are no longer kept in Google Drive on this Mac: that was turned off in another window, or this browser’s data was cleared.');
+    await expect(section(page).getByRole('button', { name: 'Keep in Google Drive' })).toBeVisible();
+    expect(google.count('list')).toBe(asked);
+  });
+
   test('matched in one window are said to be in every other window of this Mac', async ({ page }) => {
     page = await mac(page.context());
     const other = await page.context().newPage();

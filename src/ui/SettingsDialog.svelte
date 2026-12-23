@@ -145,7 +145,12 @@
           These can be kept in {label} too, {elsewhere.place.about} Then they outlast this browser being cleared, and follow you to
           any Mac where this is turned on. Nothing is put in {label} until it is.
         </p>
-        {#if elsewhere.turnedOff}
+        {#if elsewhere.foundOff}
+          <p class="matched" aria-live="polite">
+            They are no longer kept in {label} on this Mac: that was turned off in another window, or this browser’s data was
+            cleared. Keep in {label} turns it on again.
+          </p>
+        {:else if elsewhere.turnedOff}
           <p class="matched" aria-live="polite">
             They are no longer matched with {label} on this Mac. The file there is left as it is, for any other Mac that matches with
             it: put it in the bin there if none does.

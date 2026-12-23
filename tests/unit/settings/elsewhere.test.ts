@@ -310,6 +310,21 @@ describe('settings kept in a second place', () => {
     expect(elsewhere.on).toBe(false);
   });
 
+  it('asked to match once the browser’s storage was cleared under the window, say they are off, and go to no sign-in', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    place.in = false;
+    place.asked.length = 0;
+    for (const key of Object.keys(kept.held)) delete kept.held[key];
+    await elsewhere.matchByHand();
+    expect(place.signIns).toBe(0);
+    expect(place.asked).toEqual([]);
+    expect(elsewhere.on).toBe(false);
+    expect(elsewhere.foundOff).toBe(true);
+    await elsewhere.turnOn();
+    expect(elsewhere.foundOff).toBe(false);
+  });
+
   it('with the browser’s storage cleared while they are matched, remember nothing of it, and are off', async () => {
     elsewhere.offer(place);
     await elsewhere.turnOn();
