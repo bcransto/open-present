@@ -157,7 +157,7 @@ const TRIES = 3;
  * @param now this Mac's clock
  */
 export async function matchWith(
-  place: SettingsPlace,
+  place: Pick<SettingsPlace, 'read' | 'write'>,
   here: Here,
   settings: readonly Setting[],
   last: Matching | null,

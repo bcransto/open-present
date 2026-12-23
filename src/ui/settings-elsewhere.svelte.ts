@@ -237,10 +237,6 @@ export class SettingsElsewhere {
     try {
       matched = await matchWith(
         {
-          label: place.label,
-          about: place.about,
-          signedIn: () => place.signedIn(),
-          signIn: () => place.signIn(),
           read: (where) => place.read(where),
           write: async (text, on) => (over() ? { kind: 'failed', message: 'It was turned off.', now: null } : place.write(text, on)),
         },
