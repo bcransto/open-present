@@ -15,14 +15,14 @@ describe('matching this Mac’s settings with those kept in a second place', () 
   });
 
   it('gives this Mac’s when nothing is kept there yet', () => {
-    expect(matchWay({ kept: large, changed: at('2026-12-23T10:00:00Z') }, null, clocks)).toEqual({ way: 'give' });
-    expect(matchWay({ kept: {}, changed: null }, null, clocks)).toEqual({ way: 'give' });
+    expect(matchWay({ kept: large, changed: at('2026-12-23T10:00:00Z') }, null, clocks)).toEqual({ way: 'give', at: at('2026-12-23T10:00:00Z') });
+    expect(matchWay({ kept: {}, changed: null }, null, clocks)).toEqual({ way: 'give', at: null });
   });
 
   it('takes the set changed last, as a whole, with when it was changed', () => {
     const there = { kept: wide, changed: at('2026-12-23T11:00:00Z'), savedAt: at('2026-12-23T11:00:05Z') };
     expect(matchWay({ kept: large, changed: at('2026-12-23T10:00:00Z') }, there, clocks)).toEqual({ way: 'take', at: at('2026-12-23T11:00:00Z') });
-    expect(matchWay({ kept: large, changed: at('2026-12-23T11:30:00Z') }, there, clocks)).toEqual({ way: 'give' });
+    expect(matchWay({ kept: large, changed: at('2026-12-23T11:30:00Z') }, there, clocks)).toEqual({ way: 'give', at: at('2026-12-23T11:30:00Z') });
   });
 
   it('takes what is kept there on a Mac that has never changed a setting, or whose settings were kept before the time was', () => {
@@ -32,7 +32,7 @@ describe('matching this Mac’s settings with those kept in a second place', () 
   });
 
   it('gives this Mac’s over what is kept there that says nothing of when it was changed', () => {
-    expect(matchWay({ kept: large, changed: at('2026-12-01T11:00:00Z') }, { kept: wide, changed: null, savedAt: at('2026-12-23T11:00:00Z') }, clocks)).toEqual({ way: 'give' });
+    expect(matchWay({ kept: large, changed: at('2026-12-01T11:00:00Z') }, { kept: wide, changed: null, savedAt: at('2026-12-23T11:00:00Z') }, clocks)).toEqual({ way: 'give', at: at('2026-12-01T11:00:00Z') });
   });
 
   it('takes what is kept there when both say they were changed at the same moment, so that every Mac comes to the same', () => {
@@ -43,8 +43,15 @@ describe('matching this Mac’s settings with those kept in a second place', () 
   it('counts what is kept there as changed no later than the place says it was put there, so that a Mac whose clock ran fast cannot make its settings win for ever', () => {
     // Written by a Mac whose clock was a day fast, and put there at 11:00 by the place's own clock.
     const there = { kept: wide, changed: at('2026-12-24T11:00:00Z'), savedAt: at('2026-12-23T11:00:00Z') };
-    expect(matchWay({ kept: large, changed: at('2026-12-23T11:30:00Z') }, there, clocks)).toEqual({ way: 'give' });
+    expect(matchWay({ kept: large, changed: at('2026-12-23T11:30:00Z') }, there, clocks)).toEqual({ way: 'give', at: at('2026-12-23T11:30:00Z') });
     expect(matchWay({ kept: large, changed: at('2026-12-23T10:30:00Z') }, there, clocks)).toEqual({ way: 'take', at: at('2026-12-23T11:00:00Z') });
+  });
+
+  it('counts this Mac’s settings as changed no later than now, so that a time stamped while its clock ran fast is never put in the place', () => {
+    // Changed when this Mac's clock was a day fast; the clock has been put right since.
+    const here = { kept: large, changed: at('2026-12-24T10:00:00Z') };
+    expect(matchWay(here, null, clocks)).toEqual({ way: 'give', at: NOW });
+    expect(matchWay(here, { kept: wide, changed: at('2026-12-23T11:30:00Z'), savedAt: null }, clocks)).toEqual({ way: 'give', at: NOW });
   });
 
   it('neither takes nor gives while this Mac’s clock is off from the place’s by more than the leeway, and says by how much', () => {

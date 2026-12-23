@@ -136,7 +136,7 @@ export async function matchWith(
     if (read.kind !== 'found') {
       const way = matchWay(here, null, { here: now(), there: read.now });
       if (way.way === 'clock') return { kind: 'clock', off: way.off };
-      const changed = here.changed;
+      const changed = way.way === 'give' ? way.at : here.changed;
       const written = await place.write(settingsFile(here.kept, changed ?? undefined), null);
       if (written.kind === 'moved-on') continue;
       if (written.kind !== 'written') return trouble(written);
@@ -154,7 +154,7 @@ export async function matchWith(
       here.take(there.kept, way.at);
       return { kind: 'matched', way: 'took', changed: way.at, ...found, notTaken: there.notTaken.map((setting) => setting.label) };
     }
-    const changed = here.changed;
+    const changed = way.way === 'give' ? way.at : here.changed;
     const written = await place.write(settingsFile(here.kept, changed ?? undefined), { where: read.where, revision: read.revision });
     if (written.kind === 'moved-on') continue;
     if (written.kind !== 'written') return trouble(written);
