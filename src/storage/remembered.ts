@@ -40,6 +40,11 @@ const INK_KEYS: Readonly<Record<InkTool, string>> = { pen: 'openpresent.pens', h
 const REVEALER_KEY = 'openpresent.revealer';
 /** What is kept for each setting changed from its default, by its name. While none is, nothing is kept. */
 const SETTINGS_KEY = 'openpresent.settings';
+/**
+ * When the settings were last changed on this Mac, by its clock, in milliseconds since 1970: so that, kept in a second
+ * place too, the set changed last can be told. Kept apart from them, so that it is never taken for a setting's name.
+ */
+const SETTINGS_CHANGED_KEY = 'openpresent.settingsChanged';
 /** What is kept while the revealer is on. While it is off nothing is kept, and anything else found there counts as off. */
 const ON = 'on';
 
@@ -238,7 +243,40 @@ function settingsIn(store: KeptOnThisMac): KeptSettings {
  * without a key.
  */
 export function settingsChangedBy(key: string | null): boolean {
-  return key === null || key === SETTINGS_KEY || key === ERASER_KEY;
+  return key === null || key === SETTINGS_KEY || key === ERASER_KEY || key === SETTINGS_CHANGED_KEY;
+}
+
+/**
+ * When the settings were last changed, in any window on this Mac, or null if that is not known: as where nothing says,
+ * on a Mac whose settings were kept before the time was, or what is kept is no time.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function settingsChangedAt(storage: () => KeptOnThisMac): number | null {
+  try {
+    const text = storage().getItem(SETTINGS_CHANGED_KEY);
+    const at = text === null || text === '' ? Number.NaN : Number(text);
+    return Number.isSafeInteger(at) && at >= 0 ? at : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keeps when the settings were last changed, for every window on this Mac. Kept once the settings themselves are, so
+ * that it never says of settings that were not kept that they are newer than those that were.
+ *
+ * @param at milliseconds since 1970
+ * @param storage gives the browser's local storage: `() => localStorage`
+ * @returns false where the browser's storage would not take it
+ */
+export function rememberSettingsChangedAt(at: number, storage: () => KeptOnThisMac): boolean {
+  try {
+    storage().setItem(SETTINGS_CHANGED_KEY, String(at));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

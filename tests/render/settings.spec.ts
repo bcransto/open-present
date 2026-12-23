@@ -178,6 +178,42 @@ test.describe('the Settings screen over a polygon being drawn corner by corner',
   });
 });
 
+test.describe('when the settings were last changed', () => {
+  const changedAt = async (page: Page): Promise<number | null> => {
+    const kept = await page.evaluate(() => localStorage.getItem('openpresent.settingsChanged'));
+    return kept === null ? null : Number(kept);
+  };
+  const now = (page: Page) => page.evaluate(() => Date.now());
+
+  test('is kept on this Mac with each change, and not for choosing again what a setting is already', async ({ page }) => {
+    expect(await changedAt(page)).toBeNull();
+    await openSettings(page);
+    await boxWidth(page).selectOption('Half the page');
+    expect(await changedAt(page)).toBeNull();
+
+    const before = await now(page);
+    await boxWidth(page).selectOption('A quarter of the page');
+    const at = (await changedAt(page))!;
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(await now(page));
+    await page.waitForTimeout(5);
+    await boxWidth(page).selectOption('A quarter of the page');
+    expect(await changedAt(page)).toBe(at);
+    await dialog(page).getByRole('button', { name: 'Use the default for Width of a new text box' }).click();
+    expect(await changedAt(page)).toBeGreaterThan(at);
+  });
+
+  test('is kept by an import, which is a change made then', async ({ page }) => {
+    await openSettings(page);
+    const before = await now(page);
+    await dialog(page)
+      .locator('input[type="file"]')
+      .setInputFiles({ name: 'S.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ openpresent: 'settings', version: 1, settings: { 'eraser.size': 24 }, changed: '2020-01-01T00:00:00.000Z' })) });
+    await expect(dialog(page).getByRole('status')).toHaveText('The settings in “S.json” are this Mac’s now.');
+    expect(await changedAt(page)).toBeGreaterThanOrEqual(before);
+  });
+});
+
 test.describe('two windows open at once', () => {
   test('keep each other’s changes', async ({ page, context }) => {
     const other = await context.newPage();

@@ -1,8 +1,8 @@
-import { settingValue, settingsRefused, withSetting, withoutSetting } from '../settings';
+import { sameSettings, settingValue, settingsRefused, withSetting, withoutSetting } from '../settings';
 import type { KeptSettings, Setting, SettingValue } from '../settings';
 import { readSettingsFile, settingsFile, settingsFileSizeRefused } from '../settings/file';
 import type { ReadSettings } from '../settings/file';
-import { changeSettings, settingsAsLeft, settingsChangedBy, settingsHeld } from '../storage/remembered';
+import { changeSettings, rememberSettingsChangedAt, settingsAsLeft, settingsChangedAt, settingsChangedBy, settingsHeld } from '../storage/remembered';
 import type { HeldSettings, KeptOnThisMac } from '../storage/remembered';
 
 /**
@@ -17,7 +17,10 @@ export class Settings {
   #kept = $state.raw<KeptSettings>({});
   /** The names of those this window holds that the browser's storage would not take, as when it was full: they are its alone. */
   #unkept = $state.raw<ReadonlySet<string>>(new Set());
+  /** When what this window holds was last changed, in any window on this Mac, or null if that is not known. */
+  #changedAt = $state.raw<number | null>(null);
   readonly #storage: () => KeptOnThisMac;
+  readonly #listeners = new Set<() => void>();
 
   /**
    * @param own the app's own settings
@@ -29,6 +32,7 @@ export class Settings {
     this.#own = own;
     this.#storage = storage;
     this.#kept = settingsAsLeft(storage);
+    this.#changedAt = settingsChangedAt(storage);
   }
 
   /**
@@ -40,7 +44,11 @@ export class Settings {
    */
   follow(): () => void {
     const changed = (event: StorageEvent): void => {
-      if (settingsChangedBy(event.key)) this.#hold(settingsHeld(settingsAsLeft(this.#storage), { kept: this.#kept, unkept: this.#unkept }));
+      if (!settingsChangedBy(event.key)) return;
+      this.#hold(settingsHeld(settingsAsLeft(this.#storage), { kept: this.#kept, unkept: this.#unkept }));
+      // What this window holds that was not kept was changed here, and when, as far as it knows, is its own.
+      if (this.keptOnThisMac) this.#changedAt = settingsChangedAt(this.#storage);
+      this.#told();
     };
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
@@ -87,6 +95,36 @@ export class Settings {
     return this.#unkept.size === 0;
   }
 
+  /** What this window holds for the settings, all of it: a value for each setting changed from its default, by its name. */
+  get kept(): KeptSettings {
+    return this.#kept;
+  }
+
+  /** When the settings were last changed, in any window on this Mac, in milliseconds since 1970, or null if that is not known. */
+  get changedAt(): number | null {
+    return this.#changedAt;
+  }
+
+  /**
+   * Calls `listener` after each change to what this window holds, made here or in another window.
+   *
+   * @returns stops calling it
+   */
+  whenChanged(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /**
+   * Makes a whole set of settings this Mac's in place of all that is kept, changed when it says: as one kept in a
+   * second place, and changed there later than here, is taken.
+   *
+   * @param at when it was changed, in milliseconds since 1970
+   */
+  take(kept: KeptSettings, at: number): void {
+    this.#change(() => kept, at);
+  }
+
   /** What is kept, as a settings file to take to another Mac. */
   get file(): string {
     return settingsFile(this.#kept);
@@ -114,8 +152,19 @@ export class Settings {
     return read;
   }
 
-  #change(change: (kept: KeptSettings) => KeptSettings): void {
-    this.#hold(changeSettings(change, { kept: this.#kept, unkept: this.#unkept }, this.#storage));
+  /** @param at when the change was made, by this Mac's clock unless it is said otherwise */
+  #change(change: (kept: KeptSettings) => KeptSettings, at = Date.now()): void {
+    const before = this.#kept;
+    this.#hold(changeSettings(change, { kept: before, unkept: this.#unkept }, this.#storage));
+    // Choosing again what a setting is already is no change, and makes this Mac's settings no newer.
+    if (sameSettings(before, this.#kept)) return;
+    this.#changedAt = at;
+    if (this.keptOnThisMac) rememberSettingsChangedAt(at, this.#storage);
+    this.#told();
+  }
+
+  #told(): void {
+    for (const listener of this.#listeners) listener();
   }
 
   #hold(held: HeldSettings): void {

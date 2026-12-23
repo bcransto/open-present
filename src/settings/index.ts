@@ -74,6 +74,24 @@ export function withoutSetting(kept: KeptSettings, setting: Setting): KeptSettin
 }
 
 /**
+ * True if two sets of what is kept hold the same values for the same names, in whatever order they were written, so
+ * that the same settings kept in two places are known to be the same.
+ */
+export function sameSettings(one: KeptSettings, other: KeptSettings): boolean {
+  return written(one) === written(other);
+}
+
+/** A value as JSON, with every object's names in one order. */
+function written(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(written).join(',')}]`;
+  if (typeof value === 'object' && value !== null) {
+    const names = Object.keys(value).sort();
+    return `{${names.map((name) => `${JSON.stringify(name)}:${written((value as Record<string, unknown>)[name])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/**
  * Why a list of settings cannot be used, in words for whoever wrote it, or `null` if it can: a name twice, a setting
  * with no choices or one of them twice, or a default that is not one of its choices. Only a fault in the code that
  * defines them could give one, so it is for that code's author, not for the teacher.

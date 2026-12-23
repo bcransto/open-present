@@ -11,7 +11,9 @@ import {
   rememberRevealer,
   changeSettings,
   rememberSettings,
+  rememberSettingsChangedAt,
   revealerWasOn,
+  settingsChangedAt,
   settingsChangedBy,
   settingsAsLeft,
   settingsHeld,
@@ -363,9 +365,35 @@ describe('the settings kept whole', () => {
   });
 });
 
+describe('when the settings were last changed, as kept on this Mac', () => {
+  it('is not known while nothing says, as on a Mac whose settings were kept before the time was', () => {
+    expect(settingsChangedAt(() => storage())).toBeNull();
+    expect(settingsChangedAt(() => storage({ 'openpresent.settings': '{"eraser.size":24}' }))).toBeNull();
+  });
+
+  it('is the time kept, in milliseconds since 1970, beside the settings and apart from them', () => {
+    const kept = storage({ 'openpresent.settings': '{"eraser.size":24}' });
+    expect(rememberSettingsChangedAt(Date.parse('2026-12-23T10:02:00Z'), () => kept)).toBe(true);
+    expect(settingsChangedAt(() => kept)).toBe(Date.parse('2026-12-23T10:02:00Z'));
+    expect(kept.held).toEqual({ 'openpresent.settings': '{"eraser.size":24}', 'openpresent.settingsChanged': '1798020120000' });
+  });
+
+  it('is not known when what is kept is not a time, so that a damaged store never makes a set of settings seem newer than it is', () => {
+    for (const held of ['', 'soon', '-5', '1.5e400', 'null', '{}', 'NaN']) {
+      expect(settingsChangedAt(() => storage({ 'openpresent.settingsChanged': held })), held).toBeNull();
+    }
+  });
+
+  it('is not known, and not kept, where the browser’s storage cannot be used', () => {
+    expect(settingsChangedAt(refused)).toBeNull();
+    expect(rememberSettingsChangedAt(1, refused)).toBe(false);
+  });
+});
+
 describe('a change to the browser’s storage that another window made', () => {
   it('is a change to the settings when it is to where they are kept, or clears the storage', () => {
     expect(settingsChangedBy('openpresent.settings')).toBe(true);
+    expect(settingsChangedBy('openpresent.settingsChanged')).toBe(true);
     expect(settingsChangedBy(null)).toBe(true);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { settingValue, settingsRefused, withSetting, withoutSetting } from '../../../src/settings';
+import { sameSettings, settingValue, settingsRefused, withSetting, withoutSetting } from '../../../src/settings';
 import type { Setting } from '../../../src/settings';
 
 const size: Setting<number> = {
@@ -85,5 +85,20 @@ describe('a list of settings', () => {
   it('is refused with a setting that has the same value twice among its choices, or none', () => {
     expect(settingsRefused([{ ...size, choices: [...size.choices, { value: 4, label: 'Tiny' }] }])).toMatch(/test\.size.*4.*twice/);
     expect(settingsRefused([{ ...size, choices: [] }])).toMatch(/test\.size/);
+  });
+});
+
+describe('two sets of what is kept', () => {
+  it('are the same when they hold the same values for the same names, in whatever order', () => {
+    expect(sameSettings({}, {})).toBe(true);
+    expect(sameSettings({ 'test.size': 24, 'test.side': 'right' }, { 'test.side': 'right', 'test.size': 24 })).toBe(true);
+    expect(sameSettings({ 'from.newer': { b: [1, 2], a: 'x' } }, { 'from.newer': { a: 'x', b: [1, 2] } })).toBe(true);
+  });
+
+  it('differ by a value, a name one has and the other has not, or what a value nobody defines holds', () => {
+    expect(sameSettings({ 'test.size': 24 }, { 'test.size': 4 })).toBe(false);
+    expect(sameSettings({ 'test.size': 24 }, { 'test.size': '24' })).toBe(false);
+    expect(sameSettings({ 'test.size': 24 }, {})).toBe(false);
+    expect(sameSettings({ 'from.newer': [1, 2] }, { 'from.newer': [2, 1] })).toBe(false);
   });
 });
