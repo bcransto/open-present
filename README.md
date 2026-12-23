@@ -718,11 +718,11 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
     with when each side was changed, and every other window of the Mac says the same. What Drive
     held before a Mac's set replaced it is in the file's version history in Drive.
   - **Clocks.** The times are each Mac's own clock. While a Mac's clock is more than five minutes
-    off Google's and both sides have changed, nothing is taken or written, and the screen says by
-    how much and to set the time in System Settings. A Mac's own counts as changed no later than
-    now, and what Drive holds no later than Drive says the file was last saved, so a Mac whose clock
-    ran fast cannot make its set win for ever. Where both sides change, a few minutes apart, on Macs
-    whose clocks are off by less than five minutes, the set changed first may win.
+    off Google's, and both sides have changed and say when, nothing is taken or written, and the
+    screen says by how much and to set the time in System Settings. A Mac's own counts as changed no
+    later than now, and what Drive holds no later than Drive says the file was last saved, so a Mac
+    whose clock ran fast cannot make its set win for ever. Where both sides change, a few minutes
+    apart, on Macs whose clocks are off by less than five minutes, the set changed first may win.
   - **Two Macs at once.** Drive takes no condition on a save, so the file is looked at just before
     it is saved over and just after: when another Mac saved it in between, nothing is sent, or the
     matching begins again from what Drive holds then, so that both come to the set changed last.

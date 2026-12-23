@@ -9,7 +9,8 @@
  * Those times are each Mac's own clock, so three guards keep a clock that is wrong from making the wrong set win
  * unsaid: this Mac's counts as changed no later than now, as nothing is changed in the future; what the place holds
  * counts as changed no later than the place, by its own clock, says it was put there; and while this Mac's clock is
- * off from the place's by more than a few minutes, or the place gives no time to tell by, nothing is taken or given.
+ * off from the place's by more than a few minutes, or the place gives no time to tell by, nothing is taken or given by
+ * the times. A side that says nothing of when it was changed is the older, with no clock asked.
  * Whoever matches says which way it went, and why.
  *
  * Nothing here uses the browser.
@@ -85,14 +86,15 @@ export function matchWay(here: Side, there: There | null, last: Matching | null,
   const thereAt = there && there.changed !== null ? Math.min(there.changed, there.savedAt ?? Number.POSITIVE_INFINITY) : null;
   if (there && last && sameSettings(here.kept, last.kept)) return { way: 'take', at: thereAt, why: 'changed' };
 
-  // Both changed since, or never matched: only the times can say, and only if the clocks can be trusted.
-  if (there && clocks.there === null) return { way: 'clock', off: null };
   const off = clocks.there === null ? null : clocks.here - clocks.there;
-  if (off !== null && Math.abs(off) > CLOCK_LEEWAY) return { way: 'clock', off };
-  if (!there) return { way: 'give', at: hereAt, why: 'none' };
-  // A side that does not know when it was changed is older than one that does. When neither does, or both say the
-  // same moment, what the place holds is taken, so that every Mac comes to the same.
+  const offTooFar = off !== null && Math.abs(off) > CLOCK_LEEWAY;
+  if (!there) return offTooFar ? { way: 'clock', off } : { way: 'give', at: hereAt, why: 'none' };
+  // Both changed since, or never matched. A side that does not know when it was changed is older than one that does,
+  // with no clock asked; when neither does, what the place holds is taken, so that every Mac comes to the same.
   if (hereAt === null) return { way: 'take', at: thereAt, why: 'untimed' };
   if (thereAt === null) return { way: 'give', at: hereAt, why: 'untimed' };
+  // Only the times can say, and only if the clocks can be trusted.
+  if (off === null || offTooFar) return { way: 'clock', off };
+  // Both saying the same moment, what the place holds is taken, so that every Mac comes to the same.
   return hereAt > thereAt ? { way: 'give', at: hereAt, why: 'later' } : { way: 'take', at: thereAt, why: 'later' };
 }

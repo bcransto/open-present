@@ -116,3 +116,14 @@ describe('what was last matched, as remembered', () => {
     }
   });
 });
+
+describe('a side that says nothing of when it was changed', () => {
+  it('is the older whatever the clocks, as no time is compared', () => {
+    const fast = { here: NOW, there: NOW - 3_600_000 };
+    const none = { here: NOW, there: null };
+    for (const each of [fast, none]) {
+      expect(matchWay({ kept: large, changed: null }, there(wide, at('2026-12-23T11:00:00Z')), null, each)).toEqual({ way: 'take', at: at('2026-12-23T11:00:00Z'), why: 'untimed' });
+      expect(matchWay({ kept: large, changed: at('2026-12-23T11:00:00Z') }, there(wide, null), null, each)).toEqual({ way: 'give', at: at('2026-12-23T11:00:00Z'), why: 'untimed' });
+    }
+  });
+});

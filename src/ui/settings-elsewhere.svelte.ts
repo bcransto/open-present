@@ -332,7 +332,7 @@ export function matchedSaid(matched: Matched, label: string, at: number, now: nu
       return `Not matched ${when}: the settings file in ${label} could not be read. ${matched.refused} It is left as it is, and nothing here was changed.`;
     case 'clock': {
       if (matched.off === null)
-        return `Not matched ${when}: ${label} did not say the time by its clock, so this Mac’s could not be compared with it, and which settings are the newer cannot be told. They are matched the next time.`;
+        return `Not matched ${when}: ${label} did not say the time by its clock, so this Mac’s could not be compared with it, and which settings are the newer cannot be told. Nothing here or there was changed.`;
       const minutes = Math.round(Math.abs(matched.off) / 60_000);
       const by = minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`;
       return `Not matched ${when}: this Mac’s clock is ${by} ${matched.off > 0 ? 'ahead of' : 'behind'} ${label}’s, so which settings are the newer cannot be told. Set the time in System Settings, under General > Date & Time.`;
