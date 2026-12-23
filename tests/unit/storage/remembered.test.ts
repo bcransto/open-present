@@ -12,14 +12,18 @@ import {
   changeSettings,
   rememberSettings,
   rememberSettingsChangedAt,
+  rememberSettingsPlace,
   revealerWasOn,
   settingsChangedAt,
+  settingsPlaceAsLeft,
+  settingsPlaceChangedBy,
   settingsChangedBy,
   settingsAsLeft,
   settingsHeld,
   settingsUnkept,
 } from '../../../src/storage/remembered';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
+import type { Matched } from '../../../src/settings/place';
 
 /** A stand-in for the browser's local storage, which shows what is in it. */
 function storage(held: Record<string, string> = {}): KeptOnThisMac & { held: Record<string, string> } {
@@ -387,6 +391,55 @@ describe('when the settings were last changed, as kept on this Mac', () => {
   it('is not known, and not kept, where the browser’s storage cannot be used', () => {
     expect(settingsChangedAt(refused)).toBeNull();
     expect(rememberSettingsChangedAt(1, refused)).toBe(false);
+  });
+
+  it('is kept as not known, with nothing left of the time before, for settings taken from a place that did not know', () => {
+    const kept = storage({ 'openpresent.settingsChanged': '5' });
+    expect(rememberSettingsChangedAt(null, () => kept)).toBe(true);
+    expect(kept.held).toEqual({});
+  });
+});
+
+describe('a second place the settings are kept in, as remembered on this Mac', () => {
+  const matched: Matched = { kind: 'matched', way: 'gave', changed: 5, where: 'file-1', others: 0, notTaken: [] };
+
+  it('is not used until it is turned on, and is not once it is turned off, which leaves nothing behind', () => {
+    const kept = storage({ 'openpresent.revealer': 'on' });
+    expect(settingsPlaceAsLeft(() => kept)).toBeNull();
+    expect(rememberSettingsPlace({ where: null, last: null }, () => kept)).toBe(true);
+    expect(settingsPlaceAsLeft(() => kept)).toEqual({ where: null, last: null });
+    expect(rememberSettingsPlace(null, () => kept)).toBe(true);
+    expect(kept.held).toEqual({ 'openpresent.revealer': 'on' });
+  });
+
+  it('says where they were found and how the last matching went, and when', () => {
+    const kept = storage();
+    rememberSettingsPlace({ where: 'file-1', last: { at: 7, matched } }, () => kept);
+    expect(settingsPlaceAsLeft(() => kept)).toEqual({ where: 'file-1', last: { at: 7, matched } });
+  });
+
+  it('is on, knowing nothing of where or how it went, when what is kept of those cannot be read', () => {
+    for (const held of ['{}', '{"where":7,"last":{"at":"x"}}', '{"where":"f","last":{"at":1,"matched":{}}}', '{"last":{"at":1,"matched":"no"}}']) {
+      expect(settingsPlaceAsLeft(() => storage({ 'openpresent.settingsPlace': held })), held).toMatchObject({ last: null });
+    }
+    expect(settingsPlaceAsLeft(() => storage({ 'openpresent.settingsPlace': '{"where":"f"}' }))).toEqual({ where: 'f', last: null });
+  });
+
+  it('is not used when what is kept for it is not what is kept for one', () => {
+    for (const held of ['', 'on', '[]', 'null', '7']) {
+      expect(settingsPlaceAsLeft(() => storage({ 'openpresent.settingsPlace': held })), held).toBeNull();
+    }
+  });
+
+  it('is not used where the browser’s storage cannot be used, and turning it on says it was not kept', () => {
+    expect(settingsPlaceAsLeft(refused)).toBeNull();
+    expect(rememberSettingsPlace({ where: null, last: null }, refused)).toBe(false);
+  });
+
+  it('is changed, for another window, by a change to where it is kept or the storage cleared', () => {
+    expect(settingsPlaceChangedBy('openpresent.settingsPlace')).toBe(true);
+    expect(settingsPlaceChangedBy(null)).toBe(true);
+    expect(settingsPlaceChangedBy('openpresent.settings')).toBe(false);
   });
 });
 

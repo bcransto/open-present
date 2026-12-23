@@ -84,8 +84,8 @@ export type Matched =
       changed: number | null;
       where: string;
       others: number;
-      /** Settings what was taken gave a value they may not have, which are at their defaults. */
-      notTaken: Setting[];
+      /** What the settings are called that what was taken gave a value they may not have, which are at their defaults. */
+      notTaken: string[];
     }
   | Trouble
   /** What was matched with before is in the bin or gone. A new file is made only when the teacher asks. */
@@ -140,7 +140,7 @@ export async function matchWith(
     if (way.way === 'same') return { kind: 'matched', way: 'same', changed: here.changed, ...found, notTaken: [] };
     if (way.way === 'take') {
       here.take(there.kept, way.at);
-      return { kind: 'matched', way: 'took', changed: way.at, ...found, notTaken: there.notTaken };
+      return { kind: 'matched', way: 'took', changed: way.at, ...found, notTaken: there.notTaken.map((setting) => setting.label) };
     }
     const changed = here.changed;
     const written = await place.write(settingsFile(here.kept, changed ?? undefined), { where: read.where, revision: read.revision });

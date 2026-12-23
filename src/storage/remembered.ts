@@ -26,6 +26,7 @@ import type { PanelSide, PanelsShown } from '../panels';
 import { withSetting } from '../settings';
 import type { KeptSettings } from '../settings';
 import { ERASER_SIZE } from '../settings/core';
+import type { Matched } from '../settings/place';
 
 const ADDONS_KEY = 'openpresent.addons';
 /**
@@ -45,6 +46,8 @@ const SETTINGS_KEY = 'openpresent.settings';
  * place too, the set changed last can be told. Kept apart from them, so that it is never taken for a setting's name.
  */
 const SETTINGS_CHANGED_KEY = 'openpresent.settingsChanged';
+/** Whether this Mac's settings are kept in a second place too, such as Google Drive, and how matching with it went. While they are not, nothing is kept. */
+const SETTINGS_PLACE_KEY = 'openpresent.settingsPlace';
 /** What is kept while the revealer is on. While it is off nothing is kept, and anything else found there counts as off. */
 const ON = 'on';
 
@@ -266,13 +269,14 @@ export function settingsChangedAt(storage: () => KeptOnThisMac): number | null {
  * Keeps when the settings were last changed, for every window on this Mac. Kept once the settings themselves are, so
  * that it never says of settings that were not kept that they are newer than those that were.
  *
- * @param at milliseconds since 1970
+ * @param at milliseconds since 1970, or null where it is not known, as for settings taken from a place that did not know
  * @param storage gives the browser's local storage: `() => localStorage`
  * @returns false where the browser's storage would not take it
  */
-export function rememberSettingsChangedAt(at: number, storage: () => KeptOnThisMac): boolean {
+export function rememberSettingsChangedAt(at: number | null, storage: () => KeptOnThisMac): boolean {
   try {
-    storage().setItem(SETTINGS_CHANGED_KEY, String(at));
+    if (at === null) storage().removeItem(SETTINGS_CHANGED_KEY);
+    else storage().setItem(SETTINGS_CHANGED_KEY, String(at));
     return true;
   } catch {
     return false;
@@ -348,4 +352,55 @@ export function rememberSettings(kept: KeptSettings, storage: () => KeptOnThisMa
   } catch {
     return false;
   }
+}
+
+/** What this Mac remembers of a second place its settings are kept in, while they are. */
+export interface SettingsPlaceKept {
+  /** Where they were found there the last time, for the next matching to look first. */
+  readonly where: string | null;
+  /** How the last matching went, and when, by this Mac's clock, in milliseconds since 1970. */
+  readonly last: { readonly at: number; readonly matched: Matched } | null;
+}
+
+/**
+ * What this Mac remembers of a second place its settings are kept in, or null while they are kept on this Mac alone. A
+ * part of it that cannot be read is as nothing known of it.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ */
+export function settingsPlaceAsLeft(storage: () => KeptOnThisMac): SettingsPlaceKept | null {
+  let kept: unknown;
+  try {
+    kept = JSON.parse(storage().getItem(SETTINGS_PLACE_KEY) ?? 'null');
+  } catch {
+    // Without the browser's storage, or with something unreadable in it, they are kept on this Mac alone.
+    return null;
+  }
+  if (typeof kept !== 'object' || kept === null || Array.isArray(kept)) return null;
+  const { where, last } = kept as { where?: unknown; last?: unknown };
+  const { at, matched } = (typeof last === 'object' && last !== null ? last : {}) as { at?: unknown; matched?: unknown };
+  const readable = typeof at === 'number' && typeof matched === 'object' && matched !== null && typeof (matched as { kind?: unknown }).kind === 'string';
+  return { where: typeof where === 'string' ? where : null, last: readable ? { at, matched: matched as Matched } : null };
+}
+
+/**
+ * Remembers for every window on this Mac that its settings are kept in a second place, and how matching went, or,
+ * given null, that they are kept on this Mac alone.
+ *
+ * @param storage gives the browser's local storage: `() => localStorage`
+ * @returns false where the browser's storage would not take it
+ */
+export function rememberSettingsPlace(kept: SettingsPlaceKept | null, storage: () => KeptOnThisMac): boolean {
+  try {
+    if (kept) storage().setItem(SETTINGS_PLACE_KEY, JSON.stringify(kept));
+    else storage().removeItem(SETTINGS_PLACE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True if a change another window made to the browser's storage, by the key it changed, may have changed what is remembered of a second place. */
+export function settingsPlaceChangedBy(key: string | null): boolean {
+  return key === null || key === SETTINGS_PLACE_KEY;
 }

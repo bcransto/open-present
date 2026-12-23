@@ -109,7 +109,7 @@ describe('matching with a place that holds settings', () => {
   it('takes a value a setting may not have as its default, and names it', async () => {
     const place = new Place().holding({ 'text.newBoxWidth': 7 }, at('2026-12-23T11:00:00Z'));
     const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
-    expect(await matchWith(place, here, SETTINGS, null, false, now)).toMatchObject({ way: 'took', notTaken: [NEW_TEXT_BOX_WIDTH] });
+    expect(await matchWith(place, here, SETTINGS, null, false, now)).toMatchObject({ way: 'took', notTaken: [NEW_TEXT_BOX_WIDTH.label] });
     expect(here.kept).toEqual({});
   });
 
