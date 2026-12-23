@@ -262,6 +262,34 @@ test.describe('the settings kept in Google Drive', () => {
     await expect(notice(page)).toHaveCount(0);
   });
 
+  test('taken from Drive in a window whose storage would not keep them, are not remembered as matched, so that this Mac’s older set never goes over Drive’s', async ({ page }) => {
+    page = await mac(page.context());
+    await openSettings(page);
+    await eraser(page).selectOption('Large');
+    await section(page).getByRole('button', { name: 'Keep in Google Drive' }).click();
+    await expect(notice(page)).toContainText('this Mac’s are there now');
+    // Changed in Drive by another Mac, later than this Mac's.
+    const later = JSON.stringify({ openpresent: 'settings', version: 1, changed: new Date().toISOString(), settings: { 'text.newBoxWidth': 1 } });
+    google.saveElsewhere(settingsFiles()[0]!.id, new TextEncoder().encode(later));
+    // This window's storage takes nothing more for the settings, as when it is full.
+    await page.evaluate(() => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'openpresent.settings') throw new DOMException('Full.', 'QuotaExceededError');
+        setItem.call(this, key, value);
+      };
+    });
+    await openSettings(page);
+    await section(page).getByRole('button', { name: 'Match Now' }).click();
+    await expect(matched(page)).toContainText('are this Mac’s now');
+    // Opened again, the window has what this Mac kept, the older set, and matches as it opens.
+    await page.reload();
+    await openSettings(page);
+    await expect(matched(page)).toContainText('the settings in Google Drive, changed at');
+    expect(inDrive().settings).toEqual({ 'text.newBoxWidth': 1 });
+    await expect(dialog(page).getByRole('combobox', { name: 'Width of a new text box' }).locator('option:checked')).toHaveText('As far as the page’s right edge');
+  });
+
   test('matched in one window are said to be in every other window of this Mac', async ({ page }) => {
     page = await mac(page.context());
     const other = await page.context().newPage();

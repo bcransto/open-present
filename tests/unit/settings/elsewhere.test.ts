@@ -47,6 +47,7 @@ class Settings implements WindowSettings {
   readonly list = CORE_SETTINGS;
   kept: KeptSettings;
   changedAt: number | null;
+  keptOnThisMac = true;
   readonly #listeners = new Set<() => void>();
   constructor(kept: KeptSettings = {}, changedAt: number | null = null) {
     this.kept = kept;

@@ -8,6 +8,8 @@ import type { KeptOnThisMac, SettingsPlaceKept } from '../storage/remembered';
 export interface WindowSettings {
   readonly kept: KeptSettings;
   readonly changedAt: number | null;
+  /** False while the window holds settings that this Mac's storage would not take, which are the window's alone. */
+  readonly keptOnThisMac: boolean;
   readonly list: readonly Setting[];
   take(kept: KeptSettings, at: number | null): void;
   whenChanged(listener: () => void): () => void;
@@ -264,7 +266,9 @@ export class SettingsElsewhere {
     this.#signedIn = place.signedIn();
     // Turned off, or taken away, while it matched: nothing more is remembered of it, or said.
     if (over()) return null;
-    const base = matched.kind === 'matched' ? matched.base : this.#kept!.base;
+    // What was matched is remembered only as far as this Mac keeps it: a set held in this window alone is gone once it
+    // closes, and the next matching must not take this Mac's for unchanged since. Without it, the times decide.
+    const base = matched.kind !== 'matched' ? this.#kept!.base : settings.keptOnThisMac ? matched.base : null;
     this.#remember({ base, last: { at: this.#now(), matched } });
     // Changed while they were matched: matched again, a few seconds after.
     if (this.#again) {
