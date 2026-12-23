@@ -1,12 +1,16 @@
 /**
  * Matching this Mac's settings with those kept in a second place, such as Google Drive: which way it goes.
  *
- * The set changed last wins, as a whole, by the time kept with each. Those times are each Mac's own clock, so two
- * guards keep a clock that is wrong from making the wrong set win unsaid: what the place holds counts as changed no
- * later than the place, by its own clock, says it was put there; and while this Mac's clock is off from the place's
- * by more than a few minutes, nothing is taken or given. This Mac's own counts as changed no later than now, as
- * nothing is changed in the future: so a time stamped while its clock ran fast, and put right since, cannot win either.
- * Whoever matches says which way it went.
+ * The set changed last wins, as a whole. What is known for certain is asked first: this Mac remembers what both sides
+ * held when they were last matched, and the place's revision of it then. If only one side has changed since, that
+ * side's is the newer, whatever any clock says. Only when both have changed since, or this Mac has never matched with
+ * what the place holds, are the times kept with each set compared.
+ *
+ * Those times are each Mac's own clock, so three guards keep a clock that is wrong from making the wrong set win
+ * unsaid: this Mac's counts as changed no later than now, as nothing is changed in the future; what the place holds
+ * counts as changed no later than the place, by its own clock, says it was put there; and while this Mac's clock is
+ * off from the place's by more than a few minutes, nothing is taken or given. Whoever
+ * matches says which way it went, and why.
  *
  * Nothing here uses the browser.
  */
@@ -23,39 +27,68 @@ export interface Side {
   changed: number | null;
 }
 
-/** What the place holds, with when the place says it was put there, by the place's clock, if it says. */
+/** What the place holds, with its revision, and when the place says it was put there, by the place's clock, if it says. */
 export interface There extends Side {
+  revision: string;
   savedAt: number | null;
 }
+
+/** What both sides held when they were last matched: the place's file, its revision then, and the settings. */
+export interface Matching {
+  where: string;
+  revision: string;
+  kept: KeptSettings;
+}
+
+/** What was last matched, as this Mac remembered it, or null if any part of it is not what it would be. */
+export function matchingIn(remembered: unknown): Matching | null {
+  const { where, revision, kept } = (typeof remembered === 'object' && remembered !== null ? remembered : {}) as Record<string, unknown>;
+  if (typeof where !== 'string' || typeof revision !== 'string') return null;
+  if (typeof kept !== 'object' || kept === null || Array.isArray(kept)) return null;
+  return { where, revision, kept: kept as KeptSettings };
+}
+
+/**
+ * Why one side's settings were taken for the newer.
+ *
+ * - `changed`: only that side changed since they were last matched, so no clock was asked.
+ * - `later`: both changed since, or they were never matched, and that side's time is the later.
+ * - `untimed`: the other side says nothing of when it was changed, and so counts as the older.
+ * - `none`: the place holds nothing yet.
+ */
+export type Why = 'changed' | 'later' | 'untimed' | 'none';
 
 export type Way =
   /** The two hold the same: nothing is to be done. */
   | { way: 'same' }
   /** What the place holds is the newer, and is to be this Mac's, changed when `at` says. */
-  | { way: 'take'; at: number | null }
+  | { way: 'take'; at: number | null; why: Exclude<Why, 'none'> }
   /** This Mac's are the newer, or the place holds none, and are to be put there, saying they were changed when `at` says. */
-  | { way: 'give'; at: number | null }
-  /** This Mac's clock is `off` from the place's, in milliseconds, ahead if more than nothing: nothing is to be done. */
+  | { way: 'give'; at: number | null; why: Why }
+  /** The times had to be compared, and this Mac's clock is `off` from the place's, in milliseconds, ahead if more than nothing: nothing is to be done. */
   | { way: 'clock'; off: number };
 
 /**
  * Which way matching goes.
  *
  * @param there what the place holds, or null where it holds nothing yet
+ * @param last what both held when they were last matched, if this Mac remembers it
  * @param clocks the time now by this Mac's clock, and by the place's if it gives it
  */
-export function matchWay(here: Side, there: There | null, clocks: { here: number; there: number | null }): Way {
-  if (there && sameSettings(here.kept, there.kept)) return { way: 'same' };
-  if (clocks.there !== null) {
-    const off = clocks.here - clocks.there;
-    if (Math.abs(off) > CLOCK_LEEWAY) return { way: 'clock', off };
-  }
+export function matchWay(here: Side, there: There | null, last: Matching | null, clocks: { here: number; there: number | null }): Way {
   const hereAt = here.changed === null ? null : Math.min(here.changed, clocks.here);
-  if (!there) return { way: 'give', at: hereAt };
-  const thereAt = there.changed === null ? null : Math.min(there.changed, there.savedAt ?? Number.POSITIVE_INFINITY);
+  if (there && sameSettings(here.kept, there.kept)) return { way: 'same' };
+  if (there && last && there.revision === last.revision) return { way: 'give', at: hereAt, why: 'changed' };
+  const thereAt = there && there.changed !== null ? Math.min(there.changed, there.savedAt ?? Number.POSITIVE_INFINITY) : null;
+  if (there && last && sameSettings(here.kept, last.kept)) return { way: 'take', at: thereAt, why: 'changed' };
+
+  // Both changed since, or never matched: only the times can say, and only if the clocks can be trusted.
+  const off = clocks.there === null ? null : clocks.here - clocks.there;
+  if (off !== null && Math.abs(off) > CLOCK_LEEWAY) return { way: 'clock', off };
+  if (!there) return { way: 'give', at: hereAt, why: 'none' };
   // A side that does not know when it was changed is older than one that does. When neither does, or both say the
   // same moment, what the place holds is taken, so that every Mac comes to the same.
-  if (hereAt === null) return { way: 'take', at: thereAt };
-  if (thereAt === null || hereAt > thereAt) return { way: 'give', at: hereAt };
-  return { way: 'take', at: thereAt };
+  if (hereAt === null) return { way: 'take', at: thereAt, why: 'untimed' };
+  if (thereAt === null) return { way: 'give', at: hereAt, why: 'untimed' };
+  return hereAt > thereAt ? { way: 'give', at: hereAt, why: 'later' } : { way: 'take', at: thereAt, why: 'later' };
 }

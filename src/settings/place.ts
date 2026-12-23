@@ -13,6 +13,7 @@
 import type { KeptSettings, Setting } from '.';
 import { readSettingsFile, settingsFile } from './file';
 import { matchWay } from './match';
+import type { Matching } from './match';
 
 /** Why a place did not do what was asked. */
 export type Trouble =
@@ -42,7 +43,8 @@ export type PlaceRead = (
 ) & { now: number | null };
 
 export type PlaceWrite = (
-  | { kind: 'written'; where: string }
+  /** Where it is, and the revision it is, which the next read gives while no one has saved it since. */
+  | { kind: 'written'; where: string; revision: string }
   /** What it holds is no longer what was read: another saved it since. Nothing was written over it. */
   | { kind: 'moved-on' }
   | Trouble
@@ -57,7 +59,7 @@ export interface SettingsPlace {
   signedIn(): boolean;
   /** Signs in, which may send the page away and back. Resolves to false if it cannot be done now. */
   signIn(): Promise<boolean>;
-  /** @param where where it was found the last time, if it was */
+  /** @param where where it was found when last matched, if it was, for it to look first */
   read(where: string | null): Promise<PlaceRead>;
   /**
    * Puts a settings file there: over what was read, unless that has moved on since, or, with nothing read, as a new
@@ -94,7 +96,8 @@ export type Matched =
       way: 'same' | 'took' | 'gave' | 'made';
       /** When the settings both sides hold now were changed, if that is known. */
       changed: number | null;
-      where: string;
+      /** What both sides held once matched, for the next matching to tell which has changed since. */
+      base: Matching;
       others: number;
       /** What the settings are called that what was taken gave a value they may not have, which are at their defaults. */
       notTaken: string[];
@@ -116,7 +119,7 @@ const TRIES = 3;
  * Matches this Mac's settings with those kept in a place, once.
  *
  * @param settings the settings in force, by which what is read there is read
- * @param where where it was found the last time, if it was
+ * @param last what was matched the last time, if they were, by which a side that has not changed since gives way
  * @param byHand whether the teacher asked, as only then is a new file made in place of one in the bin or gone
  * @param now this Mac's clock
  */
@@ -124,41 +127,47 @@ export async function matchWith(
   place: SettingsPlace,
   here: Here,
   settings: readonly Setting[],
-  where: string | null,
+  last: Matching | null,
   byHand: boolean,
   now: () => number = Date.now,
 ): Promise<Matched> {
   for (let tried = 0; tried < TRIES; tried += 1) {
-    const read = await place.read(where);
+    const read = await place.read(last?.where ?? null);
     if (read.kind === 'signed-out' || read.kind === 'failed') return trouble(read);
     if (read.kind === 'gone' && !byHand) return { kind: 'gone', why: read.why };
 
     if (read.kind !== 'found') {
-      const way = matchWay(here, null, { here: now(), there: read.now });
+      const way = matchWay(here, null, null, { here: now(), there: read.now });
       if (way.way === 'clock') return { kind: 'clock', off: way.off };
+      const kept = here.kept;
       const changed = way.way === 'give' ? way.at : here.changed;
-      const written = await place.write(settingsFile(here.kept, changed ?? undefined), null);
+      const written = await place.write(settingsFile(kept, changed ?? undefined), null);
       if (written.kind === 'moved-on') continue;
       if (written.kind !== 'written') return trouble(written);
-      return { kind: 'matched', way: 'made', changed, where: written.where, others: 0, notTaken: [] };
+      return { kind: 'matched', way: 'made', changed, base: { where: written.where, revision: written.revision, kept }, others: 0, notTaken: [] };
     }
 
     const there = readSettingsFile(read.text, settings);
     if ('refused' in there) return { kind: 'unreadable', refused: there.refused };
     // Decided and done with no waiting between, so that a change made here meanwhile is never taken over.
-    const way = matchWay(here, { kept: there.kept, changed: there.changed ?? null, savedAt: read.savedAt }, { here: now(), there: read.now });
-    const found = { where: read.where, others: read.others };
+    const way = matchWay(
+      here,
+      { kept: there.kept, changed: there.changed ?? null, revision: read.revision, savedAt: read.savedAt },
+      last?.where === read.where ? last : null,
+      { here: now(), there: read.now },
+    );
     if (way.way === 'clock') return { kind: 'clock', off: way.off };
-    if (way.way === 'same') return { kind: 'matched', way: 'same', changed: here.changed, ...found, notTaken: [] };
+    const found = { where: read.where, revision: read.revision, kept: there.kept };
+    if (way.way === 'same') return { kind: 'matched', way: 'same', changed: here.changed, base: found, others: read.others, notTaken: [] };
     if (way.way === 'take') {
       here.take(there.kept, way.at);
-      return { kind: 'matched', way: 'took', changed: way.at, ...found, notTaken: there.notTaken.map((setting) => setting.label) };
+      return { kind: 'matched', way: 'took', changed: way.at, base: found, others: read.others, notTaken: there.notTaken.map((setting) => setting.label) };
     }
-    const changed = way.way === 'give' ? way.at : here.changed;
-    const written = await place.write(settingsFile(here.kept, changed ?? undefined), { where: read.where, revision: read.revision });
+    const kept = here.kept;
+    const written = await place.write(settingsFile(kept, way.at ?? undefined), { where: read.where, revision: read.revision });
     if (written.kind === 'moved-on') continue;
     if (written.kind !== 'written') return trouble(written);
-    return { kind: 'matched', way: 'gave', changed, where: written.where, others: read.others, notTaken: [] };
+    return { kind: 'matched', way: 'gave', changed: way.at, base: { where: written.where, revision: written.revision, kept }, others: read.others, notTaken: [] };
   }
   return { kind: 'busy' };
 }

@@ -38,7 +38,7 @@ class Place implements SettingsPlace {
     this.asked.push('write');
     this.text = text;
     this.revision += 1;
-    return { kind: 'written', where: 'file-1', now: Date.now() };
+    return { kind: 'written', where: 'file-1', revision: String(this.revision), now: Date.now() };
   }
 }
 
@@ -104,7 +104,7 @@ describe('settings kept in a second place', () => {
     settings.set(ERASER_SIZE, 24);
     await elsewhere.turnOn();
     expect(JSON.parse(place.text!)).toMatchObject({ settings: { 'eraser.size': 24 } });
-    expect(JSON.parse(kept.held['openpresent.settingsPlace']!)).toMatchObject({ where: 'file-1', last: { matched: { kind: 'matched', way: 'made' } } });
+    expect(JSON.parse(kept.held['openpresent.settingsPlace']!)).toMatchObject({ base: { where: 'file-1', revision: '1', kept: { 'eraser.size': 24 } }, last: { matched: { kind: 'matched', way: 'made' } } });
     expect(elsewhere.last).toBe('Matched with Google Drive at 12:00: Google Drive had none, so this Mac’s are there now.');
   });
 
@@ -160,8 +160,19 @@ describe('settings kept in a second place', () => {
     stopOther();
   });
 
+  it('take what another Mac put there since they were last matched, when nothing here has changed since, whatever this Mac’s time says', async () => {
+    elsewhere.offer(place);
+    // Changed here while this Mac's clock ran an hour fast, and put right since.
+    settings.take({ 'eraser.size': 24 }, at('2026-12-23T13:00:00'));
+    await elsewhere.turnOn();
+    place.text = settingsFile({ 'text.newBoxWidth': 1 }, at('2026-12-23T11:30:00'));
+    place.revision += 1;
+    await elsewhere.matchByHand();
+    expect(settings.kept).toEqual({ 'text.newBoxWidth': 1 });
+  });
+
   it('are matched as the place is offered in a window signed in already, as one reloaded', async () => {
-    kept.held['openpresent.settingsPlace'] = JSON.stringify({ where: 'file-1', last: null });
+    kept.held['openpresent.settingsPlace'] = JSON.stringify({ base: null, last: null });
     const reloaded = new SettingsElsewhere(settings, () => kept);
     reloaded.offer(place);
     await vi.advanceTimersByTimeAsync(0);
@@ -224,7 +235,7 @@ describe('what came of matching, in words', () => {
   const today = new Date(2026, 11, 23, 10, 2).getTime();
   const before = new Date(2026, 11, 20, 9, 5).getTime();
   const said = (matched: Parameters<typeof matchedSaid>[0]) => matchedSaid(matched, 'Google Drive', today, NOW);
-  const matched = { kind: 'matched' as const, changed: before, where: 'f', others: 0, notTaken: [] as string[] };
+  const matched = { kind: 'matched' as const, changed: before, base: { where: 'f', revision: 'r', kept: {} }, others: 0, notTaken: [] as string[] };
 
   it('says which way it went, and when each was changed', () => {
     expect(said({ ...matched, way: 'same' })).toBe('Matched with Google Drive at 10:02: the settings here and in Google Drive were the same.');

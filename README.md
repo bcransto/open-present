@@ -704,16 +704,21 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
     Now**. The app never goes to Google just for the settings as it opens. **Sign In and Match
     Now**, which the screen has in place of **Match Now** while the window is not signed in, goes
     to Google and back, keeping the lesson as for any sign-in, and says how it went in a notice.
-  - **Which wins.** Whichever set was changed last, as a whole, by the time of its last change,
-    which the Mac keeps beside the settings and the file carries. A Mac that has never changed a
-    setting, or whose settings were kept before the time was, takes Drive's. When the two hold the
-    same, nothing is written. The screen says when they were last matched and which way it went,
+  - **Which wins.** Whichever set was changed last, as a whole. Each Mac remembers what it and
+    Drive held when they were last matched, and Drive's revision of the file then: when only one
+    side has changed since, that side's wins, and no clock is asked. Only when both have changed
+    since, or the Mac has not matched with that file before, are the times of their last change
+    compared, which the Mac keeps beside the settings and the file carries. A Mac that has never
+    changed a setting, or whose settings were kept before the time was, then takes Drive's. When
+    the two hold the same, nothing is written. The screen says when they were last matched and which way it went,
     with when each side was changed, and every other window of the Mac says the same. What Drive
     held before a Mac's set replaced it is in the file's version history in Drive.
   - **Clocks.** The times are each Mac's own clock. While a Mac's clock is more than five minutes
-    off Google's, nothing is taken or written, and the screen says by how much and to set the time
-    in System Settings. What Drive holds counts as changed no later than Drive says the file was
-    last saved, so a Mac whose clock ran fast cannot make its set win for ever.
+    off Google's and both sides have changed, nothing is taken or written, and the screen says by
+    how much and to set the time in System Settings. A Mac's own counts as changed no later than
+    now, and what Drive holds no later than Drive says the file was last saved, so a Mac whose
+    clock ran fast cannot make its set win for ever. Where both sides change, a few minutes apart,
+    on Macs whose clocks are off by less than five minutes, the set changed first may win.
   - **Two Macs at once.** Drive takes no condition on a save, so the file is looked at just before
     it is saved over and just after: when another Mac saved it in between, nothing is sent, or
     the matching begins again from what Drive holds then, so that both come to the set changed
@@ -1264,7 +1269,7 @@ a place other than this Mac to keep the settings in too, `addSettingsPlace` on i
 file there, and no more: the core knows no one place. Which way a matching goes is one rule,
 `matchWay` in `src/settings/match.ts`, and one matching is `matchWith` in `place.ts`, which begins
 again from what the place holds when it has moved on since it was read. When they are matched, what
-the Mac remembers of it (`openpresent.settingsPlace`: on or off, where the file was found, how the
+the Mac remembers of it (`openpresent.settingsPlace`: on or off, what both sides held when last matched, how the
 last matching went) and what the screen says are `SettingsElsewhere` in
 `src/ui/settings-elsewhere.svelte.ts`, which the screen's section is drawn from. Drive's part,
 finding the file by what the app set on it and saving it with a look before and after, is

@@ -51,7 +51,7 @@ class Place implements SettingsPlace {
     if (instead) return { now: this.clock, ...instead } as PlaceWrite;
     if (over ? this.file?.revision !== Number(over.revision) : this.file !== null) return { kind: 'moved-on', now: this.clock };
     this.file = { text, revision: (this.file?.revision ?? 0) + 1, where: this.file?.where ?? 'file-1' };
-    return { kind: 'written', where: this.file.where, now: this.clock };
+    return { kind: 'written', where: this.file.where, revision: String(this.file.revision), now: this.clock };
   }
 
   /** What it holds, as a settings file. */
@@ -77,7 +77,7 @@ describe('matching with a place that holds nothing yet', () => {
   it('puts this Mac’s settings there, with when they were changed', async () => {
     const place = new Place();
     const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
-    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'made', changed: at('2026-12-23T10:00:00Z'), where: 'file-1', others: 0, notTaken: [] });
+    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'made', changed: at('2026-12-23T10:00:00Z'), base: { where: 'file-1', revision: '1', kept: { 'eraser.size': 24 } }, others: 0, notTaken: [] });
     expect(place.held).toEqual({ openpresent: 'settings', version: 1, changed: '2026-12-23T10:00:00.000Z', settings: { 'eraser.size': 24 } });
   });
 
@@ -101,9 +101,10 @@ describe('matching with a place that holds settings', () => {
   it('takes them, all of them, when they were changed later, names nobody here defines among them', async () => {
     const place = new Place().holding({ 'text.newBoxWidth': 1, 'an-addon.thing': 'x' }, at('2026-12-23T11:00:00Z'));
     const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
-    expect(await matchWith(place, here, SETTINGS, 'file-1', false, now)).toEqual({ kind: 'matched', way: 'took', changed: at('2026-12-23T11:00:00Z'), where: 'file-1', others: 0, notTaken: [] });
-    expect(here).toMatchObject({ kept: { 'text.newBoxWidth': 1, 'an-addon.thing': 'x' }, changed: at('2026-12-23T11:00:00Z') });
-    expect(place.asked).toEqual(['read file-1']);
+    const kept = { 'text.newBoxWidth': 1, 'an-addon.thing': 'x' };
+    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'took', changed: at('2026-12-23T11:00:00Z'), base: { where: 'file-1', revision: '1', kept }, others: 0, notTaken: [] });
+    expect(here).toMatchObject({ kept, changed: at('2026-12-23T11:00:00Z') });
+    expect(place.asked).toEqual(['read null']);
   });
 
   it('takes a value a setting may not have as its default, and names it', async () => {
@@ -113,10 +114,19 @@ describe('matching with a place that holds settings', () => {
     expect(here.kept).toEqual({});
   });
 
+  it('takes such a value once: matched again, the two are the same', async () => {
+    const place = new Place().holding({ 'text.newBoxWidth': 7 }, at('2026-12-23T11:00:00Z'));
+    const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
+    const first = await matchWith(place, here, SETTINGS, null, false, now);
+    const base = first.kind === 'matched' ? first.base : null;
+    expect(await matchWith(place, here, SETTINGS, base, false, now)).toMatchObject({ kind: 'matched', way: 'same' });
+    expect(place.asked).toEqual(['read null', 'read file-1']);
+  });
+
   it('puts this Mac’s there over them when this Mac’s were changed later', async () => {
     const place = new Place().holding({ 'text.newBoxWidth': 1 }, at('2026-12-23T09:00:00Z'));
     const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
-    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'gave', changed: at('2026-12-23T10:00:00Z'), where: 'file-1', others: 0, notTaken: [] });
+    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'gave', changed: at('2026-12-23T10:00:00Z'), base: { where: 'file-1', revision: '2', kept: { 'eraser.size': 24 } }, others: 0, notTaken: [] });
     expect(place.held).toMatchObject({ changed: '2026-12-23T10:00:00.000Z', settings: { 'eraser.size': 24 } });
     expect(place.asked).toEqual(['read null', 'write file-1@1']);
   });
@@ -154,6 +164,34 @@ describe('matching with a place that holds settings', () => {
   });
 });
 
+describe('matching with what was matched the last time remembered', () => {
+  it('takes what the place holds when this Mac’s have not changed since, whatever this Mac’s time says', async () => {
+    // As on a Mac whose clock ran fast when they were last changed here, and was put right since.
+    const place = new Place().holding({ 'text.newBoxWidth': 1 }, at('2026-12-23T11:00:00Z'));
+    place.file!.revision = 2;
+    const here = mac({ 'eraser.size': 24 }, at('2026-12-23T11:59:00Z'));
+    const last = { where: 'file-1', revision: '1', kept: { 'eraser.size': 24 } };
+    expect(await matchWith(place, here, SETTINGS, last, false, now)).toMatchObject({ kind: 'matched', way: 'took', base: { revision: '2' } });
+    expect(here.kept).toEqual({ 'text.newBoxWidth': 1 });
+    expect(place.asked).toEqual(['read file-1']);
+  });
+
+  it('puts this Mac’s there when what the place holds has not changed since, whatever its time says', async () => {
+    const place = new Place().holding({ 'text.newBoxWidth': 1 }, at('2026-12-23T11:00:00Z'));
+    const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
+    const last = { where: 'file-1', revision: '1', kept: { 'text.newBoxWidth': 1 } };
+    expect(await matchWith(place, here, SETTINGS, last, false, now)).toMatchObject({ kind: 'matched', way: 'gave', base: { revision: '2', kept: { 'eraser.size': 24 } } });
+    expect(place.held).toMatchObject({ settings: { 'eraser.size': 24 } });
+  });
+
+  it('goes by the times when what was matched was another file', async () => {
+    const place = new Place().holding({ 'text.newBoxWidth': 1 }, at('2026-12-23T11:00:00Z'));
+    const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
+    const last = { where: 'file-0', revision: '1', kept: { 'text.newBoxWidth': 1 } };
+    expect(await matchWith(place, here, SETTINGS, last, false, now)).toMatchObject({ kind: 'matched', way: 'took' });
+  });
+});
+
 describe('matching that cannot be done', () => {
   it('takes nothing and writes nothing over a file there that is not a settings file this version reads', async () => {
     for (const text of ['{oops', JSON.stringify({ openpresent: 'settings', version: 2, settings: {} })]) {
@@ -170,9 +208,9 @@ describe('matching that cannot be done', () => {
     for (const why of ['binned', 'deleted'] as const) {
       const place = new Place();
       place.gone = why;
-      expect(await matchWith(place, mac({ 'eraser.size': 24 }, NOW), SETTINGS, 'file-1', false, now)).toEqual({ kind: 'gone', why });
+      expect(await matchWith(place, mac({ 'eraser.size': 24 }, NOW), SETTINGS, { where: 'file-1', revision: '1', kept: {} }, false, now)).toEqual({ kind: 'gone', why });
       expect(place.file).toBeNull();
-      expect(await matchWith(place, mac({ 'eraser.size': 24 }, NOW), SETTINGS, 'file-1', true, now)).toMatchObject({ kind: 'matched', way: 'made' });
+      expect(await matchWith(place, mac({ 'eraser.size': 24 }, NOW), SETTINGS, { where: 'file-1', revision: '1', kept: {} }, true, now)).toMatchObject({ kind: 'matched', way: 'made' });
     }
   });
 

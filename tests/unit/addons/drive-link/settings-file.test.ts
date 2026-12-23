@@ -92,6 +92,14 @@ describe('the settings in Google Drive, written', () => {
     expect(new TextDecoder().decode(file!.revisions[0]!.bytes)).toBe(text({ 'eraser.size': 24 }, 5));
   });
 
+  it('say which revision was written, which the next read gives while no one has saved it since', async () => {
+    const made = (await writeSettings(text({ 'eraser.size': 24 }), null, token, drive)) as { where: string; revision: string };
+    expect(await readSettings(made.where, token, drive)).toMatchObject({ revision: made.revision });
+    const saved = (await writeSettings(text({ 'eraser.size': 4 }), made, token, drive)) as { revision: string };
+    expect(saved.revision).not.toBe(made.revision);
+    expect(await readSettings(made.where, token, drive)).toMatchObject({ revision: saved.revision });
+  });
+
   it('are not made into a second file when one has come since it was read', async () => {
     google.file(SETTINGS_NAME, bytes(text({})), { parent: 'root', appProperties: MARK });
     expect(await writeSettings(text({ 'eraser.size': 24 }), null, token, drive)).toMatchObject({ kind: 'moved-on' });

@@ -27,6 +27,8 @@ import type { PanelSide, PanelsShown } from '../panels';
 import { withSetting } from '../settings';
 import type { KeptSettings } from '../settings';
 import { ERASER_SIZE } from '../settings/core';
+import { matchingIn } from '../settings/match';
+import type { Matching } from '../settings/match';
 import type { Matched } from '../settings/place';
 
 const ADDONS_KEY = 'openpresent.addons';
@@ -357,8 +359,8 @@ export function rememberSettings(kept: KeptSettings, storage: () => KeptOnThisMa
 
 /** What this Mac remembers of a second place its settings are kept in, while they are. */
 export interface SettingsPlaceKept {
-  /** Where they were found there the last time, for the next matching to look first. */
-  readonly where: string | null;
+  /** What both sides held when last matched, for the next matching to tell which has changed since. */
+  readonly base: Matching | null;
   /** How the last matching went, and when, by this Mac's clock, in milliseconds since 1970. */
   readonly last: { readonly at: number; readonly matched: Matched } | null;
 }
@@ -378,10 +380,10 @@ export function settingsPlaceAsLeft(storage: () => KeptOnThisMac): SettingsPlace
     return null;
   }
   if (typeof kept !== 'object' || kept === null || Array.isArray(kept)) return null;
-  const { where, last } = kept as { where?: unknown; last?: unknown };
+  const { base, last } = kept as { base?: unknown; last?: unknown };
   const { at, matched } = (typeof last === 'object' && last !== null ? last : {}) as { at?: unknown; matched?: unknown };
   const readable = typeof at === 'number' && typeof matched === 'object' && matched !== null && typeof (matched as { kind?: unknown }).kind === 'string';
-  return { where: typeof where === 'string' ? where : null, last: readable ? { at, matched: matched as Matched } : null };
+  return { base: matchingIn(base), last: readable ? { at, matched: matched as Matched } : null };
 }
 
 /**

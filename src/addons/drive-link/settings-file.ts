@@ -145,7 +145,7 @@ export async function writeSettings(text: string, over: { where: string; revisio
       if (saved.kind !== 'saved') throw new Refused(saved);
       const after = await look(over.where, token, fetch);
       if (!after.file || after.file.revision !== saved.file.revision) return { kind: 'moved-on', now: after.now };
-      return { kind: 'written', where: over.where, now: after.now };
+      return { kind: 'written', where: over.where, revision: after.file.revision ?? '', now: after.now };
     }
     const already = await settingsFiles(token, fetch);
     if (already.files.length > 0) return { kind: 'moved-on', now: already.now };
@@ -154,7 +154,7 @@ export async function writeSettings(text: string, over: { where: string; revisio
     // Another Mac may have made one at the same moment: the one made first is every Mac's.
     const after = await settingsFiles(token, fetch);
     if (after.files.length > 0 && after.files[0]!.id !== made.file.id) return { kind: 'moved-on', now: after.now };
-    return { kind: 'written', where: made.file.id, now: after.now };
+    return { kind: 'written', where: made.file.id, revision: made.file.revision ?? '', now: after.now };
   });
   return 'now' in written ? written : { ...trouble(written), now: null };
 }

@@ -143,7 +143,7 @@ export class SettingsElsewhere {
   async turnOn(): Promise<void> {
     if (!this.#place || this.on) return;
     this.#turnedOff = false;
-    this.#remember({ where: null, last: null });
+    this.#remember({ base: null, last: null });
     await this.matchByHand();
   }
 
@@ -233,7 +233,7 @@ export class SettingsElsewhere {
           take,
         },
         this.#settings.list,
-        this.#kept?.where ?? null,
+        this.#kept?.base ?? null,
         byHand,
         this.#now,
       );
@@ -247,8 +247,8 @@ export class SettingsElsewhere {
     this.#signedIn = place.signedIn();
     // Turned off, or taken away, while it matched: nothing more is remembered of it.
     if (this.on && this.#place === place) {
-      const where = matched.kind === 'matched' ? matched.where : this.#kept!.where;
-      this.#remember({ where, last: { at: this.#now(), matched } });
+      const base = matched.kind === 'matched' ? matched.base : this.#kept!.base;
+      this.#remember({ base, last: { at: this.#now(), matched } });
     }
     // Changed while they were matched: matched again, a few seconds after.
     if (this.#again) {
