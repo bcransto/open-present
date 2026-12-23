@@ -10,7 +10,8 @@
  * unsaid: this Mac's counts as changed no later than now, as nothing is changed in the future; what the place holds
  * counts as changed no later than the place, by its own clock, says it was put there; and while this Mac's clock is
  * off from the place's by more than a few minutes, or the place gives no time to tell by, nothing is taken or given by
- * the times. A side that says nothing of when it was changed is the older, with no clock asked.
+ * the times, and what this Mac puts there says nothing of when it was changed. A side that says nothing of when it was
+ * changed is the older, with no clock asked.
  * Whoever matches says which way it went, and why.
  *
  * Nothing here uses the browser.
@@ -64,7 +65,10 @@ export type Way =
   | { way: 'same' }
   /** What the place holds is the newer, and is to be this Mac's, changed when `at` says. */
   | { way: 'take'; at: number | null; why: Exclude<Why, 'none'> }
-  /** This Mac's are the newer, or the place holds none, and are to be put there, saying they were changed when `at` says. */
+  /**
+   * This Mac's are the newer, or the place holds none, and are to be put there, saying they were changed when `at`
+   * says: null when that is not known, or this Mac's clock is not to be trusted with it.
+   */
   | { way: 'give'; at: number | null; why: Why }
   /**
    * The times had to be compared, and this Mac's clock is `off` from the place's, in milliseconds, ahead if more than
@@ -81,18 +85,21 @@ export type Way =
  */
 export function matchWay(here: Side, there: There | null, last: Matching | null, clocks: { here: number; there: number | null }): Way {
   const hereAt = here.changed === null ? null : Math.min(here.changed, clocks.here);
+  const off = clocks.there === null ? null : clocks.here - clocks.there;
+  const offTooFar = off !== null && Math.abs(off) > CLOCK_LEEWAY;
+  // What this Mac gives carries its time only when its clock agrees with the place's, so that no other Mac ever
+  // compares with a time from a clock that is off, or could not be checked: without one, it counts as the older.
+  const givenAt = off === null || offTooFar ? null : hereAt;
   if (there && sameSettings(here.kept, there.kept)) return { way: 'same' };
-  if (there && last && there.revision === last.revision) return { way: 'give', at: hereAt, why: 'changed' };
+  if (there && last && there.revision === last.revision) return { way: 'give', at: givenAt, why: 'changed' };
   const thereAt = there && there.changed !== null ? Math.min(there.changed, there.savedAt ?? Number.POSITIVE_INFINITY) : null;
   if (there && last && sameSettings(here.kept, last.kept)) return { way: 'take', at: thereAt, why: 'changed' };
 
-  const off = clocks.there === null ? null : clocks.here - clocks.there;
-  const offTooFar = off !== null && Math.abs(off) > CLOCK_LEEWAY;
-  if (!there) return offTooFar ? { way: 'clock', off } : { way: 'give', at: hereAt, why: 'none' };
+  if (!there) return offTooFar ? { way: 'clock', off } : { way: 'give', at: givenAt, why: 'none' };
   // Both changed since, or never matched. A side that does not know when it was changed is older than one that does,
   // with no clock asked; when neither does, what the place holds is taken, so that every Mac comes to the same.
   if (hereAt === null) return { way: 'take', at: thereAt, why: 'untimed' };
-  if (thereAt === null) return { way: 'give', at: hereAt, why: 'untimed' };
+  if (thereAt === null) return { way: 'give', at: givenAt, why: 'untimed' };
   // Only the times can say, and only if the clocks can be trusted.
   if (off === null || offTooFar) return { way: 'clock', off };
   // Both saying the same moment, what the place holds is taken, so that every Mac comes to the same.

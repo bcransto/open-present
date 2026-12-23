@@ -41,7 +41,8 @@ describe('matching, where this Mac remembers what both held when last matched', 
   it('asks no clock when only one side has changed, so a clock that is off stops nothing that is known', () => {
     const off = { here: NOW, there: NOW - 3_600_000 };
     expect(matchWay({ kept: large, changed: null }, there(small, null), last, off)).toEqual({ way: 'take', at: null, why: 'changed' });
-    expect(matchWay({ kept: small, changed: NOW }, there(large, null, { revision: 'r1' }), last, off)).toEqual({ way: 'give', at: NOW, why: 'changed' });
+    // Given with no time, as this Mac's clock is not to be trusted with one.
+    expect(matchWay({ kept: small, changed: NOW }, there(large, null, { revision: 'r1' }), last, off)).toEqual({ way: 'give', at: null, why: 'changed' });
   });
 
   it('goes by the times when both have changed since, the later winning as a whole', () => {
@@ -123,7 +124,16 @@ describe('a side that says nothing of when it was changed', () => {
     const none = { here: NOW, there: null };
     for (const each of [fast, none]) {
       expect(matchWay({ kept: large, changed: null }, there(wide, at('2026-12-23T11:00:00Z')), null, each)).toEqual({ way: 'take', at: at('2026-12-23T11:00:00Z'), why: 'untimed' });
-      expect(matchWay({ kept: large, changed: at('2026-12-23T11:00:00Z') }, there(wide, null), null, each)).toEqual({ way: 'give', at: at('2026-12-23T11:00:00Z'), why: 'untimed' });
+      expect(matchWay({ kept: large, changed: at('2026-12-23T11:00:00Z') }, there(wide, null), null, each)).toMatchObject({ way: 'give', why: 'untimed' });
     }
+  });
+
+  it('is given no time from a clock that is off, or that cannot be checked, so that no other Mac compares with it', () => {
+    const changed = at('2026-12-23T11:00:00Z');
+    for (const each of [{ here: NOW, there: NOW - 3_600_000 }, { here: NOW, there: null }]) {
+      expect(matchWay({ kept: large, changed }, there(wide, null), null, each)).toEqual({ way: 'give', at: null, why: 'untimed' });
+      expect(matchWay({ kept: large, changed }, null, null, { here: NOW, there: null })).toEqual({ way: 'give', at: null, why: 'none' });
+    }
+    expect(matchWay({ kept: large, changed }, there(wide, null), null, clocks)).toEqual({ way: 'give', at: changed, why: 'untimed' });
   });
 });
