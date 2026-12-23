@@ -619,6 +619,14 @@ is kept, or the other window chooses the same. The screen is worked by mouse or
 keyboard, and while it is open every key is its own, so neither the app's shortcuts nor a polygon
 being drawn beneath it take one: **Done** or `Esc` closes it, and a click outside it does not.
 
+**What is kept on this Mac.** As it opens, the app asks the browser to keep what the app keeps on
+this Mac, the settings, the lesson brought back when a window opens again, the library's folder and
+all that is remembered, so that the browser does not clear it by itself, as it may when the Mac runs
+short of space. Chrome and Safari answer without asking, by how the app has been used, and Firefox
+may ask the teacher, once. The app opens without waiting for the answer, and once the browser has
+agreed it is not asked again. Clearing the browser's data by hand clears it all the same, so
+**Export** on the Settings screen is the way to keep a copy of the settings.
+
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
 the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to
@@ -1204,6 +1212,13 @@ change and by another window's (`settingsHeld`), until what is kept is the same.
 and read in `src/settings/file.ts`. An add-on's settings come in by the same door, `addSettings` on
 its `Host`, each named with the add-on's name and a dot first, and `src/addons/run.ts` takes them
 away when it is turned off, without the app knowing any add-on.
+
+The browser is asked to keep all the app keeps, local storage and its databases alike, by
+`keepStorage` in `src/storage/persist.ts`, which `App.svelte` calls once as the app opens and does
+not wait on. One answer covers everything a page keeps, so this is the one place it is asked. It asks
+with `navigator.storage.persist()` only when `persisted()` says the browser has not agreed already,
+and a browser without them, or one that fails to answer, is taken as one that has not agreed: nothing
+it does can throw.
 
 A polygon's corners are worked out in `src/model/polygon.ts` with no screen: those of one with
 equal sides fitted to a box (`regularPolygon`), the box a drag makes for it
@@ -2367,6 +2382,10 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   each setting and see it take effect and be kept across a reload, work the screen by the keyboard
   alone, and export a settings file and import it, a good one, one taken in part and files refused.
   The rules are held by unit tests in `tests/unit/settings/`.
+- **Storage kept tests**, in `storage-kept.spec.ts`, open the app in a browser that agrees to keep
+  what the app keeps, one that agreed already and is not asked again, and ones that refuse, fail to
+  answer or cannot be asked, which the app opens in all the same. The browser is a stand-in, as the
+  real one's answer depends on how the site has been used.
 - **Text hold tests**, in `text-hold.spec.ts`, press, drag, tap and box-select a text box by its
   words and by the empty part of its box, with the mouse, in Prep and in Teach, and put three
   labels side by side with the Text tool. The rule itself is held by unit tests of `holdOf`. No

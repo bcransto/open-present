@@ -22,6 +22,7 @@
     revealerWasOn,
   } from './storage/remembered';
   import { CORE_SETTINGS } from './settings/core';
+  import { keepStorage } from './storage/persist';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
@@ -81,6 +82,8 @@
     // such as a lesson it opened or a notice it showed.
     // What another window changes in the settings is what this one shows and does too.
     const stopFollowing = settings.follow();
+    // So that the browser does not clear what is kept on this Mac by itself. Opening never waits on the answer.
+    void keepStorage(navigator.storage);
     let stopAddons = (): void => {};
     let closed = false;
     void autosaver.start().finally(() => {
