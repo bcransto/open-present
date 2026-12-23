@@ -34,8 +34,10 @@ class Place implements SettingsPlace {
     if (!this.in) return { kind: 'signed-out', now: null };
     return this.text === null ? { kind: 'none', now: Date.now() } : { kind: 'found', text: this.text, where: 'file-1', revision: String(this.revision), savedAt: null, note: null, now: Date.now() };
   }
-  async write(text: string): Promise<PlaceWrite> {
+  async write(text: string, over: { where: string; revision: string } | null): Promise<PlaceWrite> {
     this.asked.push('write');
+    // Another saved it since it was read, or made it since nothing was.
+    if (over ? over.revision !== String(this.revision) : this.text !== null) return { kind: 'moved-on', now: Date.now() };
     this.text = text;
     this.revision += 1;
     return { kind: 'written', where: 'file-1', revision: String(this.revision), now: Date.now() };
@@ -170,6 +172,58 @@ describe('settings kept in a second place', () => {
     place.revision += 1;
     await elsewhere.matchByHand();
     expect(settings.kept).toEqual({ 'text.newBoxWidth': 1 });
+  });
+
+  it('changed while they are written, are written again a few seconds after, the change in Drive too', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    const write = place.write.bind(place);
+    let answer = (): void => {};
+    place.write = (text, over) => new Promise((resolve) => void (answer = () => void write(text, over).then(resolve)));
+    settings.set(ERASER_SIZE, 24);
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER);
+    // Changed again while the first set is on its way.
+    settings.set(NEW_TEXT_BOX_WIDTH, 1);
+    place.write = write;
+    answer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(JSON.parse(kept.held['openpresent.settingsPlace']!).base.kept).toEqual({ 'eraser.size': 24 });
+    place.asked.length = 0;
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER);
+    expect(place.asked).toEqual(['read', 'write']);
+    expect(JSON.parse(place.text!)).toMatchObject({ settings: { 'eraser.size': 24, 'text.newBoxWidth': 1 } });
+  });
+
+  it('not matched, go on remembering what was matched before', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    const before = JSON.parse(kept.held['openpresent.settingsPlace']!).base;
+    place.read = async () => ({ kind: 'failed', message: 'Google Drive could not be reached.', now: null });
+    await elsewhere.matchByHand();
+    expect(JSON.parse(kept.held['openpresent.settingsPlace']!)).toMatchObject({ base: before, last: { matched: { kind: 'failed' } } });
+  });
+
+  it('matched by two windows of this Mac at once, come to one set, which both remember as matched', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    const second = new Settings(settings.kept, settings.changedAt);
+    const other = new SettingsElsewhere(second, () => kept);
+    const stopOther = other.follow(noChanges);
+    other.offer(place);
+    await vi.advanceTimersByTimeAsync(0);
+    // Each changed differently, as before the browser tells the other window.
+    settings.set(ERASER_SIZE, 24);
+    await vi.advanceTimersByTimeAsync(1000);
+    second.set(NEW_TEXT_BOX_WIDTH, 1);
+    place.asked.length = 0;
+    await Promise.all([elsewhere.matchByHand(), other.matchByHand()]);
+    // Both read the same; the first to write wins that, and the other, finding it moved on, reads again and, its set
+    // changed later, writes over it.
+    expect(place.asked).toEqual(['read', 'read', 'write', 'write', 'read', 'write']);
+    const there = JSON.parse(place.text!).settings;
+    expect(there).toEqual({ 'text.newBoxWidth': 1 });
+    expect(JSON.parse(kept.held['openpresent.settingsPlace']!).base).toMatchObject({ revision: String(place.revision), kept: there });
+    stopOther();
   });
 
   it('are matched as the place is offered in a window signed in already, as one reloaded', async () => {
