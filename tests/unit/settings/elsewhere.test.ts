@@ -191,6 +191,56 @@ describe('settings kept in a second place', () => {
     expect(place.text).toBe(there);
   });
 
+  it('turned off, or taken away, while they are matched, take nothing and write nothing after', async () => {
+    for (const stopping of ['turned off', 'taken away'] as const) {
+      const fresh = new Settings({ 'eraser.size': 24 }, at('2026-12-23T10:00:00'));
+      const held = new SettingsElsewhere(fresh, () => storage());
+      const there = new Place();
+      const { remove } = held.offer(there);
+      await held.turnOn();
+      const read = there.read.bind(there);
+      let answer = (): void => {};
+      there.read = () => new Promise((resolve) => void (answer = () => void read().then(resolve)));
+      // Newer there, so it would be taken; and changed here after, so it would be written.
+      there.text = settingsFile({ 'text.newBoxWidth': 1 }, at('2026-12-23T11:00:00'));
+      there.revision += 1;
+      const matching = held.matchByHand();
+      await vi.advanceTimersByTimeAsync(0);
+      if (stopping === 'turned off') held.turnOff();
+      else remove();
+      there.asked.length = 0;
+      answer();
+      await matching;
+      expect(fresh.kept, stopping).toEqual({ 'eraser.size': 24 });
+      expect(there.asked, stopping).toEqual(['read']);
+    }
+  });
+
+  it('turned off while they are matched and on again at once, take nothing from the first matching, which the second does over', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    const read = place.read.bind(place);
+    let answer = (): void => {};
+    place.read = () => new Promise((resolve) => void (answer = () => void read().then(resolve)));
+    place.text = settingsFile({ 'text.newBoxWidth': 1 }, at('2026-12-23T11:00:00'));
+    place.revision += 1;
+    const matching = elsewhere.matchByHand();
+    await vi.advanceTimersByTimeAsync(0);
+    elsewhere.turnOff();
+    let taken: KeptSettings | null = null;
+    const again = elsewhere.turnOn();
+    place.read = async () => {
+      taken = settings.kept;
+      return read();
+    };
+    answer();
+    await matching;
+    await again;
+    // The second began from this Mac's settings as they were, untouched by the first.
+    expect(taken).toEqual({});
+    expect(settings.kept).toEqual({ 'text.newBoxWidth': 1 });
+  });
+
   it('are no longer matched once the place is taken away, as when its add-on is turned off', async () => {
     const { offered, remove } = elsewhere.offer(place);
     await elsewhere.turnOn();

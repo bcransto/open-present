@@ -43,7 +43,9 @@ export class SettingsElsewhere {
   /** True while what the place holds is being taken, which is no change to match. */
   #taking = false;
   #timer: ReturnType<typeof setTimeout> | null = null;
-  #running: Promise<Matched> | null = null;
+  #running: Promise<Matched | null> | null = null;
+  /** Made anew each time it is turned on or off here, or the place is taken away, so that a matching under way then knows it is over. */
+  #since = {};
 
   /**
    * @param storage gives the browser's local storage: `() => localStorage`
@@ -101,6 +103,7 @@ export class SettingsElsewhere {
       remove: () => {
         if (this.#place !== place) return;
         this.#place = null;
+        this.#since = {};
         this.#stopTimer();
       },
     };
@@ -143,6 +146,7 @@ export class SettingsElsewhere {
   async turnOn(): Promise<void> {
     if (!this.#place || this.on) return;
     this.#turnedOff = false;
+    this.#since = {};
     this.#remember({ base: null, last: null });
     await this.matchByHand();
   }
@@ -151,6 +155,7 @@ export class SettingsElsewhere {
   turnOff(): void {
     if (!this.on) return;
     this.#stopTimer();
+    this.#since = {};
     this.#turnedOff = true;
     this.#remember(null);
   }
@@ -205,12 +210,17 @@ export class SettingsElsewhere {
     }
   }
 
-  async #matchOnce(place: SettingsPlace, byHand: boolean): Promise<Matched> {
+  /** @returns what came of it, or null if it was turned off, or the place taken away, before it was over */
+  async #matchOnce(place: SettingsPlace, byHand: boolean): Promise<Matched | null> {
     const settings = this.#settings;
     this.#stopTimer();
     this.#matching = true;
     this.#again = false;
+    const since = this.#since;
+    // Once over, nothing more is taken from the place or begun there: a writing already sent may still arrive.
+    const over = (): boolean => this.#since !== since || this.#place !== place || !this.on;
     const take = (kept: KeptSettings, at: number | null): void => {
+      if (over()) return;
       this.#taking = true;
       try {
         this.#settings.take(kept, at);
@@ -221,7 +231,14 @@ export class SettingsElsewhere {
     let matched: Matched;
     try {
       matched = await matchWith(
-        place,
+        {
+          label: place.label,
+          about: place.about,
+          signedIn: () => place.signedIn(),
+          signIn: () => place.signIn(),
+          read: (where) => place.read(where),
+          write: async (text, on) => (over() ? { kind: 'failed', message: 'It was turned off.', now: null } : place.write(text, on)),
+        },
         // Read as matching goes, so that a change made here while it waits on the place is what it decides on.
         {
           get kept() {
@@ -245,11 +262,10 @@ export class SettingsElsewhere {
       this.#matching = false;
     }
     this.#signedIn = place.signedIn();
-    // Turned off, or taken away, while it matched: nothing more is remembered of it.
-    if (this.on && this.#place === place) {
-      const base = matched.kind === 'matched' ? matched.base : this.#kept!.base;
-      this.#remember({ base, last: { at: this.#now(), matched } });
-    }
+    // Turned off, or taken away, while it matched: nothing more is remembered of it, or said.
+    if (over()) return null;
+    const base = matched.kind === 'matched' ? matched.base : this.#kept!.base;
+    this.#remember({ base, last: { at: this.#now(), matched } });
     // Changed while they were matched: matched again, a few seconds after.
     if (this.#again) {
       this.#again = false;

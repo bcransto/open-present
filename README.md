@@ -734,7 +734,9 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
     the Mac's storage will not keep the settings, what Drive gives holds in that window, as for any
     change.
   - **Turned off.** The file is left in Drive as it is, for any other Mac that matches with it,
-    and the screen says so: the app never deletes it. Export and Import are as they were, and an
+    and the screen says so: the app never deletes it. A matching under way as it is turned off, or
+    as the add-on is, takes nothing from Drive and begins no saving there after; a saving already
+    sent to Drive may still arrive. Export and Import are as they were, and an
     exported file carries no time.
 
 The sign-in is the "OpenPresent" client in the school's Google Cloud project (`google.ts`), and
