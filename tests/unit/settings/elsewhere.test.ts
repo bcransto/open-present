@@ -310,6 +310,21 @@ describe('settings kept in a second place', () => {
     expect(elsewhere.on).toBe(false);
   });
 
+  it('with the browser’s storage cleared while they are matched, remember nothing of it, and are off', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    const read = place.read.bind(place);
+    let answer = (): void => {};
+    place.read = () => new Promise((resolve) => void (answer = () => void read().then(resolve)));
+    const matching = elsewhere.matchByHand();
+    await vi.advanceTimersByTimeAsync(0);
+    for (const key of Object.keys(kept.held)) delete kept.held[key];
+    answer();
+    await matching;
+    expect(kept.held).toEqual({});
+    expect(elsewhere.on).toBe(false);
+  });
+
   it('are no longer matched once the place is taken away, as when its add-on is turned off', async () => {
     const { offered, remove } = elsewhere.offer(place);
     await elsewhere.turnOn();
