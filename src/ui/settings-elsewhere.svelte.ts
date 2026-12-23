@@ -200,6 +200,9 @@ export class SettingsElsewhere {
   /** Matches, once any matching already under way in this window is over, so that there is never more than one at a time. */
   async #match(byHand: boolean): Promise<Matched | null> {
     while (this.#running) await this.#running;
+    // Read again from this Mac's storage, which the browser may have cleared with no word to this window: cleared, it
+    // is off, and what this window remembers of the last matching is no longer this Mac's to go by.
+    if (!this.#unkept) this.#kept = settingsPlaceAsLeft(this.#storage);
     // Turned off, or taken away, while another matching was under way.
     const place = this.#place;
     if (!place || !this.on) return null;

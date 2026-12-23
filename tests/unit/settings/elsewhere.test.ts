@@ -195,7 +195,8 @@ describe('settings kept in a second place', () => {
   it('turned off, or taken away, while they are matched, take nothing and write nothing after', async () => {
     for (const stopping of ['turned off', 'taken away'] as const) {
       const fresh = new Settings({ 'eraser.size': 24 }, at('2026-12-23T10:00:00'));
-      const held = new SettingsElsewhere(fresh, () => storage());
+      const store = storage();
+      const held = new SettingsElsewhere(fresh, () => store);
       const there = new Place();
       const { remove } = held.offer(there);
       await held.turnOn();
@@ -240,6 +241,19 @@ describe('settings kept in a second place', () => {
     // The second began from this Mac's settings as they were, untouched by the first.
     expect(taken).toEqual({});
     expect(settings.kept).toEqual({ 'text.newBoxWidth': 1 });
+  });
+
+  it('are no longer matched once the browser’s storage is cleared under the window, which is not told of it', async () => {
+    elsewhere.offer(place);
+    await elsewhere.turnOn();
+    place.asked.length = 0;
+    for (const key of Object.keys(kept.held)) delete kept.held[key];
+    // Made on what the storage holds now, nothing, as Settings makes a change: one setting alone.
+    settings.take({ 'eraser.size': 24 }, Date.now());
+    await vi.advanceTimersByTimeAsync(MATCH_AFTER * 2);
+    await elsewhere.matchByHand();
+    expect(place.asked).toEqual([]);
+    expect(elsewhere.on).toBe(false);
   });
 
   it('are no longer matched once the place is taken away, as when its add-on is turned off', async () => {
