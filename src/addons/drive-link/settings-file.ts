@@ -23,7 +23,7 @@ const MARK = { key: 'openpresent', value: 'settings' };
 // The teacher's own alone: a colleague's shared with them, or one in a shared drive, is never taken for theirs.
 const QUERY = `(appProperties has { key='${MARK.key}' and value='${MARK.value}' } or name = '${SETTINGS_NAME}') and 'me' in owners and trashed = false`;
 const SETTINGS_TYPE = 'application/json';
-const FIELDS = `id,createdTime,${REVISION_FIELDS},size,trashed`;
+const FIELDS = `id,createdTime,${REVISION_FIELDS},size,trashed,ownedByMe`;
 /** The most a settings file can be, as a settings file chosen to import can, so that a file of that name that is no settings file is not fetched. */
 const LARGEST = 1024 * 1024;
 
@@ -35,6 +35,8 @@ interface Found {
   revision: string | null;
   size: number;
   trashed: boolean;
+  /** Whether it is the teacher's own: one in a shared drive is the drive's, and one shared with them its owner's. */
+  own: boolean;
 }
 
 /** The time by Google's clock that an answer says it was given, if it says. */
@@ -44,7 +46,7 @@ function clockOf(answer: Awaited<ReturnType<Fetch>>): number | null {
 }
 
 function foundIn(body: unknown): Found | null {
-  const { id, createdTime, modifiedTime, headRevisionId, size, trashed } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const { id, createdTime, modifiedTime, headRevisionId, size, trashed, ownedByMe } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
   if (typeof id !== 'string') return null;
   return {
     id,
@@ -53,6 +55,7 @@ function foundIn(body: unknown): Found | null {
     revision: revisionIn({ headRevisionId, modifiedTime }),
     size: Number(size ?? 0),
     trashed: trashed === true,
+    own: ownedByMe === true,
   };
 }
 
@@ -114,7 +117,8 @@ export async function readSettings(where: string | null, token: string, fetch: F
     let file = files[0];
     if (!file && where) {
       const known = await look(where, token, fetch);
-      if (!known.file) return { kind: 'gone', why: 'deleted', now };
+      // No longer the teacher's own is as good as gone: another's, or a shared drive's, is never theirs to match with.
+      if (!known.file?.own) return { kind: 'gone', why: 'deleted', now };
       if (known.file.trashed) return { kind: 'gone', why: 'binned', now };
       // Drive's search can be a moment behind what it holds.
       file = known.file;
@@ -149,7 +153,7 @@ export async function writeSettings(text: string, over: { where: string; revisio
   const written = await orRefusal(async (): Promise<PlaceWrite> => {
     if (over) {
       const before = await look(over.where, token, fetch);
-      if (!before.file || before.file.trashed || before.file.revision !== over.revision) return { kind: 'moved-on', now: before.now };
+      if (!before.file?.own || before.file.trashed || before.file.revision !== over.revision) return { kind: 'moved-on', now: before.now };
       const saved = await replace({ id: over.where, mimeType: SETTINGS_TYPE }, bytes, token, fetch);
       // In the bin or gone since it was looked at: what it holds now is for reading again to say.
       if (saved.kind === 'not-found') return { kind: 'moved-on', now: before.now };

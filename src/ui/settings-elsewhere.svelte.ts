@@ -334,7 +334,7 @@ export function matchedSaid(matched: Matched, label: string, at: number, now: nu
     case 'gone':
       return matched.why === 'binned'
         ? `Not matched ${when}: the settings file in ${label} is in its bin. Take it out of the bin, or Match Now makes a new one.`
-        : `Not matched ${when}: the settings file is no longer in ${label}. Match Now makes a new one.`;
+        : `Not matched ${when}: the settings file is no longer in ${label}, or is no longer this account’s own there. Match Now makes a new one.`;
     case 'unreadable':
       return `Not matched ${when}: the settings file in ${label} could not be read. ${matched.refused} It is left as it is, and nothing here was changed.`;
     case 'clock': {

@@ -333,7 +333,7 @@ describe('what came of matching, in words', () => {
   it('says plainly why they were not matched, and what to do', () => {
     expect(said({ kind: 'signed-out' })).toBe('Not matched at 10:02: the sign-in had run out. Sign In and Match Now matches them.');
     expect(said({ kind: 'gone', why: 'binned' })).toBe('Not matched at 10:02: the settings file in Google Drive is in its bin. Take it out of the bin, or Match Now makes a new one.');
-    expect(said({ kind: 'gone', why: 'deleted' })).toBe('Not matched at 10:02: the settings file is no longer in Google Drive. Match Now makes a new one.');
+    expect(said({ kind: 'gone', why: 'deleted' })).toBe('Not matched at 10:02: the settings file is no longer in Google Drive, or is no longer this account’s own there. Match Now makes a new one.');
     expect(said({ kind: 'unreadable', refused: 'This settings file is of a kind this version of OpenPresent cannot read.' })).toBe(
       'Not matched at 10:02: the settings file in Google Drive could not be read. This settings file is of a kind this version of OpenPresent cannot read. It is left as it is, and nothing here was changed.',
     );

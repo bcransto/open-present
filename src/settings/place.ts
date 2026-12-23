@@ -25,7 +25,7 @@ export type Trouble =
 /** What a place holds, as read. Each answer also gives the time by the place's own clock, if it gives it. */
 export type PlaceRead = (
   | { kind: 'none' }
-  /** What this Mac matched with before is in the bin, or is gone, and nothing else is kept there. */
+  /** What this Mac matched with before is in the bin, or is gone or no longer the account's own, and nothing else is kept there. */
   | { kind: 'gone'; why: 'binned' | 'deleted' }
   | {
       kind: 'found';
@@ -106,7 +106,7 @@ export type Matched =
       notTaken: string[];
     }
   | Trouble
-  /** What was matched with before is in the bin or gone. A new file is made only when the teacher asks. */
+  /** What was matched with before is in the bin, or gone or no longer the account's own. A new file is made only when the teacher asks. */
   | { kind: 'gone'; why: 'binned' | 'deleted' }
   /** What the place holds is not a settings file this version can read: `refused` says why. It is left as it is. */
   | { kind: 'unreadable'; refused: string }

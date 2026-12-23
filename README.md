@@ -697,9 +697,9 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   see, `OpenPresent Settings.json`, which the app makes at the top of My Drive and finds again from
   any Mac, in whatever folder of My Drive it is moved to and whatever it is renamed, with no window
   for choosing. Only the teacher's own is used: one a colleague shares with them, or one moved to a
-  shared drive, which is then the drive's, is not. All the settings go there, an add-on's too, as
-  Export writes them; nothing else remembered on the Mac does. The copy on the Mac stays, and is
-  what the app runs on.
+  shared drive, which is then the drive's, is not, even by a Mac that matched with it before. All
+  the settings go there, an add-on's too, as Export writes them; nothing else remembered on the Mac
+  does. The copy on the Mac stays, and is what the app runs on.
   - **When.** They are matched only while the window is signed in to Google, which happens when a
     lesson is opened from Drive or saved to it: as it comes back signed in, as a signed-in window is
     reloaded, five seconds after the last of a run of changes in any window, and with **Match Now**.
@@ -734,10 +734,11 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
     the bin. When Drive says it could not look everywhere, nothing is matched that time.
   - **When it cannot be done.** The screen says so, and the app goes on with the Mac's settings as
     they were: the sign-in run out (**Sign In and Match Now** then matches), Drive not reached or
-    saying no, in its words, the file in Drive's bin or deleted (a change does not make a new one;
-    **Match Now** does), a file that is damaged or of a newer version (it is left as it is, and
-    nothing is taken from it), the Mac's clock off, or another Mac saving each time. Where the Mac's
-    storage will not keep the settings, what Drive gives holds in that window, as for any change.
+    saying no, in its words, the file in Drive's bin, deleted, moved to a shared drive or given to
+    another (a change does not make a new one; **Match Now** does), a file that is damaged or of a
+    newer version (it is left as it is, and nothing is taken from it), the Mac's clock off, or
+    another Mac saving each time. Where the Mac's storage will not keep the settings, what Drive
+    gives holds in that window, as for any change.
   - **Turned off.** The file is left in Drive as it is, for any other Mac that matches with it, and
     the screen says so: the app never deletes it. A matching under way as it is turned off, or as
     the add-on is, takes nothing from Drive and begins no saving there after; a saving already sent

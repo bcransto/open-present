@@ -60,6 +60,20 @@ describe('the settings in Google Drive, read', () => {
     expect(await readSettings(id, token, drive)).toMatchObject({ kind: 'gone', why: 'deleted' });
   });
 
+  it('say that the file this Mac matched with is gone once it is no longer the teacher’s own, moved to a shared drive or given to another', async () => {
+    for (const away of ['shared drive', 'given'] as const) {
+      const id = google.file(SETTINGS_NAME, bytes(text({})), { parent: 'root', appProperties: MARK });
+      const read = (await readSettings(id, token, drive)) as { revision: string };
+      const file = google.files.get(id)!;
+      if (away === 'shared drive') file.driveId = 'science';
+      else file.owner = 'a colleague';
+      expect(await readSettings(id, token, drive), away).toMatchObject({ kind: 'gone', why: 'deleted' });
+      expect(await writeSettings(text({ 'eraser.size': 24 }), { where: id, revision: read.revision }, token, drive), away).toMatchObject({ kind: 'moved-on' });
+      expect(file.revisions, away).toHaveLength(1);
+      google.files.delete(id);
+    }
+  });
+
   it('are those of the file made first when there are several, every Mac alike, and say how many others there are, in words for the teacher', async () => {
     const first = google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 24 })), { parent: 'root', appProperties: MARK });
     google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 4 })), { parent: 'root', appProperties: MARK });

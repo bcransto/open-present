@@ -96,6 +96,8 @@ function detailsOf(file: FakeFile, fields: string[]): Record<string, unknown> {
   // Only a file with content of its own, not a folder, a shortcut or a Google Doc, has these.
   if (head && !isGoogleKind(file.mimeType)) Object.assign(all, { size: String(head.bytes.byteLength), md5Checksum: md5(head.bytes), headRevisionId: head.id });
   if (file.driveId) all.driveId = file.driveId;
+  // A file in a shared drive is the drive's, and one shared with the teacher is its owner's.
+  all.ownedByMe = !file.owner && !file.driveId;
   return Object.fromEntries(Object.entries(all).filter(([key]) => fields.includes(key)));
 }
 
