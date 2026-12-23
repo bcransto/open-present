@@ -56,16 +56,21 @@ function foundIn(body: unknown): Found | null {
   };
 }
 
-/** Every file of the app's settings in Drive that is the teacher's own, the one made first first, with Google's time. */
-async function settingsFiles(token: string, fetch: Fetch): Promise<{ files: Found[]; now: number | null }> {
-  const query = new URLSearchParams({ q: QUERY, fields: `files(${FIELDS})`, pageSize: '100' });
+/**
+ * The teacher's own files of the app's settings in Drive, the one made first first, with Google's time. Drive gives
+ * the oldest first, so the first page is all that is read: `more` says whether there are more than it holds.
+ */
+async function settingsFiles(token: string, fetch: Fetch): Promise<{ files: Found[]; more: boolean; now: number | null }> {
+  const query = new URLSearchParams({ q: QUERY, fields: `files(${FIELDS}),nextPageToken,incompleteSearch`, orderBy: 'createdTime', pageSize: '100' });
   const answer = await ask(`${FILES}?${query}`, token, fetch);
-  const listed = (await answer.json().catch(() => null)) as { files?: unknown } | null;
+  const listed = (await answer.json().catch(() => null)) as { files?: unknown; nextPageToken?: unknown; incompleteSearch?: unknown } | null;
   if (!Array.isArray(listed?.files)) throw new Refused({ kind: 'failed', message: 'Google Drive gave an answer that was not a list of files.' });
+  // The one made first may be among those not looked at, and another Mac may find it.
+  if (listed.incompleteSearch === true) throw new Refused({ kind: 'failed', message: 'Google Drive could not look everywhere for the settings file just now.' });
   const files = listed.files.map(foundIn).filter((file): file is Found => file !== null && !file.trashed);
-  // The same one on every Mac: two made at once by two Macs are told apart by when, and then by ID.
+  // The same one on every Mac: two made at the same moment by two Macs are told apart by ID.
   files.sort((one, other) => one.createdTime.localeCompare(other.createdTime) || one.id.localeCompare(other.id));
-  return { files, now: clockOf(answer) };
+  return { files, more: typeof listed.nextPageToken === 'string', now: clockOf(answer) };
 }
 
 /** What Drive says of one file now, which may be in the bin, or null if there is none the teacher may reach. */
@@ -79,8 +84,13 @@ async function look(id: string, token: string, fetch: Fetch): Promise<{ file: Fo
   }
 }
 
-/** What the teacher is told of the settings files there are besides the one used, which the app leaves alone. */
-function othersSaid(others: number): string | null {
+/**
+ * What the teacher is told of the settings files there are besides the one used, which the app leaves alone.
+ *
+ * @param more whether Drive has more than it gave
+ */
+function othersSaid(others: number, more: boolean): string | null {
+  if (more) return `Google Drive has at least ${others + 1} more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.`;
   if (others <= 0) return null;
   return others === 1
     ? 'Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the bin.'
@@ -100,7 +110,7 @@ function trouble(why: Refusal): Trouble {
  */
 export async function readSettings(where: string | null, token: string, fetch: Fetch): Promise<PlaceRead> {
   const read = await orRefusal(async (): Promise<PlaceRead> => {
-    const { files, now } = await settingsFiles(token, fetch);
+    const { files, more, now } = await settingsFiles(token, fetch);
     let file = files[0];
     if (!file && where) {
       const known = await look(where, token, fetch);
@@ -123,7 +133,7 @@ export async function readSettings(where: string | null, token: string, fetch: F
       where: file.id,
       revision: file.revision ?? '',
       savedAt: Number.isFinite(savedAt) ? savedAt : null,
-      note: othersSaid(files.length - 1),
+      note: othersSaid(files.length - 1, more),
       now,
     };
   });

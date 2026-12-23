@@ -79,6 +79,24 @@ describe('the settings in Google Drive, read', () => {
     expect(await readSettings(null, token, drive)).toMatchObject({ kind: 'found', where: mine, note: null });
   });
 
+  it('are those of the file made first however many there are, which Drive is asked to give first', async () => {
+    const first = google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 24 })), { parent: 'root', appProperties: MARK });
+    google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 4 })), { parent: 'root', appProperties: MARK });
+    google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 10 })), { parent: 'root', appProperties: MARK });
+    google.pageMost = 2;
+    expect(await readSettings(null, token, drive)).toMatchObject({
+      kind: 'found',
+      where: first,
+      note: 'Google Drive has at least 2 more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.',
+    });
+  });
+
+  it('are not matched when Drive says it could not search all of it', async () => {
+    google.file(SETTINGS_NAME, bytes(text({})), { parent: 'root', appProperties: MARK });
+    google.searchIncomplete = true;
+    expect(await readSettings(null, token, drive)).toEqual({ kind: 'failed', message: 'Google Drive could not look everywhere for the settings file just now.', now: null });
+  });
+
   it('are not fetched from a file far larger than settings ever are, which is read as nothing', async () => {
     google.file(SETTINGS_NAME, new Uint8Array(1024 * 1024 + 1), { parent: 'root', appProperties: MARK });
     expect(await readSettings(null, token, drive)).toMatchObject({ kind: 'found', text: '' });

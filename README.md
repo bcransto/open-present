@@ -724,7 +724,8 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
     it is saved over and just after: when another Mac saved it in between, nothing is sent, or
     the matching begins again from what Drive holds then, so that both come to the set changed
     last. Two files made at the same moment by two Macs are both left in Drive: every Mac uses the
-    one made first, and the screen says there is another to put in the bin.
+    one made first, which Drive is asked to give first, and the screen says there is another to put
+    in the bin. When Drive says it could not look everywhere, nothing is matched that time.
   - **When it cannot be done.** The screen says so, and the app goes on with the Mac's settings
     as they were: the sign-in run out (**Sign In and Match Now** then matches), Drive not
     reached or saying no, in its words, the file in Drive's bin or deleted (a change does not make

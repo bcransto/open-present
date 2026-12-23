@@ -138,6 +138,8 @@ export class FakeGoogle {
   accessSeconds = 3600;
   /** The most files given in one page of a list, whatever is asked: Drive's is 1000. */
   pageMost = 1000;
+  /** Whether a search says it could not look everywhere, as Drive's may. */
+  searchIncomplete = false;
   /** The fields given in the answer to a finished upload, whatever was asked, if set: what Drive gives there is not written down. */
   uploadAnswerFields: string[] | null = null;
   /** The fields given in the answer to a status query of a finished upload, whatever was asked, if set. */
@@ -458,13 +460,20 @@ export class FakeGoogle {
         // A file in a shared drive is the drive's, and no one's own.
         const asked = (file: FakeFile): boolean =>
           parent ? file.parents.includes(parent) : (file.appProperties?.[kept![1]!] === kept![2] || file.name === kept![3]) && !file.owner && !file.driveId;
-        // In no order of its own, as Drive promises none.
-        const children = [...this.files.values()].filter((file) => file.visible && !file.trashed && asked(file)).reverse();
+        // In no order of its own, as Drive promises none, unless asked for the oldest first.
+        const found = [...this.files.values()].filter((file) => file.visible && !file.trashed && asked(file)).reverse();
+        const orderBy = url.searchParams.get('orderBy');
+        if (orderBy !== null && orderBy !== 'createdTime') return failed(400, 'invalidParameter');
+        const children = orderBy ? found.sort((one, other) => one.createdTime.localeCompare(other.createdTime)) : found;
         const size = Math.min(Number(url.searchParams.get('pageSize') ?? 100), this.pageMost);
         const from = Number(url.searchParams.get('pageToken') ?? 0);
         const fields = listFields(url.searchParams.get('fields') ?? '');
         const page = children.slice(from, from + size).map((file) => detailsOf(file, fields));
-        return json(200, { files: page, ...(from + size < children.length ? { nextPageToken: String(from + size) } : {}) });
+        return json(200, {
+          files: page,
+          ...(from + size < children.length ? { nextPageToken: String(from + size) } : {}),
+          ...(this.searchIncomplete ? { incompleteSearch: true } : {}),
+        });
       }
       case 'ids': {
         const count = Number(url.searchParams.get('count') ?? 10);
