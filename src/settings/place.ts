@@ -4,8 +4,8 @@
  *
  * What is kept there is a settings file (`file.ts`) that says when its settings were last changed. Matching reads it,
  * and either takes it or puts this Mac's there in its place, by the rule in `match.ts`. A place need not let a file be
- * written on a condition, as Drive does not: it says when what it holds has moved on since it was read, and matching
- * then begins again from what it holds then, so that two Macs matching at once both come to the set changed last.
+ * written on a condition: it says when what it holds has moved on since it was read, and matching then begins again
+ * from what it holds then, so that two Macs matching at once both come to the set changed last.
  *
  * Nothing here uses the browser.
  */
@@ -205,6 +205,7 @@ export async function matchWith(
   return { kind: 'busy' };
 }
 
-function trouble(why: Trouble): Trouble {
-  return why.kind === 'failed' ? { kind: 'failed', message: why.message } : { kind: 'signed-out' };
+/** Why a place did not do what was asked, as it answered, without the time it gave, which is no part of what came of matching. */
+function trouble({ now: _, ...why }: Trouble & { now: number | null }): Trouble {
+  return why;
 }

@@ -37,7 +37,6 @@ export interface SettingsDoor {
   offerPlace(place: SettingsPlace): { offered: PlaceOffered; remove: () => void };
 }
 
-
 /** The app, as much as an add-on is given of it. */
 export interface Host<S> {
   session: S;

@@ -255,7 +255,7 @@ export class SettingsElsewhere {
         this.#now,
       );
     } catch (error) {
-      // A fault in the place, which is the add-on's: told as Drive's own failures are, and the app goes on.
+      // A fault in the place, which is the add-on's: told as a failure the place answers with is, and the app goes on.
       console.error(error);
       matched = { kind: 'failed', message: 'Something went wrong in the add-on.' };
     } finally {
