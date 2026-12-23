@@ -302,11 +302,7 @@ export function matchedSaid(matched: Matched, label: string, at: number, now: nu
           : matched.notTaken.length === 0
             ? '.'
             : `, but for ${matched.notTaken.join(', ')}, which they give ${matched.notTaken.length === 1 ? 'a value it cannot have: that is back to its default' : 'values they cannot have: those are back to their defaults'}.`;
-      const others =
-        matched.others === 0
-          ? ''
-          : ` ${label} has ${matched.others === 1 ? 'another settings file' : `${matched.others} more settings files`} of OpenPresent’s. The one made first is used, and ${matched.others === 1 ? 'the other is' : 'the others are'} left as ${matched.others === 1 ? 'it is' : 'they are'}: put ${matched.others === 1 ? 'it' : 'them'} in the bin.`;
-      return `Matched with ${label} ${when}: ${said}${notTaken}${others}`;
+      return `Matched with ${label} ${when}: ${said}${notTaken}${matched.note === null ? '' : ` ${matched.note}`}`;
     }
     case 'signed-out':
       return `Not matched ${when}: the sign-in had run out. Sign In and Match Now matches them.`;

@@ -34,7 +34,7 @@ describe('the settings in Google Drive, read', () => {
     const folder = google.folder('openPresent');
     const id = google.file('Renamed.json', bytes(text({ 'eraser.size': 24 }, 5)), { parent: folder, mimeType: 'application/json', appProperties: MARK });
     const read = await readSettings(null, token, drive);
-    expect(read).toMatchObject({ kind: 'found', text: text({ 'eraser.size': 24 }, 5), where: id, others: 0 });
+    expect(read).toMatchObject({ kind: 'found', text: text({ 'eraser.size': 24 }, 5), where: id, note: null });
     if (read.kind !== 'found') throw new Error('Not found.');
     expect(read.revision).toBe(google.files.get(id)!.revisions[0]!.id);
     expect(read.savedAt).toBe(Date.parse(google.files.get(id)!.revisions[0]!.modifiedTime));
@@ -60,11 +60,15 @@ describe('the settings in Google Drive, read', () => {
     expect(await readSettings(id, token, drive)).toMatchObject({ kind: 'gone', why: 'deleted' });
   });
 
-  it('are those of the file made first when there are several, every Mac alike, and say how many others there are', async () => {
+  it('are those of the file made first when there are several, every Mac alike, and say how many others there are, in words for the teacher', async () => {
     const first = google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 24 })), { parent: 'root', appProperties: MARK });
     google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 4 })), { parent: 'root', appProperties: MARK });
     google.file(SETTINGS_NAME, bytes(text({ 'eraser.size': 10 })), { parent: 'root', appProperties: MARK });
-    expect(await readSettings(null, token, drive)).toMatchObject({ kind: 'found', where: first, others: 2 });
+    expect(await readSettings(null, token, drive)).toMatchObject({
+      kind: 'found',
+      where: first,
+      note: 'Google Drive has 2 more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.',
+    });
   });
 
   it('are not fetched from a file far larger than settings ever are, which is read as nothing', async () => {
@@ -110,7 +114,10 @@ describe('the settings in Google Drive, written', () => {
     let other = '';
     google.misbehave('start', { before: () => void (other = google.file(SETTINGS_NAME, bytes(text({})), { parent: 'root', appProperties: MARK })) });
     expect(await writeSettings(text({ 'eraser.size': 24 }), null, token, drive)).toMatchObject({ kind: 'moved-on' });
-    expect((await readSettings(null, token, drive)) as { where: string }).toMatchObject({ where: other, others: 1 });
+    expect((await readSettings(null, token, drive)) as { where: string }).toMatchObject({
+      where: other,
+      note: 'Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the bin.',
+    });
   });
 
   it('are saved over the file read, where it is, leaving its name, its folder and what marks it as they are', async () => {

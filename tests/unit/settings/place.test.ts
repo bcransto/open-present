@@ -16,7 +16,7 @@ class Place implements SettingsPlace {
   readonly about = 'In a file somewhere.';
   file: { text: string; revision: number; where: string } | null = null;
   gone: 'binned' | 'deleted' | null = null;
-  others = 0;
+  note: string | null = null;
   clock: number | null = NOW;
   readonly asked: string[] = [];
   /** Answers to give in place of reading or writing, in turn. */
@@ -37,7 +37,7 @@ class Place implements SettingsPlace {
     const instead = this.troubles.read.shift();
     if (instead) return { now: this.clock, ...instead } as PlaceRead;
     const answer: PlaceRead = this.file
-      ? { kind: 'found', text: this.file.text, where: this.file.where, revision: String(this.file.revision), savedAt: null, others: this.others, now: this.clock }
+      ? { kind: 'found', text: this.file.text, where: this.file.where, revision: String(this.file.revision), savedAt: null, note: this.note, now: this.clock }
       : this.gone
         ? { kind: 'gone', why: this.gone, now: this.clock }
         : { kind: 'none', now: this.clock };
@@ -77,7 +77,7 @@ describe('matching with a place that holds nothing yet', () => {
   it('puts this Mac’s settings there, with when they were changed', async () => {
     const place = new Place();
     const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
-    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'made', why: null, changed: at('2026-12-23T10:00:00Z'), base: { where: 'file-1', revision: '1', kept: { 'eraser.size': 24 } }, others: 0, notTaken: [] });
+    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'made', why: null, changed: at('2026-12-23T10:00:00Z'), base: { where: 'file-1', revision: '1', kept: { 'eraser.size': 24 } }, note: null, notTaken: [] });
     expect(place.held).toEqual({ openpresent: 'settings', version: 1, changed: '2026-12-23T10:00:00.000Z', settings: { 'eraser.size': 24 } });
   });
 
@@ -102,7 +102,7 @@ describe('matching with a place that holds settings', () => {
     const place = new Place().holding({ 'text.newBoxWidth': 1, 'an-addon.thing': 'x' }, at('2026-12-23T11:00:00Z'));
     const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
     const kept = { 'text.newBoxWidth': 1, 'an-addon.thing': 'x' };
-    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'took', why: 'later', changed: at('2026-12-23T11:00:00Z'), base: { where: 'file-1', revision: '1', kept }, others: 0, notTaken: [] });
+    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'took', why: 'later', changed: at('2026-12-23T11:00:00Z'), base: { where: 'file-1', revision: '1', kept }, note: null, notTaken: [] });
     expect(here).toMatchObject({ kept, changed: at('2026-12-23T11:00:00Z') });
     expect(place.asked).toEqual(['read null']);
   });
@@ -126,7 +126,7 @@ describe('matching with a place that holds settings', () => {
   it('puts this Mac’s there over them when this Mac’s were changed later', async () => {
     const place = new Place().holding({ 'text.newBoxWidth': 1 }, at('2026-12-23T09:00:00Z'));
     const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));
-    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'gave', why: 'later', changed: at('2026-12-23T10:00:00Z'), base: { where: 'file-1', revision: '2', kept: { 'eraser.size': 24 } }, others: 0, notTaken: [] });
+    expect(await matchWith(place, here, SETTINGS, null, false, now)).toEqual({ kind: 'matched', way: 'gave', why: 'later', changed: at('2026-12-23T10:00:00Z'), base: { where: 'file-1', revision: '2', kept: { 'eraser.size': 24 } }, note: null, notTaken: [] });
     expect(place.held).toMatchObject({ changed: '2026-12-23T10:00:00.000Z', settings: { 'eraser.size': 24 } });
     expect(place.asked).toEqual(['read null', 'write file-1@1']);
   });
@@ -157,10 +157,10 @@ describe('matching with a place that holds settings', () => {
     expect(await matchWith(place, mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z')), SETTINGS, null, false, now)).toEqual({ kind: 'busy' });
   });
 
-  it('says how many others the place holds that could be taken for it', async () => {
+  it('passes on what more the place says of what it holds', async () => {
     const place = new Place().holding({ 'eraser.size': 24 });
-    place.others = 1;
-    expect(await matchWith(place, mac({ 'eraser.size': 24 }, null), SETTINGS, null, false, now)).toMatchObject({ way: 'same', others: 1 });
+    place.note = 'There is another.';
+    expect(await matchWith(place, mac({ 'eraser.size': 24 }, null), SETTINGS, null, false, now)).toMatchObject({ way: 'same', note: 'There is another.' });
   });
 });
 

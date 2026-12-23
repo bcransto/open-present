@@ -86,6 +86,14 @@ async function look(id: string, token: string, fetch: Fetch): Promise<{ file: Fo
   }
 }
 
+/** What the teacher is told of the settings files there are besides the one used, which the app leaves alone. */
+function othersSaid(others: number): string | null {
+  if (others <= 0) return null;
+  return others === 1
+    ? 'Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the bin.'
+    : `Google Drive has ${others} more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.`;
+}
+
 /** What the app is told for what Drive refused with. */
 function trouble(why: Refusal): Trouble {
   if (why.kind === 'signed-out') return { kind: 'signed-out' };
@@ -122,7 +130,7 @@ export async function readSettings(where: string | null, token: string, fetch: F
       where: file.id,
       revision: file.revision ?? '',
       savedAt: Number.isFinite(savedAt) ? savedAt : null,
-      others: Math.max(files.length - 1, 0),
+      note: othersSaid(files.length - 1),
       now,
     };
   });

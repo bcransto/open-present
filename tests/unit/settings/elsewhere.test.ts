@@ -32,7 +32,7 @@ class Place implements SettingsPlace {
   async read(): Promise<PlaceRead> {
     this.asked.push('read');
     if (!this.in) return { kind: 'signed-out', now: null };
-    return this.text === null ? { kind: 'none', now: Date.now() } : { kind: 'found', text: this.text, where: 'file-1', revision: String(this.revision), savedAt: null, others: 0, now: Date.now() };
+    return this.text === null ? { kind: 'none', now: Date.now() } : { kind: 'found', text: this.text, where: 'file-1', revision: String(this.revision), savedAt: null, note: null, now: Date.now() };
   }
   async write(text: string): Promise<PlaceWrite> {
     this.asked.push('write');
@@ -235,7 +235,7 @@ describe('what came of matching, in words', () => {
   const today = new Date(2026, 11, 23, 10, 2).getTime();
   const before = new Date(2026, 11, 20, 9, 5).getTime();
   const said = (matched: Parameters<typeof matchedSaid>[0]) => matchedSaid(matched, 'Google Drive', today, NOW);
-  const matched = { kind: 'matched' as const, why: 'later' as const, changed: before, base: { where: 'f', revision: 'r', kept: {} }, others: 0, notTaken: [] as string[] };
+  const matched = { kind: 'matched' as const, why: 'later' as const, changed: before, base: { where: 'f', revision: 'r', kept: {} }, note: null, notTaken: [] as string[] };
 
   it('says which way it went, and when each was changed', () => {
     expect(said({ ...matched, way: 'same' })).toBe('Matched with Google Drive at 10:02: the settings here and in Google Drive were the same.');
@@ -258,13 +258,11 @@ describe('what came of matching, in words', () => {
     );
   });
 
-  it('names the settings taken at their defaults, and the other files left alone', () => {
+  it('names the settings taken at their defaults, and says what more the place said', () => {
     expect(said({ ...matched, way: 'took', notTaken: ['Size of the eraser'] })).toBe(
       'Matched with Google Drive at 10:02: the settings in Google Drive, changed at 09:05 on 20 December, were the newer, and are this Mac’s now, but for Size of the eraser, which they give a value it cannot have: that is back to its default.',
     );
-    expect(said({ ...matched, way: 'same', others: 2 })).toBe(
-      'Matched with Google Drive at 10:02: the settings here and in Google Drive were the same. Google Drive has 2 more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.',
-    );
+    expect(said({ ...matched, way: 'same', note: 'There is more to say.' })).toBe('Matched with Google Drive at 10:02: the settings here and in Google Drive were the same. There is more to say.');
   });
 
   it('says plainly why they were not matched, and what to do', () => {
