@@ -1,8 +1,17 @@
 <script lang="ts">
   import type { Setting } from '../settings';
+  import type { StorageKept } from '../storage/persist';
   import type { Settings } from './settings.svelte';
 
-  let { settings }: { settings: Settings } = $props();
+  /** `storageKept` is null until the browser has answered whether it keeps what is kept on this Mac. */
+  let { settings, storageKept }: { settings: Settings; storageKept: StorageKept | null } = $props();
+
+  /** Whether the browser keeps them, in a teacher's words. */
+  const KEPT_SAID: Record<StorageKept, string> = {
+    kept: 'This browser has agreed to keep them, and only clearing its data by hand takes them away.',
+    'not kept': 'This browser has not agreed to keep them, and may clear them by itself if this Mac runs short of space. Export keeps a copy.',
+    'cannot ask': 'This browser cannot be asked to keep them, and may clear them by itself if this Mac runs short of space. Export keeps a copy.',
+  };
 
   /** The name an exported settings file is given, which says what it is wherever it ends up. */
   const FILE_NAME = 'OpenPresent Settings.json';
@@ -76,6 +85,9 @@
 <dialog bind:this={dialog} class="settings" aria-labelledby="settings-title" onclose={closed}>
   <h2 id="settings-title">Settings</h2>
   <p class="about">These are kept on this Mac, for every lesson, and are not saved in any lesson.</p>
+  {#if storageKept}
+    <p class="about">{KEPT_SAID[storageKept]}</p>
+  {/if}
   <div class="rows">
     {#each settings.list as setting (setting.name)}
       {@const index = chosenIndex(setting)}

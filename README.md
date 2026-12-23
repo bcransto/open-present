@@ -624,7 +624,8 @@ this Mac, the settings, the lesson brought back when a window opens again, the l
 all that is remembered, so that the browser does not clear it by itself, as it may when the Mac runs
 short of space. Chrome and Safari answer without asking, by how the app has been used, and Firefox
 may ask the teacher, once. The app opens without waiting for the answer, and once the browser has
-agreed it is not asked again. Clearing the browser's data by hand clears it all the same, so
+agreed it is not asked again. The Settings screen says, once the browser has answered, whether it
+has agreed. Clearing the browser's data by hand clears it all the same, so
 **Export** on the Settings screen is the way to keep a copy of the settings.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
@@ -1215,7 +1216,7 @@ away when it is turned off, without the app knowing any add-on.
 
 The browser is asked to keep all the app keeps, local storage and its databases alike, by
 `keepStorage` in `src/storage/persist.ts`, which `App.svelte` calls once as the app opens and does
-not wait on. One answer covers everything a page keeps, so this is the one place it is asked. It asks
+not wait on; its answer is given to the Settings screen to say. One answer covers everything a page keeps, so this is the one place it is asked. It asks
 with `navigator.storage.persist()` only when `persisted()` says the browser has not agreed already,
 and a browser without them, or one that fails to answer, is taken as one that has not agreed: nothing
 it does can throw.
@@ -2384,7 +2385,8 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   The rules are held by unit tests in `tests/unit/settings/`.
 - **Storage kept tests**, in `storage-kept.spec.ts`, open the app in a browser that agrees to keep
   what the app keeps, one that agreed already and is not asked again, and ones that refuse, fail to
-  answer or cannot be asked, which the app opens in all the same. The browser is a stand-in, as the
+  answer or cannot be asked, which the app opens in all the same, and see the Settings screen say
+  which it is. The browser is a stand-in, as the
   real one's answer depends on how the site has been used.
 - **Text hold tests**, in `text-hold.spec.ts`, press, drag, tap and box-select a text box by its
   words and by the empty part of its box, with the mouse, in Prep and in Teach, and put three

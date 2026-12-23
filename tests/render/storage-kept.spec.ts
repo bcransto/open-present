@@ -55,3 +55,23 @@ test.describe('the browser, as the app opens', () => {
     }
   });
 });
+
+test.describe('the Settings screen', () => {
+  const said = {
+    'agrees': 'This browser has agreed to keep them, and only clearing its data by hand takes them away.',
+    'refuses': 'This browser has not agreed to keep them, and may clear them by itself if this Mac runs short of space. Export keeps a copy.',
+    'cannot be asked': 'This browser cannot be asked to keep them, and may clear them by itself if this Mac runs short of space. Export keeps a copy.',
+  } as const;
+
+  for (const answers of ['agrees', 'refuses', 'cannot be asked'] as const) {
+    test(`says in plain words whether the browser keeps them, in one that ${answers}`, async ({ page }) => {
+      await browserThat(page, answers);
+      await page.goto('./');
+      await page.getByRole('button', { name: 'File' }).click();
+      await page.getByRole('menuitem', { name: 'Settings…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Settings' });
+      await expect(dialog).toContainText(said[answers]);
+      for (const other of Object.values(said).filter((each) => each !== said[answers])) await expect(dialog).not.toContainText(other);
+    });
+  }
+});

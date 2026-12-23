@@ -23,6 +23,7 @@
   } from './storage/remembered';
   import { CORE_SETTINGS } from './settings/core';
   import { keepStorage } from './storage/persist';
+  import type { StorageKept } from './storage/persist';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
@@ -40,6 +41,8 @@
   // The settings are about this Mac and the teacher's hands, and not about any lesson. Each change is kept at once.
   const settings = new Settings(CORE_SETTINGS, () => localStorage);
   let settingsDialog: ReturnType<typeof SettingsDialog>;
+  /** Whether the browser agreed to keep what is kept on this Mac, which the Settings screen says: null until it answers. */
+  let storageKept = $state<StorageKept | null>(null);
   const session = new Session({
     measureText(text, pageWidth) {
       if (!pageView) throw new Error('Text was measured before there was a page to draw it on.');
@@ -83,7 +86,7 @@
     // What another window changes in the settings is what this one shows and does too.
     const stopFollowing = settings.follow();
     // So that the browser does not clear what is kept on this Mac by itself. Opening never waits on the answer.
-    void keepStorage(navigator.storage);
+    void keepStorage(navigator.storage).then((answer) => (storageKept = answer));
     let stopAddons = (): void => {};
     let closed = false;
     void autosaver.start().finally(() => {
@@ -229,7 +232,7 @@
   {/if}
   <ToolStrip {session} {pictures} />
   <Notice {session} />
-  <SettingsDialog bind:this={settingsDialog} {settings} />
+  <SettingsDialog bind:this={settingsDialog} {settings} {storageKept} />
 </div>
 
 <style>
