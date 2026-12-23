@@ -29,9 +29,16 @@
  * The address names the lesson in the window, as `?drive_id=…`, for as long as
  * it is kept in Drive. A new lesson, or one opened or saved some other way,
  * takes that off.
+ *
+ * It also offers Drive as a place to keep the settings in too
+ * (`settings-file.ts`), which the Settings screen lets the teacher turn on.
+ * They are matched while the tab is signed in, which it never goes to Google
+ * for by itself: as it comes back signed in, for a lesson or because the
+ * teacher asked on the Settings screen.
  */
 
 import type { Addon } from '..';
+import type { SettingsPlace } from '../../settings/place';
 import { LessonFormatError, readLessonFile, writeLessonFile } from '../../format';
 import { fileNameFor, titleFromFileName } from '../../model';
 import { ElsewhereError } from '../../ui/elsewhere';
@@ -42,6 +49,7 @@ import { CLIENT_ID, DOMAIN, SCOPE } from './google';
 import { whenKeptElsewhere } from './lesson-watch.svelte';
 import { askedFor, isLesson, namingFile } from './link';
 import { chooseFolder, chooseLesson, PickerError } from './picker';
+import { SETTINGS_NAME, readSettings, writeSettings } from './settings-file';
 import { returnAddress, signInReturned, signInUrl } from './sign-in';
 
 // All kept in this tab only. A token in the browser's shared storage could be read by any other site at the same address.
@@ -51,8 +59,8 @@ const ACCOUNT = 'open-present:drive-link:account';
 const OPEN = 'open-present:drive-link:open';
 const THEN = 'open-present:drive-link:then';
 
-/** What the teacher asked for from the File menu, which is done once the page is back from signing in. */
-type Then = 'open' | 'save';
+/** What the teacher asked for from the File menu, or the Settings screen, which is done once the page is back from signing in. */
+type Then = 'open' | 'save' | 'settings';
 
 interface Kept {
   token: string;
@@ -125,7 +133,7 @@ const NOT_FOUND =
   'Google Drive has no file for this link that you can open. It may not be shared with you. If you signed in with an account other than your school one, choose File > Sign In to Google Again.';
 const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
 
-const driveLink: Addon = ({ session, addFileMenuItem, keepLesson }) => {
+const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLesson }) => {
   let stopped = false;
   // The lesson in the window, while it is kept in Drive: its file there, and what the session saves it with.
   let open: { file: DriveFile; elsewhere: Elsewhere } | null = null;
@@ -404,6 +412,23 @@ const driveLink: Addon = ({ session, addFileMenuItem, keepLesson }) => {
     showInAddress(null);
   });
 
+  /** The token for asking Drive of the settings, or null where this tab is not signed in: a token Drive would not take is dropped. */
+  const withToken = async <T extends { kind: string; now: number | null }>(asking: (token: string) => Promise<T>): Promise<T | { kind: 'signed-out'; now: null }> => {
+    const token = keptToken();
+    const answer = token ? await asking(token) : ({ kind: 'signed-out', now: null } as const);
+    if (answer.kind === 'signed-out') sessionStorage.removeItem(TOKEN);
+    return answer;
+  };
+  const settingsPlace: SettingsPlace = {
+    label: 'Google Drive',
+    about: `in “${SETTINGS_NAME}”, which is made at the top of My Drive and is found in whatever folder you move it to. This window is signed in to Google once a lesson is opened from Google Drive or saved to it.`,
+    signedIn: () => keptToken() !== null,
+    signIn: () => signInThen('settings'),
+    read: (where) => withToken((token) => readSettings(where, token, drive)),
+    write: (text, over) => withToken((token) => writeSettings(text, over, token, drive)),
+  };
+  const settingsKept = addSettingsPlace(settingsPlace);
+
   addFileMenuItem({ label: 'Open from Google Drive…', run: openChosen });
   addFileMenuItem({ label: 'Save to Google Drive…', run: saveAsNew });
   // Save gives a lesson that is kept nowhere yet to Drive. Save As keeps one on this Mac, as ever.
@@ -439,6 +464,10 @@ const driveLink: Addon = ({ session, addFileMenuItem, keepLesson }) => {
     void (async () => {
       if (driveId) await openFromDrive(driveId, token, true);
       if (stopped) return;
+      // Signed in, the settings are matched, if this Mac keeps them in Drive; said as a notice when the teacher asked.
+      const matched = await settingsKept.signedIn(then === 'settings');
+      if (stopped) return;
+      if (then === 'settings' && matched) session.showNotice(matched);
       if (then === 'open') await openChosen();
       else if (then === 'save') await saveAsNew();
     })();
