@@ -124,6 +124,8 @@ export async function readSettings(where: string | null, token: string, fetch: F
       file = known.file;
     }
     if (!file) return { kind: 'none', now };
+    // Without it, every save over the file would be taken for one another Mac saved over since.
+    if (file.revision === null) throw new Refused({ kind: 'failed', message: 'Google Drive did not say which saving of the settings file it holds, so it cannot be matched with safely.' });
     let text = '';
     if (file.size <= LARGEST) {
       const got = await contents(file.id, token, fetch);
@@ -135,7 +137,7 @@ export async function readSettings(where: string | null, token: string, fetch: F
       kind: 'found',
       text,
       where: file.id,
-      revision: file.revision ?? '',
+      revision: file.revision,
       savedAt: Number.isFinite(savedAt) ? savedAt : null,
       note: othersSaid(files.length - 1, more),
       now,

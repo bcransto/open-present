@@ -111,6 +111,17 @@ describe('the settings in Google Drive, read', () => {
     expect(await readSettings(null, token, drive)).toEqual({ kind: 'failed', message: 'Google Drive could not look everywhere for the settings file just now.', now: null });
   });
 
+  it('are not matched with a file of which Drive says nothing to tell one saving from the next, as it cannot be saved over safely', async () => {
+    const id = google.file(SETTINGS_NAME, bytes(text({})), { parent: 'root', appProperties: MARK });
+    // Neither a head revision nor when it was last saved, as Drive gives for no file with content of its own.
+    google.files.get(id)!.revisions = [];
+    expect(await readSettings(id, token, drive)).toEqual({
+      kind: 'failed',
+      message: 'Google Drive did not say which saving of the settings file it holds, so it cannot be matched with safely.',
+      now: null,
+    });
+  });
+
   it('are not fetched from a file far larger than settings ever are, which is read as nothing', async () => {
     google.file(SETTINGS_NAME, new Uint8Array(1024 * 1024 + 1), { parent: 'root', appProperties: MARK });
     expect(await readSettings(null, token, drive)).toMatchObject({ kind: 'found', text: '' });
