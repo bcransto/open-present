@@ -618,6 +618,9 @@ a change another window makes is taken for every setting but those, until this w
 is kept, or the other window chooses the same. The screen is worked by mouse or
 keyboard, and while it is open every key is its own, so neither the app's shortcuts nor a polygon
 being drawn beneath it take one: **Done** or `Esc` closes it, and a click outside it does not.
+Where the Google Drive add-on is on, the settings can be kept in Google Drive too, so that they
+outlast the browser being cleared and follow the teacher to any Mac, with no Export or Import: see
+**Settings in Google Drive** below.
 
 **What is kept on this Mac.** As it opens, the app asks the browser to keep what the app keeps on
 this Mac, the settings, the lesson brought back when a window opens again, the library's folder and
@@ -633,7 +636,8 @@ is a folder in `src/addons/`, and nothing outside that folder knows what is in i
 the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to
 (`src/ui/elsewhere.ts`), offer to keep a lesson that is kept nowhere yet, which Save then uses in
 place of asking for a file on this Mac, put items in the File menu, and add settings of its own to the
-Settings screen while it is on, and that is all it is given. An
+Settings screen while it is on, and offer a place other than this Mac to keep the settings in too,
+which the Settings screen then offers the teacher to turn on, and that is all it is given. An
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item
 for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
 it is fetched or run, and in a browser where it could not work it is not offered. Google Drive's
@@ -687,6 +691,44 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   saving need the network.
 - **The address.** The address names the lesson in the window for as long as it is kept in Drive.
   A new lesson, or one opened or saved some other way, takes the link off.
+- **Settings in Google Drive.** Once the add-on is on, the Settings screen offers **Keep in Google
+  Drive**, which turns it on for that Mac, and **Stop Keeping in Google Drive** turns it off
+  again. Nothing is put in Drive until it is pressed. Then the settings are kept in a file the
+  teacher can see, `OpenPresent Settings.json`, which the app makes at the top of My Drive and
+  finds again from any Mac, in whatever folder it is moved to and whatever it is renamed, with no
+  window for choosing. All the settings go there, an add-on's too, as Export writes them; nothing
+  else remembered on the Mac does. The copy on the Mac stays, and is what the app runs on.
+  - **When.** They are matched only while the window is signed in to Google, which happens when a
+    lesson is opened from Drive or saved to it: as it comes back signed in, as a signed-in window
+    is reloaded, five seconds after the last of a run of changes in any window, and with **Match
+    Now**. The app never goes to Google just for the settings as it opens. **Sign In and Match
+    Now**, which the screen has in place of **Match Now** while the window is not signed in, goes
+    to Google and back, keeping the lesson as for any sign-in, and says how it went in a notice.
+  - **Which wins.** Whichever set was changed last, as a whole, by the time of its last change,
+    which the Mac keeps beside the settings and the file carries. A Mac that has never changed a
+    setting, or whose settings were kept before the time was, takes Drive's. When the two hold the
+    same, nothing is written. The screen says when they were last matched and which way it went,
+    with when each side was changed, and every other window of the Mac says the same. What Drive
+    held before a Mac's set replaced it is in the file's version history in Drive.
+  - **Clocks.** The times are each Mac's own clock. While a Mac's clock is more than five minutes
+    off Google's, nothing is taken or written, and the screen says by how much and to set the time
+    in System Settings. What Drive holds counts as changed no later than Drive says the file was
+    last saved, so a Mac whose clock ran fast cannot make its set win for ever.
+  - **Two Macs at once.** Drive takes no condition on a save, so the file is looked at just before
+    it is saved over and just after: when another Mac saved it in between, nothing is sent, or
+    the matching begins again from what Drive holds then, so that both come to the set changed
+    last. Two files made at the same moment by two Macs are both left in Drive: every Mac uses the
+    one made first, and the screen says there is another to put in the bin.
+  - **When it cannot be done.** The screen says so, and the app goes on with the Mac's settings
+    as they were: the sign-in run out (**Sign In and Match Now** then matches), Drive not
+    reached or saying no, in its words, the file in Drive's bin or deleted (a change does not make
+    a new one; **Match Now** does), a file that is damaged or of a newer version (it is left as it
+    is, and nothing is taken from it), the Mac's clock off, or another Mac saving each time. Where
+    the Mac's storage will not keep the settings, what Drive gives holds in that window, as for any
+    change.
+  - **Turned off.** The file is left in Drive as it is, for any other Mac that matches with it,
+    and the screen says so: the app never deletes it. Export and Import are as they were, and an
+    exported file carries no time.
 
 The sign-in is the "OpenPresent" client in the school's Google Cloud project (`google.ts`), and
 only the school's accounts can use it. Google gives the app a file opened with Open with only when
@@ -1045,8 +1087,8 @@ src/
 ├── tools/       select, text, shape, pen and highlighter, eraser, hand
 ├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
 │   ├── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
-│   └── drive-link/  a lesson opened from Google Drive and saved back there
-├── settings/    what a setting is, the rule its kept value is read by, the app's own settings, and the settings file
+│   └── drive-link/  a lesson opened from Google Drive and saved back there, and the settings kept there too
+├── settings/    what a setting is, the rule its kept value is read by, the app's own settings, the settings file, and matching it with a second place
 ├── storage/     files on disk, the library's folder, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
 ├── headless/    the editor and page drawer on a bare page, for the command line tool
@@ -1213,6 +1255,21 @@ change and by another window's (`settingsHeld`), until what is kept is the same.
 and read in `src/settings/file.ts`. An add-on's settings come in by the same door, `addSettings` on
 its `Host`, each named with the add-on's name and a dot first, and `src/addons/run.ts` takes them
 away when it is turned off, without the app knowing any add-on.
+
+Each change also keeps when it was made, by the Mac's clock, beside the settings under
+`openpresent.settingsChanged`, and a file may say the same as `"changed"`, which the one rule for
+reading a file reads and Export does not write, so the file is version 1 still. An add-on may offer
+a place other than this Mac to keep the settings in too, `addSettingsPlace` on its `Host`, a
+`SettingsPlace` (`src/settings/place.ts`) that knows how to sign in and to read and write a settings
+file there, and no more: the core knows no one place. Which way a matching goes is one rule,
+`matchWay` in `src/settings/match.ts`, and one matching is `matchWith` in `place.ts`, which begins
+again from what the place holds when it has moved on since it was read. When they are matched, what
+the Mac remembers of it (`openpresent.settingsPlace`: on or off, where the file was found, how the
+last matching went) and what the screen says are `SettingsElsewhere` in
+`src/ui/settings-elsewhere.svelte.ts`, which the screen's section is drawn from. Drive's part,
+finding the file by what the app set on it and saving it with a look before and after, is
+`src/addons/drive-link/settings-file.ts`. A setting later marked as this Mac's alone would be left
+out of the file where `matchWith` writes it and kept where it takes one.
 
 The browser is asked to keep all the app keeps, local storage and its databases alike, by
 `keepStorage` in `src/storage/persist.ts`, which `App.svelte` calls once as the app opens and does
@@ -2383,6 +2440,15 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   each setting and see it take effect and be kept across a reload, work the screen by the keyboard
   alone, and export a settings file and import it, a good one, one taken in part and files refused.
   The rules are held by unit tests in `tests/unit/settings/`.
+- **Settings in Google Drive tests**, in `settings-drive.spec.ts`, turn on keeping the settings in
+  Drive in a browser whose requests to Google are answered by the tests' own Google, the one in
+  `tests/helpers/fake-google.ts`, signing in by going to it and back, and see them put in a file at
+  the top of My Drive, taken by a second Mac, given back a few seconds after a change, matched as a
+  signed-in window is reloaded, said in every window, and turned off with the file left as it is;
+  and the screen say what happened when the sign-in has run out, Drive cannot be reached, the file
+  is in the bin, damaged or of a newer version, there are two, or the clock is off. The rules are
+  held by unit tests in `tests/unit/settings/`, and the Drive requests by
+  `tests/unit/addons/drive-link/settings-file.test.ts` against the same fake.
 - **Storage kept tests**, in `storage-kept.spec.ts`, open the app in a browser that agrees to keep
   what the app keeps, one that agreed already and is not asked again, and ones that refuse, fail to
   answer or cannot be asked, which the app opens in all the same, and see the Settings screen say
