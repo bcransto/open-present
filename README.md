@@ -692,52 +692,57 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
 - **The address.** The address names the lesson in the window for as long as it is kept in Drive.
   A new lesson, or one opened or saved some other way, takes the link off.
 - **Settings in Google Drive.** Once the add-on is on, the Settings screen offers **Keep in Google
-  Drive**, which turns it on for that Mac, and **Stop Keeping in Google Drive** turns it off
-  again. Nothing is put in Drive until it is pressed. Then the settings are kept in a file the
-  teacher can see, `OpenPresent Settings.json`, which the app makes at the top of My Drive and
-  finds again from any Mac, in whatever folder of My Drive it is moved to and whatever it is
-  renamed, with no window for choosing. Only the teacher's own is used: one a colleague shares with
-  them, or one moved to a shared drive, which is then the drive's, is not. All the settings go there, an add-on's too, as Export writes them; nothing
-  else remembered on the Mac does. The copy on the Mac stays, and is what the app runs on.
+  Drive**, which turns it on for that Mac, and **Stop Keeping in Google Drive** turns it off again.
+  Nothing is put in Drive until it is pressed. Then the settings are kept in a file the teacher can
+  see, `OpenPresent Settings.json`, which the app makes at the top of My Drive and finds again from
+  any Mac, in whatever folder of My Drive it is moved to and whatever it is renamed, with no window
+  for choosing. Only the teacher's own is used: one a colleague shares with them, or one moved to a
+  shared drive, which is then the drive's, is not. All the settings go there, an add-on's too, as
+  Export writes them; nothing else remembered on the Mac does. The copy on the Mac stays, and is
+  what the app runs on.
   - **When.** They are matched only while the window is signed in to Google, which happens when a
-    lesson is opened from Drive or saved to it: as it comes back signed in, as a signed-in window
-    is reloaded, five seconds after the last of a run of changes in any window, and with **Match
-    Now**. The app never goes to Google just for the settings as it opens. **Sign In and Match
-    Now**, which the screen has in place of **Match Now** while the window is not signed in, goes
-    to Google and back, keeping the lesson as for any sign-in, and says how it went in a notice.
-  - **Which wins.** Whichever set was changed last, as a whole. Each Mac remembers what it and
-    Drive held when they were last matched, and Drive's revision of the file then: when only one
-    side has changed since, that side's wins, and no clock is asked. Only when both have changed
-    since, or the Mac has not matched with that file before, are the times of their last change
-    compared, which the Mac keeps beside the settings and the file carries. A Mac that has never
-    changed a setting, or whose settings were kept before the time was, then takes Drive's. When
-    the two hold the same, nothing is written. The screen says when they were last matched and which way it went,
+    lesson is opened from Drive or saved to it: as it comes back signed in, as a signed-in window is
+    reloaded, five seconds after the last of a run of changes in any window, and with **Match Now**.
+    A change made in the five seconds before the window is closed reaches Drive only when this Mac
+    next matches. The app never goes to Google just for the settings as it opens. **Sign In and
+    Match Now**, which the screen has in place of **Match Now** while the window is not signed in,
+    goes to Google and back, keeping the lesson as for any sign-in, and says how it went in a
+    notice.
+  - **Which wins.** Whichever set was changed last, as a whole. Each Mac remembers what it and Drive
+    held when they were last matched, and Drive's revision of the file then: when only one side has
+    changed since, that side's wins, and no clock is asked. Only when both have changed since, or
+    the Mac has not matched with that file before, are the times of their last change compared,
+    which the Mac keeps beside the settings and the file carries. A Mac that has never changed a
+    setting, or whose settings were kept before the time was, then takes Drive's. When the two hold
+    the same, nothing is written. The screen says when they were last matched and which way it went,
     with when each side was changed, and every other window of the Mac says the same. What Drive
     held before a Mac's set replaced it is in the file's version history in Drive.
   - **Clocks.** The times are each Mac's own clock. While a Mac's clock is more than five minutes
     off Google's and both sides have changed, nothing is taken or written, and the screen says by
     how much and to set the time in System Settings. A Mac's own counts as changed no later than
-    now, and what Drive holds no later than Drive says the file was last saved, so a Mac whose
-    clock ran fast cannot make its set win for ever. Where both sides change, a few minutes apart,
-    on Macs whose clocks are off by less than five minutes, the set changed first may win.
+    now, and what Drive holds no later than Drive says the file was last saved, so a Mac whose clock
+    ran fast cannot make its set win for ever. Where both sides change, a few minutes apart, on Macs
+    whose clocks are off by less than five minutes, the set changed first may win.
   - **Two Macs at once.** Drive takes no condition on a save, so the file is looked at just before
-    it is saved over and just after: when another Mac saved it in between, nothing is sent, or
-    the matching begins again from what Drive holds then, so that both come to the set changed
-    last. Two files made at the same moment by two Macs are both left in Drive: every Mac uses the
-    one made first, which Drive is asked to give first, and the screen says there is another to put
-    in the bin. When Drive says it could not look everywhere, nothing is matched that time.
-  - **When it cannot be done.** The screen says so, and the app goes on with the Mac's settings
-    as they were: the sign-in run out (**Sign In and Match Now** then matches), Drive not
-    reached or saying no, in its words, the file in Drive's bin or deleted (a change does not make
-    a new one; **Match Now** does), a file that is damaged or of a newer version (it is left as it
-    is, and nothing is taken from it), the Mac's clock off, or another Mac saving each time. Where
-    the Mac's storage will not keep the settings, what Drive gives holds in that window, as for any
-    change.
-  - **Turned off.** The file is left in Drive as it is, for any other Mac that matches with it,
-    and the screen says so: the app never deletes it. A matching under way as it is turned off, or
-    as the add-on is, takes nothing from Drive and begins no saving there after; a saving already
-    sent to Drive may still arrive. Export and Import are as they were, and an
-    exported file carries no time.
+    it is saved over and just after: when another Mac saved it in between, nothing is sent, or the
+    matching begins again from what Drive holds then, so that both come to the set changed last.
+    Only when two Macs save within the same moment, each looking before the other saves, can both be
+    told their set is in Drive: then the one Drive saved last holds, whichever was changed later,
+    and the other Mac takes it the next time it matches, as only Drive's has changed since, and says
+    so. Two files made at the same moment by two Macs are both left in Drive: every Mac uses the one
+    made first, which Drive is asked to give first, and the screen says there is another to put in
+    the bin. When Drive says it could not look everywhere, nothing is matched that time.
+  - **When it cannot be done.** The screen says so, and the app goes on with the Mac's settings as
+    they were: the sign-in run out (**Sign In and Match Now** then matches), Drive not reached or
+    saying no, in its words, the file in Drive's bin or deleted (a change does not make a new one;
+    **Match Now** does), a file that is damaged or of a newer version (it is left as it is, and
+    nothing is taken from it), the Mac's clock off, or another Mac saving each time. Where the Mac's
+    storage will not keep the settings, what Drive gives holds in that window, as for any change.
+  - **Turned off.** The file is left in Drive as it is, for any other Mac that matches with it, and
+    the screen says so: the app never deletes it. A matching under way as it is turned off, or as
+    the add-on is, takes nothing from Drive and begins no saving there after; a saving already sent
+    to Drive may still arrive. Export and Import are as they were, and an exported file carries no
+    time.
 
 The sign-in is the "OpenPresent" client in the school's Google Cloud project (`google.ts`), and
 only the school's accounts can use it. Google gives the app a file opened with Open with only when
@@ -1277,8 +1282,21 @@ the Mac remembers of it (`openpresent.settingsPlace`: on or off, what both sides
 last matching went) and what the screen says are `SettingsElsewhere` in
 `src/ui/settings-elsewhere.svelte.ts`, which the screen's section is drawn from. Drive's part,
 finding the file by what the app set on it and saving it with a look before and after, is
-`src/addons/drive-link/settings-file.ts`. A setting later marked as this Mac's alone would be left
-out of the file where `matchWith` writes it and kept where it takes one.
+`src/addons/drive-link/settings-file.ts`.
+
+Keeping the settings in Drive is tried only against the fake Google of the tests, not yet on real
+Google. What rests on real Google doing as the fake does: that a browser on a second Mac, signed in
+with `drive.file` alone, finds by its search the file another Mac's browser made, by what the app
+set on it, with no window for choosing (the project's MCP server saw Drive list app-made files to a
+second client on 20 December 2026, but not this search, nor from a browser); that the
+`headRevisionId` a save answers with is the one a look straight after gives, or else every save is
+taken for one another Mac saved over, and the screen says the two were the same; that `'me' in
+owners` and `orderBy=createdTime` are taken together in that search; and that Drive's answers let
+the page read their `Date` header, which was checked only with `curl` and an `Origin`, where
+`www.googleapis.com/drive/v3` answers `access-control-expose-headers` with `date` among them, and
+not in a browser. Without it the screen says the clocks could not be compared whenever the times
+have to decide. Until it has been tried on two Macs signed in to the school's Google, those are
+not known.
 
 The browser is asked to keep all the app keeps, local storage and its databases alike, by
 `keepStorage` in `src/storage/persist.ts`, which `App.svelte` calls once as the app opens and does
