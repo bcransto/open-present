@@ -235,13 +235,27 @@ describe('what came of matching, in words', () => {
   const today = new Date(2026, 11, 23, 10, 2).getTime();
   const before = new Date(2026, 11, 20, 9, 5).getTime();
   const said = (matched: Parameters<typeof matchedSaid>[0]) => matchedSaid(matched, 'Google Drive', today, NOW);
-  const matched = { kind: 'matched' as const, changed: before, base: { where: 'f', revision: 'r', kept: {} }, others: 0, notTaken: [] as string[] };
+  const matched = { kind: 'matched' as const, why: 'later' as const, changed: before, base: { where: 'f', revision: 'r', kept: {} }, others: 0, notTaken: [] as string[] };
 
   it('says which way it went, and when each was changed', () => {
     expect(said({ ...matched, way: 'same' })).toBe('Matched with Google Drive at 10:02: the settings here and in Google Drive were the same.');
     expect(said({ ...matched, way: 'took' })).toBe('Matched with Google Drive at 10:02: the settings in Google Drive, changed at 09:05 on 20 December, were the newer, and are this Mac’s now.');
     expect(said({ ...matched, way: 'gave' })).toBe('Matched with Google Drive at 10:02: this Mac’s settings, changed at 09:05 on 20 December, were the newer, and are in Google Drive now.');
-    expect(said({ ...matched, way: 'took', changed: null })).toBe('Matched with Google Drive at 10:02: the settings in Google Drive were the newer, and are this Mac’s now.');
+  });
+
+  it('says why one side was the newer as it was: only it changed since, or the other says nothing of when', () => {
+    expect(said({ ...matched, way: 'took', why: 'changed' })).toBe(
+      'Matched with Google Drive at 10:02: only the settings in Google Drive, changed at 09:05 on 20 December, had changed since they were last matched, and are this Mac’s now.',
+    );
+    expect(said({ ...matched, way: 'gave', why: 'changed' })).toBe(
+      'Matched with Google Drive at 10:02: only this Mac’s settings, changed at 09:05 on 20 December, had changed since they were last matched, and are in Google Drive now.',
+    );
+    expect(said({ ...matched, way: 'took', why: 'untimed', changed: null })).toBe(
+      'Matched with Google Drive at 10:02: this Mac’s settings say nothing of when they were changed, so those in Google Drive are this Mac’s now.',
+    );
+    expect(said({ ...matched, way: 'gave', why: 'untimed' })).toBe(
+      'Matched with Google Drive at 10:02: the settings in Google Drive say nothing of when they were changed, so this Mac’s, changed at 09:05 on 20 December, are there now.',
+    );
   });
 
   it('names the settings taken at their defaults, and the other files left alone', () => {

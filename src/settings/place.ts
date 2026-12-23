@@ -13,7 +13,7 @@
 import type { KeptSettings, Setting } from '.';
 import { readSettingsFile, settingsFile } from './file';
 import { matchWay } from './match';
-import type { Matching } from './match';
+import type { Matching, Why } from './match';
 
 /** Why a place did not do what was asked. */
 export type Trouble =
@@ -94,6 +94,8 @@ export type Matched =
       kind: 'matched';
       /** Nothing to do; what the place held was taken; this Mac's were put there over it; or in a new file there. */
       way: 'same' | 'took' | 'gave' | 'made';
+      /** Why the side whose set both hold now was taken for the newer, as `Why` in `match.ts` says, or null when there was no choosing. */
+      why: Exclude<Why, 'none'> | null;
       /** When the settings both sides hold now were changed, if that is known. */
       changed: number | null;
       /** What both sides held once matched, for the next matching to tell which has changed since. */
@@ -144,7 +146,7 @@ export async function matchWith(
       const written = await place.write(settingsFile(kept, changed ?? undefined), null);
       if (written.kind === 'moved-on') continue;
       if (written.kind !== 'written') return trouble(written);
-      return { kind: 'matched', way: 'made', changed, base: { where: written.where, revision: written.revision, kept }, others: 0, notTaken: [] };
+      return { kind: 'matched', way: 'made', why: null, changed, base: { where: written.where, revision: written.revision, kept }, others: 0, notTaken: [] };
     }
 
     const there = readSettingsFile(read.text, settings);
@@ -158,16 +160,16 @@ export async function matchWith(
     );
     if (way.way === 'clock') return { kind: 'clock', off: way.off };
     const found = { where: read.where, revision: read.revision, kept: there.kept };
-    if (way.way === 'same') return { kind: 'matched', way: 'same', changed: here.changed, base: found, others: read.others, notTaken: [] };
+    if (way.way === 'same') return { kind: 'matched', way: 'same', why: null, changed: here.changed, base: found, others: read.others, notTaken: [] };
     if (way.way === 'take') {
       here.take(there.kept, way.at);
-      return { kind: 'matched', way: 'took', changed: way.at, base: found, others: read.others, notTaken: there.notTaken.map((setting) => setting.label) };
+      return { kind: 'matched', way: 'took', why: way.why, changed: way.at, base: found, others: read.others, notTaken: there.notTaken.map((setting) => setting.label) };
     }
     const kept = here.kept;
     const written = await place.write(settingsFile(kept, way.at ?? undefined), { where: read.where, revision: read.revision });
     if (written.kind === 'moved-on') continue;
     if (written.kind !== 'written') return trouble(written);
-    return { kind: 'matched', way: 'gave', changed: way.at, base: { where: written.where, revision: written.revision, kept }, others: read.others, notTaken: [] };
+    return { kind: 'matched', way: 'gave', why: way.why === 'none' ? null : way.why, changed: way.at, base: { where: written.where, revision: written.revision, kept }, others: read.others, notTaken: [] };
   }
   return { kind: 'busy' };
 }

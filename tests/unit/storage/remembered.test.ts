@@ -402,7 +402,7 @@ describe('when the settings were last changed, as kept on this Mac', () => {
 
 describe('a second place the settings are kept in, as remembered on this Mac', () => {
   const base = { where: 'file-1', revision: 'r1', kept: { 'eraser.size': 24 } };
-  const matched: Matched = { kind: 'matched', way: 'gave', changed: 5, base, others: 0, notTaken: [] };
+  const matched: Matched = { kind: 'matched', way: 'gave', why: 'later', changed: 5, base, others: 0, notTaken: [] };
 
   it('is not used until it is turned on, and is not once it is turned off, which leaves nothing behind', () => {
     const kept = storage({ 'openpresent.revealer': 'on' });

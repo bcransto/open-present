@@ -283,10 +283,19 @@ export function matchedSaid(matched: Matched, label: string, at: number, now: nu
       const changed = matched.changed === null ? '' : `, changed ${timeSaid(matched.changed, now)},`;
       const how = {
         same: `the settings here and in ${label} were the same.`,
-        took: `the settings in ${label}${changed} were the newer, and are this Mac’s now`,
-        gave: `this Mac’s settings${changed} were the newer, and are in ${label} now.`,
+        took: {
+          later: `the settings in ${label}${changed} were the newer, and are this Mac’s now`,
+          changed: `only the settings in ${label}${changed} had changed since they were last matched, and are this Mac’s now`,
+          untimed: `this Mac’s settings say nothing of when they were changed, so those in ${label}${changed} are this Mac’s now`,
+        },
+        gave: {
+          later: `this Mac’s settings${changed} were the newer, and are in ${label} now.`,
+          changed: `only this Mac’s settings${changed} had changed since they were last matched, and are in ${label} now.`,
+          untimed: `the settings in ${label} say nothing of when they were changed, so this Mac’s${changed} are there now.`,
+        },
         made: `${label} had none, so this Mac’s are there now.`,
       }[matched.way];
+      const said = typeof how === 'string' ? how : how[matched.why ?? 'later'];
       const notTaken =
         matched.way !== 'took'
           ? ''
@@ -297,7 +306,7 @@ export function matchedSaid(matched: Matched, label: string, at: number, now: nu
         matched.others === 0
           ? ''
           : ` ${label} has ${matched.others === 1 ? 'another settings file' : `${matched.others} more settings files`} of OpenPresent’s. The one made first is used, and ${matched.others === 1 ? 'the other is' : 'the others are'} left as ${matched.others === 1 ? 'it is' : 'they are'}: put ${matched.others === 1 ? 'it' : 'them'} in the bin.`;
-      return `Matched with ${label} ${when}: ${how}${notTaken}${others}`;
+      return `Matched with ${label} ${when}: ${said}${notTaken}${others}`;
     }
     case 'signed-out':
       return `Not matched ${when}: the sign-in had run out. Sign In and Match Now matches them.`;

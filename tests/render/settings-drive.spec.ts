@@ -131,8 +131,9 @@ test.describe('the settings kept in Google Drive', () => {
 
     const other = await mac(await browser.newContext({ baseURL: test.info().project.use.baseURL }));
     await turnOn(other);
-    await expect(notice(other)).toContainText('the settings in Google Drive, changed at');
-    await expect(notice(other)).toContainText('were the newer, and are this Mac’s now.');
+    // A Mac that has never changed a setting says nothing of when.
+    await expect(notice(other)).toContainText('this Mac’s settings say nothing of when they were changed, so those in Google Drive, changed at');
+    await expect(notice(other)).toContainText('are this Mac’s now.');
     await openSettings(other);
     await expect(eraser(other).locator('option:checked')).toHaveText('Large');
 
@@ -141,7 +142,8 @@ test.describe('the settings kept in Google Drive', () => {
     await expect.poll(() => inDrive().settings, { timeout: 10_000 }).toEqual({ 'eraser.size': 4 });
     await openSettings(page);
     await section(page).getByRole('button', { name: 'Match Now' }).click();
-    await expect(matched(page)).toContainText('were the newer, and are this Mac’s now.');
+    await expect(matched(page)).toContainText('only the settings in Google Drive, changed at');
+    await expect(matched(page)).toContainText('had changed since they were last matched, and are this Mac’s now.');
     await expect(eraser(page).locator('option:checked')).toHaveText('Small');
   });
 
