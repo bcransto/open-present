@@ -696,10 +696,13 @@ describe('shapes drawn in class', () => {
     expect(doc.undoLabel).toBe('Move');
   });
 
-  it('are cut short at the page’s edge as any drag in class is', async () => {
+  it('are cut short near the page’s edge as any drag in class is, with thirty points left on the page', async () => {
     const { doc, page } = await open();
     doc.execute(edit.moveInClass(page(), ['o19'], 1000, 0, measureText)!);
-    expect(byId<ShapeObject>(page(), 'o19').x).toBe(612 - 10);
+    expect(byId<ShapeObject>(page(), 'o19').x).toBe(612 - 30);
+    // It is 80 wide, and goes as far off the left edge as it does off the right.
+    doc.execute(edit.moveInClass(page(), ['o19'], -5000, 0, measureText)!);
+    expect(byId<ShapeObject>(page(), 'o19').x).toBe(30 - 80);
   });
 });
 describe('moving and arranging', () => {
@@ -1351,17 +1354,33 @@ describe('moving in class', () => {
     expect(edit.moveInClass(page(), ['o5'], 0, 0, measureText)).toBeNull();
   });
 
-  it('keeps ten points of each object on the page, counted from where it is drawn while teaching', async () => {
+  it('keeps thirty points of each object on the page, on every side, counted from where it is drawn while teaching', async () => {
     const { doc, page } = await open();
-    // o12 is prepared at x 430 on a page 612 wide, and drawn while teaching at 530.
+    // o12 is 60 across and 60 down, prepared at (430, 610) on a page 612 by 792, and drawn while teaching 100 to the right of that.
     moveInClass(doc, ['o12'], 100, 0);
     run(doc, edit.moveInClass(page(), ['o12'], 200, 0, measureText));
-    expect(byId(page(), 'o12').movedInClass).toEqual([172, 0]);
+    expect(byId(page(), 'o12').movedInClass).toEqual([152, 0]);
     // Already as far as it can go.
     expect(edit.moveInClass(page(), ['o12'], 50, 0, measureText)).toBeNull();
-    // And back no further than the left edge.
+    // To the left it goes as far off the page: thirty points of it are left on.
     moveInClass(doc, ['o12'], -1000, 0);
-    expect(byId(page(), 'o12').movedInClass).toEqual([-430, 0]);
+    expect(byId(page(), 'o12').movedInClass).toEqual([-460, 0]);
+    // And the same up and down.
+    moveInClass(doc, ['o12'], 0, -1000);
+    expect(byId(page(), 'o12').movedInClass).toEqual([-460, -640]);
+    moveInClass(doc, ['o12'], 0, 5000);
+    expect(byId(page(), 'o12').movedInClass).toEqual([-460, 152]);
+  });
+
+  it('leaves an object saved further off the page than that where it is, takes it no further, and lets it come back', async () => {
+    const { doc, page } = await open();
+    // As a lesson saved before thirty points were kept could have it: only ten points of o12 on the page at the right.
+    doc.execute(updateObject('p1', 'o12', { movedInClass: [172, 0] }));
+    expect(edit.moveInClass(page(), ['o12'], 5, 0, measureText)).toBeNull();
+    moveInClass(doc, ['o12'], 0, 10);
+    expect(byId(page(), 'o12').movedInClass).toEqual([172, 10]);
+    moveInClass(doc, ['o12'], -100, 0);
+    expect(byId(page(), 'o12').movedInClass).toEqual([72, 10]);
   });
 });
 

@@ -36,8 +36,11 @@ export interface Move {
 export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 export type Axis = 'horizontal' | 'vertical';
 
-/** How much of an object dragged while teaching must stay short of the page's right and bottom edges, in points. */
-const KEEP_ON_PAGE = 10;
+/**
+ * How much of an object dragged while teaching stays on the page, across and down, in points: enough to
+ * take hold of and bring it back. See `limitMoveInClass`.
+ */
+export const HELD_ON_PAGE_IN_CLASS = 30;
 
 /**
  * How far from its page an object may be while a lesson is prepared: the rectangle that the one it
@@ -287,43 +290,48 @@ export function limitMove(covers: readonly Bounds[], delta: readonly [number, nu
 }
 
 /**
- * How far a drag moves what is dragged while teaching: as `limitMove` has it, but cut short at the
- * page. Nothing off the page is seen while teaching, so what is dragged there stays where it can
- * be: its footing does not go past the page's left or top edge, and ten points of it stay short of
- * the right and the bottom.
+ * How far a drag moves what is dragged while teaching: as `limitMove` has it, but cut short near
+ * the page. Nothing off the page is seen while teaching, so what is dragged there may hang off any
+ * edge of the page, the same on all four, so long as thirty points of the rectangle it covers stay
+ * on the page, across and down: something to take hold of it by and bring it back. An object
+ * narrower than that stays wholly on the page across, and one shorter than that stays wholly on it
+ * down.
  *
- * That is so of every object whose footing is on the page to begin with, each way of the page by
- * itself. One that is off it already, as a member of a group can be that was left hanging over
- * the edge while the lesson was prepared, does not hold the rest: it goes where they go, and no
- * further than an object may be from its page, which `reachOf` says, by its footing. So a group is
- * held on the page by the members that are on it, and all of it keeps its shape.
+ * That is so of every object that is within the rule to begin with, each way of the page by itself.
+ * One that is further off already does not hold the rest: a member of a group left hanging over
+ * the edge while the lesson was prepared, or anything a lesson was saved with further off than
+ * this. It goes where they go, and no further than an object may be from its page, which `reachOf`
+ * says. So a group is held by the members that are within the rule, and all of it keeps its shape.
  *
- * If none of them is on the page that way, the one nearest it holds them all, as an object by
- * itself always has: it can come back onto the page, as far as its far side, and goes no further
- * out. Without that there would be nothing left on the page to take hold of them by.
+ * If none of them is within the rule that way, the one nearest to being holds them all, as an
+ * object by itself always has: it can come back, as far as the rule's other side, and goes no
+ * further out. Without that there would be nothing left on the page to take hold of them by.
  *
- * @param footings the point of each object that is kept on the page, before the drag: see `footingInClass`
+ * A move is put on the hundredths after it is cut short, so it can leave an object half a
+ * hundredth past its limit, as `limitMove` says. Such an object is within the rule still, and
+ * holds the rest.
+ *
+ * @param covers the rectangle each object covers where it is drawn while teaching, before the drag: see `coverInClass`
  */
-export function limitMoveInClass(
-  footings: ReadonlyArray<readonly [number, number]>,
-  delta: readonly [number, number],
-  pageSize: readonly [number, number],
-): [dx: number, dy: number] {
-  if (footings.length === 0) return [saved(delta[0]), saved(delta[1])];
+export function limitMoveInClass(covers: readonly Bounds[], delta: readonly [number, number], pageSize: readonly [number, number]): [dx: number, dy: number] {
+  if (covers.length === 0) return [saved(delta[0]), saved(delta[1])];
   const reach = reachOf(pageSize);
   const limit = (axis: 0 | 1): number => {
-    const along = footings.map((footing) => footing[axis]);
-    const last = pageSize[axis] - KEEP_ON_PAGE;
-    /** How far a footing is off the part of the page it is kept on. */
-    const off = (at: number): number => Math.max(-at, at - last, 0);
-    const nearest = Math.min(...along.map(off));
-    const first = along.findIndex((at) => off(at) === nearest);
-    const holds = (at: number, index: number): boolean => (nearest === 0 ? off(at) === 0 : index === first);
+    const runs = covers.map((cover): [from: number, extent: number] => (axis === 0 ? [cover.left, cover.width] : [cover.top, cover.height]));
+    /** The least and the most a run may start at and be within the rule. */
+    const within = (extent: number): [least: number, most: number] =>
+      extent >= HELD_ON_PAGE_IN_CLASS ? [HELD_ON_PAGE_IN_CLASS - extent, pageSize[axis] - HELD_ON_PAGE_IN_CLASS] : [0, pageSize[axis] - extent];
+    /** How far a run is outside the rule. */
+    const off = ([from, extent]: readonly [number, number]): number => Math.max(within(extent)[0] - from, from - within(extent)[1], 0);
+    const offs = runs.map(off);
+    const nearest = Math.min(...offs);
+    const first = offs.indexOf(nearest);
+    const holds = (index: number): boolean => (nearest <= ROUNDED_BY ? offs[index]! <= ROUNDED_BY : index === first);
     const [near, far] = axis === 0 ? [reach.left, right(reach)] : [reach.top, bottom(reach)];
     return cutShort(
       delta[axis],
-      Math.max(...along.map((at, index) => (holds(at, index) ? 0 : near) - at)),
-      Math.min(...along.map((at, index) => (holds(at, index) ? last : far) - at)),
+      Math.max(...runs.map(([from, extent], index) => (holds(index) ? within(extent)[0] - from : near - (from + extent)))),
+      Math.min(...runs.map(([from, extent], index) => (holds(index) ? within(extent)[1] : far) - from)),
     );
   };
   return [limit(0), limit(1)];

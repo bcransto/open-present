@@ -608,27 +608,6 @@ export function positionOf(object: LessonObject): [x: number, y: number] | null 
   return isKnownObject(object) ? kindOf(object).position(object) : null;
 }
 
-/**
- * The point of an object that is kept on the page when it is dragged while
- * teaching, where nothing off the page is seen: `limitMoveInClass` is given
- * this, as far from here as the object has been moved in class.
- *
- * For an object that is not turned it is where the object is, as
- * `positionOf` gives. A turned object's own corner can be anywhere round it,
- * so for one of those it is the top-left corner of the rectangle it covers,
- * which is the same point when the angle is 0. `null` for a kind of object
- * from a newer build.
- *
- * While a lesson is prepared an object may be off its page, and is kept
- * within reach of it by the rectangle it covers: see `reachOf`.
- */
-export function footingOf(object: LessonObject, page: Page, measureText: TextMeasurer): [x: number, y: number] | null {
-  const position = positionOf(object);
-  if (!position || rotationOf(object) === 0) return position;
-  const bounds = boundsOf(object, page, measureText);
-  return bounds && [bounds.left, bounds.top];
-}
-
 /** The change that moves an object by an amount, or `null` if it cannot be moved. */
 export function movePatch(object: LessonObject, dx: number, dy: number): ObjectPatch | null {
   return isKnownObject(object) ? kindOf(object).move(object, dx, dy) : null;

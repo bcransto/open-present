@@ -108,10 +108,15 @@ async function menuItem(page: Page, name: string): Promise<Locator> {
 }
 
 /** The lesson as saved to its file now. */
-async function saved(page: Page): Promise<Lesson> {
+async function saved(page: Page, name = 'Atoms'): Promise<Lesson> {
   await page.keyboard.press('Meta+s');
   await expect(page.locator('header .state')).toHaveCount(0);
-  return readLessonFile((await readDiskFile(page, 'Atoms.op'))!).lesson;
+  return readLessonFile((await readDiskFile(page, `${name}.op`))!).lesson;
+}
+
+/** How far an object has been moved in class, as the saved file has it. */
+async function savedMove(page: Page, id: string, name = 'Atoms'): Promise<unknown> {
+  return (await saved(page, name)).pages[0]!.objects.find((object) => object.id === id)!.movedInClass;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -120,6 +125,78 @@ test.beforeEach(async ({ page }) => {
   await openLessonFile(page, 'Atoms', writeLessonFile({ lesson: atomLesson(), assets: new Map() }));
   await expect(page.locator('.op-object')).toHaveCount(6);
   await teach(page);
+});
+
+test.describe('a drag while teaching, taken far past the page’s edge', () => {
+  // The atom is 60 across and 60 down, prepared at (60, 60) on a page 612 by 792. Thirty points of it stay on the page.
+  test('to the left leaves the atom hanging off the left edge, with thirty points of it on the page', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [-600, 90]);
+    expect(await savedMove(page, 'o1')).toEqual([-90, 0]);
+    await expectAt(page, 'o1', [-30, 60]);
+  });
+
+  test('upward leaves it hanging off the top edge as far', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [90, -600]);
+    expect(await savedMove(page, 'o1')).toEqual([0, -90]);
+  });
+
+  test('to the right leaves it hanging off the right edge as far', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [1400, 90]);
+    expect(await savedMove(page, 'o1')).toEqual([522, 0]);
+    await expectAt(page, 'o1', [582, 60]);
+  });
+
+  test('downward leaves it hanging off the bottom edge as far', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [90, 1700]);
+    expect(await savedMove(page, 'o1')).toEqual([0, 702]);
+  });
+
+  test('is shown stopping where it is then saved, and can be taken hold of there and brought back', async ({ page }) => {
+    await dragOnPage(page, [90, 90], [-600, 90], false);
+    await expect(page.locator('[data-object-id="o1"]')).toHaveJSProperty('style.translate', '-90px');
+    await page.mouse.up();
+    // The thirty points left on the page are from 0 to 30 across.
+    await dragOnPage(page, [15, 90], [215, 90]);
+    expect(await savedMove(page, 'o1')).toEqual([110, 0]);
+  });
+});
+
+test.describe('an object that is further off the page than a drag while teaching would leave it', () => {
+  /** The atom lesson, with the atom somewhere else, opened and taught. */
+  async function teachWith(page: Page, atom: object): Promise<void> {
+    const lesson = atomLesson();
+    Object.assign(lesson.pages[0]!.objects[0]!, atom);
+    await prep(page);
+    await openLessonFile(page, 'Hanging', writeLessonFile({ lesson, assets: new Map() }));
+    await teach(page);
+  }
+
+  test('saved so by a drag in class, opens where it was left, is taken no further, and comes back', async ({ page }) => {
+    // Twelve points of it on the page at the right, as a drag could leave it before thirty were kept.
+    await teachWith(page, { movedInClass: [540, 0] });
+    await expectAt(page, 'o1', [600, 60]);
+    await expect(page.locator('header .state')).toHaveCount(0);
+
+    await dragOnPage(page, [606, 90], [700, 90]);
+    await expectAt(page, 'o1', [600, 60]);
+    await expect(undoButton(page)).toBeDisabled();
+
+    await dragOnPage(page, [606, 90], [506, 90]);
+    expect(await savedMove(page, 'o1', 'Hanging')).toEqual([440, 0]);
+  });
+
+  test('prepared hanging off the page, is shown as it was prepared, is taken no further, and comes back', async ({ page }) => {
+    // Ten points of it on the page at the left.
+    await teachWith(page, { x: -50 });
+    await expectAt(page, 'o1', [-50, 60]);
+
+    await dragOnPage(page, [5, 90], [-100, 90]);
+    await expect(undoButton(page)).toBeDisabled();
+
+    await dragOnPage(page, [5, 90], [105, 90]);
+    expect(await savedMove(page, 'o1', 'Hanging')).toEqual([100, 0]);
+    expect((await saved(page, 'Hanging')).pages[0]!.objects[0]).toMatchObject({ x: -50, y: 60 });
+  });
 });
 
 test.describe('while teaching', () => {

@@ -235,65 +235,119 @@ describe('limitMove', () => {
 
 describe('limitMoveInClass', () => {
   const page = [612, 792] as const;
+  /** The rectangle an object covers: 100 across and 60 down unless said. */
+  const at = (left: number, top: number, width = 100, height = 60) => ({ left, top, width, height });
 
   it('lets a move through when everything stays on the page', () => {
-    expect(limitMoveInClass([[100, 100], [300, 400]], [50, -20], page)).toEqual([50, -20]);
+    expect(limitMoveInClass([at(100, 100), at(300, 400)], [50, -20], page)).toEqual([50, -20]);
   });
 
-  it('stops everything together when one object reaches an edge, with ten points of it still on the page', () => {
-    const positions = [[30, 100], [300, 400]] as const;
-    expect(limitMoveInClass(positions, [-80, 0], page)).toEqual([-30, 0]);
-    expect(limitMoveInClass(positions, [0, -500], page)).toEqual([0, -100]);
-    expect(limitMoveInClass(positions, [900, 900], page)).toEqual([302, 382]);
+  it('lets an object hang off any of the four edges, with thirty points of it left on the page', () => {
+    const one = [at(200, 300)];
+    // To the left its right edge stops 30 in from the page's left: its left edge is then 70 off the page.
+    expect(limitMoveInClass(one, [-5000, 0], page)).toEqual([-270, 0]);
+    // Up, its bottom edge stops 30 down from the page's top.
+    expect(limitMoveInClass(one, [0, -5000], page)).toEqual([0, -330]);
+    // To the right and down, its left and top edges stop 30 short of the page's.
+    expect(limitMoveInClass(one, [5000, 0], page)).toEqual([382, 0]);
+    expect(limitMoveInClass(one, [0, 5000], page)).toEqual([0, 462]);
+  });
+
+  it('keeps an object narrower or shorter than thirty points wholly on the page that way', () => {
+    const small = [at(200, 300, 20, 20)];
+    expect(limitMoveInClass(small, [-5000, -5000], page)).toEqual([-200, -300]);
+    expect(limitMoveInClass(small, [5000, 5000], page)).toEqual([392, 472]);
+    // Narrow and tall: wholly on the page across, and hanging off it down.
+    const narrow = [at(200, 300, 20, 60)];
+    expect(limitMoveInClass(narrow, [-5000, -5000], page)).toEqual([-200, -330]);
+    expect(limitMoveInClass(narrow, [5000, 5000], page)).toEqual([392, 462]);
+  });
+
+  it('has one rule meet the other at thirty points: an object of just that size stays wholly on, and one a hair less does too', () => {
+    expect(limitMoveInClass([at(200, 300, 30, 30)], [-5000, -5000], page)).toEqual([-200, -300]);
+    expect(limitMoveInClass([at(200, 300, 30, 30)], [5000, 5000], page)).toEqual([382, 462]);
+    expect(limitMoveInClass([at(200, 300, 29.99, 60)], [5000, 0], page)).toEqual([382.01, 0]);
+    expect(limitMoveInClass([at(200, 300, 30.01, 60)], [-5000, 0], page)).toEqual([-200.01, 0]);
+  });
+
+  it('stops everything together when one object reaches its limit', () => {
+    const covers = [at(30, 100), at(300, 400)];
+    expect(limitMoveInClass(covers, [-800, 0], page)).toEqual([-100, 0]);
+    expect(limitMoveInClass(covers, [0, -500], page)).toEqual([0, -130]);
+    expect(limitMoveInClass(covers, [900, 900], page)).toEqual([282, 362]);
   });
 
   it('is a move by whole hundredths of a point, as any move is', () => {
-    expect(limitMoveInClass([[100, 100]], [12.3449, -0.0051], page)).toEqual([12.34, -0.01]);
-    expect(limitMoveInClass([[100, 100]], [0.004, 5.684e-14], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(100, 100)], [12.3449, -0.0051], page)).toEqual([12.34, -0.01]);
+    expect(limitMoveInClass([at(100, 100)], [0.004, 5.684e-14], page)).toEqual([0, 0]);
   });
 
-  it('lets an object that is already off the page come back, and no further out', () => {
-    expect(limitMoveInClass([[-40, 100]], [-10, 0], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([[-40, 100]], [60, 0], page)).toEqual([60, 0]);
+  it('lets an object that is already further off than that come back, and takes it no further out, on any side', () => {
+    // Ten points of it on the page at the left, as it could be prepared.
+    expect(limitMoveInClass([at(-90, 100)], [-10, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(-90, 100)], [60, 0], page)).toEqual([60, 0]);
+    // Twelve points of it on the page at the right, as a drag while teaching could leave it before thirty were kept.
+    expect(limitMoveInClass([at(600, 100)], [5, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(600, 100)], [-50, 0], page)).toEqual([-50, 0]);
+    // Five points of it on the page at the top, and wholly off it at the bottom.
+    expect(limitMoveInClass([at(100, -55)], [0, -10], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(100, -55)], [0, 40], page)).toEqual([0, 40]);
+    expect(limitMoveInClass([at(100, 800)], [0, 10], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(100, 800)], [0, -500], page)).toEqual([0, -500]);
+    // A small one, part of it off the page.
+    expect(limitMoveInClass([at(-5, 100, 20, 20)], [-10, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(-5, 100, 20, 20)], [50, 0], page)).toEqual([50, 0]);
+  });
+
+  it('holds an object that a move left half a hundredth past its limit, which putting a move on the hundredths can do', () => {
+    expect(limitMoveInClass([at(582.004, 100)], [50, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(582.004, 100)], [-50, 0], page)).toEqual([-50, 0]);
   });
 });
 
-describe('a drag while teaching, of a group with a member that hangs off the page', () => {
+describe('a drag while teaching, of a group with a member that hangs further off the page than a drag would leave it', () => {
   const page = [612, 792] as const;
+  const at = (left: number, top: number) => ({ left, top, width: 100, height: 60 });
 
-  it('is held on the page by the members that are on it, and not stopped by one that is off it already', () => {
-    // One member's footing is 50 points off the left edge. The other is on the page, 100 from the edge.
-    const group = [[-50, 100], [100, 100]] as const;
+  it('is held by the members that are within the rule, and not stopped by one that is not', () => {
+    // One member has nothing on the page: it ends 50 points off the left edge. The other is on the page.
+    const group = [at(-150, 100), at(100, 100)];
     expect(limitMoveInClass(group, [-20, 0], page)).toEqual([-20, 0]);
-    expect(limitMoveInClass(group, [-300, 0], page)).toEqual([-100, 0]);
-    expect(limitMoveInClass(group, [900, 0], page)).toEqual([502, 0]);
+    expect(limitMoveInClass(group, [-300, 0], page)).toEqual([-170, 0]);
+    expect(limitMoveInClass(group, [900, 0], page)).toEqual([482, 0]);
   });
 
-  it('moves across with members off both sides, as far as the ones on the page may go', () => {
-    const group = [[-50, 100], [300, 100], [700, 100]] as const;
-    expect(limitMoveInClass(group, [-1000, 0], page)).toEqual([-300, 0]);
-    expect(limitMoveInClass(group, [1000, 0], page)).toEqual([302, 0]);
+  it('moves across with members off both sides, as far as the ones within the rule may go', () => {
+    const group = [at(-150, 100), at(300, 100), at(700, 100)];
+    expect(limitMoveInClass(group, [-1000, 0], page)).toEqual([-370, 0]);
+    expect(limitMoveInClass(group, [1000, 0], page)).toEqual([282, 0]);
   });
 
-  it('takes a member that is off the page no further than an object may be from its page', () => {
-    // The one on the page could go 500 to the left. The one off it is 200 short of a page's width clear.
-    expect(limitMoveInClass([[-412, 100], [500, 100]], [-1000, 0], page)).toEqual([-200, 0]);
-    expect(limitMoveInClass([[1100, 100], [100, 100]], [1000, 0], page)).toEqual([124, 0]);
-    expect(limitMoveInClass([[100, 1500], [100, 100]], [0, 1000], page)).toEqual([0, 84]);
+  it('takes a member that is off the page no further than an object may be from its page, by the rectangle it covers', () => {
+    // The one on the page could go 570 to the left. The one off it ends 112 short of a page's width clear.
+    expect(limitMoveInClass([at(-600, 100), at(500, 100)], [-1000, 0], page)).toEqual([-112, 0]);
+    expect(limitMoveInClass([at(1100, 100), at(100, 100)], [1000, 0], page)).toEqual([124, 0]);
+    expect(limitMoveInClass([at(100, 1500), at(100, 100)], [0, 1000], page)).toEqual([0, 84]);
   });
 
-  it('with no member on the page, is held by the one nearest it, which can come back and go no further out', () => {
-    // Both hang off: one 50 off the left, one past the last ten points at the right.
-    const group = [[-50, 100], [700, 100]] as const;
+  it('with no member within the rule, is held by the one nearest to being, which can come back and goes no further out', () => {
+    // Both hang off: one 80 further than it may at the left, one 118 further at the right.
+    const group = [at(-150, 100), at(700, 100)];
     expect(limitMoveInClass(group, [-30, 0], page)).toEqual([0, 0]);
     expect(limitMoveInClass(group, [30, 0], page)).toEqual([30, 0]);
-    // The nearest comes onto the page and stops at its far side, unless the other would be out of reach first.
+    // The nearest comes onto the page and on to its far side, unless the other would be out of reach first.
     expect(limitMoveInClass(group, [5000, 0], page)).toEqual([524, 0]);
   });
 
   it('goes by each way of the page by itself', () => {
-    // Off the top, and on the page across: across it is held as any object on the page is.
-    expect(limitMoveInClass([[100, -40], [300, 200]], [-500, -500], page)).toEqual([-100, -200]);
+    // Too far off the top, and within the rule across: across it is held as any object is.
+    expect(limitMoveInClass([at(100, -80), at(300, 200)], [-500, -500], page)).toEqual([-170, -230]);
+  });
+
+  it('is still held by a member that a move left half a hundredth past its limit', () => {
+    // Were that member taken for one already too far off, the other would hold alone, and the first would be dragged on out.
+    expect(limitMoveInClass([at(582.004, 100), at(100, 100)], [50, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(100, 100), at(-70.004, 300)], [-50, 0], page)).toEqual([0, 0]);
   });
 });
 

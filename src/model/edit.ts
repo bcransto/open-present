@@ -23,7 +23,7 @@ import { cropPatch } from './crop';
 import type { CropSides } from './crop';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
-import { asPrepared, canMoveInClass, classOffset, footingInClass, isClassInk } from './in-class';
+import { asPrepared, canMoveInClass, classOffset, coverInClass, isClassInk } from './in-class';
 import { saved, savedRun, toHundredths } from './hundredths';
 import { inkRubbed, pieceOf } from './ink';
 import type { PenStyle } from './ink';
@@ -651,17 +651,17 @@ export function moveObjects(
  *
  * Only what a drag while teaching picks up is moved. Ink is passed over, and
  * so is a locked object: locks always hold while teaching. The move is cut
- * short as a drag while teaching is, so that ten points of each object stay
- * on the page, counted from where it is drawn while teaching: see
- * `limitMoveInClass`. `null` if nothing moves.
+ * short as a drag while teaching is, so that thirty points of each object
+ * stay on the page, by the rectangle it covers where it is drawn while
+ * teaching: see `limitMoveInClass`. `null` if nothing moves.
  */
 export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number, measureText: TextMeasurer): Command | null {
   const moving = objectsOn(page, ids).filter(canMoveInClass).flatMap((object) => {
-    const footing = footingInClass(object, page, measureText);
-    return footing ? [{ object, footing }] : [];
+    const cover = coverInClass(object, page, measureText);
+    return cover ? [{ object, cover }] : [];
   });
   const [byX, byY] = limitMoveInClass(
-    moving.map(({ footing }) => footing),
+    moving.map(({ cover }) => cover),
     [dx, dy],
     page.size,
   );

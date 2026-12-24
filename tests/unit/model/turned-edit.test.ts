@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
 import { LessonDocument, angleOf, edit, inkMiddle, landing, limitMove, measure, updateObject } from '../../../src/model';
-import { footingOf } from '../../../src/model/kinds';
+import { boundsOf } from '../../../src/model/kinds';
 import { turnedAbout } from '../../../src/model/geometry';
 import { facePatch } from '../../../src/model/turn';
-import { footingInClass } from '../../../src/model/in-class';
+import { coverInClass } from '../../../src/model/in-class';
 import { measureText, run } from '../../helpers/editing';
 
 /** No files: none of the objects these tests copy needs one. */
@@ -34,25 +34,28 @@ function open(objects: LessonObject[] = [quarter, upright, upsideDown, button], 
 
 const byId = <T extends LessonObject = LessonObject>(page: Page, id: string): T => page.objects.find((object) => object.id === id) as T;
 
-describe('the point of an object that is kept on the page while teaching', () => {
+describe('the rectangle an object covers where it is drawn while teaching', () => {
   const { page } = open();
 
-  it('is its own place for one that is not turned, as it always was', () => {
-    expect(footingOf(upright, page(), measureText)).toEqual([300, 600]);
+  it('is its own box for one that is not turned', () => {
+    expect(coverInClass(upright, page(), measureText)).toEqual({ left: 300, top: 600, width: 200, height: 100 });
   });
 
-  it('is the top-left of the rectangle it covers for one that is turned', () => {
-    expect(footingOf(quarter, page(), measureText)).toEqual([200, 300]);
-    expect(footingOf(upsideDown, page(), measureText)).toEqual([300, 175]);
+  it('is the upright rectangle around it for one that is turned', () => {
+    const quarterCover = coverInClass(quarter, page(), measureText)!;
+    expect([quarterCover.left, quarterCover.top, quarterCover.width, quarterCover.height].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([200, 300, 100, 200]);
+    const upsideDownCover = coverInClass(upsideDown, page(), measureText)!;
+    expect([upsideDownCover.left, upsideDownCover.top, upsideDownCover.width, upsideDownCover.height].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([300, 175, 100, 25]);
   });
 
   it('is as far from there as it was dragged, while teaching', () => {
-    expect(footingInClass({ ...quarter, movedInClass: [15, -5] }, page(), measureText)).toEqual([215, 295]);
-    expect(footingInClass(upright, page(), measureText)).toEqual([300, 600]);
+    const cover = coverInClass({ ...quarter, movedInClass: [15, -5] }, page(), measureText)!;
+    expect([cover.left, cover.top].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([215, 295]);
+    expect(coverInClass({ ...upright, movedInClass: [15, -5] }, page(), measureText)).toEqual({ left: 315, top: 595, width: 200, height: 100 });
   });
 
   it('is nothing for a kind of object from a newer build', () => {
-    expect(footingOf({ id: 'o9', type: 'star', layer: 'middle', z: 0 }, page(), measureText)).toBeNull();
+    expect(coverInClass({ id: 'o9', type: 'star', layer: 'middle', z: 0 }, page(), measureText)).toBeNull();
   });
 });
 
@@ -102,12 +105,28 @@ describe('dragging a turned object while teaching, and resetting the page', () =
     expect(byId(page(), 'o1')).toEqual({ ...quarter, movedInClass: [25, 30] });
   });
 
-  it('is cut short by the rectangle it covers where it is drawn in class', () => {
+  it('is cut short by the rectangle it covers where it is drawn in class, the same on all four sides', () => {
     const { doc, page } = open();
+    // Turned a quarter, it covers 100 across and 200 down, from (200, 300), whatever its own width and height say.
     run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText));
     run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText));
-    // 200 to the left is as far as it goes: its rectangle is then at the page's edge.
-    expect(byId(page(), 'o1').movedInClass).toEqual([-200, 0]);
+    // 270 to the left is as far as it goes: thirty points of the rectangle are then on the page.
+    expect(byId(page(), 'o1').movedInClass).toEqual([-270, 0]);
+    run(doc, edit.moveInClass(page(), ['o1'], 5000, 0, measureText));
+    expect(byId(page(), 'o1').movedInClass).toEqual([382, 0]);
+    run(doc, edit.moveInClass(page(), ['o1'], 0, -5000, measureText));
+    expect(byId(page(), 'o1').movedInClass).toEqual([382, -470]);
+    run(doc, edit.moveInClass(page(), ['o1'], 0, 5000, measureText));
+    expect(byId(page(), 'o1').movedInClass).toEqual([382, 462]);
+  });
+
+  it('keeps a turned object wholly on the page the way its rectangle is less than thirty points, though its own box is not', () => {
+    // Upside down, the ten letters cover 100 across and 25 down, from (300, 175).
+    const { doc, page } = open();
+    run(doc, edit.moveInClass(page(), ['o3'], -5000, -5000, measureText));
+    expect(byId(page(), 'o3').movedInClass).toEqual([-370, -175]);
+    run(doc, edit.moveInClass(page(), ['o3'], 5000, 5000, measureText));
+    expect(byId(page(), 'o3').movedInClass).toEqual([282, 592]);
   });
 
   it('goes back to where it was prepared, still turned, when the page is reset', () => {
@@ -327,7 +346,7 @@ describe('turning or flipping an object that is off the page, about a middle tha
     // Stood on end about (1300, 310) it would cover 1290 to 1310 across: none of it within reach.
     run(doc, edit.turnObject(page(), byId(page(), 'o1'), 90, measureText));
     expect(byId(page(), 'o1')).toMatchObject({ rotation: 90, width: 200, height: 20 });
-    expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([1224, 210]);
+    expect(boundsOf(byId(page(), 'o1'), page(), measureText)).toMatchObject({ left: 1224, top: 210 });
     expect(doc.undoLabel).toBe('Turn');
     doc.undo();
     expect(byId(page(), 'o1')).toEqual(hanging);
@@ -336,7 +355,7 @@ describe('turning or flipping an object that is off the page, about a middle tha
   it('does the same for an angle that is typed', () => {
     const { doc, page } = open([hanging, reaching]);
     run(doc, edit.setAngle(page(), byId(page(), 'o1'), 90, measureText));
-    expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([1224, 210]);
+    expect(boundsOf(byId(page(), 'o1'), page(), measureText)).toMatchObject({ left: 1224, top: 210 });
   });
 
   it('goes by what a line covers, not where it starts: one that covers the same after a flip or half a turn is not moved', () => {
