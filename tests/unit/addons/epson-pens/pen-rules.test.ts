@@ -268,10 +268,17 @@ describe('a hold of the button', () => {
     // Nothing is clicked: the pen was not seen to let go.
     expect(seen.slice(-3)).toEqual(['pointermove pen1 100,10', 'pointerup pen1 100,10', 'rubbed out']);
     expect(rules.busy).toBeNull();
-    // Heard of again with its button still held, it does not rub out again, nor draw, until it has lifted.
+    // Heard of again with its button still held, it does not rub out again, however far it is swept or long it is
+    // held, nor click, nor draw, until it has lifted.
+    const before = seen.length;
     rules.take(at(1, 150, 10, 'held'), 30 + SILENT);
-    rules.take(at(1, 150, 10, 'down'), 40 + SILENT);
-    expect(only(seen, 'pointerdown')).toHaveLength(1);
+    rules.take(at(1, 250, 10, 'held'), 40 + SILENT);
+    rules.take(at(1, 250, 10, 'held'), 40 + SILENT + LONG_PRESS);
+    rules.wake(40 + SILENT + LONG_PRESS);
+    rules.take(at(1, 250, 10, 'near'), 50 + SILENT + LONG_PRESS);
+    rules.take(at(1, 250, 10, 'down'), 75 + SILENT + LONG_PRESS);
+    expect(seen.slice(before)).toEqual([]);
+    expect(rules.busy).toBeNull();
   });
 
   it('ends when the projector is unplugged', () => {
