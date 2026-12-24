@@ -2595,9 +2595,14 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   emulated finger touches. Chrome's Open and Save windows cannot be driven from a test, so they
   are replaced with stand-ins that pick a file in the browser's private file system. Reading and
   writing after that is the app's real code. The tests that measure the page area or scroll it
-  run three times, since Chrome scrolls in three ways: with scroll bars that lie over the page,
-  as on a Mac with a trackpad; with scroll bars that take up room, as with a mouse plugged in;
-  and with them hidden, as GitHub's Linux has them. `playwright.config.ts` says which tests.
+  run in three kinds of Chrome besides the one Playwright starts, which is one of the three over
+  again: with scroll bars that lie over the page and take up no room, as on a Mac with a
+  trackpad; with scroll bars that take up room, as with a mouse plugged in; and with them
+  hidden, as Playwright starts Chrome on GitHub's Linux. All three scroll to a whole pixel. The
+  last is no teacher's: only there, in Chrome started with `--hide-scrollbars`, is the gutter
+  that a portrait page keeps for its scroll bar kept and yet scrolled over, so that the page
+  area's far end is a gutter short of what its sizes say, and the app finds that end by trying
+  to scroll further. `playwright.config.ts` says which tests, and how each kind is started.
 - **Fixture tests** open every file in `tests/fixtures/` and check that it is still the lesson it
   was saved as. Then they open it in the app and check each page, in Prep and in Teach, against
   two things saved earlier: a picture, and a list of every object as drawn, with its place, size,
