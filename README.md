@@ -2174,10 +2174,13 @@ it is a lesson in the folder: a file of the id anywhere else, or in the bin, is 
 lesson is made only in the folder.
 
 **Revisions.** A lesson's revision is the MD5 of its bytes, which Drive keeps for each file, so it
-is the same for as long as the bytes are, as in a folder on this Mac. Every read is checked against
-it, and against the size Drive gives: a read that comes cut short, or that was saved again while it
-came, is asked again, and refused in plain words if it never comes whole. A lesson larger than
-`--max-lesson-bytes` is refused before any of it is downloaded. Drive takes no condition on a save:
+is the same for as long as the bytes are, as in a folder on this Mac. Every download is checked
+against it, and against the size Drive gives: one that comes cut short, or that was saved again
+while it came, is asked again, and refused in plain words if it never comes whole. A lesson larger
+than `--max-lesson-bytes` is refused before any of it is downloaded. The server keeps the bytes of
+the lesson it read last, in memory alone: Drive is asked what the lesson is now on every read, and
+while it gives the same MD5 the lesson is not downloaded again, as when it is described, then
+drawn, then changed. Drive takes no condition on a save:
 it saves whatever it is sent over whatever the file holds. So the lesson's revision is looked at
 before the steps are run, again after Drive has said where to send the lesson, the last moment
 before it is sent, and Drive's list of the lesson's versions is read once it is saved. A save that
