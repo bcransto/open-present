@@ -26,9 +26,9 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rea
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
-import { AccessCheck } from './access.ts';
 import { movedIntoPlace, writtenBeside } from './beside.ts';
-import { SERVICE_ONLY_OPTIONS, STOPPING_DEFAULTS, folderIdOf, publicHostOf, withDashedFolder } from './command.ts';
+import { LIMITS, OPTIONS, PORT, SERVICE_ONLY_OPTIONS, folderIdOf, publicHostOf, serverOptions, whole, withDashedFolder } from './command.ts';
+import type { Given } from './command.ts';
 import { isDriveId } from './drive-store.ts';
 import { signInFileIn } from './google.ts';
 
@@ -71,8 +71,10 @@ export function placesOf(home: string) {
   };
 }
 
-/** The server's options the service passes on as given, and those of them that bound how long it takes to stop. */
-const PASSED_ON = ['drive-seconds', 'max-request-bytes', 'max-list', 'max-steps', 'max-pages', 'max-lesson-bytes', 'max-connections', 'max-sending-seconds', 'max-waiting', 'max-megapixels', 'max-seconds', 'log-bytes'] as const;
+/** The server's options the service passes on as given: its limits. */
+const PASSED_ON = Object.keys(LIMITS) as Array<keyof typeof LIMITS>;
+/** The port the tunnel is pointed at, for the service, unless another is given. */
+const SERVICE_TUNNEL_PORT = 8788;
 /**
  * The most requests that wait their turn, for the service, unless another is
  * given: one teacher asks one thing at a time, and claude.ai gives up on a
@@ -167,25 +169,12 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
   const places = placesOf(io.home);
   let values;
   try {
-    const options = {
-      'drive-folder': { type: 'string' },
-      lessons: { type: 'string' },
-      'sign-in': { type: 'string' },
-      changes: { type: 'string' },
-      port: { type: 'string' },
-      'public-host': { type: 'string' },
-      'tunnel-port': { type: 'string' },
-      'access-team': { type: 'string' },
-      'access-audience': { type: 'string' },
-      ...SERVICE_ONLY_OPTIONS,
-      ...Object.fromEntries(PASSED_ON.map((name) => [name, { type: 'string' as const }])),
-    } as const;
-    values = parseArgs({ args: withDashedFolder(args), options }).values as Record<string, string | undefined>;
+    // The server's options, but for those the service sets itself: it says how it is used, and where its log is.
+    const { help: _help, log: _log, ...servers } = OPTIONS;
+    values = parseArgs({ args: withDashedFolder(args), options: { ...servers, ...SERVICE_ONLY_OPTIONS } }).values;
   } catch (error) {
     throw new UsageError(`${pageMessage(error)}\n\n${USAGE}`);
   }
-  if ((values['drive-folder'] === undefined) === (values.lessons === undefined)) throw new UsageError(`Say which lessons the service keeps, with --drive-folder or --lessons.\n\n${USAGE}`);
-  if ((values['access-team'] === undefined) !== (values['access-audience'] === undefined) || (values['access-team'] !== undefined && values['public-host'] === undefined)) throw new UsageError('--access-team and --access-audience go together, with --public-host.');
   const node = resolve(values.node ?? io.node);
   if (!existsSync(node)) throw new UsageError(`There is no Node at ${node}.`);
 
@@ -196,7 +185,7 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
   const anyCapitals = real !== real.toUpperCase() && existsSync(real.toUpperCase());
   const asFound = (path: string): string => (anyCapitals ? realOf(path).toLowerCase() : realOf(path));
   const kept = ['Documents', 'Desktop', 'Downloads'].map((folder) => join(io.home, folder));
-  for (const name of ['lessons', 'changes', 'sign-in']) {
+  for (const name of ['lessons', 'changes', 'sign-in'] as const) {
     const given = values[name] === undefined ? undefined : asFound(values[name]);
     const within = kept.find((folder) => given === asFound(folder) || given?.startsWith(`${asFound(folder)}/`));
     if (within) throw new UsageError(`--${name} is in ${within}, and macOS keeps what launchd starts out of ${within}: put it elsewhere, such as in ${join(io.home, 'OpenPresent')}.`);
@@ -206,47 +195,39 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
   // joined to its option, in one piece, where it is read as the folder whatever it looks like.
   const folder = values['drive-folder'] === undefined ? undefined : folderIdOf(values['drive-folder']);
   if (folder !== undefined && !isDriveId(folder)) throw new UsageError("--drive-folder must be the id of a folder in Google Drive, the last part of its address in Drive, or that address.");
-  const store = folder !== undefined ? [...(folder.startsWith('-') ? [`--drive-folder=${folder}`] : ['--drive-folder', folder]), '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
+  // In the service the tunnel's port need not be said, and is nothing without the name the tunnel is for.
   if (values['tunnel-port'] !== undefined && values['public-host'] === undefined) throw new UsageError('--tunnel-port is for --public-host.');
-  // What the server would refuse is refused now, once, and not by a service that launchd starts again every thirty seconds.
-  const portOf = (name: string, given: string): string => {
-    if (!/^\d+$/.test(given) || Number(given) < 1 || Number(given) > 65535) throw new UsageError(`--${name} must be a whole number from 1 to 65535.`);
-    return String(Number(given));
+  // A service listens where it is said to, and where the tunnel is pointed: so on a port that is named, and not on any that is free, as 0 asks of the server.
+  const port = String(whole(values.port, PORT, '--port', 1, 65535));
+  const tunnelPort = String(whole(values['tunnel-port'], SERVICE_TUNNEL_PORT, '--tunnel-port', 1, 65535));
+  // Each limit is a whole number whichever store it is for, and is passed on as it was given.
+  const limits = Object.fromEntries(PASSED_ON.filter((name) => values[name] !== undefined).map((name) => [name, values[name]!]));
+  for (const [name, given] of Object.entries(limits)) whole(given, 0, `--${name}`);
+
+  /** The server's options as the agent has them, in the order it has them: the store, the change log, the port, its log, the tunnel, and its limits. */
+  const passed: Given = {
+    ...(folder !== undefined ? { 'drive-folder': folder, 'sign-in': resolve(values['sign-in'] ?? places.signIn) } : {}),
+    ...(values.lessons !== undefined ? { lessons: resolve(values.lessons) } : {}),
+    changes: resolve(values.changes ?? places.changes),
+    port,
+    log: places.log,
+    ...(values['public-host'] !== undefined ? { 'public-host': publicHostOf(values['public-host']), 'tunnel-port': tunnelPort } : {}),
+    ...(values['access-team'] !== undefined ? { 'access-team': values['access-team'] } : {}),
+    ...(values['access-audience'] !== undefined ? { 'access-audience': values['access-audience'] } : {}),
+    'max-waiting': String(SERVICE_WAITING),
+    ...limits,
   };
-  const port = portOf('port', values.port ?? '8787');
-  const tunnelPort = portOf('tunnel-port', values['tunnel-port'] ?? '8788');
-  if (values['public-host'] !== undefined && tunnelPort === port) throw new UsageError('--tunnel-port must be another port than --port.');
-  if (values['access-team'] !== undefined) new AccessCheck({ team: values['access-team'], audience: values['access-audience']! });
-  const tunnel = [
-    ...(values['public-host'] !== undefined ? ['--public-host', publicHostOf(values['public-host']), '--tunnel-port', tunnelPort] : []),
-    ...(values['access-team'] !== undefined ? ['--access-team', values['access-team'], '--access-audience', values['access-audience']!] : []),
-  ];
-  const passed = { 'max-waiting': String(SERVICE_WAITING), ...Object.fromEntries(PASSED_ON.filter((name) => values[name] !== undefined).map((name) => [name, values[name]!])) } as Record<string, string>;
-  const wholeOf = (name: string, given: string): number => {
-    if (!/^\d+$/.test(given) || Number(given) < 1) throw new UsageError(`--${name} must be a whole number from 1.`);
-    return Number(given);
-  };
-  for (const [name, given] of Object.entries(passed)) wholeOf(name, given);
-  const number = (name: keyof typeof STOPPING_DEFAULTS): number => wholeOf(name, passed[name] ?? String(STOPPING_DEFAULTS[name]));
+  // What the server would refuse is refused now, once, by the server's own check, and not by a service that launchd starts again every thirty seconds.
+  const asked = serverOptions(passed, USAGE);
   return {
     node,
     copy: places.copy,
-    serverArgs: [
-      ...store,
-      '--changes',
-      resolve(values.changes ?? places.changes),
-      '--port',
-      port,
-      '--log',
-      places.log,
-      ...tunnel,
-      ...Object.entries(passed).flatMap(([name, value]) => [`--${name}`, value]),
-    ],
+    serverArgs: Object.entries(passed).flatMap(([name, value]) => (name === 'drive-folder' && String(value).startsWith('-') ? [`--${name}=${value}`] : [`--${name}`, String(value)])),
     stopSeconds: stopSecondsOf({
-      seconds: number('max-seconds'),
-      waiting: number('max-waiting'),
-      driveSeconds: values['drive-folder'] !== undefined ? number('drive-seconds') : null,
-      sendingSeconds: number('max-sending-seconds'),
+      seconds: asked.limits.callSeconds,
+      waiting: asked.limits.waiting,
+      driveSeconds: 'seconds' in asked.store ? asked.store.seconds : null,
+      sendingSeconds: asked.limits.sendingSeconds,
     }),
   };
 }
@@ -264,8 +245,8 @@ and put in place once it is whole, and the service restarted on it if it is inst
 install writes the agent, ~/Library/LaunchAgents/${LABEL}.plist, and starts it. It takes:
   --drive-folder <id>, --sign-in <file>, or --lessons <folder>   the lessons it keeps, as the server takes them
   --changes <file>       the change log (~/Library/Application Support/OpenPresent/lesson-changes.log)
-  --port 8787            the port it listens on, on 127.0.0.1 alone
-  --public-host <name> [--tunnel-port 8788] [--access-team <name> --access-audience <tag>]
+  --port ${PORT}            the port it listens on, on 127.0.0.1 alone
+  --public-host <name> [--tunnel-port ${SERVICE_TUNNEL_PORT}] [--access-team <name> --access-audience <tag>]
                          to be reached through a Cloudflare Tunnel, pointed at --tunnel-port, behind Cloudflare
                          Access (see the README): without the team and tag it lists its tools there and calls none
   --node <path>          the Node to run it with (the one running this: ${process.execPath})

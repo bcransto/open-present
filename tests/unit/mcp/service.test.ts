@@ -119,14 +119,17 @@ describe('the agent written', () => {
   });
 
   it('is refused without the lessons it keeps, or with half of how Access is checked', () => {
-    expect(() => settingsOf([], io())).toThrow('Say which lessons the service keeps, with --drive-folder or --lessons.');
-    expect(() => settingsOf([...DRIVE, '--lessons', home], io())).toThrow('Say which lessons the service keeps');
-    expect(() => settingsOf([...DRIVE, '--public-host', 'openpresent.example.org', '--access-team', 'school'], io())).toThrow('--access-team and --access-audience go together, with --public-host.');
-    expect(() => settingsOf([...DRIVE, '--access-team', 'school', '--access-audience', 'a'.repeat(64)], io())).toThrow('--access-team and --access-audience go together, with --public-host.');
+    // In the server's own words, as it is the server's check that refuses them, and with how the service is used after.
+    expect(() => settingsOf([], io())).toThrow('Say which folder of lessons to keep, with --lessons or --drive-folder.\n\nUsage:\n  npm run mcp:service -- update');
+    expect(() => settingsOf([...DRIVE, '--lessons', home], io())).toThrow('Give --lessons or --drive-folder, not both.');
+    expect(() => settingsOf([...DRIVE, '--public-host', 'openpresent.example.org', '--access-team', 'school'], io())).toThrow('--access-team and --access-audience go together.');
+    expect(() => settingsOf([...DRIVE, '--access-team', 'school', '--access-audience', 'a'.repeat(64)], io())).toThrow('--access-team and --access-audience are for --public-host.');
     expect(settingsOf([...DRIVE, '--public-host', 'openpresent.example.org', '--tunnel-port', '9000'], io()).serverArgs.join(' ')).toContain('--public-host openpresent.example.org --tunnel-port 9000 --max-waiting');
     expect(() => settingsOf([...DRIVE, '--tunnel-port', '9000'], io())).toThrow('--tunnel-port is for --public-host.');
     expect(() => settingsOf([...DRIVE, '--node', join(home, 'no-node')], io())).toThrow(`There is no Node at ${join(home, 'no-node')}.`);
-    expect(() => settingsOf([...DRIVE, '--max-seconds', 'soon'], io())).toThrow('--max-seconds must be a whole number from 1.');
+    expect(() => settingsOf([...DRIVE, '--max-seconds', 'soon'], io())).toThrow('--max-seconds must be a whole number from 1 to 9007199254740991.');
+    // A number past what the server takes is one it would refuse at every start.
+    expect(() => settingsOf([...DRIVE, '--max-seconds', '9007199254740992'], io())).toThrow('--max-seconds must be a whole number from 1 to 9007199254740991.');
   });
 
   it('is refused a name, team, tag or port the server would refuse, rather than leave launchd starting it again every thirty seconds', () => {
@@ -138,6 +141,14 @@ describe('the agent written', () => {
     expect(() => settingsOf([...DRIVE, '--port', '80000'], io())).toThrow('--port must be a whole number from 1 to 65535.');
     expect(() => settingsOf([...DRIVE, ...host, '--tunnel-port', 'next'], io())).toThrow('--tunnel-port must be a whole number from 1 to 65535.');
     expect(() => settingsOf([...DRIVE, ...host, '--tunnel-port', '8787'], io())).toThrow('--tunnel-port must be another port than --port.');
+  });
+
+  it('is refused what the server takes and a service cannot be run with: any port that is free, and a limit that is no number for a store that does not use it', () => {
+    // The server takes 0 for any port that is free, as a test asks of it. A service is reached at the port it was installed with.
+    expect(() => settingsOf([...DRIVE, '--port', '0'], io())).toThrow('--port must be a whole number from 1 to 65535.');
+    expect(() => settingsOf([...DRIVE, '--public-host', 'openpresent.example.org', '--tunnel-port', '0'], io())).toThrow('--tunnel-port must be a whole number from 1 to 65535.');
+    // The server does not read --drive-seconds when the lessons are in a folder on this Mac.
+    expect(() => settingsOf(['--lessons', home, '--drive-seconds', 'soon'], io())).toThrow('--drive-seconds must be a whole number from 1 to 9007199254740991.');
   });
 
   it('is refused a value that the server would take as an option, or a folder that is not Drive\u2019s, and writes a Drive address as its id', () => {
@@ -157,8 +168,8 @@ describe('the agent written', () => {
     // An option of the server's or of signing in, mistyped after --drive-folder, is no folder here either.
     for (const slip of ['--help', '--log', '--client']) expect(() => settingsOf(['--drive-folder', slip], io()), slip).toThrow("Option '--drive-folder' argument is ambiguous.");
     expect(() => settingsOf(['--drive-folder', '--changes', '/tmp/changes.log'], io())).toThrow("Option '--drive-folder' argument is ambiguous.");
-    expect(() => settingsOf([...DRIVE, '--max-steps=--public-host=evil.example.org'], io())).toThrow('--max-steps must be a whole number from 1.');
-    expect(() => settingsOf([...DRIVE, '--log-bytes', '1e9'], io())).toThrow('--log-bytes must be a whole number from 1.');
+    expect(() => settingsOf([...DRIVE, '--max-steps=--public-host=evil.example.org'], io())).toThrow('--max-steps must be a whole number from 1 to 9007199254740991.');
+    expect(() => settingsOf([...DRIVE, '--log-bytes', '1e9'], io())).toThrow('--log-bytes must be a whole number from 1 to 9007199254740991.');
   });
 
   it('is refused lessons in Documents, Desktop or Downloads, which macOS keeps from what launchd starts', () => {

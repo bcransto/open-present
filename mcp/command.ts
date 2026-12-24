@@ -38,6 +38,31 @@ export interface Running {
   stop: () => Promise<void>;
 }
 
+const MIB = 1024 * 1024;
+
+/** The port the server listens on unless it is given another. */
+export const PORT = 8787;
+
+/**
+ * The server's limits as they are when not given, each by the option that
+ * sets it. They are said here and nowhere else: the help below, the server,
+ * signing in and the service all read them.
+ */
+export const LIMITS = {
+  'drive-seconds': 60,
+  'max-request-bytes': 4 * MIB,
+  'max-list': 10_000,
+  'max-steps': 1000,
+  'max-pages': 10,
+  'max-lesson-bytes': 32 * MIB,
+  'max-connections': 50,
+  'max-sending-seconds': 30,
+  'max-waiting': 20,
+  'max-megapixels': 16,
+  'max-seconds': 120,
+  'log-bytes': 10 * MIB,
+} as const;
+
 const USAGE = `Usage:
   npm run mcp -- --lessons <folder> --changes <file> [options]
   npm run mcp -- --drive-folder <id> --changes <file> [options]
@@ -48,22 +73,22 @@ const USAGE = `Usage:
                              in: its id, the last part of its address in Drive, or the address
   --sign-in <file>           where the server's sign-in to Google Drive is kept
                              (${SIGN_IN_FILE})
-  --drive-seconds 60         the longest it takes to list, read or save a lesson in Drive, asking again included
+  --drive-seconds ${LIMITS['drive-seconds']}         the longest it takes to list, read or save a lesson in Drive, asking again included
   --changes <file>           the log of every change it makes, added to as it goes
-  --port 8787                the port it listens on, on 127.0.0.1 alone: 0 for any that is free
-  --max-request-bytes ${String(4 * 1024 * 1024).padEnd(8)}the largest request it takes
-  --max-list 10000           the most in any one list in a request, such as a stroke's points
-  --max-steps 1000           the most steps in one call
-  --max-pages 10             the most pages drawn in one call
-  --max-lesson-bytes 33554432  the largest lesson it saves (32 MiB)
-  --max-connections 50       the most connections it holds open at once
-  --max-sending-seconds 30   the longest a request may take to come, all of it
-  --max-waiting 20           the most requests that may wait for their turn at once
-  --max-megapixels 16        the most pixels drawn in one call, in millions, for all its pictures
-  --max-seconds 120          the longest a call may take at the engine, from when its turn comes
+  --port ${PORT}                the port it listens on, on 127.0.0.1 alone: 0 for any that is free
+  --max-request-bytes ${LIMITS['max-request-bytes']} the largest request it takes
+  --max-list ${LIMITS['max-list']}           the most in any one list in a request, such as a stroke's points
+  --max-steps ${LIMITS['max-steps']}           the most steps in one call
+  --max-pages ${LIMITS['max-pages']}             the most pages drawn in one call
+  --max-lesson-bytes ${LIMITS['max-lesson-bytes']}  the largest lesson it saves (${LIMITS['max-lesson-bytes'] / MIB} MiB)
+  --max-connections ${LIMITS['max-connections']}       the most connections it holds open at once
+  --max-sending-seconds ${LIMITS['max-sending-seconds']}   the longest a request may take to come, all of it
+  --max-waiting ${LIMITS['max-waiting']}           the most requests that may wait for their turn at once
+  --max-megapixels ${LIMITS['max-megapixels']}        the most pixels drawn in one call, in millions, for all its pictures
+  --max-seconds ${LIMITS['max-seconds']}          the longest a call may take at the engine, from when its turn comes
   --log <file>               write what it says, and its faults, to this file in place of the Terminal,
                              as a service does: kept to --log-bytes, with the one before beside it as <file>.1
-  --log-bytes 10485760       the most the log file holds (10 MiB)
+  --log-bytes ${LIMITS['log-bytes']}       the most the log file holds (${LIMITS['log-bytes'] / MIB} MiB)
   --public-host <name>       the name it is reached at through a Cloudflare Tunnel, behind Cloudflare Access,
                              such as openpresent.example.org, with
   --tunnel-port <port>       the port of its own the tunnel is pointed at, on 127.0.0.1 alone: all that comes
@@ -81,11 +106,8 @@ the sign-in in --sign-in's file, which only you can read:
                              needed the first time, and not again, as the client is kept with the sign-in
   --drive-folder <id>        a folder to look for once signed in, to say how many lessons it can see there`;
 
-/** The options that bound how long the server takes to stop, as they are when not given: the service works out its own wait from them. */
-export const STOPPING_DEFAULTS = { 'max-seconds': 120, 'max-waiting': 20, 'drive-seconds': 60, 'max-sending-seconds': 30 } as const;
-
-/** A whole number above 0, from the command line, or what it is if not given. */
-function whole(text: string | undefined, fallback: number, what: string, least = 1, most = Number.MAX_SAFE_INTEGER): number {
+/** A whole number from the command line, above 0 unless another least is said, or what it is if not given. */
+export function whole(text: string | undefined, fallback: number, what: string, least = 1, most = Number.MAX_SAFE_INTEGER): number {
   if (text === undefined) return fallback;
   const value = Number(text);
   if (!/^\d+$/.test(text) || value < least || value > most) throw new UsageError(`${what} must be a whole number from ${least} to ${most}.`);
@@ -130,8 +152,8 @@ function given<O extends ParseArgsOptionsConfig>(args: string[], options: O) {
   }
 }
 
-/** The options of the server. */
-const OPTIONS = {
+/** The options of the server. Installing the service takes them too, but for those it sets itself. */
+export const OPTIONS = {
   lessons: { type: 'string' },
   'drive-folder': { type: 'string' },
   'sign-in': { type: 'string' },
@@ -159,7 +181,7 @@ const OPTIONS = {
 } as const;
 
 /** What the server was given on the command line. */
-type Given = ReturnType<typeof given<typeof OPTIONS>>;
+export type Given = ReturnType<typeof given<typeof OPTIONS>>;
 
 /** The options that installing the service has and the server has not. The rest of its options are the server's. */
 export const SERVICE_ONLY_OPTIONS = { node: { type: 'string' } } as const;
@@ -174,7 +196,7 @@ async function signingIn(args: string[], io: Io): Promise<void> {
   const store =
     values['drive-folder'] === undefined
       ? null
-      : DriveStore.on({ folder: folderIdOf(values['drive-folder']), access: new GoogleAccess(signInFile, io.endpoints, io.firstWait), drive: io.endpoints.drive, seconds: 60, maxBytes: 32 * 1024 * 1024 });
+      : DriveStore.on({ folder: folderIdOf(values['drive-folder']), access: new GoogleAccess(signInFile, io.endpoints, io.firstWait), drive: io.endpoints.drive, seconds: LIMITS['drive-seconds'], maxBytes: LIMITS['max-lesson-bytes'] });
   await signIn({ clientFile: values.client === undefined ? undefined : resolve(values.client), signInFile, endpoints: io.endpoints, openBrowser: io.openBrowser, say: io.out, waitSeconds: 300 });
   if (store) {
     const name = await store.checkFolder();
@@ -190,9 +212,9 @@ async function signingIn(args: string[], io: Io): Promise<void> {
  */
 export function logOf(args: string[]): LogFile | null {
   if (args[0] === 'sign-in') return null;
-  const { values } = parseArgs({ args, strict: false, options: { log: { type: 'string' }, 'log-bytes': { type: 'string' } } });
+  const { values } = parseArgs({ args, strict: false, options: { log: OPTIONS.log, 'log-bytes': OPTIONS['log-bytes'] } });
   if (typeof values.log !== 'string') return null;
-  const most = whole(typeof values['log-bytes'] === 'string' ? values['log-bytes'] : undefined, 10 * 1024 * 1024, '--log-bytes', 64 * 1024);
+  const most = whole(typeof values['log-bytes'] === 'string' ? values['log-bytes'] : undefined, LIMITS['log-bytes'], '--log-bytes', 64 * 1024);
   try {
     return LogFile.open(resolve(values.log), most);
   } catch (error) {
@@ -206,12 +228,12 @@ export function logOf(args: string[]): LogFile | null {
  * there and calls none; given the Access team and application too, it calls
  * them for a request that Access signed in.
  */
-function tunnelOf(values: Given, port: number): { host: string; port: number; access?: AccessCheck } | undefined {
+function tunnelOf(values: Given, port: number, usage: string): { host: string; port: number; access?: AccessCheck } | undefined {
   const [host, team, audience] = [values['public-host'], values['access-team'], values['access-audience']];
-  if ((host === undefined) !== (values['tunnel-port'] === undefined)) throw new UsageError(`--public-host and --tunnel-port go together: the tunnel is pointed at a port of its own.\n\n${USAGE}`);
-  if ((team === undefined) !== (audience === undefined)) throw new UsageError(`--access-team and --access-audience go together.\n\n${USAGE}`);
+  if ((host === undefined) !== (values['tunnel-port'] === undefined)) throw new UsageError(`--public-host and --tunnel-port go together: the tunnel is pointed at a port of its own.\n\n${usage}`);
+  if ((team === undefined) !== (audience === undefined)) throw new UsageError(`--access-team and --access-audience go together.\n\n${usage}`);
   if (host === undefined) {
-    if (team !== undefined) throw new UsageError(`--access-team and --access-audience are for --public-host.\n\n${USAGE}`);
+    if (team !== undefined) throw new UsageError(`--access-team and --access-audience are for --public-host.\n\n${usage}`);
     return undefined;
   }
   // 0 takes any port that is free, as a test does, for each door.
@@ -227,29 +249,66 @@ export function publicHostOf(given: string): string {
   return name;
 }
 
+/** What the server is to be started with: what it was given, read and found sound, and what it is when not given. */
+export interface Asked {
+  limits: Limits;
+  port: number;
+  tunnel?: { host: string; port: number; access?: AccessCheck };
+  /** Where the lessons are kept: a folder on this Mac, or one in Google Drive, with its sign-in and how long Drive is given. */
+  store: { lessons: string } | { folder: string; signInFile: string; seconds: number };
+  /** The file the changes are logged to. */
+  changes: string;
+}
+
+/**
+ * Reads what the server was given, and refuses what is wrong with it, as
+ * far as can be said without looking at a disk, at Google or for a port.
+ * The server asks here as it starts, and installing the service asks here of
+ * the options it writes for the server: so what one refuses the other does,
+ * in the same words.
+ *
+ * @param usage how the command that was given them is used, said after a refusal of options that go together or are missing
+ */
+export function serverOptions(values: Given, usage = USAGE): Asked {
+  if (!values.changes) throw new UsageError(`Say where to log the changes made, with --changes.\n\n${usage}`);
+  const limit = (name: Exclude<keyof typeof LIMITS, 'drive-seconds' | 'log-bytes'>): number => whole(values[name], LIMITS[name], `--${name}`);
+  const limits: Limits = {
+    requestBytes: limit('max-request-bytes'),
+    listItems: limit('max-list'),
+    steps: limit('max-steps'),
+    pages: limit('max-pages'),
+    lessonBytes: limit('max-lesson-bytes'),
+    connections: limit('max-connections'),
+    sendingSeconds: limit('max-sending-seconds'),
+    waiting: limit('max-waiting'),
+    megapixels: limit('max-megapixels'),
+    callSeconds: limit('max-seconds'),
+  };
+  // 0 takes any port that is free, as a test does: the address the server prints says which.
+  const port = whole(values.port, PORT, '--port', 0, 65535);
+  const tunnel = tunnelOf(values, port, usage);
+  if (values.lessons && values['drive-folder']) throw new UsageError(`Give --lessons or --drive-folder, not both.\n\n${usage}`);
+  const changes = resolve(values.changes);
+  if (values.lessons) return { limits, port, tunnel, store: { lessons: resolve(values.lessons) }, changes };
+  if (!values['drive-folder']) throw new UsageError(`Say which folder of lessons to keep, with --lessons or --drive-folder.\n\n${usage}`);
+  const store = { folder: folderIdOf(values['drive-folder']), signInFile: resolve(values['sign-in'] ?? SIGN_IN_FILE), seconds: whole(values['drive-seconds'], LIMITS['drive-seconds'], '--drive-seconds') };
+  return { limits, port, tunnel, store, changes };
+}
+
 /** The store of lessons asked for: a folder on this Mac, or one in Google Drive, which is looked at if it can be. */
-async function storeOf(values: Given, lessonBytes: number, io: Io): Promise<{ store: LessonStore; called: string }> {
-  if (values.lessons && values['drive-folder']) throw new UsageError(`Give --lessons or --drive-folder, not both.\n\n${USAGE}`);
-  if (values.lessons) {
-    const store = await FolderStore.open(resolve(values.lessons)).catch((error: unknown) => {
+async function storeOf(asked: Asked['store'], lessonBytes: number, io: Io): Promise<{ store: LessonStore; called: string }> {
+  if ('lessons' in asked) {
+    const store = await FolderStore.open(asked.lessons).catch((error: unknown) => {
       throw new UsageError(pageMessage(error));
     });
-    return { store, called: resolve(values.lessons) };
+    return { store, called: asked.lessons };
   }
-  if (!values['drive-folder']) throw new UsageError(`Say which folder of lessons to keep, with --lessons or --drive-folder.\n\n${USAGE}`);
-  const signInFile = resolve(values['sign-in'] ?? SIGN_IN_FILE);
   // A sign-in that is not there, or that others could read, is said at once: it is not to be started so.
-  await readSignIn(signInFile).catch((error: unknown) => {
+  await readSignIn(asked.signInFile).catch((error: unknown) => {
     throw new UsageError(pageMessage(error));
   });
-  const folder = folderIdOf(values['drive-folder']);
-  const store = DriveStore.on({
-    folder,
-    access: new GoogleAccess(signInFile, io.endpoints, io.firstWait),
-    drive: io.endpoints.drive,
-    seconds: whole(values['drive-seconds'], STOPPING_DEFAULTS['drive-seconds'], '--drive-seconds'),
-    maxBytes: lessonBytes,
-  });
+  const { folder } = asked;
+  const store = DriveStore.on({ folder, access: new GoogleAccess(asked.signInFile, io.endpoints, io.firstWait), drive: io.endpoints.drive, seconds: asked.seconds, maxBytes: lessonBytes });
   try {
     return { store, called: `the Google Drive folder ${JSON.stringify(await store.checkFolder())} (${folder})` };
   } catch (error) {
@@ -274,25 +333,9 @@ export async function command(args: string[], io: Io): Promise<Running | null> {
     io.out(USAGE);
     return null;
   }
-  if (!values.changes) throw new UsageError(`Say where to log the changes made, with --changes.\n\n${USAGE}`);
-
-  const limits: Limits = {
-    requestBytes: whole(values['max-request-bytes'], 4 * 1024 * 1024, '--max-request-bytes'),
-    listItems: whole(values['max-list'], 10_000, '--max-list'),
-    steps: whole(values['max-steps'], 1000, '--max-steps'),
-    pages: whole(values['max-pages'], 10, '--max-pages'),
-    lessonBytes: whole(values['max-lesson-bytes'], 32 * 1024 * 1024, '--max-lesson-bytes'),
-    connections: whole(values['max-connections'], 50, '--max-connections'),
-    sendingSeconds: whole(values['max-sending-seconds'], STOPPING_DEFAULTS['max-sending-seconds'], '--max-sending-seconds'),
-    waiting: whole(values['max-waiting'], STOPPING_DEFAULTS['max-waiting'], '--max-waiting'),
-    megapixels: whole(values['max-megapixels'], 16, '--max-megapixels'),
-    callSeconds: whole(values['max-seconds'], STOPPING_DEFAULTS['max-seconds'], '--max-seconds'),
-  };
-  // 0 takes any port that is free, as a test does: the address the server prints says which.
-  const port = whole(values.port, 8787, '--port', 0, 65535);
-  const tunnel = tunnelOf(values, port);
-  const { store, called } = await storeOf(values, limits.lessonBytes, io);
-  const changes = await ChangeLog.open(resolve(values.changes)).catch((error: unknown) => {
+  const { limits, port, tunnel, ...asked } = serverOptions(values);
+  const { store, called } = await storeOf(asked.store, limits.lessonBytes, io);
+  const changes = await ChangeLog.open(asked.changes).catch((error: unknown) => {
     throw new UsageError(`The changes cannot be logged to ${values.changes}: ${pageMessage(error)}`);
   });
 
