@@ -195,7 +195,9 @@ export async function matchWith(
     const way = matchWay(
       mine,
       { kept: there.kept, changed: there.changed ?? null, revision: read.revision, savedAt: read.savedAt },
-      last?.where === read.where ? last : null,
+      // What was matched is read by that rule too, as it may have been remembered before a setting lost a value it
+      // then had: compared as it was remembered, a Mac that has changed nothing would seem to have, and could win.
+      last?.where === read.where ? { ...last, kept: keptAsRead(last.kept, settings).kept } : null,
       { here: now(), there: read.now },
     );
     if (way.way === 'clock') return { kind: 'clock', off: way.off };

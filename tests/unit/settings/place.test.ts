@@ -145,6 +145,25 @@ describe('matching with a place that holds settings', () => {
     expect(here.kept).toEqual(stale);
   });
 
+  for (const [clock, said] of [
+    ['right', 'with its clock right'],
+    ['off', 'with its clock off, where no time could be gone by'],
+  ] as const) {
+    it(`takes another Mac’s change on a Mac that changed nothing but keeps a value a setting has since lost, ${said}: what was matched is read by the same rule`, async () => {
+      // This Mac matched while 999 was a size the eraser could be, and has changed nothing since. It no longer is one.
+      const stale = { 'eraser.size': 999 };
+      const last = { where: 'file-1', revision: '1', kept: stale };
+      // Another Mac has since put its own in the place, saying nothing of when, as one whose clock is off does.
+      const place = new Place().holding({ 'text.newBoxWidth': 1 });
+      place.file!.revision = 2;
+      if (clock === 'off') place.clock = NOW - 60 * 60_000;
+      const here = mac(stale, at('2026-12-23T10:00:00Z'));
+      expect(await matchWith(place, here, SETTINGS, last, false, now)).toMatchObject({ kind: 'matched', way: 'took', why: 'changed' });
+      expect(here.kept).toEqual({ 'text.newBoxWidth': 1 });
+      expect(place.asked.filter((asked) => asked.startsWith('write'))).toEqual([]);
+    });
+  }
+
   it('makes a new file of what this Mac goes by, and then writes nothing, where it keeps such a value and the place holds none', async () => {
     const place = new Place();
     const here = mac({ 'eraser.size': 'retired', 'an-addon.thing': 'x' }, at('2026-12-23T10:00:00Z'));
