@@ -1,5 +1,5 @@
-import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
-import { blankLesson, fileNameFor, titleFromFileName } from '../model';
+import { LessonFormatError, readLessonFile } from '../format';
+import { blankLesson, fileNameFor } from '../model';
 import { DiskError, chooseFileToOpen, chooseWhereToSave, readFile, writeFile } from '../storage/disk';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import { ElsewhereError } from './elsewhere';
@@ -78,7 +78,7 @@ export class Files {
   async saveAs(): Promise<void> {
     const session = this.#session;
     session.finishEditing();
-    if (this.#refuseReadOnly()) return;
+    if (session.refusesSaving()) return;
     try {
       const handle = await chooseWhereToSave(fileNameFor(session.name), session.file);
       if (handle) await this.#saveTo(handle);
@@ -89,12 +89,10 @@ export class Files {
 
   async #saveTo(handle: FileSystemFileHandle): Promise<void> {
     const session = this.#session;
-    session.finishEditing();
-    if (this.#refuseReadOnly()) return;
     try {
-      // The lesson's title follows the name of its file.
-      session.retitle(titleFromFileName(handle.name));
-      await writeFile(handle, writeLessonFile({ lesson: session.lesson, assets: session.assets }));
+      const bytes = session.toSaveAs(handle.name);
+      if (!bytes) return;
+      await writeFile(handle, bytes);
       session.markSaved(handle);
     } catch (error) {
       this.#report(error, DiskError, 'This lesson could not be saved.');
@@ -103,24 +101,15 @@ export class Files {
 
   async #saveElsewhere(elsewhere: Elsewhere): Promise<void> {
     const session = this.#session;
-    session.finishEditing();
-    if (this.#refuseReadOnly()) return;
     try {
-      session.retitle(titleFromFileName(elsewhere.name));
-      await elsewhere.save(writeLessonFile({ lesson: session.lesson, assets: session.assets }));
+      const bytes = session.toSaveAs(elsewhere.name);
+      if (!bytes) return;
+      await elsewhere.save(bytes);
       // Saved as a file on this Mac in the meantime, the lesson is kept there now.
       if (session.elsewhere === elsewhere) session.markSavedElsewhere();
     } catch (error) {
       this.#report(error, ElsewhereError, 'This lesson could not be saved.');
     }
-  }
-
-  #refuseReadOnly(): boolean {
-    if (!this.#session.readOnly) return false;
-    this.#session.showNotice(
-      'This lesson was saved by a newer version of OpenPresent, and this version cannot save it.',
-    );
-    return true;
   }
 
   /** Shows an error's own message if it is one written for the teacher, else a plain one. */

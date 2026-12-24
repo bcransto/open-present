@@ -1,5 +1,5 @@
 import { flushSync } from 'svelte';
-import { clipAssets, isShapeObject, isTextObject, parseClip, serializeClip } from '../format';
+import { clipAssets, isShapeObject, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
 import type {
   AssetMap,
   Clip,
@@ -263,6 +263,33 @@ export class Session implements Workspace {
     this.#doc.retitle(title);
   }
 
+  /** True for a lesson that cannot be changed, which the teacher is then told: one saved by a newer version of the app. */
+  refusesChange(): boolean {
+    if (!this.#doc.readOnly) return false;
+    this.#notice = 'This lesson was saved by a newer version of OpenPresent. It is open read-only.';
+    return true;
+  }
+
+  /** True for a lesson this version cannot save, which the teacher is then told. Asked before the teacher is asked where to save it. */
+  refusesSaving(): boolean {
+    if (!this.#doc.readOnly) return false;
+    this.#notice = 'This lesson was saved by a newer version of OpenPresent, and this version cannot save it.';
+    return true;
+  }
+
+  /**
+   * The lesson, ready to be saved under a file name: whatever was being typed is taken in, and its title follows
+   * the name of its file. Every save is of this, wherever it goes: a file on this Mac, or a place an add-on keeps it.
+   *
+   * @returns the lesson as it is written to a file, or `null` for one this version cannot save, which the teacher is then told
+   */
+  toSaveAs(fileName: string): Uint8Array | null {
+    this.finishEditing();
+    if (this.refusesSaving()) return null;
+    this.#doc.retitle(titleFromFileName(fileName));
+    return writeLessonFile({ lesson: this.lesson, assets: this.assets });
+  }
+
   /** Records that the lesson has just been written to this file, which is where it is kept from now on. */
   markSaved(handle: FileSystemFileHandle): void {
     this.#file = handle;
@@ -296,10 +323,7 @@ export class Session implements Workspace {
    * @returns true if the lesson took the change. If it did not, it is as it was, and a notice says why.
    */
   run(command: Command): boolean {
-    if (this.#doc.readOnly) {
-      this.#notice = 'This lesson was saved by a newer version of OpenPresent. It is open read-only.';
-      return false;
-    }
+    if (this.refusesChange()) return false;
     try {
       this.#doc.execute(command);
       return true;

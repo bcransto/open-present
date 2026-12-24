@@ -212,10 +212,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
    */
   const saveAsNew = async (): Promise<void> => {
     session.finishEditing();
-    if (session.readOnly) {
-      session.showNotice('This lesson was saved by a newer version of OpenPresent, and this version cannot save it.');
-      return;
-    }
+    if (session.refusesSaving()) return;
     const token = keptToken();
     if (!token) return void (await signInThen('save'));
     try {
@@ -225,10 +222,10 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
       const folder = await chooseFolder(token, name);
       if (!folder || stopped) return;
 
+      const bytes = session.toSaveAs(name);
+      if (!bytes) return;
       session.showNotice(`Saving “${name}” to Google Drive…`);
-      session.finishEditing();
-      session.retitle(titleFromFileName(name));
-      const made = await create(name, folder.id, writeLessonFile({ lesson: session.lesson, assets: session.assets }), token, drive);
+      const made = await create(name, folder.id, bytes, token, drive);
       if (stopped) return;
       if (made.kind === 'signed-out') return void (await signInThen('save'));
       if (made.kind !== 'saved') {

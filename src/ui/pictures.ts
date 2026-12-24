@@ -25,10 +25,7 @@ export class Pictures {
   async add(file: Blob, at: readonly [x: number, y: number] | null = null): Promise<void> {
     const session = this.#session;
     if (session.mode === 'teach') return;
-    if (session.readOnly) {
-      session.showNotice('This lesson was saved by a newer version of OpenPresent. It is open read-only.');
-      return;
-    }
+    if (session.refusesChange()) return;
     // Reading the file takes a moment. The picture goes on the page that was in view when it was given.
     const assets = session.assets;
     const pageId = session.page.id;
