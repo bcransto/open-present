@@ -7,12 +7,13 @@ import { CORE_SETTINGS } from '../../../src/settings/core';
 import type { SettingsPlace } from '../../../src/settings/place';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
 
-// The session is nothing to the code that runs add-ons, so here it is nothing.
+// The session and the screen are nothing to the code that runs add-ons, so here they are nothing.
 type Session = Record<string, never>;
-type Addon = Run.Addon<Session>;
-type Listed = Run.Listed<Session>;
+type Screen = Record<string, never>;
+type Addon = Run.Addon<Session, Screen>;
+type Listed = Run.Listed<Session, Screen>;
 type MenuItem = Run.MenuItem;
-const startAddons = runAddons<Session>;
+const startAddons = runAddons<Session, Screen>;
 
 function storage(kept: Record<string, string> = {}): KeptOnThisMac & { kept: Record<string, string> } {
   return {
@@ -44,7 +45,7 @@ function addon(name: string, possible = true): Listed & { log: string[] } {
 }
 
 /** The app, as add-ons see it, with the File menu's items as they were last shown. */
-function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: string) => Promise<void>; in: Run.AddonsIn<Session> } {
+function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: string) => Promise<void>; in: Run.AddonsIn<Session, Screen> } {
   let items: readonly MenuItem[] = [];
   return {
     menu: () => items.map((item) => item.label),
@@ -53,7 +54,7 @@ function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: strin
       // Fetching an add-on takes a moment.
       await new Promise((resolve) => setTimeout(resolve));
     },
-    in: { session: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept, keepLesson: async () => true, settings: settings() },
+    in: { session: {}, screen: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept, keepLesson: async () => true, settings: settings() },
   };
 }
 
@@ -204,8 +205,8 @@ describe('add-ons', () => {
 });
 
 /** An add-on named Pens that keeps what it is given, to use after it has started, as one that waits on a device does. */
-function keeping(): Listed & { hosts: Run.Host<Session>[] } {
-  const hosts: Run.Host<Session>[] = [];
+function keeping(): Listed & { hosts: Run.Host<Session, Screen>[] } {
+  const hosts: Run.Host<Session, Screen>[] = [];
   const start: Addon = (host) => {
     hosts.push(host);
     return () => {};

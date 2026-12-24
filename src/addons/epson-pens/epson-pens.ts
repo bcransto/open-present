@@ -136,6 +136,10 @@ export interface PensNeed extends PensDo {
   unplaced(): void;
   /** Told when a pen is used and none of the displays is known to be the projector, the first time. */
   whichDisplay(): void;
+  /** True for an element of the page area, where the lesson's page is shown and drawn on. */
+  onPage(element: Element): boolean;
+  /** Closes every open menu that a press on this element is outside of. */
+  closeMenusOutside(target: Element | null): void;
 }
 
 export class EpsonPens {
@@ -167,7 +171,7 @@ export class EpsonPens {
   constructor(does: PensNeed) {
     this.#does = does;
     // Only the page is rubbed out: a sweep that began over a button or a menu does nothing.
-    this.#rules = new PenRules<Element>(this.#surface(), does, (from) => from?.closest('.op-viewport') != null);
+    this.#rules = new PenRules<Element>(this.#surface(), does, (from) => from != null && does.onPage(from));
     this.#listen();
   }
 
@@ -530,14 +534,9 @@ export class EpsonPens {
         return null;
       },
       // The page is drawn on, and what is drawn should start where the pen does. Everything else is tapped or dragged.
-      steadies: (target) => target.closest('.op-viewport') === null,
-      pressing: (target) => {
-        // A menu closes when something else is pressed. Chrome does that only for a real mouse.
-        for (const menu of document.querySelectorAll<HTMLElement>('[popover]:popover-open')) {
-          const opener = menu.id === '' ? null : target?.closest(`[popovertarget="${CSS.escape(menu.id)}"]`);
-          if (!(target && menu.contains(target)) && !opener) menu.hidePopover();
-        }
-      },
+      steadies: (target) => !this.#does.onPage(target),
+      // A menu closes when something else is pressed. Chrome does that only for a real mouse.
+      pressing: (target) => this.#does.closeMenusOutside(target),
       send: (type, target, how) => this.#send(type, target, how),
     };
   }

@@ -54,7 +54,7 @@ const WHICH_DISPLAY =
 const UNPLACED =
   'The Epson pens are there, but Chrome has not been allowed to see where the displays are, so the pens cannot be placed. Choose File > Connect Epson Pens, and allow it.';
 
-const epsonPens: Addon = ({ session, addFileMenuItem, addSettings, settingValue }) => {
+const epsonPens: Addon = ({ session, screen, addFileMenuItem, addSettings, settingValue }) => {
   // What the button does is the teacher's to choose, on the Settings screen, for as long as the pens are on.
   addSettings(PEN_SETTINGS_LISTED);
 
@@ -155,6 +155,8 @@ const epsonPens: Addon = ({ session, addFileMenuItem, addSettings, settingValue 
     },
     unplaced: () => session.showNotice(UNPLACED),
     whichDisplay: () => session.showNotice(WHICH_DISPLAY),
+    onPage: screen.onPage,
+    closeMenusOutside: screen.closeMenusOutside,
   });
 
   addFileMenuItem({

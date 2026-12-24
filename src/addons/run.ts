@@ -2,8 +2,9 @@
  * Offers add-ons in the File menu, starts and stops them, and remembers which
  * were left on.
  *
- * It knows nothing of what the session is, `S`, nor of any one add-on, and
- * uses nothing of the browser's. So the unit tests can run it as it is.
+ * It knows nothing of what add-ons are given of the session, `S`, or of the
+ * screen, `P`, nor of any one add-on, and uses nothing of the browser's. So
+ * the unit tests can run it as it is.
  * Which add-ons there are is in `index.ts`.
  */
 
@@ -38,8 +39,11 @@ export interface SettingsDoor {
 }
 
 /** The app, as much as an add-on is given of it. */
-export interface Host<S> {
+export interface Host<S, P> {
+  /** The lesson in the window and its tools, as much as add-ons are given of them. */
   session: S;
+  /** What is on the screen, as much as add-ons are given of it. */
+  screen: P;
   /** Puts an item in the File menu, which is there for as long as the add-on is on. */
   addFileMenuItem(item: MenuItem): void;
   /**
@@ -65,10 +69,10 @@ export interface Host<S> {
 }
 
 /** Starts an add-on. What it gives back stops it again, and leaves nothing of it behind. */
-export type Addon<S> = (host: Host<S>) => () => void;
+export type Addon<S, P> = (host: Host<S, P>) => () => void;
 
 /** An add-on, as much as is known of it before it is fetched. */
-export interface Listed<S> {
+export interface Listed<S, P> {
   /** What it is remembered by. */
   name: string;
   /** What it is called in the File menu: "Turn On …" and "Turn Off …". */
@@ -81,12 +85,13 @@ export interface Listed<S> {
    * until then. Once on, the menu has an item to turn it off.
    */
   wanted?(): boolean;
-  load(): Promise<Addon<S>>;
+  load(): Promise<Addon<S, P>>;
 }
 
 /** The app, as much as is needed to offer add-ons and to run them. */
-export interface AddonsIn<S> {
+export interface AddonsIn<S, P> {
   session: S;
+  screen: P;
   /** Shows these, and no others, as the add-ons' items in the File menu. Called again whenever they change. */
   showFileMenuItems(items: readonly MenuItem[]): void;
   /** Gives the browser's local storage: `() => localStorage`. */
@@ -96,8 +101,8 @@ export interface AddonsIn<S> {
   settings: SettingsDoor;
 }
 
-interface Running<S> {
-  listed: Listed<S>;
+interface Running<S, P> {
+  listed: Listed<S, P>;
   on: boolean;
   items: MenuItem[];
   /** Takes away the settings it added, and the place to keep them it offered. */
@@ -114,11 +119,11 @@ interface Running<S> {
  * @param addons the add-ons there are
  * @returns stops them all
  */
-export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): () => void {
+export function runAddons<S, P>(app: AddonsIn<S, P>, addons: readonly Listed<S, P>[]): () => void {
   const wasOn = addonsTurnedOn(app.storage);
-  const all: Running<S>[] = addons.filter((listed) => listed.possible()).map((listed) => ({ listed, on: false, items: [], unsettle: [], run: null, stop: null }));
+  const all: Running<S, P>[] = addons.filter((listed) => listed.possible()).map((listed) => ({ listed, on: false, items: [], unsettle: [], run: null, stop: null }));
   /** True for an add-on that has an item in the File menu now: one the page's address asks for has none until it is on. */
-  const offered = (addon: Running<S>): boolean => addon.on || !addon.listed.wanted;
+  const offered = (addon: Running<S, P>): boolean => addon.on || !addon.listed.wanted;
   let stopped = false;
 
   const show = (): void => {
@@ -134,11 +139,11 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     const elsewhere = addonsTurnedOn(app.storage).filter((name) => !all.some((addon) => addon.listed.name === name));
     rememberAddons([...elsewhere, ...all.filter((addon) => addon.on).map((addon) => addon.listed.name)], app.storage);
   };
-  const turnOn = async (addon: Running<S>): Promise<void> => {
+  const turnOn = async (addon: Running<S, P>): Promise<void> => {
     if (addon.on) return;
     addon.on = true;
     show();
-    let start: Addon<S>;
+    let start: Addon<S, P>;
     try {
       start = await addon.listed.load();
     } catch {
@@ -153,8 +158,9 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
     addon.run = run;
     /** True until this start is over, as when the add-on is turned off or the app stops them all: what it adds then, nothing would take away. */
     const running = (): boolean => !stopped && addon.run === run;
-    const host: Host<S> = {
+    const host: Host<S, P> = {
       session: app.session,
+      screen: app.screen,
       keepLesson: () => app.keepLesson(),
       addFileMenuItem: (item) => {
         if (!running()) return;
@@ -184,7 +190,7 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
       turnOff(addon);
     }
   };
-  const turnOff = (addon: Running<S>): void => {
+  const turnOff = (addon: Running<S, P>): void => {
     addon.on = false;
     addon.run = null;
     addon.stop?.();
@@ -195,7 +201,7 @@ export function runAddons<S>(app: AddonsIn<S>, addons: readonly Listed<S>[]): ()
   };
 
   /** Turns an add-on on or off from the menu, which is remembered. Starting up remembers nothing, and so changes nothing that was kept. */
-  const choose = (addon: Running<S>): void => {
+  const choose = (addon: Running<S, P>): void => {
     if (addon.on) turnOff(addon);
     else void turnOn(addon);
     remember();

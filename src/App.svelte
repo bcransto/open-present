@@ -28,6 +28,7 @@
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
   import { Pictures } from './ui/pictures';
+  import { closeMenusOutside, onPage } from './ui/screen';
   import { Session } from './ui/session.svelte';
   import { Settings } from './ui/settings.svelte';
   import { SettingsElsewhere } from './ui/settings-elsewhere.svelte';
@@ -102,6 +103,7 @@
       if (closed) return;
       stopAddons = startAddons({
         session,
+        screen: { onPage, closeMenusOutside },
         showFileMenuItems: (items) => (fileMenuExtras = items),
         storage: () => localStorage,
         keepLesson: () => autosaver.keep(),

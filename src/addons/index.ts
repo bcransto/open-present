@@ -13,13 +13,13 @@
  * Until then nothing of the add-on is fetched or run, and where it could not
  * work it is not offered at all.
  *
- * What an add-on may do to the app is what a `Host` lets it: use the session
- * as the app's own buttons do, keep a lesson somewhere of its own
- * (`ui/elsewhere.ts`), put items in the File menu, add settings of its
- * own to the Settings screen, defined as the app's own are, and offer a
- * place other than this Mac to keep the settings in too. Whatever else
- * it needs, it listens for on the window itself, and stops when it is
- * stopped.
+ * What an add-on may do to the app is what a `Host` lets it: use as much of
+ * the session as `AddonSession` names, as the app's own buttons do, keep a
+ * lesson somewhere of its own (`ui/elsewhere.ts`), ask of the screen what
+ * `AddonScreen` names, put items in the File menu, add settings of its own
+ * to the Settings screen, defined as the app's own are, and offer a place
+ * other than this Mac to keep the settings in too. Whatever else it needs,
+ * it listens for on the window itself, and stops when it is stopped.
  */
 
 import type { KeptOnThisMac } from '../storage/remembered';
@@ -29,13 +29,62 @@ import type * as Run from './run';
 
 export type { MenuItem } from './run';
 
+/**
+ * The lesson in the window and its tools, as much as an add-on is given of them: what the add-ons there are use,
+ * and no more. An add-on that reaches for anything else of the session does not compile. To give add-ons more,
+ * name it here. Each is said where the session has it.
+ */
+export type AddonSession = Pick<
+  Session,
+  // Telling the teacher.
+  | 'showNotice'
+  | 'dismissNotice'
+  // The lesson, and where it is kept: for an add-on that keeps lessons somewhere of its own.
+  | 'name'
+  | 'isDirty'
+  | 'file'
+  | 'elsewhere'
+  | 'open'
+  | 'keepElsewhere'
+  | 'keepNew'
+  | 'offerToKeepNew'
+  | 'finishEditing'
+  | 'refusesSaving'
+  | 'toSaveAs'
+  | 'retitle'
+  | 'lesson'
+  | 'assets'
+  | 'markSavedElsewhere'
+  // The tools, and what a button in the top bar does: for an add-on that is another way of pointing and pressing.
+  | 'mode'
+  | 'tool'
+  | 'setTool'
+  | 'inkTool'
+  | 'inkStyle'
+  | 'setInkStyle'
+  | 'setPenHolder'
+  | 'undo'
+  | 'redo'
+  | 'next'
+  | 'previous'
+  | 'toggleRevealer'
+>;
+
+/** What is on the screen, as much as an add-on is given of it: `ui/screen.ts`. */
+export interface AddonScreen {
+  /** True for an element of the page area, where the lesson's page is shown and drawn on. */
+  onPage(element: Element): boolean;
+  /** Closes every open menu that a press on this element is outside of, as Chrome does for a real mouse and for nothing else. */
+  closeMenusOutside(target: Element | null): void;
+}
+
 /** The app, as much as an add-on is given of it. */
-export type Host = Run.Host<Session>;
+export type Host = Run.Host<AddonSession, AddonScreen>;
 
 /** Starts an add-on. What it gives back stops it again, and leaves nothing of it behind. */
-export type Addon = Run.Addon<Session>;
+export type Addon = Run.Addon<AddonSession, AddonScreen>;
 
-const ADDONS: readonly Run.Listed<Session>[] = [
+const ADDONS: readonly Run.Listed<AddonSession, AddonScreen>[] = [
   // An Epson interactive projector's pens, for a Mac with the projector as a second display.
   { name: 'epson-pens', label: 'Epson Pens', possible: () => 'hid' in navigator, load: async () => (await import('./epson-pens')).default },
   // A lesson opened from Google Drive, with Open with > OpenPresent or a link, and saved back there.
@@ -68,7 +117,7 @@ function openedForDrive(): boolean {
 }
 
 /** The app, as much as is needed to offer add-ons and to run them. */
-export interface AddonsIn extends Run.AddonsIn<Session> {
+export interface AddonsIn extends Run.AddonsIn<AddonSession, AddonScreen> {
   storage: () => KeptOnThisMac;
 }
 
