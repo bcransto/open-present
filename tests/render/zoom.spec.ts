@@ -99,6 +99,17 @@ async function pinch(page: Page, at: [number, number], deltaY: number, times: nu
   await page.keyboard.up('Control');
 }
 
+/**
+ * The whole pixel on screen nearest a point of the page, and the point of
+ * the page that is under it. A wheel is heard at a whole pixel, wherever in
+ * it the pointer is, so that is where a pinch is about.
+ */
+async function pixelAt(page: Page, x: number, y: number): Promise<{ at: [number, number]; under: [number, number] }> {
+  const [atX, atY] = await pointOnScreen(page, x, y);
+  const at: [number, number] = [Math.round(atX), Math.round(atY)];
+  return { at, under: await pagePointAt(page, ...at) };
+}
+
 /** The objects on a page of the lesson in the window, read from a saved copy. */
 async function objectsNow(page: Page, pageNumber = 1): Promise<LessonObject[]> {
   await saveToDisk(page);
@@ -267,13 +278,13 @@ test.describe('a pinch on the trackpad', () => {
 
   test('zooms the page about the pointer, and never the browser’s own window', async ({ page }) => {
     const wheels = await noteWheels(page);
-    const at = await pointOnScreen(page, 200, 150);
+    const { at, under: before } = await pixelAt(page, 200, 150);
     // Each hundredth of the wheel is as much again: five turns of twenty are 2.72 times.
     await pinch(page, at, -20, 5);
     await expect(percent(page)).toHaveText('272%');
     const under = await pagePointAt(page, ...at);
-    expect(under[0]).toBeCloseTo(200, 0);
-    expect(under[1]).toBeCloseTo(150, 0);
+    expect(under[0]).toBeCloseTo(before[0], 0);
+    expect(under[1]).toBeCloseTo(before[1], 0);
     expect(await wheels()).toEqual([true, true, true, true, true]);
     expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
 
@@ -283,15 +294,26 @@ test.describe('a pinch on the trackpad', () => {
     expect((await pagePointAt(page, ...at))[0]).toBeCloseTo(200, 0);
   });
 
+  test('in many small turns, as fingers make one, does not let the page creep under the pointer', async ({ page }) => {
+    const { at, under: before } = await pixelAt(page, 200, 150);
+    await pinch(page, at, -2.5, 40);
+    await expect(percent(page)).toHaveText('272%');
+    // Within the pixel a browser may scroll by, however many turns it took.
+    const scale = await scaleNow(page);
+    const under = await pagePointAt(page, ...at);
+    expect(Math.abs(under[0] - before[0]) * scale).toBeLessThan(1.01);
+    expect(Math.abs(under[1] - before[1]) * scale).toBeLessThan(1.01);
+  });
+
   test('about a pointer off the page keeps the grey under it where it is', async ({ page }) => {
     await zoomTo(page, 50);
-    const at = await pointOnScreen(page, -150, 300);
+    const { at, under: before } = await pixelAt(page, -150, 300);
     await pinch(page, at, -10, 3);
     await expect(percent(page)).toHaveText('67%');
     // To the pixel the page area is scrolled by, which at this size is more than a point.
     const under = await pagePointAt(page, ...at);
-    expect(Math.abs(under[0] + 150)).toBeLessThan(2);
-    expect(Math.abs(under[1] - 300)).toBeLessThan(2);
+    expect(Math.abs(under[0] - before[0])).toBeLessThan(2);
+    expect(Math.abs(under[1] - before[1])).toBeLessThan(2);
   });
 
   test('made slowly, in turns too small to read as more than 100% each, still zooms the page', async ({ page }) => {
@@ -312,12 +334,12 @@ test.describe('a pinch on the trackpad', () => {
   test('on a landscape page zooms about the pointer too', async ({ page }) => {
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText('2 / 2');
-    const at = await pointOnScreen(page, 600, 450);
+    const { at, under: before } = await pixelAt(page, 600, 450);
     await pinch(page, at, -20, 4);
     await expect(percent(page)).toHaveText('223%');
     const under = await pagePointAt(page, ...at);
-    expect(under[0]).toBeCloseTo(600, 0);
-    expect(under[1]).toBeCloseTo(450, 0);
+    expect(under[0]).toBeCloseTo(before[0], 0);
+    expect(under[1]).toBeCloseTo(before[1], 0);
   });
 
   test('over a panel, the top bar or the zoom control zooms nothing, and is not left to the browser there either', async ({ page }) => {
