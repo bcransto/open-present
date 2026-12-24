@@ -144,6 +144,13 @@ describe('the agent written', () => {
     expect(() => settingsOf(['--drive-folder=--public-host=evil.example.org'], io())).toThrow('--drive-folder must be the id of a folder in Google Drive');
     expect(() => settingsOf(['--drive-folder', 'folder id'], io())).toThrow('--drive-folder must be the id of a folder in Google Drive');
     expect(settingsOf(['--drive-folder', 'https://drive.google.com/drive/folders/abc_D-1?usp=sharing'], io()).serverArgs.slice(0, 2)).toEqual(['--drive-folder', 'abc_D-1']);
+    // A folder whose id begins with a dash is given to the server joined to its option, where it can be read as nothing else.
+    expect(settingsOf(['--drive-folder', '-abc_D-1'], io()).serverArgs[0]).toBe('--drive-folder=-abc_D-1');
+    expect(settingsOf(['--drive-folder=-abc_D-1'], io()).serverArgs[0]).toBe('--drive-folder=-abc_D-1');
+    expect(settingsOf(['--drive-folder', 'https://drive.google.com/drive/folders/-abc_D-1'], io()).serverArgs[0]).toBe('--drive-folder=-abc_D-1');
+    expect(settingsOf(['--drive-folder=--public-host'], io()).serverArgs[0]).toBe('--drive-folder=--public-host');
+    expect(() => settingsOf(['--drive-folder', '--public-host'], io())).toThrow("Option '--drive-folder' argument is ambiguous.");
+    expect(() => settingsOf(['--drive-folder', '--changes', '/tmp/changes.log'], io())).toThrow("Option '--drive-folder' argument is ambiguous.");
     expect(() => settingsOf([...DRIVE, '--max-steps=--public-host=evil.example.org'], io())).toThrow('--max-steps must be a whole number from 1.');
     expect(() => settingsOf([...DRIVE, '--log-bytes', '1e9'], io())).toThrow('--log-bytes must be a whole number from 1.');
   });

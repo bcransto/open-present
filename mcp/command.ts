@@ -96,47 +96,75 @@ export function folderIdOf(given: string): string {
   return /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)(?:[?#].*)?$/.exec(given)?.[1] ?? given;
 }
 
+/**
+ * What was given on the command line, with a Drive folder whose id begins
+ * with a dash joined to its option, as `--drive-folder=-abc`. Drive's ids are
+ * letters, digits, dashes and underscores, and one can begin with a dash;
+ * given after `--drive-folder` as any other id is, it would be refused as
+ * ambiguous, as if it might be an option. It is taken as the folder unless
+ * it is an option of the command's own, which is still that option, and
+ * the folder still missing.
+ *
+ * @param options the options of the command, by name
+ */
+export function withDashedFolder(args: string[], options: Record<string, unknown>): string[] {
+  const joined: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const next = args[at + 1];
+    const isFolder = next !== undefined && /^-[A-Za-z0-9_-]+$/.test(next) && next !== '-h' && !(next.startsWith('--') && Object.hasOwn(options, next.slice(2)));
+    if (args[at] === '--drive-folder' && isFolder) joined.push(`--drive-folder=${args[++at]}`);
+    else joined.push(args[at]!);
+  }
+  return joined;
+}
+
 /** What was given on the command line, or a refusal that says what was wrong with it. */
 function given(args: string[]) {
   try {
     return parseArgs({
-      args,
-      options: {
-        lessons: { type: 'string' },
-        'drive-folder': { type: 'string' },
-        'sign-in': { type: 'string' },
-        'drive-seconds': { type: 'string' },
-        changes: { type: 'string' },
-        port: { type: 'string' },
-        'max-request-bytes': { type: 'string' },
-        'max-list': { type: 'string' },
-        'max-steps': { type: 'string' },
-        'max-pages': { type: 'string' },
-        'max-lesson-bytes': { type: 'string' },
-        'max-connections': { type: 'string' },
-        'max-sending-seconds': { type: 'string' },
-        'max-waiting': { type: 'string' },
-        'max-megapixels': { type: 'string' },
-        'max-seconds': { type: 'string' },
-        // Read by logOf, before the rest, so that what is wrong with the rest is logged.
-        log: { type: 'string' },
-        'log-bytes': { type: 'string' },
-        'public-host': { type: 'string' },
-        'tunnel-port': { type: 'string' },
-        'access-team': { type: 'string' },
-        'access-audience': { type: 'string' },
-        help: { type: 'boolean', short: 'h' },
-      },
+      args: withDashedFolder(args, OPTIONS),
+      options: OPTIONS,
     }).values;
   } catch (error) {
     throw new UsageError(`${pageMessage(error)}\n\n${USAGE}`);
   }
 }
 
+/** The options of the server. */
+const OPTIONS = {
+  lessons: { type: 'string' },
+  'drive-folder': { type: 'string' },
+  'sign-in': { type: 'string' },
+  'drive-seconds': { type: 'string' },
+  changes: { type: 'string' },
+  port: { type: 'string' },
+  'max-request-bytes': { type: 'string' },
+  'max-list': { type: 'string' },
+  'max-steps': { type: 'string' },
+  'max-pages': { type: 'string' },
+  'max-lesson-bytes': { type: 'string' },
+  'max-connections': { type: 'string' },
+  'max-sending-seconds': { type: 'string' },
+  'max-waiting': { type: 'string' },
+  'max-megapixels': { type: 'string' },
+  'max-seconds': { type: 'string' },
+  // Read by logOf, before the rest, so that what is wrong with the rest is logged.
+  log: { type: 'string' },
+  'log-bytes': { type: 'string' },
+  'public-host': { type: 'string' },
+  'tunnel-port': { type: 'string' },
+  'access-team': { type: 'string' },
+  'access-audience': { type: 'string' },
+  help: { type: 'boolean', short: 'h' },
+} as const;
+
+/** The options of signing in. */
+const SIGN_IN_OPTIONS = { client: { type: 'string' }, 'sign-in': { type: 'string' }, 'drive-folder': { type: 'string' } } as const;
+
 /** What sign-in was given on the command line, or a refusal that says what was wrong with it. */
 function givenToSignIn(args: string[]) {
   try {
-    return parseArgs({ args, options: { client: { type: 'string' }, 'sign-in': { type: 'string' }, 'drive-folder': { type: 'string' } } }).values;
+    return parseArgs({ args: withDashedFolder(args, SIGN_IN_OPTIONS), options: SIGN_IN_OPTIONS }).values;
   } catch (error) {
     throw new UsageError(`${pageMessage(error)}\n\n${USAGE}`);
   }

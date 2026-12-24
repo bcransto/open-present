@@ -37,6 +37,19 @@ describe('the MCP server from the command line', () => {
     expect((await run('--changes', changes)).err).toContain('Say which folder of lessons to keep, with --lessons or --drive-folder.');
   });
 
+  it('takes a Drive folder whose id begins with a dash, given after --drive-folder as any id is', async () => {
+    const changes = join(place, 'changes.log');
+    // It gets as far as looking for its sign-in, which is past reading what it was given.
+    for (const id of ['-abc_D-1', '--abc', '-h1']) {
+      const dashed = await run('--drive-folder', id, '--changes', changes, '--sign-in', join(place, 'none.json'));
+      expect(dashed.err, id).toContain('The server has no sign-in to Google Drive');
+      expect(dashed.err, id).not.toContain('ambiguous');
+    }
+    // An option of its own after --drive-folder is still an option, and the folder still missing.
+    expect((await run('--drive-folder', '--changes', changes)).err).toContain("Option '--drive-folder' argument is ambiguous.");
+    expect((await run('--drive-folder', '-h')).err).toContain("Option '--drive-folder' argument is ambiguous.");
+  });
+
   it('does not start on Drive without a sign-in, or with one that others could read, and says what to do', async () => {
     const changes = join(place, 'changes.log');
     const none = await run('--drive-folder', 'abc', '--changes', changes, '--sign-in', join(place, 'none.json'));

@@ -247,9 +247,10 @@ export class FakeGoogle {
     return this.asked.filter((each) => each.route === route).length;
   }
 
-  folder(name: string, options: { parents?: string[]; visible?: boolean; trashed?: boolean; driveId?: string } = {}): string {
+  /** Makes a folder. Its id is any that Drive might give, unless one is asked for: Drive's ids can begin with a dash. */
+  folder(name: string, options: { parents?: string[]; visible?: boolean; trashed?: boolean; driveId?: string; id?: string } = {}): string {
     const made: FakeFile = {
-      id: id(),
+      id: options.id ?? id(),
       name,
       mimeType: FOLDER,
       parents: options.parents ?? ['root'],

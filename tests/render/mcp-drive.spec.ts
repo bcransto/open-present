@@ -210,6 +210,17 @@ test('never logs, keeps in the change log or gives back the client secret or a t
   expect(google.secretsIn(replies.join('\n'))).toEqual([]);
 });
 
+test('starts on a folder whose id begins with a dash, given after --drive-folder as any id is', async () => {
+  const dashed = google.folder('Dashed', { id: '-Dashed_folder-1' });
+  const printed: string[] = [];
+  const io = { endpoints: google.endpoints, out: (line: string) => printed.push(line), err: (line: string) => printed.push(line), openBrowser: () => {}, firstWait: 20 };
+  const running = (await command(['--drive-folder', dashed, '--sign-in', signInFile, '--changes', join(place, 'dashed-changes.log'), '--port', '0'], io))!;
+  await running.stop();
+  expect(printed.join('\n')).not.toContain('ambiguous');
+  expect(printed.some((line) => line.includes('"Dashed"'))).toBe(true);
+  expect(printed.filter((line) => line === 'Stopped.')).toHaveLength(1);
+});
+
 test('prints none of the client secret or a token, as it starts with Drive out of reach and as it stops', async () => {
   const printed: string[] = [];
   const io = { endpoints: google.endpoints, out: (line: string) => printed.push(line), err: (line: string) => printed.push(line), openBrowser: () => {}, firstWait: 20 };

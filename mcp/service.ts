@@ -27,7 +27,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
-import { STOPPING_DEFAULTS, folderIdOf, publicHostOf } from './command.ts';
+import { STOPPING_DEFAULTS, folderIdOf, publicHostOf, withDashedFolder } from './command.ts';
 
 /** The agent's name in launchd. */
 export const LABEL = 'org.openpresent.mcp-server';
@@ -164,22 +164,20 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
   const places = placesOf(io.home);
   let values;
   try {
-    values = parseArgs({
-      args,
-      options: {
-        'drive-folder': { type: 'string' },
-        lessons: { type: 'string' },
-        'sign-in': { type: 'string' },
-        changes: { type: 'string' },
-        port: { type: 'string' },
-        'public-host': { type: 'string' },
-        'tunnel-port': { type: 'string' },
-        'access-team': { type: 'string' },
-        'access-audience': { type: 'string' },
-        node: { type: 'string' },
-        ...Object.fromEntries(PASSED_ON.map((name) => [name, { type: 'string' as const }])),
-      },
-    }).values as Record<string, string | undefined>;
+    const options = {
+      'drive-folder': { type: 'string' },
+      lessons: { type: 'string' },
+      'sign-in': { type: 'string' },
+      changes: { type: 'string' },
+      port: { type: 'string' },
+      'public-host': { type: 'string' },
+      'tunnel-port': { type: 'string' },
+      'access-team': { type: 'string' },
+      'access-audience': { type: 'string' },
+      node: { type: 'string' },
+      ...Object.fromEntries(PASSED_ON.map((name) => [name, { type: 'string' as const }])),
+    } as const;
+    values = parseArgs({ args: withDashedFolder(args, options), options }).values as Record<string, string | undefined>;
   } catch (error) {
     throw new UsageError(`${pageMessage(error)}\n\n${USAGE}`);
   }
@@ -200,10 +198,12 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
     const within = kept.find((folder) => given === asFound(folder) || given?.startsWith(`${asFound(folder)}/`));
     if (within) throw new UsageError(`--${name} is in ${within}, and macOS keeps what launchd starts out of ${within}: put it elsewhere, such as in ${join(io.home, 'OpenPresent')}.`);
   }
-  // A value the server would read as an option of its own, as --drive-folder=--public-host=... is, it refuses, and the folder is Drive's id or address.
+  // The folder is Drive's id or address, and nothing else: no value that carries an option of the server's with it, as
+  // --drive-folder=--public-host=... would. Drive's ids can begin with a dash. One that does is given to the server
+  // joined to its option, in one piece, where it is read as the folder whatever it looks like.
   const folder = values['drive-folder'] === undefined ? undefined : folderIdOf(values['drive-folder']);
-  if (folder !== undefined && !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(folder)) throw new UsageError("--drive-folder must be the id of a folder in Google Drive, the last part of its address in Drive, or that address.");
-  const store = folder !== undefined ? ['--drive-folder', folder, '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
+  if (folder !== undefined && !/^[A-Za-z0-9_-]+$/.test(folder)) throw new UsageError("--drive-folder must be the id of a folder in Google Drive, the last part of its address in Drive, or that address.");
+  const store = folder !== undefined ? [...(folder.startsWith('-') ? [`--drive-folder=${folder}`] : ['--drive-folder', folder]), '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
   if (values['tunnel-port'] !== undefined && values['public-host'] === undefined) throw new UsageError('--tunnel-port is for --public-host.');
   // What the server would refuse is refused now, once, and not by a service that launchd starts again every thirty seconds.
   const portOf = (name: string, given: string): string => {

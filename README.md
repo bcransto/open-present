@@ -1931,7 +1931,7 @@ written to its standard error.
 | Option | Default | What it is |
 | --- | --- | --- |
 | `--lessons <folder>` | none: it or `--drive-folder` must be given | the folder of lesson files on this Mac it keeps |
-| `--drive-folder <id>` | none | in place of `--lessons`, the folder in Google Drive it keeps the lessons in: its id, the last part of its address in Drive, or that address |
+| `--drive-folder <id>` | none | in place of `--lessons`, the folder in Google Drive it keeps the lessons in: its id, the last part of its address in Drive, or that address. An id that begins with a dash is given as any other is |
 | `--sign-in <file>` | `~/Library/Application Support/OpenPresent/mcp-google-sign-in.json` | where its sign-in to Google Drive is kept |
 | `--drive-seconds` | 60 | the longest it takes to list, read or save a lesson in Drive, asking again included. A call that reads and saves can take this twice, beside `--max-seconds` at the engine. |
 | `--changes <file>` | none: it must be given | the log of every change it makes, added to as it goes |
