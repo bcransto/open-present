@@ -66,7 +66,6 @@ export function percentOf(zoom: number): number {
   return Math.round(zoom * 100);
 }
 
-
 /** Where a page is drawn in its area, and what the area scrolls over. All in screen pixels but the scale. */
 export interface Placed {
   /** Screen pixels to the point. */
