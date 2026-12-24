@@ -11,10 +11,11 @@
  *
  * A lesson's id is its file's id in Drive, which stays the same when it is
  * renamed or moved. Its revision is the MD5 of its bytes, which Drive keeps
- * for each file and the store checks every read against: so a lesson is the
- * same revision for as long as it is the same bytes, as it is in a folder on
- * this Mac, and a read cut short or changed on the way is never taken for
- * the lesson.
+ * for each file and the store checks every download against: so a lesson is
+ * the same revision for as long as it is the same bytes, as it is in a
+ * folder on this Mac, and a read cut short or changed on the way is never
+ * taken for the lesson. The bytes of the lesson read last are kept, and
+ * given again while Drive says the lesson is that MD5 still.
  *
  * Drive takes no condition on a save: it saves whatever it is sent over
  * whatever the file holds. So the revision is looked at just before the
@@ -141,6 +142,17 @@ export class DriveStore implements LessonStore {
   private readonly seconds: number;
   private readonly maxBytes: number;
   readonly where: string;
+  /**
+   * The lesson read last, with the MD5 Drive gave for it, which its bytes
+   * were checked against. A call that describes a lesson is most often
+   * followed by ones that draw, try or change the same lesson, and each
+   * reads it: Drive is still asked what the lesson is now, every time, and
+   * when it says the same MD5 the bytes kept are those it holds, so they
+   * are not downloaded again. One lesson is kept and no more, the last, so
+   * what is kept is never larger than the largest lesson read, `maxBytes`.
+   * It is kept only as long as the server runs, and nowhere but in memory.
+   */
+  private kept: { id: string; md5: string; bytes: Uint8Array } | null = null;
 
   private constructor(options: DriveOptions) {
     this.folder = options.folder;
@@ -310,8 +322,15 @@ export class DriveStore implements LessonStore {
       if (Number(file.size) > this.maxBytes) {
         throw new UsageError(`${file.name} is ${file.size} bytes, and the server reads no lesson larger than ${this.maxBytes} bytes, so it was not read.`);
       }
+      // A copy is given, so that nothing done to what is given back changes what is kept.
+      const read = (bytes: Uint8Array): ReadLesson => ({ id, name: file.name, bytes: bytes.slice(), revision: file.md5Checksum });
+      // Still what was read last, as Drive says now: its bytes are here already.
+      if (this.kept?.id === id && this.kept.md5 === file.md5Checksum) return read(this.kept.bytes);
       const bytes = await this.download(file, by);
-      if (typeof bytes !== 'string' && md5Of(bytes) === file.md5Checksum) return { id, name: file.name, bytes, revision: file.md5Checksum };
+      if (typeof bytes !== 'string' && md5Of(bytes) === file.md5Checksum) {
+        this.kept = { id, md5: file.md5Checksum, bytes };
+        return read(bytes);
+      }
       // Cut short, or saved again while it came: what it is now is asked again.
       tried.push(typeof bytes === 'string' ? bytes : 'what came was not what Drive said the file holds');
       if (Date.now() >= by) break;

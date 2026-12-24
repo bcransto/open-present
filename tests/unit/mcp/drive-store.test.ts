@@ -175,17 +175,69 @@ describe('a folder in Google Drive', () => {
     expect(text(read.bytes)).toBe('energy');
     expect(drive.google.count('media')).toBe(2);
 
-    // Saved again in the app between Drive saying what it held and its bytes coming.
+    // Saved in the app since it was read, so that it is downloaded, and saved again between Drive saying what it held and its bytes coming.
+    drive.google.saveElsewhere(drive.energy, bytes('changed once'));
     drive.google.misbehave('media', { before: () => drive.google.saveElsewhere(drive.energy, bytes('changed in the app')) });
     const changed = await drive.store.read(drive.energy);
     expect(text(changed.bytes)).toBe('changed in the app');
     expect(changed.revision).not.toBe(read.revision);
 
+    // Changed again, and cut short each time it comes: what was read before is not given in its place.
+    drive.google.saveElsewhere(drive.energy, bytes('changed once again'));
     drive.google.misbehave('media', { cut: true }, { cut: true }, { cut: true });
     const refused = (await refusal(drive.store.read(drive.energy))) as Unavailable;
     expect(refused).toBeInstanceOf(Unavailable);
     expect(refused.message).toBe('Energy.op came from Google Drive cut short, or other than Drive said it was, each time it was asked for, so it was not read. Ask again in a while.');
     expect(refused.detail).toContain('it stopped after 9 of 18 bytes');
+  });
+
+  it('keeps the lesson it read last, and downloads it again only when Drive says it holds other bytes', async () => {
+    const { google, store, energy, lessons } = drive;
+    const first = await store.read(energy);
+    expect(google.count('media')).toBe(1);
+
+    // Drive is asked what the lesson is now, every time. Unchanged, its bytes are not asked for again.
+    const looks = google.count('about');
+    expect(await store.read(energy)).toEqual(first);
+    expect(google.count('about')).toBe(looks + 1);
+    expect(google.count('media')).toBe(1);
+
+    // Renamed in Drive, it is the same bytes, under the name Drive gives it now.
+    google.files.get(energy)!.name = 'Energy Transfer.op';
+    expect(await store.read(energy)).toEqual({ ...first, name: 'Energy Transfer.op' });
+    expect(google.count('media')).toBe(1);
+
+    // Changed, in the app or by the server, it is downloaded.
+    google.saveElsewhere(energy, bytes('changed in the app'));
+    const changed = await store.read(energy);
+    expect(text(changed.bytes)).toBe('changed in the app');
+    expect(changed.revision).toBe(revisionOf('changed in the app'));
+    expect(google.count('media')).toBe(2);
+    await store.replace(energy, bytes('changed by the server'), changed.revision);
+    expect(text((await store.read(energy)).bytes)).toBe('changed by the server');
+    expect(google.count('media')).toBe(3);
+
+    // One lesson is kept, the last read: another read since, the first is downloaded again.
+    const forces = google.file('Forces.op', bytes('forces'), { parent: lessons });
+    expect(text((await store.read(forces)).bytes)).toBe('forces');
+    expect(text((await store.read(energy)).bytes)).toBe('changed by the server');
+    expect(google.count('media')).toBe(5);
+
+    // What is given back is the caller's own: changing it changes nothing of what is kept.
+    (await store.read(energy)).bytes.fill(0);
+    expect(text((await store.read(energy)).bytes)).toBe('changed by the server');
+    expect(google.count('media')).toBe(5);
+
+    // Kept or not, a lesson put in the bin is no lesson, as Drive is asked each time.
+    google.files.get(energy)!.trashed = true;
+    expect(((await refusal(store.read(energy))) as Error).message).toContain('There is no lesson');
+  });
+
+  it('reads no lesson it kept once the sign-in is taken back', async () => {
+    await drive.store.read(drive.energy);
+    drive.google.refreshTokens.clear();
+    drive.google.expireAccessTokens();
+    expect(await refusal(drive.store.read(drive.energy))).toBeInstanceOf(SignedOut);
   });
 
   it('asks again when Drive is busy, failing or turns down a token that has run out, and gets a new token for it', async () => {

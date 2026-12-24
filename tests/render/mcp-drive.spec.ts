@@ -124,6 +124,26 @@ test('lists, describes, draws, changes and creates the lessons in the folder in 
   ]);
 });
 
+test('downloads a lesson once for the calls that follow one another on it, and again once it has changed, with the same answers', async () => {
+  const describe = async (): Promise<string> => textOf(await call('describe_lesson', { lesson: energy }));
+  const first = await describe();
+  const downloads = google.count('media');
+  await call('draw_pages', { lesson: energy, pages: [1] });
+  const tried = valueOf<{ revision: string }>(await call('try_steps', { lesson: energy, steps: [{ do: 'addBlankPage' }] }));
+  // The same answer as when it was downloaded, and Drive was not asked for its bytes again.
+  expect(await describe()).toBe(first);
+  expect(google.count('media')).toBe(downloads);
+
+  // Changed by the server, and then in the app: each is downloaded, once, and described as it is then.
+  await call('change_lesson', { lesson: energy, revision: tried.revision, steps: [{ do: 'addBlankPage' }] });
+  const changed = await describe();
+  expect(changed).not.toBe(first);
+  google.saveElsewhere(energy, google.files.get(secret)!.revisions[0]!.bytes);
+  expect(JSON.parse(await describe()).revision).toBe(await revisionOf(energy));
+  expect(await describe()).not.toBe(changed);
+  expect(google.count('media')).toBe(downloads + 2);
+});
+
 test('saves a change only to the revision it was told, so that one changed in Drive since, or sent again, is refused', async () => {
   const revision = await revisionOf(energy);
   google.saveElsewhere(energy, google.files.get(secret)!.revisions[0]!.bytes);
