@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { writeLessonFile } from '../../src/format';
+import { revealerLesson } from '../helpers/revealer';
 import { fakeDisk } from './helpers/disk';
-import { expectTool, placeOf, sheet, stroke, teach, toolButton, viewport } from './helpers/page';
+import { counter, expectTool, openLessonFile, placeOf, sheet, stroke, teach, toolButton, viewport } from './helpers/page';
 
 /**
  * An Epson projector's pens reach the app as USB reports that Chrome reads,
@@ -597,6 +599,139 @@ test.describe("an Epson projector's pens", () => {
       await pen(page, 1, 'gone', box.x + 100, box.y + 100);
     }
     expect(await heard).toBe(0);
+  });
+});
+
+test.describe("the button on an Epson pen's side, as the teacher sets it", () => {
+  const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
+  const openSettings = async (page: Page): Promise<void> => {
+    await page.getByRole('button', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: 'Settings…' }).click();
+    await expect(settings(page)).toBeVisible();
+  };
+  const setFor = (page: Page, use: string) => settings(page).getByRole('combobox', { name: `Epson pen button, ${use}` });
+  /** Chooses what uses of the button do, on the Settings screen, each by its words there. */
+  const setButton = async (page: Page, chosen: Record<string, string>): Promise<void> => {
+    await openSettings(page);
+    for (const [use, action] of Object.entries(chosen)) await setFor(page, use).selectOption(action);
+    await settings(page).getByRole('button', { name: 'Done' }).click();
+  };
+  const click = async (page: Page, which: 1 | 2): Promise<void> => {
+    await pressButton(page, which, 400, 300);
+    await letGo(page, which, 400, 300);
+  };
+  const turn = async (page: Page, to: 'On' | 'Off'): Promise<void> => {
+    await page.getByRole('button', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: `Turn ${to} Epson Pens` }).click();
+  };
+
+  test('is set on the Settings screen for as long as the pens are on, and what was chosen is kept while they are off', async ({ page }) => {
+    await openSettings(page);
+    const all = settings(page).getByRole('combobox', { name: /^Epson pen button, / });
+    await expect(all).toHaveCount(6);
+    // Each is as the button was before it could be set.
+    for (const [use, action] of [
+      ['Teach: click', 'Next colour'],
+      ['Teach: two clicks', 'Swap Pen and Select'],
+      ['Teach: long press', 'Undo'],
+      ['Prep: click', 'Undo'],
+      ['Prep: two clicks', 'Nothing'],
+      ['Prep: long press', 'Swap Pen and Select'],
+    ] as const) {
+      await expect(setFor(page, use).locator('option:checked')).toHaveText(action);
+    }
+    // The revealer is there to choose only where there is one.
+    await expect(setFor(page, 'Teach: click').locator('option')).toHaveText([
+      'Nothing',
+      'Undo',
+      'Redo',
+      'Next colour',
+      'Swap Pen and Select',
+      'Next page',
+      'Previous page',
+      'Revealer on or off',
+    ]);
+    await expect(setFor(page, 'Prep: click').locator('option', { hasText: 'Revealer' })).toHaveCount(0);
+    await setFor(page, 'Teach: click').selectOption('Next page');
+    await settings(page).getByRole('button', { name: 'Done' }).click();
+
+    await turn(page, 'Off');
+    await openSettings(page);
+    await expect(all).toHaveCount(0);
+    await settings(page).getByRole('button', { name: 'Done' }).click();
+
+    await turn(page, 'On');
+    await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+    await openSettings(page);
+    await expect(all).toHaveCount(6);
+    await expect(setFor(page, 'Teach: click').locator('option:checked')).toHaveText('Next page');
+  });
+
+  test('redoes at a long press while preparing, once that is chosen, and leaves the tool alone', async ({ page }) => {
+    await setButton(page, { 'Prep: long press': 'Redo' });
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await click(page, 1);
+    await expect(ink(page)).toHaveCount(0);
+    // Held still, with nothing more heard from the pen: the clock makes it a long press.
+    await pressButton(page, 1, 400, 300);
+    await expect(ink(page)).toHaveCount(1);
+    await letGo(page, 1, 400, 300);
+    await expectTool(page, 'Pen');
+  });
+
+  test('acts at each click, with no wait for a second, where two clicks are set to do nothing', async ({ page }) => {
+    await teach(page);
+    await page.keyboard.press('b');
+    await setButton(page, { 'Teach: two clicks': 'Nothing' });
+    // Two clicks as quick as a double click. Waited for, they would be one double click, which does nothing.
+    await click(page, 1);
+    await click(page, 1);
+    await expect(preset(page, 'Blue')).toHaveAttribute('aria-pressed', 'true');
+    await expectTool(page, 'Pen');
+  });
+
+  test('turns the pages while teaching, once that is chosen, one pen’s button as the other’s', async ({ page }) => {
+    await openLessonFile(page, 'Two pages', writeLessonFile({ lesson: revealerLesson(), assets: new Map() }));
+    await teach(page);
+    await setButton(page, { 'Teach: click': 'Next page', 'Teach: two clicks': 'Nothing', 'Teach: long press': 'Previous page' });
+    await expect(counter(page)).toHaveText('1 / 2');
+    await click(page, 1);
+    await expect(counter(page)).toHaveText('2 / 2');
+    // There is no page after the last, and the button does nothing there.
+    await click(page, 2);
+    await expect(counter(page)).toHaveText('2 / 2');
+    await pressButton(page, 2, 400, 300);
+    await expect(counter(page)).toHaveText('1 / 2');
+    await letGo(page, 2, 400, 300);
+  });
+
+  test('turns the revealer on and off while teaching, once that is chosen, and still swaps the tools at two clicks', async ({ page }) => {
+    await teach(page);
+    await setButton(page, { 'Teach: click': 'Revealer on or off' });
+    const cover = page.locator('.op-cover');
+    await click(page, 1);
+    // The click waited to be known for single, as two clicks still do something.
+    await expect(cover).toHaveCount(1);
+    await click(page, 1);
+    await expect(cover).toHaveCount(0);
+    await expectTool(page, 'Select');
+    await click(page, 1);
+    await click(page, 1);
+    await expectTool(page, 'Pen');
+    await expect(cover).toHaveCount(0);
+  });
+
+  test('does nothing at a use set to nothing', async ({ page }) => {
+    await setButton(page, { 'Prep: click': 'Nothing', 'Prep: long press': 'Nothing' });
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await click(page, 1);
+    await pressButton(page, 1, 400, 300);
+    await page.waitForTimeout(700);
+    await letGo(page, 1, 400, 300);
+    await expect(ink(page)).toHaveCount(1);
+    await expectTool(page, 'Pen');
   });
 });
 

@@ -11,13 +11,18 @@
  * pens and sending their presses to the page is `epson-pens.ts`.
  *
  * The button on a pen's side, pressed part way through a stroke, drops the
- * stroke and nothing more. With no stroke under way:
+ * stroke and nothing more. Held with no stroke under way while the pen is
+ * swept along, it rubs out. Those two are fixed. What a click, two clicks
+ * and a long press do are settings, apart for teaching and for preparing:
+ * `pen-uses.ts` has them, and until one is changed they are
  *
  *                              preparing              teaching
- *   held, the pen swept along  rubs out               rubs out
  *   clicked                    undoes                 the pen's next colour
- *   clicked twice              undoes twice           swaps Pen and Select
+ *   clicked twice              nothing of its own     swaps Pen and Select
  *   held still                 swaps Pen and Select   undoes
+ *
+ * Where two clicks do nothing of their own, each click acts at once, so two
+ * of them while preparing undo twice.
  */
 
 import { flushSync } from 'svelte';
@@ -30,6 +35,8 @@ import type { Connected } from './epson-pens';
 import type { PenNumber } from './epson';
 import { PenClicks } from './pen-clicks';
 import type { Clicked } from './pen-clicks';
+import { PEN_SETTINGS_LISTED, actsAtOnce, penAction } from './pen-uses';
+import type { ButtonMode, PenAction } from './pen-uses';
 
 const CONNECTED: Record<Connected, string> = {
   both: 'Both Epson pens are connected.',
@@ -47,7 +54,10 @@ const WHICH_DISPLAY =
 const UNPLACED =
   'The Epson pens are there, but Chrome has not been allowed to see where the displays are, so the pens cannot be placed. Choose File > Connect Epson Pens, and allow it.';
 
-const epsonPens: Addon = ({ session, addFileMenuItem }) => {
+const epsonPens: Addon = ({ session, addFileMenuItem, addSettings, settingValue }) => {
+  // What the button does is the teacher's to choose, on the Settings screen, for as long as the pens are on.
+  addSettings(PEN_SETTINGS_LISTED);
+
   let toolBeforeErasing: ToolId | null = null;
   // The arrow from the pen or the highlighter, and from any other tool whichever of those two was last in hand.
   const swapPenAndSelect = (): void => session.setTool(session.tool === session.inkTool ? 'select' : session.inkTool);
@@ -66,14 +76,37 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
     session.setInkStyle(tool, { color: colours[(now + 1) % colours.length]!.value });
   };
 
-  // While teaching, a click waits to see whether a second follows it.
+  /** Carries out what a use of the button is set to do, for the pen whose button it was. */
+  const act = (action: PenAction, pen: PenNumber): void => {
+    switch (action) {
+      case 'nothing':
+        return;
+      case 'undo':
+        return session.undo();
+      case 'redo':
+        return session.redo();
+      case 'nextColour':
+        return nextColour(pen);
+      case 'swapPenAndSelect':
+        return swapPenAndSelect();
+      case 'nextPage':
+        return session.next();
+      case 'previousPage':
+        return session.previous();
+      case 'revealer':
+        return session.toggleRevealer();
+    }
+  };
+
+  // Where two clicks do something, a click waits to see whether a second follows it.
   const clicks = new PenClicks();
   let clickTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The mode the click that is waiting was made in. */
+  let clickedIn: ButtonMode = session.mode;
   const clicked = ({ pen, times }: Clicked): void => {
-    // A click that was waiting when teaching ended is dropped.
-    if (session.mode !== 'teach') return;
-    if (times === 2) swapPenAndSelect();
-    else nextColour(pen);
+    // A click that was waiting when the mode changed is dropped: it was meant by the other mode's settings.
+    if (session.mode !== clickedIn) return;
+    act(penAction(times === 2 ? 'twoClicks' : 'click', clickedIn, settingValue), pen);
   };
   const waitForClick = (): void => {
     if (clickTimer !== null) clearTimeout(clickTimer);
@@ -106,18 +139,18 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
       }
     },
     button: (did, pen) => {
-      if (session.mode !== 'teach') {
-        // Preparing, a click of the button undoes, and a long press swaps the pen for the arrow and back.
-        if (did === 'click') session.undo();
-        else swapPenAndSelect();
+      const mode: ButtonMode = session.mode;
+      if (did === 'long') {
+        act(penAction('longPress', mode, settingValue), pen);
         return;
       }
-      // Teaching, a long press undoes. A click is the pen's next colour, and two are the swap.
-      if (did === 'long') {
-        session.undo();
+      // With nothing set for two clicks there is nothing to wait for, and the click acts at once.
+      if (actsAtOnce(mode, settingValue)) {
+        act(penAction('click', mode, settingValue), pen);
         return;
       }
       for (const known of clicks.take(pen, performance.now())) clicked(known);
+      clickedIn = mode;
       waitForClick();
     },
     unplaced: () => session.showNotice(UNPLACED),
