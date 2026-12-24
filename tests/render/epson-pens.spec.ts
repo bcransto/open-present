@@ -69,20 +69,22 @@ async function fakeProjector(page: Page): Promise<void> {
       x: window.screenX + (window.outerWidth - window.innerWidth) / 2,
       y: window.screenY + window.outerHeight - window.innerHeight,
     });
+    /** The zoom the page is made out to be at: see `zoom` below. */
+    let zoomed = 1;
     // The display starts at the window's corner and is as many pixels each way as a pen counts to.
     const display = {
       label: 'EPSON PJ',
       get left() {
-        return (corner ?? guess()).x;
+        return zoomed === 1 ? (corner ?? guess()).x : window.screenX;
       },
       get top() {
-        return (corner ?? guess()).y;
+        return zoomed === 1 ? (corner ?? guess()).y : window.screenY;
       },
       width: 32767,
       height: 32767,
-      // As many of its own pixels to one of the desktop's as the window counts to one of the page's: the page is at 100%.
+      // As many of its own pixels to one of the desktop's as the window counts to one of the page's, at 100%.
       get devicePixelRatio() {
-        return window.devicePixelRatio;
+        return window.devicePixelRatio / zoomed;
       },
     };
 
@@ -138,6 +140,22 @@ async function fakeProjector(page: Page): Promise<void> {
         plug() {
           state.plugged = true;
           for (const device of devices) tell('usb connect', { device });
+        },
+        /**
+         * Makes the window out to be zoomed, in every way real Chrome was read to report one: the display counts
+         * fewer of its pixels to the window's, the page is fewer of its own pixels across and down, and a real
+         * mouse says it is that much further across the desktop than across the page. The page is not redrawn
+         * larger, so a pen's numbers are then the desktop's pixels, from the window's corner, and no longer the page's.
+         *
+         * @param panel how wide a panel of Chrome's is made out to be at the left of the page, in the desktop's pixels
+         */
+        zoom(by: number, panel = 0) {
+          zoomed = by;
+          const { innerWidth, innerHeight } = window;
+          Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => (innerWidth - panel) / by });
+          Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => innerHeight / by });
+          Object.defineProperty(MouseEvent.prototype, 'screenX', { configurable: true, get(this: MouseEvent) { return window.screenX + panel + this.clientX * by; } });
+          Object.defineProperty(MouseEvent.prototype, 'screenY', { configurable: true, get(this: MouseEvent) { return window.screenY + this.clientY * by; } });
         },
         /** One report from a pen, at a point of the window. */
         report(reportId: number, x: number, y: number, switches: number) {
@@ -254,6 +272,48 @@ test.describe("an Epson projector's pens", () => {
     expect(Math.abs(byPen.left - byMouse.left)).toBeLessThan(1);
     expect(Math.abs(byPen.right - byMouse.right)).toBeLessThan(1);
     expect(Math.round(byMouse.top - byPen.top)).toBe(100);
+  });
+
+  /** Where in the page a pen's press lands, the pen being at a place on the desktop. */
+  const landedIn =
+    (page: Page) =>
+    async (x: number, y: number): Promise<[number, number]> => {
+      const press = page.evaluate(
+        () =>
+          new Promise<[number, number]>((resolve) => {
+            const pressed = (event: PointerEvent): void => {
+              if (event.pointerType !== 'pen') return;
+              window.removeEventListener('pointerdown', pressed, true);
+              resolve([event.clientX, event.clientY]);
+            };
+            window.addEventListener('pointerdown', pressed, true);
+          }),
+      );
+      await pen(page, 1, 'down', x, y);
+      await pen(page, 1, 'gone', x, y);
+      return press;
+    };
+
+  test('land under the pen when the page is zoomed to 125%, before the mouse has said where the window is and after', async ({ page }) => {
+    await page.evaluate(() => (window as unknown as { __projector: { zoom(by: number): void } }).__projector.zoom(1.25));
+    const landed = landedIn(page);
+    // One of the page's pixels is one and a quarter of the desktop's, so 500 across the desktop is 400 across the page.
+    expect(await landed(500, 400)).toEqual([400, 320]);
+    await page.mouse.move(300, 200);
+    await page.mouse.move(310, 210);
+    expect(await landed(500, 400)).toEqual([400, 320]);
+    expect(await landed(100, 100)).toEqual([80, 80]);
+  });
+
+  test('are out by half of a panel Chrome has beside the page, until a real mouse over the page says where the page is', async ({ page }) => {
+    // A panel 100 of the desktop's pixels wide at the left of the page, at 125%.
+    await page.evaluate(() => (window as unknown as { __projector: { zoom(by: number, panel: number): void } }).__projector.zoom(1.25, 100));
+    const landed = landedIn(page);
+    // From the window's edges alone the panel is taken to be half on each side: 40 of the page's pixels out.
+    expect(await landed(500, 400)).toEqual([360, 320]);
+    await page.mouse.move(300, 200);
+    await page.mouse.move(310, 210);
+    expect(await landed(500, 400)).toEqual([320, 320]);
   });
 
   test('pick a tool by tapping its button', async ({ page }) => {
