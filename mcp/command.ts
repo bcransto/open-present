@@ -8,6 +8,7 @@
  */
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import type { ParseArgsOptionsConfig } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
 import { ChangeLog } from './change-log.ts';
@@ -120,13 +121,10 @@ export function withDashedFolder(args: string[]): string[] {
   return joined;
 }
 
-/** What was given on the command line, or a refusal that says what was wrong with it. */
-function given(args: string[]) {
+/** What a command was given on the command line, of the options it has, or a refusal that says what was wrong with it. */
+function given<O extends ParseArgsOptionsConfig>(args: string[], options: O) {
   try {
-    return parseArgs({
-      args: withDashedFolder(args),
-      options: OPTIONS,
-    }).values;
+    return parseArgs({ args: withDashedFolder(args), options }).values;
   } catch (error) {
     throw new UsageError(`${pageMessage(error)}\n\n${USAGE}`);
   }
@@ -160,23 +158,17 @@ const OPTIONS = {
   help: { type: 'boolean', short: 'h' },
 } as const;
 
+/** What the server was given on the command line. */
+type Given = ReturnType<typeof given<typeof OPTIONS>>;
+
 /** The options that installing the service has and the server has not. The rest of its options are the server's. */
 export const SERVICE_ONLY_OPTIONS = { node: { type: 'string' } } as const;
 
 /** The options of signing in. */
 const SIGN_IN_OPTIONS = { client: { type: 'string' }, 'sign-in': { type: 'string' }, 'drive-folder': { type: 'string' } } as const;
 
-/** What sign-in was given on the command line, or a refusal that says what was wrong with it. */
-function givenToSignIn(args: string[]) {
-  try {
-    return parseArgs({ args: withDashedFolder(args), options: SIGN_IN_OPTIONS }).values;
-  } catch (error) {
-    throw new UsageError(`${pageMessage(error)}\n\n${USAGE}`);
-  }
-}
-
 async function signingIn(args: string[], io: Io): Promise<void> {
-  const values = givenToSignIn(args);
+  const values = given(args, SIGN_IN_OPTIONS);
   const signInFile = resolve(values['sign-in'] ?? SIGN_IN_FILE);
   // A folder that is no id of Drive's is refused here, before anyone is sent to Google to sign in for it.
   const store =
@@ -214,7 +206,7 @@ export function logOf(args: string[]): LogFile | null {
  * there and calls none; given the Access team and application too, it calls
  * them for a request that Access signed in.
  */
-function tunnelOf(values: ReturnType<typeof given>, port: number): { host: string; port: number; access?: AccessCheck } | undefined {
+function tunnelOf(values: Given, port: number): { host: string; port: number; access?: AccessCheck } | undefined {
   const [host, team, audience] = [values['public-host'], values['access-team'], values['access-audience']];
   if ((host === undefined) !== (values['tunnel-port'] === undefined)) throw new UsageError(`--public-host and --tunnel-port go together: the tunnel is pointed at a port of its own.\n\n${USAGE}`);
   if ((team === undefined) !== (audience === undefined)) throw new UsageError(`--access-team and --access-audience go together.\n\n${USAGE}`);
@@ -236,7 +228,7 @@ export function publicHostOf(given: string): string {
 }
 
 /** The store of lessons asked for: a folder on this Mac, or one in Google Drive, which is looked at if it can be. */
-async function storeOf(values: ReturnType<typeof given>, lessonBytes: number, io: Io): Promise<{ store: LessonStore; called: string }> {
+async function storeOf(values: Given, lessonBytes: number, io: Io): Promise<{ store: LessonStore; called: string }> {
   if (values.lessons && values['drive-folder']) throw new UsageError(`Give --lessons or --drive-folder, not both.\n\n${USAGE}`);
   if (values.lessons) {
     const store = await FolderStore.open(resolve(values.lessons)).catch((error: unknown) => {
@@ -277,7 +269,7 @@ export async function command(args: string[], io: Io): Promise<Running | null> {
     await signingIn(args.slice(1), io);
     return null;
   }
-  const values = given(args);
+  const values = given(args, OPTIONS);
   if (values.help) {
     io.out(USAGE);
     return null;
