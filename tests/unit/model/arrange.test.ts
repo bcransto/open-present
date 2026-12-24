@@ -271,6 +271,14 @@ describe('limitMoveInClass', () => {
     expect(limitMoveInClass([[100, 800]], [0, 10], page)).toEqual([0, 0]);
     expect(limitMoveInClass([[100, 800]], [0, -500], page)).toEqual([0, -500]);
   });
+
+  it('takes a grip that is within half a hundredth of its limit to be at it, and does not move it the last hundredth', () => {
+    // The rest of the way is half a hundredth, which a move on the hundredths would make a whole one.
+    // A hair more than half, as the sums leave it: a turned object's grip is not on the hundredths.
+    expect(limitMoveInClass([[30.0050000001, 100]], [-50, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([[100, 761.9949999999]], [0, 50], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([[30.02, 100]], [-50, 0], page)).toEqual([-0.02, 0]);
+  });
 });
 
 describe('a drag while teaching, of a group with a member whose grip is further off the page than a drag would leave it', () => {

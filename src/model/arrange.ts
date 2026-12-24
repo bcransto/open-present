@@ -252,8 +252,11 @@ export function keptInReach(object: LessonObject, patch: ObjectPatch, page: Page
 
 /** A move along one way of the page, kept between the least and the most it may be, and put on the hundredths. */
 function cutShort(wanted: number, least: number, most: number): number {
-  // What is already past a limit is not taken further out, and can come back.
-  return saved(Math.min(Math.max(wanted, Math.min(least, 0)), Math.max(most, 0)));
+  // What is already past a limit is not taken further out, and can come back. What is within half a
+  // hundredth of a limit is at it: the rest of the way would round to a whole hundredth, and take
+  // it as far past the limit as it was short of it, once, on a drag that should move nothing.
+  const room = (limit: number): number => (Math.abs(limit) <= ROUNDED_BY ? 0 : limit);
+  return saved(Math.min(Math.max(wanted, Math.min(room(least), 0)), Math.max(room(most), 0)));
 }
 
 /**

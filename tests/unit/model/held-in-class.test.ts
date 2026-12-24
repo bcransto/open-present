@@ -167,11 +167,12 @@ describe('whatever a drag while teaching leaves on the page', () => {
           expect(whereTaken(object, page()), `${JSON.stringify(object)} after ${dragged.join(', ')} was dragged by ${dx}, ${dy}`).not.toBeNull();
           checked += 1;
         }
-        // Pushed as far as it will go that way, it is still picked up.
+        // Pushed as far as it will go that way, it is still picked up, and pushed again it goes no further.
         const push: Point = [Math.sign(dx) * 5000, Math.sign(dy) * 5000];
         const pushed = edit.moveInClass(page(), dragged, push[0], push[1], measureText);
         if (pushed) doc.execute(pushed);
         for (const object of page().objects) expect(whereTaken(object, page()), `${JSON.stringify(object)} after ${dragged.join(', ')} was pushed by ${push.join(', ')}`).not.toBeNull();
+        expect(edit.moveInClass(page(), dragged, push[0], push[1], measureText), `${dragged.join(', ')} pushed by ${push.join(', ')} a second time`).toBeNull();
       }
     }
     expect(checked).toBeGreaterThan(2500);
