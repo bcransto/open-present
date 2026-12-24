@@ -50,6 +50,14 @@ describe('the MCP server from the command line', () => {
     expect((await run('--drive-folder', '-h')).err).toContain("Option '--drive-folder' argument is ambiguous.");
   });
 
+  it('signs in for a Drive folder whose id begins with a dash, given the same way', async () => {
+    // It gets as far as asking for the client file, which is past reading what it was given.
+    const dashed = await run('sign-in', '--drive-folder', '-abc_D-1', '--sign-in', join(place, 'none.json'));
+    expect(dashed.code).toBe(1);
+    expect(dashed.err).toContain('say which client file from Google to sign in with');
+    expect(dashed.err).not.toContain('ambiguous');
+  });
+
   it('does not start on Drive without a sign-in, or with one that others could read, and says what to do', async () => {
     const changes = join(place, 'changes.log');
     const none = await run('--drive-folder', 'abc', '--changes', changes, '--sign-in', join(place, 'none.json'));
