@@ -519,6 +519,32 @@ test.describe("an Epson projector's pens", () => {
     await expectTool(page, 'Pen');
   });
 
+  test('keep a stroke under way when another app comes to the front, and go on drawing while it is there', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    await pen(page, 1, 'down', box.x + 100, box.y + 100);
+    await pen(page, 1, 'down', box.x + 200, box.y + 100);
+    await expect(page.locator('.op-ink-drawing')).toHaveCount(1);
+    // The window stops being the one in front, as Chrome tells the page of it, and is still what the projector shows.
+    await page.evaluate(() => void window.dispatchEvent(new Event('blur')));
+    await expect(page.locator('.op-ink-drawing')).toHaveCount(0);
+    await expect(ink(page)).toHaveCount(1);
+    const place = await placeOf(page, ink(page).locator('path'));
+    expect(place.right).toBeGreaterThan(198);
+    expect(place.right).toBeLessThan(208);
+
+    // The pen was on the wall all along, and goes on with nothing until it has lifted.
+    await pen(page, 1, 'down', box.x + 300, box.y + 100);
+    await expect(ink(page)).toHaveCount(1);
+    await pen(page, 1, 'gone', box.x + 300, box.y + 100);
+    // With the other app still in front, the pens work as ever: a stroke, and a click of the button.
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(2);
+    await pressButton(page, 1, 400, 300);
+    await letGo(page, 1, 400, 300);
+    await expect(ink(page)).toHaveCount(1);
+  });
+
   test('do not answer to the second pen’s button while the first is drawing', async ({ page }) => {
     await page.keyboard.press('b');
     await penStroke(page, 1, [100, 100], [300, 100]);

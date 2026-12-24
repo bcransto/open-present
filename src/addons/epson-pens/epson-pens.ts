@@ -480,11 +480,16 @@ export class EpsonPens {
       },
       { signal },
     );
-    // A key let go while another window is in front is never heard of.
+    // Another app, or another window, has come to the front. The pens go on working, as this window may still be what
+    // the projector shows. But the Mac's attention has moved, and a stroke under way is ended where it had reached
+    // and kept, with the pen to lift before it starts another.
     window.addEventListener(
       'blur',
       () => {
+        // A key let go while another window is in front is never heard of.
         this.#keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+        this.#rules.cutShort(performance.now());
+        this.#setAlarm();
       },
       { signal },
     );

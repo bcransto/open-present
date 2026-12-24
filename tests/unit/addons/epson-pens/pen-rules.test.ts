@@ -327,7 +327,39 @@ describe('a stroke cut short', () => {
     expect(rules.wakeAt).toBeNull();
     expect(only(seen, 'pointerup')).toEqual(['pointerup pen1 10,10']);
   });
+
+  it('is kept when it is cut short at once, as when another app comes to the front, and so is what was rubbed out', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.take(at(1, 50, 10, 'down'), 10);
+    rules.cutShort(20);
+    expect(seen.at(-1)).toBe('pointerup pen1 50,10');
+    expect(rules.busy).toBeNull();
+    rules.take(at(1, 60, 10, 'down'), 30);
+    expect(only(seen, 'pointerdown')).toHaveLength(1);
+
+    rules.take(at(1, 60, 10, 'gone'), 40);
+    rules.take(at(1, 10, 10, 'near'), 50);
+    rules.take(at(1, 10, 10, 'held'), 60);
+    rules.take(at(1, 100, 10, 'held'), 70);
+    rules.cutShort(80);
+    expect(seen.slice(-3)).toEqual(['pointerup pen1 100,10', 'click pen1 100,10', 'rubbed out']);
+    expect(rules.busy).toBeNull();
+    expect(rules.wakeAt).toBeNull();
+  });
+
+  it('by nothing at all when no pen is in the middle of anything, and a button being held is given up with no click', () => {
+    const { rules, seen } = board();
+    rules.cutShort(0);
+    rules.take(at(1, 10, 10, 'near'), 10);
+    rules.take(at(1, 10, 10, 'held'), 20);
+    rules.cutShort(30);
+    rules.take(at(1, 10, 10, 'near'), 40);
+    expect(seen.filter((line) => !line.startsWith('pointermove'))).toEqual([]);
+    expect(rules.busy).toBeNull();
+  });
 });
+
 
 describe('a pen that is another window’s to answer to', () => {
   it('is not listened to here until its tip has been up long enough to have really lifted', () => {

@@ -191,15 +191,16 @@ export class PenRules<T> {
     const holder = this.#button.heldBy;
     if (holder !== null && this.#button.due(now) === 'long') this.#does.button('long', holder);
     const heard = this.#heard;
-    if (heard && now - heard.at >= SILENT) this.#cutShort(now);
+    if (heard && now - heard.at >= SILENT) this.cutShort(now);
   }
 
   /**
    * Ends whatever a pen was in the middle of, with what was drawn, dragged or
-   * rubbed out kept as far as it had got. The pen went without saying so:
-   * whatever it does next, it starts again.
+   * rubbed out kept as far as it had got: when the pen went without saying
+   * so, and when whoever owns this can no longer follow it, as when another
+   * app comes to the front. Whatever the pen does next, it starts again.
    */
-  #cutShort(now: number): void {
+  cutShort(now: number): void {
     const heard = this.#heard;
     if (!heard) return;
     this.#heard = null;
