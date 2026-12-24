@@ -291,7 +291,7 @@ test.describe('a pinch on the trackpad', () => {
     // And the same pinch back ends where it began.
     await pinch(page, at, 20, 5);
     await expect(percent(page)).toHaveText('100%');
-    expect((await pagePointAt(page, ...at))[0]).toBeCloseTo(200, 0);
+    expect((await pagePointAt(page, ...at))[0]).toBeCloseTo(before[0], 0);
   });
 
   test('in many small turns, as fingers make one, does not let the page creep under the pointer', async ({ page }) => {
