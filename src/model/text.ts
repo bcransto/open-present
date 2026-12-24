@@ -1,5 +1,4 @@
 import type { TextAlign, TextObject } from '../format';
-import { KEEP_ON_PAGE } from './arrange';
 import { A_PICKED_COLOUR, isPickedColour } from './colour';
 import { saved } from './hundredths';
 import { NARROWEST_TEXT_BOX } from './kinds';
@@ -81,6 +80,9 @@ export function hugWidth(measured: number): number {
   return Math.max(1, Math.ceil(measured * 100) / 100);
 }
 
+/** How far inside the page's right and bottom edges the corner of a new text box is kept, in points, so that some of the box is on the page. */
+const CORNER_ON_PAGE = 10;
+
 /** Keeps a box's top-left corner on the page, so it cannot be dragged out of reach. */
 export function keepOnPage(
   x: number,
@@ -88,7 +90,7 @@ export function keepOnPage(
   pageSize: readonly [number, number],
 ): [x: number, y: number] {
   const clamp = (value: number, max: number): number => Math.min(Math.max(value, 0), Math.max(0, max));
-  return [clamp(x, pageSize[0] - KEEP_ON_PAGE), clamp(y, pageSize[1] - KEEP_ON_PAGE)];
+  return [clamp(x, pageSize[0] - CORNER_ON_PAGE), clamp(y, pageSize[1] - CORNER_ON_PAGE)];
 }
 
 /**

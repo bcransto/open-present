@@ -36,11 +36,8 @@ export interface Move {
 export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 export type Axis = 'horizontal' | 'vertical';
 
-/**
- * How much of an object must stay on the page where it has to stay on it, in points: a new text box,
- * which starts on the page, and anything dragged while teaching, when nothing off the page is seen.
- */
-export const KEEP_ON_PAGE = 10;
+/** How much of an object dragged while teaching must stay short of the page's right and bottom edges, in points. */
+const KEEP_ON_PAGE = 10;
 
 /**
  * How far from its page an object may be while a lesson is prepared: the rectangle that the one it
