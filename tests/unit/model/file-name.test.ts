@@ -1,12 +1,21 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LESSON_EXTENSION, fileNameFor, isLessonFileName } from '../../../src/model';
+import { LESSON_EXTENSION, fileNameFor, isLessonFileName, withoutLessonExtension } from '../../../src/model';
 
 describe('a lesson file, by its name', () => {
   it('ends in .op, in capitals or not, and is not told by anything else in its name', () => {
     expect(LESSON_EXTENSION).toBe('.op');
     for (const name of ['Energy.op', 'Energy.OP', 'Chapter 1.2.op', '.op']) expect(isLessonFileName(name), name).toBe(true);
     for (const name of ['Energy', 'Energy.txt', 'Energy.op.txt', 'op', 'Energy.opx', '']) expect(isLessonFileName(name), name).toBe(false);
+  });
+
+  it('loses that ending, in capitals or not, when it is asked for without it, and any other name is left as it is', () => {
+    expect(withoutLessonExtension('Energy.op')).toBe('Energy');
+    expect(withoutLessonExtension('Energy.OP')).toBe('Energy');
+    expect(withoutLessonExtension('Chapter 1.2.op')).toBe('Chapter 1.2');
+    expect(withoutLessonExtension('Energy.op.op')).toBe('Energy.op');
+    expect(withoutLessonExtension('.op')).toBe('');
+    for (const name of ['Energy', 'Energy.txt', 'Energy.op.txt', 'op', 'Energy.opx', '']) expect(withoutLessonExtension(name), name).toBe(name);
   });
 });
 

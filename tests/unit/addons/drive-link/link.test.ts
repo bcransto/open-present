@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askedFor, isLesson, namingFile } from '../../../../src/addons/drive-link/link';
+import { askedFor, namingFile } from '../../../../src/addons/drive-link/link';
 
 describe('a Drive link', () => {
   it('names a Drive file by its ID', () => {
@@ -61,15 +61,6 @@ describe('what Google Drive opens the app with', () => {
   it('is taken off the address when the file is named the app’s own way', () => {
     expect(namingFile(`${fromDrive({ ids: ['one'], action: 'open' })}&x=1`, 'one')).toBe('?x=1&drive_id=one');
     expect(namingFile(fromDrive({ action: 'create' }), null)).toBe('');
-  });
-});
-
-describe('a lesson’s name in Drive', () => {
-  it('ends in .op, in either case', () => {
-    expect(isLesson('Cells.op')).toBe(true);
-    expect(isLesson('CELLS.OP')).toBe(true);
-    expect(isLesson('Cells.pdf')).toBe(false);
-    expect(isLesson('op')).toBe(false);
   });
 });
 

@@ -70,8 +70,3 @@ export function namingFile(search: string, id: string | null): string {
   const left = query.toString();
   return left === '' ? '' : `?${left}`;
 }
-
-/** Whether a name is a lesson's, as Drive gives it. */
-export function isLesson(name: string): boolean {
-  return /\.op$/i.test(name);
-}

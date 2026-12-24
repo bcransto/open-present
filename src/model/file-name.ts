@@ -11,6 +11,11 @@ export function isLessonFileName(fileName: string): boolean {
   return fileName.toLowerCase().endsWith(LESSON_EXTENSION);
 }
 
+/** A lesson file's name without its ending, and any other name as it is: `Energy.OP` gives `Energy`. */
+export function withoutLessonExtension(fileName: string): string {
+  return isLessonFileName(fileName) ? fileName.slice(0, -LESSON_EXTENSION.length) : fileName;
+}
+
 /**
  * Characters a file name cannot hold on macOS or Windows; control characters
  * and the line and paragraph separators; and characters that cannot be seen

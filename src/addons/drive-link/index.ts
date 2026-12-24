@@ -40,14 +40,14 @@
 import type { Addon } from '..';
 import type { SettingsPlace } from '../../settings/place';
 import { LessonFormatError, readLessonFile, writeLessonFile } from '../../format';
-import { fileNameFor, titleFromFileName } from '../../model';
+import { fileNameFor, isLessonFileName, titleFromFileName, withoutLessonExtension } from '../../model';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere } from '../../ui/elsewhere';
 import { about, contents, create, replace } from './drive';
 import type { DriveFile, Fetch, Refusal } from './drive';
 import { CLIENT_ID, DOMAIN, SCOPE } from './google';
 import { whenKeptElsewhere } from './lesson-watch.svelte';
-import { askedFor, isLesson, namingFile } from './link';
+import { askedFor, namingFile } from './link';
 import { chooseFolder, chooseLesson, PickerError } from './picker';
 import { SETTINGS_NAME, readSettings, writeSettings } from './settings-file';
 import { returnAddress, signInReturned, signInUrl } from './sign-in';
@@ -218,7 +218,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     try {
       const typed = window.prompt('Save to Google Drive as:', session.name);
       if (typed === null) return;
-      const name = fileNameFor(typed.replace(/\.op$/i, ''));
+      const name = fileNameFor(withoutLessonExtension(typed));
       const folder = await chooseFolder(token, name);
       if (!folder || stopped) return;
 
@@ -361,7 +361,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
       return;
     }
     const { file } = found;
-    if (!isLesson(file.name)) {
+    if (!isLessonFileName(file.name)) {
       session.showNotice(`“${file.name}” is not an OpenPresent lesson.`);
       return;
     }
