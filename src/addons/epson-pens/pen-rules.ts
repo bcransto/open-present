@@ -23,8 +23,11 @@
  * rubbing out. So the tip has lifted only once it has been up for `LIFTED`.
  * The same wait swallows a button that bounces.
  *
- * Every hold of the button ends: when it is let go, when the pen leaves the
- * screen, when the projector is unplugged, and when the pen goes silent.
+ * Every hold of the button ends, and every stroke: when the button is let
+ * go or the tip lifts, when the pen leaves the screen, when the projector is
+ * unplugged, and when the pen goes silent. A pen that goes silent part way
+ * through a stroke was not seen to lift, so the stroke is ended where it had
+ * reached and kept, and the pen must lift before it starts another.
  *
  * Like the two files it uses, this touches nothing in the browser and takes
  * the time from whoever calls it. A pen that is still may send nothing, so
@@ -43,9 +46,10 @@ import type { Surface } from './pen-pointer';
  */
 export const LIFTED = 80;
 /**
- * How long, in milliseconds, a pen with its button held may send nothing
- * before the hold is given up. A pen in range reports about a hundred times
- * a second, so this is a pen that has gone without saying so.
+ * How long, in milliseconds, a pen that is pressed or has its button held
+ * may send nothing before what it was doing is ended. A pen in range reports
+ * about a hundred times a second, so this is a pen that has gone without
+ * saying so.
  */
 export const SILENT = 2000;
 
@@ -83,7 +87,7 @@ export class PenRules<T> {
   #erasing = false;
   /** Pens that must lift before they are listened to, each with when its tip was last seen to come up. */
   readonly #resting = new Map<PenNumber, number | null>();
-  /** The latest from the pen whose button is held, and when it came. */
+  /** The latest from the pen that is pressed or has its button held, and when it came. */
   #heard: { pen: PenPlaced; at: number } | null = null;
 
   /**
@@ -114,9 +118,14 @@ export class PenRules<T> {
       return;
     }
     if (this.#stillResting(pen, now)) return;
+    this.#take(pen, now);
+    // While it is in the middle of something, the pen is listened for: see `wake`.
+    this.#heard = this.busy === pen.pen ? { pen, at: now } : null;
+  }
 
+  /** Gives a report from the pen whose turn it is to its tip or to its button. */
+  #take(pen: PenPlaced, now: number): void {
     if (this.#erasing) {
-      this.#heard = { pen, at: now };
       this.#button.take(pen, now);
       // The pen rubs out for as long as its button is held, touching the screen or not.
       if (this.#button.dragging) this.#pointer.take({ ...pen, tip: true }, now);
@@ -139,7 +148,6 @@ export class PenRules<T> {
     const wasHeld = this.#button.held;
     const did = this.#button.take(pen, now);
     if (!this.#button.held) {
-      this.#heard = null;
       if (!wasHeld) {
         this.#pointer.take(pen, now);
         return;
@@ -150,7 +158,6 @@ export class PenRules<T> {
       if (did === 'click' || did === 'long') this.#does.button(did, pen.pen);
       return;
     }
-    this.#heard = { pen, at: now };
     if (did === 'drag') {
       this.#rubOut(pen, now);
       return;
@@ -173,7 +180,7 @@ export class PenRules<T> {
 
   /** When `wake` next has something to do, if it will. */
   get wakeAt(): number | null {
-    if (!this.#button.held || !this.#heard) return null;
+    if (!this.#heard) return null;
     const silent = this.#heard.at + SILENT;
     const due = this.#button.dueAt;
     return due === null ? silent : Math.min(due, silent);
@@ -182,15 +189,24 @@ export class PenRules<T> {
   /** Does what the clock alone brings about: a button held long enough, and a pen gone silent. */
   wake(now: number): void {
     const holder = this.#button.heldBy;
-    if (holder === null) return;
-    if (this.#button.due(now) === 'long') this.#does.button('long', holder);
+    if (holder !== null && this.#button.due(now) === 'long') this.#does.button('long', holder);
     const heard = this.#heard;
-    if (!heard || now - heard.at < SILENT) return;
-    // The pen went without saying so. Whatever it does next, it starts again.
-    this.#button.lose();
+    if (heard && now - heard.at >= SILENT) this.#cutShort(now);
+  }
+
+  /**
+   * Ends whatever a pen was in the middle of, with what was drawn, dragged or
+   * rubbed out kept as far as it had got. The pen went without saying so:
+   * whatever it does next, it starts again.
+   */
+  #cutShort(now: number): void {
+    const heard = this.#heard;
+    if (!heard) return;
     this.#heard = null;
+    this.#button.lose();
     this.#resting.set(heard.pen.pen, null);
     if (this.#erasing) this.#rubbedOut(heard.pen, now);
+    else this.#pointer.end();
   }
 
   /**

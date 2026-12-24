@@ -494,6 +494,31 @@ test.describe("an Epson projector's pens", () => {
     await expect(ink(page)).toHaveCount(1);
   });
 
+  test('keep a stroke the pen went silent in the middle of, ended where it had reached, and draw again once lifted', async ({ page }) => {
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    await pen(page, 1, 'down', box.x + 100, box.y + 100);
+    await pen(page, 1, 'down', box.x + 200, box.y + 100);
+    await expect(page.locator('.op-ink-drawing')).toHaveCount(1);
+    // Nothing more is heard from the pen, as when someone stands in the projector's way. Two seconds on, the stroke is ended.
+    await expect(page.locator('.op-ink-drawing')).toHaveCount(0, { timeout: 4000 });
+    await expect(ink(page)).toHaveCount(1);
+    const place = await placeOf(page, ink(page).locator('path'));
+    expect(place.left).toBeLessThan(102);
+    expect(place.right).toBeGreaterThan(198);
+    expect(place.right).toBeLessThan(208);
+
+    // Heard of again with its tip still down, it goes on with nothing.
+    await pen(page, 1, 'down', box.x + 300, box.y + 100);
+    await pen(page, 1, 'down', box.x + 400, box.y + 100);
+    await expect(ink(page)).toHaveCount(1);
+    await pen(page, 1, 'gone', box.x + 400, box.y + 100);
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(2);
+    // And nothing was undone or put down: the pen is still the pen.
+    await expectTool(page, 'Pen');
+  });
+
   test('do not answer to the second pen’s button while the first is drawing', async ({ page }) => {
     await page.keyboard.press('b');
     await penStroke(page, 1, [100, 100], [300, 100]);

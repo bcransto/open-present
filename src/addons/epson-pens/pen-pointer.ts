@@ -168,6 +168,22 @@ export class PenPointer<T> {
     else this.#tap = { pen: pen.pen, target: clicked, x: upX, y: upY, at: now };
   }
 
+  /**
+   * Ends a press under way where the pen had reached, as when the pen goes
+   * silent part way through a stroke. Whatever was being drawn or dragged is
+   * kept. Nothing is clicked: the pen was never seen to lift, and a button is
+   * not pressed by a pen that went away.
+   */
+  end(): void {
+    const press = this.#press;
+    if (!press) return;
+    this.#press = null;
+    this.#tap = null;
+    // A pen that never left its steady spot is let go where it was pressed, as when it lifts.
+    const last = press.steadied ? press : (this.#last.get(press.pen) ?? press);
+    this.#surface.send('pointerup', this.#surface.under(last.x, last.y), { pen: press.pen, clientX: last.x, clientY: last.y, pressed: false });
+  }
+
   /** Gives up a press under way, as when the projector is unplugged. Whatever was being drawn or dragged is dropped. */
   lose(): void {
     const press = this.#press;

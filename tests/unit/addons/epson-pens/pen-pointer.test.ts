@@ -201,3 +201,34 @@ describe('what a pen sends in place of a mouse', () => {
     expect(page.sent).toHaveLength(3);
   });
 });
+
+describe('a press cut short, with the pen never seen to lift', () => {
+  it('is let go where the pen had reached, so that what was drawn is kept, and nothing is clicked', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 10, 10, 'down'), 0);
+    pointer.take(at(1, 30, 40, 'down'), 10);
+    pointer.end();
+    expect(page.sent.slice(-2)).toEqual(['pointermove - pen1 30,40 pressed', 'pointerup page pen1 30,40']);
+    expect(pointer.pressed).toBe(false);
+    // The tip is heard of again, still down. That is a new press, which is for whoever owns this to keep out.
+    pointer.take(at(1, 30, 40, 'near'), 20);
+    expect(page.sent.filter((line) => line.startsWith('click'))).toEqual([]);
+  });
+
+  it('is let go where it was pressed if the pen never left its steady spot, and presses no button', () => {
+    const page = strip('button');
+    const pointer = new PenPointer(page);
+    pointer.take(at(1, 10, 10, 'down'), 0);
+    pointer.take(at(1, 10 + STEADY, 10, 'down'), 10);
+    pointer.end();
+    expect(page.sent).toEqual(['pressing button', 'pointerdown button pen1 10,10 pressed', 'pointerup button pen1 10,10']);
+  });
+
+  it('is nothing at all with no press under way', () => {
+    const page = strip('page');
+    const pointer = new PenPointer(page);
+    pointer.end();
+    expect(page.sent).toEqual([]);
+  });
+});

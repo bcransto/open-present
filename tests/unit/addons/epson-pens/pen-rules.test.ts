@@ -281,6 +281,54 @@ describe('a hold of the button', () => {
   });
 });
 
+describe('a stroke cut short', () => {
+  it('is kept, ended where it had reached, once the pen has said nothing for two seconds', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.take(at(1, 50, 10, 'down'), 10);
+    expect(rules.wakeAt).toBe(10 + SILENT);
+    // Woken early, as for some other reason, it is left alone.
+    rules.wake(10 + SILENT - 1);
+    expect(rules.busy).toBe(1);
+    rules.wake(10 + SILENT);
+    expect(seen).toEqual(['pointerdown pen1 10,10', 'pointermove pen1 50,10', 'pointerup pen1 50,10']);
+    expect(rules.busy).toBeNull();
+    expect(rules.wakeAt).toBeNull();
+  });
+
+  it('is not gone on with when the pen is heard of again still down, and the pen draws once it has lifted', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.wake(SILENT);
+    rules.take(at(1, 60, 10, 'down'), SILENT + 500);
+    rules.take(at(1, 90, 10, 'down'), SILENT + 510);
+    expect(only(seen, 'pointerdown')).toHaveLength(1);
+    rules.take(at(1, 90, 10, 'gone'), SILENT + 520);
+    rules.take(at(1, 90, 10, 'down'), SILENT + 530);
+    expect(only(seen, 'pointerdown')).toHaveLength(2);
+  });
+
+  it('leaves the other pen free, where it was kept out before', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.wake(SILENT);
+    rules.take(at(2, 300, 300, 'down'), SILENT + 10);
+    expect(seen.at(-1)).toBe('pointerdown pen2 300,300');
+  });
+
+  it('is counted silent from the last report, each one putting the two seconds off', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.take(at(1, 10, 10, 'down'), 1500);
+    expect(rules.wakeAt).toBe(1500 + SILENT);
+    rules.wake(SILENT);
+    expect(rules.busy).toBe(1);
+    rules.take(at(1, 10, 10, 'gone'), 1600);
+    expect(rules.wakeAt).toBeNull();
+    expect(only(seen, 'pointerup')).toEqual(['pointerup pen1 10,10']);
+  });
+});
+
 describe('a pen that is another window’s to answer to', () => {
   it('is not listened to here until its tip has been up long enough to have really lifted', () => {
     const { rules, seen } = board();
