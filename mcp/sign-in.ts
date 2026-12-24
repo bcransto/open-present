@@ -52,7 +52,7 @@ export interface SignInOptions {
 }
 
 /** The client the server signs in as, from the file Google gives for it. */
-export async function readClient(path: string): Promise<{ clientId: string; clientSecret: string }> {
+async function readClient(path: string): Promise<{ clientId: string; clientSecret: string }> {
   const about = await stat(path).catch(() => {
     throw new UsageError(`There is no client file at ${path}.`);
   });

@@ -18,7 +18,7 @@ import type { IncomingMessage } from 'node:http';
  * than a few levels, and the request wraps what a tool takes in three more:
  * this leaves room enough, and is far from where anything runs short.
  */
-export const DEEPEST = 32;
+const DEEPEST = 32;
 
 /** Why a request was turned away, said plainly, with the HTTP status to answer it with. */
 export class Refused extends Error {

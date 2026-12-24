@@ -27,7 +27,7 @@ export type AskEngine = <T>(use: (engine: Engine) => Promise<T>) => Promise<T>;
 export const STOPPING = 'The server is stopping, so this was not done. Ask again once it is running.';
 
 /** A turn that ran past its time. It is told to the caller as a refusal, in plain words, and logged. */
-export class TooLong extends UsageError {}
+class TooLong extends UsageError {}
 
 export class EngineKeeper {
   private engine: Promise<Engine> | null = null;

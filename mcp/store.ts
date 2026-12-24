@@ -25,7 +25,7 @@ export interface StoredLesson {
 }
 
 /** A lesson as it was saved or read: which version of it that was. */
-export interface SavedLesson extends StoredLesson {
+interface SavedLesson extends StoredLesson {
   /** Which version of the lesson this is: it changes whenever the lesson does. */
   revision: string;
 }
