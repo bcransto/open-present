@@ -56,7 +56,9 @@ const MOST_PINCHED = 22.5;
  */
 export function zoomPinched(zoom: number, deltaY: number): number {
   const moved = Math.min(Math.max(deltaY, -MOST_PINCHED), MOST_PINCHED);
-  return limitZoom(zoom * Math.exp(-moved / 100));
+  const pinched = limitZoom(zoom * Math.exp(-moved / 100));
+  // What reads 100% is the page fitted, and laid out as fitted: not a page a hair off it with ground to scroll over.
+  return percentOf(pinched) === percentOf(FITTED) ? FITTED : pinched;
 }
 
 /** A zoom as it is shown: a whole percent of the fitted size. */

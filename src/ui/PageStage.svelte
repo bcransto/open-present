@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { Workbench } from '../tools/workbench';
   import { PageView } from '../view/page-view';
-  import { zoomPinched } from '../view/zoom';
+  import { FITTED, zoomPinched } from '../view/zoom';
   import ZoomControl from './ZoomControl.svelte';
   import type { Session } from './session.svelte';
 
@@ -53,12 +53,19 @@
     // whole window, so it is never left to, wherever in the window the
     // pointer is: over a panel or the top bar, and while teaching, where the
     // page stays fitted, it does nothing at all.
+    //
+    // A slow pinch comes in turns too small to take the page off fitted, each
+    // of which reads 100% and so is fitted still. They are kept until
+    // together they are enough.
+    let owed = 0;
     const onWheel = (event: WheelEvent): void => {
       if (!event.ctrlKey) return;
       event.preventDefault();
       const overPage = event.target instanceof Node && created.viewport.contains(event.target);
-      const zoom = zoomPinched(session.zoom, event.deltaY);
-      if (session.mode !== 'prep' || !overPage || zoom === session.zoom) return;
+      if (session.mode !== 'prep' || !overPage) return;
+      const zoom = zoomPinched(session.zoom, owed + event.deltaY);
+      owed = zoom === session.zoom && zoom === FITTED ? owed + event.deltaY : 0;
+      if (zoom === session.zoom) return;
       created.zoomAbout(event.clientX, event.clientY);
       session.setZoom(zoom);
     };

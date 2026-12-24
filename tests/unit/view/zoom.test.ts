@@ -168,3 +168,17 @@ describe('scrollKeeping', () => {
     expect(scrollKeeping(placed, [1000, 700], [700, 600], [10, 10])).toEqual([0, 0]);
   });
 });
+
+describe('a pinch that ends at what reads 100%', () => {
+  it('is the page fitted, so that 100% is never a page laid out as zoomed', () => {
+    expect(zoomPinched(1.02, 1.6)).toBe(FITTED);
+    expect(zoomPinched(0.98, -1.7)).toBe(FITTED);
+    expect(zoomPinched(FITTED, -0.3)).toBe(FITTED);
+    expect(zoomPinched(FITTED, 0.4)).toBe(FITTED);
+  });
+
+  it('is not, a hair further either way', () => {
+    expect(zoomPinched(FITTED, -0.6)).toBeGreaterThan(1.005);
+    expect(zoomPinched(FITTED, 0.6)).toBeLessThan(0.995);
+  });
+});

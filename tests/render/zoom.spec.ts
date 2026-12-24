@@ -282,6 +282,21 @@ test.describe('a pinch on the trackpad', () => {
     expect(Math.abs(under[1] - 300)).toBeLessThan(2);
   });
 
+  test('made slowly, in turns too small to read as more than 100% each, still zooms the page', async ({ page }) => {
+    const at = await pointOnScreen(page, 200, 150);
+    await pinch(page, at, -0.3, 1);
+    await expect(percent(page)).toHaveText('100%');
+    await expect(viewport(page)).not.toHaveAttribute('data-zoomed');
+    await pinch(page, at, -0.3, 1);
+    await expect(percent(page)).toHaveText('101%');
+    await expect(viewport(page)).toHaveAttribute('data-zoomed');
+    // Back to what reads 100% is the page fitted, laid out as fitted.
+    await pinch(page, at, 0.8, 1);
+    await expect(percent(page)).toHaveText('100%');
+    await expect(viewport(page)).not.toHaveAttribute('data-zoomed');
+    await expect(zoomButton(page, 'Fit')).toBeDisabled();
+  });
+
   test('over a panel, the top bar or the zoom control zooms nothing, and is not left to the browser there either', async ({ page }) => {
     const wheels = await noteWheels(page);
     for (const over of [layers(page), page.locator('header'), zoomControl(page), toolButton(page, 'Pen')]) {
