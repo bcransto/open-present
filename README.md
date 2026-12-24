@@ -54,33 +54,39 @@ answers. After any of these, the page you see is the one
 you would expect: a new or copied page, the page you moved, or the page that took the place of one
 you deleted. Undo brings a deleted page back and shows it.
 
-**Zoom.** In Prep the page can be drawn bigger or smaller than fitted. The control in the bottom
-right corner of the page area has a minus button, how big the page is drawn, a plus button, and
+**Zoom.** In Prep the page can be drawn bigger or smaller than fitted. The control at the bottom
+right corner of the page area, in a strip of its own under the page so that it is never over any
+part of the page, has a minus button, how big the page is drawn, a plus button, and
 Fit. The size is a percent of the page fitted to its area, so 100% is fitted in any window, and the
 buttons step through 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600 and 800: a quarter of
-fitted to eight times. `⌥⌘+`, `⌥⌘−` and `⌥⌘0` are the same three buttons. Command alone with those
+fitted to eight times. `⌥⌘+`, `⌥⌘−` and `⌥⌘0` are the same three buttons, on the main keys or on
+the numeric keypad. Command alone with those
 keys is left to the browser, which zooms the whole window with them. Two fingers pinching on the
 trackpad zoom the page to any size between, about the pointer: whatever is under the pointer stays
-under it. The buttons and the keys zoom about the middle of the page area.
+under it. A pinch that ends at what reads 100% is the page fitted. The buttons and the keys zoom
+about the middle of the page area.
 
 A page that is zoomed scrolls both ways, with two fingers or the mouse's wheel, over the grey
 round it: enough of it to reach anything left off the page, and half a page more. A drag with
 Space held moves the page in any tool, as the Hand tool's drag does, and draws, picks up and
 selects nothing. Space is taken for that only while the pointer is over the page area, and never
-while a text box is being typed in, where it is a space. Everything done on the page is done under
+while a text box is being typed in, where it is a space, nor when the keyboard was taken to a
+button by Tab, which Space then presses as usual. Everything done on the page is done under
 the pointer at any size and wherever the page is scrolled to: a drag, a handle, a crop, a stroke.
 What is measured in screen pixels stays so: a handle's size, and how near a drag is pulled into line.
 
 The zoom is no part of a lesson and is remembered nowhere. Every lesson opens fitted. Turning the
 page keeps the zoom, with the same part of the page in the middle. Teach always fits the page: going
 to Teach fits it, and coming back to Prep finds it zoomed and scrolled as it was left. A pinch
-while teaching does nothing, and is never left to the browser, which would magnify the whole window.
+while teaching does nothing, nor does one over a panel or the top bar, and none is ever left to
+the browser, which would magnify the whole window.
 
 **Off the page.** In Prep an object can be moved off the page, to wait in the grey round it until
 it is wanted. It shows there whole, with the page's edge drawn as a line over whatever hangs across
 it, and is picked up, resized, turned and typed in there as on the page. It goes no further than a
 page's width clear of the page to either side, or a page's height clear above or below: a drag, the
-arrow keys and a dragged handle all stop there. That far, it is still within what a zoomed page
+arrow keys and a dragged handle all stop there, a place or a size typed in the Arrange controls is
+taken that far and no further, and lining objects up or spacing them out leaves none beyond it. That far, it is still within what a zoomed page
 scrolls over, so nothing is lost: zoom out to see it. It keeps its row in the Layers panel, Select
 All takes it, and it comes back by a drag or by the buttons that center it on the page.
 
@@ -91,7 +97,10 @@ corners of a freeform polygon stay on the page.
 
 In Teach nothing beyond the page's edge is seen or pressed: an object that hangs over the edge is
 cut off there, and one that is wholly off the page is not there at all. A drag in Teach still
-keeps ten points of what it moves on the page, as it always has. The pictures the command line
+keeps ten points of what it moves on the page, as it always has. A group with a member that was
+left off the page is held on the page by its members that are on it: the one that is off goes
+where they go, and no further than an object may be from its page. With none of them on the page,
+the one nearest it can come back onto it and goes no further out. The pictures the command line
 tool and the MCP server draw of a page are of the page alone, cut at its edge, in Prep as in Teach.
 
 **Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge
@@ -498,7 +507,8 @@ is yours: no items come with the app. It is used while preparing, and is not off
 
 **Scrolling under a drag.** While an object or a selection box is being dragged, in Prep or in
 Teach, holding the pointer within 48 pixels of the top or bottom of the page area scrolls a
-portrait page, or a zoomed one, down or up, faster the nearer the edge, so a drag can reach a part of the page that was out of
+portrait page, or a zoomed one, down or up, and within 48 pixels of a side scrolls a zoomed one
+across, faster the nearer the edge, so a drag can reach a part of the page that was out of
 sight. Something picked up near the edge does not set the page off until it is dragged nearer still.
 The pen, the highlighter, the eraser, the Shape tool and a resize handle do not scroll the page: a page moving under
 a held pen stretches the handwriting. To write further down, scroll with two fingers or the Hand tool.
@@ -990,8 +1000,10 @@ in the same way. Any other shortcut keeps the crop and then does what the table 
 
 Option changes what a key types: on a Mac, Option and R types ®, and Option and = types ≠. So `⌥R`
 is told by where the key is on the keyboard, the place a US keyboard has its R, and not by what it
-typed, and the keys that zoom are told the same way: plus is the key that types =, with Shift or
-without. Command alone with those keys is the browser's own zoom, of the whole window, and is
+typed, and the keys that zoom are told the same way: plus is the key where a US keyboard types =,
+with Shift or without, minus the one beside it, and nought the one where a US keyboard has its 0.
+On another layout they are those same keys, whatever is printed on them, as `⌥R` is, and a tooltip
+names the key as a US keyboard has it. The numeric keypad's plus, minus and nought do the same. Command alone with those keys is the browser's own zoom, of the whole window, and is
 left to it.
 
 `\` is the other way about: it is told by what the key types, with no other key held. That suits a
@@ -1265,7 +1277,7 @@ all works in the whole picture's own frame, upright and the way round it is seen
 makes no difference until the last step, which turns the part that shows into fractions of the file.
 
 `Workbench` in `src/tools/workbench.ts` starts every gesture on the page, and scrolls the page
-under one held near the top or bottom of the page area if the gesture says `scrollsAtEdge`. The
+under one held near an edge of the page area, down and up or across, if the gesture says `scrollsAtEdge`. The
 pointer is still while the page moves, so such a gesture works from where the pointer is on the
 page, not on the screen. How fast it scrolls is one plain function, `edgeScrollSpeed` in
 `src/tools/edge-scroll.ts`.
@@ -1329,7 +1341,8 @@ with everything else it shows, ignores it while teaching, and keeps what was in 
 page area there through a change of zoom, or what `zoomAbout` named, which the page area says of
 the pointer just before a pinch changes the zoom. A pinch reaches the page as a wheel turned with
 Control held, which `src/ui/PageStage.svelte` listens for and always stops, so that the browser
-never magnifies the window. The control is `src/ui/ZoomControl.svelte`, and the keys are in the keymap.
+never magnifies the window, wherever in it the pointer is. The control is `src/ui/ZoomControl.svelte`, in a strip the stage keeps
+for it under the page area, and the keys are in the keymap.
 
 The sheet sits on `.op-ground`, which is what the page area scrolls over and what cuts off anything
 drawn beyond it. Fitted, the ground is the area with the gutter round the sheet, laid out by the
@@ -1346,6 +1359,9 @@ sheet or on the grey is `isOnPage` beside it, by the same rectangle, since an ob
 the page is under the pointer on the grey too. How far off its page an object may be is the model's
 `reachOf` in `src/model/arrange.ts`, and `roomToDraw` there says what a shape may be drawn out
 into. A drag with Space held is the `Workbench`'s: it sends the press to the Hand tool's own drag.
+It leaves Space to a control the keyboard was taken to by the keyboard, which it keeps track of
+itself, by what was last heard from when the keyboard went there: Chrome's `:focus-visible` is so
+of a button a click left the keyboard with as soon as any key goes down.
 
 Which of the two side panels show is the window's own, held in `src/App.svelte`, and what hiding
 one or both leaves is said in `src/panels.ts`. The button at a panel's edge is
@@ -1797,7 +1813,7 @@ onto the class layer, anything done to one stroke of class ink but rubbing it ou
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
 before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a button made of a stroke of ink, a button that shows or hides itself, a flip of anything but a line, ink, a polygon or a picture, a turn
 or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12 or in a box a drag would draw nothing in, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
-the same limit as in the app, a page's width or height clear of the page, and a shape or a polygon is drawn no further out than that. Ink is kept on the page, and on the class layer so is a polygon. A polygon given fewer than three corners is not drawn, and the
+the same limit as in the app, a page's width or height clear of the page, and a shape or a polygon is drawn no further out than that, with a box that has no width or no height left there refused. A place or a size a step sets is taken as far as that and no further, as one typed in the app is. Ink is kept on the page, and on the class layer so are a shape and a polygon. A polygon given fewer than three corners is not drawn, and the
 step says it did nothing, as the app draws nothing.
 
 A step is also refused a look that the app's controls never give, with the limit said in the
@@ -2727,8 +2743,9 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   their key, measure the page area each time, and reload the window to see what was remembered.
 - **Zoom tests**, in `zoom.spec.ts`, zoom the page by the control, by the keys and by a pinch,
   scroll it and move it with Space held, and then drag, resize, turn and crop objects, pull one
-  into line and draw a stroke, at one size bigger than fitted and one smaller, scrolled, looking at
-  where each was left in the saved lesson. They drag an object off the page as far as it goes, work
+  into line, draw a stroke and a shape, start a text box and rub out ink, at one size bigger than fitted and one smaller, scrolled, looking at
+  where each was left in the saved lesson. They resize the window and hide the panels under a zoomed page, hold Space through a change of mode, a
+  lift of the key and a window that loses the keyboard, and see that the control is over no part of the page. They drag an object off the page as far as it goes, work
   on it there, and see that Teach shows and takes a press on nothing beyond the page's edge. The
   sums of zooming are held by unit tests, `tests/unit/view/zoom.test.ts`, and how far off its page
   an object may be by those of the model. No test can pinch a trackpad. Chrome gives a pinch to a

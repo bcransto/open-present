@@ -152,7 +152,11 @@ export type Step =
   /**
    * Draws a shape. `box` is where it is and how big, as the file holds it. It
    * goes on Middle, as drawn while preparing, or with `inClass` on the class
-   * layer, as drawn while teaching. Its `style`, and that of a polygon and of
+   * layer, as drawn while teaching. It is drawn where there is room to draw,
+   * as a polygon is: on the page and for a page's width or height round it
+   * on Middle, and on the page alone on the class layer. A box that runs on
+   * past that is cut off there, and one with no width or no height left
+   * there is refused. Its `style`, and that of a polygon and of
    * `restyleShapes`, is what the shape controls give and no more: a fill and
    * an outline that are each `null` or a colour as `#` and six hex digits in
    * small letters, and an outline from 0 to 40 points wide in halves of a
