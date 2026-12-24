@@ -301,16 +301,24 @@ describe('a stroke cut short', () => {
     expect(rules.wakeAt).toBeNull();
   });
 
-  it('is not gone on with when the pen is heard of again still down, and the pen draws once it has lifted', () => {
+  it('by silence is gone on with as a new stroke, from where the pen is, when the pen is heard of again still down', () => {
+    // A pen held quite still against the wall may send nothing. It has not lifted, and what is drawn after is not lost.
     const { rules, seen } = board();
     rules.take(at(1, 10, 10, 'down'), 0);
-    rules.wake(SILENT);
+    rules.take(at(1, 50, 10, 'down'), 10);
+    rules.wake(10 + SILENT);
     rules.take(at(1, 60, 10, 'down'), SILENT + 500);
     rules.take(at(1, 90, 10, 'down'), SILENT + 510);
-    expect(only(seen, 'pointerdown')).toHaveLength(1);
     rules.take(at(1, 90, 10, 'gone'), SILENT + 520);
-    rules.take(at(1, 90, 10, 'down'), SILENT + 530);
-    expect(only(seen, 'pointerdown')).toHaveLength(2);
+    expect(seen).toEqual([
+      'pointerdown pen1 10,10',
+      'pointermove pen1 50,10',
+      'pointerup pen1 50,10',
+      'pointerdown pen1 60,10',
+      'pointermove pen1 90,10',
+      'pointerup pen1 90,10',
+      'click pen1 90,10',
+    ]);
   });
 
   it('leaves the other pen free, where it was kept out before', () => {

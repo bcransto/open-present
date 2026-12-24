@@ -513,7 +513,7 @@ test.describe("an Epson projector's pens", () => {
     await expect(ink(page)).toHaveCount(1);
   });
 
-  test('keep a stroke the pen went silent in the middle of, ended where it had reached, and draw again once lifted', async ({ page }) => {
+  test('keep a stroke the pen went silent in the middle of, ended where it had reached, and go on with another when it is heard of again', async ({ page }) => {
     await page.keyboard.press('b');
     const box = (await sheet(page).boundingBox())!;
     await pen(page, 1, 'down', box.x + 100, box.y + 100);
@@ -527,13 +527,15 @@ test.describe("an Epson projector's pens", () => {
     expect(place.right).toBeGreaterThan(198);
     expect(place.right).toBeLessThan(208);
 
-    // Heard of again with its tip still down, it goes on with nothing.
+    // Heard of again with its tip still down, as a pen held still against the wall would be, it draws on from where
+    // it is: a second stroke, with nothing lost of what is drawn after the pause.
     await pen(page, 1, 'down', box.x + 300, box.y + 100);
     await pen(page, 1, 'down', box.x + 400, box.y + 100);
-    await expect(ink(page)).toHaveCount(1);
     await pen(page, 1, 'gone', box.x + 400, box.y + 100);
-    await penStroke(page, 1, [100, 200], [300, 200]);
     await expect(ink(page)).toHaveCount(2);
+    const after = await placeOf(page, ink(page).nth(1).locator('path'));
+    expect(after.left).toBeGreaterThan(292);
+    expect(after.right).toBeLessThan(408);
     // And nothing was undone or put down: the pen is still the pen.
     await expectTool(page, 'Pen');
   });

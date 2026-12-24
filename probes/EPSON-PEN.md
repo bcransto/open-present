@@ -172,7 +172,10 @@ not know of it:
   the button always ends: let go, out of range, unplugged, or silent for two seconds (`SILENT`).
   So, since 2026-12-24, does a stroke: a tip pressed whose reports stop is let go where it had
   reached after the same two seconds, and at once when another app or window comes to the front,
-  with what was drawn kept, nothing clicked, and the pen to lift before it starts another.
+  with what was drawn kept and nothing clicked. After another app, the pen must lift before it
+  starts another. After silence it need not: a tip heard of again still down starts a new stroke
+  where it is, since a pen held still may be what went silent. A button's hold given up for
+  silence still makes the pen lift, or the hold taken up again would be a second long press.
 - `pen-pointer.ts` decides what to send: press, moves, release, click, double click. A double
   click is two taps by the same pen on the same thing, neither having gone more than 10 pixels
   (`TAP_REACH`). One pen at a
@@ -234,9 +237,10 @@ the page's own request or the window's. So fullscreen rests on the rule, and wan
      for three seconds. The stroke should stay, ended where it was. Draw again while clicking
      another app on the Mac's own display: the stroke stays, and the pens go on working.
    - **Whether a pen held still on the wall goes on reporting.** Press the pen to the wall part
-     way through a stroke, hold it as still as a hand can for three seconds, and go on. If the
-     line breaks there, a still pen goes silent, and two seconds (`SILENT`) is too short or the
-     rule is wrong for a tip: say so.
+     way through a stroke, hold it as still as a hand can for three seconds, and go on. The line
+     should be whole, or at worst two strokes that meet. If it is two (Undo takes back only the
+     second part), a still pen goes silent: say so, as two seconds (`SILENT`) may then be too
+     short for a tip.
    - Zoom: at 100%, then Chrome's 90% and 125%, a stroke under the pen in each, straight after
      changing the zoom and without touching the mouse.
    - Fullscreen: go fullscreen from the keyboard, draw without touching the mouse, leave

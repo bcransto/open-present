@@ -842,8 +842,13 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 - **When a stroke is cut short.** A stroke is kept, ended where it had reached, when the pen says
   nothing for two seconds in the middle of it, as when someone stands between the pen and the
   projector, and when another app or window comes to the front. So is what was being rubbed out.
-  The pen then does nothing more until it has lifted. The pens go on working while another app is
-  in front, so long as OpenPresent is what the projector shows.
+  Nothing is clicked by a press ended so. After another app has come to the front, and after
+  rubbing out, the pen does nothing more until it has lifted. After a silence in the middle of a
+  stroke it need not lift: heard of again still touching, it starts another stroke where it is, as
+  a pen held quite still against the wall may only have stopped saying so. The pens go on working
+  while another app is in front, so long as OpenPresent is what the projector shows. A stroke is
+  dropped, not kept, only when its tab goes behind another, or when another window of the app
+  turns out to have the pen.
 - **Which window answers.** Only one does, however many lessons are open: the tab that is showing,
   in a window on the projector, with the pen over it. Where two windows on the projector overlap
   it is the one that came to the front last. If neither has been in front since its lesson was
@@ -869,7 +874,7 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   front, and the placing at a zoom and in fullscreen. Fullscreen could not be brought about on
   the Mac the placing was measured on, so there it rests on the rule alone. And it is not known
   whether a pen held quite still against the wall goes on reporting: if it does not, a stroke
-  paused for two seconds is ended there, and the pen has to be lifted to go on.
+  paused for two seconds is ended there, and what is drawn after the pause is a second stroke.
   [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md) lists what to try.
 
 **Files.** File > Save writes a `.op` file wherever you choose, and later saves go to the same

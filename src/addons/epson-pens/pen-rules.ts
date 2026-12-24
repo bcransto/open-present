@@ -27,7 +27,8 @@
  * go or the tip lifts, when the pen leaves the screen, when the projector is
  * unplugged, and when the pen goes silent. A pen that goes silent part way
  * through a stroke was not seen to lift, so the stroke is ended where it had
- * reached and kept, and the pen must lift before it starts another.
+ * reached and kept. Heard of again with its tip still down, it starts another
+ * where it is: it may only have been held still.
  *
  * Like the two files it uses, this touches nothing in the browser and takes
  * the time from whoever calls it. A pen that is still may send nothing, so
@@ -191,21 +192,32 @@ export class PenRules<T> {
     const holder = this.#button.heldBy;
     if (holder !== null && this.#button.due(now) === 'long') this.#does.button('long', holder);
     const heard = this.#heard;
-    if (heard && now - heard.at >= SILENT) this.cutShort();
+    if (!heard || now - heard.at < SILENT) return;
+    // A tip that was drawing may be a pen held still against the wall, which sends nothing and has not lifted. So it
+    // is not made to lift: heard of again still down, it starts another stroke where it is, and nothing drawn after
+    // the pause is lost. A button is another matter: taken up again part way through a hold, it would be a second
+    // long press, or go on rubbing out.
+    this.#cut(this.#erasing || !this.#pointer.pressed);
   }
 
   /**
    * Ends whatever a pen was in the middle of, with what was drawn, dragged or
    * rubbed out kept as far as it had got: when the pen went without saying
    * so, and when whoever owns this can no longer follow it, as when another
-   * app comes to the front. Whatever the pen does next, it starts again.
+   * app comes to the front. Called so, the pen must lift before it does
+   * anything more.
    */
   cutShort(): void {
+    this.#cut(true);
+  }
+
+  /** @param lifts true if the pen must lift before it is listened to again */
+  #cut(lifts: boolean): void {
     const heard = this.#heard;
     if (!heard) return;
     this.#heard = null;
     this.#button.lose();
-    this.#resting.set(heard.pen.pen, null);
+    if (lifts) this.#resting.set(heard.pen.pen, null);
     // Let go where it had reached, with nothing clicked: the pen was not seen to let go, rubbing out or drawing.
     this.#pointer.end();
     if (!this.#erasing) return;
