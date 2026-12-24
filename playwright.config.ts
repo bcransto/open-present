@@ -18,13 +18,22 @@ const port = 4173;
  *   own size.
  *
  * What passed in the first failed in the other two. So the tests that
- * measure the page area or scroll it are run in each of the three, on
- * whatever machine, as well as in Chrome as Playwright starts it, which is
- * one of the three over again. How each is started and what is true of it
- * are said here and nowhere else, and a test in zoom.spec.ts checks that
- * Chrome so started is the kind it is said to be. A test that compares
- * pictures is in none of these files, since a picture is kept for each way
- * of starting Chrome by name.
+ * measure the page area or scroll it are run in every kind the machine
+ * can be made to give, each once:
+ *
+ * - On a Mac, all three: Chrome as Playwright starts it, which has its
+ *   bars over the page, and the other two started by a switch.
+ * - On Linux, two: Chrome as Playwright starts it, which has its bars
+ *   hidden, and bars that take up room, by a switch. Bars over the page
+ *   are not run there. Chrome's switch for them was tried on GitHub and
+ *   left room kept for a bar all the same, and no other is known to work.
+ *
+ * Which kind Chrome is as Playwright starts it, how the others are started
+ * and what is true of each are said here and nowhere else. A test in
+ * zoom.spec.ts checks that every Chrome these tests run in is the kind it
+ * is said to be, Playwright's own included. A test that compares pictures
+ * is in none of these files, since a picture is kept for each way of
+ * starting Chrome by name.
  */
 const SCROLLED = /\/(epson-pens|zoom|edge-scroll|page-view|revealer|touch|ink|crop|option-drag|library|polygons|text-tool)\.spec\.ts$/;
 
@@ -34,11 +43,15 @@ export interface Scrolling {
   farEndShort: boolean;
 }
 const BARS_OVER = 'OverlayScrollbar';
-const KINDS: Record<string, { launchOptions: { args: string[]; ignoreDefaultArgs?: string[] }; scrolling: Scrolling }> = {
-  'bars-over': { launchOptions: { args: [`--enable-features=${BARS_OVER}`] }, scrolling: { roomForBar: false, farEndShort: false } },
+/** Each kind, with how Chrome is started to be it. None is said for bars over the page: Chrome is that kind only where Playwright starts it so. */
+const KINDS = {
+  'bars-over': { scrolling: { roomForBar: false, farEndShort: false } },
   'bars-take-room': { launchOptions: { args: [`--disable-features=${BARS_OVER}`], ignoreDefaultArgs: ['--hide-scrollbars'] }, scrolling: { roomForBar: true, farEndShort: false } },
   'bars-hidden': { launchOptions: { args: [`--disable-features=${BARS_OVER}`] }, scrolling: { roomForBar: true, farEndShort: true } },
-};
+} satisfies Record<string, { launchOptions?: { args: string[]; ignoreDefaultArgs?: string[] }; scrolling: Scrolling }>;
+/** The kind Chrome is as Playwright starts it: on a Mac one, and on Linux, as anywhere else is taken to be, another. It is not started again by its switch. */
+const AS_STARTED: keyof typeof KINDS = process.platform === 'darwin' ? 'bars-over' : 'bars-hidden';
+const started = Object.entries(KINDS).flatMap(([name, kind]) => (name !== AS_STARTED && 'launchOptions' in kind ? [{ name, ...kind }] : []));
 
 export default defineConfig({
   testDir: 'tests/render',
@@ -52,8 +65,8 @@ export default defineConfig({
   },
   // Chrome is the only supported browser.
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    ...Object.entries(KINDS).map(([name, { launchOptions, scrolling }]) => ({ name, testMatch: SCROLLED, metadata: { scrolling }, use: { ...devices['Desktop Chrome'], launchOptions } })),
+    { name: 'chromium', metadata: { scrolling: KINDS[AS_STARTED].scrolling }, use: { ...devices['Desktop Chrome'] } },
+    ...started.map(({ name, launchOptions, scrolling }) => ({ name, testMatch: SCROLLED, metadata: { scrolling }, use: { ...devices['Desktop Chrome'], launchOptions } })),
   ],
   // Render tests run against the production build, the same files Pages serves.
   webServer: {

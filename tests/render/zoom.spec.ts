@@ -662,16 +662,14 @@ test.describe('a zoomed page', () => {
   });
 
   test('is in the kind of Chrome these tests are said to be run in: with room kept for a scroll bar or none, and a far end that is short of the sum or not', async ({ page }, testInfo) => {
-    const said = (testInfo.project.metadata as { scrolling?: Scrolling }).scrolling;
-    // Chrome as Playwright starts it is whichever of the kinds the machine makes it.
-    test.skip(!said, 'no kind is said of this Chrome');
+    const said = (testInfo.project.metadata as { scrolling: Scrolling }).scrolling;
     await zoomTo(page, 200);
     const area = await viewport(page).evaluate((area: HTMLElement) => {
       area.scrollTo(area.scrollWidth, 0);
       return { room: area.offsetWidth - area.clientWidth, short: area.scrollWidth - area.clientWidth - area.scrollLeft };
     });
-    expect(area.room > 0, `room kept for a scroll bar: ${area.room}`).toBe(said!.roomForBar);
-    expect(area.short, 'how far the far end is short of the ground less the area').toBe(said!.farEndShort ? area.room : 0);
+    expect(area.room > 0, `room kept for a scroll bar: ${area.room}`).toBe(said.roomForBar);
+    expect(area.short, 'how far the far end is short of the ground less the area').toBe(said.farEndShort ? area.room : 0);
   });
 
   test.describe('scrolled to the far end of its ground, at 200%', () => {

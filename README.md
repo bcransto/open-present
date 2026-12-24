@@ -2595,14 +2595,18 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   emulated finger touches. Chrome's Open and Save windows cannot be driven from a test, so they
   are replaced with stand-ins that pick a file in the browser's private file system. Reading and
   writing after that is the app's real code. The tests that measure the page area or scroll it
-  run in three kinds of Chrome besides the one Playwright starts, which is one of the three over
-  again: with scroll bars that lie over the page and take up no room, as on a Mac with a
-  trackpad; with scroll bars that take up room, as with a mouse plugged in; and with them
-  hidden, as Playwright starts Chrome on GitHub's Linux. All three scroll to a whole pixel. The
-  last is no teacher's: only there, in Chrome started with `--hide-scrollbars`, is the gutter
-  that a portrait page keeps for its scroll bar kept and yet scrolled over, so that the page
-  area's far end is a gutter short of what its sizes say, and the app finds that end by trying
-  to scroll further. `playwright.config.ts` says which tests, and how each kind is started.
+  run in each kind of Chrome the machine can be made to give, since Chrome keeps room for a
+  scroll bar in three ways: with bars that lie over the page and take up no room, as on a Mac
+  with a trackpad; with bars that take up room, as with a mouse plugged in; and with them
+  hidden, which is no teacher's. A Mac runs all three: Chrome as Playwright starts it has its
+  bars over the page, and the other two are started by a switch. GitHub's Linux runs two:
+  Chrome as Playwright starts it has its bars hidden, bars that take up room are started by a
+  switch, and bars over the page are not run, since no switch is known to give them there. All
+  three scroll to a whole pixel. Only with bars hidden, in Chrome started with
+  `--hide-scrollbars`, is the gutter that a portrait page keeps for its scroll bar kept and yet
+  scrolled over, so that the page area's far end is a gutter short of what its sizes say, and
+  the app finds that end by trying to scroll further. `playwright.config.ts` says which tests,
+  which kind runs where, and how each is started.
 - **Fixture tests** open every file in `tests/fixtures/` and check that it is still the lesson it
   was saved as. Then they open it in the app and check each page, in Prep and in Teach, against
   two things saved earlier: a picture, and a list of every object as drawn, with its place, size,
