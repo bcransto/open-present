@@ -957,7 +957,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⌥⌘+` `⌥⇧⌘+`         | Zoom in on the page (Prep only)                            |
 | `⌥⌘−`                | Zoom out (Prep only)                                       |
 | `⌥⌘0`                | Fit the page to its area again (Prep only)                 |
-| `Esc`                | Finish a text box, or clear the selection; back to Select  |
+| `Esc`                | Close a menu that is open, and nothing else; otherwise finish a text box, or clear the selection, and back to Select |
 | `←` `↑` `Page Up`    | Previous page                                              |
 | `→` `↓` `Page Down`  | Next page                                                  |
 | `←` `→` `↑` `↓`      | Nudge what is selected by a point                          |

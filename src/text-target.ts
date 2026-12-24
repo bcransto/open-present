@@ -21,3 +21,12 @@ export function isTextTarget(target: EventTarget | null): boolean {
 export function isScreenOpen(): boolean {
   return document.querySelector('dialog:modal') !== null;
 }
+
+/**
+ * True while a menu is open, File or Page or any other there comes to be. Esc pressed then closes the menu, which the
+ * browser does for it unless the key is taken from it first, and does nothing else: whatever else acts on Esc asks
+ * here and leaves it alone. Every other key is the window's as ever.
+ */
+export function isMenuOpen(): boolean {
+  return document.querySelector('[role="menu"]:popover-open') !== null;
+}

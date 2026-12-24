@@ -1,6 +1,6 @@
 import { actionFor, clipboardActionFor } from '../keymap';
 import type { ClipboardAction, ClipboardEventName, KeyAction, KeyContext } from '../keymap';
-import { isScreenOpen, isTextTarget } from '../text-target';
+import { isMenuOpen, isScreenOpen, isTextTarget } from '../text-target';
 
 /** Keys that only change what another key does. One pressed on its own is not another key. */
 const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt', 'CapsLock']);
@@ -59,6 +59,8 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
     // Another key ends what the last one was doing, before it does anything itself.
     if (event.key !== down && !MODIFIERS.has(event.key)) letGo();
     if (isScreenOpen()) return;
+    // Esc with a menu open is the menu's, to close it by. Taken here, it would not reach it.
+    if (event.key === 'Escape' && isMenuOpen()) return;
     const action = actionFor(event, contextAt(event.target));
     if (!action) return;
     event.preventDefault();

@@ -1,4 +1,4 @@
-import { isScreenOpen, isTextTarget } from '../text-target';
+import { isMenuOpen, isScreenOpen, isTextTarget } from '../text-target';
 import type { Drawing, Dropped, Gesture } from './types';
 
 /** How far the pointer must travel before a press on an object or a handle becomes a drag, in screen pixels. */
@@ -171,8 +171,8 @@ export function followDrawing(drawing: Omit<Drawing, 'press'>, idle: () => boole
     // While a press is held, Esc is for that press, and Return waits for it to lift.
     if (!ends || !idle()) return;
     // A key typed into a field is the field's: Return there applies what was typed, and is not for the drawing.
-    // A key pressed while a screen is open over the window is the screen's.
-    if (isTextTarget(event.target) || isScreenOpen()) return;
+    // A key pressed while a screen is open over the window is the screen's, and Esc with a menu open is the menu's.
+    if (isTextTarget(event.target) || isScreenOpen() || (event.key === 'Escape' && isMenuOpen())) return;
     // The key is for the drawing alone. It must not also change the tool or reach a button.
     event.preventDefault();
     event.stopPropagation();
