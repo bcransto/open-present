@@ -1,3 +1,4 @@
+import { reachOf } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import type { Size } from './fit';
 
@@ -63,15 +64,6 @@ export function percentOf(zoom: number): number {
   return Math.round(zoom * 100);
 }
 
-/**
- * How many times the page's size the ground is, each way, while the page is
- * zoomed. An object can be a page's width clear of the page to either side,
- * and a page's height clear above or below: the model's `reachOf`. Half a
- * page more each way leaves that much of one at the very limit to be seen
- * and taken hold of. It is also what the smallest zoom shows of a page that
- * fills its area when fitted, so that at the smallest zoom nothing is out of view.
- */
-const GROUND = 4;
 
 /** Where a page is drawn in its area, and what the area scrolls over. All in screen pixels but the scale. */
 export interface Placed {
@@ -93,9 +85,14 @@ export interface Placed {
  * sits whole in the middle with nothing to scroll over. Either has only its
  * gutter round it.
  *
- * Zoomed, it is that many times its fitted size, in the middle of ground
- * four times its own size each way, or of the area if that is bigger. A
- * change in the area's size fits the page afresh and keeps the zoom.
+ * Zoomed, it is that many times its fitted size, in the middle of its
+ * ground, or of the area if that is bigger. The ground is everywhere an
+ * object may be, which is the model's `reachOf` to say and is said nowhere
+ * else, and half a page more each way, so that one at the very limit has
+ * that much of itself to be seen and taken hold of by. That comes to four
+ * times the page each way, which is also what the smallest zoom shows of a
+ * page that fills its area when fitted: at the smallest zoom nothing is out
+ * of view. A change in the area's size fits the page afresh and keeps the zoom.
  *
  * @param fitArea the size of the area the page is fitted to
  * @param area the size of the area it is laid out in, where that is not the
@@ -110,7 +107,8 @@ export function placePage(page: Size, fitArea: Size, zoom: number, area: Size = 
     const ground: [number, number] = fit.mode === 'width' ? [area[0], Math.max(area[1], sheet[1] + 2 * PAGE_GUTTER)] : [area[0], area[1]];
     return { scale, sheet, ground, at: [(ground[0] - sheet[0]) / 2, fit.mode === 'width' ? PAGE_GUTTER : (ground[1] - sheet[1]) / 2] };
   }
-  const ground: [number, number] = [Math.max(area[0], GROUND * sheet[0]), Math.max(area[1], GROUND * sheet[1])];
+  const reach = reachOf(sheet);
+  const ground: [number, number] = [Math.max(area[0], reach.width + sheet[0]), Math.max(area[1], reach.height + sheet[1])];
   return { scale, sheet, ground, at: [(ground[0] - sheet[0]) / 2, (ground[1] - sheet[1]) / 2] };
 }
 
