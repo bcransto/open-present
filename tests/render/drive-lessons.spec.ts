@@ -611,6 +611,23 @@ test.describe('a sign-in that has run out while a lesson from Drive is saved', (
     await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
   });
 
+  test('when Google gives a token Drive will not take, comes back with the lesson and its changes, not saved', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mine');
+    google.expireAccessTokens();
+    standIn.signInGives = 'dead-token';
+
+    await page.keyboard.press('Meta+s');
+    // FOUND: the notice speaks of opening the lesson, when what did not happen is the save the teacher asked for.
+    // The lesson is in the window with its changes, and is then kept nowhere: it is no longer the Drive file's.
+    await expect(notice(page)).toHaveText('Google signed you in, but Drive would not take it. Try opening the lesson again.');
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(standIn.signIns).toHaveLength(2);
+    expect(versions(id)).toHaveLength(1);
+  });
+
   test('stays where it is, and says why, when the browser cannot hold the lesson meanwhile', async ({ page }) => {
     const id = inDrive('Cells.op');
     await openLinked(page, id);
