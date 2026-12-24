@@ -307,10 +307,14 @@ export class PageView {
 
   /**
    * True if the page area is scrolled as far as it goes, across or down.
-   * It is found by trying to scroll it further, and not by sums: the far
-   * end is not in every browser the ground less the area's own size. Chrome
-   * run with its scrollbars hidden, as the tests run it, keeps a gutter for
-   * one and scrolls as if it kept none.
+   * It is found by trying to scroll it further, and not by sums, for the
+   * sake of one browser, which is the tests' and no teacher's: Chrome
+   * started with `--hide-scrollbars`, as Playwright starts it. There the
+   * gutter that page-view.css keeps for a portrait page's scrollbar, with
+   * `scrollbar-gutter: stable`, is kept and yet scrolled over, so the far
+   * end across is a gutter short of the ground less the area's own size.
+   * Measured at 200%: the area 717 wide inside and 732 outside, its ground
+   * 5480, and the furthest it scrolls 4748, where the sum gives 4763.
    */
   #isAtFarEnd(axis: 0 | 1): boolean {
     const area = this.viewport;
