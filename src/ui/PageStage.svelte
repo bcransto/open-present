@@ -56,13 +56,16 @@
     //
     // A slow pinch comes in turns too small to take the page off fitted, each
     // of which reads 100% and so is fitted still. They are kept until
-    // together they are enough.
+    // together they are enough. What is kept is always less than half a
+    // percent of zoom, and is dropped by a pinch anywhere it zooms nothing,
+    // so nothing clears it when the mode changes or a button zooms the page:
+    // the most it can do is start the next pinch from fitted that little sooner.
     let owed = 0;
     const onWheel = (event: WheelEvent): void => {
       if (!event.ctrlKey) return;
       event.preventDefault();
       const overPage = event.target instanceof Node && created.viewport.contains(event.target);
-      if (session.mode !== 'prep' || !overPage) return;
+      if (session.mode !== 'prep' || !overPage) return void (owed = 0);
       const zoom = zoomPinched(session.zoom, owed + event.deltaY);
       owed = zoom === session.zoom && zoom === FITTED ? owed + event.deltaY : 0;
       if (zoom === session.zoom) return;
