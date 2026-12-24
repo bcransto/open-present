@@ -293,12 +293,28 @@ export class PageView {
     const area = this.viewport;
     const now: [number, number] = [area.scrollLeft, area.scrollTop];
     const size = [area.clientWidth, area.clientHeight] as const;
-    const furthest = [area.scrollWidth - size[0], area.scrollHeight - size[1]] as const;
     const was = (axis: 0 | 1): number => {
-      const pulledBack = size[axis] > this.#laidOutIn[axis] && now[axis] >= furthest[axis] - 1;
-      return pulledBack ? Math.max(now[axis], this.#scrolledTo[axis]) : now[axis];
+      const pulledBack = size[axis] > this.#laidOutIn[axis] && this.#scrolledTo[axis] > now[axis] && this.#isAtFarEnd(axis);
+      return pulledBack ? this.#scrolledTo[axis] : now[axis];
     };
     return [was(0), was(1)];
+  }
+
+  /**
+   * True if the page area is scrolled as far as it goes, across or down.
+   * It is found by trying to scroll it further, and not by sums: the far
+   * end is not in every browser the ground less the area's own size. Chrome
+   * run with its scrollbars hidden, as the tests run it, keeps a gutter for
+   * one and scrolls as if it kept none.
+   */
+  #isAtFarEnd(axis: 0 | 1): boolean {
+    const area = this.viewport;
+    const along = axis === 0 ? 'scrollLeft' : 'scrollTop';
+    const now = area[along];
+    area[along] = now + 2;
+    const stayed = area[along] === now;
+    area[along] = now;
+    return stayed;
   }
 
   /** Takes note of how far the page area is scrolled, unless it has changed size and is waiting to be laid out afresh. */
