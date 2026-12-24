@@ -96,6 +96,9 @@ const REVISION: Shape = {
   description: 'Which version of the lesson the steps were written for, as describe_lesson, draw_pages or try_steps gave it. The change is saved only if the lesson is that version still.',
 };
 
+/** How wide a page is drawn, in CSS pixels, when it is not said. */
+const DEFAULT_WIDTH = 612;
+
 /** How pages are to be drawn: the choices the command line tool's draw has. */
 function drawing(limits: Limits): Record<string, Shape> {
   return {
@@ -111,7 +114,7 @@ function drawing(limits: Limits): Record<string, Shape> {
     // Every picture's caption names each tap, so the taps are bounded as what is said again with each page.
     tapped: { type: 'array', items: LESSON_OBJECT, maxItems: 100, description: 'While teaching, the ids of the buttons that have been tapped, in order: the page is drawn as the taps leave it.' },
     cover: { type: 'number', minimum: 0, description: 'While teaching, with the revealer on: how far down the page its cover has been pulled, in points. 0 covers the whole page.' },
-    width: { type: 'number', minimum: 1, maximum: 2000, description: 'How wide the page is drawn, in CSS pixels: 612 if neither this nor area is given.' },
+    width: { type: 'number', minimum: 1, maximum: 2000, description: `How wide the page is drawn, in CSS pixels: ${DEFAULT_WIDTH} if neither this nor area is given.` },
     area: {
       type: 'array',
       prefixItems: [
@@ -167,7 +170,7 @@ function asDrawn(how: HowToDraw): string {
 function pixelsOf(size: readonly [width: number, height: number], asked: Drawing): number {
   const density = asked.density ?? 1;
   if (asked.area) return asked.area[0] * asked.area[1] * density * density;
-  const width = asked.width ?? 612;
+  const width = asked.width ?? DEFAULT_WIDTH;
   return width * density * ((width * size[1]) / size[0]) * density;
 }
 
@@ -189,7 +192,7 @@ async function picturesOf(lesson: OpenedLesson, asked: Drawing, limits: Limits):
     mode: asked.mode ?? 'prep',
     tapped: asked.tapped ?? [],
     cover: asked.cover ?? null,
-    width: asked.area ? null : (asked.width ?? 612),
+    width: asked.area ? null : (asked.width ?? DEFAULT_WIDTH),
     area: asked.area ?? null,
   };
   const content: CallToolResult['content'] = [];
