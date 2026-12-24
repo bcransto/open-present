@@ -601,7 +601,8 @@ covered.
   Across the page all of these go on as the pointer does.
 
 **Settings.** **Settings…** in the File menu opens a screen of the choices that are about this Mac
-and the teacher's hands rather than a lesson: how wide a new text box is and how big the eraser is.
+and the teacher's hands rather than a lesson: how wide a new text box is and how big the eraser is,
+and, where the Epson pens are turned on, what the button on a pen's side does.
 None is saved in a lesson. Each is a list to choose from, and takes effect at once, and **Use
 Default** beside it puts it back. They are kept on this Mac, and a change made in one window is
 made in every other window of the app at once, which also keeps the changes the others made.
@@ -784,25 +785,35 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   eraser, drags objects, the revealer's cover and rows of the layers list, taps buttons, and opens
   and closes the menus. Two taps together are a double click, if they are by the same pen, on the
   same thing, and neither went anywhere: two quick strokes are not one.
-- **The button on a pen's side.** Held while the pen is swept over the page, the pen rubs out
-  instead, whatever tool is in hand, and is that tool again when the button is let go. The pen
-  need not touch the screen for this. That is so in both modes, and the rest depends on the mode.
-  In **Prep**: clicked, the button undoes. Held for half a second with the pen kept still, it
-  swaps the Pen tool or the Highlighter for Select, or any other tool for whichever of those two was last in hand. In **Teach**: clicked once, it
-  gives that pen its next colour, in the order of the presets and round to the first again: the
-  pen's colours, or the highlighter's while the highlighter is in hand.
-  Clicked twice, it swaps the Pen tool or the Highlighter for Select, or any other tool for whichever of those two was last in hand, as in Prep. Held for half a
-  second with the pen kept still, it undoes. A single click takes effect four tenths of a second
-  after it, which is how long a second click is waited for. Between the two clicks of a double
-  click a pen that is touching the screen has to be lifted from it. The projector
-  only sees the button while the pen is within a few inches of the screen, so none of this works
-  from across the room. And while the button is pressed the projector reports a touch whether
-  there is one or not, so the app cannot tell a pen that is touching from one that is near: a
-  sweep is a pen that goes more than 30 pixels with the button held. All of that is the button
-  pressed with nothing under way. Pressed part way through a stroke or a drag, it is the Esc key:
-  what was being done is dropped. Either way, once the button has been used the pen does nothing
-  more until its tip has lifted from the screen, so letting go of the button with the pen on the
-  wall leaves no dot.
+- **The button on a pen's side.** Two things it does are fixed, in both modes. Held while the pen
+  is swept over the page, the pen rubs out instead, whatever tool is in hand, and is that tool
+  again when the button is let go. The pen need not touch the screen for this. And pressed part
+  way through a stroke or a drag, it drops what was being done and nothing more: the tool in hand
+  stays in hand. The rest is the teacher's to choose: see **Setting the button**, next. The
+  projector only sees the button while the pen is within a few inches of the screen, so none of
+  this works from across the room. And while the button is pressed the projector reports a touch
+  whether there is one or not, so the app cannot tell a pen that is touching from one that is
+  near: a sweep is a pen that goes more than 30 pixels with the button held. Once the button has
+  been used the pen does nothing more until its tip has lifted from the screen, so letting go of
+  the button with the pen on the wall leaves no dot.
+- **Setting the button.** What the button does at a click, at two clicks, and held for half a
+  second with the pen kept still, is set on the Settings screen, apart for **Teach** and for
+  **Prep**: six settings, each named `Epson pen button`, with its mode and its use. They are there
+  for as long as the pens are turned on, and what was chosen is kept while they are off. Each can
+  be: nothing, undo, redo, next colour, swap Pen and Select, next page, previous page, and in Teach
+  alone the revealer on or off. Nothing clears the page or resets the lesson, so that a button
+  knocked by a thumb cannot. Next colour gives the pen whose button it was its next colour, in the
+  order of the presets and round to the first again: the pen's colours, or the highlighter's while
+  the highlighter is in hand. Swap Pen and Select swaps the Pen tool or the Highlighter for Select,
+  or any other tool for whichever of those two was last in hand. Both pens go by the same
+  settings, and each still keeps a colour of its own. Until they are changed they are as the
+  button always was. In **Teach**: a click is next colour, two clicks swap Pen and Select, and a
+  long press undoes. In **Prep**: a click undoes, two clicks are nothing, and a long press swaps
+  Pen and Select. Where two clicks are something, a single click takes effect four tenths of a
+  second after it, which is how long a second click is waited for, and between the two clicks a
+  pen that is touching the screen has to be lifted from it. Where two clicks are set to nothing
+  there is no wait: each click acts at once, so two of them in Prep undo twice. These travel with
+  the other settings, by Export and Import and to Google Drive where that is turned on.
 - **A colour each.** Each of the two pens keeps its own colour and width, for the Pen tool and for
   the Highlighter apart, and so does the mouse. The eraser's size is one for them all.
   A preset changes only whoever tapped it, and the presets show those of whoever pressed last.
@@ -813,16 +824,30 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
 - **What a pen cannot do.** Chrome keeps some things for a real mouse or keyboard: the windows for
   opening and saving a file, adding a picture and starting from a PDF, the colour picker's own
   window (its swatches work), and typing. A pen shows no tooltip. Those are done at the Mac.
-- **Where the window is.** The pens are placed by where the window is on the projector's display.
-  The first move of the real mouse over the window says exactly where that is. Until then it is
-  worked out from the window's edges, which is right for an app window with only a title bar.
+- **Where the window is.** The pens are placed by where the window is on the projector's display,
+  which is looked at afresh for each thing a pen says. So a window that is moved, or goes
+  fullscreen and comes back, is placed at once, with no need to move the mouse over it first. The
+  page's corner is worked out from the window's edges, taking Chrome's bars to be all above the
+  page: that is right for an app window with only a title bar, for a window of Chrome's with its
+  tabs and toolbar, and for fullscreen. Where Chrome has something beside the page or under it,
+  such as its side panel, the first press or move of the real mouse over the page says exactly
+  where the page is, and that holds until Chrome's bars change.
+- **Zoom.** The pens land under the pen at any zoom of the browser, 90% or 125% as well as 100%,
+  and with the page pinched larger on the trackpad. Chrome counts the desktop in one kind of
+  pixel and the page in another, larger or smaller by the zoom, and the app keeps the two apart
+  (`src/addons/epson-pens/place.ts`).
+- **When a stroke is cut short.** A stroke is kept, ended where it had reached, when the pen says
+  nothing for two seconds in the middle of it, as when someone stands between the pen and the
+  projector, and when another app or window comes to the front. So is what was being rubbed out.
+  The pen then does nothing more until it has lifted. The pens go on working while another app is
+  in front, so long as OpenPresent is what the projector shows.
 - **Which window answers.** Only one does, however many lessons are open: the tab that is showing,
   in a window on the projector, with the pen over it. Where two windows on the projector overlap
   it is the one that came to the front last. If neither has been in front since its lesson was
   loaded, as when Chrome brings its windows back, the app cannot know which is on top and takes
   one of them: click the one on top with the mouse to settle it. A tab behind another, and a
   window on another display, are left alone. A stroke under way is dropped, not kept, if its tab
-  stops showing. Chrome cannot say what another
+  stops showing or another window turns out to have the pen. Chrome cannot say what another
   app's window covers, so a pen used on one that partly covers OpenPresent still reaches the
   lesson beneath.
 - **Which display is the projector.** Its name says so if it has "Epson" in it. If not, the app
@@ -833,6 +858,16 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   used both ways is connected once for each. Where another display has the same name and size, the
   two cannot be told apart until one of them is given another resolution. Until the app knows
   which is the projector the pens do nothing, and a notice says what to do.
+- **What is still untried.** All of the above is tried against a stand-in for the projector, fed
+  what the projector was recorded to send, and the placing against what Chrome on a Mac reports
+  about its window at 90%, 100% and 125%. None of what changed on 24 December 2026 has yet been
+  tried at a projector: the button's settings, the button pressed part way through a stroke
+  leaving the tool as it is, a stroke kept when the pen goes silent or another app comes to the
+  front, and the placing at a zoom and in fullscreen. Fullscreen could not be brought about on
+  the Mac the placing was measured on, so there it rests on the rule alone. And it is not known
+  whether a pen held quite still against the wall goes on reporting: if it does not, a stroke
+  paused for two seconds is ended there, and the pen has to be lifted to go on.
+  [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md) lists what to try.
 
 **Files.** File > Save writes a `.op` file wherever you choose, and later saves go to the same
 file. OpenPresent also keeps a copy of the open lesson in Chrome about a second after every
@@ -2610,10 +2645,15 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   is, and feed it reports as the projector sends them. From the report on it is the app's own
   code, so they prove that a pen draws where it is put, taps buttons and menus, keeps its own
   colour, and that the button on its side rubs out, undoes, swaps tools, changes the colour while
-  teaching, and drops a stroke it is
-  pressed in the middle of. They also unplug the stand-in and plug it in after the window has
-  opened, refuse it the displays, turn the add-on on and off from the File menu, and move the
-  real mouse while a pen is at the screen. They do not prove anything about a real projector: that
+  teaching, does what it is set to on the Settings screen, and drops a stroke it is
+  pressed in the middle of and leaves the tool as it is. They leave a pen silent in the middle of a
+  stroke, and take the window from the front, and see the stroke kept. They also unplug the
+  stand-in and plug it in after the window has
+  opened, refuse it the displays, turn the add-on on and off from the File menu and count what it
+  is still listening for, and move the
+  real mouse while a pen is at the screen. Where a pen lands at a zoom and in fullscreen is a
+  unit test, `place.test.ts`, against numbers read from Chrome on a Mac, as the stand-in's window
+  has no bars and no zoom. They do not prove anything about a real projector: that
   its reports are as written down in [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md), that the picture lines up with the display, or
   how steady a hand is against a wall. Those were tried by hand, and want trying again after any
   change here.

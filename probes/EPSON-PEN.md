@@ -144,13 +144,17 @@ not know of it:
   to 1.
 - `pen-button.ts` tells the side button's uses apart by time and by how far the pen goes, since
   the tip says nothing while the button is held: let go soon is a click, held half a second is a
-  long press, and gone more than 30 pixels is a drag (rub out, touching or not). What a click
-  and a long press do depends on the mode, and is in `index.ts`: preparing, a click undoes and a
-  long press swaps Pen and Select. Teaching, a click is the pen's next colour, two clicks swap
-  Pen and Select, and a long press undoes.
-- `pen-clicks.ts` tells one click from two, while teaching: a click waits 400 milliseconds
-  (`DOUBLE_CLICK`) for a second by the same pen.
-- `place.ts` puts that in the window: onto the projector's display, then less the window's corner.
+  long press, and gone more than 30 pixels is a drag (rub out, touching or not).
+- `pen-uses.ts` has what a click, two clicks and a long press do, which since 2026-12-24 are
+  settings, apart for Teach and for Prep, added to the Settings screen through `Host.addSettings`
+  while the add-on is on. The defaults are what the button did before: preparing, a click undoes
+  and a long press swaps Pen and Select. Teaching, a click is the pen's next colour, two clicks
+  swap Pen and Select, and a long press undoes. `index.ts` carries the chosen action out.
+- `pen-clicks.ts` tells one click from two, wherever two clicks are set to do something: a click
+  waits 400 milliseconds (`DOUBLE_CLICK`) for a second by the same pen. Where they are set to
+  nothing, a click is not given to it and acts at once.
+- `place.ts` puts that in the window: onto the projector's display, then less the page's corner,
+  then from the desktop's pixels into the page's. See "Placing, zoom and fullscreen" below.
 - `projector.ts` says which display is the projector: the one named Epson, or else the one the
   teacher had the window on when connecting. It is never guessed. Until 2026-12-15 a window with no
   display named Epson took its own for the projector, and was drawn on wherever it was.
@@ -160,11 +164,15 @@ not know of it:
   `BroadcastChannel`, and the one that came to the front last has it.
 - `pen-rules.ts` decides which of the two files around it is given each report. One pen at a
   time: while one is pressed or has its button held, the other is ignored whole, and must lift
-  before it is listened to if it touched meanwhile. A button pressed part way through a stroke is
-  Esc. After any use of the button the pen rests until its tip has been up for 80 milliseconds
+  before it is listened to if it touched meanwhile. A button pressed part way through a stroke
+  drops the stroke and nothing more (until 2026-12-24 it was Esc, which also put the pen down
+  for Select). After any use of the button the pen rests until its tip has been up for 80 milliseconds
   (`LIFTED`), which is longer than the lift the projector makes up when the button is let go
   with the tip on the wall (timed at 22 to 26), and swallows a button that bounces. A hold of
   the button always ends: let go, out of range, unplugged, or silent for two seconds (`SILENT`).
+  So, since 2026-12-24, does a stroke: a tip pressed whose reports stop is let go where it had
+  reached after the same two seconds, and at once when another app or window comes to the front,
+  with what was drawn kept, nothing clicked, and the pen to lift before it starts another.
 - `pen-pointer.ts` decides what to send: press, moves, release, click, double click. A double
   click is two taps by the same pen on the same thing, neither having gone more than 10 pixels
   (`TAP_REACH`). One pen at a
@@ -182,13 +190,63 @@ Each pen has its own colour and width in the session (`penHolder`, `pens`), reme
 `src/storage/remembered.ts`. The session takes any name for who is drawing, and knows only the
 hand by itself: the pens are `epson-1` and `epson-2` because the add-on calls them that.
 
+## Placing, zoom and fullscreen (2026-12-24)
+
+Chrome counts in two kinds of pixel. A display's `left`, `top`, `width` and `height`,
+`window.screenX`, `screenY`, `outerWidth` and `outerHeight`, and a mouse event's `screenX` and
+`screenY`, are all in the desktop's, which the browser's zoom does not change. `clientX`,
+`clientY`, `innerWidth` and `innerHeight` are in the page's: one of those is the zoom times one of
+the desktop's, and times `visualViewport.scale` more when the page is pinched. The zoom is
+`window.devicePixelRatio` over the display's own `devicePixelRatio`, which Chrome gives with the
+displays. Until this date the app took the two kinds for one, which is right only at 100%.
+
+Read from Chrome 159 on a Mac, in a window at 120, 90 of 1000 by 700, display 1920 by 1080 with a
+ratio of 2, the mouse at 150, 130 of the page:
+
+| Zoom | `innerWidth` × `innerHeight` | `devicePixelRatio` | The event's `screenX`, `screenY` |
+|---|---|---|---|
+| 90% | 1111 × 619 | 1.8 | 255, 350 |
+| 100% | 1000 × 557 | 2 | 270, 363 |
+| 125% | 800 × 445 | 2.5 | 307.5, 395.5 |
+
+In each the bars above the page come to 143: `outerHeight − innerHeight × zoom`. A kiosk window
+gave 87 by the same sum, and a page pinched to twice its size fitted the rule too. These are the
+numbers in `tests/unit/addons/epson-pens/place.test.ts`. The mouse there was Chrome's own, worked
+from a script, not a hand's.
+
+The page's corner is worked out from the window for every report: the bars are taken to be all
+above the page. A real pointer event gives the corner exactly, and is believed only while the
+bars' total is what it was then, so going fullscreen and coming back need no mouse. A click made
+from the keyboard is a mouse event that says it is at 0, 0 of the desktop and of the page (seen
+in the same Chrome), so only presses, moves and releases of a pointer are believed.
+
+**Fullscreen was not measured.** Chrome would not go fullscreen under the script on that Mac, by
+the page's own request or the window's. So fullscreen rests on the rule, and wants trying.
+
 ## Still to try on the projector
 
+00. **Everything changed on 2026-12-24** (phase 3, stage 6), none of it yet tried on a projector:
+   - The button's settings: File > Settings…, the six rows named `Epson pen button`. Change one
+     for Teach and one for Prep and see each do what it says, by either pen. Set Teach's two
+     clicks to Nothing and see a click take its colour at once.
+   - The button pressed part way through a stroke: the stroke goes, and the tool stays the pen.
+   - A stroke cut short: draw, and without lifting, have someone block the pen from the projector
+     for three seconds. The stroke should stay, ended where it was. Draw again while clicking
+     another app on the Mac's own display: the stroke stays, and the pens go on working.
+   - **Whether a pen held still on the wall goes on reporting.** Press the pen to the wall part
+     way through a stroke, hold it as still as a hand can for three seconds, and go on. If the
+     line breaks there, a still pen goes silent, and two seconds (`SILENT`) is too short or the
+     rule is wrong for a tip: say so.
+   - Zoom: at 100%, then Chrome's 90% and 125%, a stroke under the pen in each, straight after
+     changing the zoom and without touching the mouse.
+   - Fullscreen: go fullscreen from the keyboard, draw without touching the mouse, leave
+     fullscreen from the keyboard, and draw again. Both strokes should be under the pen.
+   - Turn the pens off and on again in File, and see one stroke for one stroke.
 0. **The side button's rules, as rewritten on 2026-12-11.** They are in `pen-rules.ts` and have
    not been tried on the projector. To try: hold the button and sweep over a stroke, click it to
    undo, hold it still half a second to swap Pen and Select. Click it with the tip resting on
    the wall, and see that no dot is left. Press it part way through a stroke, and see the stroke
-   go and the tool become Select, as Esc does. Use the second pen's button while the first is
+   go (and, since 2026-12-24, the tool stay as it was). Use the second pen's button while the first is
    drawing, and see that nothing happens. Say if 30 pixels is the wrong distance for a sweep,
    half a second the wrong wait, or if a pen feels dead for a moment after its button is used:
    that would be `LIFTED`. Whether a pen held quite still keeps sending reports is not known.
