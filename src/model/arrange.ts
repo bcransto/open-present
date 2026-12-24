@@ -35,8 +35,26 @@ export interface Move {
 export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 export type Axis = 'horizontal' | 'vertical';
 
-/** How much of an object must stay on the page so it can always be found again, in points. */
+/**
+ * How much of an object must stay on the page where it has to stay on it, in points: a new text box,
+ * which starts on the page, and anything dragged while teaching, when nothing off the page is seen.
+ */
 export const KEEP_ON_PAGE = 10;
+
+/**
+ * How far from its page an object may be while a lesson is prepared: the rectangle that the one it
+ * covers has to touch. It is the page with a page's width beside it each way, and a page's height
+ * above it and below it. So an object can be dragged right off its page, to wait in the grey round
+ * it, and no further than a page's width or height clear of it, where it can still be found.
+ *
+ * This is the one place that says so. A drag is cut short by it, and so is a move by the arrow keys
+ * or by a step of the command line tool: `limitMove`. A handle is dragged no further out than it.
+ * And whatever else could leave an object beyond it brings the object back to it: `keptInReach`
+ * and `backWithinReach`.
+ */
+export function reachOf(pageSize: readonly [number, number]): Bounds {
+  return { left: -pageSize[0], top: -pageSize[1], width: 3 * pageSize[0], height: 3 * pageSize[1] };
+}
 
 /** How far putting a place on the hundredths can move it, in points: half a hundredth, and a hair for the sums. */
 const ROUNDED_BY = 0.005 + 1e-9;
@@ -146,17 +164,17 @@ export function distributeMoves(items: readonly Measured[], axis: Axis): Move[] 
 }
 
 /**
- * How far to move something so that it can be found on a page of this size:
- * back from beyond the right or bottom edge until ten points of it are on the
- * page. No move at all for something that is there already. This is for an
- * object that finds itself on a page it was not placed on: a page made
- * smaller under it, or one it is pasted onto.
+ * How far to move something so that it is within reach of a page of this size: back, by as little
+ * as that takes, until it is a page's width or height clear of the page and no more. No move at
+ * all for something that is there already, on the page or off it. This is for an object that finds
+ * itself on a page it was not placed on: a page made smaller under it, or one it is pasted onto.
  *
- * @param position the object's x and y
+ * @param covered the rectangle the object covers
  */
-export function moveOntoPage(position: readonly [number, number], pageSize: readonly [number, number]): [dx: number, dy: number] {
-  const back = (axis: 0 | 1): number => Math.min(0, pageSize[axis] - KEEP_ON_PAGE - position[axis]);
-  return [back(0), back(1)];
+export function backWithinReach(covered: Bounds, pageSize: readonly [number, number]): [dx: number, dy: number] {
+  const reach = reachOf(pageSize);
+  const back = (from: number, extent: number, near: number, far: number): number => Math.min(0, far - from) + Math.max(0, near - (from + extent));
+  return [back(covered.left, covered.width, reach.left, right(reach)), back(covered.top, covered.height, reach.top, bottom(reach))];
 }
 
 /**
@@ -176,139 +194,102 @@ export function wholeOnPage(wanted: number, extent: number, most: number): numbe
 }
 
 /**
- * A change to an object that may leave it where it could not be found, with
- * the move that brings it back added: the least that puts ten points of it
- * on the page again. The change as it is, for an object it leaves on the
- * page. This is for a change that is not a move and can still carry an
- * object over the edge: a turn or a flip of one whose middle is already
- * beyond it.
+ * A change to an object that may leave it out of reach of its page, with the move that brings it
+ * back added: the least that leaves it a page's width or height clear of the page and no more,
+ * which `reachOf` says. The change as it is, for an object it leaves within reach. This is for a
+ * change that is not a move and can still carry an object further off: a turn or a flip of one
+ * that is already off the page, about a middle that is further off still, and a crop that takes
+ * away the part of a picture that was within reach.
  *
- * It goes by the rectangle the object covers once changed, and not by the
- * point of it a drag keeps on the page. A line's is its start, and a flip or
- * half a turn can put that beyond the edge and leave the line covering just
- * what it did. So nothing is moved that still reaches the page: only what
- * begins more than ten points short of the right or the bottom edge, or
- * ends before the left or the top one.
+ * It goes by the rectangle the object covers once changed. So nothing is moved that still touches
+ * the reach, and a change that leaves an object covering just what it did, as half a turn of a
+ * line does, moves nothing.
  *
- * So the limit is not the same all round. At the right and the bottom it is
- * where a drag stops, ten points showing. At the left and the top a drag
- * stops with the rectangle's corner at the page's edge, and the limit here
- * is further out: the rectangle ending at that edge. What is past either is
- * brought in until ten points show.
+ * There is an allowance for rounding, and for nothing else. An object can rest a hair past the
+ * limit: a drag is put on the hundredths after it is cut short, which can leave it half a
+ * hundredth of a point past. A change that puts its own place on the hundredths can cost half a
+ * hundredth more. So one that was within half a hundredth of the limit, or inside it, and is left
+ * no more than half a hundredth further past than it was, is left alone: at most a hundredth past
+ * in all. Without that, a flip of a picture resting at the limit, which moves its rectangle by
+ * thousandths, would be brought back by a whole hundredth that the flip back could not take off.
  *
- * There is an allowance for rounding, and for nothing else. An object can
- * rest a hair past the limit: a drag is put on the hundredths after it is
- * cut short, which can leave it half a hundredth of a point past. A change
- * that puts its own place on the hundredths can cost half a hundredth more.
- * So one that was within half a hundredth of the limit, or inside it, and is
- * left no more than half a hundredth further past than it was, is left
- * alone: at most a hundredth past in all. Without that, a flip of a picture
- * resting at the page's edge, which moves its rectangle by thousandths, would
- * be brought back by a whole hundredth that the flip back could not take off.
- * With it, two flips put back exactly a picture within half a hundredth of
- * the limit, as a drag leaves it. One that turns have left nearer the whole
- * hundredth can still be carried over it by a flip, brought back, and end a
- * hundredth from where it began.
- *
- * The allowance is measured from the limit and not from wherever the object
- * was, so it does not gather: however many small turns are made at the edge,
- * the object is never more than a hundredth past, and the next change that
- * would take it further brings it back. A hundredth past is not always
- * something showing: at the right and the bottom it is ten points less a
- * hundredth on the page, and at the left and the top it is the object ending
- * a hundredth before the page's edge, with nothing on it. One that was further
- * past than rounding leaves anything, as one that begins off the page is, is
- * brought back by any change that does not itself leave it within that
- * hundredth.
+ * The allowance is measured from the limit and not from wherever the object was, so it does not
+ * gather: however many small turns are made at the limit, the object is never more than a
+ * hundredth past, and the next change that would take it further brings it back. One that was
+ * further past than rounding leaves anything, as one from a file made by hand can be, is brought
+ * back by any change that does not itself leave it within that hundredth.
  */
-export function keptOnPage(object: LessonObject, patch: ObjectPatch, page: Page, measureText: TextMeasurer): ObjectPatch {
+export function keptInReach(object: LessonObject, patch: ObjectPatch, page: Page, measureText: TextMeasurer): ObjectPatch {
   const changed = { ...object, ...patch } as LessonObject;
   const covered = boundsOf(changed, page, measureText);
   const was = boundsOf(object, page, measureText);
   if (!covered || !was) return patch;
-  /** How far a rectangle is past where it may be along one side of the page: past the far limit, or short of the near edge. */
-  const past = (from: number, extent: number, size: number): number => Math.max(from - (size - KEEP_ON_PAGE), -(from + extent), 0);
-  const back = (from: number, extent: number, size: number, before: number): number => {
-    if (past(from, extent, size) <= Math.min(before, ROUNDED_BY) + ROUNDED_BY) return 0;
-    return from > size - KEEP_ON_PAGE ? size - KEEP_ON_PAGE - from : KEEP_ON_PAGE - (from + extent);
+  const reach = reachOf(page.size);
+  /** How far a rectangle is past where it may be along one way of the page: beyond the far limit, or short of the near one. */
+  const past = (from: number, extent: number, near: number, far: number): number => Math.max(from - far, near - (from + extent), 0);
+  const back = (from: number, extent: number, near: number, far: number, before: number): number => {
+    if (past(from, extent, near, far) <= Math.min(before, ROUNDED_BY) + ROUNDED_BY) return 0;
+    return from > far ? far - from : near - (from + extent);
   };
-  const dx = back(covered.left, covered.width, page.size[0], past(was.left, was.width, page.size[0]));
-  const dy = back(covered.top, covered.height, page.size[1], past(was.top, was.height, page.size[1]));
+  const dx = back(covered.left, covered.width, reach.left, right(reach), past(was.left, was.width, reach.left, right(reach)));
+  const dy = back(covered.top, covered.height, reach.top, bottom(reach), past(was.top, was.height, reach.top, bottom(reach)));
   return dx === 0 && dy === 0 ? patch : { ...patch, ...movePatch(changed, dx, dy) };
 }
 
-/**
- * A crop of a picture, with the move added that brings back onto the page one
- * it leaves too little of there to be found: the least that puts ten points
- * of what shows on the page, across and down, or the whole of it if it is
- * less than that. The crop as it is, for any other.
- *
- * It is not `keptOnPage`, because a crop is to leave what shows where it was,
- * and a turn and a flip need not. That one looks at where a rectangle begins,
- * so a strip five points wide, all of it on the page and flush with the right
- * edge, is past its limit. This one asks how much is on the page. So a part
- * that is all there never moves, and cropped back to the whole it is where it
- * was. Nor does a picture move along a side of the page that it has no less
- * on than before: one cropped from the bottom is not moved across.
- *
- * The same hundredth is allowed for rounding as there: half for the picture,
- * which can rest that far over the edge already, and half for putting the
- * corner of a turned one on the hundredths.
- */
-export function cropKeptOnPage(picture: LessonObject, crop: ObjectPatch, page: Page, measureText: TextMeasurer): ObjectPatch {
-  const cropped = { ...picture, ...crop } as LessonObject;
-  const covered = boundsOf(cropped, page, measureText);
-  const was = boundsOf(picture, page, measureText);
-  if (!covered || !was) return crop;
-  /** How much of a rectangle is on the page along one side of it. Less than nothing, for one that is off it. */
-  const onPage = (from: number, extent: number, size: number): number => Math.min(from + extent, size) - Math.max(from, 0);
-  const back = (from: number, extent: number, size: number, before: number): number => {
-    const needed = Math.min(KEEP_ON_PAGE, extent);
-    if (onPage(from, extent, size) >= Math.min(needed, before) - 2 * ROUNDED_BY) return 0;
-    return from > size - needed ? size - needed - from : needed - (from + extent);
-  };
-  const dx = back(covered.left, covered.width, page.size[0], onPage(was.left, was.width, page.size[0]));
-  const dy = back(covered.top, covered.height, page.size[1], onPage(was.top, was.height, page.size[1]));
-  return dx === 0 && dy === 0 ? crop : { ...crop, ...movePatch(cropped, dx, dy) };
+/** A move along one way of the page, kept between the least and the most it may be, and put on the hundredths. */
+function cutShort(wanted: number, least: number, most: number): number {
+  // What is already past a limit is not taken further out, and can come back.
+  return saved(Math.min(Math.max(wanted, Math.min(least, 0)), Math.max(most, 0)));
 }
 
 /**
- * How far a drag moves what is dragged: as far as wanted, cut short so that
- * none of the objects being moved leaves the page, and then put on the
- * hundredths. They all move by the same amount, so they keep their places
- * among themselves.
+ * How far a drag moves what is dragged while a lesson is prepared: as far as wanted, cut short so
+ * that none of the objects being moved goes out of reach of the page, which `reachOf` says, and
+ * then put on the hundredths. They all move by the same amount, so they keep their places among
+ * themselves.
  *
- * The move is put on the hundredths after it is cut short, so it can end as
- * much as half a hundredth of a point past where it was cut, whenever the
- * cut itself is not on the hundredths. That is whenever the place it is cut
- * by, or the page's size, is not: a turned object, which is kept on the page
- * by the rectangle it covers; an object from a file older than the
- * hundredths; any object on a page from a PDF, whose size is kept as it was
- * measured; and whatever else brings a number that is not a whole hundredth.
- * Ten points of each stay on the page to within that half hundredth, and
- * `keptOnPage` allows for it.
+ * The move is put on the hundredths after it is cut short, so it can end as much as half a
+ * hundredth of a point past where it was cut, whenever the cut itself is not on the hundredths.
+ * That is whenever the rectangle it is cut by, or the page's size, is not: a turned object; a text
+ * box, whose size is measured; an object from a file older than the hundredths; any object on a
+ * page from a PDF, whose size is kept as it was measured. `keptInReach` allows for it.
  *
- * A drag moves by whole hundredths of a point because that is all that is
- * saved of one: every place is saved to a hundredth. So this is also where it
- * is decided that a drag has gone no distance, which is when it answers
- * `[0, 0]`, exactly. Whatever asks whether anything moved asks that of what
- * comes from here: a move, a drag of copies, and a drag pulled into line. A
- * drag of less than half a hundredth, or a pull back to within a hair of
- * where things began, is then no move and makes no copy, and nothing has to
- * compare two sums of floating-point numbers to find that out.
+ * A drag moves by whole hundredths of a point because that is all that is saved of one: every
+ * place is saved to a hundredth. So this is also where it is decided that a drag has gone no
+ * distance, which is when it answers `[0, 0]`, exactly. Whatever asks whether anything moved asks
+ * that of what comes from here: a move, a drag of copies, and a drag pulled into line. A drag of
+ * less than half a hundredth, or a pull back to within a hair of where things began, is then no
+ * move and makes no copy, and nothing has to compare two sums of floating-point numbers to find
+ * that out.
  *
- * @param positions the x and y of each object before the drag
+ * @param covers the rectangle each object covers before the drag
  */
-export function limitMove(
-  positions: ReadonlyArray<readonly [number, number]>,
+export function limitMove(covers: readonly Bounds[], delta: readonly [number, number], pageSize: readonly [number, number]): [dx: number, dy: number] {
+  if (covers.length === 0) return [saved(delta[0]), saved(delta[1])];
+  const reach = reachOf(pageSize);
+  const limit = (wanted: number, runs: ReadonlyArray<readonly [from: number, extent: number]>, near: number, far: number): number =>
+    cutShort(wanted, Math.max(...runs.map(([from, extent]) => near - (from + extent))), Math.min(...runs.map(([from]) => far - from)));
+  return [
+    limit(delta[0], covers.map((cover) => [cover.left, cover.width]), reach.left, right(reach)),
+    limit(delta[1], covers.map((cover) => [cover.top, cover.height]), reach.top, bottom(reach)),
+  ];
+}
+
+/**
+ * How far a drag moves what is dragged while teaching: as `limitMove` has it, but cut short at the
+ * page. Nothing off the page is seen while teaching, so what is dragged there stays where it can
+ * be: its footing does not go past the page's left or top edge, and ten points of it stay short of
+ * the right and the bottom.
+ *
+ * @param footings the point of each object that is kept on the page, before the drag: see `footingInClass`
+ */
+export function limitMoveInClass(
+  footings: ReadonlyArray<readonly [number, number]>,
   delta: readonly [number, number],
   pageSize: readonly [number, number],
 ): [dx: number, dy: number] {
-  const limit = (wanted: number, axis: 0 | 1): number => {
-    const least = Math.max(...positions.map((position) => -position[axis]));
-    const most = Math.min(...positions.map((position) => pageSize[axis] - KEEP_ON_PAGE - position[axis]));
-    // An object already past an edge is not dragged further out, and can come back.
-    return Math.min(Math.max(wanted, Math.min(least, 0)), Math.max(most, 0));
-  };
-  return positions.length === 0 ? [saved(delta[0]), saved(delta[1])] : [saved(limit(delta[0], 0)), saved(limit(delta[1], 1))];
+  if (footings.length === 0) return [saved(delta[0]), saved(delta[1])];
+  const limit = (axis: 0 | 1): number =>
+    cutShort(delta[axis], Math.max(...footings.map((footing) => -footing[axis])), Math.min(...footings.map((footing) => pageSize[axis] - KEEP_ON_PAGE - footing[axis])));
+  return [limit(0), limit(1)];
 }

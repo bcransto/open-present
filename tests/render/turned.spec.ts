@@ -153,10 +153,10 @@ test.describe('a turned object on the page', () => {
     expect(await drawnTurned(page, 'o2')).toBe(45);
   });
 
-  test('stops at the left of the page by the rectangle it covers, not by its own corner', async ({ page }) => {
-    // It covers from 343.43 across, so that is as far left as it can go.
-    await dragOnPage(page, [[428, 185], [20, 185]]);
-    expect((await object<ShapeObject>(page, 'o2')).x).toBeCloseTo(56.57, 1);
+  test('goes off the left of the page, and stops a page clear of it by the rectangle it covers, not by its own corner', async ({ page }) => {
+    // It covers as far as 513.14 across, 113.14 past its own corner, so that much and the page's 612 is as far left as its corner goes.
+    await dragOnPage(page, [[428, 185], [-5000, 185]]);
+    expect((await object<ShapeObject>(page, 'o2')).x).toBeCloseTo(-725.14, 1);
   });
 
   test('is copied turned: by ⌘D, and by Option and drag', async ({ page }) => {

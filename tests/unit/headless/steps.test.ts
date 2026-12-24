@@ -265,11 +265,12 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 70, y: 45 });
     expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 70, y: 115 });
 
-    // Neither may leave the page, so both stop when the first reaches its edge.
-    runSteps(context, [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [-500, -100] }]);
-    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 0, y: 0 });
-    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 0, y: 70 });
-    expect(did(context, [{ do: 'moveObjects', ids: ['o1'], by: [-5, 0] }])).toEqual([null]);
+    // Both may leave the page, and neither may go more than a page clear of it, so both stop when the first is.
+    runSteps(context, [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [-5000, -5000] }]);
+    // The button, 120 wide, is a page's width clear to the left first. The words, a line 22.5 deep, are a page's height clear above first.
+    expect(object<TextObject>(context, 'o1')).toMatchObject({ x: -732, y: -814.5 });
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: -732, y: -744.5 });
+    expect(did(context, [{ do: 'moveObjects', ids: ['o1', 'o2'], by: [-5, -5] }])).toEqual([null]);
   });
 
   it('moves objects in class, as a drag while teaching does, and leaves their own place alone', () => {
@@ -598,10 +599,10 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object(context, 'o5')).not.toHaveProperty('locked');
     expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 60, y: 120 });
 
-    // Neither copy may leave the page, so both stop where the first reaches its edge, as a move does.
-    runSteps(context, [{ do: 'dragCopies', ids: ['o1', 'o2'], by: [-500, -100] }]);
-    expect(object<TextObject>(context, 'o6')).toMatchObject({ x: 0, y: 0 });
-    expect(object<ShapeObject>(context, 'o7')).toMatchObject({ x: 0, y: 70 });
+    // Neither copy may go more than a page clear of the page, so both stop where the first is, as a move does.
+    runSteps(context, [{ do: 'dragCopies', ids: ['o1', 'o2'], by: [-5000, -5000] }]);
+    expect(object<TextObject>(context, 'o6')).toMatchObject({ x: -732, y: -814.5 });
+    expect(object<ShapeObject>(context, 'o7')).toMatchObject({ x: -732, y: -744.5 });
   });
 
   it('groups objects and ungroups them, each as one step, and says which group each object is in', () => {

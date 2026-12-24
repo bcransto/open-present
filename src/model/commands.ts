@@ -215,9 +215,9 @@ type OptionalField = KnownObject extends infer Kind ? (Kind extends unknown ? { 
  * carries sit together, after its other fields, in this order. Then an action and the one that
  * undoes it leave the lesson saved as the same text if they also put every number back. A lock
  * and an unlock change no number. Two flips put every one back, but for a turned picture that a
- * flip has to bring back onto the page, which `keptOnPage` tells of. A turn and a turn back put
+ * flip has to bring back within reach of the page, which `keptInReach` tells of. A turn and a turn back put
  * `rotation` back where it was, and can leave the object's place a hundredth off, which is the
- * turn's rounding, or a long way off when either turn is brought back onto the page. None of that
+ * turn's rounding, or a long way off when either turn is brought back within reach of the page. None of that
  * is a matter of order.
  *
  * Where those fields do not sit so, the field goes to its place by this order and not back to

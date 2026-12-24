@@ -73,8 +73,8 @@ function pulled(began: Run, wanted: number, still: readonly Run[], within: numbe
 export interface Dragged {
   /** The rectangle everything dragged covers together, as it is drawn, where it was when it was picked up. */
   box: Bounds;
-  /** The point of each object dragged that a drag keeps on the page, where it was then: see `limitMove`. */
-  footings: ReadonlyArray<readonly [x: number, y: number]>;
+  /** The rectangle each object dragged covers, where it was then, which a drag keeps within reach of the page: see `limitMove`. */
+  covers: readonly Bounds[];
   /** The rectangles of what stays where it is and is lined up with: see `linedUpWith`. */
   still: readonly Bounds[];
   /** True for a drag that leaves copies, which must end somewhere other than on what they are copies of. */
@@ -105,9 +105,9 @@ export function linedUpWith(page: Page, moving: readonly LessonObject[], measure
  * stays and of the page. The nearest within reach wins. A line is drawn for every way the box
  * lines up where it ends, whether that pulled it or not, and one line serves for everything on it.
  *
- * The drag is first cut short as any drag is, so that ten points of each object stay on the page.
+ * The drag is first cut short as any drag is, so that no object goes out of reach of the page.
  * A pull that would take one further than that is not made, and that is decided for each direction
- * by itself: a box held at the page's edge across is still lined up down the page.
+ * by itself: a box held at the limit across is still lined up down the page.
  *
  * The move that comes of it is `limitMove`'s, on the hundredths, as every drag's is. A copy is
  * not pulled back onto what it is a copy of, where it could not be seen and would not be made:
@@ -119,7 +119,7 @@ export function linedUpWith(page: Page, moving: readonly LessonObject[], measure
  * @param scale how many screen pixels a point is drawn as, so that the reach is the same on screen
  */
 export function alignDragged(
-  { box: moving, footings, still, leavesCopies }: Dragged,
+  { box: moving, covers, still, leavesCopies }: Dragged,
   pageSize: readonly [number, number],
   wanted: readonly [dx: number, dy: number],
   scale: number,
@@ -130,10 +130,10 @@ export function alignDragged(
   const across = (box: Bounds): Run => [box.left, box.width];
   const down = (box: Bounds): Run => [box.top, box.height];
 
-  const cut = limitMove(footings, wanted, pageSize);
+  const cut = limitMove(covers, wanted, pageSize);
   const lined: [number, number] = [pulled(across(moving), cut[0], all.map(across), within), pulled(down(moving), cut[1], all.map(down), within)];
-  const allowed = limitMove(footings, lined, pageSize);
-  // A pull is made where the page's edge does not cut it short: where the move that would be saved is the pull itself, on the hundredths.
+  const allowed = limitMove(covers, lined, pageSize);
+  // A pull is made where the limit does not cut it short: where the move that would be saved is the pull itself, on the hundredths.
   const made = (way: 0 | 1): number => (Math.abs(allowed[way] - lined[way]) <= SAME_PLACE ? allowed[way] : cut[way]);
   let [dx, dy] = [made(0), made(1)];
   // Both are moves that came from `limitMove`, the pulled one or the cut one, so nought is exactly no distance: the very case in which `dragCopies` would make no copy.

@@ -106,13 +106,13 @@ describe('a field that is taken off an object and put back', () => {
   });
 });
 
-describe('a turned picture resting against the edge of the page', () => {
+describe('a turned picture resting as far from the page as a drag takes it', () => {
   it('is exactly back after two flips, though a drag left it a hair past where a drag stops', () => {
     const { doc, page } = open();
     run(doc, updateObject(page().id, 'o1', { x: 382.83, y: 439.62, width: 11.97, height: 26.31, rotation: 222.87 }));
     run(doc, edit.moveObjects(page(), ['o1'], 5000, 5000, measureText));
     const rested = byId(page(), 'o1');
-    expect(rested).toMatchObject({ x: 610.77, y: 809.43 });
+    expect(rested).toMatchObject({ x: 1232.77, y: 1611.43 });
     for (const way of ['vertical', 'horizontal'] as const) {
       run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
       run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
@@ -120,7 +120,7 @@ describe('a turned picture resting against the edge of the page', () => {
     }
   });
 
-  it('is exactly back whatever picture it is, pushed into whichever corner of the page', () => {
+  it('is exactly back whatever picture it is, pushed as far as it goes past whichever corner of the page', () => {
     // The same numbers every run: a small generator of its own, not the clock's.
     let seed = 20261215;
     const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
@@ -138,15 +138,15 @@ describe('a turned picture resting against the edge of the page', () => {
   });
 });
 
-describe('ten points of an object stay on the page, however many small changes are made at its edge', () => {
+describe('an object stays within reach of the page, however many small changes are made at the limit', () => {
   /** A blank Letter page, 612 across, with this one object on it. */
   function openWith(object: LessonObject): { doc: LessonDocument; page: () => Page; right: () => number } {
     const file = blankLesson();
     file.lesson.pages[0]!.objects = [object];
     const doc = new LessonDocument(file);
     const page = (): Page => doc.lesson.pages[0]!;
-    // How far past the place a drag stops at, 602, the rectangle it covers begins.
-    return { doc, page, right: () => boundsOf(page().objects[0]!, page(), measureText)!.left - 602 };
+    // How far past the place a drag stops at, 1224, which is a page's width clear of the page, the rectangle it covers begins.
+    return { doc, page, right: () => boundsOf(page().objects[0]!, page(), measureText)!.left - 1224 };
   }
   /** What putting a place on the hundredths can cost twice over, which is as far past as anything may rest. */
   const within = 0.01 + 1e-9;
@@ -177,11 +177,11 @@ describe('ten points of an object stay on the page, however many small changes a
     expect(right()).toBeLessThanOrEqual(within);
   });
 
-  it('brings back onto the page one that begins off it, when it is flipped or turned', () => {
-    const off = { ...picture, x: 700, y: 60, width: 200, height: 150 };
+  it('brings back within reach one that begins out of it, when it is flipped or turned', () => {
+    const off = { ...picture, x: 1300, y: 60, width: 200, height: 150 };
     const flipped = openWith(off);
     run(flipped.doc, edit.flipObject(flipped.page(), flipped.page().objects[0]!, 'horizontal', measureText));
-    expect(byId(flipped.page(), 'o1')).toMatchObject({ x: 602, flipHorizontal: true });
+    expect(byId(flipped.page(), 'o1')).toMatchObject({ x: 1224, flipHorizontal: true });
     const turned = openWith(off);
     run(turned.doc, edit.turnObject(turned.page(), turned.page().objects[0]!, 180, measureText));
     expect(turned.right()).toBeLessThanOrEqual(within);
@@ -189,14 +189,14 @@ describe('ten points of an object stay on the page, however many small changes a
 });
 
 describe('a picture, carried by the editing actions', () => {
-  it('is selected on the page, moved as a drag or the arrow keys move it, and kept on the page', () => {
+  it('is selected on the page, moved as a drag or the arrow keys move it, and kept within reach of the page', () => {
     const { doc, page } = open();
     expect(selectableOn(page(), 'kept')).toEqual(['o1', 'o2']);
     run(doc, edit.moveObjects(page(), ['o1'], 12.345, -7, measureText));
     expect(byId(page(), 'o1')).toMatchObject({ x: 52.35, y: 53 });
-    // Ten points of it stay on the page.
+    // It goes off the page, and no further than a page's width clear of it.
     run(doc, edit.moveObjects(page(), ['o1'], 5000, 0, measureText));
-    expect(byId(page(), 'o1').x).toBe(602);
+    expect(byId(page(), 'o1').x).toBe(1224);
   });
 
   it('stays where it is while it is locked, and is left out of what the page offers to select', () => {

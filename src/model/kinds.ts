@@ -609,8 +609,9 @@ export function positionOf(object: LessonObject): [x: number, y: number] | null 
 }
 
 /**
- * The point of an object that is kept on the page when it is moved, so that
- * it can always be found again: `limitMove` and `moveOntoPage` are given this.
+ * The point of an object that is kept on the page when it is dragged while
+ * teaching, where nothing off the page is seen: `limitMoveInClass` is given
+ * this, as far from here as the object has been moved in class.
  *
  * For an object that is not turned it is where the object is, as
  * `positionOf` gives. A turned object's own corner can be anywhere round it,
@@ -618,8 +619,8 @@ export function positionOf(object: LessonObject): [x: number, y: number] | null 
  * which is the same point when the angle is 0. `null` for a kind of object
  * from a newer build.
  *
- * Whatever keeps objects on the page asks here: a drag while preparing or
- * teaching, a drag of copies, a paste, and a page made smaller.
+ * While a lesson is prepared an object may be off its page, and is kept
+ * within reach of it by the rectangle it covers: see `reachOf`.
  */
 export function footingOf(object: LessonObject, page: Page, measureText: TextMeasurer): [x: number, y: number] | null {
   const position = positionOf(object);

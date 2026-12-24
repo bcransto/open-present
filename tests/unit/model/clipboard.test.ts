@@ -59,24 +59,29 @@ describe('where copies land on a page', () => {
     expect(landing(pageOf([ink]), [{ ...ink, id: 'c1' }], measureText)).toEqual([[10, 10]]);
   });
 
-  it('stops at the edge of the page as a drag does, and stays there when there is nowhere further to go', () => {
-    // Ten points of an object stay on the page, so on a page 612 across its x is 602 at most.
-    const nearEdge = pageOf([rect('o1', 595, 300), rect('o2', 100, 300)]);
-    expect(landing(nearEdge, [rect('c1', 595, 300), rect('c2', 100, 300)], measureText)).toEqual([[7, 10], [7, 10]]);
+  it('steps on off the page as a drag goes, stops where a drag does, and stays there when there is nowhere further to go', () => {
+    const atEdge = pageOf([rect('o1', 605, 785)]);
+    expect(landing(atEdge, [rect('c1', 605, 785)], measureText)).toEqual([[10, 10]]);
 
-    const inCorner = pageOf([rect('o1', 602, 782)]);
-    expect(landing(inCorner, [rect('c1', 602, 782)], measureText)).toEqual([[0, 0]]);
+    // An object is no further than a page's width clear of its page, so on a page 612 across its x is 1224 at most.
+    const nearLimit = pageOf([rect('o1', 1219, 300), rect('o2', 100, 300)]);
+    expect(landing(nearLimit, [rect('c1', 1219, 300), rect('c2', 100, 300)], measureText)).toEqual([[5, 10], [5, 10]]);
+
+    const inCorner = pageOf([rect('o1', 1224, 1584)]);
+    expect(landing(inCorner, [rect('c1', 1224, 1584)], measureText)).toEqual([[0, 0]]);
   });
 
-  it('brings each copy that would be lost off a smaller page back onto it', () => {
+  it('lands a copy where its original was on a smaller page, off it or not, and brings back each that would be out of reach of it', () => {
+    // A page 400 by 300 is within reach as far as 800 across and 600 down.
     const small: [number, number] = [400, 300];
-    expect(landing(pageOf([], small), [rect('c1', 100, 100), rect('c2', 500, 100), rect('c3', 380, 700)], measureText)).toEqual([
+    expect(landing(pageOf([], small), [rect('c1', 100, 100), rect('c2', 500, 100), rect('c3', 900, 100), rect('c4', 380, 700)], measureText)).toEqual([
       [0, 0],
-      [-110, 0],
-      [0, -410],
+      [0, 0],
+      [-100, 0],
+      [0, -100],
     ]);
     // And steps on from there, if that is on top of one of its kind.
-    expect(landing(pageOf([rect('o1', 390, 100)], small), [rect('c1', 500, 100)], measureText)).toEqual([[-110, 10]]);
+    expect(landing(pageOf([rect('o1', 800, 100)], small), [rect('c1', 900, 100)], measureText)).toEqual([[-100, 10]]);
   });
 
   it('is no move for an object of a kind from a newer version, which has no place this one knows', () => {

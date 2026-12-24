@@ -5,8 +5,10 @@ import {
   centreMoves,
   boundsOfAll,
   distributeMoves,
+  backWithinReach,
   limitMove,
-  moveOntoPage,
+  limitMoveInClass,
+  reachOf,
   wholeOnPage,
   objectKind,
   objectName,
@@ -169,49 +171,96 @@ describe('distributeMoves', () => {
   });
 });
 
-describe('limitMove', () => {
-  const page = [612, 792] as const;
-
-  it('lets a move through when everything stays on the page', () => {
-    expect(limitMove([[100, 100], [300, 400]], [50, -20], page)).toEqual([50, -20]);
-  });
-
-  it('stops everything together when one object reaches an edge', () => {
-    const positions = [[30, 100], [300, 400]] as const;
-    expect(limitMove(positions, [-80, 0], page)).toEqual([-30, 0]);
-    expect(limitMove(positions, [0, -500], page)).toEqual([0, -100]);
-    expect(limitMove(positions, [900, 900], page)).toEqual([302, 382]);
-  });
-
-  it('is a move by whole hundredths of a point, which is what is saved, and no distance at all when it is less than half of one', () => {
-    expect(limitMove([[100, 100]], [12.3449, -0.0051], page)).toEqual([12.34, -0.01]);
-    expect(limitMove([[100, 100]], [0.004, 5.684e-14], page)).toEqual([0, 0]);
-    expect(limitMove([[100, 100]], [-0.004, -5.684e-14], page)).toEqual([0, 0]);
-    expect(limitMove([], [0.004, 3.14159], page)).toEqual([0, 3.14]);
-  });
-
-  it('lets an object that is already off the page come back, and no further out', () => {
-    expect(limitMove([[-40, 100]], [-10, 0], page)).toEqual([0, 0]);
-    expect(limitMove([[-40, 100]], [60, 0], page)).toEqual([60, 0]);
+describe('reachOf', () => {
+  it('is the page with a page’s width beside it each way and a page’s height above and below', () => {
+    expect(reachOf([612, 792])).toEqual({ left: -612, top: -792, width: 1836, height: 2376 });
   });
 });
 
-describe('moveOntoPage', () => {
+describe('limitMove', () => {
+  const page = [612, 792] as const;
+  const at = (left: number, top: number, width = 50, height = 40) => ({ left, top, width, height });
+
+  it('lets a move through when everything stays on the page', () => {
+    expect(limitMove([at(100, 100), at(300, 400)], [50, -20], page)).toEqual([50, -20]);
+  });
+
+  it('lets an object be dragged right off the page, every way', () => {
+    expect(limitMove([at(100, 100)], [-300, 0], page)).toEqual([-300, 0]);
+    expect(limitMove([at(100, 100)], [0, -400], page)).toEqual([0, -400]);
+    expect(limitMove([at(100, 100)], [700, 900], page)).toEqual([700, 900]);
+  });
+
+  it('stops it when it is a page’s width or height clear of the page', () => {
+    // To the left and above, it is the far side of the object that is a page clear: 100 + 50 + 612, and 100 + 40 + 792.
+    expect(limitMove([at(100, 100)], [-5000, 0], page)).toEqual([-762, 0]);
+    expect(limitMove([at(100, 100)], [0, -5000], page)).toEqual([0, -932]);
+    // To the right and below, the near side: 2 × 612 - 100, and 2 × 792 - 100.
+    expect(limitMove([at(100, 100)], [5000, 5000], page)).toEqual([1124, 1484]);
+  });
+
+  it('stops everything together when one object reaches the limit', () => {
+    const covers = [at(30, 100), at(300, 400)];
+    expect(limitMove(covers, [-5000, 0], page)).toEqual([-692, 0]);
+    expect(limitMove(covers, [5000, 5000], page)).toEqual([924, 1184]);
+  });
+
+  it('is a move by whole hundredths of a point, which is what is saved, and no distance at all when it is less than half of one', () => {
+    expect(limitMove([at(100, 100)], [12.3449, -0.0051], page)).toEqual([12.34, -0.01]);
+    expect(limitMove([at(100, 100)], [0.004, 5.684e-14], page)).toEqual([0, 0]);
+    expect(limitMove([at(100, 100)], [-0.004, -5.684e-14], page)).toEqual([0, 0]);
+    expect(limitMove([], [0.004, 3.14159], page)).toEqual([0, 3.14]);
+  });
+
+  it('lets an object that is already past the limit come back, and no further out', () => {
+    expect(limitMove([at(-700, 100)], [-10, 0], page)).toEqual([0, 0]);
+    expect(limitMove([at(-700, 100)], [60, 0], page)).toEqual([60, 0]);
+    expect(limitMove([at(100, 1700)], [0, 10], page)).toEqual([0, 0]);
+    expect(limitMove([at(100, 1700)], [0, -60], page)).toEqual([0, -60]);
+  });
+});
+
+describe('limitMoveInClass', () => {
+  const page = [612, 792] as const;
+
+  it('lets a move through when everything stays on the page', () => {
+    expect(limitMoveInClass([[100, 100], [300, 400]], [50, -20], page)).toEqual([50, -20]);
+  });
+
+  it('stops everything together when one object reaches an edge, with ten points of it still on the page', () => {
+    const positions = [[30, 100], [300, 400]] as const;
+    expect(limitMoveInClass(positions, [-80, 0], page)).toEqual([-30, 0]);
+    expect(limitMoveInClass(positions, [0, -500], page)).toEqual([0, -100]);
+    expect(limitMoveInClass(positions, [900, 900], page)).toEqual([302, 382]);
+  });
+
+  it('is a move by whole hundredths of a point, as any move is', () => {
+    expect(limitMoveInClass([[100, 100]], [12.3449, -0.0051], page)).toEqual([12.34, -0.01]);
+    expect(limitMoveInClass([[100, 100]], [0.004, 5.684e-14], page)).toEqual([0, 0]);
+  });
+
+  it('lets an object that is already off the page come back, and no further out', () => {
+    expect(limitMoveInClass([[-40, 100]], [-10, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([[-40, 100]], [60, 0], page)).toEqual([60, 0]);
+  });
+});
+
+describe('backWithinReach', () => {
   const page = [400, 300] as const;
+  const at = (left: number, top: number) => ({ left, top, width: 50, height: 40 });
 
-  it('is no move at all for something with ten points on the page', () => {
-    expect(moveOntoPage([0, 0], page)).toEqual([0, 0]);
-    expect(moveOntoPage([390, 290], page)).toEqual([0, 0]);
+  it('is no move at all for something on the page, or off it and no more than a page clear', () => {
+    expect(backWithinReach(at(0, 0), page)).toEqual([0, 0]);
+    expect(backWithinReach(at(500, 100), page)).toEqual([0, 0]);
+    expect(backWithinReach(at(-440, -330), page)).toEqual([0, 0]);
+    expect(backWithinReach(at(800, 600), page)).toEqual([0, 0]);
+    expect(backWithinReach(at(-450, -340), page)).toEqual([0, 0]);
   });
 
-  it('brings something past the right or bottom edge back until ten points of it are on the page', () => {
-    expect(moveOntoPage([500, 100], page)).toEqual([-110, 0]);
-    expect(moveOntoPage([100, 700], page)).toEqual([0, -410]);
-    expect(moveOntoPage([395, 296], page)).toEqual([-5, -6]);
-  });
-
-  it('leaves alone something above or to the left of the page, as a change of page size does', () => {
-    expect(moveOntoPage([-40, -20], page)).toEqual([0, 0]);
+  it('brings something further off than that back until it is a page clear, by as little as that takes', () => {
+    expect(backWithinReach(at(900, 100), page)).toEqual([-100, 0]);
+    expect(backWithinReach(at(100, 700), page)).toEqual([0, -100]);
+    expect(backWithinReach(at(-500, -400), page)).toEqual([50, 60]);
   });
 });
 

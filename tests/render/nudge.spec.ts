@@ -154,21 +154,21 @@ test.describe('while preparing, with something selected', () => {
     await expectAt(page, 'o1', [100, 101]);
   });
 
-  test('a nudge stops at the page’s edge', async ({ page }) => {
-    // Ten points of it stay on the page, as in a drag: it goes no further left than 0.
+  test('a nudge takes it off the page, and stops when it is a page’s width clear of it', async ({ page }) => {
+    // As in a drag. It is 120 wide and the page 612: its right edge is a page's width off the left when it has gone 832.
     await page.keyboard.down('Shift');
-    await hold(page, 'ArrowLeft', 14);
-    await expect.poll(() => shownMovedBy(page, 'o1')).toBe('-100px');
+    await hold(page, 'ArrowLeft', 90);
+    await expect.poll(() => shownMovedBy(page, 'o1')).toBe('-832px');
     await page.keyboard.up('ArrowLeft');
     await page.keyboard.up('Shift');
-    await expectAt(page, 'o1', [0, 100]);
+    await expectAt(page, 'o1', [-732, 100]);
 
-    // And no further right than ten points from the right edge.
+    // And no further right than where its left edge is a page's width off the right.
     await page.keyboard.down('Shift');
-    await hold(page, 'ArrowRight', 70);
+    await hold(page, 'ArrowRight', 200);
     await page.keyboard.up('ArrowRight');
     await page.keyboard.up('Shift');
-    await expectAt(page, 'o1', [602, 100]);
+    await expectAt(page, 'o1', [1224, 100]);
   });
 
   test('several selected objects move together, as one step', async ({ page }) => {
@@ -186,16 +186,16 @@ test.describe('while preparing, with something selected', () => {
     await expectAt(page, 'o4', [300, 250]);
   });
 
-  test('several objects stop together at the page’s edge, keeping their places among themselves', async ({ page }) => {
+  test('several objects stop together a page clear of the page, keeping their places among themselves', async ({ page }) => {
     await page.keyboard.press('Meta+a');
     await page.keyboard.down('Shift');
-    await hold(page, 'ArrowUp', 15);
-    await page.keyboard.up('ArrowUp');
+    await hold(page, 'ArrowLeft', 90);
+    await page.keyboard.up('ArrowLeft');
     await page.keyboard.up('Shift');
-    // The box at the top stops at the edge, and the others stop with it.
-    await expectAt(page, 'o1', [100, 0]);
-    await expectAt(page, 'o2', [300, 10]);
-    await expectAt(page, 'o4', [300, 150]);
+    // The box that ends furthest left is a page's width clear first, and the others stop with it.
+    await expectAt(page, 'o1', [-732, 100]);
+    await expectAt(page, 'o2', [-532, 110]);
+    await expectAt(page, 'o4', [-532, 250]);
   });
 });
 
@@ -419,18 +419,18 @@ test.describe('a text box', () => {
     await clickAt(page, 330, 120);
     await expect.poll(() => selected(page)).toEqual(['o2']);
     await page.keyboard.down('Shift');
-    await hold(page, 'ArrowRight', 30);
+    await hold(page, 'ArrowRight', 29);
     await page.keyboard.up('ArrowRight');
     await page.keyboard.up('Shift');
-    await expectAt(page, 'o2', [602, 110]);
-    // Ten points from the edge, its words wrap at the narrowest a box that hugs them is allowed: 72 points.
+    await expectAt(page, 'o2', [600, 110]);
+    // Twelve points from the edge, its words wrap at the narrowest a box that hugs them is allowed: 72 points.
     expect((await widths()).saved).toBe(72);
 
     await page.keyboard.down('Shift');
     await hold(page, 'ArrowLeft', 29);
     await page.keyboard.up('ArrowLeft');
     await page.keyboard.up('Shift');
-    await expectAt(page, 'o2', [302, 110]);
+    await expectAt(page, 'o2', [300, 110]);
     // Back where it has room, it is as wide as its words again: not 72, and not the 100 the lesson was opened with.
     const { saved, drawn } = await widths();
     expect(saved).toBeGreaterThan(72);

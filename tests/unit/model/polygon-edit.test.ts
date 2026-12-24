@@ -30,14 +30,14 @@ const ids = (doc: LessonDocument): (() => string) => () => doc.newId('o');
 const movedBy = (dx: number, dy: number): Array<[number, number]> => triangle.points.map(([x, y]) => [x + dx, y + dy]);
 
 describe('a polygon, carried by the editing actions', () => {
-  it('is selected on the page, moved as a drag or the arrow keys move it, and kept on the page', () => {
+  it('is selected on the page, moved as a drag or the arrow keys move it, and kept within reach of the page', () => {
     const { doc, page } = open();
     expect(selectableOn(page(), 'kept')).toEqual(['o1', 'o2']);
     run(doc, edit.moveObjects(page(), ['o1'], 12.345, -7, measureText));
     expect(byId(page(), 'o1').points).toEqual([[52.35, 53], [252.35, 203], [52.35, 203]]);
-    // Ten points of it stay on the page: the top-left of the box around its corners goes no further than that.
+    // It goes off the page, and the box around its corners no further than a page's width clear of it.
     run(doc, edit.moveObjects(page(), ['o1'], 5000, 0, measureText));
-    expect(byId(page(), 'o1').points[0]).toEqual([602, 53]);
+    expect(byId(page(), 'o1').points[0]).toEqual([1224, 53]);
   });
 
   it('is selected by a box that touches the box around its corners, even its empty half', () => {

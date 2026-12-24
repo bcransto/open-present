@@ -255,7 +255,7 @@ test.describe('the size of a page', () => {
     await expect(page.getByRole('menu', { name: 'Page' })).toContainText('A page from a PDF keeps the size of the PDF page.');
   });
 
-  test('made smaller, brings back what would be left out of reach', async ({ page }) => {
+  test('made smaller, leaves what is then off the page where it is, within reach', async ({ page }) => {
     await pageMenu(page).click();
     await sizeNamed(page, 'Widescreen 16:9').click();
     expect(await pageSize(page)).toEqual([960, 540]);
@@ -269,10 +269,8 @@ test.describe('the size of a page', () => {
     await sizeNamed(page, 'Letter Portrait').click();
     expect(await pageSize(page)).toEqual([612, 792]);
     await expect(words(page, 'Far')).toBeVisible();
-    // Ten points of it are kept on the page, as when it is dragged to the edge.
-    // And as when it is dragged, its place is then saved to a hundredth of a point.
-    const after = (await saved(page)).pages[0]!.objects[0] as TextObject;
-    expect(after).toMatchObject({ x: 602, y: Math.round(before.y * 100) / 100 });
+    // It is off the right of the page now, and no more than a page's width clear of it, where a drag could have left it.
+    expect((await saved(page)).pages[0]!.objects[0]).toEqual(before);
 
     // One step back puts the page and the text where they were.
     await page.keyboard.press('Meta+z');

@@ -812,7 +812,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     const locks = locksFor(step);
     refuseLocked(objectsOn(page, step.ids), 'moved', locks);
-    // Cut short at the page's edge as a drag is, which the editing function does itself.
+    // Cut short as a drag is, which the editing function does itself.
     return { did: carryOut(doc, edit.moveObjects(page, step.ids, step.by[0], step.by[1], measureText, locks)) };
   },
 
@@ -825,7 +825,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // While teaching, a drag picks up only some kinds of object, and never ink.
     const left = objects.find((object) => !canMoveInClass(object));
     if (left) throw new CommandError(`"${left.id}" is ${left.type}, which is not moved while teaching.`);
-    // Cut short at the page's edge as a drag is, which the editing function does itself.
+    // Cut short as a drag is, which the editing function does itself.
     return { did: carryOut(doc, edit.moveInClass(page, step.ids, step.by[0], step.by[1], measureText)) };
   },
 
@@ -1032,7 +1032,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const page = pageFor(doc, step.page);
     refuseUncopyable(objectsOn(page, step.ids));
     const ids = newCopyIds(doc);
-    // Cut short at the page's edge as a drag is, which the editing function does itself.
+    // Cut short as a drag is, which the editing function does itself.
     return { did: carryOut(doc, edit.dragCopies(page, step.ids, step.by[0], step.by[1], ids.next, measureText)), ids: ids.given };
   },
 

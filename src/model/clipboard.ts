@@ -1,10 +1,10 @@
 import { clipObjects, clipPage, isKnownObject } from '../format';
 import type { Clip, LessonObject, Page } from '../format';
-import { boundsOfAll, limitMove, measure, moveOntoPage } from './arrange';
+import { backWithinReach, boundsOfAll, limitMove, measure } from './arrange';
 import { asPrepared, isClassInk } from './in-class';
 import { toHundredths } from './hundredths';
 import type { Bounds, TextMeasurer } from './geometry';
-import { footingOf, positionOf } from './kinds';
+import { boundsOf, positionOf } from './kinds';
 
 /**
  * The rules of copying objects and putting the copies on a page, for copy,
@@ -51,19 +51,18 @@ export const PASTE_STEP = 10;
  * can be found and seen there. They are copies about to be added to the page,
  * each still where its original was.
  *
- * A copy lands where its original was. But one that would be lost beyond the
- * right or bottom edge of a smaller page is first brought back onto it, as
+ * A copy lands where its original was, on the page or off it. But one that
+ * would be out of reach of a smaller page is first brought back within it, as
  * when a page is made smaller. And if any of them would then sit exactly on
  * an object of its own kind, which is how a copy lands on the page it came
  * from, they all land a step down and to the right instead, and another step
  * for as long as that is so. So a paste on another page is in the same place,
  * a paste on the same page is beside the original, and pasting again fans the
  * copies out. They step together, keeping their places among themselves, and
- * stop at the page's edge as a drag does.
+ * stop where a drag does.
  *
  * Whether one sits exactly on another goes by where each is, its `x` and `y`.
- * Keeping one on the page goes by the point a drag keeps there, which for a
- * turned object is the corner of the rectangle it covers: see `footingOf`.
+ * Keeping one within reach goes by the rectangle it covers, as a drag does.
  *
  * @returns for each object, in order, how far across and down to move it
  */
@@ -77,15 +76,15 @@ export function landing(page: Page, objects: readonly LessonObject[], measureTex
 
   const landed = objects.map((object) => {
     const position = positionOf(object);
-    const footing = footingOf(object, page, measureText);
+    const covered = boundsOf(object, page, measureText);
     // A kind from a newer build has no place this one knows how to change.
-    if (!position || !footing) return null;
-    const [backX, backY] = moveOntoPage(footing, page.size);
+    if (!position || !covered) return null;
+    const [backX, backY] = backWithinReach(covered, page.size);
     return {
       kind: object.type,
       back: [backX, backY] as const,
       at: [position[0] + backX, position[1] + backY] as const,
-      footing: [footing[0] + backX, footing[1] + backY] as const,
+      covered: { ...covered, left: covered.left + backX, top: covered.top + backY },
     };
   });
   const placed = landed.filter((each) => each !== null);
@@ -94,11 +93,11 @@ export function landing(page: Page, objects: readonly LessonObject[], measureTex
   let [dx, dy] = [0, 0];
   for (let steps = 1; inTheWay(dx, dy); steps++) {
     const [nextX, nextY] = limitMove(
-      placed.map(({ footing }) => footing),
+      placed.map(({ covered }) => covered),
       [steps * PASTE_STEP, steps * PASTE_STEP],
       page.size,
     );
-    // At the page's edge there is nowhere further to go.
+    // At the limit there is nowhere further to go.
     if (nextX === dx && nextY === dy) break;
     [dx, dy] = [nextX, nextY];
   }

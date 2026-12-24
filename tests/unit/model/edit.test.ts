@@ -239,18 +239,26 @@ describe('pages', () => {
     expect(doc.canUndo).toBe(false);
   });
 
-  it('brings back onto a smaller page whatever would be left where it could not be found', async () => {
+  it('leaves where it is whatever a smaller page leaves off it and within reach', async () => {
     const { doc, second } = await open();
     const before = structuredClone(second().objects);
     run(doc, edit.setPageSize(second(), [400, 300], measureText));
+    // The line and the box of text start at the new right edge, and the ink is below the new bottom one.
+    for (const id of ['o13', 'o15', 'o16', 'o17', 'o18']) expect(byId(second(), id)).toEqual(before.find((object) => object.id === id));
+  });
 
-    // Ten points of everything stays on the page: nothing starts past 390 across or 290 down.
-    expect(byId<ShapeObject>(second(), 'o16')).toMatchObject({ x: 390, y: 260 });
-    expect(byId<TextObject>(second(), 'o17')).toMatchObject({ x: 390, y: 290 });
-    // The stroke of ink started at 466 down. Every point of it moves up by the same 176.
+  it('brings back within reach of a smaller page whatever would be left where it could not be found', async () => {
+    const { doc, second } = await open();
+    const before = structuredClone(second().objects);
+    run(doc, edit.setPageSize(second(), [180, 180], measureText));
+
+    // Nothing is more than a page's width or height clear of the page: nothing starts past 360 across or down.
+    expect(byId<ShapeObject>(second(), 'o16')).toMatchObject({ x: 360, y: 260 });
+    expect(byId<TextObject>(second(), 'o17')).toMatchObject({ x: 360, y: 290 });
+    // The stroke of ink covered from 463 down. Every point of it moves up by the same 103.
     const ink = byId<InkObject>(second(), 'o18');
     const inkBefore = before.find((object) => object.id === 'o18') as InkObject;
-    expect(ink.points.map(([x, y]) => [x, y])).toEqual(inkBefore.points.map(([x, y]) => [x, Math.round((y - 176) * 100) / 100]));
+    expect(ink.points.map(([x, y]) => [x, y])).toEqual(inkBefore.points.map(([x, y]) => [x, Math.round((y - 103) * 100) / 100]));
     // What was already within reach is left where it was.
     expect(byId(second(), 'o13')).toEqual(before[0]);
     expect(byId(second(), 'o15')).toEqual(before[2]);
@@ -713,17 +721,17 @@ describe('moving and arranging', () => {
     expect(edit.moveObjects(page(), [], 5, 5, measureText)).toBeNull();
   });
 
-  it('cuts a move short as a drag is, so that ten points of each object stay on the page', async () => {
+  it('moves objects off the page as a drag does, and cuts the move short so that none is more than a page clear of it', async () => {
     const { doc, page } = await open();
-    // The page is 612 wide. o12 is at x 430 and o7 at 320, so o12 reaches the edge first, 172 on.
-    run(doc, edit.moveObjects(page(), ['o7', 'o12'], 500, 0, measureText));
-    expect(byId<ShapeObject>(page(), 'o12').x).toBe(602);
-    expect(byId<ShapeObject>(page(), 'o7').x).toBe(492);
+    // The page is 612 wide. o12 is at x 430 and o7 at 320, so o12 is a page's width clear of it first, 794 on.
+    run(doc, edit.moveObjects(page(), ['o7', 'o12'], 5000, 0, measureText));
+    expect(byId<ShapeObject>(page(), 'o12').x).toBe(1224);
+    expect(byId<ShapeObject>(page(), 'o7').x).toBe(1114);
     // Already as far as they can go, so there is nothing to do and nothing to undo.
     expect(edit.moveObjects(page(), ['o7', 'o12'], 50, 0, measureText)).toBeNull();
-    // And back no further than the left and top edges.
-    run(doc, edit.moveObjects(page(), ['o12'], -1000, -1000, measureText));
-    expect(byId<ShapeObject>(page(), 'o12')).toMatchObject({ x: 0, y: 0 });
+    // And back no further than a page clear to the left and above, which goes by its far side: it is 60 each way.
+    run(doc, edit.moveObjects(page(), ['o12'], -5000, -5000, measureText));
+    expect(byId<ShapeObject>(page(), 'o12')).toMatchObject({ x: -672, y: -852 });
   });
 
   it('has nothing to do when asked to move objects by no amount', async () => {
@@ -1624,7 +1632,7 @@ describe('pasting objects', () => {
   it('puts a copy of what was drawn in class on Middle, since nothing is put on the class layer while preparing', async () => {
     const { doc, page, second } = await open();
     paste(doc, second(), copied(page(), 'o19'));
-    expect(byId(second(), 'o20')).toMatchObject({ type: 'shape', layer: 'middle', z: 4, x: 450, y: 602 });
+    expect(byId(second(), 'o20')).toMatchObject({ type: 'shape', layer: 'middle', z: 4, x: 450, y: 650 });
     expect(second().objects.some((object) => object.layer === 'class')).toBe(false);
   });
 
@@ -1657,13 +1665,12 @@ describe('pasting objects', () => {
     expect(edit.pasteObjects(second(), clipOf(page(), [], noFiles), () => doc.newId('o'), measureText)).toBeNull();
   });
 
-  it('brings a copy that would land off a smaller page back onto it, so that it can be found', async () => {
+  it('lands a copy where its original was on a smaller page, though that is off the page, where it can still be found', async () => {
     const { doc, page, second } = await open();
-    // The first page is 792 points tall and the second 612, so ten points of an object are on it down to 602.
+    // The first page is 792 points tall and the second 612: both of these are below its bottom edge, and within reach of it.
     paste(doc, second(), copied(page(), 'o12', 'o10'));
-    expect(byId<ShapeObject>(second(), 'o21')).toMatchObject({ x: 430, y: 602 });
-    const top = Math.min(...byId<InkObject>(second(), 'o20').points.map((point) => point[1]));
-    expect(top).toBe(602);
+    expect(byId<ShapeObject>(second(), 'o21')).toMatchObject({ x: 430, y: 610 });
+    expect(byId<InkObject>(second(), 'o20').points).toEqual(byId<InkObject>(page(), 'o10').points);
   });
 
   it('measures a text box that hugs its words where it lands, as the page’s right edge wraps it', async () => {

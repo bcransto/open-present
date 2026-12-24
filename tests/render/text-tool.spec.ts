@@ -459,18 +459,24 @@ test.describe('the Select tool', () => {
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Text/);
   });
 
-  test('a box cannot be dragged off the page', async ({ page }) => {
+  test('a box can be dragged past the edge of the page', async ({ page }) => {
     const kinetic = box(page, 'Kinetic');
     const start = (await kinetic.boundingBox())!;
+    const before = await placeOf(page, kinetic);
 
+    // With Command held, so that it is pulled into line with nothing on the way.
+    await page.keyboard.down('Meta');
     await page.mouse.move(start.x + 10, start.y + 10);
     await page.mouse.down();
     await page.mouse.move(start.x - 400, start.y - 400, { steps: 6 });
     await page.mouse.up();
+    await page.keyboard.up('Meta');
 
     const after = await placeOf(page, kinetic);
-    expect(after.x).toBeCloseTo(0, 0);
-    expect(after.y).toBeCloseTo(0, 0);
+    expect(after.x).toBeCloseTo(before.x - 410, 0);
+    expect(after.y).toBeCloseTo(before.y - 410, 0);
+    expect(after.x).toBeLessThan(0);
+    expect(after.y).toBeLessThan(0);
   });
 
   test('Delete removes the selected box, and undo brings it back', async ({ page }) => {

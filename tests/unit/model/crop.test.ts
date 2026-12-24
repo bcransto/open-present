@@ -139,10 +139,17 @@ describe('cropping a picture', () => {
     expect(cropOf({ ...shape, type: 'film', crop: { x: 0, y: 0, width: 0.5, height: 1 } } as LessonObject)).toBeNull();
   });
 
-  it('brings a picture back onto the page when the part of it that was on the page is cropped away', () => {
+  it('leaves where it is a picture that hangs over the edge of the page, or is off it, whatever is cropped away', () => {
     const lesson = openWith(with_({ x: 590 }));
     crop(lesson, 'left', [100, 0]);
-    expect(lesson.now()).toMatchObject({ x: 602, width: 100, crop: { x: 0.5, width: 0.5 } });
+    expect(lesson.now()).toMatchObject({ x: 690, width: 100, crop: { x: 0.5, width: 0.5 } });
+  });
+
+  it('brings a picture back within reach of the page when the part of it that was within reach is cropped away', () => {
+    // A page's width clear of the page is 1224 across: 24 points of it are short of that.
+    const lesson = openWith(with_({ x: 1200 }));
+    crop(lesson, 'left', [100, 0]);
+    expect(lesson.now()).toMatchObject({ x: 1224, width: 100, crop: { x: 0.5, width: 0.5 } });
   });
 
   it('does not move a part that is all on the page, however thin it is and however near the edge', () => {
@@ -176,14 +183,15 @@ describe('cropping a picture', () => {
     }
   });
 
-  it('brings a picture back by the least that shows ten points of it, or all of what is left if that is less', () => {
-    const thin = openWith(with_({ x: 590 }));
-    // Six points of it are left, two of them on the page, and then all six.
-    run(thin.doc, edit.cropPicture(thin.page(), thin.now(), { left: 20, top: 0, right: 26, bottom: 150 }, measureText));
-    expect(thin.now()).toMatchObject({ x: 606, width: 6 });
-    const tall = openWith(with_({ y: 780 }));
-    crop(tall, 'top', [0, 5]);
-    expect(tall.now()).toMatchObject({ y: 782, height: 145 });
+  it('brings a picture back by the least that leaves it a page clear of the page, however thin what is left', () => {
+    const thin = openWith(with_({ x: 1200 }));
+    // Six points of it are left, from 1230 across, and come back to 1224.
+    run(thin.doc, edit.cropPicture(thin.page(), thin.now(), { left: 30, top: 0, right: 36, bottom: 150 }, measureText));
+    expect(thin.now()).toMatchObject({ x: 1224, width: 6 });
+    // Above the page, where it is the bottom of what shows that is a page's height clear: 792.
+    const tall = openWith(with_({ y: -935 }));
+    crop(tall, 'bottom', [0, -10]);
+    expect(tall.now()).toMatchObject({ y: -932, height: 140 });
   });
 
   it('leaves where it is across one that is cropped up or down, however little of it is on the page', () => {

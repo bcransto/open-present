@@ -203,12 +203,13 @@ test.describe('Option and drag', () => {
     await expectAt(page, 'o7', [320, 370]);
   });
 
-  test('stops at the page’s edge as a move does, and shows the copy stopped there', async ({ page }) => {
-    await optionDrag(page, [[160, 275], [-200, 275]], { release: false });
-    expect(await seenAt(page, shownCopies(page))).toEqual([0, 250]);
+  test('goes off the page as a move does, stops a page’s width clear of it, and shows the copy stopped there', async ({ page }) => {
+    // The copy is 120 wide: its right edge is a page's width off the left of a page 612 wide when it is at -732.
+    await optionDrag(page, [[160, 275], [-5000, 275]], { release: false });
+    expect(await seenAt(page, shownCopies(page))).toEqual([-732, 250]);
     await page.mouse.up();
     await page.keyboard.up('Alt');
-    await expectAt(page, 'o6', [0, 250]);
+    await expectAt(page, 'o6', [-732, 250]);
     await expectAt(page, 'o3', [100, 250]);
   });
 

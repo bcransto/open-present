@@ -516,13 +516,13 @@ test.describe('several objects at once', () => {
     expect((await placeOf(page, shapeNamed(page, 'B'))).left).toBeCloseTo(before.b.left, 0);
   });
 
-  test('dragged toward an edge, they stop together when the first one reaches it', async ({ page }) => {
+  test('dragged past an edge, they go off the page together, keeping their places among themselves', async ({ page }) => {
     await selectRows(page, 'A', 'B');
-    await drag(page, [280, 250], [80, 250]);
+    await drag(page, [280, 250], [80, 250], { command: true });
 
     const a = await placeOf(page, shapeNamed(page, 'A'));
     const b = await placeOf(page, shapeNamed(page, 'B'));
-    expect(a.left).toBeCloseTo(0, 0);
+    expect(a.left).toBeLessThan(-10);
     expect(b.left - a.left).toBeCloseTo(120, 0);
   });
 

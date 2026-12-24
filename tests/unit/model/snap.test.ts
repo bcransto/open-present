@@ -15,8 +15,8 @@ const box = (left: number, top: number, width: number, height: number): Bounds =
 const held = box(100, 100, 80, 40);
 /** Far from every stop of the page, so that only what a test puts there pulls. */
 const nowhere = (dx: number, dy: number): [number, number] => [dx, dy];
-/** The held box dragged with these staying where they are. It is kept on the page by its own corner, as a shape is. */
-const dragged = (still: Bounds[], leavesCopies = false) => ({ box: held, footings: [[held.left, held.top]] as Array<[number, number]>, still, leavesCopies });
+/** The held box dragged with these staying where they are. It is kept within reach of the page by the rectangle it covers, which is itself. */
+const dragged = (still: Bounds[], leavesCopies = false) => ({ box: held, covers: [held], still, leavesCopies });
 
 describe('lining a drag up', () => {
   it('leaves a drag alone when nothing is near', () => {
@@ -110,19 +110,31 @@ describe('lining a drag up', () => {
   });
 
   it('keeps a pull one way when the pull the other way would take the box further off the page than a drag may', () => {
-    // A drag may take its corner as far as 990 across. Its left edge would be at 988, five from an edge at 993,
-    // which is past that. Down, its top would be two from the top of the same thing.
-    const still = [box(993, 500, 50, 50)];
-    const { by, lines } = alignDragged(dragged(still), PAGE, nowhere(888, 398), 1);
-    expect(by).toEqual([888, 400]);
-    expect(lines).toEqual([{ runs: 'horizontal', at: 500, from: 988, to: 1068 }]);
+    // A drag may take its left edge as far as 2000 across, a page's width clear of the page. It would be at 1998,
+    // five from an edge at 2003, which is past that. Down, its top would be two from the top of the same thing.
+    const still = [box(2003, 500, 50, 50)];
+    const { by, lines } = alignDragged(dragged(still), PAGE, nowhere(1898, 398), 1);
+    expect(by).toEqual([1898, 400]);
+    expect(lines).toEqual([{ runs: 'horizontal', at: 500, from: 1998, to: 2078 }]);
   });
 
-  it('cuts a drag short at the edge of the page before it pulls, as a drag with no pull is cut short', () => {
-    // Wanted far off the left of the page: its corner stops at the edge, where it lines up with the page.
-    const { by, lines } = alignDragged(dragged([]), PAGE, nowhere(-400, 123), 1);
-    expect(by).toEqual([-100, 123]);
-    expect(lines).toEqual([{ runs: 'vertical', at: 0, from: 0, to: 800 }]);
+  it('cuts a drag short where it is a page clear of the page before it pulls, as a drag with no pull is cut short', () => {
+    // Wanted far off the left of the page: it stops with its right edge a page's width from the page's left.
+    const { by, lines } = alignDragged(dragged([]), PAGE, nowhere(-5000, 123), 1);
+    expect(by).toEqual([-1180, 123]);
+    expect(lines).toEqual([]);
+    // And is pulled to something there only as far as that: its right edge would be at -1003, three past the limit.
+    expect(alignDragged(dragged([box(-1100, 500, 97, 50)]), PAGE, nowhere(-1178, 123), 1).by).toEqual([-1178, 123]);
+  });
+
+  it('lines up with the page from off it, and with what else is off it', () => {
+    // Its right edge would be three short of the page's left edge, and its top two below the top of a box out in the grey.
+    const { by, lines } = alignDragged(dragged([box(-300, 225, 60, 60)]), PAGE, nowhere(-183, 127), 1);
+    expect(by).toEqual([-180, 125]);
+    expect(lines).toEqual([
+      { runs: 'vertical', at: 0, from: 0, to: 800 },
+      { runs: 'horizontal', at: 225, from: -300, to: 0 },
+    ]);
   });
 
   it('never pulls a copy back exactly onto what it is a copy of, but lets it line up with it one way', () => {
@@ -161,7 +173,7 @@ describe('several objects dragged together, pulled back to where they began', ()
   };
   const both = {
     box: boundsOfAll([o1, o2].map((object) => ({ id: object.id, bounds: bounds(object) }))),
-    footings: [[446.45, 264.73], [215.59, 156.53]] as Array<[number, number]>,
+    covers: [o1, o2].map(bounds),
   };
   const newId = (() => {
     let next = 10;
@@ -199,7 +211,7 @@ describe('several objects dragged together, pulled back to where they began', ()
       const wanted: [number, number] = [hundredths(-6, 6) / 1.3, hundredths(-6, 6) / 1.3];
       const dragged = {
         box: boundsOfAll(pair.map((object) => ({ id: object.id, bounds: bounds(object) }))),
-        footings: pair.map((object) => [bounds(object).left, bounds(object).top] as [number, number]),
+        covers: pair.map(bounds),
         still: pair.map(bounds),
         leavesCopies: true,
       };

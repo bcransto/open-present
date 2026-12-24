@@ -1,7 +1,7 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, centreMoves, cropKeptOnPage, distributeMoves, toBeCentred, keptOnPage, limitMove, measure, moveOntoPage, wholeOnPage } from './arrange';
+import { alignMoves, backWithinReach, centreMoves, distributeMoves, keptInReach, limitMove, limitMoveInClass, measure, toBeCentred, wholeOnPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -28,7 +28,7 @@ import { saved, savedRun, toHundredths } from './hundredths';
 import { inkRubbed, pieceOf } from './ink';
 import type { PenStyle } from './ink';
 import { groupedWith, leftAlone, toBeGrouped } from './groups';
-import { canHaveTapAction, fitPatch, flipPatch, footingOf, movePatch, paintOf } from './kinds';
+import { boundsOf, canHaveTapAction, fitPatch, flipPatch, movePatch, paintOf } from './kinds';
 import type { FrameChange, FrameField } from './kinds';
 import { isLocked, unlockedOn } from './locks';
 import type { Locks } from './locks';
@@ -147,11 +147,12 @@ export function movePage(lesson: Lesson, page: Page, index: number): Command | n
  * Gives a blank page a size, as one step. `null` if it is that size already.
  * The command refuses a page from a PDF, and a size no page can be.
  *
- * Objects stay where they are. But the same ten points of each must stay on
- * the page as when it is dragged, so that it can always be found again: one
- * that the new edge would leave further out is brought back to there. And a
- * text box that hugs its words wraps at the page's right edge, so each is
- * measured again on the new page.
+ * Objects stay where they are, on the new page or off it. But none is left
+ * further from the page than it could be dragged, so that it can always be
+ * found again: one that the new size would leave out of reach is brought
+ * back to there, which `backWithinReach` says. And a text box that hugs its
+ * words wraps at the page's right edge, so each is measured again on the new
+ * page.
  */
 export function setPageSize(page: Page, typed: readonly [width: number, height: number], measureText: TextMeasurer): Command | null {
   // A size is typed, and can have any digits. What is saved is on the hundredths, as an object's size is.
@@ -163,11 +164,13 @@ export function setPageSize(page: Page, typed: readonly [width: number, height: 
 
   const label = 'Change Page Size';
   const commands: Command[] = [resizePage(page.id, size)];
+  const resized: Page = { ...page, size: [width, height] };
   for (const object of page.objects) {
-    const footing = footingOf(object, page, measureText);
-    if (!footing) continue;
-    const [dx, dy] = moveOntoPage(footing, size);
-    const moved = (dx < 0 || dy < 0 ? movePatch(object, dx, dy) : null) ?? {};
+    // As it will be drawn on the new page, which is what has to be within reach of it.
+    const covered = boundsOf(object, resized, measureText);
+    if (!covered) continue;
+    const [dx, dy] = backWithinReach(covered, size);
+    const moved = (dx !== 0 || dy !== 0 ? movePatch(object, dx, dy) : null) ?? {};
     const patch = measuredAgain(object, moved, width, measureText);
     if (Object.keys(patch).length > 0) commands.push(updateObject(page.id, object.id, patch, label));
   }
@@ -430,9 +433,9 @@ export function addPicture(
  * does to the picture is `cropPatch` to say.
  *
  * `null` for anything but a picture, for one that is locked, and when the
- * part is the one that shows already. A picture hanging over the edge of the
- * page is moved only if the crop leaves too little of it on the page to be
- * found: see `cropKeptOnPage`.
+ * part is the one that shows already. A picture that is off the page is
+ * moved only if the crop leaves none of it within reach of the page: see
+ * `keptInReach`.
  */
 export function cropPicture(
   page: Page,
@@ -443,7 +446,7 @@ export function cropPicture(
 ): Command | null {
   if (isLocked(object, locks)) return null;
   const patch = cropPatch(object, shows);
-  return patch && updateObject(page.id, object.id, cropKeptOnPage(object, patch, page, measureText), 'Crop');
+  return patch && updateObject(page.id, object.id, keptInReach(object, patch, page, measureText), 'Crop');
 }
 
 // ---- Ink ----
@@ -600,9 +603,8 @@ export function moveEach(page: Page, moves: readonly Move[], label: string, meas
 
 /**
  * Moves these objects together by one amount, as dragging them does. The move
- * is cut short as a drag is, so that ten points of each object stay on the
- * page: of the object itself, or of the rectangle it covers if it is turned,
- * which `footingOf` says. `null` if nothing moves: a move of no distance,
+ * is cut short as a drag is, so that none of them is left further off the
+ * page than `reachOf` allows. `null` if nothing moves: a move of no distance,
  * which `limitMove` says, and that is less than half a hundredth each way.
  */
 export function moveObjects(
@@ -613,12 +615,9 @@ export function moveObjects(
   measureText: TextMeasurer,
   locks: Locks = 'kept',
 ): Command | null {
-  const moving = unlockedOn(page, ids, locks).flatMap((object) => {
-    const footing = footingOf(object, page, measureText);
-    return footing ? [{ id: object.id, footing }] : [];
-  });
+  const moving = measure(unlockedOn(page, ids, locks), page, measureText);
   const [byX, byY] = limitMove(
-    moving.map(({ footing }) => footing),
+    moving.map(({ bounds }) => bounds),
     [dx, dy],
     page.size,
   );
@@ -641,15 +640,16 @@ export function moveObjects(
  *
  * Only what a drag while teaching picks up is moved. Ink is passed over, and
  * so is a locked object: locks always hold while teaching. The move is cut
- * short as a drag is, so that ten points of each object stay on the page,
- * counted from where it is drawn while teaching. `null` if nothing moves.
+ * short as a drag while teaching is, so that ten points of each object stay
+ * on the page, counted from where it is drawn while teaching: see
+ * `limitMoveInClass`. `null` if nothing moves.
  */
 export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number, measureText: TextMeasurer): Command | null {
   const moving = objectsOn(page, ids).filter(canMoveInClass).flatMap((object) => {
     const footing = footingInClass(object, page, measureText);
     return footing ? [{ object, footing }] : [];
   });
-  const [byX, byY] = limitMove(
+  const [byX, byY] = limitMoveInClass(
     moving.map(({ footing }) => footing),
     [dx, dy],
     page.size,
@@ -829,16 +829,15 @@ export function setAngle(
  * have their points mirrored, and a picture saves that it is drawn mirrored.
  * `null` for a kind of object that is not flipped, for one that is locked,
  * and when flipping leaves it as it was, as a level line flipped top to
- * bottom is. One that the flip would leave off the page is brought back
- * onto it, with the allowance for rounding that `keptOnPage` gives and no
- * more.
+ * bottom is. One that the flip would leave out of reach of the page is
+ * brought back within it, with the allowance for rounding that `keptInReach`
+ * gives and no more.
  */
 export function flipObject(page: Page, object: LessonObject, across: Axis, measureText: TextMeasurer, locks: Locks = 'kept'): Command | null {
   if (isLocked(object, locks) || isClassInk(object)) return null;
   const flipped = flipPatch(object, across);
   if (!flipped || !differsFrom(object, flipped)) return null;
-  // A line's start can be flipped to beyond the edge of the page.
-  return updateObject(page.id, object.id, keptOnPage(object, flipped, page, measureText), 'Flip');
+  return updateObject(page.id, object.id, keptInReach(object, flipped, page, measureText), 'Flip');
 }
 
 // ---- Layers and order ----
@@ -1083,8 +1082,8 @@ export function duplicateObjects(page: Page, ids: readonly string[], newId: NewC
  *
  * A copy lands where it was dropped, even exactly on another object: that is
  * where it was put, so it does not step aside as a paste does. The drag is cut
- * short as a move of the same objects is, so that ten points of each copy
- * stay on the page. A locked object is copied with the rest, as duplicating
+ * short as a move of the same objects is, so that no copy is left out of
+ * reach of the page. A locked object is copied with the rest, as duplicating
  * copies it, though a plain drag would leave it behind.
  *
  * `null` if none of them can be copied, and for no distance at all, which
@@ -1104,7 +1103,7 @@ export function dragCopies(
 ): Command | null {
   const originals = objectsOn(page, ids).filter(canBeCopied);
   const by = limitMove(
-    originals.map((object) => footingOf(object, page, measureText)).filter((footing) => footing !== null),
+    measure(originals, page, measureText).map(({ bounds }) => bounds),
     [dx, dy],
     page.size,
   );

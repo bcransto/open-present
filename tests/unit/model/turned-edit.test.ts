@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
-import { LessonDocument, angleOf, edit, footingOf, inkMiddle, landing, limitMove, updateObject } from '../../../src/model';
+import { LessonDocument, angleOf, edit, footingOf, inkMiddle, landing, limitMove, measure, updateObject } from '../../../src/model';
 import { turnedAbout } from '../../../src/model/geometry';
 import { facePatch } from '../../../src/model/turn';
 import { footingInClass } from '../../../src/model/in-class';
@@ -12,7 +12,7 @@ const noFiles: AssetMap = new Map();
 /**
  * The editing actions on objects that are turned, run on a lesson with no
  * screen: that each carries a turned object as it carries any other, and
- * keeps it on the page by the rectangle it covers.
+ * keeps it within reach of the page by the rectangle it covers.
  */
 
 const look = { layer: 'middle', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
@@ -33,7 +33,7 @@ function open(objects: LessonObject[] = [quarter, upright, upsideDown, button], 
 
 const byId = <T extends LessonObject = LessonObject>(page: Page, id: string): T => page.objects.find((object) => object.id === id) as T;
 
-describe('the point of an object that is kept on the page', () => {
+describe('the point of an object that is kept on the page while teaching', () => {
   const { page } = open();
 
   it('is its own place for one that is not turned, as it always was', () => {
@@ -62,34 +62,35 @@ describe('moving a turned object', () => {
     expect(byId(page(), 'o1')).toEqual({ ...quarter, x: 310, y: 280 });
   });
 
-  it('stops where the rectangle it covers reaches the left or the top of the page, not where its own corner would', () => {
+  it('stops where the rectangle it covers is a page clear of the page to the left or above, not where its own corner would be', () => {
     const { doc, page } = open();
-    // It covers from 200 across, so it can go 200 to the left, though its corner is at 300.
-    run(doc, edit.moveObjects(page(), ['o1'], -1000, 0, measureText));
-    expect(byId<ShapeObject>(page(), 'o1').x).toBe(100);
-    // The text covers from 175 down.
-    run(doc, edit.moveObjects(page(), ['o3'], 0, -1000, measureText));
-    expect(byId<TextObject>(page(), 'o3').y).toBe(25);
+    // It covers as far as 300 across, so it can go 300 and the page's 612 to the left, and its corner is at 300 too.
+    run(doc, edit.moveObjects(page(), ['o1'], -5000, 0, measureText));
+    expect(byId<ShapeObject>(page(), 'o1').x).toBe(-612);
+    // The text covers as far as 200 down, where its own corner is, upside down.
+    run(doc, edit.moveObjects(page(), ['o3'], 0, -5000, measureText));
+    expect(byId<TextObject>(page(), 'o3').y).toBe(-792);
   });
 
-  it('stops with ten points of that rectangle on the page at the right and the bottom', () => {
+  it('stops where that rectangle is a page clear of the page to the right or below', () => {
     const { doc, page } = open();
-    run(doc, edit.moveObjects(page(), ['o1'], 1000, 1000, measureText));
-    // The rectangle's left is at 602 and its top at 782: the corner is 100 further right.
-    expect(byId(page(), 'o1')).toMatchObject({ x: 702, y: 782 });
+    run(doc, edit.moveObjects(page(), ['o1'], 5000, 5000, measureText));
+    // The rectangle's left is at 1224 and its top at 1584: the corner is 100 further right.
+    expect(byId(page(), 'o1')).toMatchObject({ x: 1324, y: 1584 });
   });
 
   it('moves several together by one amount, cut short for whichever stops first', () => {
     const { doc, page } = open();
-    run(doc, edit.moveObjects(page(), ['o1', 'o2'], -1000, 0, measureText));
-    expect(byId<ShapeObject>(page(), 'o1').x).toBe(100);
-    expect(byId<ShapeObject>(page(), 'o2').x).toBe(100);
+    // The turned one covers as far as 300 across and the other as far as 500, so the turned one stops them.
+    run(doc, edit.moveObjects(page(), ['o1', 'o2'], -5000, 0, measureText));
+    expect(byId<ShapeObject>(page(), 'o1').x).toBe(-612);
+    expect(byId<ShapeObject>(page(), 'o2').x).toBe(-612);
   });
 
   it('is cut short the same way before it is saved, as a drag shows it', () => {
     const { page } = open();
-    const footings = [quarter, upright].map((object) => footingOf(object, page(), measureText)!);
-    expect(limitMove(footings, [-1000, 0], page().size)).toEqual([-200, 0]);
+    const covers = measure([quarter, upright], page(), measureText).map(({ bounds }) => bounds);
+    expect(limitMove(covers, [-5000, 0], page().size)).toEqual([-912, 0]);
   });
 });
 
@@ -140,26 +141,31 @@ describe('copies of a turned object', () => {
 
   it('are turned as it is when dragged off with Option, and stop where a move would', () => {
     const { doc, page } = open();
-    run(doc, edit.dragCopies(page(), ['o1'], -1000, 40, ids(), measureText));
-    expect(byId(page(), 'o50')).toEqual({ ...quarter, id: 'o50', z: 4, x: 100, y: 340 });
+    run(doc, edit.dragCopies(page(), ['o1'], -5000, 40, ids(), measureText));
+    expect(byId(page(), 'o50')).toEqual({ ...quarter, id: 'o50', z: 4, x: -612, y: 340 });
     expect(byId(page(), 'o1')).toEqual(quarter);
   });
 
-  it('are brought back onto a smaller page by the rectangle they cover', () => {
+  it('land where they were on a smaller page they are within reach of, off it or not', () => {
     const { page } = open([], [300, 300]);
-    // It covers from 200 across: 10 points of that must be on a page 300 wide, so it comes back 0 across, and up from 300 to 290.
-    expect(landing(page(), [quarter], measureText)).toEqual([[0, -10]]);
-    // Not turned, the same corner would have to come back 10 across as well.
-    expect(landing(page(), [{ ...quarter, rotation: undefined } as LessonObject], measureText)).toEqual([[-10, -10]]);
+    expect(landing(page(), [quarter], measureText)).toEqual([[0, 0]]);
+  });
+
+  it('are brought back within reach of a smaller page by the rectangle they cover', () => {
+    const { page } = open([], [90, 90]);
+    // It covers from 200 across and 300 down: a page 90 each way is within reach as far as 180.
+    expect(landing(page(), [quarter], measureText)).toEqual([[-20, -120]]);
+    // Not turned, it would cover from 300 across.
+    expect(landing(page(), [{ ...quarter, rotation: undefined } as LessonObject], measureText)).toEqual([[-120, -120]]);
   });
 });
 
 describe('making a page smaller under a turned object', () => {
   it('brings it back by the rectangle it covers', () => {
     const { doc, page } = open([quarter]);
-    run(doc, edit.setPageSize(page(), [150, 400], measureText));
-    // The rectangle's left edge, at 200, comes back to 140. Its top, at 300, is already on the page.
-    expect(byId(page(), 'o1')).toEqual({ ...quarter, x: 240 });
+    run(doc, edit.setPageSize(page(), [90, 400], measureText));
+    // The rectangle's left edge, at 200, comes back to 180: a page's width clear of the page. Its top, at 300, is on the page.
+    expect(byId(page(), 'o1')).toEqual({ ...quarter, x: 280 });
   });
 });
 
@@ -309,18 +315,18 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
   });
 });
 
-describe('turning or flipping an object whose middle is beyond the edge of the page', () => {
-  /** 200 by 20 from (600, 300) on a page 612 wide: twelve points of it are on the page, and its middle, (700, 310), is not. */
-  const hanging: ShapeObject = { id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x: 600, y: 300, width: 200, height: 20 };
+describe('turning or flipping an object that is off the page, about a middle that is out of reach of it', () => {
+  /** 200 by 20 from (1200, 300) on a page 612 wide: its near end is 24 points within reach of the page, which ends at 1224, and its middle, (1300, 310), is not. */
+  const hanging: ShapeObject = { id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x: 1200, y: 300, width: 200, height: 20 };
   /** From (300, 300) level to (800, 300): its start is on the page and its end is not. */
   const reaching: ShapeObject = { id: 'o2', type: 'shape', shape: 'line', ...look, z: 1, x: 300, y: 300, width: 500, height: 0 };
 
-  it('brings it back until ten points of the rectangle it covers are on the page, as a drag would leave it', () => {
+  it('brings it back until the rectangle it covers is a page clear of the page and no more, as a drag would leave it', () => {
     const { doc, page } = open([hanging, reaching]);
-    // Stood on end about (700, 310) it would cover 690 to 710 across: none of it on the page.
+    // Stood on end about (1300, 310) it would cover 1290 to 1310 across: none of it within reach.
     run(doc, edit.turnObject(page(), byId(page(), 'o1'), 90, measureText));
     expect(byId(page(), 'o1')).toMatchObject({ rotation: 90, width: 200, height: 20 });
-    expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([602, 210]);
+    expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([1224, 210]);
     expect(doc.undoLabel).toBe('Turn');
     doc.undo();
     expect(byId(page(), 'o1')).toEqual(hanging);
@@ -329,7 +335,7 @@ describe('turning or flipping an object whose middle is beyond the edge of the p
   it('does the same for an angle that is typed', () => {
     const { doc, page } = open([hanging, reaching]);
     run(doc, edit.setAngle(page(), byId(page(), 'o1'), 90, measureText));
-    expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([602, 210]);
+    expect(footingOf(byId(page(), 'o1'), page(), measureText)).toEqual([1224, 210]);
   });
 
   it('goes by what a line covers, not where it starts: one that covers the same after a flip or half a turn is not moved', () => {
@@ -344,17 +350,17 @@ describe('turning or flipping an object whose middle is beyond the edge of the p
     expect(byId(page(), 'o2')).toEqual({ ...reaching, x: 800, width: -500 });
   });
 
-  it('brings back a line that a turn would leave wholly beyond the left or the top of the page', () => {
-    /** From the left edge, level, to 500 points beyond it. A drag can leave one so. */
-    const offLeft: ShapeObject = { ...reaching, id: 'o3', x: 0, y: 300, width: -500, height: 0 };
-    /** From 5 points down, straight up, to 495 points above the page. */
-    const offTop: ShapeObject = { ...reaching, id: 'o4', x: 300, y: 5, width: 0, height: -500 };
+  it('brings back a line that a turn would leave wholly out of reach to the left of the page or above it', () => {
+    /** From a page's width left of the page, which is the limit, level, to 500 points beyond it. A drag can leave one so. */
+    const offLeft: ShapeObject = { ...reaching, id: 'o3', x: -612, y: 300, width: -500, height: 0 };
+    /** From 5 points inside the limit above the page, straight up, to 495 points beyond it. */
+    const offTop: ShapeObject = { ...reaching, id: 'o4', x: 300, y: -787, width: 0, height: -500 };
     const { doc, page } = open([offLeft, offTop]);
-    // Stood on end about its middle, 250 points beyond the edge, it would be nowhere on the page.
+    // Stood on end about its middle, 250 points beyond the limit, it would be nowhere within reach.
     run(doc, edit.setAngle(page(), byId(page(), 'o3'), 90, measureText));
-    expect(byId(page(), 'o3')).toEqual({ ...offLeft, x: 10, y: 50, width: 0, height: 500 });
+    expect(byId(page(), 'o3')).toEqual({ ...offLeft, x: -612, y: 50, width: 0, height: 500 });
     run(doc, edit.setAngle(page(), byId(page(), 'o4'), 0, measureText));
-    expect(byId(page(), 'o4')).toEqual({ ...offTop, x: 50, y: 10, width: 500, height: 0 });
+    expect(byId(page(), 'o4')).toEqual({ ...offTop, x: 50, y: -792, width: 500, height: 0 });
   });
 
   it('leaves a line where it is that still reaches the page after a flip, even at its very edge', () => {
@@ -432,11 +438,11 @@ describe('a turned stroke of ink, carried by the other editing actions', () => {
     expect(byId(page(), 'o1')).toEqual({ ...standing, points: [[110, 180, 0.5], [310, 180, 0.5]] });
   });
 
-  it('is kept on the page by the rectangle it covers as drawn', () => {
+  it('is kept within reach of the page by the rectangle it covers as drawn', () => {
     const { doc, page } = open([standing]);
-    // It covers from 198 across and 98 down, though its points start at 100 across.
-    run(doc, edit.moveObjects(page(), ['o1'], -1000, -1000, measureText));
-    expect(byId<InkObject>(page(), 'o1').points[0]).toEqual([-98, 102, 0.5]);
+    // It covers as far as 202 across and 302 down, though its points run to 300 across.
+    run(doc, edit.moveObjects(page(), ['o1'], -5000, -5000, measureText));
+    expect(byId<InkObject>(page(), 'o1').points[0]).toEqual([-714, -894, 0.5]);
   });
 
   it('is rubbed out where it is drawn, and not where it lay before it was turned', () => {

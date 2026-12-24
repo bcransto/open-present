@@ -1,5 +1,5 @@
 import type { LessonObject } from '../format';
-import { canMoveInClass, edit, findObject, footingInClass, limitMove, movedTogetherInClass } from '../model';
+import { canMoveInClass, edit, findObject, footingInClass, limitMoveInClass, movedTogetherInClass } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
@@ -69,7 +69,7 @@ export class TapTool implements Tool {
         // How far the pointer has gone on the page, which is further than it
         // has gone on screen once the page has scrolled under it.
         const [x, y] = view.pagePoint(event.clientX, event.clientY);
-        by = limitMove(picked.footings, [x - pointer.point[0], y - pointer.point[1]], page.size);
+        by = limitMoveInClass(picked.footings, [x - pointer.point[0], y - pointer.point[1]], page.size);
         // Shown on top of where each is drawn while teaching, without touching the lesson. It is saved on release.
         for (const element of picked.elements) element.style.translate = `${by[0]}px ${by[1]}px`;
       },
