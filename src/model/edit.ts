@@ -587,11 +587,19 @@ export function resetLesson(lesson: Lesson): Command | null {
  * Moves each object by its own amount, as one step. A kind of object that
  * cannot be moved is passed over. A text box that hugs its words, moved
  * across, is measured again where it ends up.
+ *
+ * None is left further off the page than a drag would leave it, which
+ * `backWithinReach` says: lined up with something that is off the page and
+ * wider than itself, an object could otherwise land beyond where one may be.
  */
 export function moveEach(page: Page, moves: readonly Move[], label: string, measureText: TextMeasurer): Command | null {
   const commands: Command[] = [];
-  for (const { id, dx, dy } of moves) {
+  for (const move of moves) {
+    const { id } = move;
     const object = findObject(page, id);
+    const covered = object && boundsOf(object, page, measureText);
+    const [backX, backY] = covered ? backWithinReach({ ...covered, left: covered.left + move.dx, top: covered.top + move.dy }, page.size) : [0, 0];
+    const [dx, dy] = [move.dx + backX, move.dy + backY];
     // The new place is rounded to a hundredth of a point, so that a measured
     // size does not put a long tail of digits in the file.
     const patch = object && movePatch(object, dx, dy);
