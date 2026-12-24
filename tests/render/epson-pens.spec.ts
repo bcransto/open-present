@@ -773,6 +773,39 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
     await expect(setFor(page, 'Teach: click').locator('option:checked')).toHaveText('Next page');
   });
 
+  test('shows the whole of each setting’s name and of what is chosen for it, long as they are, in a narrow window too', async ({ page }) => {
+    for (const width of [1280, 480]) {
+      await page.setViewportSize({ width, height: 800 });
+      await openSettings(page);
+      await setFor(page, 'Teach: two clicks').selectOption('Swap Pen and Select');
+      const rows = await settings(page)
+        .getByRole('combobox', { name: /^Epson pen button, / })
+        .evaluateAll((lists) =>
+          lists.map((list) => {
+            const select = list as HTMLSelectElement;
+            const label = document.querySelector<HTMLElement>(`label[for="${select.id}"]`)!;
+            const shown = select.getBoundingClientRect();
+            // How wide the list would be with room for the longest of its choices.
+            const before = select.style.width;
+            select.style.width = 'max-content';
+            const needed = select.getBoundingClientRect().width;
+            select.style.width = before;
+            const named = label.getBoundingClientRect();
+            return {
+              name: label.textContent,
+              listShort: Math.max(0, Math.round(needed - shown.width)),
+              nameCut: label.scrollWidth > label.clientWidth + 1 || label.scrollHeight > label.clientHeight + 1,
+              nameUnderList: named.right > shown.left + 1,
+              outside: shown.right > select.closest('dialog')!.getBoundingClientRect().right,
+            };
+          }),
+        );
+      expect(rows).toHaveLength(6);
+      expect(rows.filter((row) => row.listShort > 0 || row.nameCut || row.nameUnderList || row.outside)).toEqual([]);
+      await settings(page).getByRole('button', { name: 'Done' }).click();
+    }
+  });
+
   test('redoes at a long press while preparing, once that is chosen, and leaves the tool alone', async ({ page }) => {
     await setButton(page, { 'Prep: long press': 'Redo' });
     await page.keyboard.press('b');

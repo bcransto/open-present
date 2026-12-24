@@ -174,7 +174,7 @@
 
 <style>
   .settings {
-    width: min(600px, calc(100vw - 32px));
+    width: min(660px, calc(100vw - 32px));
     padding: 20px 22px 18px;
     border: 1px solid #cdd1d7;
     border-radius: 12px;
@@ -197,9 +197,14 @@
     color: #5b6470;
   }
 
+  /*
+   * Each list is as wide as the longest of its choices, so what is chosen always shows whole, and the names take
+   * what room is left and go to a second line where that is too little: nothing is cut short, however long a
+   * setting's name or its choices, as an add-on's may be.
+   */
   .rows {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 10px 12px;
     align-items: center;
   }
@@ -211,7 +216,6 @@
   }
 
   select {
-    min-width: 0;
     padding: 0 6px;
     border: 1px solid #cdd1d7;
     border-radius: 6px;
