@@ -162,7 +162,7 @@ export type Dropped = 'let-go' | 'overtaken';
 export interface Gesture {
   /**
    * True while the page should scroll under this gesture when the pointer is
-   * held near the top or bottom of the page area: while an object or a
+   * held near an edge of the page area: while an object or a
    * selection box is being dragged. Not for the pen, whose handwriting a
    * moving page would stretch. It is asked each time the pointer moves, so a
    * press that has not yet become a drag can say no.
