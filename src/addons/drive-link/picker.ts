@@ -7,24 +7,12 @@
  * The window is Google's, fetched from Google when it is first wanted and not before.
  */
 
+import { PickerError } from './choosing';
+import type { Chosen } from './choosing';
 import { API_KEY, PROJECT_NUMBER } from './google';
 
 const SCRIPT = 'https://apis.google.com/js/api.js';
 const FOLDER = 'application/vnd.google-apps.folder';
-
-/** What was chosen. */
-export interface Chosen {
-  id: string;
-  name: string;
-}
-
-/** The window could not be shown, for a reason worth telling the teacher. `message` is fit to show. */
-export class PickerError extends Error {
-  constructor(message: string, cause?: unknown) {
-    super(message, { cause });
-    this.name = 'PickerError';
-  }
-}
 
 // As much of Google's picker as is used here.
 interface View {

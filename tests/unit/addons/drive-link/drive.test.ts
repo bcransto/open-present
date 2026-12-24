@@ -1,38 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { about, contents, create, replace } from '../../../../src/addons/drive-link/drive';
-import type { Fetch } from '../../../../src/addons/drive-link/drive';
-
-type Asked = Parameters<Fetch>[1] & { url: string };
-type Answer = Awaited<ReturnType<Fetch>>;
-
-/** An answer from Drive. */
-function answer(status: number, body: unknown = {}, headers: Record<string, string> = {}): Answer {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: { get: (name) => headers[name] ?? null },
-    json: async () => {
-      if (body instanceof Uint8Array) throw new Error('Not JSON.');
-      return body;
-    },
-    arrayBuffer: async () => (body instanceof Uint8Array ? (body.slice().buffer as ArrayBuffer) : new ArrayBuffer(0)),
-  };
-}
-
-/** A Drive that gives these answers in turn, and writes down what it was asked. */
-function driveSaying(...answers: (Answer | Error)[]): { fetch: Fetch; asked: Asked[] } {
-  const asked: Asked[] = [];
-  return {
-    asked,
-    fetch: async (url, init) => {
-      asked.push({ url, ...init });
-      const next = answers.shift();
-      if (!next) throw new Error(`Drive was asked more than was expected: ${url}`);
-      if (next instanceof Error) throw next;
-      return next;
-    },
-  };
-}
+import { answer, driveSaying } from './stand-ins';
 
 const CELLS = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', headRevisionId: 'rev-1', modifiedTime: '2026-12-01T10:00:00Z', capabilities: { canEdit: true } };
 const BYTES = new Uint8Array([80, 75, 3, 4]);

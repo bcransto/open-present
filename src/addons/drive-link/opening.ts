@@ -1,0 +1,160 @@
+/**
+ * Opening a lesson from Google Drive: by the file a link asks for, or one the teacher chooses in Google's
+ * window, with the items the File menu is given when a lesson could not be opened at once.
+ */
+
+import { LessonFormatError, readLessonFile } from '../../format';
+import { isLessonFileName } from '../../model';
+import { about, contents } from './drive';
+import { say } from './given';
+import type { Given } from './given';
+import { forgetAccount, forgetToken, keptOpen, keptToken } from './kept';
+import type { LessonInDrive } from './lesson-in-drive';
+import { showInAddress, signIn } from './trip';
+
+const NOT_FOUND =
+  'Google Drive has no file for this link that you can open. It may not be shared with you. If you signed in with an account other than your school one, choose File > Sign In to Google Again.';
+
+export class Opening {
+  readonly #given: Given;
+  readonly #lesson: LessonInDrive;
+  /** The file a link asked for that has not been opened, for the File menu to open. */
+  #waiting: string | null = null;
+  #offeredOpen = false;
+  #offeredSignIn = false;
+
+  constructor(given: Given, lesson: LessonInDrive) {
+    this.#given = given;
+    this.#lesson = lesson;
+  }
+
+  /** Opens the file a link asks for, signing in first if need be. */
+  start(driveId: string): void {
+    const { tab } = this.#given;
+    const token = keptToken(tab);
+    if (token) void this.fromDrive(driveId, token, false);
+    else signIn(tab, driveId);
+  }
+
+  /** File > Open from Google Drive: opens a lesson the teacher chooses in Drive. */
+  async chosen(): Promise<void> {
+    const { session, tab, choosing, stopped } = this.#given;
+    const token = keptToken(tab);
+    if (!token) return void (await this.#lesson.signInThen('open'));
+    try {
+      const chosen = await choosing.chooseLesson(token);
+      if (chosen && !stopped()) await this.fromDrive(chosen.id, token, false);
+    } catch (error) {
+      say(session, error, 'The lesson could not be opened from Google Drive.');
+    }
+  }
+
+  /** Offers to sign in again, choosing the account, for a teacher whose account cannot see the file. */
+  offerSignIn(driveId: string): void {
+    const { session, tab, keepLesson, addFileMenuItem } = this.#given;
+    if (this.#offeredSignIn) return;
+    this.#offeredSignIn = true;
+    addFileMenuItem({
+      label: 'Sign In to Google Again',
+      run: async () => {
+        if (session.isDirty && !(await keepLesson()) && !tab.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
+        forgetToken(tab);
+        forgetAccount(tab);
+        signIn(tab, driveId, true);
+      },
+    });
+  }
+
+  /** Leaves the lesson for the teacher to open from the File menu. */
+  #leaveWaiting(driveId: string): void {
+    const { session, addFileMenuItem } = this.#given;
+    this.#waiting = driveId;
+    if (this.#offeredOpen) return;
+    this.#offeredOpen = true;
+    addFileMenuItem({
+      label: 'Open Linked Lesson',
+      run: () => {
+        if (!this.#waiting) session.showNotice('There is no linked lesson waiting to be opened in this window.');
+        else this.start(this.#waiting);
+      },
+    });
+  }
+
+  /**
+   * Fetches a lesson from Drive and opens it in the window, or tells the teacher why not.
+   *
+   * @param justSignedIn whether the token has just come from Google, which the page is then not sent to again
+   * @param chosen whether the teacher has just chosen the file in Google's window, which is not then shown for it again
+   */
+  async fromDrive(driveId: string, token: string, justSignedIn: boolean, chosen = false): Promise<void> {
+    const { session, tab, drive, choosing, stopped } = this.#given;
+    session.showNotice('Opening the lesson from Google Drive…');
+    const found = await about(driveId, token, drive);
+    if (stopped()) return;
+    if (found.kind === 'signed-out') {
+      forgetToken(tab);
+      // A token just had from Google that does not work will not work the next time either.
+      if (justSignedIn) session.showNotice('Google signed you in, but Drive would not take it. Try opening the lesson again.');
+      else signIn(tab, driveId);
+      return;
+    }
+    if (found.kind === 'not-found') {
+      // The app may open only what the teacher has opened with it. Choosing the lesson in Google's window is such an opening.
+      if (!chosen) {
+        session.showNotice('To open this lesson, choose it in the window from Google Drive.');
+        const picked = await choosing.chooseLesson(token, driveId).catch((error: unknown) => {
+          console.warn('Google’s window for choosing in Drive could not be shown.', error);
+          return null;
+        });
+        if (stopped()) return;
+        if (picked) return this.fromDrive(picked.id, token, justSignedIn, true);
+      }
+      this.offerSignIn(driveId);
+      session.showNotice(NOT_FOUND);
+      return;
+    }
+    if (found.kind === 'failed') {
+      session.showNotice(`The lesson could not be opened from Google Drive: ${found.message}`);
+      return;
+    }
+    const { file } = found;
+    if (!isLessonFileName(file.name)) {
+      session.showNotice(`“${file.name}” is not an OpenPresent lesson.`);
+      return;
+    }
+
+    // Reloaded, or back from Google, the window already has this lesson, with changes that Drive has not.
+    const was = keptOpen(tab);
+    if (was && was.file.id === driveId && session.isDirty && !session.file) {
+      // It is still the file as it was opened, so that someone else's saving since is asked about.
+      session.keepElsewhere(this.#lesson.keptIn({ ...file, revision: was.file.revision }));
+      showInAddress(tab, driveId);
+      session.dismissNotice();
+      if (was.saveOnReturn) await this.#lesson.saveAfterSigningIn();
+      return;
+    }
+
+    const got = await contents(driveId, token, drive);
+    if (stopped()) return;
+    if (got.kind !== 'bytes') {
+      session.showNotice(got.kind === 'failed' ? `“${file.name}” could not be opened from Google Drive: ${got.message}` : NOT_FOUND);
+      return;
+    }
+    try {
+      const opened = readLessonFile(got.bytes);
+      session.finishEditing();
+      if (session.isDirty && !tab.confirm(`“${session.name}” has changes that are not saved.\n\nDiscard them, and open “${file.name}”?`)) {
+        this.#leaveWaiting(driveId);
+        session.showNotice(`“${file.name}” was not opened. Choose File > Open Linked Lesson when you are ready.`);
+        return;
+      }
+      session.open(opened, { elsewhere: this.#lesson.keptIn(file), readOnly: opened.readOnly });
+      showInAddress(tab, driveId);
+      this.#waiting = null;
+      if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
+    } catch (error) {
+      if (!(error instanceof LessonFormatError)) console.error(error);
+      session.showNotice(error instanceof LessonFormatError ? `${file.name}: ${error.message}` : `“${file.name}” could not be opened.`);
+    }
+  }
+}
