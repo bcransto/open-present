@@ -290,6 +290,45 @@ describe('stopping, starting and taking it away', () => {
     expect(said[0]).toBe('The service is installed and not running: it ended with 1, and launchd starts it again every 30 seconds.');
   });
 
+  it('says the last five lines of its log in its status, however long the log and its lines are', async () => {
+    makeCopy();
+    await service(['install', ...DRIVE], io());
+    // Longer than is read of the log at once, with one line longer than that again, and a letter of more than one byte at a line's start.
+    const long = `long ${'x'.repeat(200 * 1024)}`;
+    writeFileSync(places.log, [...Array.from({ length: 5000 }, (_, at) => `line ${at} ${'y'.repeat(40)}`), 'fifth from last', long, '', 'é third from last', 'second from last', 'last', ''].join('\n'));
+    said = [];
+    await service(['status'], io());
+    expect(said.at(-1)).toBe(`The last of its log, ${places.log}:\n  fifth from last\n  ${long}\n  é third from last\n  second from last\n  last`);
+    // A log shorter than five lines is said whole, and one with nothing in it not at all.
+    writeFileSync(places.log, 'only\n');
+    await service(['status'], io());
+    expect(said.at(-1)).toBe(`The last of its log, ${places.log}:\n  only`);
+    writeFileSync(places.log, '');
+    await service(['status'], io());
+    expect(said.at(-1)).toContain('It runs from');
+  });
+
+  it('says why it did not start from what its log has said since, and from all of a log begun again', async () => {
+    makeCopy();
+    await service(['install', ...DRIVE], io());
+    await service(['stop'], io());
+    launchd.starts = false;
+    writeFileSync(places.log, 'said before\n'.repeat(1000));
+    await service(['start'], io());
+    expect(said.at(-1)).toBe('It did not start. It says:\n  2026-12-20T10:00:00.000Z Say where to log the changes made, with --changes.\nlaunchd starts it again every 30 seconds until it can, or until it is stopped.');
+    // The log set aside as full while it started: what is said is all of the new one.
+    await service(['stop'], io());
+    const starting: ServiceIo = {
+      ...io(),
+      run: (program, args, cwd) => {
+        if (program === 'launchctl' && args[0] === 'bootstrap') writeFileSync(places.log, 'the new log begins\n');
+        return io().run(program, args, cwd);
+      },
+    };
+    await service(['start'], starting);
+    expect(said.at(-1)).toContain('It did not start. It says:\n  the new log begins\n  2026-12-20T10:00:00.000Z Say where to log the changes made, with --changes.\nlaunchd');
+  });
+
   it('takes away the agent it wrote, and leaves the copy, the logs and the change log', async () => {
     makeCopy();
     await service(['install', ...DRIVE], io());

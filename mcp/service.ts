@@ -22,7 +22,7 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
@@ -370,15 +370,56 @@ async function start(io: ServiceIo): Promise<boolean> {
   return false;
 }
 
-/** The log's lines from the given byte on, or all of it if it has been begun again since. */
-function sinceIn(path: string, from: number): string[] {
-  if (!existsSync(path)) return [];
-  const all = readFileSync(path);
-  return all
-    .subarray(all.length >= from ? from : 0)
+/** The bytes of a file from one place in it to another, and no more of it. */
+function bytesIn(path: string, from: number, to: number): Buffer {
+  const file = openSync(path, 'r');
+  try {
+    const bytes = Buffer.alloc(Math.max(0, to - from));
+    let read = 0;
+    while (read < bytes.length) {
+      const came = readSync(file, bytes, read, bytes.length - read, from + read);
+      // Shorter than it was when it was looked at.
+      if (came === 0) break;
+      read += came;
+    }
+    return bytes.subarray(0, read);
+  } finally {
+    closeSync(file);
+  }
+}
+
+const linesOf = (bytes: Buffer): string[] =>
+  bytes
     .toString('utf8')
     .split('\n')
     .filter((line) => line !== '');
+
+/** The log's lines from the given byte on, or all of it if it has been begun again since. What came before is not read. */
+function sinceIn(path: string, from: number): string[] {
+  if (!existsSync(path)) return [];
+  const size = statSync(path).size;
+  return linesOf(bytesIn(path, size >= from ? from : 0, size));
+}
+
+/** How much of the log's end is read first for its last lines, in bytes: twice as much each time it does not hold them. */
+const LOG_END_BYTES = 64 * 1024;
+
+/**
+ * The last lines of the log, so many of them. The log may be as large as
+ * the server keeps it, 10 MiB unless it is told another size, so only its
+ * end is read, and more of it only if that does not hold the lines.
+ */
+function lastIn(path: string, count: number): string[] {
+  if (!existsSync(path)) return [];
+  const size = statSync(path).size;
+  for (let most = LOG_END_BYTES; ; most *= 2) {
+    const from = Math.max(0, size - most);
+    const end = bytesIn(path, from, size);
+    // Read from part way through the log, what comes before the first line end is the rest of a line, and not a line.
+    const firstEnd = end.indexOf(0x0a);
+    const lines = from === 0 ? linesOf(end) : firstEnd === -1 ? [] : linesOf(end.subarray(firstEnd + 1));
+    if (from === 0 || lines.length >= count) return lines.slice(-count);
+  }
 }
 
 async function install(args: string[], io: ServiceIo): Promise<void> {
@@ -436,7 +477,7 @@ async function status(io: ServiceIo): Promise<void> {
   }
   const commit = await io.run('git', ['-C', places.copy, 'log', '-1', '--format=%h %cs %s']);
   io.out(commit.code === 0 ? `It runs from ${places.copy}, at ${commit.out.trim()}.` : `There is no copy to run at ${places.copy}.`);
-  const last = sinceIn(places.log, 0).slice(-5);
+  const last = lastIn(places.log, 5);
   if (last.length > 0) io.out(`The last of its log, ${places.log}:\n${last.map((line) => `  ${line}`).join('\n')}`);
 }
 
