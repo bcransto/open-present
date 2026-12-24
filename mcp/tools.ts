@@ -210,8 +210,6 @@ function checkDrawing(asked: Drawing): void {
   if (asked.width !== undefined && asked.area !== undefined) throw new UsageError('Give width or area, not both.');
 }
 
-const density = (asked: Drawing | undefined): number => asked?.density ?? 1;
-
 export function addTools(server: McpServer, { store, keeper, steps, changes, limits, logFault, gone }: Workings): void {
   /** What a fault is told as, once it is logged with all that is known of it. */
   function fault(tool: string, error: unknown): string {
@@ -238,6 +236,11 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
         `Saved, the lesson would be ${bytes.byteLength} bytes, and at most ${limits.lessonBytes} bytes are saved, so nothing was saved. To make it smaller, draw fewer or shorter strokes, make fewer copies, put in less text, or make two lessons of it.`,
       );
     }
+  }
+
+  /** The pages of a lesson, as these bytes have it, drawn as asked. */
+  function drawn(bytes: Uint8Array, asked: Drawing, ask: AskEngine): Promise<CallToolResult['content']> {
+    return ask((engine) => engine.withLesson(bytes, asked.density ?? 1, (lesson) => picturesOf(lesson, asked, limits)));
   }
 
   /** Registers a tool whose work waits its turn, and tells what the caller got wrong from a fault. */
@@ -284,7 +287,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     if (unlogged !== null) notes.push({ type: 'text', text: `The lesson was saved, but the change could not be logged. ${fault(name, unlogged)}` });
     if (asked) {
       try {
-        notes.push(...(await ask((engine) => engine.withLesson(bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits)))));
+        notes.push(...(await drawn(bytes, asked, ask)));
       } catch (error) {
         notes.push({ type: 'text', text: `The lesson was saved, but its pages were not drawn. ${error instanceof UsageError ? refusal(name, error) : fault(name, error)}` });
       }
@@ -325,7 +328,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     async ({ lesson: id, ...asked }, ask) => {
       checkDrawing(asked);
       const { bytes, revision } = await store.read(id);
-      return { content: [json({ revision }), ...(await ask((engine) => engine.withLesson(bytes, density(asked), (lesson) => picturesOf(lesson, asked, limits))))] };
+      return { content: [json({ revision }), ...(await drawn(bytes, asked, ask))] };
     },
   );
 
@@ -345,7 +348,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       const start = id === undefined ? null : await store.read(id);
       // A file name that is nothing but the ending titles a lesson as the app titles one with no name.
       const outcome = await ask((engine) => engine.run({ steps: checked, ...(start ? { start: { lesson: start.bytes } } : {}), saveAs: start?.name ?? LESSON_EXTENSION }));
-      const pictures = asked ? await ask((engine) => engine.withLesson(outcome.saved, density(asked), (lesson) => picturesOf(lesson, asked, limits))) : [];
+      const pictures = asked ? await drawn(outcome.saved, asked, ask) : [];
       // Tried on a lesson, which version of it they were tried on, so that they can be saved to the same.
       return { content: [json({ steps: outcome.steps, lesson: outcome.lesson, ...(start ? { revision: start.revision } : {}) }), ...pictures] };
     },
@@ -372,7 +375,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       // always tell a save of the same bytes from none, and nothing is logged.
       if (Buffer.from(outcome.saved).equals(Buffer.from(read.bytes))) {
         const notes: CallToolResult['content'] = [{ type: 'text', text: `The steps left ${read.name} as it was, so nothing was saved.` }];
-        if (asked) notes.push(...(await ask((engine) => engine.withLesson(outcome.saved, density(asked), (lesson) => picturesOf(lesson, asked, limits)))));
+        if (asked) notes.push(...(await drawn(outcome.saved, asked, ask)));
         return { content: [json({ id, name: read.name, revision, steps: outcome.steps, lesson: outcome.lesson }), ...notes] };
       }
       const { saved, notes } = await afterSaving('change_lesson', await store.replace(id, outcome.saved, revision), checked, outcome.saved, asked, ask);
