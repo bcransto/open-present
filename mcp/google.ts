@@ -67,6 +67,9 @@ function signingIn(path: string, first: boolean): string {
   return first ? `Whoever runs the server must sign it in, on the Mac it runs on, with: ${command}` : `Whoever runs the server must sign it in again, on the Mac it runs on, with: ${command}`;
 }
 
+/** A sentence as it is said within another, after a colon or a comma: without its capital. */
+const within = (sentence: string): string => sentence.charAt(0).toLowerCase() + sentence.slice(1);
+
 /**
  * What is said when Google turns the sign-in down because the school's
  * Google Workspace admin has not allowed the client the access it asks for:
@@ -103,7 +106,7 @@ export async function readSignIn(path: string): Promise<SignIn> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') throw new SignedOut(`The server has no sign-in to Google Drive: none is kept at ${path}. ${signingIn(path, true)}`, `no sign-in file at ${path}`);
     if (error.code === 'ELOOP') {
-      throw new BadSignIn(`The sign-in at ${path} is a link to another file, and the server follows no link to its sign-in, so it is not used. Remove the link, and then: ${signingIn(path, true).replace(/^W/, 'w')}`);
+      throw new BadSignIn(`The sign-in at ${path} is a link to another file, and the server follows no link to its sign-in, so it is not used. Remove the link, and then: ${within(signingIn(path, true))}`);
     }
     throw error;
   });
@@ -113,7 +116,7 @@ export async function readSignIn(path: string): Promise<SignIn> {
     // Anyone else on this Mac who could read it could reach the lessons, as the server does.
     if ((about.mode & 0o077) !== 0 || (process.getuid && about.uid !== process.getuid())) {
       throw new BadSignIn(
-        `The sign-in at ${path} could be read or changed by someone other than you, so it is not used. If it is yours, make it yours alone, with: chmod 600 "${path}". If it is not, remove it, and then: ${signingIn(path, true).replace(/^W/, 'w')}`,
+        `The sign-in at ${path} could be read or changed by someone other than you, so it is not used. If it is yours, make it yours alone, with: chmod 600 "${path}". If it is not, remove it, and then: ${within(signingIn(path, true))}`,
       );
     }
     const kept = JSON.parse(await file.readFile('utf8')) as Record<string, unknown>;
@@ -312,7 +315,7 @@ export class GoogleAccess {
       tried.push(`${response.status} ${reason}`);
       if (isPassing(response.status, reason)) continue;
       if (reason === 'admin_policy_enforced') {
-        throw new SignedOut(`${ADMIN_STOPPED} So the server cannot reach the lessons. Once it is allowed, ask again; if the sign-in is still turned down then, ${signingIn(this.file, false).replace(/^W/, 'w')}`, `Google turned the sign-in down: ${response.status} ${reason}`);
+        throw new SignedOut(`${ADMIN_STOPPED} So the server cannot reach the lessons. Once it is allowed, ask again; if the sign-in is still turned down then, ${within(signingIn(this.file, false))}`, `Google turned the sign-in down: ${response.status} ${reason}`);
       }
       // Turned down: run out, taken back, the client deleted or its secret changed, or the app blocked by the school.
       throw new SignedOut(
