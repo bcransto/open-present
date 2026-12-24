@@ -454,9 +454,9 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 60, width: 140 });
     expect(object<TextObject>(context, 'o1')).not.toHaveProperty('autoWidth');
 
-    // The handle stops at the page's edge, and a point short of the side opposite.
+    // The handle stops a page's width clear of the page, which is 1224 across, and a point short of the side opposite.
     runSteps(context, [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [5000, 0] }]);
-    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 15, width: 597 });
+    expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 15, width: 1209 });
     runSteps(context, [{ do: 'resizeObject', id: 'o2', handle: 'right', to: [-5000, 0] }]);
     expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 15, width: 1 });
   });

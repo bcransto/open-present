@@ -101,8 +101,8 @@ import type {
  * controls never give: text of a size or in a colour, a fill, an outline or its width,
  * or ink in a colour or of a width, that the model says no control does. Where the app tidies
  * what it is given, so does the step: typed words lose their trailing line
- * breaks, a move and a dragged handle stop at the page's edge, and ink is
- * kept on the page.
+ * breaks, a move and a dragged handle stop a page's width or height clear of
+ * the page, and ink is kept on the page.
  *
  * A locked object is left where it is by a step, as by the app, unless the
  * step says `"locks": "ignored"`, which is Ignore Locks in the app: the step
@@ -231,7 +231,7 @@ export type Step =
   /** Sets one of the numbers typed to place or size an object. */
   | { do: 'setFrameField'; page?: number; id: string; field: FrameField; value: number; locks?: Locks }
   /**
-   * Resizes an object by dragging one of its handles to a point on the page.
+   * Resizes an object by dragging one of its handles to a point, on the page or no more than a page clear of it.
    * A rectangle, an ellipse or a polygon has `top-left`, `top`, `top-right`,
    * `right`, `bottom-right`, `bottom`, `bottom-left` and `left`. A polygon
    * with every corner in one line has only the two at the ends of that line. A line has `start`
@@ -875,7 +875,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     if (!has.includes(handle)) throw new CommandError(`"${step.id}" has no ${handle} handle. It has: ${has.join(', ')}.`);
     const locks = locksFor(step);
     refuseLocked([object], 'resized', locks);
-    // Kept on the page and no smaller than it can be, as a drag is, which the editing function does itself.
+    // Kept within reach of the page and no smaller than it can be, as a drag is, which the editing function does itself.
     const command = edit.resizeObject(page, object, handle, step.to, step.keepProportions ?? keepsProportions(object, false), measureText, locks);
     return { did: carryOut(doc, command) };
   },

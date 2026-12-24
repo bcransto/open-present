@@ -97,13 +97,13 @@ describe('dragging a handle of a turned rectangle or ellipse', () => {
     expect(drag(quarter, 'top-left', [310, 250], true)).toEqual({ x: 325, y: 250, width: 250, height: 125 });
   });
 
-  it('stops a corner at the page’s edge with Shift, whichever edge it reaches first', () => {
-    // Its top-left corner travels up the page as it grows, and meets the top at two and a half times the size.
-    expect(drag(quarter, 'top-left', [600, -500], true)).toEqual({ x: 450, y: 0, width: 500, height: 250 });
+  it('stops a corner a page clear of the page with Shift, whichever way it is that far first', () => {
+    // Its top-left corner travels up the page as it grows, and is a page's height above the top at 6.46 times the size.
+    expect(drag(quarter, 'top-left', [600, -5000], true)).toEqual({ x: 846, y: -792, width: 1292, height: 646 });
   });
 
-  it('keeps the pointer on the page, and a side a point from the one opposite', () => {
-    expect(drag(quarter, 'right', [250, 2000])).toEqual({ width: 492 });
+  it('keeps the pointer within a page of the page, and a side a point from the one opposite', () => {
+    expect(drag(quarter, 'right', [250, 5000])).toEqual({ width: 1284 });
     expect(drag(quarter, 'right', [250, 100])).toEqual({ width: 1 });
     expect(drag(quarter, 'left', [250, 2000])).toEqual({ x: 300, y: 499, width: 1 });
   });

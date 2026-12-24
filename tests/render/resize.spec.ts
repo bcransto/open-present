@@ -433,14 +433,18 @@ test.describe('dragging a handle', () => {
     expect(box.left + box.width).toBeCloseTo(right, 0);
   });
 
-  test('stops a point short of the side opposite, and at the page’s edge', async ({ page }) => {
+  test('stops a point short of the side opposite, goes off the page, and stops a page’s width clear of it', async ({ page }) => {
     await clickAt(page, 200, 150);
     await dragOnPage(page, [[300, 150], [20, 150]]);
     await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 1, height: 100 });
     await undoButton(page).click();
 
     await dragOnPage(page, [[300, 200], [700, 150]]);
-    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 512, height: 50 });
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 600, height: 50 });
+    await undoButton(page).click();
+
+    await dragOnPage(page, [[300, 200], [5000, 150]]);
+    await expect.poll(() => boxOf(page, 'o1')).toEqual({ left: 100, top: 100, width: 1124, height: 50 });
   });
 
   test('is not started by a press that barely moves, which changes nothing', async ({ page }) => {

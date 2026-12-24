@@ -225,10 +225,10 @@ describe('a polygon, sized as a rectangle is', () => {
     expect(edit.setFrameField(page(), byId(page(), 'o1'), 'width', 50, measureText)).toBeNull();
   });
 
-  it('stops at the page’s edge, and is made no less than a point across or down', () => {
+  it('stops a page clear of the page, and is made no less than a point across or down', () => {
     const { doc, page } = open();
     run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [5000, 5000], false, measureText));
-    expect(byId(page(), 'o1').points).toEqual([[40, 60], [612, 792], [40, 792]]);
+    expect(byId(page(), 'o1').points).toEqual([[40, 60], [1224, 1584], [40, 1584]]);
     run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'bottom-right', [0, 0], false, measureText));
     expect(byId(page(), 'o1').points).toEqual([[40, 60], [41, 61], [40, 61]]);
   });

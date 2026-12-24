@@ -735,7 +735,7 @@ export function setFrameField(
 
 /**
  * Resizes an object as dragging one of its handles to a point on its page
- * does, as one step. The handle is kept on the page and the object no smaller
+ * does, as one step. The handle is kept within reach of the page and the object no smaller
  * than its kind can be, and what the drag arrives at does to the object what
  * a typed size does: that is all worked out in `resizePatch`, which is also
  * what shows the object resized while the drag is under way. `null` for a

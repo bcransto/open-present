@@ -1,12 +1,12 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
-import { turnedAbout } from './geometry';
-import type { TextMeasurer } from './geometry';
+import { reachOf } from './arrange';
+import { clampWithin, turnedAbout } from './geometry';
+import type { Bounds, TextMeasurer } from './geometry';
 import { saved } from './hundredths';
 import { fitPatch, frameOf, resizingOf, turnedBoxOf } from './kinds';
 import type { TurnedBox } from './kinds';
 import type { FrameChange, Resizing } from './kinds';
-import { clampToPage } from './shape';
 
 /**
  * Resizing an object by a handle: where its handles are on the page, and the
@@ -128,8 +128,9 @@ export function handlesOf(object: LessonObject, page: Page, measureText: TextMea
  * The change that dragging one of an object's handles to a point on its page
  * makes, or `null` for a handle the object does not have.
  *
- * The point it is dragged to is kept on the page, as the corners of a shape
- * are while it is drawn. A side stops short of the one opposite by the least
+ * The point it is dragged to can be off the page, and is kept within reach
+ * of it: no further than a page's width or height clear, which `reachOf`
+ * says. A side stops short of the one opposite by the least
  * the object can be, and the opposite side stays where it was on the page,
  * however the object is turned. Places and sizes are saved to a hundredth of
  * a point, as a move is.
@@ -154,12 +155,12 @@ export function resizePatch(
     const frame = frameOf(object);
     if (!frame || frame.height === null || isBoxHandle(handle)) return null;
     const ends = { start: [frame.x, frame.y], end: [frame.x + frame.width, frame.y + frame.height] } as const;
-    return fitPatch(object, endDragged(ends, handle, to, keepProportions, page.size));
+    return fitPatch(object, endDragged(ends, handle, to, keepProportions, reachOf(page.size)));
   }
 
   const frame = frameFor(object, page, measureText);
   if (!frame || !isBoxHandle(handle)) return null;
-  return fitPatch(object, boxDragged(frame, PULLS[handle], to, keepProportions, resizing.smallest, page.size));
+  return fitPatch(object, boxDragged(frame, PULLS[handle], to, keepProportions, resizing.smallest, reachOf(page.size)));
 }
 
 interface Sides {
@@ -171,7 +172,9 @@ interface Sides {
 
 /**
  * The new numbers for a box when the sides a handle moves are dragged to a
- * point on the page. It is worked out in the frame the box is upright in.
+ * point. It is worked out in the frame the box is upright in.
+ *
+ * @param within how far the handle may go: see `reachOf`
  */
 function boxDragged(
   frame: TurnedFrame,
@@ -179,14 +182,14 @@ function boxDragged(
   to: Point,
   keepProportions: boolean,
   smallest: number,
-  pageSize: readonly [number, number],
+  within: Bounds,
 ): FrameChange {
   const { box } = frame;
   const was: Sides = { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height };
   const now = { ...was };
   const { width, height } = box;
-  // The pointer is kept on the page, and then seen from the box's own frame.
-  const [x, y] = frame.inFrame(clampToPage(to, pageSize));
+  // The pointer is kept within reach of the page, and then seen from the box's own frame.
+  const [x, y] = frame.inFrame(clampWithin(to, within));
 
   if (keepProportions && across !== 0 && down !== 0 && width > 0 && height > 0) {
     // The corner opposite stays put, and the box grows or shrinks from it by one amount both ways.
@@ -194,7 +197,7 @@ function boxDragged(
     const heldY = down === 1 ? was.top : was.bottom;
     // Whichever way the pointer has gone further decides, as it does when a square is drawn.
     const wanted = Math.max((across * (x - heldX)) / width, (down * (y - heldY)) / height);
-    const most = mostOnPage(frame.onPage([heldX, heldY]), frame.onPage([heldX + across * width, heldY + down * height]), pageSize);
+    const most = mostWithin(frame.onPage([heldX, heldY]), frame.onPage([heldX + across * width, heldY + down * height]), within);
     const least = smallest / Math.min(width, height);
     const scale = Math.max(least, Math.min(wanted, most));
     if (across === 1) now.right = heldX + width * scale;
@@ -233,18 +236,25 @@ function boxDragged(
 
 /**
  * How many times its size a box can be, grown from a corner that stays put,
- * before the corner opposite leaves the page. Both corners are given as they
- * are on the page, so this is the same sum however the box is turned.
+ * before the corner opposite goes further than it may. Both corners are given
+ * as they are on the page, so this is the same sum however the box is turned.
  */
-function mostOnPage(held: Point, corner: Point, pageSize: readonly [number, number]): number {
+function mostWithin(held: Point, corner: Point, within: Bounds): number {
+  const [near, far] = edgesOf(within);
   let most = Infinity;
   for (const axis of [0, 1] as const) {
-    const reach = corner[axis] - held[axis];
-    if (reach > 0) most = Math.min(most, (pageSize[axis] - held[axis]) / reach);
-    if (reach < 0) most = Math.min(most, held[axis] / -reach);
+    const grows = corner[axis] - held[axis];
+    if (grows > 0) most = Math.min(most, (far[axis] - held[axis]) / grows);
+    if (grows < 0) most = Math.min(most, (held[axis] - near[axis]) / -grows);
   }
   return most;
 }
+
+/** A rectangle's near corner and its far one: its left and top, and its right and bottom. */
+const edgesOf = (box: Bounds): [near: Point, far: Point] => [
+  [box.left, box.top],
+  [box.left + box.width, box.top + box.height],
+];
 
 /** The new numbers for a line when one of its ends is dragged to a point. */
 function endDragged(
@@ -252,14 +262,14 @@ function endDragged(
   handle: 'start' | 'end',
   to: Point,
   keepProportions: boolean,
-  pageSize: readonly [number, number],
+  within: Bounds,
 ): FrameChange {
   const held = handle === 'start' ? ends.end : ends.start;
   const dragged = ends[handle];
   const along: Point = [dragged[0] - held[0], dragged[1] - held[1]];
   // A line whose ends are together has no direction to keep.
   const keeping = keepProportions && (along[0] !== 0 || along[1] !== 0);
-  const [x, y] = (keeping ? alongLine(held, along, to, pageSize) : clampToPage(to, pageSize)).map(saved) as [number, number];
+  const [x, y] = (keeping ? alongLine(held, along, to, within) : clampWithin(to, within)).map(saved) as [number, number];
 
   if (handle === 'end') return { width: saved(x - held[0]), height: saved(y - held[1]) };
   return { x, y, width: saved(held[0] - x), height: saved(held[1] - y) };
@@ -267,13 +277,14 @@ function endDragged(
 
 /**
  * The place nearest to a point on the line from `from` in the direction
- * `along`, either way along it, and no further than the page's edge.
+ * `along`, either way along it, and no further than the line may go.
  */
-function alongLine(from: Point, along: Point, to: Point, pageSize: readonly [number, number]): Point {
+function alongLine(from: Point, along: Point, to: Point, within: Bounds): Point {
+  const [near, reach] = edgesOf(within);
   let far = ((to[0] - from[0]) * along[0] + (to[1] - from[1]) * along[1]) / (along[0] ** 2 + along[1] ** 2);
   for (const axis of [0, 1] as const) {
     if (along[axis] === 0) continue;
-    const edges = [-from[axis] / along[axis], (pageSize[axis] - from[axis]) / along[axis]];
+    const edges = [(near[axis] - from[axis]) / along[axis], (reach[axis] - from[axis]) / along[axis]];
     far = Math.min(Math.max(far, Math.min(...edges)), Math.max(...edges));
   }
   return [from[0] + along[0] * far, from[1] + along[1] * far];

@@ -25,6 +25,11 @@ export function overlaps(a: Bounds, b: Bounds): boolean {
 
 export type Point = readonly [x: number, y: number];
 
+/** A point kept within a rectangle: itself, or the nearest point of the rectangle's edge. */
+export function clampWithin(point: Point, box: Bounds): [x: number, y: number] {
+  return [Math.min(Math.max(point[0], box.left), box.left + box.width), Math.min(Math.max(point[1], box.top), box.top + box.height)];
+}
+
 /**
  * The cosine and sine of an angle in degrees. A quarter turn and its
  * multiples come out as exactly 0 and 1, where the sums would leave them a

@@ -98,9 +98,12 @@ describe('dragging a handle of a rectangle or an ellipse', () => {
     expect(drag(rect, 'top-left', [500, 700])).toEqual({ x: 299, y: 299, width: 1, height: 1 });
   });
 
-  it('keeps the handle on the page', () => {
-    expect(drag(rect, 'bottom-right', [900, 900])).toEqual({ width: 512, height: 592 });
-    expect(drag(rect, 'top-left', [-50, -50])).toEqual({ x: 0, y: 0, width: 300, height: 300 });
+  it('lets the handle be dragged off the page, and no further than a page clear of it', () => {
+    expect(drag(rect, 'bottom-right', [900, 900])).toEqual({ width: 800, height: 700 });
+    expect(drag(rect, 'top-left', [-50, -50])).toEqual({ x: -50, y: -50, width: 350, height: 350 });
+    // The page is 612 by 792: a page's width clear to the right is 1224 across, and a page's height clear below is 1584 down.
+    expect(drag(rect, 'bottom-right', [5000, 5000])).toEqual({ width: 1124, height: 1384 });
+    expect(drag(rect, 'top-left', [-5000, -5000])).toEqual({ x: -612, y: -792, width: 912, height: 1092 });
   });
 
   it('saves a place and a size to a hundredth of a point, with the opposite side where it was', () => {
@@ -117,9 +120,9 @@ describe('dragging a handle of a rectangle or an ellipse', () => {
     expect(drag(ellipse, 'top-right', [350, 100], true)).toEqual({ y: 100, width: 400, height: 200 });
   });
 
-  it('keeps its proportions at the page’s edge and at its smallest', () => {
-    // There are 312 points to the right of its left side and 592 below its top: across runs out first.
-    expect(drag(rect, 'bottom-right', [900, 900], true)).toEqual({ width: 512, height: 256 });
+  it('keeps its proportions a page clear of the page and at its smallest', () => {
+    // There are 1124 points from its left side to a page's width off the right, and 1384 below its top: across runs out first.
+    expect(drag(rect, 'bottom-right', [5000, 5000], true)).toEqual({ width: 1124, height: 562 });
     // The shorter side stops at a point, and the longer at two.
     expect(drag(rect, 'bottom-right', [0, 0], true)).toEqual({ width: 2, height: 1 });
     expect(drag(rect, 'top-left', [600, 700], true)).toEqual({ x: 298, y: 299, width: 2, height: 1 });
@@ -143,9 +146,10 @@ describe('dragging an end of a line', () => {
     expect(drag(line, 'end', [100, 500])).toEqual({ width: 0, height: 0 });
   });
 
-  it('keeps the end on the page', () => {
-    expect(drag(line, 'end', [700, -40])).toEqual({ width: 512, height: -500 });
-    expect(drag(line, 'start', [-30, 900])).toEqual({ x: 0, y: 792, width: 300, height: -392 });
+  it('lets an end be dragged off the page, and no further than a page clear of it', () => {
+    expect(drag(line, 'end', [700, -40])).toEqual({ width: 600, height: -540 });
+    expect(drag(line, 'end', [5000, -5000])).toEqual({ width: 1124, height: -1292 });
+    expect(drag(line, 'start', [-5000, 5000])).toEqual({ x: -612, y: 1584, width: 912, height: -1184 });
   });
 
   it('keeps its direction when asked, going as far along it as the pointer has', () => {
@@ -156,9 +160,9 @@ describe('dragging an end of a line', () => {
     expect(drag(line, 'start', [50, 525], true)).toEqual({ x: 50, y: 525, width: 250, height: -125 });
   });
 
-  it('keeps its direction at the page’s edge', () => {
-    // From (100, 500), two across for one up reaches the right edge at (612, 244).
-    expect(drag(line, 'end', [900, 100], true)).toEqual({ width: 512, height: -256 });
+  it('keeps its direction where it stops, a page clear of the page', () => {
+    // From (100, 500), two across for one up is a page's width off the right at (1224, -62).
+    expect(drag(line, 'end', [9000, -4000], true)).toEqual({ width: 1124, height: -562 });
   });
 
   it('stays level, or upright, with its direction kept', () => {
@@ -186,11 +190,11 @@ describe('dragging a side of a text box', () => {
     expect(drag(hugging, 'left', [250, 9])).toStrictEqual({ x: 250, width: 150, autoWidth: undefined });
   });
 
-  it('stops ten points short of the other side, and on the page', () => {
+  it('stops ten points short of the other side, and a page clear of the page', () => {
     expect(drag(wrapping, 'right', [20, 9])).toStrictEqual({ width: 10, autoWidth: undefined });
     expect(drag(wrapping, 'left', [500, 9])).toStrictEqual({ x: 240, width: 10, autoWidth: undefined });
-    expect(drag(wrapping, 'right', [900, 9])).toStrictEqual({ width: 512, autoWidth: undefined });
-    expect(drag(wrapping, 'left', [-40, 9])).toStrictEqual({ x: 0, width: 250, autoWidth: undefined });
+    expect(drag(wrapping, 'right', [5000, 9])).toStrictEqual({ width: 1124, autoWidth: undefined });
+    expect(drag(wrapping, 'left', [-5000, 9])).toStrictEqual({ x: -612, width: 862, autoWidth: undefined });
   });
 
   it('is the same with proportions kept: a text box has none', () => {
@@ -244,11 +248,11 @@ describe('dragging a handle of a picture', () => {
     expect(drag(picture, 'top-left', [60, 170])).toEqual({ x: 60, y: 170, width: 240, height: 130 });
   });
 
-  it('is never less than a point across or down, and stops at the page’s edge still in proportion', () => {
+  it('is never less than a point across or down, and stops a page clear of the page still in proportion', () => {
     expect(drag(picture, 'bottom-right', [0, 0], true)).toEqual({ width: 2, height: 1 });
     expect(drag(picture, 'bottom-right', [0, 0])).toEqual({ width: 1, height: 1 });
-    // The page is 612 across: 512 from its left side, and so 256 down.
-    expect(drag(picture, 'bottom-right', [5000, 5000], true)).toEqual({ width: 512, height: 256 });
+    // A page's width off the right of a page 612 across is 1124 from its left side, and so 562 down.
+    expect(drag(picture, 'bottom-right', [5000, 5000], true)).toEqual({ width: 1124, height: 562 });
   });
 
   it('is resized in its own frame when it is turned, with the opposite corner where it was on the page', () => {

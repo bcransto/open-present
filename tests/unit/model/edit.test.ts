@@ -935,10 +935,11 @@ describe('resizing by a handle', () => {
     expect(wrapping).not.toHaveProperty('height');
   });
 
-  it('keeps the handle on the page, and the object no smaller than it can be', async () => {
+  it('keeps the handle within a page of the page, and the object no smaller than it can be', async () => {
     const { doc, page } = await open();
     run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'right', [5000, 0], false, measureText));
-    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 90, width: 522 });
+    // A page's width off the right of a page 612 across is 1224.
+    expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 90, width: 1134 });
     run(doc, edit.resizeObject(page(), byId(page(), 'o1'), 'right', [-5000, 0], false, measureText));
     expect(byId<ShapeObject>(page(), 'o1')).toMatchObject({ x: 90, width: 1 });
     run(doc, edit.resizeObject(page(), byId(page(), 'o3'), 'right', [0, 0], false, measureText));
