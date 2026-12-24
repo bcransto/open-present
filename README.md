@@ -831,14 +831,19 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   which is looked at afresh for each thing a pen says. So a window that is moved, or goes
   fullscreen and comes back, is placed at once, with no need to move the mouse over it first. The
   page's corner is worked out from the window's edges, taking Chrome's bars to be all above the
-  page: that is right for an app window with only a title bar, for a window of Chrome's with its
-  tabs and toolbar, and for fullscreen. Where Chrome has something beside the page or under it,
-  such as its side panel, the first press or move of the real mouse over the page says exactly
-  where the page is, and that holds until Chrome's bars change.
-- **Zoom.** The pens land under the pen at any zoom of the browser, 90% or 125% as well as 100%,
-  and with the page pinched larger on the trackpad. Chrome counts the desktop in one kind of
-  pixel and the page in another, larger or smaller by the zoom, and the app keeps the two apart
-  (`src/addons/epson-pens/place.ts`).
+  page: that is right for an app window with only a title bar and for a window of Chrome's with
+  its tabs and toolbar, as read from Chrome on a Mac, and by the same rule for fullscreen, which
+  has not been tried anywhere yet. None of this has been tried at a projector. Where Chrome has
+  something beside the page or under it, such as its side panel or its developer tools docked
+  there, the pens are out by up to that panel's size, half of it for one at the side and all of it
+  for one underneath, until a real mouse is pressed or moved over the page: that says exactly
+  where the page is, and holds until Chrome's bars change.
+- **Zoom.** The pens are placed for whatever zoom the browser is at, 90% or 125% as well as 100%,
+  and for a page pinched larger on the trackpad. Chrome counts the desktop in one kind of pixel
+  and the page in another, larger or smaller by the zoom, and the app keeps the two apart
+  (`src/addons/epson-pens/place.ts`). That rule was read from Chrome on a Mac at those zooms, and
+  the app tried there against a stand-in for the projector: at a real projector no zoom but 100%
+  has been tried.
 - **When a stroke is cut short.** A stroke is kept, ended where it had reached, when the pen says
   nothing for two seconds in the middle of it, as when someone stands between the pen and the
   projector, and when another app or window comes to the front. So is what was being rubbed out.

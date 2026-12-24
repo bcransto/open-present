@@ -243,8 +243,14 @@ the page's own request or the window's. So fullscreen rests on the rule, and wan
      short for a tip.
    - Zoom: at 100%, then Chrome's 90% and 125%, a stroke under the pen in each, straight after
      changing the zoom and without touching the mouse.
-   - Fullscreen: go fullscreen from the keyboard, draw without touching the mouse, leave
-     fullscreen from the keyboard, and draw again. Both strokes should be under the pen.
+   - Fullscreen: go fullscreen from the keyboard and draw without touching the mouse. Then move
+     the mouse over the page and draw again. Leave fullscreen from the keyboard and do the same
+     two: draw, move the mouse, draw. All four strokes should be under the pen. If one drawn
+     before the mouse moved is out and the next is right, or the other way about, say which: it
+     is not known whether Chrome sends a mouse move of its own, from where the mouse was, as it
+     goes fullscreen, which would be believed for where the page is.
+   - With Chrome's side panel open beside the page, the pens are out until the mouse is moved
+     over the page, and right after: see that it is so, and no worse.
    - Turn the pens off and on again in File, and see one stroke for one stroke.
 0. **The side button's rules, as rewritten on 2026-12-11.** They are in `pen-rules.ts` and have
    not been tried on the projector. To try: hold the button and sweep over a stroke, click it to
