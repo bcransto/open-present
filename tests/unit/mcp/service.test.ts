@@ -150,6 +150,10 @@ describe('the agent written', () => {
     expect(settingsOf(['--drive-folder', 'https://drive.google.com/drive/folders/-abc_D-1'], io()).serverArgs[0]).toBe('--drive-folder=-abc_D-1');
     expect(settingsOf(['--drive-folder=--public-host'], io()).serverArgs[0]).toBe('--drive-folder=--public-host');
     expect(() => settingsOf(['--drive-folder', '--public-host'], io())).toThrow("Option '--drive-folder' argument is ambiguous.");
+    // An id longer than Drive's are is one the server would refuse at every start.
+    expect(settingsOf([`--drive-folder=${'x'.repeat(200)}`], io()).serverArgs[1]).toBe('x'.repeat(200));
+    expect(() => settingsOf([`--drive-folder=${'x'.repeat(201)}`], io())).toThrow('--drive-folder must be the id of a folder in Google Drive');
+    expect(() => settingsOf([`--drive-folder=https://drive.google.com/drive/folders/${'x'.repeat(201)}`], io())).toThrow('--drive-folder must be the id of a folder in Google Drive');
     expect(() => settingsOf(['--drive-folder', '--changes', '/tmp/changes.log'], io())).toThrow("Option '--drive-folder' argument is ambiguous.");
     expect(() => settingsOf([...DRIVE, '--max-steps=--public-host=evil.example.org'], io())).toThrow('--max-steps must be a whole number from 1.');
     expect(() => settingsOf([...DRIVE, '--log-bytes', '1e9'], io())).toThrow('--log-bytes must be a whole number from 1.');

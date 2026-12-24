@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeSignIn } from '../../../mcp/google.ts';
 
 /**
  * The MCP server's command line, run as npm runs it, for what it refuses
@@ -57,6 +58,22 @@ describe('the MCP server from the command line', () => {
     expect(dashed.err).toContain('say which client file from Google to sign in with');
     expect(dashed.err).not.toContain('ambiguous');
   });
+
+  it('refuses as a Drive folder anything that is not an id of Drive\u2019s, before it goes to Google', async () => {
+    const signIn = join(place, 'sign-in.json');
+    await writeSignIn(signIn, { clientId: 'client', clientSecret: 'secret', refreshToken: 'token' });
+    const hostile = ['folder id', 'a"b', "a'b", 'a$b', 'a`b', 'a;b', 'a\nb', 'a=b', '--public-host=evil.example.org', 'x'.repeat(201)];
+    for (const id of hostile) {
+      const server = await run('--drive-folder', id, '--changes', join(place, 'changes.log'), '--sign-in', signIn);
+      expect(server.code, id).toBe(1);
+      expect(server.err, id).toMatch(/is not the id of a folder in Google Drive|Option '--drive-folder' argument is ambiguous\./);
+      // Signing in for the folder says so before it asks for a client or opens a browser.
+      const signing = await run('sign-in', '--drive-folder', id, '--sign-in', join(place, 'none.json'));
+      expect(signing.code, id).toBe(1);
+      expect(signing.err, id).toMatch(/is not the id of a folder in Google Drive|Option '--drive-folder' argument is ambiguous\./);
+    }
+    // Each is a start of the command, and there are twenty.
+  }, 60_000);
 
   it('does not start on Drive without a sign-in, or with one that others could read, and says what to do', async () => {
     const changes = join(place, 'changes.log');

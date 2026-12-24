@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
 import { ChangeLog } from './change-log.ts';
-import { DriveStore } from './drive-store.ts';
+import { DriveStore, isDriveId } from './drive-store.ts';
 import { LogFile } from './log-file.ts';
 import { GoogleAccess, SIGN_IN_FILE, readSignIn } from './google.ts';
 import type { Endpoints } from './google.ts';
@@ -91,15 +91,16 @@ function whole(text: string | undefined, fallback: number, what: string, least =
   return value;
 }
 
-/** A Drive folder's id, from the id or from the folder's address in Drive. */
+/** A Drive folder's id, from the id or from the folder's address in Drive. What is no address with an id of Drive's in it is given back as it came. */
 export function folderIdOf(given: string): string {
-  return /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)(?:[?#].*)?$/.exec(given)?.[1] ?? given;
+  const inAddress = /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([^/?#]+)(?:[?#].*)?$/.exec(given)?.[1];
+  return inAddress !== undefined && isDriveId(inAddress) ? inAddress : given;
 }
 
 /**
  * What was given on the command line, with a Drive folder whose id begins
  * with a dash joined to its option, as `--drive-folder=-abc`. Drive's ids are
- * letters, digits, dashes and underscores, and one can begin with a dash;
+ * letters, digits, dashes and underscores, as `isDriveId` says, and one can begin with a dash;
  * given after `--drive-folder` as any other id is, it would be refused as
  * ambiguous, as if it might be an option. It is taken as the folder unless
  * it is an option of the command's own, which is still that option, and
@@ -111,7 +112,7 @@ export function withDashedFolder(args: string[], options: Record<string, unknown
   const joined: string[] = [];
   for (let at = 0; at < args.length; at++) {
     const next = args[at + 1];
-    const isFolder = next !== undefined && /^-[A-Za-z0-9_-]+$/.test(next) && next !== '-h' && !(next.startsWith('--') && Object.hasOwn(options, next.slice(2)));
+    const isFolder = next !== undefined && next.startsWith('-') && isDriveId(next) && next !== '-h' && !(next.startsWith('--') && Object.hasOwn(options, next.slice(2)));
     if (args[at] === '--drive-folder' && isFolder) joined.push(`--drive-folder=${args[++at]}`);
     else joined.push(args[at]!);
   }
@@ -173,9 +174,13 @@ function givenToSignIn(args: string[]) {
 async function signingIn(args: string[], io: Io): Promise<void> {
   const values = givenToSignIn(args);
   const signInFile = resolve(values['sign-in'] ?? SIGN_IN_FILE);
+  // A folder that is no id of Drive's is refused here, before anyone is sent to Google to sign in for it.
+  const store =
+    values['drive-folder'] === undefined
+      ? null
+      : DriveStore.on({ folder: folderIdOf(values['drive-folder']), access: new GoogleAccess(signInFile, io.endpoints, io.firstWait), drive: io.endpoints.drive, seconds: 60, maxBytes: 32 * 1024 * 1024 });
   await signIn({ clientFile: values.client === undefined ? undefined : resolve(values.client), signInFile, endpoints: io.endpoints, openBrowser: io.openBrowser, say: io.out, waitSeconds: 300 });
-  if (values['drive-folder']) {
-    const store = DriveStore.on({ folder: folderIdOf(values['drive-folder']), access: new GoogleAccess(signInFile, io.endpoints, io.firstWait), drive: io.endpoints.drive, seconds: 60, maxBytes: 32 * 1024 * 1024 });
+  if (store) {
     const name = await store.checkFolder();
     const lessons = await store.list();
     io.out(`It can see the Google Drive folder ${JSON.stringify(name)}, and ${lessons.length === 1 ? '1 lesson' : `${lessons.length} lessons`} in it.`);

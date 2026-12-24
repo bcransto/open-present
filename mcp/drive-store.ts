@@ -47,6 +47,11 @@ export interface DriveOptions {
 
 /** What Drive's ids are made of. Anything else sent as an id is no lesson's, and is never put in a request. */
 const ID = /^[A-Za-z0-9_-]{1,200}$/;
+/**
+ * True of what could be the id of a file or a folder in Drive. Whoever is given one asks here: the command line
+ * that takes a folder, the service that hands it on to the server, and the store itself. So none takes what another refuses.
+ */
+export const isDriveId = (given: string): boolean => ID.test(given);
 const FOLDER = 'application/vnd.google-apps.folder';
 /** Folders, shortcuts, Google Docs and the rest of Google's own kinds of file, none of which is a lesson file. */
 const isGoogleKind = (mimeType: string): boolean => mimeType.startsWith('application/vnd.google-apps.');
@@ -153,7 +158,7 @@ export class DriveStore implements LessonStore {
    * own file, which must be in it.
    */
   static on(options: DriveOptions): DriveStore {
-    if (!ID.test(options.folder)) throw new UsageError(`"${options.folder}" is not the id of a folder in Google Drive. It is the last part of the folder's address in Drive, after folders/.`);
+    if (!isDriveId(options.folder)) throw new UsageError(`"${options.folder}" is not the id of a folder in Google Drive. It is the last part of the folder's address in Drive, after folders/.`);
     return new DriveStore(options);
   }
 

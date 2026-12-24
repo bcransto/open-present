@@ -28,6 +28,7 @@ import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
 import { STOPPING_DEFAULTS, folderIdOf, publicHostOf, withDashedFolder } from './command.ts';
+import { isDriveId } from './drive-store.ts';
 
 /** The agent's name in launchd. */
 export const LABEL = 'org.openpresent.mcp-server';
@@ -202,7 +203,7 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
   // --drive-folder=--public-host=... would. Drive's ids can begin with a dash. One that does is given to the server
   // joined to its option, in one piece, where it is read as the folder whatever it looks like.
   const folder = values['drive-folder'] === undefined ? undefined : folderIdOf(values['drive-folder']);
-  if (folder !== undefined && !/^[A-Za-z0-9_-]+$/.test(folder)) throw new UsageError("--drive-folder must be the id of a folder in Google Drive, the last part of its address in Drive, or that address.");
+  if (folder !== undefined && !isDriveId(folder)) throw new UsageError("--drive-folder must be the id of a folder in Google Drive, the last part of its address in Drive, or that address.");
   const store = folder !== undefined ? [...(folder.startsWith('-') ? [`--drive-folder=${folder}`] : ['--drive-folder', folder]), '--sign-in', resolve(values['sign-in'] ?? places.signIn)] : ['--lessons', resolve(values.lessons!)];
   if (values['tunnel-port'] !== undefined && values['public-host'] === undefined) throw new UsageError('--tunnel-port is for --public-host.');
   // What the server would refuse is refused now, once, and not by a service that launchd starts again every thirty seconds.
