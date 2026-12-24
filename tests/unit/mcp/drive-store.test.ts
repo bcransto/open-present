@@ -233,6 +233,25 @@ describe('a folder in Google Drive', () => {
     expect(((await refusal(store.read(energy))) as Error).message).toContain('There is no lesson');
   });
 
+  it('keeps no bytes that are not what Drive said the lesson holds, though as many came', async () => {
+    const { google, store, lessons } = drive;
+    const forces = google.file('Forces.op', bytes('forces'), { parent: lessons });
+    // Other bytes of the same length come, and by the time Drive is asked again the lesson is what it was, under the MD5 it had.
+    google.misbehave('media', {
+      before: () => {
+        google.saveElsewhere(forces, bytes('secure'));
+        google.misbehave('about', { before: () => google.saveElsewhere(forces, bytes('forces')) });
+      },
+    });
+    const read = await store.read(forces);
+    // What came the first time is not kept for that MD5 and given: the lesson is downloaded again.
+    expect(text(read.bytes)).toBe('forces');
+    expect(read.revision).toBe(revisionOf('forces'));
+    expect(google.count('media')).toBe(2);
+    expect(text((await store.read(forces)).bytes)).toBe('forces');
+    expect(google.count('media')).toBe(2);
+  });
+
   it('reads no lesson it kept once the sign-in is taken back', async () => {
     await drive.store.read(drive.energy);
     drive.google.refreshTokens.clear();
