@@ -19,6 +19,33 @@ export function polygonBounds(points: readonly Corner[]): Bounds {
   return boundsAround(points);
 }
 
+/**
+ * A point that is inside a polygon whatever its shape, before it is turned: for taking hold of it by. The
+ * middle of the box around its corners will not do, since a polygon with a hollow, such as an L or a C, has
+ * none of itself there. It is on the level line through the middle of that box, in the middle of the widest
+ * stretch of the polygon that the line crosses. For corners all in one line, which enclose nothing, it is a
+ * point of that line.
+ */
+export function insidePolygon(points: readonly Corner[]): Point {
+  const bounds = polygonBounds(points);
+  const y = bounds.top + bounds.height / 2;
+  // Where each side crosses the level line. A side counts its upper end and not its lower, so a corner on the line is counted once.
+  const crossings: number[] = [];
+  points.forEach(([x1, y1], index) => {
+    const [x2, y2] = points[(index + 1) % points.length]!;
+    if (y1 <= y !== y2 <= y) crossings.push(x1 + ((y - y1) / (y2 - y1)) * (x2 - x1));
+  });
+  crossings.sort((a, b) => a - b);
+  // Going along the line, the polygon is entered at one crossing and left at the next.
+  let widest: [from: number, to: number] | null = null;
+  for (let index = 0; index + 1 < crossings.length; index += 2) {
+    const [from, to] = [crossings[index]!, crossings[index + 1]!];
+    if (!widest || to - from > widest[1] - widest[0]) widest = [from, to];
+  }
+  // A level line of corners crosses nothing, and its middle is the middle of its box.
+  return widest ? [(widest[0] + widest[1]) / 2, y] : [bounds.left + bounds.width / 2, y];
+}
+
 /** True for a polygon with nothing to see: no fill and no outline. It can still be a tap target, as a shape with neither can. */
 export function isInvisiblePolygon(paint: Paint): boolean {
   return paint.fill === null && !isOutlined(paint);

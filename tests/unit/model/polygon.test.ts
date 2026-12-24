@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBounds, polygonBoxFromDrag, polygonFromDrag, rectOf, regularPolygon } from '../../../src/model';
+import { insidePolygon } from '../../../src/model/polygon';
 
 /** How long each side of a polygon is, in order. */
 const sides = (points: ReadonlyArray<readonly [number, number]>): number[] =>
@@ -246,6 +247,28 @@ describe('the corner a press finishes a polygon on', () => {
     expect(cornerFinishedOn([[100, 100], [200, 100]], [100, 100], 6)).toBeNull();
     expect(cornerFinishedOn([[100, 100], [200, 100]], [200, 100], 6)).toBeNull();
     expect(cornerFinishedOn([], [0, 0], 6)).toBeNull();
+  });
+});
+
+describe('a point inside a polygon', () => {
+  it('is the middle of one with no hollow', () => {
+    expect(insidePolygon([[0, 0], [100, 0], [100, 100], [0, 100]])).toEqual([50, 50]);
+  });
+
+  it('is in the polygon where the middle of its box is in a hollow', () => {
+    // An L: the middle of its box, (50, 50), is outside it.
+    expect(insidePolygon([[0, 0], [40, 0], [40, 60], [100, 60], [100, 100], [0, 100]])).toEqual([20, 50]);
+    // A C, open to the right.
+    expect(insidePolygon([[0, 0], [100, 0], [100, 20], [20, 20], [20, 80], [100, 80], [100, 100], [0, 100]])).toEqual([10, 50]);
+  });
+
+  it('is in the widest stretch of one that the level line through its middle crosses twice', () => {
+    // A U on its side would do; this is two arms of unlike width joined above the line.
+    expect(insidePolygon([[0, 0], [100, 0], [100, 100], [40, 100], [40, 20], [10, 20], [10, 100], [0, 100]])).toEqual([70, 50]);
+  });
+
+  it('is a point of the line for corners that are all in one line', () => {
+    expect(insidePolygon([[0, 0], [50, 0], [100, 0]])).toEqual([50, 0]);
   });
 });
 

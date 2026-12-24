@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
-import type { Lesson } from '../../src/format';
+import type { Lesson, LessonObject } from '../../src/format';
 import { fakeDisk, readDiskFile } from './helpers/disk';
 import { counter, openLessonFile, prep, sheet, teach, undoButton } from './helpers/page';
 
@@ -128,36 +128,36 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('a drag while teaching, taken far past the page’s edge', () => {
-  // The atom is 60 across and 60 down, prepared at (60, 60) on a page 612 by 792. Thirty points of it stay on the page.
-  test('to the left leaves the atom hanging off the left edge, with thirty points of it on the page', async ({ page }) => {
+  // The atom is 60 across and 60 down, prepared at (60, 60) on a page 612 by 792, so its middle is at (90, 90). Its middle stays thirty points in from the page's edge.
+  test('to the left leaves the atom hanging off the left edge, with its middle thirty points in', async ({ page }) => {
     await dragOnPage(page, [90, 90], [-600, 90]);
-    expect(await savedMove(page, 'o1')).toEqual([-90, 0]);
-    await expectAt(page, 'o1', [-30, 60]);
+    expect(await savedMove(page, 'o1')).toEqual([-60, 0]);
+    await expectAt(page, 'o1', [0, 60]);
   });
 
   test('upward leaves it hanging off the top edge as far', async ({ page }) => {
     await dragOnPage(page, [90, 90], [90, -600]);
-    expect(await savedMove(page, 'o1')).toEqual([0, -90]);
+    expect(await savedMove(page, 'o1')).toEqual([0, -60]);
   });
 
   test('to the right leaves it hanging off the right edge as far', async ({ page }) => {
     await dragOnPage(page, [90, 90], [1400, 90]);
-    expect(await savedMove(page, 'o1')).toEqual([522, 0]);
-    await expectAt(page, 'o1', [582, 60]);
+    expect(await savedMove(page, 'o1')).toEqual([492, 0]);
+    await expectAt(page, 'o1', [552, 60]);
   });
 
   test('downward leaves it hanging off the bottom edge as far', async ({ page }) => {
     await dragOnPage(page, [90, 90], [90, 1700]);
-    expect(await savedMove(page, 'o1')).toEqual([0, 702]);
+    expect(await savedMove(page, 'o1')).toEqual([0, 672]);
   });
 
   test('is shown stopping where it is then saved, and can be taken hold of there and brought back', async ({ page }) => {
     await dragOnPage(page, [90, 90], [-600, 90], false);
-    await expect(page.locator('[data-object-id="o1"]')).toHaveJSProperty('style.translate', '-90px');
+    await expect(page.locator('[data-object-id="o1"]')).toHaveJSProperty('style.translate', '-60px');
     await page.mouse.up();
-    // The thirty points left on the page are from 0 to 30 across.
-    await dragOnPage(page, [15, 90], [215, 90]);
-    expect(await savedMove(page, 'o1')).toEqual([110, 0]);
+    // Its middle is now thirty points in from the left edge.
+    await dragOnPage(page, [30, 90], [230, 90]);
+    expect(await savedMove(page, 'o1')).toEqual([140, 0]);
   });
 });
 
@@ -172,7 +172,7 @@ test.describe('an object that is further off the page than a drag while teaching
   }
 
   test('saved so by a drag in class, opens where it was left, is taken no further, and comes back', async ({ page }) => {
-    // Twelve points of it on the page at the right, as a drag could leave it before thirty were kept.
+    // Twelve points of it on the page at the right, and its middle off it, as a drag could once leave it.
     await teachWith(page, { movedInClass: [540, 0] });
     await expectAt(page, 'o1', [600, 60]);
     await expect(page.locator('header .state')).toHaveCount(0);
@@ -186,7 +186,7 @@ test.describe('an object that is further off the page than a drag while teaching
   });
 
   test('prepared hanging off the page, is shown as it was prepared, is taken no further, and comes back', async ({ page }) => {
-    // Ten points of it on the page at the left.
+    // Ten points of it on the page at the left, and its middle off it.
     await teachWith(page, { x: -50 });
     await expectAt(page, 'o1', [-50, 60]);
 
@@ -196,6 +196,72 @@ test.describe('an object that is further off the page than a drag while teaching
     await dragOnPage(page, [5, 90], [105, 90]);
     expect(await savedMove(page, 'o1', 'Hanging')).toEqual([100, 0]);
     expect((await saved(page, 'Hanging')).pages[0]!.objects[0]).toMatchObject({ x: -50, y: 60 });
+  });
+});
+
+test.describe('an object dragged as far off the page as a drag while teaching takes it can still be picked up there', () => {
+  const look = { layer: 'middle', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
+
+  /** A lesson of one page with this object alone on it, opened and taught. */
+  async function teachOne(page: Page, object: LessonObject): Promise<void> {
+    const lesson = atomLesson();
+    lesson.pages[0]!.objects = [object];
+    await prep(page);
+    await openLessonFile(page, 'Alone', writeLessonFile({ lesson, assets: new Map() }));
+    await teach(page);
+  }
+
+  /** The middle of what the browser gives a press to, of the object o1, as a place on the page in points. */
+  async function middleOfWhatIsPressed(page: Page, part: string): Promise<[number, number]> {
+    const box = (await sheet(page).boundingBox())!;
+    const scale = box.width / 612;
+    const pressed = (await page.locator(`[data-object-id="o1"] ${part}`).boundingBox())!;
+    return [(pressed.x + pressed.width / 2 - box.x) / scale, (pressed.y + pressed.height / 2 - box.y) / scale];
+  }
+
+  /**
+   * Drags the object from a place on it to far off the page, then finds the middle of what is pressed of it,
+   * which must be on the page with room for a finger, presses there and drags it back by 100 points each way.
+   * Every press is in the top of the page, which is the part of it the window shows.
+   */
+  async function outAndBack(page: Page, part: string, from: [number, number], to: [number, number]): Promise<void> {
+    await dragOnPage(page, from, to);
+    await expect(undoButton(page)).toBeEnabled();
+    const out = (await savedMove(page, 'o1', 'Alone')) as [number, number];
+
+    const [x, y] = await middleOfWhatIsPressed(page, part);
+    // Thirty points in from every edge, less the point a drag in screen pixels can be off by.
+    expect(Math.min(x, y, 612 - x, 792 - y), `pressed at ${x}, ${y}`).toBeGreaterThanOrEqual(29);
+    await dragOnPage(page, [x, y], [x + (to[0] < 0 ? 100 : -100), y + (to[1] < 0 ? 100 : 0)]);
+    const back = (await savedMove(page, 'o1', 'Alone')) as [number, number];
+    expect(Math.abs(back[0] - out[0])).toBeCloseTo(100, 0);
+    expect(Math.abs(back[1] - out[1])).toBeCloseTo(to[1] < 0 ? 100 : 0, 0);
+  }
+
+  test('a wide text box with two letters at its left, dragged off the left edge', async ({ page }) => {
+    await teachOne(page, { id: 'o1', type: 'text', layer: 'middle', z: 0, x: 150, y: 300, width: 300, text: 'Hi', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530' });
+    await outAndBack(page, '.op-text-hold', [160, 310], [-900, 310]);
+  });
+
+  test('a wide text box with two letters at its right, dragged off the right edge', async ({ page }) => {
+    await teachOne(page, { id: 'o1', type: 'text', layer: 'middle', z: 0, x: 150, y: 300, width: 300, text: 'Hi', fontSize: 18, bold: false, italic: false, align: 'right', color: '#1c2530' });
+    await outAndBack(page, '.op-text-hold', [440, 310], [1600, 310]);
+  });
+
+  test('a circle 300 points across, dragged off the top-left corner', async ({ page }) => {
+    await teachOne(page, { id: 'o1', type: 'shape', shape: 'ellipse', ...look, z: 0, x: 150, y: 200, width: 300, height: 300 });
+    await outAndBack(page, '.op-shape-outline', [300, 250], [-900, -900]);
+  });
+
+  test('a circle 300 points across, dragged off the top-right corner', async ({ page }) => {
+    await teachOne(page, { id: 'o1', type: 'shape', shape: 'ellipse', ...look, z: 0, x: 150, y: 200, width: 300, height: 300 });
+    await outAndBack(page, '.op-shape-outline', [300, 250], [1600, -900]);
+  });
+
+  test('a square 150 points across, turned an eighth of a turn, dragged off the top-left corner', async ({ page }) => {
+    await teachOne(page, { id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x: 300, y: 300, width: 150, height: 150, rotation: 45 });
+    // It is turned about its corner at (300, 300), so it is the diamond below that point.
+    await outAndBack(page, '.op-shape-outline', [300, 320], [-900, -900]);
   });
 });
 

@@ -1,6 +1,5 @@
 import type { LessonObject } from '../format';
-import type { Bounds } from '../model';
-import { canMoveInClass, coverInClass, edit, findObject, limitMoveInClass, movedTogetherInClass } from '../model';
+import { canMoveInClass, edit, findObject, gripInClass, limitMoveInClass, movedTogetherInClass } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
@@ -70,7 +69,7 @@ export class TapTool implements Tool {
         // How far the pointer has gone on the page, which is further than it
         // has gone on screen once the page has scrolled under it.
         const [x, y] = view.pagePoint(event.clientX, event.clientY);
-        by = limitMoveInClass(picked.covers, [x - pointer.point[0], y - pointer.point[1]], page.size);
+        by = limitMoveInClass(picked.grips, [x - pointer.point[0], y - pointer.point[1]], page.size);
         // Shown on top of where each is drawn while teaching, without touching the lesson. It is saved on release.
         for (const element of picked.elements) element.style.translate = `${by[0]}px ${by[1]}px`;
       },
@@ -92,30 +91,30 @@ export class TapTool implements Tool {
 
   /**
    * What a drag that starts on this object picks up: the object, and the
-   * rest of its group that is moved in class. For each, the rectangle it
-   * covers, which is what the editing function goes by too, so that what
-   * is shown stops where saving it will. And each one's element,
+   * rest of its group that is moved in class. For each, the point it is
+   * taken hold of by, which is what the editing function goes by too, so
+   * that what is shown stops where saving it will. And each one's element,
    * to show it moved: a member that is not showing has none, and is moved
    * all the same, to be where its group is when it is shown.
    *
    * `null` if the object itself is not drawn, or has no place to move from.
    */
-  #pickUp(object: LessonObject): { ids: string[]; covers: Bounds[]; elements: HTMLElement[] } | null {
+  #pickUp(object: LessonObject): { ids: string[]; grips: Array<[x: number, y: number]>; elements: HTMLElement[] } | null {
     const view = this.#view;
     const page = this.#workspace.page;
-    if (!view.objects.elementFor(object.id) || !coverInClass(object, page, view.measureText)) return null;
+    if (!view.objects.elementFor(object.id) || !gripInClass(object, page, view.measureText)) return null;
 
     const ids: string[] = [];
-    const covers: Bounds[] = [];
+    const grips: Array<[x: number, y: number]> = [];
     const elements: HTMLElement[] = [];
     for (const each of movedTogetherInClass(page, object)) {
-      const cover = coverInClass(each, page, view.measureText);
-      if (!cover) continue;
+      const grip = gripInClass(each, page, view.measureText);
+      if (!grip) continue;
       ids.push(each.id);
-      covers.push(cover);
+      grips.push(grip);
       const element = view.objects.elementFor(each.id);
       if (element) elements.push(element);
     }
-    return { ids, covers, elements };
+    return { ids, grips, elements };
   }
 }

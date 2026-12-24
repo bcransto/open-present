@@ -1,7 +1,7 @@
 import { isInkObject } from '../format';
 import type { InkObject, LessonObject, Page } from '../format';
-import type { Bounds, TextMeasurer } from './geometry';
-import { boundsOf, movesInClass } from './kinds';
+import type { TextMeasurer } from './geometry';
+import { gripOf, movesInClass } from './kinds';
 import { isLocked } from './locks';
 import { drawOrder } from './order';
 
@@ -56,16 +56,17 @@ export function asPrepared<T extends LessonObject>(object: T): T {
 }
 
 /**
- * The rectangle an object covers where it is drawn while teaching: the one it
- * covers as prepared, as far from there as it has been dragged in class. A
- * drag while teaching is cut short by it: see `limitMoveInClass`. `null` for
- * a kind of object from a newer build, which has no place this one knows.
+ * The point an object is taken hold of by, where it is drawn while teaching:
+ * the one `gripOf` gives, as far from there as the object has been dragged
+ * in class. A drag while teaching keeps it on the page: see
+ * `limitMoveInClass`. `null` for a kind of object from a newer build, which
+ * has no place this one knows.
  */
-export function coverInClass(object: LessonObject, page: Page, measureText: TextMeasurer): Bounds | null {
-  const prepared = boundsOf(object, page, measureText);
-  if (!prepared) return null;
+export function gripInClass(object: LessonObject, page: Page, measureText: TextMeasurer): [x: number, y: number] | null {
+  const grip = gripOf(object, page, measureText);
+  if (!grip) return null;
   const [dx, dy] = classOffset(object);
-  return { ...prepared, left: prepared.left + dx, top: prepared.top + dy };
+  return [grip[0] + dx, grip[1] + dy];
 }
 
 /**

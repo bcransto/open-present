@@ -311,12 +311,12 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object<TextObject>(context, 'o1')).toMatchObject({ x: 60, y: 50, movedInClass: [10, -5] });
     expect(object<ShapeObject>(context, 'o2')).toMatchObject({ x: 60, y: 120, movedInClass: [10, -5] });
 
-    // No further than a drag while teaching goes: it is 120 wide, and thirty points of it are left on the page.
+    // No further than a drag while teaching goes: it is 120 wide from 60, and its middle is left thirty points in from the page's edge.
     runSteps(context, [{ do: 'moveInClass', ids: ['o2'], by: [-500, 0] }]);
-    expect(object(context, 'o2').movedInClass).toEqual([-150, -5]);
+    expect(object(context, 'o2').movedInClass).toEqual([-90, -5]);
     expect(did(context, [{ do: 'moveInClass', ids: ['o2'], by: [-5, 0] }])).toEqual([null]);
     // Back to where it was prepared, it carries no field at all.
-    runSteps(context, [{ do: 'moveInClass', ids: ['o2'], by: [150, 5] }]);
+    runSteps(context, [{ do: 'moveInClass', ids: ['o2'], by: [90, 5] }]);
     expect(object(context, 'o2')).not.toHaveProperty('movedInClass');
   });
 

@@ -19,7 +19,7 @@ import {
   positionOf,
   rotationOf,
 } from '../../../src/model';
-import { holdOf, resizingOf, spineOf, touchesBox, turnPatchOf } from '../../../src/model/kinds';
+import { gripOf, holdOf, resizingOf, spineOf, touchesBox, turnPatchOf } from '../../../src/model/kinds';
 import { measureText } from '../../helpers/editing';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 
@@ -245,6 +245,44 @@ describe('the part of its box an object is picked up by', () => {
     const { shape, ink } = await oneOfEach();
     for (const object of [shape, ink, picture, triangle]) expect(hold(object), object.type).toEqual(boundsOf(object, page, measureText));
     expect(holdOf(star, page, measureText)).toBeNull();
+  });
+});
+
+describe('the point an object is taken hold of by', () => {
+  /** Ten letters of 20 point text, 100 across and 25 down here, in a box 300 wide at 100, 200. */
+  const label = { id: 'o60', type: 'text', layer: 'middle', z: 0, x: 100, y: 200, width: 300, text: 'Ten digits', fontSize: 20, bold: false, italic: false, align: 'left', color: '#1c2530' } as LessonObject;
+  const set = (change: object): LessonObject => ({ ...label, ...change }) as LessonObject;
+  const page: Page = { id: 'p1', size: [612, 792], background: null, objects: [] };
+  const grip = (object: LessonObject) => gripOf(object, page, measureText);
+
+  it('is the middle of the box of a rectangle, an ellipse, a line, a picture and ink', async () => {
+    const { shape, line, ink } = await oneOfEach();
+    for (const object of [shape, { ...shape, shape: 'ellipse' } as LessonObject, line, ink, picture]) {
+      const box = boundsOf(object, page, measureText)!;
+      expect(grip(object), objectKind(object)).toEqual([box.left + box.width / 2, box.top + box.height / 2]);
+    }
+  });
+
+  it('is the middle of the words of a text box, wherever in the box they are set, and not the middle of the box', () => {
+    expect(grip(label)).toEqual([150, 212.5]);
+    expect(grip(set({ align: 'center' }))).toEqual([250, 212.5]);
+    expect(grip(set({ align: 'right' }))).toEqual([350, 212.5]);
+    expect(grip(set({ text: 'Ten digits\nTwo' }))).toEqual([150, 225]);
+  });
+
+  it('is turned with the object, about what the object turns about', () => {
+    // A quarter turn about the box's corner takes the words down its left side.
+    const [x, y] = grip(set({ rotation: 90 }))!;
+    expect([x, y].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([87.5, 250]);
+  });
+
+  it('is a point inside a polygon, where the middle of its box is on its edge or outside it', () => {
+    // The middle of the triangle's box, (140, 135), is on its long side.
+    expect(grip(triangle)).toEqual([90, 135]);
+  });
+
+  it('is nothing for a kind from a newer build', () => {
+    expect(grip(star)).toBeNull();
   });
 });
 

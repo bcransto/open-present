@@ -6,7 +6,7 @@ import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from
 import type { Bounds, Point, TextMeasurer } from './geometry';
 import { saved, toHundredths } from './hundredths';
 import { inkBounds, inkPoint } from './ink';
-import { corner, fittedCorners, polygonBounds, polygonFrame } from './polygon';
+import { corner, fittedCorners, insidePolygon, polygonBounds, polygonFrame } from './polygon';
 import { shapeBounds } from './shape';
 import type { Paint } from './shape';
 import { textHold } from './text-hold';
@@ -50,6 +50,13 @@ interface Kind<T extends KnownObject> {
    * the one measuring of a text box, which is laid out to be measured.
    */
   held(object: T, page: Page, measureText: TextMeasurer): Held;
+  /**
+   * A point of one that a press there is sure to take, before it is turned: the middle of what it is picked up
+   * by, for a kind that is drawn there. See `gripOf`.
+   *
+   * @param hold the part of its box it is picked up by, as `held` gives it
+   */
+  grip(object: T, hold: Bounds): Point;
   /**
    * How far one's box is turned, in degrees clockwise: its saved angle. 0 for
    * a kind that keeps none, because it is turned by moving its points, which
@@ -302,6 +309,9 @@ interface Held {
   hold: Bounds;
 }
 
+/** The middle of a box, which is a point of whatever is drawn across it: a rectangle, an ellipse, a line from corner to corner, a picture, a text box's words. */
+const middleOfBox = (box: Bounds): Point => [box.left + box.width / 2, box.top + box.height / 2];
+
 /** A box that is picked up by the whole of itself. */
 const whole = (box: Bounds): Held => ({ box, hold: box });
 
@@ -361,6 +371,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     paint: () => null,
     box: (object, page, measureText) => textHeld(object, page, measureText).box,
     held: textHeld,
+    grip: (_object, hold) => middleOfBox(hold),
     rotation: (object) => object.rotation ?? 0,
     // Its height is measured, not saved. About its corner, a box whose words change stays where it is.
     pivot: 'corner',
@@ -391,6 +402,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // Where the shape is, without the half of its outline that lies outside that.
     box: (object) => shapeBounds(object),
     held: (object) => whole(shapeBounds(object)),
+    grip: (_object, hold) => middleOfBox(hold),
     // Never on a line, which the format refuses.
     rotation: (object) => object.rotation ?? 0,
     pivot: 'corner',
@@ -438,6 +450,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     paint: () => null,
     box: (object) => inkBounds(object.points, object.width),
     held: (object) => whole(inkBounds(object.points, object.width)),
+    // A stroke need not pass through the middle of its box. It is never picked up by a press while teaching, which is all that asks.
+    grip: (_object, hold) => middleOfBox(hold),
     // Never on class ink, which the format refuses.
     rotation: (object) => object.rotation ?? 0,
     // A stroke has no corner of its own, and its box is known exactly from its points.
@@ -473,6 +487,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     paint: () => null,
     box: (object) => ({ left: object.x, top: object.y, width: object.width, height: object.height }),
     held: (object) => whole({ left: object.x, top: object.y, width: object.width, height: object.height }),
+    grip: (_object, hold) => middleOfBox(hold),
     rotation: (object) => object.rotation ?? 0,
     pivot: 'corner',
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
@@ -549,6 +564,8 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // Where the polygon is, without the half of its outline that lies outside that.
     box: (object) => polygonBounds(object.points),
     held: (object) => whole(polygonBounds(object.points)),
+    // Only the drawn polygon takes a press, and the middle of its box can be in a hollow of it.
+    grip: (object) => insidePolygon(object.points),
     rotation: (object) => object.rotation ?? 0,
     // The box around its corners is known exactly from them, so about its middle a turn changes the angle and nothing else.
     pivot: 'middle',
@@ -692,6 +709,21 @@ export function holdOf(object: LessonObject, page: Page, measureText: TextMeasur
   // Its box and its hold come together, so that a text box is measured once for both.
   const { box, hold } = kindOf(object).held(object, page, measureText);
   return { ...turnedAs(object, box), box: hold };
+}
+
+/**
+ * A point of an object that a press there is sure to take, where the object is drawn, turned if it is: the
+ * point to take hold of it by. What an object is picked up by is narrower than its box: an ellipse leaves
+ * the corners of its box out, a turned object the corners of the rectangle it covers, a polygon its
+ * hollows, and a text box everything but its words. So this is the middle of what it is picked up by, which
+ * its kind says, and for a polygon a point inside it. A drag while teaching keeps it on the page: see
+ * `limitMoveInClass`. `null` for a kind of object from a newer build.
+ */
+export function gripOf(object: LessonObject, page: Page, measureText: TextMeasurer): Point | null {
+  const held = holdOf(object, page, measureText);
+  if (!held || !isKnownObject(object)) return null;
+  const grip = kindOf(object).grip(object, held.box);
+  return held.rotation === 0 ? grip : turnedAbout(grip, held.about, held.rotation);
 }
 
 /**

@@ -4,7 +4,7 @@ import { LessonDocument, angleOf, edit, inkMiddle, landing, limitMove, measure, 
 import { boundsOf } from '../../../src/model/kinds';
 import { turnedAbout } from '../../../src/model/geometry';
 import { facePatch } from '../../../src/model/turn';
-import { coverInClass } from '../../../src/model/in-class';
+import { gripInClass } from '../../../src/model/in-class';
 import { measureText, run } from '../../helpers/editing';
 
 /** No files: none of the objects these tests copy needs one. */
@@ -34,28 +34,26 @@ function open(objects: LessonObject[] = [quarter, upright, upsideDown, button], 
 
 const byId = <T extends LessonObject = LessonObject>(page: Page, id: string): T => page.objects.find((object) => object.id === id) as T;
 
-describe('the rectangle an object covers where it is drawn while teaching', () => {
+describe('the point an object is taken hold of by where it is drawn while teaching', () => {
   const { page } = open();
+  const rounded = (point: readonly [number, number] | null) => point?.map((each) => Math.round(each * 1e6) / 1e6);
 
-  it('is its own box for one that is not turned', () => {
-    expect(coverInClass(upright, page(), measureText)).toEqual({ left: 300, top: 600, width: 200, height: 100 });
+  it('is the middle of one that is not turned', () => {
+    expect(gripInClass(upright, page(), measureText)).toEqual([400, 650]);
   });
 
-  it('is the upright rectangle around it for one that is turned', () => {
-    const quarterCover = coverInClass(quarter, page(), measureText)!;
-    expect([quarterCover.left, quarterCover.top, quarterCover.width, quarterCover.height].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([200, 300, 100, 200]);
-    const upsideDownCover = coverInClass(upsideDown, page(), measureText)!;
-    expect([upsideDownCover.left, upsideDownCover.top, upsideDownCover.width, upsideDownCover.height].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([300, 175, 100, 25]);
+  it('is the middle of what a turned one covers, turned with it', () => {
+    expect(rounded(gripInClass(quarter, page(), measureText))).toEqual([250, 400]);
+    expect(rounded(gripInClass(upsideDown, page(), measureText))).toEqual([350, 187.5]);
   });
 
   it('is as far from there as it was dragged, while teaching', () => {
-    const cover = coverInClass({ ...quarter, movedInClass: [15, -5] }, page(), measureText)!;
-    expect([cover.left, cover.top].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([215, 295]);
-    expect(coverInClass({ ...upright, movedInClass: [15, -5] }, page(), measureText)).toEqual({ left: 315, top: 595, width: 200, height: 100 });
+    expect(rounded(gripInClass({ ...quarter, movedInClass: [15, -5] }, page(), measureText))).toEqual([265, 395]);
+    expect(gripInClass({ ...upright, movedInClass: [15, -5] }, page(), measureText)).toEqual([415, 645]);
   });
 
   it('is nothing for a kind of object from a newer build', () => {
-    expect(coverInClass({ id: 'o9', type: 'star', layer: 'middle', z: 0 }, page(), measureText)).toBeNull();
+    expect(gripInClass({ id: 'o9', type: 'star', layer: 'middle', z: 0 }, page(), measureText)).toBeNull();
   });
 });
 
@@ -105,28 +103,28 @@ describe('dragging a turned object while teaching, and resetting the page', () =
     expect(byId(page(), 'o1')).toEqual({ ...quarter, movedInClass: [25, 30] });
   });
 
-  it('is cut short by the rectangle it covers where it is drawn in class, the same on all four sides', () => {
+  it('is cut short by its middle where it is drawn in class, the same on all four sides', () => {
     const { doc, page } = open();
-    // Turned a quarter, it covers 100 across and 200 down, from (200, 300), whatever its own width and height say.
+    // Turned a quarter, it covers 100 across and 200 down, from (200, 300), whatever its own width and height say: its middle is at (250, 400).
     run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText));
     run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText));
-    // 270 to the left is as far as it goes: thirty points of the rectangle are then on the page.
-    expect(byId(page(), 'o1').movedInClass).toEqual([-270, 0]);
+    // 220 to the left is as far as it goes: its middle is then thirty points in from the edge.
+    expect(byId(page(), 'o1').movedInClass).toEqual([-220, 0]);
     run(doc, edit.moveInClass(page(), ['o1'], 5000, 0, measureText));
-    expect(byId(page(), 'o1').movedInClass).toEqual([382, 0]);
+    expect(byId(page(), 'o1').movedInClass).toEqual([332, 0]);
     run(doc, edit.moveInClass(page(), ['o1'], 0, -5000, measureText));
-    expect(byId(page(), 'o1').movedInClass).toEqual([382, -470]);
+    expect(byId(page(), 'o1').movedInClass).toEqual([332, -370]);
     run(doc, edit.moveInClass(page(), ['o1'], 0, 5000, measureText));
-    expect(byId(page(), 'o1').movedInClass).toEqual([382, 462]);
+    expect(byId(page(), 'o1').movedInClass).toEqual([332, 362]);
   });
 
-  it('keeps a turned object wholly on the page the way its rectangle is less than thirty points, though its own box is not', () => {
-    // Upside down, the ten letters cover 100 across and 25 down, from (300, 175).
+  it('holds a turned text box by the middle of its words where they are drawn, not by its own corner', () => {
+    // Upside down, the ten letters cover 100 across and 25 down, from (300, 175): their middle is at (350, 187.5), and the box's own corner at (400, 200).
     const { doc, page } = open();
     run(doc, edit.moveInClass(page(), ['o3'], -5000, -5000, measureText));
-    expect(byId(page(), 'o3').movedInClass).toEqual([-370, -175]);
+    expect(byId(page(), 'o3').movedInClass).toEqual([-320, -157.5]);
     run(doc, edit.moveInClass(page(), ['o3'], 5000, 5000, measureText));
-    expect(byId(page(), 'o3').movedInClass).toEqual([282, 592]);
+    expect(byId(page(), 'o3').movedInClass).toEqual([232, 574.5]);
   });
 
   it('goes back to where it was prepared, still turned, when the page is reset', () => {
