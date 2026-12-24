@@ -490,6 +490,41 @@ test.describe('a zoomed page', () => {
     expect(Math.abs(left.x - (under[0] - 60))).toBeLessThan(12);
   });
 
+  test('is fitted afresh when the window changes size, and keeps its zoom and what was in the middle', async ({ page }) => {
+    await zoomTo(page, 200);
+    await bringToMiddle(page, 300, 400);
+    await page.setViewportSize({ width: 1500, height: 900 });
+    const fitted = async (): Promise<number> => ((await viewport(page).evaluate((area) => area.clientWidth)) - 32) / 612;
+    await expect.poll(async () => (await scaleNow(page)) / (await fitted())).toBeCloseTo(2, 3);
+    await expect(percent(page)).toHaveText('200%');
+    const middle = await pagePointAt(page, ...(await middleOfArea(page)));
+    expect(Math.abs(middle[0] - 300)).toBeLessThan(1.5);
+    expect(Math.abs(middle[1] - 400)).toBeLessThan(1.5);
+  });
+
+  test('is as it was left after teaching, when a panel was hidden first and the window changed size meanwhile', async ({ page }) => {
+    await zoomTo(page, 200);
+    await bringToMiddle(page, 400, 600);
+    // Both panels go, which makes the page area wider under the page.
+    await page.keyboard.press('\\');
+    await expect(layers(page)).toHaveCount(0);
+    const settled = async (): Promise<[number, number]> => {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      return pagePointAt(page, ...(await middleOfArea(page)));
+    };
+    let middle = await settled();
+    expect(Math.abs(middle[0] - 400)).toBeLessThan(1.5);
+    expect(Math.abs(middle[1] - 600)).toBeLessThan(1.5);
+
+    await teach(page);
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await prep(page);
+    await expect(percent(page)).toHaveText('200%');
+    middle = await settled();
+    expect(Math.abs(middle[0] - 400)).toBeLessThan(1.5);
+    expect(Math.abs(middle[1] - 600)).toBeLessThan(1.5);
+  });
+
   test('is not moved by Space while a text box is typed in, where it is a space', async ({ page }) => {
     await zoomTo(page, 150);
     await bringToMiddle(page, 300, 200);

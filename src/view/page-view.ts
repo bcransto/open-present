@@ -14,6 +14,7 @@ import { PdfBackground } from './pdf-background';
 import { createTextRuler } from './text-box';
 import type { TextRuler } from './text-box';
 import { FITTED, limitZoom, placePage, scrollKeeping } from './zoom';
+import type { Placed } from './zoom';
 import './page-view.css';
 
 export interface PageViewState extends ObjectLayerState {
@@ -115,13 +116,13 @@ export class PageView {
   /** The part of the page a zoom is to leave where it is, for the next time the page is shown: see `zoomAbout`. */
   #about: Kept | null = null;
   /**
-   * What is in the middle of the page area, as the page was last laid out or
-   * scrolled. It is kept and not asked for when it is wanted, because by then
-   * the area can have changed its size under the page, as it does when the
-   * panels go for teaching, and the middle of it is somewhere else.
+   * Where the page was last put, and how big the page area was then. What
+   * was in the middle of the area is worked out from these and from how far
+   * the area is scrolled, and not asked of the screen: by the time it is
+   * wanted the area can have changed its size under the page, as it does when
+   * the panels go for teaching, and the middle of it is somewhere else.
    */
-  #middle: Kept['share'] | null = null;
-  /** How big the page area was when the page was last laid out in it. */
+  #placed: Placed | null = null;
   #laidOutIn: Size = [0, 0];
   /** What was in the middle of the page area when a zoomed page was fitted for teaching, to go back to. */
   #leftForClass: Kept['share'] | null = null;
@@ -155,15 +156,13 @@ export class PageView {
     this.overlay = new Overlay(this.surface);
     this.#background = new PdfBackground(this.sheet);
     this.#resizeObserver = new ResizeObserver(() => {
-      // A zoomed page is fitted afresh to the area's new size, and keeps what was in the middle of it there.
-      this.#layout(this.#zoom === FITTED ? null : this.#inTheMiddle());
+      this.#layout();
       // The handles are sized and placed in screen pixels, which the page's new size has changed.
       if (this.#page) this.showHandlesOf(this.#withHandles, this.#page);
       // So has the strip of the cover that is always left.
       this.#drawCover();
     });
     this.#resizeObserver.observe(this.viewport);
-    this.viewport.addEventListener('scroll', this.#noteMiddle);
     this.#watchPixelRatio();
   }
 
@@ -201,10 +200,7 @@ export class PageView {
     this.#cover = state.cover;
     this.#drawCover();
     // A fitted page that is turned to starts at its top.
-    if (turned && zoom === FITTED) {
-      this.viewport.scrollTo(0, 0);
-      this.#noteMiddle();
-    }
+    if (turned && zoom === FITTED) this.viewport.scrollTo(0, 0);
   }
 
   /**
@@ -246,21 +242,17 @@ export class PageView {
   }
 
   /**
-   * What is in the middle of the page area, to be in the middle of it as it
-   * is now, or `null` before any page is shown. That is what is there now,
-   * unless the area has changed its size since the page was laid out in it:
-   * then it is what was there last.
+   * What was in the middle of the page area as the page was last laid out
+   * in it, wherever it has been scrolled to since, to be in the middle of
+   * the area as it is now. `null` before any page is shown.
    */
   #inTheMiddle(): Kept | null {
-    const sameArea = this.viewport.clientWidth === this.#laidOutIn[0] && this.viewport.clientHeight === this.#laidOutIn[1];
-    if (sameArea) this.#noteMiddle();
-    return this.#middle && { share: this.#middle, at: this.#middleOfArea() };
+    const placed = this.#placed;
+    if (!placed) return null;
+    const scrolled = [this.viewport.scrollLeft, this.viewport.scrollTop] as const;
+    const share = (axis: 0 | 1): number => (scrolled[axis] + this.#laidOutIn[axis] / 2 - placed.at[axis]) / placed.sheet[axis];
+    return { share: [share(0), share(1)], at: this.#middleOfArea() };
   }
-
-  /** Takes note of what is in the middle of the page area, once the page is laid out and whenever it is scrolled. */
-  #noteMiddle = (): void => {
-    this.#middle = this.#keptAt(this.#middleOfArea())?.share ?? null;
-  };
 
   /** The part of the page that is at a place in the page area now, or `null` before any page is shown. */
   #keptAt(at: readonly [x: number, y: number]): Kept | null {
@@ -478,7 +470,6 @@ export class PageView {
 
   destroy(): void {
     this.#resizeObserver.disconnect();
-    this.viewport.removeEventListener('scroll', this.#noteMiddle);
     this.#stopWatchingPixelRatio();
     this.#background.destroy();
     this.objects.destroy();
@@ -489,6 +480,11 @@ export class PageView {
    * Sizes the page for its area and its zoom: zoom.ts says how big, and what
    * there is to scroll over.
    *
+   * A zoomed page laid out in an area that has changed its size since it
+   * was last laid out is fitted afresh to it, and keeps what was in the
+   * middle there. That is so whoever asks for the layout first: the area
+   * saying it has changed, or the page being shown again meanwhile.
+   *
    * @param keep a part of the page to leave at a place in the area, by scrolling, once it is laid out
    */
   #layout(keep: Kept | null = null): void {
@@ -496,6 +492,8 @@ export class PageView {
     if (!page) return;
     const [pageWidth, pageHeight] = page.size;
     const zoomed = this.#zoom !== FITTED;
+    const resized = this.viewport.clientWidth !== this.#laidOutIn[0] || this.viewport.clientHeight !== this.#laidOutIn[1];
+    if (zoomed && resized) keep ??= this.#inTheMiddle();
 
     // The mode depends only on the page's shape, and whether there are
     // scrollbars only on that and on whether it is zoomed. Set both before
@@ -510,6 +508,7 @@ export class PageView {
     // the scrollbars a zoomed one has, where scrollbars take up room, do not make it smaller.
     const fitArea: Size = mode === 'page' ? [this.viewport.offsetWidth, this.viewport.offsetHeight] : area;
     const placed = placePage(page.size, fitArea, this.#zoom, area);
+    this.#placed = placed;
     const [width, height] = placed.sheet;
     this.#scale = placed.scale;
     // A fitted page is put in its place by the style sheet, with its gutter round it. A zoomed one is in the middle of ground of a size.
@@ -525,7 +524,6 @@ export class PageView {
 
     this.#background.update(page.background, this.#assets, width, height);
     if (keep) this.viewport.scrollTo(...scrollKeeping(placed, area, [keep.share[0] * pageWidth, keep.share[1] * pageHeight], keep.at));
-    this.#noteMiddle();
   }
 
   /**
