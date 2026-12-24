@@ -27,7 +27,6 @@ function board(): { rules: PenRules<string>; seen: string[] } {
       press: () => {},
       erasing: (on) => void seen.push(on ? 'rub out' : 'rubbed out'),
       button: (did, pen) => void seen.push(pen === 1 ? did : `${did} pen${pen}`),
-      escape: () => void seen.push('escape'),
     },
     (from) => from === 'page',
   );
@@ -210,19 +209,20 @@ describe('the button on a pen, saying whose it is', () => {
 });
 
 describe('the button on a pen, part way through a stroke', () => {
-  it('is Esc: the stroke is dropped, and the pen does nothing more until it has lifted', () => {
+  it('drops the stroke and tells the app nothing, and the pen does nothing more until it has lifted', () => {
     const { rules, seen } = board();
     rules.take(at(1, 10, 10, 'down'), 0);
     rules.take(at(1, 50, 10, 'down'), 10);
     rules.take(at(1, 60, 10, 'held'), 20);
-    expect(seen.slice(-2)).toEqual(['pointercancel pen1 10,10', 'escape']);
+    const dropped = ['pointerdown pen1 10,10', 'pointermove pen1 50,10', 'pointercancel pen1 10,10'];
+    expect(seen).toEqual(dropped);
     // Held on, swept along, held for a long time, and let go: none of it is a use of the button.
     rules.take(at(1, 200, 10, 'held'), 30);
     rules.take(at(1, 200, 10, 'held'), 30 + LONG_PRESS);
     rules.take(at(1, 200, 10, 'near'), 700);
     rules.take(at(1, 200, 10, 'down'), 725);
     rules.take(at(1, 260, 10, 'down'), 740);
-    expect(seen.slice(-2)).toEqual(['pointercancel pen1 10,10', 'escape']);
+    expect(seen).toEqual(dropped);
     expect(rules.busy).toBeNull();
   });
 });

@@ -10,7 +10,8 @@
  * the button on a pen's side does, and the item in the File menu. Reading the
  * pens and sending their presses to the page is `epson-pens.ts`.
  *
- * The button on a pen's side, with no stroke under way:
+ * The button on a pen's side, pressed part way through a stroke, drops the
+ * stroke and nothing more. With no stroke under way:
  *
  *                              preparing              teaching
  *   held, the pen swept along  rubs out               rubs out
@@ -119,8 +120,6 @@ const epsonPens: Addon = ({ session, addFileMenuItem }) => {
       for (const known of clicks.take(pen, performance.now())) clicked(known);
       waitForClick();
     },
-    // Pressed part way through a stroke, the button is the Esc key.
-    escape: () => session.escape(),
     unplaced: () => session.showNotice(UNPLACED),
     whichDisplay: () => session.showNotice(WHICH_DISPLAY),
   });

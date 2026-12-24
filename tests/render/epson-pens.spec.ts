@@ -476,17 +476,22 @@ test.describe("an Epson projector's pens", () => {
     await expectTool(page, 'Select');
   });
 
-  test('drop a stroke when the button is pressed part way through it, as Esc would', async ({ page }) => {
+  test('drop a stroke when the button is pressed part way through it, and stay the pen', async ({ page }) => {
     await page.keyboard.press('b');
     const box = (await sheet(page).boundingBox())!;
     await pen(page, 1, 'down', box.x + 100, box.y + 100);
     await pen(page, 1, 'down', box.x + 200, box.y + 100);
+    await expect(page.locator('.op-ink-drawing')).toHaveCount(1);
     await pen(page, 1, 'held', box.x + 300, box.y + 100);
     await pen(page, 1, 'held', box.x + 400, box.y + 100);
     await letGo(page, 1, box.x + 400, box.y + 100);
+    await expect(page.locator('.op-ink-drawing')).toHaveCount(0);
     await expect(ink(page)).toHaveCount(0);
-    // Esc puts the pen down for the arrow, and so does this.
-    await expectTool(page, 'Select');
+    // Esc would have put the pen down for the arrow. This drops the stroke and nothing more.
+    await expectTool(page, 'Pen');
+    // Put down again, the pen draws.
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(ink(page)).toHaveCount(1);
   });
 
   test('do not answer to the second pen’s button while the first is drawing', async ({ page }) => {

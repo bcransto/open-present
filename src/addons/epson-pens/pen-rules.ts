@@ -13,8 +13,8 @@
  * whatever the projector says of the tip: a click, a long press, or a sweep
  * that rubs out. See `pen-button.ts`.
  *
- * A button pressed part way through a stroke is Esc, whatever the tool: what
- * was being drawn or dragged is dropped.
+ * A button pressed part way through a stroke drops what was being drawn or
+ * dragged, and does nothing more: the tool in hand stays in hand.
  *
  * After any use of the button the pen does nothing until its tip has really
  * lifted. When the button is let go with the tip on the wall, the projector
@@ -71,8 +71,6 @@ export interface PensDo {
   erasing(on: boolean): void;
   /** Told when a pen's button was clicked, or held with the pen kept still, and which pen's it was. */
   button(did: Exclude<ButtonDid, 'drag'>, pen: PenNumber): void;
-  /** Told when a pen's button was pressed part way through a stroke, after the stroke has been dropped. */
-  escape(): void;
 }
 
 export class PenRules<T> {
@@ -131,10 +129,9 @@ export class PenRules<T> {
         this.#pointer.take(pen, now);
         return;
       }
-      // The button, part way through a stroke.
+      // The button, part way through a stroke: the stroke is dropped, and the app is told nothing.
       this.#pointer.lose();
       this.#resting.set(pen.pen, null);
-      this.#does.escape();
       return;
     }
 
