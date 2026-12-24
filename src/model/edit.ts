@@ -776,12 +776,16 @@ export function resizeObject(
  * kind's to say. A text box that hugs its words, moved across, is measured
  * again where it ends up. `null` for a kind of object that does not have one
  * of the numbers, and when nothing about the object would change.
+ *
+ * Numbers that would leave the object further off its page than one may be
+ * are taken as far as that and no further, as a typed size smaller than its
+ * kind can be is taken as the smallest: `keptInReach` brings it back.
  */
 function fitted(page: Page, object: LessonObject, to: FrameChange, label: string, measureText: TextMeasurer): Command | null {
   const fit = fitPatch(object, to);
   if (!fit) return null;
   // Only a move across can change how far a box is from the page's right edge.
-  const patch = to.x === undefined ? fit : measuredAgain(object, fit, page.size[0], measureText);
+  const patch = keptInReach(object, to.x === undefined ? fit : measuredAgain(object, fit, page.size[0], measureText), page, measureText);
   return differsFrom(object, patch) ? updateObject(page.id, object.id, patch, label) : null;
 }
 

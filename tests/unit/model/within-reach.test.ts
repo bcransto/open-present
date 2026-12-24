@@ -80,3 +80,22 @@ describe('a handle of a turned object', () => {
     expect(isWithinReach(page(), 'o1')).toBe(true);
   });
 });
+
+describe('a place or a size typed for an object', () => {
+  it('is taken as far as an object may be from its page, and no further', () => {
+    const { doc, page } = open(rect('o1', 100, 100, 120, 50));
+    run(doc, edit.setFrameField(page(), page().objects[0]!, 'x', 99999, measureText));
+    expect(page().objects[0]).toMatchObject({ x: 1224, y: 100 });
+    run(doc, edit.setFrameField(page(), page().objects[0]!, 'y', -99999, measureText));
+    expect(page().objects[0]).toMatchObject({ x: 1224, y: -842 });
+    run(doc, edit.setFrameField(page(), page().objects[0]!, 'x', -5000, measureText));
+    expect(page().objects[0]).toMatchObject({ x: -732, y: -842 });
+  });
+
+  it('is taken as typed anywhere within that', () => {
+    const { doc, page } = open(rect('o1', 100, 100, 120, 50));
+    run(doc, edit.setFrameField(page(), page().objects[0]!, 'x', -700, measureText));
+    run(doc, edit.setFrameField(page(), page().objects[0]!, 'width', 3000, measureText));
+    expect(page().objects[0]).toMatchObject({ x: -700, y: 100, width: 3000 });
+  });
+});
