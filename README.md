@@ -803,16 +803,17 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   second with the pen kept still, is set on the Settings screen, apart for **Teach** and for
   **Prep**: six settings, each named `Epson pen button`, with its mode and its use. They are there
   for as long as the pens are turned on, and what was chosen is kept while they are off. Each can
-  be: nothing, undo, redo, next colour, swap Pen and Select, next page, previous page, and in Teach
-  alone the revealer on or off. Nothing clears the page or resets the lesson, so that a button
-  knocked by a thumb cannot. Next colour gives the pen whose button it was its next colour, in the
+  be: nothing, undo, redo, that pen's next color, swap drawing tool and Select, next page, previous
+  page, and in Teach alone the revealer on or off. The third use is listed as "held for half a
+  second". Nothing clears the page or resets the lesson, so that a button
+  knocked by a thumb cannot. That pen's next color gives the pen whose button it was its next colour, in the
   order of the presets and round to the first again: the pen's colours, or the highlighter's while
-  the highlighter is in hand. Swap Pen and Select swaps the Pen tool or the Highlighter for Select,
+  the highlighter is in hand. Swap drawing tool and Select swaps the Pen tool or the Highlighter for Select,
   or any other tool for whichever of those two was last in hand. Both pens go by the same
   settings, and each still keeps a colour of its own. Until they are changed they are as the
-  button always was. In **Teach**: a click is next colour, two clicks swap Pen and Select, and a
-  long press undoes. In **Prep**: a click undoes, two clicks are nothing, and a long press swaps
-  Pen and Select. Where two clicks are something, a single click takes effect four tenths of a
+  button always was. In **Teach**: a click is that pen's next color, two clicks swap drawing tool
+  and Select, and held for half a second it undoes. In **Prep**: a click undoes, two clicks are
+  nothing, and held for half a second it swaps drawing tool and Select. Where two clicks are something, a single click takes effect four tenths of a
   second after it, which is how long a second click is waited for, and between the two clicks a
   pen that is touching the screen has to be lifted from it. Where two clicks are set to nothing
   there is no wait: each click acts at once, so two of them in Prep undo twice. These travel with

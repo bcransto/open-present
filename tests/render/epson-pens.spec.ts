@@ -737,12 +737,12 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
     await expect(all).toHaveCount(6);
     // Each is as the button was before it could be set.
     for (const [use, action] of [
-      ['Teach: click', 'Next colour'],
-      ['Teach: two clicks', 'Swap Pen and Select'],
-      ['Teach: long press', 'Undo'],
+      ['Teach: click', 'That pen’s next color'],
+      ['Teach: two clicks', 'Swap drawing tool and Select'],
+      ['Teach: held for half a second', 'Undo'],
       ['Prep: click', 'Undo'],
       ['Prep: two clicks', 'Nothing'],
-      ['Prep: long press', 'Swap Pen and Select'],
+      ['Prep: held for half a second', 'Swap drawing tool and Select'],
     ] as const) {
       await expect(setFor(page, use).locator('option:checked')).toHaveText(action);
     }
@@ -751,8 +751,8 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
       'Nothing',
       'Undo',
       'Redo',
-      'Next colour',
-      'Swap Pen and Select',
+      'That pen’s next color',
+      'Swap drawing tool and Select',
       'Next page',
       'Previous page',
       'Revealer on or off',
@@ -777,7 +777,7 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
     for (const width of [1280, 480]) {
       await page.setViewportSize({ width, height: 800 });
       await openSettings(page);
-      await setFor(page, 'Teach: two clicks').selectOption('Swap Pen and Select');
+      await setFor(page, 'Teach: two clicks').selectOption('Swap drawing tool and Select');
       const rows = await settings(page)
         .getByRole('combobox', { name: /^Epson pen button, / })
         .evaluateAll((lists) =>
@@ -807,7 +807,7 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
   });
 
   test('redoes at a long press while preparing, once that is chosen, and leaves the tool alone', async ({ page }) => {
-    await setButton(page, { 'Prep: long press': 'Redo' });
+    await setButton(page, { 'Prep: held for half a second': 'Redo' });
     await page.keyboard.press('b');
     await penStroke(page, 1, [100, 200], [300, 200]);
     await click(page, 1);
@@ -833,7 +833,7 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
   test('turns the pages while teaching, once that is chosen, one pen’s button as the other’s', async ({ page }) => {
     await openLessonFile(page, 'Two pages', writeLessonFile({ lesson: revealerLesson(), assets: new Map() }));
     await teach(page);
-    await setButton(page, { 'Teach: click': 'Next page', 'Teach: two clicks': 'Nothing', 'Teach: long press': 'Previous page' });
+    await setButton(page, { 'Teach: click': 'Next page', 'Teach: two clicks': 'Nothing', 'Teach: held for half a second': 'Previous page' });
     await expect(counter(page)).toHaveText('1 / 2');
     await click(page, 1);
     await expect(counter(page)).toHaveText('2 / 2');
@@ -878,7 +878,7 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
   });
 
   test('does nothing at a use set to nothing', async ({ page }) => {
-    await setButton(page, { 'Prep: click': 'Nothing', 'Prep: long press': 'Nothing' });
+    await setButton(page, { 'Prep: click': 'Nothing', 'Prep: held for half a second': 'Nothing' });
     await page.keyboard.press('b');
     await penStroke(page, 1, [100, 200], [300, 200]);
     await click(page, 1);

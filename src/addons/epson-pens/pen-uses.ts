@@ -49,8 +49,8 @@ const ACTIONS = [
   { value: 'nothing', label: 'Nothing' },
   { value: 'undo', label: 'Undo' },
   { value: 'redo', label: 'Redo' },
-  { value: 'nextColour', label: 'Next colour' },
-  { value: 'swapPenAndSelect', label: 'Swap Pen and Select' },
+  { value: 'nextColour', label: 'That pen’s next color' },
+  { value: 'swapPenAndSelect', label: 'Swap drawing tool and Select' },
   { value: 'nextPage', label: 'Next page' },
   { value: 'previousPage', label: 'Previous page' },
   { value: 'revealer', label: 'Revealer on or off' },
@@ -63,7 +63,7 @@ export type PenAction = (typeof ACTIONS)[number]['value'];
 const choicesIn = (mode: ButtonMode): readonly Choice<PenAction>[] => (mode === 'teach' ? ACTIONS : ACTIONS.filter((action) => action.value !== 'revealer'));
 
 const MODE_SAID: Record<ButtonMode, string> = { teach: 'Teach', prep: 'Prep' };
-const USE_SAID: Record<ButtonUse, string> = { click: 'click', twoClicks: 'two clicks', longPress: 'long press' };
+const USE_SAID: Record<ButtonUse, string> = { click: 'click', twoClicks: 'two clicks', longPress: 'held for half a second' };
 
 function setting(mode: ButtonMode, use: ButtonUse, byDefault: PenAction): Setting<PenAction> {
   return {
