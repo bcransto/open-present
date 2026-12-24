@@ -106,18 +106,29 @@ function barsOf(edges: WindowEdges, zoom: number): Bars {
 }
 
 /**
+ * The events that say where a real mouse or finger is, on the desktop and in
+ * the page both. The others a mouse sends are not believed: a click may be
+ * made from the keyboard, and Chrome then says it is at the corner of the
+ * desktop and of the page, which would put the page's corner at the
+ * desktop's.
+ */
+const SAYS_WHERE: readonly string[] = ['pointerdown', 'pointermove', 'pointerup'];
+
+/**
  * How far the page's corner is in from the window's, by a real mouse or
  * finger: its event says where it is on the desktop and where in the page,
  * and the corner is the difference.
  *
- * @param pointer the event's `screenX`, `screenY`, `clientX` and `clientY`
+ * @param pointer the event's `type`, `screenX`, `screenY`, `clientX` and `clientY`
  * @param edges the window as it was at that event
+ * @returns null if the event is not of a kind that says where the pointer is
  */
 export function measureCorner(
-  pointer: { screenX: number; screenY: number; clientX: number; clientY: number },
+  pointer: { type: string; screenX: number; screenY: number; clientX: number; clientY: number },
   edges: WindowEdges,
   magnified: Magnified,
-): Measured {
+): Measured | null {
+  if (!SAYS_WHERE.includes(pointer.type)) return null;
   const larger = magnified.zoom * magnified.pinch;
   return {
     left: pointer.screenX - (pointer.clientX - magnified.pinchedLeft) * larger - edges.screenX,

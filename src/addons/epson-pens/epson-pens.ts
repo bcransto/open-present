@@ -101,12 +101,6 @@ const PRESSURE = 0.5;
  * hundred times a second.
  */
 const PEN_AT_THE_SCREEN = 150;
-/**
- * What a real mouse or finger sends that says where it is, on the desktop
- * and in the page both. A click may be made from the keyboard, and says
- * neither.
- */
-const SAYS_WHERE: readonly string[] = ['pointerdown', 'pointermove', 'pointerup'];
 /** Everything a mouse sends that the app or Chrome acts on. */
 const FROM_A_MOUSE = [
   'pointerdown',
@@ -462,9 +456,10 @@ export class EpsonPens {
     const signal = this.#stopping.signal;
     const mouse = (event: MouseEvent): void => {
       if (!event.isTrusted) return;
-      // A real mouse says exactly where the page's corner is on the desktop, wherever it came from.
+      // A real mouse says exactly where the page's corner is on the desktop, wherever it came from. What an event
+      // that does not say leaves standing is what the last one said.
       const display = this.#displays?.currentScreen;
-      if (display && SAYS_WHERE.includes(event.type)) this.#measured = measureCorner(event, window, this.#magnified(display));
+      if (display) this.#measured = measureCorner(event, window, this.#magnified(display)) ?? this.#measured;
       // A finger on a touch screen is not a mouse, and is let through.
       if ((event as PointerEvent).pointerType === 'touch' || LETTING_GO.includes(event.type)) return;
       if (!this.#penAtTheScreen(performance.now())) return;

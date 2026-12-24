@@ -17,39 +17,39 @@ interface Seen {
   name: string;
   edges: WindowEdges;
   pinch?: { pinch: number; pinchedLeft: number; pinchedTop: number };
-  mouse: { screenX: number; screenY: number; clientX: number; clientY: number };
+  mouse: { type: string; screenX: number; screenY: number; clientX: number; clientY: number };
 }
 const SEEN: Seen[] = [
   {
     name: 'at 100%',
     edges: { screenX: 120, screenY: 90, outerWidth: 1000, outerHeight: 700, innerWidth: 1000, innerHeight: 557, devicePixelRatio: 2 },
-    mouse: { screenX: 270, screenY: 363, clientX: 150, clientY: 130 },
+    mouse: { type: 'pointermove', screenX: 270, screenY: 363, clientX: 150, clientY: 130 },
   },
   {
     name: 'at 125%',
     edges: { screenX: 120, screenY: 90, outerWidth: 1000, outerHeight: 700, innerWidth: 800, innerHeight: 445, devicePixelRatio: 2.5 },
-    mouse: { screenX: 307.5, screenY: 395.5, clientX: 150, clientY: 130 },
+    mouse: { type: 'pointermove', screenX: 307.5, screenY: 395.5, clientX: 150, clientY: 130 },
   },
   {
     name: 'at 90%',
     edges: { screenX: 120, screenY: 90, outerWidth: 1000, outerHeight: 700, innerWidth: 1111, innerHeight: 619, devicePixelRatio: 1.7999999523162842 },
-    mouse: { screenX: 255, screenY: 350, clientX: 150, clientY: 130 },
+    mouse: { type: 'pointermove', screenX: 255, screenY: 350, clientX: 150, clientY: 130 },
   },
   {
     name: 'in a larger window at 125%',
     edges: { screenX: 22, screenY: 52, outerWidth: 1200, outerHeight: 917, innerWidth: 960, innerHeight: 619, devicePixelRatio: 2.5 },
-    mouse: { screenX: 272, screenY: 382.5, clientX: 200, clientY: 150 },
+    mouse: { type: 'pointermove', screenX: 272, screenY: 382.5, clientX: 200, clientY: 150 },
   },
   {
     name: 'in a kiosk window at 125%',
     edges: { screenX: 22, screenY: 52, outerWidth: 1200, outerHeight: 917, innerWidth: 960, innerHeight: 664, devicePixelRatio: 2.5 },
-    mouse: { screenX: 272, screenY: 326.5, clientX: 200, clientY: 150 },
+    mouse: { type: 'pointermove', screenX: 272, screenY: 326.5, clientX: 200, clientY: 150 },
   },
   {
     name: 'pinched to twice its size at 125%',
     edges: { screenX: 120, screenY: 90, outerWidth: 1000, outerHeight: 700, innerWidth: 800, innerHeight: 445, devicePixelRatio: 2.5 },
     pinch: { pinch: 1.9999996423721313, pinchedLeft: 150, pinchedTop: 100 },
-    mouse: { screenX: 619.9998779296875, screenY: 607.9999389648438, clientX: 350, clientY: 250 },
+    mouse: { type: 'pointermove', screenX: 619.9998779296875, screenY: 607.9999389648438, clientX: 350, clientY: 250 },
   },
 ];
 const magnifiedIn = (seen: Seen): Magnified => ({
@@ -91,6 +91,33 @@ describe('the zoom of the page', () => {
   });
 });
 
+describe('what says where the page’s corner is', () => {
+  const edges: WindowEdges = { screenX: 120, screenY: 90, outerWidth: 1000, outerHeight: 700, innerWidth: 1000, innerHeight: 557, devicePixelRatio: 2 };
+  const plain: Magnified = { zoom: 1, pinch: 1, pinchedLeft: 0, pinchedTop: 0 };
+  const at = { screenX: 270, screenY: 363, clientX: 150, clientY: 130 };
+
+  it('is a real pointer pressing, moving or letting go', () => {
+    for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+      expect(measureCorner({ type, ...at }, edges, plain)).toEqual({ left: 0, top: 143, bars: { wide: 0, tall: 143 } });
+    }
+  });
+
+  it('is not a click made from the keyboard, which Chrome was seen to say is at the corner of the desktop and of the page both', () => {
+    const fromKeyboard = { type: 'click', screenX: 0, screenY: 0, clientX: 0, clientY: 0 };
+    expect(measureCorner(fromKeyboard, edges, plain)).toBeNull();
+    // Believed, it would put the page's corner at the desktop's, and every pen out by where the window is and its bars.
+    const believed = { left: -120, top: -90 };
+    expect(cornerOf(edges, 1, { ...believed, bars: { wide: 0, tall: 143 } })).toEqual({ x: 0, y: 0 });
+    expect(cornerOf(edges, 1, measureCorner(fromKeyboard, edges, plain))).toEqual({ x: 120, y: 233 });
+  });
+
+  it('is no other event a mouse sends, which may be made from the keyboard too or come after one that said already', () => {
+    for (const type of ['click', 'dblclick', 'auxclick', 'contextmenu', 'mousedown', 'mousemove', 'mouseup', 'pointercancel']) {
+      expect(measureCorner({ type, ...at }, edges, plain)).toBeNull();
+    }
+  });
+});
+
 describe('where a pen is in the window, by what Chrome really reported', () => {
   for (const seen of SEEN) {
     it(`is under the pen ${seen.name}, to within a pixel, with no mouse having said where the window's corner is`, () => {
@@ -104,6 +131,7 @@ describe('where a pen is in the window, by what Chrome really reported', () => {
     it(`is exactly under the pen ${seen.name}, anywhere in the window, once a mouse has said where the corner is`, () => {
       const magnified = magnifiedIn(seen);
       const measured = measureCorner(seen.mouse, seen.edges, magnified);
+      expect(measured).not.toBeNull();
       const corner = cornerOf(seen.edges, magnified.zoom, measured);
       const [x, y] = penAt(seen.mouse.screenX, seen.mouse.screenY, DISPLAY);
       const [clientX, clientY] = placeInWindow(x, y, DISPLAY, corner, magnified);
@@ -165,7 +193,7 @@ describe('where a pen is in a window gone fullscreen', () => {
     // page, and 87 down. From the window's edges alone the panel would be taken to be half on each side.
     const withPanel = { ...inWindow, innerWidth: 1540 };
     expect(cornerOf(withPanel, 1, null)).toEqual({ x: 1530, y: 127 });
-    const measured = measureCorner({ screenX: 1660, screenY: 227, clientX: 100, clientY: 100 }, withPanel, plain);
+    const measured = measureCorner({ type: 'pointerdown', screenX: 1660, screenY: 227, clientX: 100, clientY: 100 }, withPanel, plain);
     expect(cornerOf(withPanel, 1, measured)).toEqual({ x: 1560, y: 127 });
     // Fullscreen, the bars are gone, and what the mouse said of them with them.
     expect(cornerOf(fullscreen, 1, measured)).toEqual({ x: 1470, y: 0 });
@@ -176,7 +204,7 @@ describe('where a pen is in a window gone fullscreen', () => {
   });
 
   it('keeps what the mouse said through a change of zoom, which does not move the page’s corner', () => {
-    const measured = measureCorner({ screenX: 1600, screenY: 227, clientX: 100, clientY: 100 }, inWindow, plain);
+    const measured = measureCorner({ type: 'pointerup', screenX: 1600, screenY: 227, clientX: 100, clientY: 100 }, inWindow, plain);
     const zoomed = { ...inWindow, innerWidth: 1280, innerHeight: 650, devicePixelRatio: 1.25 };
     expect(cornerOf(zoomed, 1.25, measured)).toEqual({ x: 1500, y: 127 });
   });
