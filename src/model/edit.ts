@@ -40,7 +40,7 @@ import { copiesOf } from './references';
 import type { NewCopyId } from './references';
 import { resizePatch } from './resize';
 import type { Handle } from './resize';
-import { shapeBounds } from './shape';
+import { boxWithin, shapeBounds } from './shape';
 import { cornersFrom } from './polygon';
 import type { Paint, ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
@@ -281,13 +281,15 @@ export function setFitsWidth(page: Page, text: TextObject, fits: boolean, measur
 
 /**
  * Adds a shape, as drawing one does: on Middle while preparing, and on the
- * class layer while teaching.
+ * class layer while teaching. It is drawn no further out than a drag draws
+ * one, which `roomToDraw` says: a box that runs on past that is cut off there.
  */
 export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBox, inClass = false): Command {
   const layer = inClass ? 'class' : 'middle';
+  const within = boxWithin(box, roomToDraw(page.size, page.size, inClass));
   // A drag is wherever the pointer was on the screen. What is saved is on the hundredths: its edges, or a line's two ends.
-  const [x, width] = savedRun(box.x, box.width);
-  const [y, height] = savedRun(box.y, box.height);
+  const [x, width] = savedRun(within.x, within.width);
+  const [y, height] = savedRun(within.y, within.height);
   const shape: ShapeObject = { id, type: 'shape', layer, z: nextZ(page, layer), ...style, x, y, width, height };
   return addObject(page.id, shape, 'Add Shape');
 }

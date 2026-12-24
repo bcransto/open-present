@@ -12,6 +12,7 @@ import {
   afterTap,
   angleOf,
   boundsOf,
+  boxWithin,
   canBeCopied,
   canBeFlipped,
   canBeGrouped,
@@ -725,8 +726,15 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   addShape({ doc }, step) {
     const page = pageFor(doc, step.page);
     const style: ShapeStyle = { ...DEFAULT_SHAPE_STYLE, ...lookFrom(step.style, PAINT_LOOK, 'style', paintRefused), ...(step.shape ? { shape: step.shape } : {}) };
+    const inClass = step.inClass ?? false;
+    // Where there is room to draw in the app, as for a polygon. The editing function cuts the box off there. One with
+    // nothing left of its width or its height is nothing a drag draws, and is said to be, not drawn as a sliver at the limit.
+    const drawn = boxWithin(step.box, roomToDraw(page.size, page.size, inClass));
+    if ((drawn.width === 0 && step.box.width !== 0) || (drawn.height === 0 && step.box.height !== 0)) {
+      throw new CommandError('A drag draws no shape in that box: it has no width or no height where there is room to draw.');
+    }
     const id = doc.newId('o');
-    return { did: carryOut(doc, edit.addShape(page, id, style, step.box, step.inClass ?? false)), id };
+    return { did: carryOut(doc, edit.addShape(page, id, style, step.box, inClass)), id };
   },
 
   restyleShapes({ doc }, step) {

@@ -1,5 +1,6 @@
 import type { ShapeKind, ShapeObject } from '../format';
 import { A_PICKED_COLOUR, isPickedColour } from './colour';
+import { clampWithin } from './geometry';
 import type { Bounds } from './geometry';
 import { saved } from './hundredths';
 
@@ -166,6 +167,19 @@ export function shapeFromDrag(
   // A line keeps its direction. A rectangle or ellipse is the box between the two corners.
   if (kind === 'line') return { x: from[0], y: from[1], width: dx, height: dy };
   return { x: saved(Math.min(from[0], from[0] + dx)), y: saved(Math.min(from[1], from[1] + dy)), width: Math.abs(dx), height: Math.abs(dy) };
+}
+
+/**
+ * The part of a shape's box that is in some room: what a drag from one of
+ * its corners to the other draws there, which goes no further than there is
+ * room. A box that is all in the room is itself.
+ */
+export function boxWithin(box: ShapeBox, room: Bounds): ShapeBox {
+  const far = [box.x + box.width, box.y + box.height] as const;
+  const [x, y] = clampWithin([box.x, box.y], room);
+  const [farX, farY] = clampWithin(far, room);
+  if (x === box.x && y === box.y && farX === far[0] && farY === far[1]) return box;
+  return { x, y, width: farX - x, height: farY - y };
 }
 
 /** True for a drag so short it was probably a click that slipped. */

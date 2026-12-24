@@ -104,6 +104,7 @@ export {
   clampToPage,
   isInvisibleShape,
   isOutlined,
+  boxWithin,
   isTooSmallToDraw,
   labelColourOn,
   labelRefused,

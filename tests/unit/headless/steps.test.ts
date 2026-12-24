@@ -27,6 +27,38 @@ const REVEAL: Step[] = [
   { do: 'setTapTarget', button: 'o2', target: 'o3' },
 ];
 
+describe('a shape a step draws', () => {
+  const shapes = (context: StepContext): ShapeObject[] => context.doc.lesson.pages[0]!.objects as ShapeObject[];
+
+  it('is drawn no further out than a drag draws one: within reach of the page while preparing', () => {
+    const context = fresh();
+    // The page is 612 by 792. A box that runs on past a page's width or height clear of it, at 1224 across and 1584 down, is cut off there, as a drag is.
+    runSteps(context, [{ do: 'addShape', box: { x: 500, y: 700, width: 5000, height: 5000 } }]);
+    expect(shapes(context)[0]).toMatchObject({ x: 500, y: 700, width: 724, height: 884 });
+    runSteps(context, [{ do: 'addShape', box: { x: -5000, y: -5000, width: 5100, height: 5100 } }]);
+    expect(shapes(context)[1]).toMatchObject({ x: -612, y: -792, width: 712, height: 892 });
+  });
+
+  it('is drawn on the page alone on the class layer', () => {
+    const context = fresh();
+    runSteps(context, [{ do: 'addShape', inClass: true, box: { x: 500, y: 700, width: 5000, height: 5000 } }]);
+    expect(shapes(context)[0]).toMatchObject({ layer: 'class', x: 500, y: 700, width: 112, height: 92 });
+  });
+
+  it('is not drawn at all in a box that is nowhere there is room to draw, and the step says so', () => {
+    const context = fresh();
+    expect(() => runSteps(context, [{ do: 'addShape', box: { x: 50000, y: 100, width: 120, height: 40 } }])).toThrow('where there is room to draw');
+    expect(() => runSteps(context, [{ do: 'addShape', inClass: true, box: { x: 5000, y: 100, width: 120, height: 40 } }])).toThrow('where there is room to draw');
+    expect(shapes(context)).toEqual([]);
+  });
+
+  it('is as it was given anywhere within that, a line with its far end up and to the left too', () => {
+    const context = fresh();
+    runSteps(context, [{ do: 'addShape', shape: 'line', box: { x: 300, y: 300, width: -400, height: -100 } }]);
+    expect(shapes(context)[0]).toMatchObject({ x: 300, y: 300, width: -400, height: -100 });
+  });
+});
+
 describe('building a lesson from steps', () => {
   it('makes the objects the app would, and says what each step did', () => {
     const context = fresh();
