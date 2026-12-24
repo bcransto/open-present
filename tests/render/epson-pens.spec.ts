@@ -25,8 +25,25 @@ import { expectTool, placeOf, sheet, stroke, teach, toolButton, viewport } from 
  */
 async function fakeProjector(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    type Listener = (event: { reportId: number; data: DataView }) => void;
-    const listeners = new Map<number, Listener>();
+    /**
+     * Everything the app is listening for on Chrome's parts, by what it is listened for on and its kind. Each part
+     * takes listeners and lets go of them as Chrome's own do: by being asked to, or when the signal given with one
+     * is aborted.
+     */
+    type Listener = (event: never) => void;
+    const listening = new Map<string, Set<Listener>>();
+    const heardBy = (name: string): Set<Listener> => listening.get(name) ?? listening.set(name, new Set()).get(name)!;
+    const listenedTo = (on: string) => ({
+      addEventListener(type: string, listener: Listener, options?: { signal?: AbortSignal }) {
+        if (options?.signal?.aborted) return;
+        heardBy(`${on} ${type}`).add(listener);
+        options?.signal?.addEventListener('abort', () => heardBy(`${on} ${type}`).delete(listener));
+      },
+      removeEventListener: (type: string, listener: Listener) => void heardBy(`${on} ${type}`).delete(listener),
+    });
+    const tell = (name: string, event: unknown): void => {
+      for (const listener of [...heardBy(name)]) (listener as (event: unknown) => void)(event);
+    };
     const pen = (reportId: number) => ({
       vendorId: 0x04b8,
       opened: false,
@@ -35,7 +52,7 @@ async function fakeProjector(page: Page): Promise<void> {
       async open() {
         this.opened = true;
       },
-      addEventListener: (_type: string, listener: Listener) => void listeners.set(reportId, listener),
+      ...listenedTo(`pen ${reportId}`),
     });
     const devices = [pen(1), pen(2)];
 
@@ -78,26 +95,20 @@ async function fakeProjector(page: Page): Promise<void> {
     const unplugged = sessionStorage.getItem('projector.unplugged') !== null;
     const allowed = sessionStorage.getItem('projector.displaysRefused') === null;
     const state = { placed: false, plugged: !unplugged };
-    const onConnect: Array<(event: { device: unknown }) => void> = [];
     Object.defineProperty(navigator, 'hid', {
-      value: {
-        getDevices: async () => (state.plugged ? devices : []),
-        requestDevice: async () => devices,
-        addEventListener: (type: string, listener: (event: { device: unknown }) => void) => {
-          if (type === 'connect') onConnect.push(listener);
-        },
-      },
+      value: { getDevices: async () => (state.plugged ? devices : []), requestDevice: async () => devices, ...listenedTo('usb') },
     });
     const query = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = (wanted) =>
       (wanted.name as string) === 'window-management'
-        ? Promise.resolve({ state: allowed ? 'granted' : 'prompt' } as PermissionStatus)
+        ? Promise.resolve({ state: allowed ? 'granted' : 'prompt', ...listenedTo('allowed') } as unknown as PermissionStatus)
         : query(wanted);
     Object.assign(window, {
       getScreenDetails: async () => {
         if (!allowed) throw new DOMException('Permission denied.', 'NotAllowedError');
         state.placed = true;
         return {
+          ...listenedTo('displays'),
           screens: [
             ...(unnamed ? [own] : []),
             display,
@@ -110,15 +121,17 @@ async function fakeProjector(page: Page): Promise<void> {
         };
       },
       __projector: {
-        ready: () => state.placed && listeners.size === 2,
+        ready: () => state.placed && heardBy('pen 1 inputreport').size > 0 && heardBy('pen 2 inputreport').size > 0,
         /** True if the app has opened either pen. */
         opened: () => devices.some((device) => device.opened),
         /** True once the app is listening for a projector being plugged in. */
-        listening: () => onConnect.length > 0,
+        listening: () => heardBy('usb connect').size > 0,
+        /** How many listeners the app has on each of Chrome's parts, for each kind it has any for. */
+        listeners: () => Object.fromEntries([...listening].filter(([, heard]) => heard.size > 0).map(([name, heard]) => [name, heard.size])),
         /** Plugs the projector in, as Chrome tells of it: one device at a time. */
         plug() {
           state.plugged = true;
-          for (const device of devices) for (const tell of onConnect) tell({ device });
+          for (const device of devices) tell('usb connect', { device });
         },
         /** One report from a pen, at a point of the window. */
         report(reportId: number, x: number, y: number, switches: number) {
@@ -127,7 +140,7 @@ async function fakeProjector(page: Page): Promise<void> {
           data.setUint16(1, Math.round(x), true);
           data.setUint16(3, Math.round(y), true);
           data.setUint16(5, switches & 1 ? 32767 : 0, true);
-          listeners.get(reportId)!(({ reportId, data }));
+          tell(`pen ${reportId} inputreport`, { reportId, data });
         },
       },
     });
@@ -643,6 +656,32 @@ test.describe("an Epson projector's pens, as an add-on", () => {
     await page.keyboard.press('b');
     // The mouse draws as ever.
     await stroke(page, [100, 300], [300, 300]);
+    await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('listen for nothing once turned off, and for everything once and no more when turned on again', async ({ page }) => {
+    const listeners = (): Promise<Record<string, number>> =>
+      page.evaluate(() => (window as unknown as { __projector: { listeners(): Record<string, number> } }).__projector.listeners());
+    const once = {
+      'usb connect': 1,
+      'usb disconnect': 1,
+      'pen 1 inputreport': 1,
+      'pen 2 inputreport': 1,
+      'allowed change': 1,
+      'displays screenschange': 1,
+      'displays currentscreenchange': 1,
+    };
+    expect(await listeners()).toEqual(once);
+    for (let times = 0; times < 2; times += 1) {
+      await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
+      expect(await listeners()).toEqual({});
+      await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn On Epson Pens' }).click();
+      await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+      await expect.poll(listeners).toEqual(once);
+    }
+    // And a pen's stroke is one stroke.
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
     await expect(ink(page)).toHaveCount(1);
   });
 

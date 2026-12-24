@@ -33,6 +33,11 @@ import type { ChosenDisplays, Display } from './projector';
 
 // ---- Chrome's parts, as far as they are used ----
 
+/** Given with every listener, so that all of them go together when the pens are stopped. */
+interface Until {
+  signal: AbortSignal;
+}
+
 interface HidCollection {
   usagePage?: number;
   usage?: number;
@@ -46,17 +51,17 @@ interface HidDevice {
   opened: boolean;
   collections: HidCollection[];
   open(): Promise<void>;
-  addEventListener(type: 'inputreport', listener: (event: HidReportEvent) => void): void;
+  addEventListener(type: 'inputreport', listener: (event: HidReportEvent) => void, until: Until): void;
 }
 interface Hid {
   getDevices(): Promise<HidDevice[]>;
   requestDevice(options: { filters: Array<{ vendorId: number }> }): Promise<HidDevice[]>;
-  addEventListener(type: 'connect' | 'disconnect', listener: (event: { device: HidDevice }) => void): void;
+  addEventListener(type: 'connect' | 'disconnect', listener: (event: { device: HidDevice }) => void, until: Until): void;
 }
 interface Displays {
   screens: Display[];
   currentScreen: Display;
-  addEventListener?(type: 'screenschange' | 'currentscreenchange', listener: () => void): void;
+  addEventListener?(type: 'screenschange' | 'currentscreenchange', listener: () => void, until: Until): void;
 }
 
 const hid = (): Hid | undefined => (navigator as Navigator & { hid?: Hid }).hid;
@@ -152,7 +157,7 @@ export class EpsonPens {
   #keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
   /** When each pen was last heard of near the screen. */
   readonly #near = new Map<PenNumber, number>();
-  /** Ends everything listened for on the window. */
+  /** Ends everything listened for: on the window, the projector, the displays and what Chrome allows. */
   readonly #stopping = new AbortController();
 
   constructor(does: PensNeed) {
@@ -164,8 +169,9 @@ export class EpsonPens {
 
   /**
    * Stops for good: nothing more is taken from the pens, and nothing is
-   * listened for on the window. Whatever a pen was in the middle of is given
-   * up. Chrome keeps the projector open, which does no harm.
+   * listened for anywhere, so that pens turned off and on again are listened
+   * to once. Whatever a pen was in the middle of is given up. Chrome keeps
+   * the projector open, which does no harm.
    */
   stop(): void {
     if (this.#stopping.signal.aborted) return;
@@ -183,12 +189,17 @@ export class EpsonPens {
   async start(): Promise<void> {
     const usb = hid();
     if (!usb) return;
-    usb.addEventListener('connect', (event) => void this.#plugged([event.device]));
-    usb.addEventListener('disconnect', (event) => {
-      if (!this.#opened.delete(event.device)) return;
-      this.#lose();
-      if (this.#opened.size === 0) this.#toldUnplaced = false;
-    });
+    const until = { signal: this.#stopping.signal };
+    usb.addEventListener('connect', (event) => void this.#plugged([event.device]), until);
+    usb.addEventListener(
+      'disconnect',
+      (event) => {
+        if (!this.#opened.delete(event.device)) return;
+        this.#lose();
+        if (this.#opened.size === 0) this.#toldUnplaced = false;
+      },
+      until,
+    );
     try {
       await this.#plugged(await usb.getDevices());
     } catch {
@@ -231,7 +242,7 @@ export class EpsonPens {
       return;
     }
     this.#opened.add(device);
-    device.addEventListener('inputreport', (event) => this.#report(event));
+    device.addEventListener('inputreport', (event) => this.#report(event), { signal: this.#stopping.signal });
   }
 
   /**
@@ -262,7 +273,7 @@ export class EpsonPens {
       // If it is allowed later, in Chrome's own settings, the pens are made ready then.
       if (!this.#watchingPermission && typeof status.addEventListener === 'function') {
         this.#watchingPermission = true;
-        status.addEventListener('change', () => void this.#ready(false));
+        status.addEventListener('change', () => void this.#ready(false), { signal: this.#stopping.signal });
       }
       return status.state === 'granted';
     } catch {
@@ -285,8 +296,9 @@ export class EpsonPens {
     if (!found || this.#displays) return;
     this.#displays = found;
     // A pen in the middle of something when the displays change is not where it was taken to be.
-    found.addEventListener?.('screenschange', () => this.#lose());
-    found.addEventListener?.('currentscreenchange', () => this.#lose());
+    const until = { signal: this.#stopping.signal };
+    found.addEventListener?.('screenschange', () => this.#lose(), until);
+    found.addEventListener?.('currentscreenchange', () => this.#lose(), until);
   }
 
   /**
