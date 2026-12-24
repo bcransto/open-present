@@ -116,7 +116,9 @@ double-click with the Select tool.
 To make a box wider or narrower, drag the handle at either side or type a width: see Resizing. For
 a label that should be only as wide as its words, tick **Fit Width to Text** in the Arrange
 controls. The box then hugs its words: it grows and shrinks as they are changed, and wraps only at
-a line break or the page's right edge. Unticked, it wraps at the width it then has. Size, bold,
+a line break or the page's right edge. One parked on the grey to the right of the page, with no
+edge ahead of it, wraps at the page's own width, so it is out there as it would be at the page's
+left edge. Unticked, it wraps at the width it then has. Size, bold,
 italic, how the lines are set and colour are for the whole box, not for words inside it.
 
 A text box takes a press only where its words are. Its box is as wide as it was made, and the

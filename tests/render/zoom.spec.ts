@@ -701,6 +701,72 @@ for (const zoom of [150, 50]) {
   });
 }
 
+test.describe('a text box that hugs its words', () => {
+  const WORDS = { fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530' } as const;
+  const LONG = 'A sentence with a good many more words in it than there is room for across one page of this size, and then some more of them after that.';
+
+  /** One page, 612 wide: a short sentence `o1` and one longer than the page is wide, `o2`, both hugging their words. */
+  test.beforeEach(async ({ page }) => {
+    const short: TextObject = { id: 'o1', type: 'text', layer: 'middle', z: 1, x: 100, y: 100, width: 100, autoWidth: true, text: 'The quick brown fox jumps over the lazy dog', ...WORDS };
+    const long: TextObject = { id: 'o2', type: 'text', layer: 'middle', z: 2, x: 20, y: 400, width: 100, autoWidth: true, text: LONG, ...WORDS };
+    const hugging: Lesson = { format: 'openpresent', formatVersion: 2, title: 'Hugging', pages: [{ id: 'p1', size: [612, 792], background: null, objects: [short, long] }] };
+    await openLessonFile(page, 'Hugging', writeLessonFile({ lesson: hugging, assets: new Map() }));
+    await expect(element(page, 'o1')).toBeVisible();
+  });
+
+  const x = (page: Page): Locator => page.getByRole('region', { name: 'Arrange' }).getByLabel('X', { exact: true });
+  /** Types a place across the page for the selected box, and says how the box is then drawn, in points. */
+  async function drawnAt(page: Page, id: string, left: number): Promise<{ width: number; lines: number; wrapsAt: string }> {
+    await x(page).fill(String(left));
+    await x(page).press('Enter');
+    await expect(element(page, id)).toHaveCSS('left', `${left}px`);
+    return element(page, id).evaluate((box: HTMLElement) => ({ width: box.offsetWidth, lines: Math.round(box.offsetHeight / (18 * 1.25)), wrapsAt: box.style.maxWidth }));
+  }
+
+  test('wraps at the page’s right edge on the page, and at no less than 72 points near it, as it always has', async ({ page }) => {
+    await page.mouse.click(...(await pointOnScreen(page, 110, 110)));
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+    const whole = await drawnAt(page, 'o1', 100);
+    expect(whole.lines).toBe(1);
+    for (const left of [0, 100, 300, 500, 539, 540, 541, 600, 611]) {
+      expect((await drawnAt(page, 'o1', left)).wrapsAt, `at ${left}`).toBe(`${Math.max(72, 612 - left)}px`);
+    }
+    const near = await drawnAt(page, 'o1', 500);
+    expect(near.width).toBeLessThanOrEqual(112);
+    expect(near.lines).toBeGreaterThan(1);
+    const nearer = await drawnAt(page, 'o1', 600);
+    expect(nearer.width).toBeLessThanOrEqual(72);
+    expect(nearer.lines).toBeGreaterThan(near.lines);
+  });
+
+  test('parked on the grey to the right of the page keeps its words on the lines they were on, and its width', async ({ page }) => {
+    await page.mouse.click(...(await pointOnScreen(page, 110, 110)));
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+    const whole = await drawnAt(page, 'o1', 100);
+    for (const left of [612, 700, 1200]) {
+      const parked = await drawnAt(page, 'o1', left);
+      expect(parked.lines, `at ${left}`).toBe(1);
+      expect(parked.width, `at ${left}`).toBe(whole.width);
+    }
+    // And that is the width the lesson keeps for it out there.
+    await drawnAt(page, 'o1', 700);
+    await saveToDisk(page);
+    const [kept] = readLessonFile((await readDiskFile(page, 'Hugging.op'))!).lesson.pages[0]!.objects as [TextObject];
+    expect(kept.x).toBe(700);
+    expect(Math.abs(kept.width - whole.width)).toBeLessThan(1);
+  });
+
+  test('with more words than go across the page, wraps out there at the page’s width', async ({ page }) => {
+    await page.mouse.click(...(await pointOnScreen(page, 30, 410)));
+    await expect.poll(() => selectedIds(page)).toEqual(['o2']);
+    const parked = await drawnAt(page, 'o2', 700);
+    expect(parked.wrapsAt).toBe('612px');
+    expect(parked.width).toBeLessThanOrEqual(612);
+    expect(parked.width).toBeGreaterThan(500);
+    expect(parked.lines).toBeGreaterThan(1);
+  });
+});
+
 test.describe('off the page, while preparing', () => {
   test('an object shows whole on the grey, with the page’s edge drawn, and is picked up there', async ({ page }) => {
     await expect(page.locator('.op-edge')).toBeVisible();

@@ -11,6 +11,21 @@ export function createTextElement(): HTMLDivElement {
 /** The narrowest a self-sizing box may be forced to wrap, in points. */
 const MIN_WRAP_WIDTH = 72;
 
+/**
+ * Where a box that hugs its words wraps, in points from its left edge. On the
+ * page that is at the page's right edge, so that it never runs off it, and
+ * no nearer than the narrowest a box is made to wrap.
+ *
+ * A box whose left edge is at the page's right edge or past it, parked on the
+ * grey while a lesson is prepared, has no edge ahead of it to stop at. It
+ * wraps at the page's own width, so that its words stay on the lines they
+ * would be on at the page's left edge, and it comes back as it went. Without
+ * that it was the narrowest box there is for as long as it was out there.
+ */
+function wrapWidthOf(x: number, pageWidth: number): number {
+  return x >= pageWidth ? pageWidth : Math.max(MIN_WRAP_WIDTH, pageWidth - x);
+}
+
 /** Everything that decides how a text box looks, apart from its text. */
 export interface TextBoxLook extends TextStyle {
   x: number;
@@ -29,9 +44,8 @@ export function styleTextBox(element: HTMLElement, look: TextBoxLook, pageWidth:
   style.left = `${look.x}px`;
   style.top = `${look.y}px`;
   if (look.autoWidth) {
-    // Hug the text, but never run off the right edge of the page.
     style.width = 'max-content';
-    style.maxWidth = `${Math.max(MIN_WRAP_WIDTH, pageWidth - look.x)}px`;
+    style.maxWidth = `${wrapWidthOf(look.x, pageWidth)}px`;
   } else {
     style.width = `${look.width}px`;
     style.maxWidth = '';
