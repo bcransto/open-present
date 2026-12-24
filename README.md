@@ -97,10 +97,13 @@ corners of a freeform polygon stay on the page.
 
 In Teach nothing beyond the page's edge is seen or pressed: an object that hangs over the edge is
 cut off there, and one that is wholly off the page is not there at all. A drag in Teach lets an
-object hang off any edge of the page, the same on all four, so long as thirty points of it stay on
-the page, across and down: something to take hold of it by and bring it back. That is measured by
-the rectangle the object covers, turned or not. An object narrower than thirty points stays wholly
-on the page across, and one shorter than that stays wholly on it down. An object that is further
+object hang off any edge of the page, the same on all four, until its middle is thirty points in
+from that edge. So up to half of an object can be off the page, at a side or at a corner, and its
+middle is always there to press and bring it back, with room for a finger. An object less than
+sixty points across does not reach the edge at all. The middle is of what a press takes of the
+object, since that is what it is picked up by: for a text box the middle of its words, wherever
+in the box they are set, and for a polygon with a hollow in it, such as an L, a point that is
+inside it. An object that is further
 off already, prepared so or saved so by an older version, is shown where it is, is never moved by
 the app of itself, goes no further out, and can be dragged back. A group with such a member is
 held by its members that are within the rule: that one goes where they go, and no further than an
@@ -1482,8 +1485,11 @@ and the point of the box it is turned about. That point is its kind's to say, in
 kinds: the top-left corner for a text box, a rectangle, an ellipse or a picture, the middle for a stroke of
 ink or a polygon. A selection box goes by the outline. Lining up, spacing out, the tool's listing and
 whatever keeps an object near its page go by the rectangle: a drag in Prep (`limitMove`), and a
-drag in Teach (`limitMoveInClass`), which is given the rectangle as far from there as the object
-was dragged in class (`coverInClass`). Handles and resizing go by the
+drag in Teach, alone, goes by a point and not by the rectangle (`limitMoveInClass`), because a
+press does not take the rectangle: a corner of it holds nothing of an ellipse or of a turned
+shape. The point is the object's grip (`gripOf`), the middle of what it is picked up by
+(`holdOf`), which its kind says in the table of kinds, and it is given as far from there as the
+object was dragged in class (`gripInClass`). Handles and resizing go by the
 object's own box, in the frame it is upright in. Whether a dragged corner keeps an object's
 proportions, given whether Shift is held, is one rule beside them, `keepsProportions`: the Select
 tool and the tool's `resizeObject` step both ask it. What the eraser leaves of a stroke is worked out in `src/model/ink.ts` with no screen: `pointsLeft`
