@@ -715,7 +715,10 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
     the Mac has not matched with that file before, are the times of their last change compared,
     which the Mac keeps beside the settings and the file carries. A Mac that has never changed a
     setting, or whose settings were kept before the time was, then takes Drive's. When the two hold
-    the same, nothing is written. The screen says when they were last matched and which way it went,
+    the same, nothing is written. Both are read by the one rule for that: a value a Mac keeps that a
+    setting can no longer have, as from an older version, is that setting's default to it, and is
+    compared and put in Drive as that, so such a Mac writes once and not at every matching. What a
+    Mac keeps for an add-on that is off there goes to Drive untouched. The screen says when they were last matched and which way it went,
     with when each side was changed, and every other window of the Mac says the same. What Drive
     held before a Mac's set replaced it is in the file's version history in Drive.
   - **Clocks.** The times are each Mac's own clock. While a Mac's clock is more than five minutes

@@ -12,7 +12,7 @@
  * ever, and one with it by a version that does not know it, so that it is version 1 still.
  */
 
-import { settingValue, withSetting } from '.';
+import { keptAsRead } from '.';
 import type { KeptSettings, Setting } from '.';
 
 /** What a settings file says it is, so that no other file is taken for one. */
@@ -77,18 +77,7 @@ export function readSettingsFile(text: string, settings: readonly Setting[]): Re
     return { refused: 'This settings file is damaged: it has no settings in it to read.' };
   }
 
-  const values = given as KeptSettings;
-  const known = new Set(settings.map((setting) => setting.name));
-  const unknown = Object.keys(values).filter((name) => !known.has(name));
-  let kept: KeptSettings = Object.fromEntries(unknown.map((name) => [name, values[name]]));
-  const notTaken: Setting[] = [];
-  for (const setting of settings) {
-    if (!Object.hasOwn(values, setting.name)) continue;
-    const value = settingValue(setting, values);
-    // What the rule gives back as the default, when that is not what the file said, was not taken.
-    if (value !== values[setting.name]) notTaken.push(setting);
-    kept = withSetting(kept, setting, value)!;
-  }
+  const { kept, notTaken, unknown } = keptAsRead(given as KeptSettings, settings);
   // Only a time written as a file writes one is taken: anything else is not known, rather than taken for some other time.
   const changed = typeof said === 'string' ? Date.parse(said) : Number.NaN;
   const plainly = Number.isFinite(changed) && new Date(changed).toISOString() === said;

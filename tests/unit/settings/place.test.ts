@@ -123,6 +123,38 @@ describe('matching with a place that holds settings', () => {
     expect(place.asked).toEqual(['read null', 'read file-1']);
   });
 
+  it('writes once, and then nothing, for a Mac that keeps a value a setting may no longer have: it is read here by the rule the file is read by', async () => {
+    // As a Mac may keep from an older version, or for an add-on's setting that has since lost a choice.
+    const stale = { 'eraser.size': 'retired', 'text.newBoxWidth': 1, 'an-addon.thing': 'x' };
+    const place = new Place().holding({ 'eraser.size': 24 }, at('2026-12-23T09:00:00Z'));
+    const here = mac(stale, at('2026-12-23T10:00:00Z'));
+    let last = null;
+    const ways: string[] = [];
+    for (let times = 0; times < 4; times += 1) {
+      const matched = await matchWith(place, here, SETTINGS, last, false, now);
+      if (matched.kind !== 'matched') throw new Error(matched.kind);
+      ways.push(matched.way);
+      last = matched.base;
+    }
+    expect(ways).toEqual(['gave', 'same', 'same', 'same']);
+    expect(place.asked.filter((asked) => asked.startsWith('write'))).toHaveLength(1);
+    // What it gave is what it goes by: the stale value is its default, which is kept as nothing, and a name nobody
+    // here defines travels as it is.
+    expect((place.held as { settings: unknown }).settings).toEqual({ 'text.newBoxWidth': 1, 'an-addon.thing': 'x' });
+    // What this Mac keeps is left as it was.
+    expect(here.kept).toEqual(stale);
+  });
+
+  it('makes a new file of what this Mac goes by, and then writes nothing, where it keeps such a value and the place holds none', async () => {
+    const place = new Place();
+    const here = mac({ 'eraser.size': 'retired', 'an-addon.thing': 'x' }, at('2026-12-23T10:00:00Z'));
+    const made = await matchWith(place, here, SETTINGS, null, false, now);
+    if (made.kind !== 'matched') throw new Error(made.kind);
+    expect(made.base.kept).toEqual({ 'an-addon.thing': 'x' });
+    expect(await matchWith(place, here, SETTINGS, made.base, false, now)).toMatchObject({ kind: 'matched', way: 'same' });
+    expect(place.asked.filter((asked) => asked.startsWith('write'))).toHaveLength(1);
+  });
+
   it('puts this Mac’s there over them when this Mac’s were changed later', async () => {
     const place = new Place().holding({ 'text.newBoxWidth': 1 }, at('2026-12-23T09:00:00Z'));
     const here = mac({ 'eraser.size': 24 }, at('2026-12-23T10:00:00Z'));

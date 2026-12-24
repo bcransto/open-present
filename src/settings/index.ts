@@ -74,6 +74,30 @@ export function withoutSetting(kept: KeptSettings, setting: Setting): KeptSettin
 }
 
 /**
+ * A whole set of what is kept, as the settings in force read it: on its way in from a settings file, and when this
+ * Mac's own is matched with one. Each setting has what the set gives it if it may have that, and otherwise its
+ * default, which is kept as nothing. What the set holds for names no setting here has is left as it is, for an add-on
+ * turned on later or a newer version. So two sets that every setting reads alike come out the same, whatever either
+ * held that no setting takes.
+ *
+ * @returns what is kept so read, the settings given a value they may not have, and the names no setting here has
+ */
+export function keptAsRead(values: KeptSettings, settings: readonly Setting[]): { kept: KeptSettings; notTaken: Setting[]; unknown: string[] } {
+  const known = new Set(settings.map((setting) => setting.name));
+  const unknown = Object.keys(values).filter((name) => !known.has(name));
+  let kept: KeptSettings = Object.fromEntries(unknown.map((name) => [name, values[name]]));
+  const notTaken: Setting[] = [];
+  for (const setting of settings) {
+    if (!isKept(values, setting.name)) continue;
+    const value = settingValue(setting, values);
+    // What the rule gives back as the default, when that is not what the set said, was not taken.
+    if (value !== values[setting.name]) notTaken.push(setting);
+    kept = withSetting(kept, setting, value)!;
+  }
+  return { kept, notTaken, unknown };
+}
+
+/**
  * True if two sets of what is kept hold the same values for the same names, in whatever order they were written, so
  * that the same settings kept in two places are known to be the same.
  */

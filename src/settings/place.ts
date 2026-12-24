@@ -10,10 +10,11 @@
  * Nothing here uses the browser.
  */
 
+import { keptAsRead } from '.';
 import type { KeptSettings, Setting } from '.';
 import { readSettingsFile, settingsFile } from './file';
 import { matchWay, matchingIn } from './match';
-import type { Matching, Why } from './match';
+import type { Matching, Side, Why } from './match';
 
 /** Why a place did not do what was asked. */
 export type Trouble =
@@ -164,15 +165,22 @@ export async function matchWith(
   byHand: boolean,
   now: () => number = Date.now,
 ): Promise<Matched> {
+  /**
+   * What this Mac keeps, read by the rule what the place holds is read by. A value kept here that a setting may no
+   * longer have is that setting's default to this Mac, and is compared and given as that: compared as it was kept,
+   * it would never be the same as what is read back from the place, and every matching would write it again.
+   */
+  const held = (): Side => ({ kept: keptAsRead(here.kept, settings).kept, changed: here.changed });
   for (let tried = 0; tried < TRIES; tried += 1) {
     const read = await place.read(last?.where ?? null);
     if (read.kind === 'signed-out' || read.kind === 'failed') return trouble(read);
     if (read.kind === 'gone' && !byHand) return { kind: 'gone', why: read.why };
 
     if (read.kind !== 'found') {
-      const way = matchWay(here, null, null, { here: now(), there: read.now });
+      const mine = held();
+      const way = matchWay(mine, null, null, { here: now(), there: read.now });
       if (way.way === 'clock') return { kind: 'clock', off: way.off };
-      const kept = here.kept;
+      const kept = mine.kept;
       const changed = way.way === 'give' ? way.at : here.changed;
       const written = await place.write(settingsFile(kept, changed ?? undefined), null);
       if (written.kind === 'moved-on') continue;
@@ -183,8 +191,9 @@ export async function matchWith(
     const there = readSettingsFile(read.text, settings);
     if ('refused' in there) return { kind: 'unreadable', refused: there.refused };
     // Decided and done with no waiting between, so that a change made here meanwhile is never taken over.
+    const mine = held();
     const way = matchWay(
-      here,
+      mine,
       { kept: there.kept, changed: there.changed ?? null, revision: read.revision, savedAt: read.savedAt },
       last?.where === read.where ? last : null,
       { here: now(), there: read.now },
@@ -196,7 +205,7 @@ export async function matchWith(
       here.take(there.kept, way.at);
       return { kind: 'matched', way: 'took', why: way.why, changed: way.at, base: found, note: read.note, notTaken: there.notTaken.map((setting) => setting.label) };
     }
-    const kept = here.kept;
+    const kept = mine.kept;
     const written = await place.write(settingsFile(kept, way.at ?? undefined), { where: read.where, revision: read.revision });
     if (written.kind === 'moved-on') continue;
     if (written.kind !== 'written') return trouble(written);
