@@ -25,6 +25,11 @@ export function overlaps(a: Bounds, b: Bounds): boolean {
 
 export type Point = readonly [x: number, y: number];
 
+/** The rectangle of a size, from the top-left corner: a page's own, from its size. */
+export function rectOf(size: readonly [width: number, height: number]): Bounds {
+  return { left: 0, top: 0, width: size[0], height: size[1] };
+}
+
 /** A point kept within a rectangle: itself, or the nearest point of the rectangle's edge. */
 export function clampWithin(point: Point, box: Bounds): [x: number, y: number] {
   return [Math.min(Math.max(point[0], box.left), box.left + box.width), Math.min(Math.max(point[1], box.top), box.top + box.height)];

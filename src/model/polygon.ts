@@ -1,6 +1,6 @@
 import type { Corner, ShapeKind } from '../format';
 import { CommandError } from './command';
-import { boundsAround, turnedAbout } from './geometry';
+import { boundsAround, clampWithin, rectOf, turnedAbout } from './geometry';
 import type { Bounds, Point } from './geometry';
 import { saved, savedRun } from './hundredths';
 import { clampToPage, isOutlined, isTooSmallToDraw, shapeFromDrag, shareWithin } from './shape';
@@ -169,33 +169,35 @@ export function regularPolygon(sides: number, box: Bounds): Corner[] {
 
 /**
  * The box a drag makes for a regular polygon, from where it started to where
- * it has got to: the box between the two, on the page, as a rectangle's is.
- * Its edges are on the hundredths, so the polygon drawn in it has them as the
- * box around its corners.
+ * it has got to: the box between the two, as a rectangle's is, with both
+ * kept where there is room to draw. Its edges are on the hundredths, so the
+ * polygon drawn in it has them as the box around its corners.
  *
  * @param sides how many, a whole number from 3 to 12: any other is refused
  * @param constrain what holding Shift does: the box has the polygon's own
  *   proportions, so that its sides are all the same length. It is as big as
- *   the further way the drag went, as a square is, and no bigger than the
- *   page has room for from where the drag started.
+ *   the further way the drag went, as a square is, and no bigger than there
+ *   is room for from where the drag started.
+ * @param room what there is to draw in, which `roomToDraw` says: the part of
+ *   the page that shows, or while preparing the page and the grey round it
  */
 export function polygonBoxFromDrag(
   sides: number,
   start: readonly [number, number],
   end: readonly [number, number],
   constrain: boolean,
-  pageSize: readonly [number, number],
+  room: Bounds,
 ): Bounds {
   // Asked whether or not Shift is held, so that a number of sides that is no number is never let by.
   const own = unitBox(sideCount(sides));
-  const from = clampToPage(start, pageSize);
-  const to = clampToPage(end, pageSize);
+  const from = clampWithin(start, room);
+  const to = clampWithin(end, room);
   let dx = to[0] - from[0];
   let dy = to[1] - from[1];
 
   if (constrain) {
-    const roomAcross = dx < 0 ? from[0] : pageSize[0] - from[0];
-    const roomDown = dy < 0 ? from[1] : pageSize[1] - from[1];
+    const roomAcross = dx < 0 ? from[0] - room.left : room.left + room.width - from[0];
+    const roomDown = dy < 0 ? from[1] - room.top : room.top + room.height - from[1];
     const wanted = Math.max(Math.abs(dx) / own.width, Math.abs(dy) / own.height);
     const scale = Math.min(wanted, roomAcross / own.width, roomDown / own.height);
     dx = (dx < 0 ? -1 : 1) * own.width * scale;
@@ -209,26 +211,27 @@ export function polygonBoxFromDrag(
 
 /**
  * The polygon a drag draws, from where it started to where it ended: the
- * regular polygon fitted to the box the drag makes on the page. Whatever
+ * regular polygon fitted to the box the drag makes. Whatever
  * draws one from a drag asks here, the Shape tool and the step alike, so
  * that both draw the same polygon and both draw nothing for the same drags.
  *
  * `null` for a drag that draws nothing: one so short it was a click that
- * slipped, as for a shape, and one whose box has no width or no height on
- * the page, which leaves no room for a polygon: its corners would all be in
- * one line, and some of them at one place.
+ * slipped, as for a shape, and one whose box has no width or no height
+ * where there is room for it, which leaves no room for a polygon: its
+ * corners would all be in one line, and some of them at one place.
  *
  * @param sides how many, a whole number from 3 to 12: any other is refused
  * @param constrain what holding Shift does: see `polygonBoxFromDrag`
+ * @param room what there is to draw in: see `polygonBoxFromDrag`
  */
 export function polygonFromDrag(
   sides: number,
   start: readonly [number, number],
   end: readonly [number, number],
   constrain: boolean,
-  pageSize: readonly [number, number],
+  room: Bounds,
 ): Corner[] | null {
-  const box = polygonBoxFromDrag(sides, start, end, constrain, pageSize);
+  const box = polygonBoxFromDrag(sides, start, end, constrain, room);
   const flat = box.width === 0 || box.height === 0;
   if (flat || isTooSmallToDraw({ x: box.left, y: box.top, width: box.width, height: box.height })) return null;
   return regularPolygon(sides, box);
@@ -236,20 +239,23 @@ export function polygonFromDrag(
 
 /**
  * The corners a polygon is made from, given the places it was asked to have
- * them: each kept on the page and put on the hundredths, and one for each
- * place. A corner where the one before it is, is left out, and so is a last
+ * them: each kept where a polygon may be and put on the hundredths, and one
+ * for each place. A corner where the one before it is, is left out, and so is a last
  * one where the first is, since a polygon closes itself. Fewer than three
  * that are left make no polygon.
  *
  * What comes out is the same when it is put in again. So what is shown while
  * a polygon is drawn corner by corner, which is made with this, is what
  * adding it saves.
+ *
+ * @param within where a corner may be: the page, for one drawn corner by
+ *   corner, or what a drag has to draw in, which `roomToDraw` says
  */
-export function cornersFrom(places: ReadonlyArray<readonly [number, number]>, pageSize: readonly [number, number]): Corner[] {
+export function cornersFrom(places: ReadonlyArray<readonly [number, number]>, within: Bounds): Corner[] {
   const corners: Corner[] = [];
   const same = (a: Corner, b: Corner | undefined): boolean => b !== undefined && a[0] === b[0] && a[1] === b[1];
   for (const place of places) {
-    const next = corner(...clampToPage(place, pageSize));
+    const next = corner(...clampWithin(place, within));
     if (!same(next, corners.at(-1))) corners.push(next);
   }
   while (corners.length > 1 && same(corners.at(-1)!, corners[0])) corners.pop();
@@ -272,7 +278,7 @@ export function nextCorner(corners: readonly Corner[], at: readonly [number, num
 
   const { width, height } = shapeFromDrag('line', last, at, true);
   // As much of that side as is on the page: all of it, or as far as the first edge it meets.
-  const onPage = shareWithin(last, [width, height], pageSize);
+  const onPage = shareWithin(last, [width, height], rectOf(pageSize));
   return corner(...clampToPage([last[0] + width * onPage, last[1] + height * onPage], pageSize));
 }
 

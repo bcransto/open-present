@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBounds, polygonBoxFromDrag, polygonFromDrag, regularPolygon } from '../../../src/model';
+import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBounds, polygonBoxFromDrag, polygonFromDrag, rectOf, regularPolygon } from '../../../src/model';
 
 /** How long each side of a polygon is, in order. */
 const sides = (points: ReadonlyArray<readonly [number, number]>): number[] =>
@@ -76,40 +76,40 @@ describe('the corners of a regular polygon', () => {
       expect(isSideCount(count), String(count)).toBe(false);
       // Each of these would otherwise give corners that are no numbers, or no polygon.
       expect(() => regularPolygon(count as number, box), String(count)).toThrow(refusal);
-      expect(() => polygonBoxFromDrag(count as number, [0, 0], [50, 50], true, LETTER), String(count)).toThrow(refusal);
-      expect(() => polygonBoxFromDrag(count as number, [0, 0], [50, 50], false, LETTER), String(count)).toThrow(refusal);
-      expect(() => polygonFromDrag(count as number, [0, 0], [50, 50], false, LETTER), String(count)).toThrow(refusal);
+      expect(() => polygonBoxFromDrag(count as number, [0, 0], [50, 50], true, rectOf(LETTER)), String(count)).toThrow(refusal);
+      expect(() => polygonBoxFromDrag(count as number, [0, 0], [50, 50], false, rectOf(LETTER)), String(count)).toThrow(refusal);
+      expect(() => polygonFromDrag(count as number, [0, 0], [50, 50], false, rectOf(LETTER)), String(count)).toThrow(refusal);
     }
   });
 });
 
 describe('the polygon a drag draws', () => {
   it('is the regular polygon fitted to the box the drag makes, which is on the page', () => {
-    expect(polygonFromDrag(3, [100, 50], [300, 170], false, LETTER)).toEqual([[200, 50], [300, 170], [100, 170]]);
+    expect(polygonFromDrag(3, [100, 50], [300, 170], false, rectOf(LETTER))).toEqual([[200, 50], [300, 170], [100, 170]]);
     // Dragged off the side of the page, it is the box that is cut short, and the polygon is fitted to what is left.
-    expect(polygonFromDrag(3, [560, 100], [660, 200], false, LETTER)).toEqual([[586, 100], [612, 200], [560, 200]]);
-    expect(polygonFromDrag(6, [500, 700], [900, 900], true, LETTER)).toEqual(regularPolygon(6, polygonBoxFromDrag(6, [500, 700], [900, 900], true, LETTER)));
+    expect(polygonFromDrag(3, [560, 100], [660, 200], false, rectOf(LETTER))).toEqual([[586, 100], [612, 200], [560, 200]]);
+    expect(polygonFromDrag(6, [500, 700], [900, 900], true, rectOf(LETTER))).toEqual(regularPolygon(6, polygonBoxFromDrag(6, [500, 700], [900, 900], true, rectOf(LETTER))));
   });
 
   it('is none for a drag so short it was a click that slipped', () => {
-    expect(polygonFromDrag(5, [100, 100], [102, 102.9], false, LETTER)).toBeNull();
-    expect(polygonFromDrag(5, [100, 100], [100, 100], false, LETTER)).toBeNull();
-    expect(polygonFromDrag(5, [100, 100], [103, 101], false, LETTER)).not.toBeNull();
+    expect(polygonFromDrag(5, [100, 100], [102, 102.9], false, rectOf(LETTER))).toBeNull();
+    expect(polygonFromDrag(5, [100, 100], [100, 100], false, rectOf(LETTER))).toBeNull();
+    expect(polygonFromDrag(5, [100, 100], [103, 101], false, rectOf(LETTER))).not.toBeNull();
   });
 
   it('is none for a drag straight across or straight down, which leaves no room for a polygon: its corners would be in one line, some of them at one place', () => {
     for (let count = FEWEST_SIDES; count <= MOST_SIDES; count++) {
-      expect(polygonFromDrag(count, [200, 100], [200, 300], false, LETTER), String(count)).toBeNull();
-      expect(polygonFromDrag(count, [100, 200], [300, 200], false, LETTER), String(count)).toBeNull();
+      expect(polygonFromDrag(count, [200, 100], [200, 300], false, rectOf(LETTER)), String(count)).toBeNull();
+      expect(polygonFromDrag(count, [100, 200], [300, 200], false, rectOf(LETTER)), String(count)).toBeNull();
     }
     // Against the edge of the page, where the box has nowhere to go.
-    expect(polygonFromDrag(4, [612, 100], [700, 300], false, LETTER)).toBeNull();
+    expect(polygonFromDrag(4, [612, 100], [700, 300], false, rectOf(LETTER))).toBeNull();
   });
 
   it('has no corner twice, for any number of sides, even in the thinnest box it is drawn in', () => {
     for (let count = FEWEST_SIDES; count <= MOST_SIDES; count++) {
       for (const end of [[103, 100.01], [100.01, 103], [400, 100.01]] as const) {
-        const corners = polygonFromDrag(count, [100, 100], end, false, LETTER)!;
+        const corners = polygonFromDrag(count, [100, 100], end, false, rectOf(LETTER))!;
         expect(new Set(corners.map(String)).size, `${count} sides to ${end}`).toBe(count);
       }
     }
@@ -118,13 +118,13 @@ describe('the polygon a drag draws', () => {
 
 describe('the box a drag makes for a regular polygon', () => {
   it('is the box between where the drag started and where it has got to, whichever way it went', () => {
-    expect(polygonBoxFromDrag(5, [100, 200], [160, 240], false, LETTER)).toEqual({ left: 100, top: 200, width: 60, height: 40 });
-    expect(polygonBoxFromDrag(5, [160, 240], [100, 200], false, LETTER)).toEqual({ left: 100, top: 200, width: 60, height: 40 });
-    expect(polygonBoxFromDrag(5, [160, 200], [100, 240], false, LETTER)).toEqual({ left: 100, top: 200, width: 60, height: 40 });
+    expect(polygonBoxFromDrag(5, [100, 200], [160, 240], false, rectOf(LETTER))).toEqual({ left: 100, top: 200, width: 60, height: 40 });
+    expect(polygonBoxFromDrag(5, [160, 240], [100, 200], false, rectOf(LETTER))).toEqual({ left: 100, top: 200, width: 60, height: 40 });
+    expect(polygonBoxFromDrag(5, [160, 200], [100, 240], false, rectOf(LETTER))).toEqual({ left: 100, top: 200, width: 60, height: 40 });
   });
 
   it('is on the hundredths, so that a polygon drawn in it can be drawn again from the box around its corners', () => {
-    const box = polygonBoxFromDrag(7, [100.123456, 200.987654], [333.333333, 444.444444], false, LETTER);
+    const box = polygonBoxFromDrag(7, [100.123456, 200.987654], [333.333333, 444.444444], false, rectOf(LETTER));
     expect(box).toEqual({ left: 100.12, top: 200.99, width: 233.21, height: 243.45 });
     const corners = regularPolygon(7, box);
     const xs = corners.map(([x]) => x);
@@ -135,13 +135,23 @@ describe('the box a drag makes for a regular polygon', () => {
   });
 
   it('is kept on the page', () => {
-    expect(polygonBoxFromDrag(3, [500, 700], [900, 1000], false, LETTER)).toEqual({ left: 500, top: 700, width: 112, height: 92 });
-    expect(polygonBoxFromDrag(3, [-20, -30], [50, 60], false, LETTER)).toEqual({ left: 0, top: 0, width: 50, height: 60 });
+    expect(polygonBoxFromDrag(3, [500, 700], [900, 1000], false, rectOf(LETTER))).toEqual({ left: 500, top: 700, width: 112, height: 92 });
+    expect(polygonBoxFromDrag(3, [-20, -30], [50, 60], false, rectOf(LETTER))).toEqual({ left: 0, top: 0, width: 50, height: 60 });
+  });
+
+  it('can run on past the edge of the page, where it is given room that does', () => {
+    // A page's width clear of a page 612 by 792, every way, as there is while preparing.
+    const reach = { left: -612, top: -792, width: 1836, height: 2376 };
+    expect(polygonBoxFromDrag(3, [500, 700], [900, 1000], false, reach)).toEqual({ left: 500, top: 700, width: 400, height: 300 });
+    expect(polygonBoxFromDrag(3, [100, 100], [-5000, 5000], false, reach)).toEqual({ left: -612, top: 100, width: 712, height: 1484 });
+    // With Shift it keeps its shape, and is as big as the room allows: 712 to the left of 100.
+    expect(polygonBoxFromDrag(4, [100, 300], [-5000, 310], true, reach)).toEqual({ left: -612, top: 300, width: 712, height: 712 });
+    expect(polygonFromDrag(4, [600, 100], [700, 300], false, reach)).toEqual(regularPolygon(4, { left: 600, top: 100, width: 100, height: 200 }));
   });
 
   it('with Shift held is the shape of a polygon whose sides are all the same length, as big as the further way the drag went', () => {
     for (let count = FEWEST_SIDES; count <= MOST_SIDES; count++) {
-      const box = polygonBoxFromDrag(count, [100, 100], [300, 130], true, LETTER);
+      const box = polygonBoxFromDrag(count, [100, 100], [300, 130], true, rectOf(LETTER));
       // Across is the further way, so it is as wide as the drag.
       expect(box.left, String(count)).toBe(100);
       expect(box.width, String(count)).toBe(200);
@@ -151,36 +161,36 @@ describe('the box a drag makes for a regular polygon', () => {
   });
 
   it('with Shift held is a square for four sides, and goes the way the drag went', () => {
-    expect(polygonBoxFromDrag(4, [300, 300], [200, 350], true, LETTER)).toEqual({ left: 200, top: 300, width: 100, height: 100 });
-    expect(polygonBoxFromDrag(4, [300, 300], [320, 150], true, LETTER)).toEqual({ left: 300, top: 150, width: 150, height: 150 });
+    expect(polygonBoxFromDrag(4, [300, 300], [200, 350], true, rectOf(LETTER))).toEqual({ left: 200, top: 300, width: 100, height: 100 });
+    expect(polygonBoxFromDrag(4, [300, 300], [320, 150], true, rectOf(LETTER))).toEqual({ left: 300, top: 150, width: 150, height: 150 });
   });
 
   it('with Shift held stops growing where it would leave the page, and keeps its shape', () => {
     // 62 points of room down from 730: a square can be no bigger.
-    expect(polygonBoxFromDrag(4, [100, 730], [400, 760], true, LETTER)).toEqual({ left: 100, top: 730, width: 62, height: 62 });
-    expect(polygonBoxFromDrag(4, [50, 300], [-200, 310], true, LETTER)).toEqual({ left: 0, top: 300, width: 50, height: 50 });
+    expect(polygonBoxFromDrag(4, [100, 730], [400, 760], true, rectOf(LETTER))).toEqual({ left: 100, top: 730, width: 62, height: 62 });
+    expect(polygonBoxFromDrag(4, [50, 300], [-200, 310], true, rectOf(LETTER))).toEqual({ left: 0, top: 300, width: 50, height: 50 });
   });
 });
 
 describe('the corners a polygon is made from', () => {
   it('are kept on the page, to a hundredth of a point', () => {
-    expect(cornersFrom([[10.004, 20.005], [700, 300.333], [-5, 900]], LETTER)).toEqual([[10, 20.01], [612, 300.33], [0, 792]]);
+    expect(cornersFrom([[10.004, 20.005], [700, 300.333], [-5, 900]], rectOf(LETTER))).toEqual([[10, 20.01], [612, 300.33], [0, 792]]);
   });
 
   it('are one for each place: a corner where the one before it is, is left out, and so is a last one where the first is', () => {
-    expect(cornersFrom([[10, 10], [10, 10], [50, 10], [50.001, 10], [50, 60], [10, 10]], LETTER)).toEqual([[10, 10], [50, 10], [50, 60]]);
+    expect(cornersFrom([[10, 10], [10, 10], [50, 10], [50.001, 10], [50, 60], [10, 10]], rectOf(LETTER))).toEqual([[10, 10], [50, 10], [50, 60]]);
     // Off the page they are brought to the same place on its edge, and are one.
-    expect(cornersFrom([[10, 10], [700, 50], [800, 50], [300, 300]], LETTER)).toEqual([[10, 10], [612, 50], [300, 300]]);
+    expect(cornersFrom([[10, 10], [700, 50], [800, 50], [300, 300]], rectOf(LETTER))).toEqual([[10, 10], [612, 50], [300, 300]]);
   });
 
   it('come out the same when what came out is put in again', () => {
-    const once = cornersFrom([[10.004, 20.005], [700, 300.333], [-5, 900], [10, 20.01]], LETTER);
-    expect(cornersFrom(once, LETTER)).toEqual(once);
+    const once = cornersFrom([[10.004, 20.005], [700, 300.333], [-5, 900], [10, 20.01]], rectOf(LETTER));
+    expect(cornersFrom(once, rectOf(LETTER))).toEqual(once);
   });
 
   it('can be fewer than three, which is no polygon', () => {
-    expect(cornersFrom([[10, 10], [50, 10], [10, 10]], LETTER)).toEqual([[10, 10], [50, 10]]);
-    expect(cornersFrom([], LETTER)).toEqual([]);
+    expect(cornersFrom([[10, 10], [50, 10], [10, 10]], rectOf(LETTER))).toEqual([[10, 10], [50, 10]]);
+    expect(cornersFrom([], rectOf(LETTER))).toEqual([]);
   });
 });
 

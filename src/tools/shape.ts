@@ -1,5 +1,5 @@
-import { clampToPage, edit, isTooSmallToDraw, polygonBoxFromDrag, polygonFromDrag, regularPolygon, shapeFromDrag } from '../model';
-import type { Command, Paint, ShapeToDraw } from '../model';
+import { clampToPage, clampWithin, edit, isTooSmallToDraw, polygonBoxFromDrag, polygonFromDrag, regularPolygon, roomToDraw, shapeFromDrag } from '../model';
+import type { Bounds, Command, Paint, ShapeToDraw } from '../model';
 import type { Page } from '../format';
 import type { PageView } from '../view/page-view';
 import { createPolygonElement, stylePolygon } from '../view/polygon-element';
@@ -33,8 +33,9 @@ interface Sketch {
 }
 
 /**
- * The Shape tool. A drag on the page draws what is chosen in its controls,
- * from where the drag starts to where it ends: a rectangle, an ellipse, a
+ * The Shape tool. A drag that starts on the page draws what is chosen in its
+ * controls, from where the drag starts to where it ends, which while
+ * preparing can be out past the page's edge: a rectangle, an ellipse, a
  * line, or a polygon with a chosen number of equal sides, fitted to the box
  * dragged. Holding Shift keeps a rectangle square, an ellipse round, a line
  * at a multiple of 45 degrees, and a polygon's sides all the same length.
@@ -77,10 +78,12 @@ export class ShapeTool implements Tool {
     const page = workspace.page;
     const teaching = workspace.mode === 'teach';
     const start = clampToPage(pointer.point, page.size);
+    // How far it can be drawn out is the model's to say: past the page's edge while preparing, and while teaching
+    // no further than the part of the page that shows. The revealer's cover cannot move while a shape is drawn.
+    const room = roomToDraw(page.size, view.showing, teaching);
 
     // What is drawn so far. It is not part of the lesson until the pointer lifts.
-    // Shift is held to the part of the page that shows: the revealer's cover cannot move while a shape is drawn.
-    const sketch = sketchOf(what, workspace.paint, workspace.polygonSides, start, page, view.showing);
+    const sketch = sketchOf(what, workspace.paint, workspace.polygonSides, start, page, room);
     const { preview } = sketch;
     preview.classList.add('op-shape-preview');
     view.surface.append(preview);
@@ -90,7 +93,7 @@ export class ShapeTool implements Tool {
     let shift = false;
     const draw = (): void => sketch.draw(end, shift);
     const drawTo = (event: PointerEvent): void => {
-      end = clampToPage(view.pagePoint(event.clientX, event.clientY), page.size);
+      end = clampWithin(view.pagePoint(event.clientX, event.clientY), room);
       draw();
     };
     draw();
@@ -122,7 +125,7 @@ export class ShapeTool implements Tool {
 }
 
 /** The sketch for what is being drawn: a polygon's own, or a shape's. */
-function sketchOf(what: Exclude<ShapeToDraw, 'freeform'>, paint: Paint, sides: number, start: Point, page: Page, room: readonly [number, number]): Sketch {
+function sketchOf(what: Exclude<ShapeToDraw, 'freeform'>, paint: Paint, sides: number, start: Point, page: Page, room: Bounds): Sketch {
   if (what === 'polygon') {
     const preview = createPolygonElement();
     let end = start;

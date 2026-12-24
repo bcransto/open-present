@@ -96,17 +96,19 @@ export function clampToPage(
 }
 
 /**
- * How much of a line is within a size, from where the line starts: all of
- * it, which is 1, or as far as the first edge it meets on its way out.
+ * How much of a line is within a rectangle, from where the line starts: all
+ * of it, which is 1, or as far as the first edge it meets on its way out.
  *
- * @param from where the line starts, which is within the size
+ * @param from where the line starts, which is within the rectangle
  * @param by how far it runs across and down
  */
-export function shareWithin(from: readonly [number, number], by: readonly [number, number], size: readonly [number, number]): number {
+export function shareWithin(from: readonly [number, number], by: readonly [number, number], room: Bounds): number {
+  const near = [room.left, room.top] as const;
+  const far = [room.left + room.width, room.top + room.height] as const;
   let share = 1;
   for (const axis of [0, 1] as const) {
-    if (from[axis] + by[axis] > size[axis]) share = Math.min(share, (size[axis] - from[axis]) / by[axis]);
-    if (from[axis] + by[axis] < 0) share = Math.min(share, from[axis] / -by[axis]);
+    if (from[axis] + by[axis] > far[axis]) share = Math.min(share, (far[axis] - from[axis]) / by[axis]);
+    if (from[axis] + by[axis] < near[axis]) share = Math.min(share, (from[axis] - near[axis]) / -by[axis]);
   }
   return Math.max(0, share);
 }
@@ -121,8 +123,8 @@ export function shareWithin(from: readonly [number, number], by: readonly [numbe
  *
  * @param constrain what holding Shift does: a rectangle becomes a square, an
  *   ellipse a circle, and a line snaps to the nearest 45 degrees
- * @param room the size of what there is to draw on, from the page's top-left:
- *   the page, or the part of it that shows above the revealer's cover. Both
+ * @param room what there is to draw in, which `roomToDraw` says: the part of
+ *   the page that shows, or while preparing the page and the grey round it. Both
  *   ends of the drag are within it already. What Shift makes of them could
  *   run on out of it: a square on the longer side, a line turned to its
  *   nearest 45 degrees. Given room, the square is no bigger than there is
@@ -134,7 +136,7 @@ export function shapeFromDrag(
   start: readonly [number, number],
   end: readonly [number, number],
   constrain = false,
-  room?: readonly [number, number],
+  room?: Bounds,
 ): ShapeBox {
   const from = [saved(start[0]), saved(start[1])] as const;
   let dx = saved(end[0]) - from[0];
@@ -151,8 +153,8 @@ export function shapeFromDrag(
     dx *= share;
     dy *= share;
   } else if (constrain) {
-    const across = room ? Math.max(0, dx < 0 ? from[0] : room[0] - from[0]) : Infinity;
-    const down = room ? Math.max(0, dy < 0 ? from[1] : room[1] - from[1]) : Infinity;
+    const across = room ? Math.max(0, dx < 0 ? from[0] - room.left : room.left + room.width - from[0]) : Infinity;
+    const down = room ? Math.max(0, dy < 0 ? from[1] - room.top : room.top + room.height - from[1]) : Infinity;
     const side = Math.min(Math.max(Math.abs(dx), Math.abs(dy)), across, down);
     dx = (dx < 0 ? -1 : 1) * side;
     dy = (dy < 0 ? -1 : 1) * side;

@@ -1,7 +1,7 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, backWithinReach, centreMoves, distributeMoves, keptInReach, limitMove, limitMoveInClass, measure, toBeCentred, wholeOnPage } from './arrange';
+import { alignMoves, backWithinReach, centreMoves, roomToDraw, distributeMoves, keptInReach, limitMove, limitMoveInClass, measure, toBeCentred, wholeOnPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
@@ -373,9 +373,10 @@ function restyle(page: Page, objects: readonly LessonObject[], change: ObjectPat
  * preparing, and on the class layer while teaching. Its last corner is
  * joined to its first.
  *
- * The corners are kept on the page and put on the hundredths, with one for
- * each place: see `cornersFrom`. `null` if that leaves fewer than three,
- * which is no polygon.
+ * The corners are kept where a drag could have drawn them, which is on the
+ * page while teaching and no more than a page clear of it while preparing,
+ * and put on the hundredths, with one for each place: see `roomToDraw` and
+ * `cornersFrom`. `null` if that leaves fewer than three, which is no polygon.
  *
  * @param places where its corners are, in points, in the order its sides join them
  */
@@ -386,7 +387,7 @@ export function addPolygon(
   places: ReadonlyArray<readonly [x: number, y: number]>,
   inClass = false,
 ): Command | null {
-  const points = cornersFrom(places, page.size);
+  const points = cornersFrom(places, roomToDraw(page.size, page.size, inClass));
   if (points.length < 3) return null;
   const layer = inClass ? 'class' : 'middle';
   const { fill, stroke, strokeWidth } = paint;

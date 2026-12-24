@@ -10,9 +10,9 @@ export type { DocumentOptions, IdPrefix } from './document';
 export { allIds, findObject, groupIds, idsOnPage, requirePage } from './lookup';
 export { afterTap, hasAction, hiddenOn, isShown, tapTargets, withTapTarget } from './actions';
 export type { Shown } from './actions';
-export { KEEP_ON_PAGE, alignMoves, backWithinReach, boundsOfAll, centreMoves, distributeMoves, limitMove, limitMoveInClass, measure, reachOf, toBeCentred, wholeOnPage } from './arrange';
+export { KEEP_ON_PAGE, alignMoves, backWithinReach, boundsOfAll, centreMoves, distributeMoves, limitMove, limitMoveInClass, measure, reachOf, roomToDraw, toBeCentred, wholeOnPage } from './arrange';
 export type { Alignment, Axis, Measured, Move } from './arrange';
-export { boxBetween } from './geometry';
+export { boxBetween, clampWithin, rectOf } from './geometry';
 export type { Bounds, Size, TextMeasurer, TextSize } from './geometry';
 export { TURN_STEP, turnDragged, turnHandleOf, turnPatch } from './turn';
 export {

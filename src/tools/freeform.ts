@@ -1,5 +1,5 @@
 import type { Corner } from '../format';
-import { clampToPage, cornerFinishedOn, cornersFrom, edit, nextCorner } from '../model';
+import { clampToPage, cornerFinishedOn, cornersFrom, edit, nextCorner, rectOf } from '../model';
 import type { PageView } from '../view/page-view';
 import { createPolygonElement, stylePolygon } from '../view/polygon-element';
 import type { Drawing, Gesture, PagePointer, Workspace } from './types';
@@ -90,7 +90,7 @@ export function drawFreeform(workspace: Workspace, view: PageView, over: () => v
       return;
     }
     const corner = next();
-    if (corner) corners = cornersFrom([...corners, corner], page.size);
+    if (corner) corners = cornersFrom([...corners, corner], rectOf(page.size));
     show();
   };
 

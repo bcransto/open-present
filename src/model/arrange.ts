@@ -1,5 +1,6 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
+import { rectOf } from './geometry';
 import type { Bounds, TextMeasurer } from './geometry';
 import { saved, toHundredths } from './hundredths';
 import { boundsOf, movePatch } from './kinds';
@@ -161,6 +162,19 @@ export function distributeMoves(items: readonly Measured[], axis: Axis): Move[] 
       return axis === 'horizontal' ? { id, dx: shift, dy: 0 } : { id, dx: 0, dy: shift };
     }),
   );
+}
+
+/**
+ * What a drag of the Shape tool has to draw in. The drag starts on the page. While a lesson is
+ * prepared it can run on past the page's edge, as far as an object may be from its page. While
+ * teaching it stays on the part of the page that shows, since nothing off the page is seen there,
+ * nor anything under the revealer's cover.
+ *
+ * @param showing the size of the part of the page that shows, from its top-left
+ * @param inClass true for what is drawn while teaching
+ */
+export function roomToDraw(pageSize: readonly [number, number], showing: readonly [number, number], inClass: boolean): Bounds {
+  return inClass ? rectOf(showing) : reachOf(pageSize);
 }
 
 /**

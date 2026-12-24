@@ -458,19 +458,31 @@ test.describe('the Shape tool draws a polygon with equal sides', () => {
     expect(Math.max(...lengths) - Math.min(...lengths)).toBeLessThan(0.03);
   });
 
-  test('cannot be drawn past the edge of the page, with Shift or without', async ({ page }) => {
+  test('can be drawn out past the edge of the page, with Shift or without', async ({ page }) => {
     await page.keyboard.press('u');
     await kindButton(page, 'Polygon').click();
+    // The page is 612 across.
     await dragOnPage(page, [[500, 100], [700, 250]]);
     const free = await polygonNow(page, NEW);
-    expect(Math.max(...free.points.map(([x]) => x))).toBe(612);
+    expect(Math.max(...free.points.map(([x]) => x))).toBeCloseTo(700, 0);
 
     await page.keyboard.press('u');
     await sides(page).getByRole('button', { name: 'Fewer sides' }).click();
     await dragOnPage(page, [[500, 300], [700, 600]], { shift: true });
     const square = (await objectsNow(page, NEW))[1] as PolygonObject;
-    // 112 points of room to the right of 500: a square can be no bigger.
-    expect(square.points).toEqual([[500, 300], [612, 300], [612, 412], [500, 412]]);
+    // As big as the further way the drag went, with room for it past the edge.
+    expect(rounded(square.points)).toEqual([[500, 300], [800, 300], [800, 600], [500, 600]]);
+  });
+
+  test('cannot be drawn past the edge of the page while teaching', async ({ page }) => {
+    await page.keyboard.press('u');
+    await kindButton(page, 'Polygon').click();
+    await teach(page);
+    await expectTool(page, 'Shape');
+    await dragOnPage(page, [[500, 100], [700, 250]]);
+    const drawn = (await objectsNow(page, NEW))[0] as PolygonObject;
+    expect(drawn.layer).toBe('class');
+    expect(Math.max(...drawn.points.map(([x]) => x))).toBe(612);
   });
 
   test('a click without a drag draws nothing', async ({ page }) => {

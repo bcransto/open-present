@@ -340,10 +340,15 @@ describe('adding a polygon', () => {
     expect(page().objects.map((object) => object.id)).toEqual(['o1', 'o2']);
   });
 
-  it('keeps its corners on the page and on the hundredths, one for each place', () => {
+  it('keeps its corners where one can be drawn and on the hundredths, one for each place', () => {
     const { doc, page } = open();
-    run(doc, edit.addPolygon(page(), 'o3', paint, [[300.004, 100.005], [300, 100.01], [700, 100], [350, 900], [300, 100.01]]));
-    expect(byId(page(), 'o3').points).toEqual([[300, 100.01], [612, 100], [350, 792]]);
+    const places: Array<[number, number]> = [[300.004, 100.005], [300, 100.01], [700, 100], [350, 5000], [300, 100.01]];
+    // While preparing that is on the page or no more than a page clear of it: 792 below the bottom of a page 792 tall.
+    run(doc, edit.addPolygon(page(), 'o3', paint, places));
+    expect(byId(page(), 'o3').points).toEqual([[300, 100.01], [700, 100], [350, 1584]]);
+    // And on the page for one drawn in class.
+    run(doc, edit.addPolygon(page(), 'o4', paint, places, true));
+    expect(byId(page(), 'o4').points).toEqual([[300, 100.01], [612, 100], [350, 792]]);
   });
 
   it('is nothing to do with fewer than three corners', () => {

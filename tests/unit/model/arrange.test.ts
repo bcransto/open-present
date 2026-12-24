@@ -9,6 +9,7 @@ import {
   limitMove,
   limitMoveInClass,
   reachOf,
+  roomToDraw,
   wholeOnPage,
   objectKind,
   objectName,
@@ -174,6 +175,18 @@ describe('distributeMoves', () => {
 describe('reachOf', () => {
   it('is the page with a page’s width beside it each way and a page’s height above and below', () => {
     expect(reachOf([612, 792])).toEqual({ left: -612, top: -792, width: 1836, height: 2376 });
+  });
+});
+
+describe('roomToDraw', () => {
+  it('is as far as an object may be from its page while preparing, so that a shape can be drawn out past the edge', () => {
+    expect(roomToDraw([612, 792], [612, 792], false)).toEqual(reachOf([612, 792]));
+  });
+
+  it('is the part of the page that shows while teaching, where nothing off the page is seen', () => {
+    expect(roomToDraw([612, 792], [612, 792], true)).toEqual({ left: 0, top: 0, width: 612, height: 792 });
+    // Above the revealer's cover.
+    expect(roomToDraw([612, 792], [612, 300], true)).toEqual({ left: 0, top: 0, width: 612, height: 300 });
   });
 });
 

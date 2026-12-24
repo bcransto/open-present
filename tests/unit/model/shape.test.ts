@@ -18,6 +18,9 @@ import {
   shapeFromDrag,
 } from '../../../src/model';
 
+/** The whole of a Letter page, as room to draw in. */
+const PAGE = { left: 0, top: 0, width: 612, height: 792 };
+
 describe('shapeFromDrag', () => {
   it('makes a rectangle the box between the two corners, whichever way it was dragged', () => {
     const box = { x: 100, y: 200, width: 60, height: 40 };
@@ -62,23 +65,35 @@ describe('shapeFromDrag', () => {
 
   it('with Shift and room to keep to, makes the square no bigger than there is room for from where the drag started', () => {
     // 62 of room below, and 50 to the left.
-    expect(shapeFromDrag('rect', [100, 730], [400, 760], true, [612, 792])).toEqual({ x: 100, y: 730, width: 62, height: 62 });
-    expect(shapeFromDrag('ellipse', [50, 300], [-200, 310], true, [612, 792])).toEqual({ x: 0, y: 300, width: 50, height: 50 });
+    expect(shapeFromDrag('rect', [100, 730], [400, 760], true, PAGE)).toEqual({ x: 100, y: 730, width: 62, height: 62 });
+    expect(shapeFromDrag('ellipse', [50, 300], [-200, 310], true, PAGE)).toEqual({ x: 0, y: 300, width: 50, height: 50 });
     // Room to spare changes nothing.
-    expect(shapeFromDrag('rect', [100, 100], [180, 130], true, [612, 792])).toEqual({ x: 100, y: 100, width: 80, height: 80 });
+    expect(shapeFromDrag('rect', [100, 100], [180, 130], true, PAGE)).toEqual({ x: 100, y: 100, width: 80, height: 80 });
+  });
+
+  it('with Shift and room that runs past the page, as there is while preparing, makes the square or the line as big as that room allows', () => {
+    // A page's width clear of a page 612 by 792, every way.
+    const reach = { left: -612, top: -792, width: 1836, height: 2376 };
+    expect(shapeFromDrag('rect', [100, 730], [400, 760], true, reach)).toEqual({ x: 100, y: 730, width: 300, height: 300 });
+    // 712 of room to the left of 100, and plenty below.
+    expect(shapeFromDrag('ellipse', [100, 300], [-2000, 310], true, reach)).toEqual({ x: -612, y: 300, width: 712, height: 712 });
+    expect(shapeFromDrag('line', [500, 100], [900, 100], true, reach)).toEqual({ x: 500, y: 100, width: 400, height: 0 });
+    // Up to the left at 45 degrees from (100, 100): it leaves the room 712 along, at the left.
+    expect(shapeFromDrag('line', [100, 100], [-1900, -1900], true, reach)).toEqual({ x: 100, y: 100, width: -712, height: -712 });
   });
 
   it('with Shift and room to keep to, stops a line where it leaves the room, without turning it', () => {
     // Down to the right at 45 degrees from 20 above the bottom: it stops 20 along and 20 down.
-    expect(shapeFromDrag('line', [100, 772], [300, 960], true, [612, 792])).toEqual({ x: 100, y: 772, width: 20, height: 20 });
+    expect(shapeFromDrag('line', [100, 772], [300, 960], true, PAGE)).toEqual({ x: 100, y: 772, width: 20, height: 20 });
     // Level, off the right.
-    expect(shapeFromDrag('line', [500, 100], [900, 104], true, [612, 792])).toEqual({ x: 500, y: 100, width: 112, height: 0 });
+    expect(shapeFromDrag('line', [500, 100], [900, 104], true, PAGE)).toEqual({ x: 500, y: 100, width: 112, height: 0 });
     // Room to spare changes nothing.
-    expect(shapeFromDrag('line', [100, 100], [200, 100], true, [612, 792])).toEqual({ x: 100, y: 100, width: 100, height: 0 });
+    expect(shapeFromDrag('line', [100, 100], [200, 100], true, PAGE)).toEqual({ x: 100, y: 100, width: 100, height: 0 });
   });
 
   it('with Shift and room to keep to, runs a line along the limit of the room it starts on, whichever way it goes', () => {
-    const room = [612, 400] as const;
+    const size = [612, 400] as const;
+    const room = { left: 0, top: 0, width: size[0], height: size[1] };
     // Far enough that the stray digits a turn leaves in a level line's height are not lost in the sum.
     const far = 300;
     const ways = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]] as const;
@@ -90,8 +105,8 @@ describe('shapeFromDrag', () => {
         // As long as the drag, or as much of that as is in the room: none of it, for one that sets off out of the room from its limit.
         const share = Math.min(
           1,
-          across > 0 ? (room[0] - start[0]) / far : across < 0 ? start[0] / far : 1,
-          down > 0 ? (room[1] - start[1]) / far : down < 0 ? start[1] / far : 1,
+          across > 0 ? (size[0] - start[0]) / far : across < 0 ? start[0] / far : 1,
+          down > 0 ? (size[1] - start[1]) / far : down < 0 ? start[1] / far : 1,
         );
         expect(line.width, about).toBeCloseTo(across * far * share, 1);
         expect(line.height, about).toBeCloseTo(down * far * share, 1);
@@ -100,7 +115,7 @@ describe('shapeFromDrag', () => {
     // Level along the bottom of the room, and back along it.
     expect(shapeFromDrag('line', [400, 400], [100, 400], true, room)).toEqual({ x: 400, y: 400, width: -300, height: 0 });
     expect(shapeFromDrag('line', [100, 400], [400, 400], true, room)).toEqual({ x: 100, y: 400, width: 300, height: 0 });
-    expect(shapeFromDrag('line', [611.99, 300], [0, 300], true, [612, 300])).toEqual({ x: 611.99, y: 300, width: -611.99, height: 0 });
+    expect(shapeFromDrag('line', [611.99, 300], [0, 300], true, { left: 0, top: 0, width: 612, height: 300 })).toEqual({ x: 611.99, y: 300, width: -611.99, height: 0 });
   });
 
   it('puts both ends of the drag on the hundredths of a point, so a shape dragged to a place ends on it', () => {

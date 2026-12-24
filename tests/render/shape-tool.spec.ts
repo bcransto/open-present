@@ -152,8 +152,26 @@ test.describe('the Shape tool', () => {
     expect(place.height).toBeCloseTo(160, 0);
   });
 
-  test('a shape cannot be drawn past the edge of the page', async ({ page }) => {
-    const size = (await sheet(page).boundingBox())!;
+  test('a shape that is started on the page can be drawn out past its edge', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 100], [-80, -60]);
+
+    const place = await placeOf(page, shapes(page));
+    expect(place.x).toBeCloseTo(-80, 0);
+    expect(place.y).toBeCloseTo(-60, 0);
+    expect(place.width).toBeCloseTo(180, 0);
+    expect(place.height).toBeCloseTo(160, 0);
+  });
+
+  test('a press on the grey round the page draws nothing', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [-10, 100], [200, 300]);
+    await expect(shapes(page)).toHaveCount(0);
+    await expectTool(page, 'Shape');
+  });
+
+  test('while teaching, a shape cannot be drawn past the edge of the page', async ({ page }) => {
+    await teach(page);
     await page.keyboard.press('u');
     await drag(page, [100, 100], [-80, -60]);
 
@@ -162,7 +180,6 @@ test.describe('the Shape tool', () => {
     expect(place.y).toBeCloseTo(0, 0);
     expect(place.width).toBeCloseTo(100, 0);
     expect(place.height).toBeCloseTo(100, 0);
-    expect(place.x + place.width).toBeLessThan(size.width);
   });
 });
 

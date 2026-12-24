@@ -1307,32 +1307,44 @@ describe('a polygon, from steps', () => {
     expect(polygons(context)[0]).toMatchObject({ layer: 'class', points: [[200, 200], [300, 300], [100, 300]] });
   });
 
-  it('with a number of sides is drawn as a drag from one corner of the box to the other draws it: in the part of the box that is on the page', () => {
+  it('with a number of sides is drawn as a drag from one corner of the box to the other draws it: in the part of the box where there is room to draw', () => {
     const context = fresh();
     runSteps(context, [
       { do: 'addPolygon', sides: 3, box: { x: 560, y: 100, width: 100, height: 100 } },
       // A box given from its far corner is the same drag the other way.
       { do: 'addPolygon', sides: 3, box: { x: 300, y: 170, width: -200, height: -120 } },
+      { do: 'addPolygon', sides: 3, box: { x: 560, y: 100, width: 100, height: 100 }, inClass: true },
+      { do: 'addPolygon', sides: 3, box: { x: 1200, y: 100, width: 100, height: 100 } },
     ]);
-    // Fitted to what is left of the box, not squashed corner by corner against the edge.
-    expect(polygons(context)[0]!.points).toEqual([[586, 100], [612, 200], [560, 200]]);
+    // While preparing, a polygon can be drawn out past the edge of the page, which is 612 across.
+    expect(polygons(context)[0]!.points).toEqual([[610, 100], [660, 200], [560, 200]]);
     expect(polygons(context)[1]!.points).toEqual([[200, 50], [300, 170], [100, 170]]);
+    // While teaching it is fitted to what is left of the box on the page, not squashed corner by corner against the edge.
+    expect(polygons(context)[2]!.points).toEqual([[586, 100], [612, 200], [560, 200]]);
+    // And while preparing to what is left of it no more than a page's width clear of the page, which is 1224 across.
+    expect(polygons(context)[3]!.points).toEqual([[1212, 100], [1224, 200], [1200, 200]]);
   });
 
   it('with a number of sides is refused in a box a drag would draw nothing in: one with no width or no height, or too small to be meant', () => {
     const attempt = (box: object) => () => runSteps(fresh(), [{ do: 'addPolygon', sides: 6, box } as Step]);
-    const refusal = 'Step 1 (addPolygon) could not be done. A drag draws no polygon in that box: it has no width or no height on the page, or is under 3 points both ways.';
+    const refusal = 'Step 1 (addPolygon) could not be done. A drag draws no polygon in that box: it has no width or no height where there is room to draw, or is under 3 points both ways.';
     expect(attempt({ x: 100, y: 100, width: 0, height: 100 })).toThrow(refusal);
     expect(attempt({ x: 100, y: 100, width: 100, height: 0 })).toThrow(refusal);
     expect(attempt({ x: 100, y: 100, width: 2, height: 2 })).toThrow(refusal);
-    // Wholly off the side of the page, nothing of it is left.
-    expect(attempt({ x: 700, y: 100, width: 100, height: 100 })).toThrow(refusal);
+    // Wholly out of reach of the page, nothing of it is left. Nor is there of one drawn in class that is wholly off the page.
+    expect(attempt({ x: 1300, y: 100, width: 100, height: 100 })).toThrow(refusal);
+    expect(() => runSteps(fresh(), [{ do: 'addPolygon', sides: 6, box: { x: 700, y: 100, width: 100, height: 100 }, inClass: true }])).toThrow(refusal);
   });
 
-  it('has its corners kept on the page and tidied as the app tidies them', () => {
+  it('has its corners kept where one can be drawn, and tidied as the app tidies them', () => {
     const context = fresh();
-    runSteps(context, [{ do: 'addPolygon', points: [[100.004, 100], [100, 100], [900, 100], [150, 180]] }]);
-    expect(polygons(context)[0]!.points).toEqual([[100, 100], [612, 100], [150, 180]]);
+    runSteps(context, [
+      { do: 'addPolygon', points: [[100.004, 100], [100, 100], [5000, 100], [150, 180]] },
+      { do: 'addPolygon', points: [[100.004, 100], [100, 100], [5000, 100], [150, 180]], inClass: true },
+    ]);
+    // No more than a page's width clear of the page while preparing, and on the page while teaching.
+    expect(polygons(context)[0]!.points).toEqual([[100, 100], [1224, 100], [150, 180]]);
+    expect(polygons(context)[1]!.points).toEqual([[100, 100], [612, 100], [150, 180]]);
   });
 
   it('has nothing to do, and uses up no id, for fewer than three corners, as in the app', () => {
