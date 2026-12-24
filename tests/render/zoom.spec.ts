@@ -399,6 +399,68 @@ test.describe('a zoomed page', () => {
     await expect(viewport(page)).not.toHaveClass(/is-space-held/);
   });
 
+  test('is not moved by Space once teaching has begun, though Space is still held from before', async ({ page }) => {
+    await page.mouse.move(...(await middleOfArea(page)));
+    await page.keyboard.down('Space');
+    await expect(viewport(page)).toHaveClass(/is-space-held/);
+    await teach(page);
+    const at = await middleOfArea(page);
+    const cursor = (): Promise<string> => sheet(page).evaluate((paper) => getComputedStyle(paper).cursor);
+    expect(await cursor()).not.toBe('grab');
+    // A portrait page scrolls while teaching, so a drag that moved the page would show.
+    await page.mouse.move(...at);
+    await page.mouse.down();
+    await page.mouse.move(at[0], at[1] - 120, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+    expect(await scrolled(page)).toEqual([0, 0]);
+  });
+
+  test('goes on being moved to the lift when Space is let go part way, and then is not', async ({ page }) => {
+    await zoomTo(page, 150);
+    await page.keyboard.press('b');
+    const before = await scrolled(page);
+    const at = await middleOfArea(page);
+    await page.mouse.move(...at);
+    await page.keyboard.down('Space');
+    await page.mouse.down();
+    await page.mouse.move(at[0] - 30, at[1] - 20, { steps: 3 });
+    await page.keyboard.up('Space');
+    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+    await page.mouse.move(at[0] - 70, at[1] - 50, { steps: 3 });
+    await page.mouse.up();
+    expect(await scrolled(page)).toEqual([before[0] + 70, before[1] + 50]);
+    await expect(viewport(page)).not.toHaveClass(/is-panning/);
+    await expect(page.locator('.op-ink')).toHaveCount(0);
+
+    // The next drag is the pen's.
+    await page.mouse.move(...at);
+    await page.mouse.down();
+    await page.mouse.move(at[0] + 40, at[1] + 10, { steps: 3 });
+    await page.mouse.up();
+    await expect(page.locator('.op-ink')).toHaveCount(1);
+    expect(await scrolled(page)).toEqual([before[0] + 70, before[1] + 50]);
+  });
+
+  test('is not left being moved when the window loses the keyboard with Space held', async ({ page }) => {
+    await zoomTo(page, 150);
+    await page.keyboard.press('b');
+    const before = await scrolled(page);
+    const at = await middleOfArea(page);
+    await page.mouse.move(...at);
+    await page.keyboard.down('Space');
+    await expect(viewport(page)).toHaveClass(/is-space-held/);
+    // Another window comes to the front: Space let go there is never heard here.
+    await page.evaluate(() => void window.dispatchEvent(new Event('blur')));
+    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+    await page.mouse.down();
+    await page.mouse.move(at[0] + 40, at[1] + 10, { steps: 3 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+    expect(await scrolled(page)).toEqual(before);
+    await expect(page.locator('.op-ink')).toHaveCount(1);
+  });
+
   test('is not moved by Space while a text box is typed in, where it is a space', async ({ page }) => {
     await zoomTo(page, 150);
     await bringToMiddle(page, 300, 200);

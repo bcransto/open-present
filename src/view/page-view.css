@@ -125,12 +125,12 @@
   cursor: grabbing;
 }
 
-/* With Space held a drag moves the page whatever the tool, and whatever is under the pointer. */
-.op-viewport.is-space-held :is(.op-ground, .op-ground *) {
+/* With Space held while preparing, a drag moves the page whatever the tool, and whatever is under the pointer. */
+.op-viewport[data-mode='prep'].is-space-held :is(.op-ground, .op-ground *) {
   cursor: grab !important;
 }
 
-.op-viewport.is-space-held.is-panning :is(.op-ground, .op-ground *) {
+.op-viewport[data-mode='prep'].is-space-held.is-panning :is(.op-ground, .op-ground *) {
   cursor: grabbing !important;
 }
 

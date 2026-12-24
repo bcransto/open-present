@@ -242,8 +242,10 @@ export class Workbench {
 
     // Stops the press from starting a text selection or moving keyboard focus.
     event.preventDefault();
-    // With Space held the press moves the page, and is no tool's, no drawing's and not the cover's.
-    const gesture = this.#spaceHeld ? this.#hand.pointerDown(this.#pointer(event)) : this.#press(event);
+    // With Space held while preparing the press moves the page, and is no tool's and no drawing's. Space still held
+    // from before teaching began is nothing there.
+    const moves = this.#spaceHeld && this.#workspace.mode === 'prep';
+    const gesture = moves ? this.#hand.pointerDown(this.#pointer(event)) : this.#press(event);
     if (gesture) this.#follow(event, gesture);
   };
 
