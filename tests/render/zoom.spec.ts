@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { addAsset, readLessonFile, writeLessonFile } from '../../src/format';
-import type { AssetMap, ImageObject, Lesson, LessonObject, ShapeObject } from '../../src/format';
+import type { AssetMap, ImageObject, InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { quartersPng } from '../helpers/picture-files';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
 import { counter, dragOnPage, expectTool, layerRow, layers, openLessonFile, picturesDrawn, pointOnScreen, prep, selectedIds, sheet, teach, toolButton, viewport } from './helpers/page';
@@ -25,17 +25,19 @@ const rect = (id: string, x: number, y: number, width: number, height: number, l
 /**
  * Two pages. The first is portrait: a box `o1` near the top, a box `o2` down
  * and right of it, a picture `o3` below, and a box `o4` that hangs half off
- * the left edge. No two of them line up. The second is landscape, with one box.
+ * the left edge. No two of them line up. The second is landscape, with one
+ * box and one level stroke of ink, `o7`, from 350 to 450 across.
  */
 function lesson(png: string): Lesson {
   const picture: ImageObject = { id: 'o3', type: 'image', layer: 'middle', z: 3, x: 60, y: 420, width: 200, height: 150, asset: png };
+  const stroke: InkObject = { id: 'o7', type: 'ink', layer: 'upper', z: 0, color: '#1c2530', width: 6, points: Array.from({ length: 21 }, (_, step) => [350 + step * 5, 300, 0.5]) };
   return {
     format: 'openpresent',
     formatVersion: 2,
     title: 'Zoom',
     pages: [
       { id: 'p1', size: [612, 792], background: null, objects: [rect('o1', 100, 100, 120, 50, 'A'), rect('o2', 300, 300, 80, 60, 'B'), picture, rect('o4', -60, 200, 120, 50, 'Half')] },
-      { id: 'p2', size: [792, 612], background: null, objects: [rect('o6', 100, 100, 120, 50, 'Wide')] },
+      { id: 'p2', size: [792, 612], background: null, objects: [rect('o6', 100, 100, 120, 50, 'Wide'), stroke] },
     ],
   };
 }
@@ -305,6 +307,17 @@ test.describe('a pinch on the trackpad', () => {
     await expect(percent(page)).toHaveText('100%');
     await expect(viewport(page)).not.toHaveAttribute('data-zoomed');
     await expect(zoomButton(page, 'Fit')).toBeDisabled();
+  });
+
+  test('on a landscape page zooms about the pointer too', async ({ page }) => {
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    const at = await pointOnScreen(page, 600, 450);
+    await pinch(page, at, -20, 4);
+    await expect(percent(page)).toHaveText('223%');
+    const under = await pagePointAt(page, ...at);
+    expect(under[0]).toBeCloseTo(600, 0);
+    expect(under[1]).toBeCloseTo(450, 0);
   });
 
   test('over a panel, the top bar or the zoom control zooms nothing, and is not left to the browser there either', async ({ page }) => {
@@ -633,6 +646,45 @@ for (const zoom of [150, 50]) {
       const picture = (await objectsNow(page)).find((each) => each.id === 'o3') as ImageObject;
       expect(Math.round(picture.width)).toBe(100);
       expect(picture.crop!.width).toBeCloseTo(0.5, 2);
+    });
+
+    test('a shape is drawn from where the pointer pressed to where it lifted', async ({ page }) => {
+      await page.keyboard.press('u');
+      await dragOnPage(page, [[300, 150], [400, 220]]);
+      const drawn = (await objectsNow(page)).at(-1) as ShapeObject;
+      expect([drawn.x, drawn.y, drawn.width, drawn.height].map(Math.round)).toEqual([300, 150, 100, 70]);
+    });
+
+    test('a new text box starts where the page was clicked', async ({ page }) => {
+      await page.keyboard.press('t');
+      await page.mouse.click(...(await pointOnScreen(page, 300, 200)));
+      await page.keyboard.type('Here');
+      await page.keyboard.press('Escape');
+      const typed = (await objectsNow(page)).at(-1) as TextObject;
+      expect(typed.text).toBe('Here');
+      // Its left edge at the click, and its first line level with it.
+      expect(Math.abs(typed.x - 300)).toBeLessThan(1);
+      expect(typed.y).toBeLessThan(200);
+      expect(typed.y).toBeGreaterThan(200 - typed.fontSize * 1.25);
+    });
+
+    test('the eraser rubs out the ink under the pointer and no other', async ({ page }) => {
+      await page.keyboard.press('ArrowRight');
+      await expect(counter(page)).toHaveText('2 / 2');
+      await bringToMiddle(page, 400, 300);
+      await page.keyboard.press('e');
+      // Down through the stroke at 400 across, where it runs level from 350 to 450.
+      await dragOnPage(page, [[400, 270], [400, 330]]);
+      const left = (await objectsNow(page, 2)).filter((each) => each.type === 'ink') as InkObject[];
+      expect(left).toHaveLength(2);
+      const ends = left.map((piece) => [Math.min(...piece.points.map(([x]) => x)), Math.max(...piece.points.map(([x]) => x))]).sort((a, b) => a[0]! - b[0]!);
+      expect(ends[0]![0]).toBe(350);
+      expect(ends[1]![1]).toBe(450);
+      // The gap is about the place the eraser went through, and as wide as the eraser is whatever the zoom.
+      const gap = [ends[0]![1]!, ends[1]![0]!];
+      expect(Math.abs((gap[0]! + gap[1]!) / 2 - 400)).toBeLessThan(2);
+      expect(gap[1]! - gap[0]!).toBeGreaterThan(4);
+      expect(gap[1]! - gap[0]!).toBeLessThan(60);
     });
 
     test('a pen stroke is drawn under the pointer', async ({ page }) => {

@@ -539,6 +539,30 @@ test.describe('placing an item', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
+  test('dragged onto a page that is zoomed and scrolled lands with its middle under the pointer', async ({ page }) => {
+    const box: ShapeObject = { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', x: 0, y: 0, width: 60, height: 40, fill: '#fdf0c4', stroke: null, strokeWidth: 0 };
+    const lesson: Lesson = { format: 'openpresent', formatVersion: 2, title: 'Small box', pages: [{ id: 'p1', size: [61, 41], background: null, objects: [box] }] };
+    await writeFolderFile(page, FOLDER, 'Small box.op', writeLessonFile({ lesson, assets: new Map() }));
+    await comeBack(page);
+    // Half as big again as fitted, and moved across and down.
+    const zoom = page.getByRole('group', { name: 'Zoom' });
+    await zoom.getByRole('button', { name: 'Zoom in' }).click();
+    await zoom.getByRole('button', { name: 'Zoom in' }).click();
+    await expect(zoom.locator('.percent')).toHaveText('150%');
+    await page.locator('.op-viewport').evaluate((area) => area.scrollBy(40, 60));
+
+    const from = (await item(page, 'Small box').boundingBox())!;
+    const to = await pointOnScreen(page, 300, 250);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 5 });
+    await page.mouse.up();
+    await expect(onPage(page)).toHaveCount(1);
+    const [placed] = (await savedLesson(page, 'Shelf')).lesson.pages[1]!.objects as [ShapeObject];
+    expect(Math.abs(placed.x - (300 - 30))).toBeLessThan(1);
+    expect(Math.abs(placed.y - (250 - 20))).toBeLessThan(1);
+  });
+
   test('made elsewhere with something hanging off its page is pictured as far as the page’s edge, as a page is while teaching', async ({ page }) => {
     // A small page, drawn a pixel to the point, with a red box that hangs over its right edge and its bottom.
     const box: ShapeObject = { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', x: 40, y: 10, width: 200, height: 100, fill: '#c0392b', stroke: null, strokeWidth: 0 };
