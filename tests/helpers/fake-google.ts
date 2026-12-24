@@ -40,6 +40,8 @@ export interface FakeFile {
   createdTime: string;
   /** Whose it is, when it is not the teacher's own: someone else's, shared with them. */
   owner?: string;
+  /** Set false for a file the teacher may look at and not change, as one shared with them to view. */
+  canEdit?: boolean;
 }
 
 /** What the fake can be told to do in place of answering a request as Drive would. */
@@ -98,7 +100,10 @@ function detailsOf(file: FakeFile, fields: string[]): Record<string, unknown> {
   if (file.driveId) all.driveId = file.driveId;
   // A file in a shared drive is the drive's, and one shared with the teacher is its owner's.
   all.ownedByMe = !file.owner && !file.driveId;
-  return Object.fromEntries(Object.entries(all).filter(([key]) => fields.includes(key)));
+  const given = Object.fromEntries(Object.entries(all).filter(([key]) => fields.includes(key)));
+  // What the teacher may do with it, of which one part is asked for as `capabilities/canEdit`.
+  if (fields.includes('capabilities/canEdit')) given.capabilities = { canEdit: file.canEdit !== false };
+  return given;
 }
 
 /** The fields asked for of files in a list, as `nextPageToken,files(id,name)` asks them. */
@@ -225,6 +230,11 @@ export class FakeGoogle {
     this.access.set(token, Date.now() + this.accessSeconds * 1000);
     this.issued.push(token);
     return token;
+  }
+
+  /** Whether Google would take this access token now. */
+  takes(token: string): boolean {
+    return (this.access.get(token) ?? 0) >= Date.now();
   }
 
   /** Turns down every access token given out so far, as Google does once they have run out. */
@@ -525,6 +535,8 @@ export class FakeGoogle {
         if (method === 'PATCH') {
           const file = seen(fileIdIn());
           if (!file) return failed(404, 'notFound');
+          // A file the teacher may only look at is not saved over.
+          if (file.canEdit === false) return failed(403, 'insufficientFilePermissions');
           session.fileId = file.id;
         } else {
           const meta = JSON.parse(new TextDecoder().decode(body)) as { id?: string; name?: string; parents?: string[]; mimeType?: string; appProperties?: Record<string, string> };
