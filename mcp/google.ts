@@ -43,8 +43,9 @@ export const GOOGLE: Endpoints = {
   drive: 'https://www.googleapis.com',
 };
 
-/** Where the sign-in is kept if no other file is named: outside the repository, in the account of whoever runs the server. */
-export const SIGN_IN_FILE = join(homedir(), 'Library', 'Application Support', 'OpenPresent', 'mcp-google-sign-in.json');
+/** Where the sign-in is kept, in a home folder, if no other file is named: outside the repository, in the account of whoever runs the server. */
+export const signInFileIn = (home: string): string => join(home, 'Library', 'Application Support', 'OpenPresent', 'mcp-google-sign-in.json');
+export const SIGN_IN_FILE = signInFileIn(homedir());
 
 /** The sign-in the server keeps: the client it signs in as, and the standing permission it was given. */
 export interface SignIn {

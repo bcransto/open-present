@@ -30,6 +30,7 @@ import { AccessCheck } from './access.ts';
 import { movedIntoPlace, writtenBeside } from './beside.ts';
 import { SERVICE_ONLY_OPTIONS, STOPPING_DEFAULTS, folderIdOf, publicHostOf, withDashedFolder } from './command.ts';
 import { isDriveId } from './drive-store.ts';
+import { signInFileIn } from './google.ts';
 
 /** The agent's name in launchd. */
 export const LABEL = 'org.openpresent.mcp-server';
@@ -61,7 +62,7 @@ export function placesOf(home: string) {
   return {
     copy: join(support, 'mcp-server'),
     agent: join(home, 'Library', 'LaunchAgents', `${LABEL}.plist`),
-    signIn: join(support, 'mcp-google-sign-in.json'),
+    signIn: signInFileIn(home),
     changes: join(support, 'lesson-changes.log'),
     logs,
     log: join(logs, 'mcp-server.log'),
