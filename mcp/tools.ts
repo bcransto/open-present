@@ -151,6 +151,9 @@ function stepsShape(limits: Limits, fewest: number): Shape {
   };
 }
 
+/** Whether two lessons are the same bytes, asked of them as they lie: no copy is made, as each may be as large as the server saves. */
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(b);
+
 const json = (value: unknown): CallToolResult['content'][number] => ({ type: 'text', text: JSON.stringify(value) });
 const refused = (words: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: words }] });
 
@@ -373,7 +376,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
       fitToSave(outcome.saved);
       // Steps that leave the lesson as it was have nothing to save: no store is asked, as one that was could not
       // always tell a save of the same bytes from none, and nothing is logged.
-      if (Buffer.from(outcome.saved).equals(Buffer.from(read.bytes))) {
+      if (sameBytes(outcome.saved, read.bytes)) {
         const notes: CallToolResult['content'] = [{ type: 'text', text: `The steps left ${read.name} as it was, so nothing was saved.` }];
         if (asked) notes.push(...(await drawn(outcome.saved, asked, ask)));
         return { content: [json({ id, name: read.name, revision, steps: outcome.steps, lesson: outcome.lesson }), ...notes] };
