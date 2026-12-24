@@ -1,5 +1,6 @@
 import type { PageView } from '../view/page-view';
 import { NO_PRESSURE } from '../model';
+import { isScreenOpen, isTextTarget } from '../text-target';
 import { Carry } from './carry';
 import { CoverDrag } from './cover';
 import { EdgeScroller } from './edge-scroller';
@@ -38,6 +39,11 @@ import type { Drawing, Gesture, PagePointer, Tool, ToolId, Workspace } from './t
  * It scrolls the page under a drag held near the top or bottom of the page
  * area, for the gestures that ask for it: see `Gesture.scrollsAtEdge`.
  *
+ * While a lesson is prepared, a drag with Space held moves the page about in
+ * its area, whatever the tool, as the Hand tool's drag does. Space is taken
+ * for that only while the pointer is over the page area, and never while
+ * text is being typed, when it is a space.
+ *
  * And it moves the selection with the arrow keys. A key held down repeats,
  * and each repeat moves it further. As with a drag, nothing reaches the
  * lesson until the key is let go: then the whole move is one step.
@@ -66,6 +72,10 @@ export class Workbench {
    */
   #endedByPress = false;
   readonly #edge: EdgeScroller;
+  /** What a drag with Space held goes to, whatever the tool. */
+  readonly #hand: Tool;
+  /** True while Space is held to move the page by. */
+  #spaceHeld = false;
   /** The selection being moved with the arrow keys, until the key is let go. */
   #nudging: Carry | null = null;
 
@@ -73,6 +83,7 @@ export class Workbench {
     this.#workspace = workspace;
     this.#view = view;
     this.#editing = new TextEditing(workspace, view);
+    this.#hand = new HandTool(view);
     this.#tools = {
       select: new SelectTool(workspace, view, this.#editing),
       text: new TextTool(workspace, this.#editing),
@@ -80,7 +91,7 @@ export class Workbench {
       pen: new PenTool(workspace, view, 'pen'),
       highlighter: new PenTool(workspace, view, 'highlighter'),
       eraser: new EraserTool(workspace, view),
-      hand: new HandTool(view),
+      hand: this.#hand,
     };
     this.#tap = new TapTool(workspace, view);
     this.#cover = new CoverDrag(workspace, view);
@@ -88,6 +99,9 @@ export class Workbench {
 
     view.viewport.addEventListener('pointerdown', this.#onPointerDown);
     view.viewport.addEventListener('dblclick', this.#onDoubleClick);
+    window.addEventListener('keydown', this.#onKeyDown);
+    window.addEventListener('keyup', this.#onKeyUp);
+    window.addEventListener('blur', this.#letGoOfSpace);
   }
 
   destroy(): void {
@@ -96,7 +110,42 @@ export class Workbench {
     this.cancelGesture();
     this.#view.viewport.removeEventListener('pointerdown', this.#onPointerDown);
     this.#view.viewport.removeEventListener('dblclick', this.#onDoubleClick);
+    window.removeEventListener('keydown', this.#onKeyDown);
+    window.removeEventListener('keyup', this.#onKeyUp);
+    window.removeEventListener('blur', this.#letGoOfSpace);
+    this.#letGoOfSpace();
   }
+
+  /**
+   * Space going down. It is taken to move the page by while a lesson is
+   * prepared and the pointer is over the page area, and then it does nothing
+   * else: it scrolls nothing, and presses no button that has the keyboard.
+   * Anywhere else, and while text is typed or a screen is open, it is left alone.
+   */
+  #onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== ' ') return;
+    if (!this.#spaceHeld) {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (this.#workspace.mode !== 'prep' || this.#editing.element || isTextTarget(event.target) || isScreenOpen()) return;
+      if (!this.#view.viewport.matches(':hover')) return;
+      this.#spaceHeld = true;
+      this.#view.viewport.classList.add('is-space-held');
+    }
+    event.preventDefault();
+  };
+
+  #onKeyUp = (event: KeyboardEvent): void => {
+    if (event.key !== ' ' || !this.#spaceHeld) return;
+    // A button that has the keyboard is pressed by Space coming up. Not by this one.
+    event.preventDefault();
+    this.#letGoOfSpace();
+  };
+
+  /** Space is up, or may be: a key let go while another window had the keyboard is never heard. A drag it began goes on to its lift. */
+  #letGoOfSpace = (): void => {
+    this.#spaceHeld = false;
+    this.#view.viewport.classList.remove('is-space-held');
+  };
 
   /**
    * Drops the gesture under way, if there is one, and the drawing under way
@@ -160,7 +209,8 @@ export class Workbench {
 
     // Stops the press from starting a text selection or moving keyboard focus.
     event.preventDefault();
-    const gesture = this.#press(event);
+    // With Space held the press moves the page, and is no tool's, no drawing's and not the cover's.
+    const gesture = this.#spaceHeld ? this.#hand.pointerDown(this.#pointer(event)) : this.#press(event);
     if (gesture) this.#follow(event, gesture);
   };
 

@@ -116,12 +116,22 @@
   cursor: cell;
 }
 
-.op-viewport[data-tool='hand'] .op-page {
+/* The Hand tool takes hold of the grey round the page too, which a zoomed page has plenty of. */
+.op-viewport[data-tool='hand'] .op-ground {
   cursor: grab;
 }
 
-.op-viewport[data-tool='hand'].is-panning .op-page {
+.op-viewport[data-tool='hand'].is-panning .op-ground {
   cursor: grabbing;
+}
+
+/* With Space held a drag moves the page whatever the tool, and whatever is under the pointer. */
+.op-viewport.is-space-held :is(.op-ground, .op-ground *) {
+  cursor: grab !important;
+}
+
+.op-viewport.is-space-held.is-panning :is(.op-ground, .op-ground *) {
+  cursor: grabbing !important;
 }
 
 /* An object that is turned is turned about its own top-left corner, which is

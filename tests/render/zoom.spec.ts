@@ -289,6 +289,45 @@ test.describe('a zoomed page', () => {
     expect(room[1]).toBeCloseTo(size.height * 4, 0);
   });
 
+  test('is moved by a drag with Space held, whatever the tool, and nothing is drawn or picked up', async ({ page }) => {
+    await zoomTo(page, 150);
+    await bringToMiddle(page, 160, 125);
+    for (const key of ['b', 'v', 'u']) {
+      await page.keyboard.press(key);
+      const before = await scrolled(page);
+      const at = await pointOnScreen(page, 160, 125);
+      await page.mouse.move(...at);
+      await page.keyboard.down('Space');
+      await expect(viewport(page)).toHaveClass(/is-space-held/);
+      await page.mouse.down();
+      await page.mouse.move(at[0] - 80, at[1] - 60, { steps: 4 });
+      await page.mouse.up();
+      await page.keyboard.up('Space');
+      await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+      expect(await scrolled(page), key).toEqual([before[0] + 80, before[1] + 60]);
+      await bringToMiddle(page, 160, 125);
+    }
+    await expect(page.locator('.op-ink')).toHaveCount(0);
+    await expect(page.locator('.op-shape')).toHaveCount(3);
+    expect(await placed(page, 'o1')).toMatchObject({ x: 100, y: 100 });
+
+    // With Space let go, the tool is the tool again.
+    await page.keyboard.press('b');
+    await dragOnPage(page, [[150, 200], [200, 220]]);
+    await expect(page.locator('.op-ink')).toHaveCount(1);
+  });
+
+  test('is not moved by Space while a text box is typed in, where it is a space', async ({ page }) => {
+    await zoomTo(page, 150);
+    await bringToMiddle(page, 300, 200);
+    await page.keyboard.press('t');
+    await page.mouse.click(...(await pointOnScreen(page, 300, 200)));
+    await page.keyboard.type('a b');
+    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.op-text')).toHaveText('a b');
+  });
+
   test('keeps its zoom when the page is turned, with the same part of the page in the middle', async ({ page }) => {
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText('2 / 2');
