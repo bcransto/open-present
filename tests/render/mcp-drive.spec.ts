@@ -126,6 +126,7 @@ test('lists, describes, draws, changes and creates the lessons in the folder in 
 
 test('downloads a lesson once for the calls that follow one another on it, and again once it has changed, with the same answers', async () => {
   const describe = async (): Promise<string> => textOf(await call('describe_lesson', { lesson: energy }));
+  const held = google.files.get(energy)!.revisions.at(-1)!.bytes;
   const first = await describe();
   const downloads = google.count('media');
   await call('draw_pages', { lesson: energy, pages: [1] });
@@ -138,9 +139,10 @@ test('downloads a lesson once for the calls that follow one another on it, and a
   await call('change_lesson', { lesson: energy, revision: tried.revision, steps: [{ do: 'addBlankPage' }] });
   const changed = await describe();
   expect(changed).not.toBe(first);
-  google.saveElsewhere(energy, google.files.get(secret)!.revisions[0]!.bytes);
-  expect(JSON.parse(await describe()).revision).toBe(await revisionOf(energy));
-  expect(await describe()).not.toBe(changed);
+  expect(await describe()).toBe(changed);
+  // The app puts back what it held, which the tests after this one go on from: no longer what was read last, it is downloaded.
+  google.saveElsewhere(energy, held);
+  expect(await describe()).toBe(first);
   expect(google.count('media')).toBe(downloads + 2);
 });
 
