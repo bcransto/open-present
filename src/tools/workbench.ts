@@ -76,6 +76,15 @@ export class Workbench {
   readonly #hand: Tool;
   /** True while Space is held to move the page by. */
   #spaceHeld = false;
+  /** True if the last thing heard from was a key, and not the pointer. */
+  #lastWasKey = false;
+  /**
+   * True while whatever has the keyboard was given it by the keyboard, since
+   * the pointer last pressed. The browser's own word for it, `:focus-visible`,
+   * will not do: Chrome makes it so of a button a click left the keyboard
+   * with as soon as any key goes down, Space among them.
+   */
+  #keyboardLed = false;
   /** The selection being moved with the arrow keys, until the key is let go. */
   #nudging: Carry | null = null;
 
@@ -99,6 +108,9 @@ export class Workbench {
 
     view.viewport.addEventListener('pointerdown', this.#onPointerDown);
     view.viewport.addEventListener('dblclick', this.#onDoubleClick);
+    window.addEventListener('keydown', this.#noteKey, true);
+    window.addEventListener('pointerdown', this.#notePointer, true);
+    window.addEventListener('focusin', this.#noteFocus);
     window.addEventListener('keydown', this.#onKeyDown);
     window.addEventListener('keyup', this.#onKeyUp);
     window.addEventListener('blur', this.#letGoOfSpace);
@@ -110,23 +122,44 @@ export class Workbench {
     this.cancelGesture();
     this.#view.viewport.removeEventListener('pointerdown', this.#onPointerDown);
     this.#view.viewport.removeEventListener('dblclick', this.#onDoubleClick);
+    window.removeEventListener('keydown', this.#noteKey, true);
+    window.removeEventListener('pointerdown', this.#notePointer, true);
+    window.removeEventListener('focusin', this.#noteFocus);
     window.removeEventListener('keydown', this.#onKeyDown);
     window.removeEventListener('keyup', this.#onKeyUp);
     window.removeEventListener('blur', this.#letGoOfSpace);
     this.#letGoOfSpace();
   }
 
+  #noteKey = (): void => {
+    this.#lastWasKey = true;
+  };
+
+  #notePointer = (): void => {
+    this.#lastWasKey = false;
+    this.#keyboardLed = false;
+  };
+
+  /** The keyboard has gone to something: by the keyboard, if a key was the last thing heard from. */
+  #noteFocus = (): void => {
+    this.#keyboardLed = this.#lastWasKey;
+  };
+
   /**
    * Space going down. It is taken to move the page by while a lesson is
    * prepared and the pointer is over the page area, and then it does nothing
-   * else: it scrolls nothing, and presses no button that has the keyboard.
-   * Anywhere else, and while text is typed or a screen is open, it is left alone.
+   * else: it scrolls nothing, and presses no button that a click left the
+   * keyboard with. Anywhere else, and while text is typed or a screen is
+   * open, it is left alone. So it is for a control the keyboard was taken to
+   * by the keyboard, by Tab or an arrow: Space is how that is pressed,
+   * wherever the pointer happens to rest.
    */
   #onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== ' ') return;
     if (!this.#spaceHeld) {
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       if (this.#workspace.mode !== 'prep' || this.#editing.element || isTextTarget(event.target) || isScreenOpen()) return;
+      if (this.#keyboardLed && document.activeElement !== document.body) return;
       if (!this.#view.viewport.matches(':hover')) return;
       this.#spaceHeld = true;
       this.#view.viewport.classList.add('is-space-held');

@@ -371,6 +371,34 @@ test.describe('a zoomed page', () => {
     await expect(page.locator('.op-ink')).toHaveCount(1);
   });
 
+  test('is moved by Space after a tool was picked with the mouse, which leaves its button with the keyboard', async ({ page }) => {
+    await zoomTo(page, 150);
+    await toolButton(page, 'Pen').click();
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent)).toContain('Pen');
+    const before = await scrolled(page);
+    const at = await middleOfArea(page);
+    await page.mouse.move(...at);
+    await page.keyboard.down('Space');
+    await page.mouse.down();
+    await page.mouse.move(at[0] - 50, at[1] - 40, { steps: 3 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+    expect(await scrolled(page)).toEqual([before[0] + 50, before[1] + 40]);
+    await expect(page.locator('.op-ink')).toHaveCount(0);
+    await expectTool(page, 'Pen');
+  });
+
+  test('leaves Space to a control the keyboard was taken to, wherever the pointer rests', async ({ page }) => {
+    // Tab, from the button before it: the keyboard is on Zoom in, with its ring showing, and the pointer is over the page.
+    await page.mouse.move(...(await middleOfArea(page)));
+    await zoomButton(page, 'Zoom out').focus();
+    await page.keyboard.press('Tab');
+    await expect(zoomButton(page, 'Zoom in')).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(percent(page)).toHaveText('125%');
+    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+  });
+
   test('is not moved by Space while a text box is typed in, where it is a space', async ({ page }) => {
     await zoomTo(page, 150);
     await bringToMiddle(page, 300, 200);
