@@ -106,10 +106,10 @@ interface Failed {
 /** What Drive holds of a file once it was sent. */
 type Look = { file: DriveFile } | { gone: true } | Failed;
 
-/** That the server must be signed in again, if a sign-in was turned down. */
 /** The sign-in as the trouble: turned down by Google, or a file that cannot be used as it is. */
 type SignInTrouble = SignedOut | BadSignIn;
 const signInTrouble = (error: unknown): SignInTrouble | null => (error instanceof SignedOut || error instanceof BadSignIn ? error : null);
+/** That the server must be signed in again, if a sign-in was turned down. */
 const signingInAgain = (trouble: SignInTrouble | null): Told[] => (trouble ? [{ of: 'signIn', words: trouble.message, ...(trouble instanceof BadSignIn ? { file: true as const } : {}) }] : []);
 
 /**

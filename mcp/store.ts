@@ -110,6 +110,10 @@ export function checkNewName(name: string): void {
   if (Buffer.byteLength(name) > 255) throw new UsageError(`"${name}" is too long to be the name of a file.`);
 }
 
+/** A new name for a file being written beside a lesson, hidden and never one a lesson has; and what every such name is. */
+const savingName = (): string => `.${randomUUID()}.saving`;
+const SAVING = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.saving$/;
+
 /**
  * A folder on this Mac, given when the server starts, and its lesson files.
  *
@@ -121,10 +125,6 @@ export function checkNewName(name: string): void {
  * followed, and is written beside where it goes and then moved into place,
  * which replaces a link rather than writing through it.
  */
-/** A new name for a file being written beside a lesson, hidden and never one a lesson has; and what every such name is. */
-const savingName = (): string => `.${randomUUID()}.saving`;
-const SAVING = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.saving$/;
-
 export class FolderStore implements LessonStore {
   private readonly folder: string;
   readonly where: string;

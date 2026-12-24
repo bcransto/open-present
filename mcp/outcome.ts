@@ -10,7 +10,6 @@
  */
 import { Unavailable } from './store.ts';
 
-/** Something more of a saving that the caller is to know. */
 /**
  * Why it is not known: Drive could not be asked in time; the answer was lost
  * and then what the lesson held could not be looked at, or the lesson is no
@@ -21,6 +20,7 @@ import { Unavailable } from './store.ts';
  */
 export type NotKnownWhy = 'no answer' | 'not looked at' | 'gone' | 'versions unread' | 'not listed' | 'not under its id';
 
+/** Something more of a saving that the caller is to know. */
 export type Told =
   /** Another save came just before this one, and this one was saved over it. */
   | { of: 'cameBefore' }
