@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import { revealerLesson } from '../helpers/revealer';
 import { fakeDisk } from './helpers/disk';
-import { counter, expectTool, openLessonFile, placeOf, sheet, stroke, teach, toolButton, viewport } from './helpers/page';
+import { counter, expectTool, openLessonFile, placeOf, prep, sheet, stroke, teach, toolButton, viewport } from './helpers/page';
 
 /**
  * An Epson projector's pens reach the app as USB reports that Chrome reads,
@@ -46,6 +46,48 @@ async function fakeProjector(page: Page): Promise<void> {
     const tell = (name: string, event: unknown): void => {
       for (const listener of [...heardBy(name)]) (listener as (event: unknown) => void)(event);
     };
+    // What is listened for on the window and the document, by the app and the add-on alike, is counted too, and the
+    // channels open between windows: the add-on's share of them is what goes when it is turned off.
+    const onPage = new Map<EventTarget, Set<string>>([
+      [window, new Set()],
+      [document, new Set()],
+    ]);
+    const numbered = new WeakMap<object, number>();
+    let listenersSeen = 0;
+    const keyOf = (type: string, listener: object, options: unknown): string => {
+      if (!numbered.has(listener)) numbered.set(listener, (listenersSeen += 1));
+      const capture = typeof options === 'boolean' ? options : !!(options as { capture?: boolean } | undefined)?.capture;
+      return `${type} ${capture} ${numbered.get(listener)}`;
+    };
+    const { addEventListener, removeEventListener } = EventTarget.prototype;
+    EventTarget.prototype.addEventListener = function (type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+      const counted = onPage.get(this);
+      const signal = typeof options === 'object' ? options.signal : undefined;
+      if (counted && listener && !signal?.aborted) {
+        const key = keyOf(type, listener, options);
+        counted.add(key);
+        signal?.addEventListener('abort', () => counted.delete(key));
+      }
+      addEventListener.call(this, type, listener, options);
+    };
+    EventTarget.prototype.removeEventListener = function (type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
+      if (listener) onPage.get(this)?.delete(keyOf(type, listener, options));
+      removeEventListener.call(this, type, listener, options);
+    };
+    let channels = 0;
+    window.BroadcastChannel = class extends BroadcastChannel {
+      #open = true;
+      constructor(name: string) {
+        super(name);
+        channels += 1;
+      }
+      override close(): void {
+        if (this.#open) channels -= 1;
+        this.#open = false;
+        super.close();
+      }
+    };
+
     const pen = (reportId: number) => ({
       vendorId: 0x04b8,
       opened: false,
@@ -136,6 +178,8 @@ async function fakeProjector(page: Page): Promise<void> {
         listening: () => heardBy('usb connect').size > 0,
         /** How many listeners the app has on each of Chrome's parts, for each kind it has any for. */
         listeners: () => Object.fromEntries([...listening].filter(([, heard]) => heard.size > 0).map(([name, heard]) => [name, heard.size])),
+        /** How many listeners there are on the window and on the document, the app's own among them, and how many channels are open. */
+        onPage: () => ({ window: onPage.get(window)!.size, document: onPage.get(document)!.size, channels }),
         /** Plugs the projector in, as Chrome tells of it: one device at a time. */
         plug() {
           state.plugged = true;
@@ -784,6 +828,22 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
     await expect(cover).toHaveCount(0);
   });
 
+  test('drops a click that was waiting for a second when the mode is changed, as it was meant by the other mode’s settings', async ({ page }) => {
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await teach(page);
+    // Teaching, a click waits four tenths of a second to be known for single. Before that is up, it is Prep.
+    await click(page, 1);
+    await prep(page);
+    await page.waitForTimeout(700);
+    // Neither mode's click was done: the pen's colour is as it was, and nothing was undone.
+    await expect(preset(page, 'Black')).toHaveAttribute('aria-pressed', 'true');
+    await expect(ink(page)).toHaveCount(1);
+    // And the next click is Prep's, at once.
+    await click(page, 1);
+    await expect(ink(page)).toHaveCount(0);
+  });
+
   test('does nothing at a use set to nothing', async ({ page }) => {
     await setButton(page, { 'Prep: click': 'Nothing', 'Prep: long press': 'Nothing' });
     await page.keyboard.press('b');
@@ -873,17 +933,63 @@ test.describe("an Epson projector's pens, as an add-on", () => {
       'displays currentscreenchange': 1,
     };
     expect(await listeners()).toEqual(once);
+    // On the window and the document the app listens too, so the add-on's share is what turning it off takes away:
+    // the same each time, and all of it back, and no more, each time it is turned on.
+    const onPage = (): Promise<{ window: number; document: number; channels: number }> =>
+      page.evaluate(() => (window as unknown as { __projector: { onPage(): { window: number; document: number; channels: number } } }).__projector.onPage());
+    const whileOn = await onPage();
+    expect(whileOn.channels).toBe(1);
+    let whileOff: Awaited<ReturnType<typeof onPage>> | null = null;
     for (let times = 0; times < 2; times += 1) {
       await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
       expect(await listeners()).toEqual({});
+      const off = await onPage();
+      expect(off.channels).toBe(0);
+      expect(off.window).toBeLessThan(whileOn.window);
+      expect(off.document).toBeLessThan(whileOn.document);
+      expect(off).toEqual(whileOff ?? off);
+      whileOff = off;
       await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn On Epson Pens' }).click();
       await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
       await expect.poll(listeners).toEqual(once);
+      expect(await onPage()).toEqual(whileOn);
     }
     // And a pen's stroke is one stroke.
     await page.keyboard.press('b');
     await penStroke(page, 1, [100, 200], [300, 200]);
     await expect(ink(page)).toHaveCount(1);
+  });
+
+  test('leave nothing behind when turned off in the middle of a stroke, or of rubbing out', async ({ page }) => {
+    const failed: string[] = [];
+    page.on('pageerror', (error) => failed.push(error.message));
+    await page.keyboard.press('b');
+    const box = (await sheet(page).boundingBox())!;
+    await pen(page, 1, 'down', box.x + 100, box.y + 100);
+    await pen(page, 1, 'down', box.x + 200, box.y + 100);
+    await expect(page.locator('.op-ink-drawing')).toHaveCount(1);
+    // Long enough since the pen was heard of for the real mouse to be let through to the menu.
+    await page.waitForTimeout(200);
+    await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
+    // The stroke is given up, and nothing comes of it later: the clock that would have ended it for silence is stopped.
+    await expect(page.locator('.op-ink-drawing')).toHaveCount(0);
+    await page.waitForTimeout(2300);
+    await expect(ink(page)).toHaveCount(0);
+    await expectTool(page, 'Pen');
+
+    await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn On Epson Pens' }).click();
+    await page.waitForFunction(() => (window as unknown as { __projector: { ready(): boolean } }).__projector.ready());
+    await pen(page, 1, 'gone', box.x + 200, box.y + 100);
+    await pressButton(page, 1, box.x + 200, box.y + 140);
+    await pen(page, 1, 'held', box.x + 200, box.y + 200);
+    await expectTool(page, 'Eraser');
+    await page.waitForTimeout(200);
+    await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
+    // The tool that was in hand before the button made it the eraser is in hand again.
+    await expectTool(page, 'Pen');
+    await page.waitForTimeout(700);
+    await expectTool(page, 'Pen');
+    expect(failed).toEqual([]);
   });
 
   test('keep the real mouse from the page while a pen is at the screen, as on a Mac that moves its own cursor with the pen', async ({ page }) => {
