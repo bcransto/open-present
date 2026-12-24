@@ -78,10 +78,14 @@ async function fakeProjector(page: Page): Promise<void> {
       },
       width: 32767,
       height: 32767,
+      // As many of its own pixels to one of the desktop's as the window counts to one of the page's: the page is at 100%.
+      get devicePixelRatio() {
+        return window.devicePixelRatio;
+      },
     };
 
     // The Mac's own display, beside the projector, for a test that asks for one.
-    const own = { label: 'Built-in Display', left: -5000, top: 0, width: 1470, height: 956, isPrimary: true, isInternal: true };
+    const own = { label: 'Built-in Display', left: -5000, top: 0, width: 1470, height: 956, devicePixelRatio: 2, isPrimary: true, isInternal: true };
     const unnamed = localStorage.getItem('projector.unnamed') !== null;
     if (unnamed) display.label = '';
 

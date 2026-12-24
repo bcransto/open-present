@@ -42,7 +42,7 @@ const isLike = (display: Display, chosen: Chosen): boolean =>
 const named = (display: Display): boolean => /epson/i.test(display.label);
 
 /** The display the projector shows, or null if that is not known. */
-export function findProjector(all: readonly Display[], chosen: ChosenDisplays): Display | null {
+export function findProjector<D extends Display>(all: readonly D[], chosen: ChosenDisplays): D | null {
   const byName = all.find(named);
   if (byName) return byName;
   const wanted = all.length === 1 ? chosen.alone : chosen.among;

@@ -26,8 +26,8 @@ import type { Sent, SentWith, Surface } from './pen-pointer';
 import { PenRules } from './pen-rules';
 import type { PenPlaced, PensDo } from './pen-rules';
 import { PenTurns, isSaid } from './pen-turns';
-import { guessCorner, placeInWindow } from './place';
-import type { DesktopPoint } from './place';
+import { cornerOf, measureCorner, placeInWindow, zoomOf } from './place';
+import type { Magnified, Measured } from './place';
 import { chooseProjector, findProjector, readChosen } from './projector';
 import type { ChosenDisplays, Display } from './projector';
 
@@ -58,9 +58,13 @@ interface Hid {
   requestDevice(options: { filters: Array<{ vendorId: number }> }): Promise<HidDevice[]>;
   addEventListener(type: 'connect' | 'disconnect', listener: (event: { device: HidDevice }) => void, until: Until): void;
 }
+/** One of the Mac's displays, with how many of its own pixels it counts to one of the desktop's. */
+interface DisplayOnDesktop extends Display {
+  devicePixelRatio: number;
+}
 interface Displays {
-  screens: Display[];
-  currentScreen: Display;
+  screens: DisplayOnDesktop[];
+  currentScreen: DisplayOnDesktop;
   addEventListener?(type: 'screenschange' | 'currentscreenchange', listener: () => void, until: Until): void;
 }
 
@@ -151,8 +155,8 @@ export class EpsonPens {
   /** What the app's other windows are told about the pens, and what they say. */
   readonly #channel = new BroadcastChannel(CHANNEL);
   readonly #turns = new PenTurns(crypto.randomUUID(), document.hasFocus() ? Date.now() : 0, (said) => this.#channel.postMessage(said));
-  /** Where the window's corner was last known to be exactly, and where the window was then. */
-  #corner: { at: DesktopPoint; screenX: number; screenY: number } | null = null;
+  /** How far the page's corner is in from the window's, as a real mouse last said. */
+  #measured: Measured | null = null;
   /** The keys held, which a mouse's events would carry and the pens' must too. */
   #keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
   /** When each pen was last heard of near the screen. */
@@ -329,7 +333,7 @@ export class EpsonPens {
    * The display the projector shows, if the window is on it. The pens mean
    * nothing to a window on another display.
    */
-  #projector(): Display | null {
+  #projector(): DisplayOnDesktop | null {
     const all = this.#displays;
     if (!all) return null;
     const projector = findProjector(all.screens, this.#chosen);
@@ -344,12 +348,20 @@ export class EpsonPens {
     return projector.left === here.left && projector.top === here.top ? projector : null;
   }
 
-  /** Where the window's own top-left corner is on the desktop. */
-  #windowCorner(): DesktopPoint {
-    const known = this.#corner;
-    if (!known) return guessCorner(window);
-    // If the window has been moved since, with no mouse over it to say so, it is taken to have moved whole.
-    return { x: known.at.x + window.screenX - known.screenX, y: known.at.y + window.screenY - known.screenY };
+  /**
+   * How much larger the page is shown than at 100%, read afresh each time:
+   * the teacher may zoom or pinch between one report and the next.
+   *
+   * @param display the display the window is on
+   */
+  #magnified(display: DisplayOnDesktop): Magnified {
+    const pinched = window.visualViewport;
+    return {
+      zoom: zoomOf(window.devicePixelRatio, display.devicePixelRatio),
+      pinch: pinched?.scale ?? 1,
+      pinchedLeft: pinched?.offsetLeft ?? 0,
+      pinchedTop: pinched?.offsetTop ?? 0,
+    };
   }
 
   #report(event: HidReportEvent): void {
@@ -369,7 +381,9 @@ export class EpsonPens {
     const now = performance.now();
     if (report.inRange) this.#near.set(report.pen, now);
     else this.#near.delete(report.pen);
-    const [clientX, clientY] = placeInWindow(report.x, report.y, projector, this.#windowCorner());
+    // The window is looked at afresh for every report, so one that has gone fullscreen or been zoomed is placed at once.
+    const magnified = this.#magnified(projector);
+    const [clientX, clientY] = placeInWindow(report.x, report.y, projector, cornerOf(window, magnified.zoom, this.#measured), magnified);
     const pen: PenPlaced = { pen: report.pen, tip: report.tip, barrel: report.barrel, inRange: report.inRange, clientX, clientY };
     const busy = (): boolean => this.#rules.busy === pen.pen;
     // What was begun in the window may be carried out of it, as with a mouse.
@@ -442,12 +456,9 @@ export class EpsonPens {
     const signal = this.#stopping.signal;
     const mouse = (event: MouseEvent): void => {
       if (!event.isTrusted) return;
-      // Any real mouse event says exactly where the window's corner is on the desktop, wherever it came from.
-      this.#corner = {
-        at: { x: event.screenX - event.clientX, y: event.screenY - event.clientY },
-        screenX: window.screenX,
-        screenY: window.screenY,
-      };
+      // A real mouse says exactly where the page's corner is on the desktop, wherever it came from.
+      const display = this.#displays?.currentScreen;
+      if (display) this.#measured = measureCorner(event, window, this.#magnified(display));
       // A finger on a touch screen is not a mouse, and is let through.
       if ((event as PointerEvent).pointerType === 'touch' || LETTING_GO.includes(event.type)) return;
       if (!this.#penAtTheScreen(performance.now())) return;
