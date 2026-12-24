@@ -140,11 +140,40 @@ test.describe('the zoom control', () => {
   test('is in the corner of the page area while preparing, and starts at the page fitted', async ({ page }) => {
     await expect(percent(page)).toHaveText('100%');
     await expect(zoomButton(page, 'Fit')).toBeDisabled();
+    // In the corner under the page area: at its right, and just below it.
     const area = (await viewport(page).boundingBox())!;
     const control = (await zoomControl(page).boundingBox())!;
     expect(area.x + area.width - (control.x + control.width)).toBeLessThan(40);
-    expect(area.y + area.height - (control.y + control.height)).toBeLessThan(40);
+    expect(control.y - (area.y + area.height)).toBeGreaterThanOrEqual(0);
+    expect(control.y - (area.y + area.height)).toBeLessThan(12);
     await expect(viewport(page)).not.toHaveAttribute('data-zoomed');
+  });
+
+  test('is over no part of the page, fitted, portrait or landscape, wherever the page is scrolled to', async ({ page }) => {
+    /** How much of the sheet that shows is under the control, in square pixels. */
+    const covered = async (): Promise<number> => {
+      const [paper, area, control] = await Promise.all([sheet(page).boundingBox(), viewport(page).boundingBox(), zoomControl(page).boundingBox()]);
+      const overlap = (from: number, to: number, otherFrom: number, otherTo: number): number => Math.max(0, Math.min(to, otherTo) - Math.max(from, otherFrom));
+      const shows = { x: Math.max(paper!.x, area!.x), y: Math.max(paper!.y, area!.y), right: Math.min(paper!.x + paper!.width, area!.x + area!.width), bottom: Math.min(paper!.y + paper!.height, area!.y + area!.height) };
+      return overlap(shows.x, shows.right, control!.x, control!.x + control!.width) * overlap(shows.y, shows.bottom, control!.y, control!.y + control!.height);
+    };
+    const end = await viewport(page).evaluate((area) => area.scrollHeight - area.clientHeight);
+    expect(end).toBeGreaterThan(0);
+    for (const top of [0, end / 2, end]) {
+      await viewport(page).evaluate((area, to) => area.scrollTo(0, to), top);
+      expect(await covered(), `scrolled to ${top}`).toBe(0);
+    }
+    // The bottom right corner of the page is there to be pressed.
+    const corner = (await sheet(page).boundingBox())!;
+    await page.mouse.click(corner.x + corner.width - 3, corner.y + corner.height - 3);
+    await expect(percent(page)).toHaveText('100%');
+
+    // A landscape page in a window so short that the page fills its area from top to bottom.
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await expect.poll(async () => (await sheet(page).boundingBox())!.height).toBeLessThan(380);
+    expect(await covered()).toBe(0);
   });
 
   test('steps the page bigger and smaller, says how big as a percent of fitted, and fits it again', async ({ page }) => {

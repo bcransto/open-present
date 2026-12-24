@@ -6,8 +6,8 @@
   let { session }: { session: Session } = $props();
 </script>
 
-<!-- In the corner of the page area while a lesson is prepared: how big the page is drawn, as a percent of
-     its fitted size, with a button either side to step it, and one to fit it again. -->
+<!-- In the corner of the page area while a lesson is prepared, in a strip of its own under the page: how big the
+     page is drawn, as a percent of its fitted size, with a button either side to step it, and one to fit it again. -->
 <div class="zoom" role="group" aria-label="Zoom">
   <button type="button" aria-label="Zoom out" title={withKey('Zoom out', 'zoom.out')} disabled={session.zoom <= SMALLEST_ZOOM} onclick={() => session.zoomBy(-1)}>
     <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" /></svg>
@@ -22,10 +22,6 @@
 
 <style>
   .zoom {
-    position: absolute;
-    /* Clear of the page area's scrollbars, where scrollbars take up room. */
-    right: 24px;
-    bottom: 24px;
     display: flex;
     align-items: center;
     padding: 2px;

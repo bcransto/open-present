@@ -135,23 +135,35 @@
   });
 </script>
 
+<!-- While preparing, the zoom control has a strip of its own along the bottom, the grey of the page area, so
+     that it is in the page area's corner and over no part of the page, however the page is scrolled. -->
 <div class="stage">
   <div class="area" bind:this={host}></div>
   {#if session.mode === 'prep'}
-    <ZoomControl {session} />
+    <div class="foot"><ZoomControl {session} /></div>
   {/if}
 </div>
 
 <style>
   .stage {
-    /* For the zoom control, which sits in its corner. */
-    position: relative;
     grid-area: stage;
+    display: grid;
+    /* The page area is as big as the stage has room for, whatever is in it: a zoomed page is far bigger than its area. */
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     min-width: 0;
     min-height: 0;
   }
 
   .area {
-    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .foot {
+    display: flex;
+    justify-content: flex-end;
+    /* Clear of the strips the side panels leave, and of the page area's scrollbar above it. */
+    padding: 4px 16px 6px;
+    background: var(--stage);
   }
 </style>
