@@ -54,6 +54,46 @@ answers. After any of these, the page you see is the one
 you would expect: a new or copied page, the page you moved, or the page that took the place of one
 you deleted. Undo brings a deleted page back and shows it.
 
+**Zoom.** In Prep the page can be drawn bigger or smaller than fitted. The control in the bottom
+right corner of the page area has a minus button, how big the page is drawn, a plus button, and
+Fit. The size is a percent of the page fitted to its area, so 100% is fitted in any window, and the
+buttons step through 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600 and 800: a quarter of
+fitted to eight times. `⌥⌘+`, `⌥⌘−` and `⌥⌘0` are the same three buttons. Command alone with those
+keys is left to the browser, which zooms the whole window with them. Two fingers pinching on the
+trackpad zoom the page to any size between, about the pointer: whatever is under the pointer stays
+under it. The buttons and the keys zoom about the middle of the page area.
+
+A page that is zoomed scrolls both ways, with two fingers or the mouse's wheel, over the grey
+round it: enough of it to reach anything left off the page, and half a page more. A drag with
+Space held moves the page in any tool, as the Hand tool's drag does, and draws, picks up and
+selects nothing. Space is taken for that only while the pointer is over the page area, and never
+while a text box is being typed in, where it is a space. Everything done on the page is done under
+the pointer at any size and wherever the page is scrolled to: a drag, a handle, a crop, a stroke.
+What is measured in screen pixels stays so: a handle's size, and how near a drag is pulled into line.
+
+The zoom is no part of a lesson and is remembered nowhere. Every lesson opens fitted. Turning the
+page keeps the zoom, with the same part of the page in the middle. Teach always fits the page: going
+to Teach fits it, and coming back to Prep finds it zoomed and scrolled as it was left. A pinch
+while teaching does nothing, and is never left to the browser, which would magnify the whole window.
+
+**Off the page.** In Prep an object can be moved off the page, to wait in the grey round it until
+it is wanted. It shows there whole, with the page's edge drawn as a line over whatever hangs across
+it, and is picked up, resized, turned and typed in there as on the page. It goes no further than a
+page's width clear of the page to either side, or a page's height clear above or below: a drag, the
+arrow keys and a dragged handle all stop there. That far, it is still within what a zoomed page
+scrolls over, so nothing is lost: zoom out to see it. It keeps its row in the Layers panel, Select
+All takes it, and it comes back by a drag or by the buttons that center it on the page.
+
+Nothing new begins off the page. A text box, a stroke of ink and a shape start where the press
+lands on the page, and a press on the grey starts none, even on an object that hangs there. A
+shape, once started, can be drawn out past the edge as far as an object may be. Ink and the
+corners of a freeform polygon stay on the page.
+
+In Teach nothing beyond the page's edge is seen or pressed: an object that hangs over the edge is
+cut off there, and one that is wholly off the page is not there at all. A drag in Teach still
+keeps ten points of what it moves on the page, as it always has. The pictures the command line
+tool and the MCP server draw of a page are of the page alone, cut at its edge, in Prep as in Teach.
+
 **Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge
 is at the click, and its first line is level with it. The box is half as wide as the page, or as
 wide as **Width of a new text box** in Settings says, and
@@ -100,7 +140,8 @@ A box keeps its width when its page is given another size. So on a page made nar
 wraps at a width can reach past the page's right edge, as any box given a width can: it is not
 made narrower to fit, and is put right by dragging its handle or typing a width. That is so of a
 new text box too, now that it starts with a width. Only a box that hugs its words is wrapped again
-at the new edge. Either way ten points of the box are kept on the page, so that it can be found.
+at the new edge. Either way the box stays where it is, unless that is further off the new page than
+an object may be, when it is brought back as far as that: see Off the page.
 
 **Pictures.** In Prep there are three ways to put a picture on the page. The Add Picture button,
 under the tools, opens the file chooser. A picture file dragged in from Finder and dropped on the
@@ -134,9 +175,8 @@ it is drawn in the middle of the box, where a PNG or a JPEG would be stretched t
 
 **Cropping a picture.** In Prep, with the Select tool, a double-click on a picture crops it. Eight
 black handles appear, at the corners and the sides of the part that shows, in place of the white
-ones it is resized by. The whole picture is seen meanwhile, with what is cropped away dimmed, even
-where it runs over the edge of the page. Anything else that hangs over the edge is seen in full
-meanwhile too. Dragging a handle crops that side, or brings back what was cropped off it. What still
+ones it is resized by. The whole picture is seen meanwhile, with what is cropped away dimmed, where
+it runs over the edge of the page too, as everything that hangs over the edge is seen in Prep. Dragging a handle crops that side, or brings back what was cropped off it. What still
 shows stays just where it was on the page and as big as it was, however the picture is turned,
 flipped, stretched or cropped already. `Return` keeps the crop, and so does a click anywhere but on
 the picture. `Esc` drops it and leaves the picture as it was. However many handles were dragged it
@@ -144,17 +184,17 @@ is one step to undo, and a crop that changes nothing is none.
 
 The picture's file is kept whole in the lesson, so a double-click later shows all of it again, to be
 cropped another way or not at all. One cropped back to its edges is saved as if it had never been
-cropped, where it was before, unless a crop had to bring it back onto the page, as below. A lesson
+cropped, where it was before, unless a crop had to bring it back within reach of the page, as below. A lesson
 with a cropped picture is therefore no smaller, and whoever has the file can see what was cropped
 away.
 
 - **The handles.** One stops at the edge of the picture, and a point short of the side opposite, so
   two cannot be dragged past each other. It does not stop at the edge of the page, since what was
   cropped away can lie past it. A crop is not pulled into line with anything, and Shift and Option
-  do nothing to it. A part that is all on the page never moves, however thin it is. The one time a
-  crop moves a picture is when it hangs over the edge of the page and the crop leaves less than ten
-  points of it there. Then it is brought back until ten points are, or all of it if what shows is
-  smaller than that. It stays where that put it, even when it is cropped back to its edges. A press
+  do nothing to it. A part that is on the page, or within reach of it, never moves, however thin it is. The one time a
+  crop moves a picture is when the picture is off the page and the crop leaves what shows further
+  off than an object may be: more than a page's width or height clear of the page. Then it is
+  brought back as far as that. It stays where that put it, even when it is cropped back to its edges. A press
   that moves less than three pixels is no drag. On a small picture the handles are smaller. `Esc`
   while one is held puts that handle back and goes on cropping. A press on the picture that misses
   the handles does nothing, on what shows or on what is dimmed: it does not move the picture.
@@ -247,7 +287,8 @@ held, a rectangle, an ellipse or a polygon dragged by a corner keeps its proport
 direction. A picture has four, at its corners, and none on its sides, which could only squash it.
 It is the other way about with Shift: a picture keeps its proportions as it is dragged, and holding
 Shift lets it be squashed or stretched. It can be made no less than a point across or down.
-A handle stops at the page's edge. `Esc` puts the object back as it was. A size typed in
+A handle can be dragged off the page, and stops where an object may be no further: a page's width
+or height clear of the page. `Esc` puts the object back as it was. A size typed in
 the Arrange controls does the same thing to the object as a dragged one, with the same least sizes.
 A width or a height typed for a picture takes the other with it, so that it keeps its proportions.
 With several objects selected there are no handles: they are not resized together. A locked object
@@ -264,22 +305,17 @@ a round handle off the middle of its top edge. Dragging it turns the object abou
 any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. The handle goes round
 with the object and stays where it is left. If it would be off the page it is on the other side of
 the object instead. An angle can also be typed in the Arrange controls, in degrees clockwise: any
-number is taken, so -30 is 330. An object that hangs over the edge of the page, and would be turned
-or flipped right off it, is brought back until ten points of it are on the page. At the right and
-the bottom that is where a drag stops, with the rectangle the object covers beginning ten points
-short of the edge. At the left and the top it is not: a drag stops there with the rectangle's
-corner at the page's edge, while a turn or a flip moves nothing that still reaches the page, only
-what would end before the edge, and that it brings in until ten points show. There is an allowance
+number is taken, so -30 is 330. An object that is off the page, and would be turned
+or flipped further off than an object may be, is brought back as far as that: until the rectangle
+it covers is a page's width or height clear of the page and no more, which is where a drag stops.
+A turn or a flip moves nothing that is still within that. There is an allowance
 for rounding and for nothing else, since places are put on the hundredths. An object that was
 within half a hundredth of a point of the limit, or inside it, and that a turn or a flip leaves no
 more than half a hundredth further past than it was, is left where it is: never more than a
 hundredth past in all. Anything else past the limit is brought back. The allowance is measured from
 the limit, so it does not gather: however many small turns are made at the edge, the object is
-never more than that hundredth past. At the right and the bottom that is all but a hundredth of
-the ten points still showing. At the left and the top the limit is the page's edge itself, so an
-object can be left ending as much as a hundredth of a point before it, with nothing of it showing,
-and stays so until a change that would take it further brings it in. One that begins further off
-the page than that is on it again, to within the hundredth, after the first turn or flip. Two
+never more than that hundredth past. One that begins further off
+the page than that is within reach again, to within the hundredth, after the first turn or flip. Two
 flips of a picture resting against the limit put it back exactly when neither flip has to bring it
 back, which is so of one within half a hundredth of the limit, as a drag leaves it. One that small
 turns have left further past, up to the hundredth, can be carried over it by a flip and brought
@@ -329,7 +365,7 @@ it is a copy of among them, but is never pulled back exactly onto that object, w
 be made: the way it was dragged further is left as it was. Hold Command to drag with no pull and no lines: it can be pressed or
 let go at any time before the pointer lifts. The pull is as far on screen however big the page is
 drawn. It never takes an object further off the page than a drag may, which is decided across the page
-and down it each by itself, so an object held at the page's edge one way is still lined up the
+and down it each by itself, so an object held at its limit one way is still lined up the
 other. And it is for Prep alone:
 nothing is pulled while teaching, and the arrow keys move by their own steps.
 
@@ -345,7 +381,7 @@ ready to be dragged. A paste or a duplicate is one step to undo, however many ob
   whether it is held then. Until then the page shows what letting go would leave, so with Option
   held the originals are seen staying put with the copies under the pointer. It is one step to
   undo, named Duplicate. A copy dragged this way lands exactly where it is dropped, even on top of
-  another object, and stops at the page's edge as a move does. A locked object selected with the
+  another object, and stops where a move does, a page's width or height clear of the page. A locked object selected with the
   rest is copied too, as `⌘D` copies it, though a plain drag would leave it behind. Dragged back
   to exactly where it started, nothing is added. In Teach, Option makes no difference: a drag moves
   the object for the class.
@@ -354,8 +390,8 @@ ready to be dragged. A paste or a duplicate is one step to undo, however many ob
   down and to the right instead, and ten more for as long as that is so. So a paste on another page
   is in the same place, a paste on the same page is beside the original, pasting again and again
   fans the copies out, and something cut and pasted back on its page goes back where it was. The
-  copies stay together and stop at the page's edge, and one that would be lost off a smaller page
-  is brought back onto it.
+  copies stay together, on the page or off it as their originals were, and those that would be
+  out of reach of a smaller page are brought back within reach of it.
 - **What a copy keeps.** Everything about its original but four things. It has a new id. It is not
   locked, even if its original is, so that it can be put where it is wanted. It is where its
   original was prepared, not where that was dragged to in class. And it goes on top of its layer,
@@ -462,7 +498,7 @@ is yours: no items come with the app. It is used while preparing, and is not off
 
 **Scrolling under a drag.** While an object or a selection box is being dragged, in Prep or in
 Teach, holding the pointer within 48 pixels of the top or bottom of the page area scrolls a
-portrait page, faster the nearer the edge, so a drag can reach a part of the page that was out of
+portrait page, or a zoomed one, down or up, faster the nearer the edge, so a drag can reach a part of the page that was out of
 sight. Something picked up near the edge does not set the page off until it is dragged nearer still.
 The pen, the highlighter, the eraser, the Shape tool and a resize handle do not scroll the page: a page moving under
 a held pen stretches the handwriting. To write further down, scroll with two fingers or the Hand tool.
@@ -902,7 +938,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `B`                  | Pen                                                        |
 | `L`                  | Highlighter                                                |
 | `E`                  | Eraser                                                     |
-| `H`                  | Hand, to scroll a portrait page by dragging                |
+| `H`                  | Hand, to scroll the page by dragging                       |
 | `C`                  | Clear the class ink on this page                           |
 | `⌥R`                 | Turn the revealer on or off (Teach only)                   |
 | `\`                  | Hide both side panels, or show them again (Prep only)      |
@@ -930,8 +966,8 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 
 The arrow keys do one of three things. While you are typing in a text box, they move the caret,
 and `Esc` finishes the box and leaves it selected. In Prep, with something selected, they nudge it,
-as a drag would move it: a locked object stays put unless locks are ignored, and ten points of each
-object stay on the page. An arrow held down keeps nudging, and the whole move is one step to undo.
+as a drag would move it: a locked object stays put unless locks are ignored, and no object goes
+further off the page than a drag takes it. An arrow held down keeps nudging, and the whole move is one step to undo.
 With nothing selected, and always in Teach, they turn pages. `Page Up` and `Page Down` always do.
 
 With the Select tool, Shift and a click adds an object to the selection or takes it out, and Shift
@@ -939,7 +975,8 @@ and a dragged box adds whatever the box touches. In the Layers panel, Command an
 or takes it out, and Shift and a click selects every row from the one the selection was last chosen by to the one clicked, or from the furthest selected row when it was not chosen by its rows: see Layers. In Prep, Option held while what is selected is
 dragged leaves it where it is and drags a copy, and Command held drags it with no pull into line with anything: see Lining up. With the
 Shape tool, holding Shift draws a square, a circle, a line at a multiple of 45 degrees, or a
-polygon whose sides are all the same length. None of them runs off the page: a square, a circle or
+polygon whose sides are all the same length. In Prep any of them can run off the page, as far as an
+object may be. In Teach none does: a square, a circle or
 such a polygon is no bigger than the page has room for from where the drag started, and the line
 stops at the page's edge without turning.
 
@@ -1158,7 +1195,7 @@ npx playwright install chromium
 src/
 ├── format/      the .op format: types, validator, version upgrades, zip read and write
 ├── model/       an open lesson: every editing action, commands with undo, geometry
-├── view/        drawing a page: fit rules, PDF backgrounds, objects, ink, the overlay
+├── view/        drawing a page: fit rules, zoom, PDF backgrounds, objects, ink, the overlay
 ├── tools/       select, text, shape, pen and highlighter, eraser, hand
 ├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
 │   ├── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
@@ -1246,7 +1283,7 @@ Where a drag is pulled to, and those lines, are worked out with no screen by `al
 objects those are is `linedUpWith` beside it. How near
 is near enough is `SNAP_DISTANCE` there, in screen pixels, and nowhere else. `Carry` in
 `src/tools/carry.ts` tells it what the drag moves and asks it during the drag, and the overlay only draws what it is given.
-How far any drag moves things is `limitMove` in `src/model/arrange.ts`: as far as wanted, cut short at the page's edge, and put
+How far any drag moves things is `limitMove` in `src/model/arrange.ts`: as far as wanted, cut short where an object may be no further from its page, which `reachOf` beside it says and nothing else does, and put
 on the hundredths, since that is all that is saved of a move. It is the one place that says a drag went no distance, and a
 move, a drag of copies and a drag pulled into line all go by it: a drag of less than half a hundredth of a point moves
 nothing, makes no copy and leaves no step to undo.
@@ -1281,6 +1318,34 @@ so a step of the command line tool, which has none, is not held by it. Turning t
 does. Whether it is on is remembered by `src/storage/remembered.ts`, in the browser's local
 storage: one value for every window of the app, read when a window starts and written when its
 switch is turned. A window that is already open is not told when another turns it.
+
+How big the page is drawn while a lesson is prepared is the session's `zoom`, a number of times
+the fitted size, which is in no lesson and is set back to fitted by every `open`. The sums are in
+`src/view/zoom.ts` with no screen: the sizes the buttons step through (`zoomStepped`), what a pinch
+makes of a zoom (`zoomPinched`), how big the sheet is and how much ground it has round it to
+scroll over (`placePage`), and how far to scroll so that a point of the page is left where it was
+(`scrollKeeping`). The page view (`src/view/page-view.ts`) only applies them. It is told the zoom
+with everything else it shows, ignores it while teaching, and keeps what was in the middle of the
+page area there through a change of zoom, or what `zoomAbout` named, which the page area says of
+the pointer just before a pinch changes the zoom. A pinch reaches the page as a wheel turned with
+Control held, which `src/ui/PageStage.svelte` listens for and always stops, so that the browser
+never magnifies the window. The control is `src/ui/ZoomControl.svelte`, and the keys are in the keymap.
+
+The sheet sits on `.op-ground`, which is what the page area scrolls over and what cuts off anything
+drawn beyond it. Fitted, the ground is the area with the gutter round the sheet, laid out by the
+style sheet as it always was. Zoomed, it is four times the sheet each way, or the area if that is
+bigger, with the sheet in the middle. While preparing the sheet cuts nothing off, so an object off
+the page shows on the ground, and `.op-edge` draws the page's edge over it. While teaching the
+sheet cuts off everything beyond its edge, by one rule of the style sheet.
+
+One rule says where a point on screen is on the page, however the page is zoomed or scrolled:
+`sheetPoint` in the page view, by where the sheet is on screen now and how many pixels a point
+takes. Every tool's pointer goes through it, and so does anything that stands in for a pointer,
+as the Epson pens add-on does by sending the page what a mouse would. Whether a press is on the
+sheet or on the grey is `isOnPage` beside it, by the same rectangle, since an object that hangs off
+the page is under the pointer on the grey too. How far off its page an object may be is the model's
+`reachOf` in `src/model/arrange.ts`, and `roomToDraw` there says what a shape may be drawn out
+into. A drag with Space held is the `Workbench`'s: it sends the press to the Hand tool's own drag.
 
 Which of the two side panels show is the window's own, held in `src/App.svelte`, and what hiding
 one or both leaves is said in `src/panels.ts`. The button at a panel's edge is
@@ -1732,7 +1797,7 @@ onto the class layer, anything done to one stroke of class ink but rubbing it ou
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
 before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a button made of a stroke of ink, a button that shows or hides itself, a flip of anything but a line, ink, a polygon or a picture, a turn
 or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12 or in a box a drag would draw nothing in, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
-the page's edge, and ink and a polygon's corners are kept on the page. A polygon given fewer than three corners is not drawn, and the
+the same limit as in the app, a page's width or height clear of the page, and a shape or a polygon is drawn no further out than that. Ink is kept on the page, and on the class layer so is a polygon. A polygon given fewer than three corners is not drawn, and the
 step says it did nothing, as the app draws nothing.
 
 A step is also refused a look that the app's controls never give, with the limit said in the
@@ -2660,6 +2725,18 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   which is how the classroom panel sends two fingers, and says so in its name.
 - **Panel tests**, in `panels.spec.ts`, hide and show each side panel by its button and both by
   their key, measure the page area each time, and reload the window to see what was remembered.
+- **Zoom tests**, in `zoom.spec.ts`, zoom the page by the control, by the keys and by a pinch,
+  scroll it and move it with Space held, and then drag, resize, turn and crop objects, pull one
+  into line and draw a stroke, at one size bigger than fitted and one smaller, scrolled, looking at
+  where each was left in the saved lesson. They drag an object off the page as far as it goes, work
+  on it there, and see that Teach shows and takes a press on nothing beyond the page's edge. The
+  sums of zooming are held by unit tests, `tests/unit/view/zoom.test.ts`, and how far off its page
+  an object may be by those of the model. No test can pinch a trackpad. Chrome gives a pinch to a
+  page as the wheel turned with Control held, and that is what the tests send, so they prove what
+  the app does with it and that it stops the browser acting on it, and not that Chrome on a Mac
+  sends a pinch that way. Nor do they scroll with two fingers: they turn the wheel. Neither was
+  tried with real fingers when this was built: both want trying on a trackpad, and on the
+  classroom panel.
 - **Alignment line tests**, in `alignment-lines.spec.ts`, drag objects near to lining up with
   another object and with the page, and look at where they are shown, the lines drawn and where
   they are left: one object, several, a turned one and a copy, with Command held and without.
