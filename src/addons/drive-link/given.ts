@@ -5,7 +5,7 @@
  * run by a unit test that gives it a lesson, a tab and a Drive of its own.
  */
 
-import type { AssetMap, Lesson, LessonFile } from '../../format';
+import type { LessonFile } from '../../format';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere, KeepNew } from '../../ui/elsewhere';
 import type { MenuItem } from '../run';
@@ -30,9 +30,6 @@ export interface WindowLesson {
   finishEditing(): void;
   refusesSaving(): boolean;
   toSaveAs(fileName: string): Uint8Array | null;
-  retitle(title: string): void;
-  readonly lesson: Lesson;
-  readonly assets: AssetMap;
   markSavedElsewhere(): void;
 }
 

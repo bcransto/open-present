@@ -135,6 +135,15 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     expect(all.session.done).toEqual(['ready Cells.op']);
   });
 
+  it('is refused, as every other save of it is, if it is one this version cannot save, and nothing is asked of Drive', async () => {
+    const { all, lesson, asked } = kept();
+    all.session.cannotSave = true;
+    await lesson.saveAfterSigningIn();
+    expect(all.session.notices).toEqual(['This version cannot save it.']);
+    expect(all.session.done).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
   it('is not marked as saved, nor said to be, if the add-on was turned off while it was sent', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
     const saving = lesson.saveAfterSigningIn();

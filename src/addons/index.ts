@@ -51,9 +51,6 @@ export type AddonSession = Pick<
   | 'finishEditing'
   | 'refusesSaving'
   | 'toSaveAs'
-  | 'retitle'
-  | 'lesson'
-  | 'assets'
   | 'markSavedElsewhere'
   // The tools, and what a button in the top bar does: for an add-on that is another way of pointing and pressing.
   | 'mode'

@@ -1,7 +1,6 @@
 import type { Fetch } from '../../../../src/addons/drive-link/drive';
 import type { Given, WindowLesson } from '../../../../src/addons/drive-link/given';
 import type { Tab } from '../../../../src/addons/drive-link/tab';
-import { blankLesson } from '../../../../src/model';
 import type { Elsewhere, KeepNew } from '../../../../src/ui/elsewhere';
 
 /**
@@ -141,8 +140,6 @@ export function fakeLesson(): FakeLesson {
       lesson.done.push(`ready ${fileName}`);
       return LESSON_BYTES;
     },
-    retitle: (title) => void lesson.done.push(`ready ${title}.op`),
-    ...blankLesson(),
     markSavedElsewhere: () => {
       lesson.isDirty = false;
       lesson.done.push('saved');

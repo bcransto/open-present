@@ -258,11 +258,6 @@ export class Session implements Workspace {
     return this.#doc.readOnly;
   }
 
-  /** Sets the lesson's title, as part of saving it under a name. */
-  retitle(title: string): void {
-    this.#doc.retitle(title);
-  }
-
   /** True for a lesson that cannot be changed, which the teacher is then told: one saved by a newer version of the app. */
   refusesChange(): boolean {
     if (!this.#doc.readOnly) return false;

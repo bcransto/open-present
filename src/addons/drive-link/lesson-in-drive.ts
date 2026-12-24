@@ -6,8 +6,6 @@
  * asked before someone else's saving is replaced.
  */
 
-import { writeLessonFile } from '../../format';
-import { titleFromFileName } from '../../model';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere } from '../../ui/elsewhere';
 import { about, replace } from './drive';
@@ -76,9 +74,9 @@ export class LessonInDrive {
     const current = this.#open;
     if (!current) return;
     try {
-      session.finishEditing();
-      session.retitle(titleFromFileName(current.file.name));
-      await this.#save(writeLessonFile({ lesson: session.lesson, assets: session.assets }), false);
+      const bytes = session.toSaveAs(current.file.name);
+      if (!bytes) return;
+      await this.#save(bytes, false);
       if (stopped() || this.#open !== current) return;
       session.markSavedElsewhere();
       session.showNotice(`“${current.file.name}” is saved in Google Drive.`);
