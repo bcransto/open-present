@@ -127,6 +127,40 @@ test.describe('the tool draws a page as the app does', () => {
 });
 
 /**
+ * While a lesson is prepared an object can be off its page, where the app
+ * shows it on the grey. A picture the tool draws is of the sheet alone, so it
+ * was cut at the page's edge before there was anything beyond it to cut, and
+ * still is: the MCP server draws its pictures by the same engine.
+ */
+test('a picture is of the page alone, in Prep as in Teach: what hangs over the edge is cut there, and what is off the page is not in it', async ({}, testInfo) => {
+  const box = (id: string, x: number): ShapeObject => ({ id, type: 'shape', layer: 'middle', z: Number(id.slice(1)), shape: 'rect', x, y: 300, width: 120, height: 50, fill: '#c0392b', stroke: null, strokeWidth: 0 });
+  const saved = (name: string, objects: LessonObject[]): string => {
+    const path = testInfo.outputPath(`${name}.op`);
+    writeFileSync(path, writeLessonFile({ lesson: { format: 'openpresent', formatVersion: 2, title: name, pages: [{ id: 'p1', size: [612, 792], background: null, objects }] }, assets: new Map() }));
+    return path;
+  };
+  // One box half off the left edge, and then with it one off the page to each side, as far as an object may be.
+  const hanging = saved('hanging', [box('o1', -60)]);
+  const withMoreOff = saved('with-more-off', [box('o1', -60), box('o2', -732), box('o3', 1224)]);
+  const blank = saved('blank', []);
+
+  for (const mode of MODES) {
+    const drawn = async (lesson: string): Promise<Buffer> => {
+      const out = testInfo.outputPath(`${mode}.png`);
+      await op('draw', lesson, '--page', '1', '--mode', mode, '--width', '612', '--out', out);
+      return readFileSync(out);
+    };
+    const picture = await drawn(hanging);
+    // The page and no more of it: 612 by 792 points, at two pixels to the point.
+    expect([pngWidth(picture), picture.readUInt32BE(20)], mode).toEqual([1224, 1584]);
+    // The half of the box that is on the page is in it.
+    expect(picture.equals(await drawn(blank)), mode).toBe(false);
+    // And what is off the page makes no difference to a single pixel.
+    expect(picture.equals(await drawn(withMoreOff)), mode).toBe(true);
+  }
+});
+
+/**
  * The fixture pictures above are of the app in one size of window. These are
  * of the app in windows of other widths, which leave the sheet a width that
  * is no round number of pixels to the point, as a scrollbar on Linux does.
