@@ -46,13 +46,17 @@ export interface Magnified {
 /**
  * The browser's zoom. The window counts its own pixels to one of the page's,
  * and the display its own to one of the desktop's, and the zoom is the first
- * over the second: Chrome says it nowhere else.
+ * over the second: Chrome says it nowhere else. Where either is missing or
+ * is no count, it is taken for 1.
  *
  * @param windowRatio `window.devicePixelRatio`
  * @param displayRatio the `devicePixelRatio` of the display the window is on, which the zoom does not change
  */
 export function zoomOf(windowRatio: number, displayRatio: number): number {
-  return windowRatio / displayRatio;
+  const zoom = windowRatio / displayRatio;
+  // A browser that gave no count for the display would leave no zoom to work with, and every pen nowhere at all.
+  // Taken for 100%, the pens are placed, and are right unless the page is zoomed.
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
 }
 
 /**

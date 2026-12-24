@@ -89,7 +89,22 @@ describe('the zoom of the page', () => {
     // A projector counts one to one, as most do.
     expect(zoomOf(1.25, 1)).toBe(1.25);
   });
+
+  it('is taken for 100% where either count is missing or is no count at all, so that the pens are still placed', () => {
+    for (const [windowRatio, displayRatio] of [
+      [2, 0],
+      [2, undefined],
+      [2, Number.NaN],
+      [2, -1],
+      [0, 2],
+      [Number.NaN, 2],
+      [Number.POSITIVE_INFINITY, 2],
+    ] as const) {
+      expect(zoomOf(windowRatio, displayRatio as number)).toBe(1);
+    }
+  });
 });
+
 
 describe('what says where the page’s corner is', () => {
   const edges: WindowEdges = { screenX: 120, screenY: 90, outerWidth: 1000, outerHeight: 700, innerWidth: 1000, innerHeight: 557, devicePixelRatio: 2 };
