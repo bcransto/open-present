@@ -80,6 +80,7 @@ const rows: Row[] = [
 
   // A list of any length: how many, each one once, and each by its place.
   ['a list within its fewest and most', pages, [3, 1, 2], null],
+  ['a list at its fewest', pages, [2], null],
   ['a list with too few', pages, [], 'v must have at least 1 in it.'],
   ['a list with too many', pages, [1, 2, 3, 4], 'v can have at most 3 in it, not 4.'],
   ['a list that names one twice', pages, [1, 2, 1], 'v names one more than once.'],
