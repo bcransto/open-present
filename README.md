@@ -96,11 +96,16 @@ shape, once started, can be drawn out past the edge as far as an object may be. 
 corners of a freeform polygon stay on the page.
 
 In Teach nothing beyond the page's edge is seen or pressed: an object that hangs over the edge is
-cut off there, and one that is wholly off the page is not there at all. A drag in Teach still
-keeps ten points of what it moves on the page, as it always has. A group with a member that was
-left off the page is held on the page by its members that are on it: the one that is off goes
-where they go, and no further than an object may be from its page. With none of them on the page,
-the one nearest it can come back onto it and goes no further out. The pictures the command line
+cut off there, and one that is wholly off the page is not there at all. A drag in Teach lets an
+object hang off any edge of the page, the same on all four, so long as thirty points of it stay on
+the page, across and down: something to take hold of it by and bring it back. That is measured by
+the rectangle the object covers, turned or not. An object narrower than thirty points stays wholly
+on the page across, and one shorter than that stays wholly on it down. An object that is further
+off already, prepared so or saved so by an older version, is shown where it is, is never moved by
+the app of itself, goes no further out, and can be dragged back. A group with such a member is
+held by its members that are within the rule: that one goes where they go, and no further than an
+object may be from its page. With none of them within it, the one nearest to being can come back
+and goes no further out. The pictures the command line
 tool and the MCP server draw of a page are of the page alone, cut at its edge, in Prep as in Teach.
 
 **Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge
@@ -1476,8 +1481,9 @@ outline. All three come from `turnedBoxOf`, which gives an object's box with how
 and the point of the box it is turned about. That point is its kind's to say, in the table of
 kinds: the top-left corner for a text box, a rectangle, an ellipse or a picture, the middle for a stroke of
 ink or a polygon. A selection box goes by the outline. Lining up, spacing out, the tool's listing and
-`footingOf` go by the rectangle: `footingOf` is the point of an object that a move keeps on the
-page, and everything that keeps objects on the page asks it. Handles and resizing go by the
+whatever keeps an object near its page go by the rectangle: a drag in Prep (`limitMove`), and a
+drag in Teach (`limitMoveInClass`), which is given the rectangle as far from there as the object
+was dragged in class (`coverInClass`). Handles and resizing go by the
 object's own box, in the frame it is upright in. Whether a dragged corner keeps an object's
 proportions, given whether Shift is held, is one rule beside them, `keepsProportions`: the Select
 tool and the tool's `resizeObject` step both ask it. What the eraser leaves of a stroke is worked out in `src/model/ink.ts` with no screen: `pointsLeft`
