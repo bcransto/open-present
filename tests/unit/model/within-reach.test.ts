@@ -63,3 +63,20 @@ describe('spacing objects out', () => {
     for (const id of ['o1', 'o2', 'o3']) expect(isWithinReach(page(), id), id).toBe(true);
   });
 });
+
+describe('a handle of a turned object', () => {
+  it('leaves the object within reach, wherever the handle is dragged to', () => {
+    // A long thin box turned 45 degrees, at the limit. Its left handle dragged far down and right shortens it from the left,
+    // which carries what it covers to the right.
+    const { doc, page } = open(rect('o1', 1100, 300, 400, 20, { rotation: 45 }));
+    const [dx] = [1224 - cover(page(), 'o1').left];
+    doc.execute(edit.moveObjects(page(), ['o1'], dx, 0, measureText)!);
+    expect(cover(page(), 'o1').left).toBeCloseTo(1224, 1);
+
+    const turned = page().objects[0]!;
+    const command = edit.resizeObject(page(), turned, 'left', [5000, 5000], false, measureText);
+    if (command) doc.execute(command);
+    expect(cover(page(), 'o1').left).toBeLessThanOrEqual(1224.011);
+    expect(isWithinReach(page(), 'o1')).toBe(true);
+  });
+});

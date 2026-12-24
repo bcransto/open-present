@@ -1,6 +1,6 @@
 import type { LessonObject, Page } from '../format';
 import type { ObjectPatch } from './commands';
-import { reachOf } from './arrange';
+import { keptInReach, reachOf } from './arrange';
 import { clampWithin, turnedAbout } from './geometry';
 import type { Bounds, TextMeasurer } from './geometry';
 import { saved } from './hundredths';
@@ -160,7 +160,10 @@ export function resizePatch(
 
   const frame = frameFor(object, page, measureText);
   if (!frame || !isBoxHandle(handle)) return null;
-  return fitPatch(object, boxDragged(frame, PULLS[handle], to, keepProportions, resizing.smallest, reachOf(page.size)));
+  const patch = fitPatch(object, boxDragged(frame, PULLS[handle], to, keepProportions, resizing.smallest, reachOf(page.size)));
+  // The handle is within reach, and that is not all of the object: a turned one made shorter from its near side is carried
+  // away from the page by it, with the handle going nowhere it may not. So what it leaves is asked of as well.
+  return patch && keptInReach(object, patch, page, measureText);
 }
 
 interface Sides {
