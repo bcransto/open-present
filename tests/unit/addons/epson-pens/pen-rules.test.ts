@@ -328,6 +328,49 @@ describe('a stroke cut short', () => {
     ]);
   });
 
+  it('by silence, and the pen heard of again with its button held, is the button pressed part way through a stroke as far as anyone can tell: nothing comes of the button', () => {
+    for (const then of ['let go', 'held on', 'swept'] as const) {
+      const { rules, seen } = board();
+      rules.take(at(1, 10, 10, 'down'), 0);
+      rules.take(at(1, 50, 10, 'down'), 10);
+      rules.wake(10 + SILENT);
+      const kept = [...seen];
+      expect(kept.at(-1)).toBe('pointerup pen1 50,10');
+      const t = SILENT + 500;
+      rules.take(at(1, 50, 10, 'held'), t);
+      if (then === 'held on') {
+        rules.wake(t + LONG_PRESS);
+        rules.take(at(1, 50, 10, 'held'), t + LONG_PRESS + 100);
+      }
+      if (then === 'swept') rules.take(at(1, 50 + DRAG + 50, 10, 'held'), t + 10);
+      // The button is let go with the tip on the wall: the projector makes up a lift, and says the tip is down again
+      // 25 milliseconds later. That draws nothing either.
+      const letGo = then === 'let go' ? t + 100 : t + 800;
+      rules.take(at(1, 50, 10, 'near'), letGo);
+      rules.take(at(1, 50, 10, 'down'), letGo + 25);
+      rules.take(at(1, 90, 10, 'down'), letGo + 300);
+      expect(seen.filter((line) => !line.startsWith('pointermove'))).toEqual(kept.filter((line) => !line.startsWith('pointermove')));
+      expect(rules.busy).toBeNull();
+      // Lifted, the pen draws and its button clicks as ever.
+      rules.take(at(1, 50, 10, 'gone'), t + 900);
+      rules.take(at(1, 10, 10, 'near'), t + 1000);
+      rules.take(at(1, 10, 10, 'held'), t + 1010);
+      rules.take(at(1, 10, 10, 'near'), t + 1100);
+      expect(seen.at(-1)).toBe('click');
+    }
+  });
+
+  it('by silence leaves the pen’s button as it ever was once the pen has been heard of with it not held', () => {
+    const { rules, seen } = board();
+    rules.take(at(1, 10, 10, 'down'), 0);
+    rules.wake(SILENT);
+    // Heard of again near the screen, lifted. Then its button is clicked.
+    rules.take(at(1, 10, 10, 'near'), SILENT + 500);
+    rules.take(at(1, 10, 10, 'held'), SILENT + 510);
+    rules.take(at(1, 10, 10, 'near'), SILENT + 600);
+    expect(seen.at(-1)).toBe('click');
+  });
+
   it('leaves the other pen free, where it was kept out before', () => {
     const { rules, seen } = board();
     rules.take(at(1, 10, 10, 'down'), 0);

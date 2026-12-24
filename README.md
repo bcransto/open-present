@@ -850,7 +850,9 @@ if each pen were a mouse. This was found and tried on a BrightLink 1485Fi.
   Nothing is clicked by a press ended so. After another app has come to the front, and after
   rubbing out, the pen does nothing more until it has lifted. After a silence in the middle of a
   stroke it need not lift: heard of again still touching, it starts another stroke where it is, as
-  a pen held quite still against the wall may only have stopped saying so. The pens go on working
+  a pen held quite still against the wall may only have stopped saying so. But heard of again with
+  its button held, the button was pressed in the silence, which is the button pressed part way
+  through a stroke: nothing comes of it, and the pen does nothing until it has lifted. The pens go on working
   while another app is in front, so long as OpenPresent is what the projector shows. A stroke is
   dropped, not kept, only when its tab goes behind another, or when another window of the app
   turns out to have the pen.

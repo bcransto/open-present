@@ -174,7 +174,9 @@ not know of it:
   reached after the same two seconds, and at once when another app or window comes to the front,
   with what was drawn kept and nothing clicked. After another app, the pen must lift before it
   starts another. After silence it need not: a tip heard of again still down starts a new stroke
-  where it is, since a pen held still may be what went silent. A button's hold given up for
+  where it is, since a pen held still may be what went silent. Heard of again with its button
+  held, it is made to lift after all, and the button does nothing: it was pressed part way through
+  the stroke, as far as anyone can tell. A button's hold given up for
   silence still makes the pen lift, or the hold taken up again would be a second long press.
 - `pen-pointer.ts` decides what to send: press, moves, release, click, double click. A double
   click is two taps by the same pen on the same thing, neither having gone more than 10 pixels

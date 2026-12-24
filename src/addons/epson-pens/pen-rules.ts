@@ -88,6 +88,14 @@ export class PenRules<T> {
   #erasing = false;
   /** Pens that must lift before they are listened to, each with when its tip was last seen to come up. */
   readonly #resting = new Map<PenNumber, number | null>();
+  /**
+   * The pen whose stroke was ended for its silence, and that has not been
+   * heard of since. Its stroke may only have been held still, so it need not
+   * lift: see `wake`. But heard of next with its button held, the button was
+   * pressed in the silence, part way through the stroke as far as the
+   * teacher can tell, and nothing more comes of it.
+   */
+  #wentSilent: PenNumber | null = null;
   /** The latest from the pen that is pressed or has its button held, and when it came. */
   #heard: { pen: PenPlaced; at: number } | null = null;
 
@@ -117,6 +125,11 @@ export class PenRules<T> {
       // Not this pen's turn. If it is touching or pressing meanwhile, that is not carried over into its turn.
       if (pen.inRange && (pen.tip || pen.barrel)) this.#resting.set(pen.pen, null);
       return;
+    }
+    if (this.#wentSilent === pen.pen) {
+      this.#wentSilent = null;
+      // The button, pressed while nothing was heard: as part way through a stroke, the pen does nothing until it has lifted.
+      if (pen.barrel && pen.inRange) this.#resting.set(pen.pen, null);
     }
     if (this.#stillResting(pen, now)) return;
     this.#take(pen, now);
@@ -175,6 +188,7 @@ export class PenRules<T> {
    * `take`: a button let go over this window may have been held in another.
    */
   elsewhere(pen: PenPlaced, now: number): void {
+    if (this.#wentSilent === pen.pen) this.#wentSilent = null;
     if (pen.inRange && (pen.tip || pen.barrel)) this.#resting.set(pen.pen, null);
     else this.#stillResting(pen, now);
   }
@@ -218,6 +232,7 @@ export class PenRules<T> {
     this.#heard = null;
     this.#button.lose();
     if (lifts) this.#resting.set(heard.pen.pen, null);
+    else this.#wentSilent = heard.pen.pen;
     // Let go where it had reached, with nothing clicked: the pen was not seen to let go, rubbing out or drawing.
     this.#pointer.end();
     if (!this.#erasing) return;
