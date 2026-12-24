@@ -73,11 +73,17 @@ const io = (said: string[] = []): Io => ({
   firstWait: 1,
 });
 
-/** What the command refuses these with: the refusal's words. One it takes is stopped, and fails the test. */
+/**
+ * What the command refuses these with: the refusal's words. One it takes is
+ * stopped, and fails the test. Each is told where the sign-in is kept, a
+ * place of the test's own with none in it, unless it says where itself: so
+ * that nothing here, whatever it comes to, looks for the sign-in where the
+ * owner's is kept.
+ */
 async function refusal(...args: string[]): Promise<string> {
   let running;
   try {
-    running = await command(args, io());
+    running = await command(args.includes('--sign-in') ? args : [...args, '--sign-in', join(place, 'none.json')], io());
   } catch (error) {
     expect(error, args.join(' ')).toBeInstanceOf(UsageError);
     return (error as UsageError).message;
