@@ -20,8 +20,8 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
-import { UsageError } from '../cli/engine.ts';
 import { command, logOf } from './command.ts';
+import { whyEnded } from './error-text.ts';
 import { GOOGLE } from './google.ts';
 import { openInBrowser } from './sign-in.ts';
 
@@ -60,6 +60,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  fail(error instanceof UsageError ? error.message : error instanceof Error ? (error.stack ?? error.message) : String(error));
+  fail(whyEnded(error));
   process.exitCode = 1;
 });

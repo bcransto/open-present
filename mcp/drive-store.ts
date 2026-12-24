@@ -27,6 +27,7 @@
  */
 import { createHash } from 'node:crypto';
 import { UsageError } from '../cli/engine.ts';
+import { inALine } from './error-text.ts';
 import { BadSignIn, NoAnswer, SignedOut, TRIES, answerless, isPassing, reasonIn, sentOnTo, waitToTryAgain } from './google.ts';
 import type { GoogleAccess, Request } from './google.ts';
 import { Unavailable, checkNewName, isListedName, nameTaken, notThatRevision, notThere } from './store.ts';
@@ -362,7 +363,7 @@ export class DriveStore implements LessonStore {
         // Turned down the first time, nothing of it was taken: after that, what was sent may have been saved.
         if (tries === 0 && error instanceof SignedOut) return { kind: 'refused', detail: `${what}: ${error.detail}`, told: signingInAgain(error) };
         if (tries === 0) throw error;
-        return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}; then ${error instanceof Error ? error.message : String(error)}`, signedOut: signInTrouble(error) };
+        return { kind: 'unknown', detail: `${what}: ${tried.join('; ')}; then ${inALine(error)}`, signedOut: signInTrouble(error) };
       }
       if (response.ok) {
         try {
@@ -418,7 +419,7 @@ export class DriveStore implements LessonStore {
       }
       return { failed: `Drive gave no MD5 for ${id} for as long as it was asked`, signedOut: null };
     } catch (error) {
-      return { failed: error instanceof Unavailable ? error.detail : error instanceof Error ? error.message : String(error), signedOut: signInTrouble(error) };
+      return { failed: error instanceof Unavailable ? error.detail : inALine(error), signedOut: signInTrouble(error) };
     }
   }
 
@@ -443,7 +444,7 @@ export class DriveStore implements LessonStore {
       // Drive does not say in which order it lists them: they are put in the order they were made.
       return versions.sort((a, b) => (a.modifiedTime ?? '').localeCompare(b.modifiedTime ?? ''));
     } catch (error) {
-      return { failed: error instanceof Unavailable ? error.detail : error instanceof Error ? error.message : String(error), signedOut: signInTrouble(error) };
+      return { failed: error instanceof Unavailable ? error.detail : inALine(error), signedOut: signInTrouble(error) };
     }
   }
 

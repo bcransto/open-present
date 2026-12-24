@@ -20,6 +20,7 @@ import type { HowToDraw, OpenedLesson } from '../cli/engine.ts';
 import type { Step } from '../src/headless/steps';
 import { LESSON_EXTENSION } from '../src/model/file-name.ts';
 import type { ChangeLog } from './change-log.ts';
+import { inFull } from './error-text.ts';
 import type { AskEngine, EngineKeeper } from './keeper.ts';
 import { misfit, understood } from './shape.ts';
 import type { Shape } from './shape.ts';
@@ -212,7 +213,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
   /** What a fault is told as, once it is logged with all that is known of it. */
   function fault(tool: string, error: unknown): string {
     const reference = randomUUID().slice(0, 8);
-    logFault(`Fault ${reference} in ${tool}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    logFault(`Fault ${reference} in ${tool}: ${inFull(error)}`);
     return `${FAULT} It is logged as ${reference} on the Mac the server runs on.`;
   }
 

@@ -8,7 +8,7 @@
  */
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
-import { UsageError } from '../cli/engine.ts';
+import { whyEnded } from './error-text.ts';
 import { service } from './service.ts';
 
 service(process.argv.slice(2), {
@@ -28,6 +28,6 @@ service(process.argv.slice(2), {
       child.on('close', (code) => done({ code: code ?? 1, out, err }));
     }),
 }).catch((error: unknown) => {
-  console.error(error instanceof UsageError ? error.message : error instanceof Error ? (error.stack ?? error.message) : String(error));
+  console.error(whyEnded(error));
   process.exitCode = 1;
 });

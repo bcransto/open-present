@@ -19,6 +19,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 import type { JsonWebKey, KeyObject } from 'node:crypto';
 import { UsageError } from '../cli/engine.ts';
+import { inALine } from './error-text.ts';
 import { quoted } from './quoted.ts';
 
 export interface AccessOptions {
@@ -134,7 +135,7 @@ export class AccessCheck {
       this.fetchedAt = this.now();
       this.failed = null;
     } catch (error) {
-      this.failed = error instanceof Error ? error.message : String(error);
+      this.failed = inALine(error);
     }
   }
 }

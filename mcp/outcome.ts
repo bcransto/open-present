@@ -8,6 +8,7 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
+import { inALine } from './error-text.ts';
 import { Unavailable } from './store.ts';
 
 /**
@@ -174,7 +175,7 @@ export async function settle(saving: Saving, outcome: Outcome, log: (saved: 'not
     }
   }
   if (outcome.changed !== 'yes' && unlogged !== null) {
-    throw new Unavailable(wordsOf(saving, outcome), `${outcome.detail}; and it could not be logged: ${unlogged instanceof Error ? unlogged.message : String(unlogged)}`);
+    throw new Unavailable(wordsOf(saving, outcome), `${outcome.detail}; and it could not be logged: ${inALine(unlogged)}`);
   }
   return { saved: asTold(saving, outcome), unlogged };
 }

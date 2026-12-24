@@ -18,6 +18,7 @@ import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { UsageError } from '../cli/engine.ts';
+import { inALine } from './error-text.ts';
 import { Unavailable } from './store.ts';
 
 /**
@@ -176,7 +177,7 @@ export function answerless(error: unknown): string {
   if (error instanceof NoAnswer) return error.message;
   if (error instanceof Error && error.name === 'TimeoutError') return 'It was not answered in time.';
   const cause = error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : '';
-  return `${error instanceof Error ? error.message : String(error)}${cause}`;
+  return `${inALine(error)}${cause}`;
 }
 
 /** Google's word for why it refused, from an answer's body, such as `rateLimitExceeded` or `invalid_grant`. */

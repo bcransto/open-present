@@ -23,6 +23,7 @@ import { localhostHostValidation, localhostOriginValidation, toNodeHandler } fro
 import { McpServer, createMcpHandler, localhostAllowedOrigins, validateOriginHeader } from '@modelcontextprotocol/server';
 import { startEngine } from '../cli/engine.ts';
 import type { AccessCheck } from './access.ts';
+import { inFull } from './error-text.ts';
 import { quoted } from './quoted.ts';
 import { RefusalLog } from './refusal-log.ts';
 import type { Engine } from '../cli/engine.ts';
@@ -147,7 +148,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     // The body of each request is read before the library has it (see below): this bounds any it reads itself.
     { maxRequestBodySize: limits.requestBytes },
   );
-  const serve = toNodeHandler(handler, { maxRequestBodySize: limits.requestBytes, onerror: (error) => logFault(`A request could not be served: ${error.stack ?? error.message}`) });
+  const serve = toNodeHandler(handler, { maxRequestBodySize: limits.requestBytes, onerror: (error) => logFault(`A request could not be served: ${inFull(error)}`) });
   const hostIsThisMac = localhostHostValidation();
   const fromThisMac = localhostOriginValidation();
   /** Said as JSON-RPC says that a request is not one it can take, which is how the library says the same. */
@@ -205,7 +206,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       })
       .catch((error: unknown) => {
         // A fault in the check itself, not a refusal: keys that cannot be had are a refusal of their own, so this comes only of a mistake here, and each is kept.
-        logFault(`A request through Cloudflare could not be checked: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+        logFault(`A request through Cloudflare could not be checked: ${inFull(error)}`);
         response.destroy();
       });
   };
@@ -250,7 +251,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           return;
         }
         if (!(error instanceof Refused)) {
-          logFault(`A request could not be read: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+          logFault(`A request could not be read: ${inFull(error)}`);
           response.destroy();
           return;
         }
