@@ -23,7 +23,6 @@ export {
   cropOf,
   flipPatch,
   fitPatch,
-  footingOf,
   frameOf,
   middleOf,
   mirroredAcross,

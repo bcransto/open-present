@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetMap, InkObject, LessonObject, Page, ShapeObject, TextObject } from '../../../src/format';
-import { LessonDocument, angleOf, edit, footingOf, inkMiddle, landing, limitMove, measure, updateObject } from '../../../src/model';
+import { LessonDocument, angleOf, edit, inkMiddle, landing, limitMove, measure, updateObject } from '../../../src/model';
+import { footingOf } from '../../../src/model/kinds';
 import { turnedAbout } from '../../../src/model/geometry';
 import { facePatch } from '../../../src/model/turn';
 import { footingInClass } from '../../../src/model/in-class';
