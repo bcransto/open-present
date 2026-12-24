@@ -200,9 +200,11 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
   // A service listens where it is said to, and where the tunnel is pointed: so on a port that is named, and not on any that is free, as 0 asks of the server.
   const port = String(whole(values.port, PORT, '--port', 1, 65535));
   const tunnelPort = String(whole(values['tunnel-port'], SERVICE_TUNNEL_PORT, '--tunnel-port', 1, 65535));
-  // Each limit is a whole number whichever store it is for, and is passed on as it was given.
+  // The limits are passed on as they were given. The server's check below reads all but two of them: how long Drive is
+  // given, which it does not read for lessons on this Mac, and how much the log holds, which it reads as it opens the
+  // log. A service is given neither as anything but a whole number.
   const limits = Object.fromEntries(PASSED_ON.filter((name) => values[name] !== undefined).map((name) => [name, values[name]!]));
-  for (const [name, given] of Object.entries(limits)) whole(given, 0, `--${name}`);
+  for (const name of ['drive-seconds', 'log-bytes'] as const) whole(values[name], LIMITS[name], `--${name}`);
 
   /** The server's options as the agent has them, in the order it has them: the store, the change log, the port, its log, the tunnel, and its limits. */
   const passed: Given = {

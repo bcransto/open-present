@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LIMITS } from '../../../mcp/command.ts';
 import { LABEL, agentOf, placesOf, service, settingsOf, stopSecondsOf } from '../../../mcp/service.ts';
 import type { ServiceIo } from '../../../mcp/service.ts';
 
@@ -141,6 +142,14 @@ describe('the agent written', () => {
     expect(() => settingsOf([...DRIVE, '--port', '80000'], io())).toThrow('--port must be a whole number from 1 to 65535.');
     expect(() => settingsOf([...DRIVE, ...host, '--tunnel-port', 'next'], io())).toThrow('--tunnel-port must be a whole number from 1 to 65535.');
     expect(() => settingsOf([...DRIVE, ...host, '--tunnel-port', '8787'], io())).toThrow('--tunnel-port must be another port than --port.');
+  });
+
+  it('is refused every limit that is no whole number, whichever kind of lessons it keeps', () => {
+    for (const name of Object.keys(LIMITS)) {
+      for (const store of [DRIVE, ['--lessons', home]]) {
+        for (const wrong of ['soon', '0', '1.5']) expect(() => settingsOf([...store, `--${name}`, wrong], io()), `${name} ${wrong}`).toThrow(`--${name} must be a whole number from 1 to 9007199254740991.`);
+      }
+    }
   });
 
   it('is refused what the server takes and a service cannot be run with: any port that is free, and a limit that is no number for a store that does not use it', () => {
