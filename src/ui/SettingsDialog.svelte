@@ -209,6 +209,12 @@
     align-items: center;
   }
 
+  /* In a window so narrow that a name's room is less than one of its words, as it is sooner where the screen's
+     scrollbar takes up room, the word goes on to the next line part way through and none of it is lost. */
+  label {
+    overflow-wrap: anywhere;
+  }
+
   select,
   button {
     height: 30px;

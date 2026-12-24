@@ -18,7 +18,7 @@ const port = 4173;
  * compares pictures is in none of these files, since a picture is kept for
  * each way of starting Chrome by name.
  */
-const SCROLLED = /\/(zoom|edge-scroll|page-view|revealer|touch|ink|crop|option-drag|library|polygons|text-tool)\.spec\.ts$/;
+const SCROLLED = /\/(epson-pens|zoom|edge-scroll|page-view|revealer|touch|ink|crop|option-drag|library|polygons|text-tool)\.spec\.ts$/;
 const NO_BARS_OVER = '--disable-features=OverlayScrollbar';
 const OTHER_SCROLLING = {
   'bars-hidden': { args: [NO_BARS_OVER] },
