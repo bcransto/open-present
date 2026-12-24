@@ -36,7 +36,7 @@ import type { Drawing, Gesture, PagePointer, Tool, ToolId, Workspace } from './t
  * A press on the revealer's cover is the other: it goes to the cover, and to
  * no tool.
  *
- * It scrolls the page under a drag held near the top or bottom of the page
+ * It scrolls the page under a drag held near an edge of the page
  * area, for the gestures that ask for it: see `Gesture.scrollsAtEdge`.
  *
  * While a lesson is prepared, a drag with Space held moves the page about in
@@ -323,7 +323,7 @@ export class Workbench {
     const edge = this.#edge;
     /** The last the pointer was heard from. It is where the pointer still is while the page scrolls. */
     let last = press;
-    edge.start(press.clientY, () => gesture.move?.(last));
+    edge.start(press.clientX, press.clientY, () => gesture.move?.(last));
     const over = (): void => {
       this.#gesture = null;
       edge.stop();
@@ -332,7 +332,7 @@ export class Workbench {
       move: (event) => {
         last = event;
         gesture.move?.(event);
-        edge.pointerAt(event.clientY, gesture.scrollsAtEdge === true);
+        edge.pointerAt(event.clientX, event.clientY, gesture.scrollsAtEdge === true);
       },
       option: (held) => gesture.option?.(held),
       shift: (held) => gesture.shift?.(held),

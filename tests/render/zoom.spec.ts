@@ -461,6 +461,25 @@ test.describe('a zoomed page', () => {
     await expect(page.locator('.op-ink')).toHaveCount(1);
   });
 
+  test('scrolls across, as well as down, under an object dragged to the side of the page area and held there', async ({ page }) => {
+    await zoomTo(page, 200);
+    await bringToMiddle(page, 200, 150);
+    const before = await scrolled(page);
+    const area = (await viewport(page).boundingBox())!;
+    await page.mouse.move(...(await pointOnScreen(page, 160, 125)));
+    await page.mouse.down();
+    await page.mouse.move(area.x + area.width - 60, area.y + 200, { steps: 4 });
+    // Held near the right edge: the page moves under the pointer, and the object goes on across it.
+    await page.mouse.move(area.x + area.width - 22, area.y + 200, { steps: 4 });
+    await expect.poll(async () => (await scrolled(page))[0]).toBeGreaterThan(before[0] + 150);
+    const under = await pagePointAt(page, area.x + area.width - 22, area.y + 200);
+    await page.mouse.up();
+    expect((await scrolled(page))[1]).toBe(before[1]);
+    // Left where the pointer was on the page when it lifted, by the point it was picked up at: 60 across the box and 25 down it.
+    const left = await placed(page, 'o1');
+    expect(Math.abs(left.x - (under[0] - 60))).toBeLessThan(12);
+  });
+
   test('is not moved by Space while a text box is typed in, where it is a space', async ({ page }) => {
     await zoomTo(page, 150);
     await bringToMiddle(page, 300, 200);
