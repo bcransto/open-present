@@ -27,7 +27,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
-import { STOPPING_DEFAULTS, folderIdOf, publicHostOf, withDashedFolder } from './command.ts';
+import { SERVICE_ONLY_OPTIONS, STOPPING_DEFAULTS, folderIdOf, publicHostOf, withDashedFolder } from './command.ts';
 import { isDriveId } from './drive-store.ts';
 
 /** The agent's name in launchd. */
@@ -175,10 +175,10 @@ export function settingsOf(args: string[], io: ServiceIo): Settings {
       'tunnel-port': { type: 'string' },
       'access-team': { type: 'string' },
       'access-audience': { type: 'string' },
-      node: { type: 'string' },
+      ...SERVICE_ONLY_OPTIONS,
       ...Object.fromEntries(PASSED_ON.map((name) => [name, { type: 'string' as const }])),
     } as const;
-    values = parseArgs({ args: withDashedFolder(args, options), options }).values as Record<string, string | undefined>;
+    values = parseArgs({ args: withDashedFolder(args), options }).values as Record<string, string | undefined>;
   } catch (error) {
     throw new UsageError(`${pageMessage(error)}\n\n${USAGE}`);
   }

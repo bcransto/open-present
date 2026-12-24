@@ -59,6 +59,19 @@ describe('the MCP server from the command line', () => {
     expect(dashed.err).not.toContain('ambiguous');
   });
 
+  it('takes an option of any of its commands after --drive-folder as that option, mistyped there, and not as the folder', async () => {
+    const none = join(place, 'none.json');
+    // Signing in has no --lessons, --help or --log of its own. They are the server's, and no folder.
+    for (const slip of ['--lessons', '--help', '--log', '--node', '--changes']) {
+      const slipped = await run('sign-in', '--drive-folder', slip, '--sign-in', none);
+      expect(slipped.err, slip).toContain("Option '--drive-folder' argument is ambiguous.");
+    }
+    // And the server has no --client or --node.
+    for (const slip of ['--client', '--node']) {
+      expect((await run('--drive-folder', slip, '--changes', join(place, 'changes.log'))).err, slip).toContain("Option '--drive-folder' argument is ambiguous.");
+    }
+  });
+
   it('refuses as a Drive folder anything that is not an id of Drive\u2019s, before it goes to Google', async () => {
     const signIn = join(place, 'sign-in.json');
     await writeSignIn(signIn, { clientId: 'client', clientSecret: 'secret', refreshToken: 'token' });
