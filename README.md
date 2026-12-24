@@ -1361,9 +1361,12 @@ sheet or on the grey is `isOnPage` beside it, by the same rectangle, since an ob
 the page is under the pointer on the grey too. How far off its page an object may be is the model's
 `reachOf` in `src/model/arrange.ts`, and `roomToDraw` there says what a shape may be drawn out
 into. A drag with Space held is the `Workbench`'s: it sends the press to the Hand tool's own drag.
-It leaves Space to a control the keyboard was taken to by the keyboard, which it keeps track of
-itself, by what was last heard from when the keyboard went there: Chrome's `:focus-visible` is so
-of a button a click left the keyboard with as soon as any key goes down.
+It leaves Space to a control the keyboard was taken to by the keyboard, by Tab or an arrow, since
+the pointer last pressed. It keeps track of which controls those are itself: Chrome's
+`:focus-visible` is so of a button a click left the keyboard with as soon as any key goes down.
+It is by the control and not by the last key pressed, because a screen or a menu that closes
+hands the keyboard back to whatever opened it, which does not make a clicked button one the
+keyboard was taken to.
 
 Which of the two side panels show is the window's own, held in `src/App.svelte`, and what hiding
 one or both leaves is said in `src/panels.ts`. The button at a panel's edge is

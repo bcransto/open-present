@@ -76,15 +76,23 @@ export class Workbench {
   readonly #hand: Tool;
   /** True while Space is held to move the page by. */
   #spaceHeld = false;
-  /** True if the last thing heard from was a key, and not the pointer. */
-  #lastWasKey = false;
+  /** True if the last thing heard from was a key that takes the keyboard from one control to another: Tab, or an arrow. */
+  #lastWasStep = false;
   /**
-   * True while whatever has the keyboard was given it by the keyboard, since
-   * the pointer last pressed. The browser's own word for it, `:focus-visible`,
-   * will not do: Chrome makes it so of a button a click left the keyboard
-   * with as soon as any key goes down, Space among them.
+   * The controls the keyboard has been taken to by the keyboard, by Tab or an
+   * arrow, since the pointer last pressed. One of these that has the keyboard
+   * is pressed by Space. It is by the control and not by the moment, because
+   * the keyboard is handed about without anyone asking: a screen or a menu
+   * that closes gives it back to whatever opened it, and the window coming
+   * back to the front tells the control that had it that it has it again.
+   * Neither makes a button that was clicked one the keyboard was taken to,
+   * whatever key was pressed last, and neither undoes it for one that was.
+   *
+   * The browser's own word for it, `:focus-visible`, will not do: Chrome
+   * makes it so of a button a click left the keyboard with as soon as any key
+   * goes down, Space among them.
    */
-  #keyboardLed = false;
+  #ledTo = new WeakSet<EventTarget>();
   /** The selection being moved with the arrow keys, until the key is let go. */
   #nudging: Carry | null = null;
 
@@ -111,6 +119,7 @@ export class Workbench {
     window.addEventListener('keydown', this.#noteKey, true);
     window.addEventListener('pointerdown', this.#notePointer, true);
     window.addEventListener('focusin', this.#noteFocus);
+    window.addEventListener('blur', this.#noteLeft);
     window.addEventListener('keydown', this.#onKeyDown);
     window.addEventListener('keyup', this.#onKeyUp);
     window.addEventListener('blur', this.#letGoOfSpace);
@@ -125,24 +134,31 @@ export class Workbench {
     window.removeEventListener('keydown', this.#noteKey, true);
     window.removeEventListener('pointerdown', this.#notePointer, true);
     window.removeEventListener('focusin', this.#noteFocus);
+    window.removeEventListener('blur', this.#noteLeft);
     window.removeEventListener('keydown', this.#onKeyDown);
     window.removeEventListener('keyup', this.#onKeyUp);
     window.removeEventListener('blur', this.#letGoOfSpace);
     this.#letGoOfSpace();
   }
 
-  #noteKey = (): void => {
-    this.#lastWasKey = true;
+  #noteKey = (event: KeyboardEvent): void => {
+    const steps = event.key === 'Tab' || event.key.startsWith('Arrow');
+    this.#lastWasStep = steps && !event.metaKey && !event.ctrlKey && !event.altKey;
   };
 
   #notePointer = (): void => {
-    this.#lastWasKey = false;
-    this.#keyboardLed = false;
+    this.#lastWasStep = false;
+    this.#ledTo = new WeakSet();
   };
 
-  /** The keyboard has gone to something: by the keyboard, if a key was the last thing heard from. */
-  #noteFocus = (): void => {
-    this.#keyboardLed = this.#lastWasKey;
+  /** The keyboard has gone to something: taken there by the keyboard, if Tab or an arrow was the last thing heard from. */
+  #noteFocus = (event: FocusEvent): void => {
+    if (this.#lastWasStep && event.target) this.#ledTo.add(event.target);
+  };
+
+  /** The window is left. What is heard when it comes back was not brought about by a key pressed before. */
+  #noteLeft = (): void => {
+    this.#lastWasStep = false;
   };
 
   /**
@@ -159,7 +175,7 @@ export class Workbench {
     if (!this.#spaceHeld) {
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       if (this.#workspace.mode !== 'prep' || this.#editing.element || isTextTarget(event.target) || isScreenOpen()) return;
-      if (this.#keyboardLed && document.activeElement !== document.body) return;
+      if (document.activeElement && this.#ledTo.has(document.activeElement)) return;
       if (!this.#view.viewport.matches(':hover')) return;
       this.#spaceHeld = true;
       this.#view.viewport.classList.add('is-space-held');

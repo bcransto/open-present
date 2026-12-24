@@ -422,6 +422,85 @@ test.describe('a zoomed page', () => {
     await expect(viewport(page)).not.toHaveClass(/is-space-held/);
   });
 
+  /** Holds Space with the pointer in the middle of the page area and drags; says how far the page moved, in screen pixels. */
+  async function spaceDrag(page: Page): Promise<[number, number]> {
+    const before = await scrolled(page);
+    const at = await middleOfArea(page);
+    await page.mouse.move(...at);
+    await page.keyboard.down('Space');
+    await page.mouse.down();
+    await page.mouse.move(at[0] - 50, at[1] - 40, { steps: 3 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+    const after = await scrolled(page);
+    return [after[0] - before[0], after[1] - before[1]];
+  }
+  const fileButton = (page: Page): Locator => page.getByRole('button', { name: 'File', exact: true });
+  const fileMenu = (page: Page): Locator => page.getByRole('menu', { name: 'File' });
+  const pageButton = (page: Page): Locator => page.getByRole('button', { name: 'Page', exact: true });
+  const pageMenu = (page: Page): Locator => page.locator('#page-menu');
+
+  test('is moved by Space after a screen opened with the mouse is closed by Esc, which gives its opener the keyboard back', async ({ page }) => {
+    await zoomTo(page, 150);
+    await toolButton(page, 'Pen').click();
+    await fileButton(page).click();
+    await fileMenu(page).getByRole('menuitem', { name: 'Settings…', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    // Tab goes about inside the screen, and Esc closes it: the File button has the keyboard again, and no key took it there.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(fileButton(page)).toBeFocused();
+    expect(await spaceDrag(page)).toEqual([50, 40]);
+    await expect(page.locator('.op-ink')).toHaveCount(0);
+    await expect(fileMenu(page)).toBeHidden();
+  });
+
+  test('is moved by Space after a menu opened with the mouse closes on Enter, which gives its opener the keyboard back', async ({ page }) => {
+    await zoomTo(page, 150);
+    await toolButton(page, 'Pen').click();
+    await pageButton(page).click();
+    await pageMenu(page).getByRole('menuitem', { name: 'Duplicate Page', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(counter(page)).toHaveText('2 / 3');
+    await expect(pageMenu(page)).toBeHidden();
+    await expect(pageButton(page)).toBeFocused();
+    expect(await spaceDrag(page)).toEqual([50, 40]);
+    await expect(page.locator('.op-ink')).toHaveCount(0);
+    await expect(pageMenu(page)).toBeHidden();
+  });
+
+  test('is moved by Space when the window comes back to a button a click left the keyboard with, after a key', async ({ page }) => {
+    await zoomTo(page, 150);
+    await toolButton(page, 'Pen').click();
+    // An arrow is pressed, which on the first page turns to nothing, and then the window is left and come back to:
+    // the button hears that it has the keyboard, again.
+    await page.keyboard.press('ArrowLeft');
+    await toolButton(page, 'Pen').evaluate((button) => {
+      window.dispatchEvent(new Event('blur'));
+      button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    });
+    expect(await spaceDrag(page)).toEqual([50, 40]);
+    await expect(page.locator('.op-ink')).toHaveCount(0);
+  });
+
+  test('leaves Space to a control the keyboard was taken to before, when a menu closing gives it the keyboard back', async ({ page }) => {
+    // Tab as far as the Page button, open its menu with Enter, and choose from it with Enter.
+    await page.mouse.move(...(await middleOfArea(page)));
+    for (let tabs = 0; tabs < 40 && !(await pageButton(page).evaluate((button) => button === document.activeElement)); tabs++) await page.keyboard.press('Tab');
+    await expect(pageButton(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(pageMenu(page)).toBeVisible();
+    await pageMenu(page).getByRole('menuitem', { name: 'Duplicate Page', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(counter(page)).toHaveText('2 / 3');
+    await expect(pageMenu(page)).toBeHidden();
+    await expect(pageButton(page)).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(pageMenu(page)).toBeVisible();
+    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+  });
+
   test('is not moved by Space once teaching has begun, though Space is still held from before', async ({ page }) => {
     await page.mouse.move(...(await middleOfArea(page)));
     await page.keyboard.down('Space');
