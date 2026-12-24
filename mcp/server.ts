@@ -15,20 +15,18 @@
  * that needs compiling.
  */
 import { createServer } from 'node:http';
-import type { Server } from 'node:http';
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
-import type { IncomingMessage } from 'node:http';
 import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { McpServer, createMcpHandler, localhostAllowedOrigins, validateOriginHeader } from '@modelcontextprotocol/server';
 import { startEngine } from '../cli/engine.ts';
+import type { Engine } from '../cli/engine.ts';
 import type { AccessCheck } from './access.ts';
+import type { ChangeLog } from './change-log.ts';
 import { inFull } from './error-text.ts';
+import { EngineKeeper, STOPPING } from './keeper.ts';
 import { quoted } from './quoted.ts';
 import { RefusalLog } from './refusal-log.ts';
-import type { Engine } from '../cli/engine.ts';
-import type { ChangeLog } from './change-log.ts';
-import { EngineKeeper, STOPPING } from './keeper.ts';
 import { Gone, Refused, readRequest } from './request.ts';
 import { readStepKinds } from './step-shapes.ts';
 import { offeredSteps } from './steps.ts';
