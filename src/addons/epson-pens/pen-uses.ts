@@ -4,7 +4,8 @@
  * `pen-button.ts` and `pen-clicks.ts` tell the uses apart: a click, two
  * clicks, and a long press. What each of them does is a setting, set apart
  * for teaching and for preparing, and this is the one place that says which
- * setting a use goes by and what there is to choose from. `index.ts` carries
+ * setting a use goes by and what there is to choose from: it is given the
+ * use as those two files say it, and gives the action. `index.ts` carries
  * the action out.
  *
  * Two things the button does are not settings, and are not here: held while
@@ -28,17 +29,23 @@ import type { Choice, Setting, SettingValue } from '../../settings';
  */
 export type ButtonMode = 'teach' | 'prep';
 
-/** What a use of the button can be set to do. */
-export type PenAction = 'nothing' | 'undo' | 'redo' | 'nextColour' | 'swapPenAndSelect' | 'nextPage' | 'previousPage' | 'revealer';
-
-/** A use of the button that the teacher gives an action to. */
+/** A use of the button that the teacher gives an action to, as its setting is named by. */
 export type ButtonUse = 'click' | 'twoClicks' | 'longPress';
+
+/**
+ * A use of the button as the files that tell the uses apart say it:
+ * `pen-button.ts` says `long` for a long press, and `pen-clicks.ts` how many
+ * clicks there were.
+ */
+export type Used = 'long' | 1 | 2;
+
+const USE_OF: Record<Used, ButtonUse> = { 1: 'click', 2: 'twoClicks', long: 'longPress' };
 
 /**
  * Every action, in the order the Settings screen lists them. None clears the
  * page or resets the lesson: a button knocked by a thumb must not be able to.
  */
-const ACTIONS: readonly Choice<PenAction>[] = [
+const ACTIONS = [
   { value: 'nothing', label: 'Nothing' },
   { value: 'undo', label: 'Undo' },
   { value: 'redo', label: 'Redo' },
@@ -47,7 +54,10 @@ const ACTIONS: readonly Choice<PenAction>[] = [
   { value: 'nextPage', label: 'Next page' },
   { value: 'previousPage', label: 'Previous page' },
   { value: 'revealer', label: 'Revealer on or off' },
-];
+] as const satisfies readonly Choice<string>[];
+
+/** What a use of the button can be set to do: one of the actions listed, and nothing else. */
+export type PenAction = (typeof ACTIONS)[number]['value'];
 
 /** What there is to choose from in a mode: the revealer is turned on and off only while teaching. */
 const choicesIn = (mode: ButtonMode): readonly Choice<PenAction>[] => (mode === 'teach' ? ACTIONS : ACTIONS.filter((action) => action.value !== 'revealer'));
@@ -89,11 +99,11 @@ export const PEN_SETTINGS_LISTED: readonly Setting[] = [
 ];
 
 /** Reads a setting as it is now: `Host.settingValue`. */
-export type ValueOf = <V extends SettingValue>(setting: Setting<V>) => V;
+type ValueOf = <V extends SettingValue>(setting: Setting<V>) => V;
 
 /** What a use of the button does in a mode, as the teacher has it set. */
-export function penAction(use: ButtonUse, mode: ButtonMode, valueOf: ValueOf): PenAction {
-  return valueOf(PEN_SETTINGS[mode][use]);
+export function penAction(used: Used, mode: ButtonMode, valueOf: ValueOf): PenAction {
+  return valueOf(PEN_SETTINGS[mode][USE_OF[used]]);
 }
 
 /**
@@ -102,5 +112,5 @@ export function penAction(use: ButtonUse, mode: ButtonMode, valueOf: ValueOf): P
  * do nothing there is nothing to wait for.
  */
 export function actsAtOnce(mode: ButtonMode, valueOf: ValueOf): boolean {
-  return penAction('twoClicks', mode, valueOf) === 'nothing';
+  return penAction(2, mode, valueOf) === 'nothing';
 }

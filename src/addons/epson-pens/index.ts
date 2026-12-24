@@ -106,7 +106,7 @@ const epsonPens: Addon = ({ session, addFileMenuItem, addSettings, settingValue 
   const clicked = ({ pen, times }: Clicked): void => {
     // A click that was waiting when the mode changed is dropped: it was meant by the other mode's settings.
     if (session.mode !== clickedIn) return;
-    act(penAction(times === 2 ? 'twoClicks' : 'click', clickedIn, settingValue), pen);
+    act(penAction(times, clickedIn, settingValue), pen);
   };
   const waitForClick = (): void => {
     if (clickTimer !== null) clearTimeout(clickTimer);
@@ -141,12 +141,12 @@ const epsonPens: Addon = ({ session, addFileMenuItem, addSettings, settingValue 
     button: (did, pen) => {
       const mode: ButtonMode = session.mode;
       if (did === 'long') {
-        act(penAction('longPress', mode, settingValue), pen);
+        act(penAction('long', mode, settingValue), pen);
         return;
       }
       // With nothing set for two clicks there is nothing to wait for, and the click acts at once.
       if (actsAtOnce(mode, settingValue)) {
-        act(penAction('click', mode, settingValue), pen);
+        act(penAction(1, mode, settingValue), pen);
         return;
       }
       for (const known of clicks.take(pen, performance.now())) clicked(known);

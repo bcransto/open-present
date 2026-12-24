@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PEN_SETTINGS, PEN_SETTINGS_LISTED, actsAtOnce, penAction } from '../../../../src/addons/epson-pens/pen-uses';
-import type { ButtonUse, PenAction } from '../../../../src/addons/epson-pens/pen-uses';
+import type { ButtonUse, PenAction, Used } from '../../../../src/addons/epson-pens/pen-uses';
 import { settingValue, settingsRefused } from '../../../../src/settings';
 import type { KeptSettings, Setting } from '../../../../src/settings';
 import { CORE_SETTINGS } from '../../../../src/settings/core';
@@ -11,21 +11,23 @@ const reading =
   <V extends string | number>(setting: Setting<V>): V =>
     settingValue(setting, kept);
 const USES: ButtonUse[] = ['click', 'twoClicks', 'longPress'];
+/** The same three, as the files that tell them apart say them: one click, two, and a long press. */
+const USED: Used[] = [1, 2, 'long'];
 
 describe('what the button on a pen’s side does', () => {
   it('is, with nothing chosen, what it did before it could be chosen', () => {
     const untouched = reading({});
-    expect(USES.map((use) => penAction(use, 'prep', untouched))).toEqual<PenAction[]>(['undo', 'nothing', 'swapPenAndSelect']);
-    expect(USES.map((use) => penAction(use, 'teach', untouched))).toEqual<PenAction[]>(['nextColour', 'swapPenAndSelect', 'undo']);
+    expect(USED.map((used) => penAction(used, 'prep', untouched))).toEqual<PenAction[]>(['undo', 'nothing', 'swapPenAndSelect']);
+    expect(USED.map((used) => penAction(used, 'teach', untouched))).toEqual<PenAction[]>(['nextColour', 'swapPenAndSelect', 'undo']);
   });
 
   it('is what is chosen for that use, in that mode, and for no other', () => {
     const chosen = reading({ 'epson-pens.teach.click': 'nextPage', 'epson-pens.prep.longPress': 'redo' });
-    expect(penAction('click', 'teach', chosen)).toBe('nextPage');
-    expect(penAction('click', 'prep', chosen)).toBe('undo');
-    expect(penAction('longPress', 'prep', chosen)).toBe('redo');
-    expect(penAction('longPress', 'teach', chosen)).toBe('undo');
-    expect(penAction('twoClicks', 'teach', chosen)).toBe('swapPenAndSelect');
+    expect(penAction(1, 'teach', chosen)).toBe('nextPage');
+    expect(penAction(1, 'prep', chosen)).toBe('undo');
+    expect(penAction('long', 'prep', chosen)).toBe('redo');
+    expect(penAction('long', 'teach', chosen)).toBe('undo');
+    expect(penAction(2, 'teach', chosen)).toBe('swapPenAndSelect');
   });
 
   it('can be any of the same eight things while teaching, and all but the revealer while preparing, where there is none', () => {
@@ -37,8 +39,8 @@ describe('what the button on a pen’s side does', () => {
   });
 
   it('is its default where what is kept is the revealer for preparing, as a file written by hand might say', () => {
-    expect(penAction('click', 'prep', reading({ 'epson-pens.prep.click': 'revealer' }))).toBe('undo');
-    expect(penAction('click', 'teach', reading({ 'epson-pens.teach.click': 'revealer' }))).toBe('revealer');
+    expect(penAction(1, 'prep', reading({ 'epson-pens.prep.click': 'revealer' }))).toBe('undo');
+    expect(penAction(1, 'teach', reading({ 'epson-pens.teach.click': 'revealer' }))).toBe('revealer');
   });
 
   it('never clears or resets anything: neither is there to choose', () => {
