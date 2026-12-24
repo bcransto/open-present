@@ -349,6 +349,26 @@ test.describe("an Epson projector's pens", () => {
     expect(await landed(100, 100)).toEqual([80, 80]);
   });
 
+  test('draw under the pen while preparing with the page zoomed in the app and scrolled', async ({ page }) => {
+    // The app's own zoom of the page, which is not the browser's: the page is half as big again, and moved.
+    const zoom = page.getByRole('group', { name: 'Zoom' });
+    await zoom.getByRole('button', { name: 'Zoom in' }).click();
+    await zoom.getByRole('button', { name: 'Zoom in' }).click();
+    await expect(zoom.locator('.percent')).toHaveText('150%');
+    await viewport(page).evaluate((area) => area.scrollBy(60, 90));
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [400, 500], [500, 450], [600, 520]);
+
+    await expect(ink(page)).toHaveCount(1);
+    const place = await placeOf(page, ink(page).locator('path'));
+    expect(place.left).toBeGreaterThan(392);
+    expect(place.left).toBeLessThan(402);
+    expect(place.right).toBeGreaterThan(598);
+    expect(place.right).toBeLessThan(608);
+    expect(place.top).toBeGreaterThan(442);
+    expect(place.bottom).toBeLessThan(528);
+  });
+
   test('are out by half of a panel Chrome has beside the page, until a real mouse over the page says where the page is', async ({ page }) => {
     // A panel 100 of the desktop's pixels wide at the left of the page, at 125%.
     await page.evaluate(() => (window as unknown as { __projector: { zoom(by: number, panel: number): void } }).__projector.zoom(1.25, 100));

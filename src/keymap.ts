@@ -21,6 +21,9 @@ export type ShortcutAction =
   | 'ink.clear'
   | 'revealer.toggle'
   | 'panels.toggle'
+  | 'zoom.in'
+  | 'zoom.out'
+  | 'zoom.fit'
   | 'escape'
   | 'selection.all'
   | 'selection.delete'
@@ -80,8 +83,9 @@ export interface Shortcut {
   shift?: boolean;
   /**
    * Needs the Option key, which is Alt on other keyboards. Option changes
-   * what a letter types: on a Mac, Option and R types ®. So a letter with
-   * Option is matched by its place on the keyboard, not by what it typed.
+   * what a key types: on a Mac, Option and R types ®, and Option and = types
+   * ≠. So a letter, a digit or a sign with Option is matched by its place on
+   * the keyboard, not by what it typed.
    */
   option?: boolean;
   /**
@@ -132,6 +136,13 @@ export const KEYMAP: readonly Shortcut[] = [
   // only with Option or Shift, as a German or a French one does, it cannot be pressed. The buttons at
   // the panels' edges are there for that.
   { action: 'panels.toggle', key: '\\', teaching: false },
+  // Zooms the page, while preparing: bigger, smaller, and fitted again. Command alone with these keys is
+  // the browser's, for its own zoom of the whole window, and is left to it. Plus is on the key that types =,
+  // and is taken with Shift or without.
+  { action: 'zoom.in', key: '+', cmd: true, option: true, teaching: false },
+  { action: 'zoom.in', key: '+', cmd: true, option: true, shift: true, teaching: false },
+  { action: 'zoom.out', key: '-', cmd: true, option: true, teaching: false },
+  { action: 'zoom.fit', key: '0', cmd: true, option: true, teaching: false },
   // Finishes a text box and returns to Select.
   { action: 'escape', key: 'Escape', whileTyping: true },
   // In a text box, Cmd+A selects the text, as usual.
@@ -181,6 +192,7 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   ArrowUp: '↑',
   ArrowDown: '↓',
   Escape: 'Esc',
+  '-': '−',
   PageUp: 'Page Up',
   PageDown: 'Page Down',
 };
@@ -243,15 +255,25 @@ function worksIn(shortcut: Shortcut, context: KeyContext): boolean {
   return shortcut.teaching === undefined || shortcut.teaching === context.teaching;
 }
 
+/** Where the signs that have shortcuts are on the keyboard, as `KeyboardEvent.code` names the place. Plus is on the key that types =. */
+const PLACE_OF_SIGN: Readonly<Record<string, string>> = { '+': 'Equal', '-': 'Minus' };
+
+/** Where a key is on the keyboard, if it is a letter, a digit or one of those signs: `KeyR`, where a US keyboard has its R. */
+function placeOf(key: string): string | null {
+  if (/^[a-z]$/i.test(key)) return `Key${key.toUpperCase()}`;
+  if (/^[0-9]$/.test(key)) return `Digit${key}`;
+  return PLACE_OF_SIGN[key] ?? null;
+}
+
 /**
  * True if a press is of a shortcut's key, whatever modifiers are held. A
- * letter pressed with Option is told by its place on the keyboard, because
- * Option makes it type something else: `KeyR`, where a US keyboard has its R.
- * Any other key is told by its name, which Option leaves alone.
+ * letter, a digit or a sign pressed with Option is told by its place on the
+ * keyboard, because Option makes it type something else. Any other key is
+ * told by its name, which Option leaves alone.
  */
 function isKeyOf(shortcut: Shortcut, press: KeyPress): boolean {
-  if (shortcut.option && /^[a-z]$/i.test(shortcut.key)) return press.code === `Key${shortcut.key.toUpperCase()}`;
-  return shortcut.key.toLowerCase() === press.key.toLowerCase();
+  const place = shortcut.option ? placeOf(shortcut.key) : null;
+  return place ? press.code === place : shortcut.key.toLowerCase() === press.key.toLowerCase();
 }
 
 /**

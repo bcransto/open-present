@@ -67,6 +67,7 @@ import type {
 } from '../model';
 import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
+import { FITTED, limitZoom, zoomStepped } from '../view/zoom';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
 import type { Elsewhere, KeepNew } from './elsewhere';
 import type { Settings } from './settings.svelte';
@@ -109,6 +110,7 @@ export class Session implements Workspace {
   #stopListening: () => void;
 
   #mode = $state<Mode>('prep');
+  #zoom = $state(FITTED);
   /**
    * What taps have shown and hidden while teaching. It lasts for the teaching
    * session and is never saved: the lesson keeps only how each object starts.
@@ -204,6 +206,8 @@ export class Session implements Workspace {
     this.#selection = [];
     this.#coverEdge = COVERS_ALL;
     this.#notice = null;
+    // Every lesson opens with its page fitted. The zoom is no part of a lesson, and is kept nowhere.
+    this.#zoom = FITTED;
     this.#revision++;
     this.#stopListening = this.#listen();
   }
@@ -452,6 +456,31 @@ export class Session implements Workspace {
     this.#coverEdge = COVERS_ALL;
     this.#mode = mode;
     if (!TOOLS_IN[mode].includes(this.#tool)) this.#tool = 'select';
+  }
+
+  // ---- Zoom ----
+
+  /**
+   * How many times its fitted size the page is drawn while the lesson is
+   * prepared: 1 is fitted. Turning the page keeps it. While teaching the page
+   * is always fitted, and this is what it goes back to afterwards.
+   */
+  get zoom(): number {
+    return this.#zoom;
+  }
+
+  /** Zooms the page, while preparing, to as near a size as is offered. */
+  setZoom(zoom: number): void {
+    if (this.#mode === 'prep') this.#zoom = limitZoom(zoom);
+  }
+
+  /**
+   * Zooms the page to the next size the buttons offer.
+   *
+   * @param way 1 for bigger, -1 for smaller
+   */
+  zoomBy(way: 1 | -1): void {
+    this.setZoom(zoomStepped(this.#zoom, way));
   }
 
   // ---- The revealer ----

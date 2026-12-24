@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { KEYMAP, actionFor, clipboardActionFor, describeShortcut, isClipboardAction, keyFor, keysFor, withKey } from '../../src/keymap';
 import type { KeyContext, KeyPress, Shortcut, ShortcutAction } from '../../src/keymap';
 
-/** The name of the place on the keyboard that types a letter, as a browser gives it: `KeyR`. Any other key's is its own name. */
-const codeOf = (key: string): string => (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key);
+/** The places on a US keyboard of the signs that have shortcuts. Plus is typed on the key that types =. */
+const SIGNS: Record<string, string> = { '+': 'Equal', '=': 'Equal', '-': 'Minus' };
+
+/** The name of the place on the keyboard that types a letter, a digit or one of those signs, as a browser gives it: `KeyR`. Any other key's is its own name. */
+const codeOf = (key: string): string => (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^[0-9]$/.test(key) ? `Digit${key}` : (SIGNS[key] ?? key));
 
 /** A key going down for the first time, with these modifiers held. */
 function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
@@ -348,6 +351,9 @@ describe('shortcuts as shown to a person', () => {
       'ink.clear': true,
       'revealer.toggle': true,
       'panels.toggle': true,
+      'zoom.in': true,
+      'zoom.out': true,
+      'zoom.fit': true,
       escape: true,
       'selection.all': true,
       'selection.delete': true,
@@ -453,6 +459,44 @@ describe('actionFor', () => {
     expect(actionFor(press('n'), SELECTED, byMode)).toBe('tool.text');
     expect(actionFor(press('n'), TEACH, byMode)).toBe('page.next');
     for (const context of [PREP, TEACH]) expect(actionFor(press('b'), context, byMode)).toBe('tool.pen');
+  });
+
+  describe('the keys that zoom the page', () => {
+    const zoomKeys = { metaKey: true, altKey: true };
+
+    it('are Command and Option with plus, minus and nought, told by where the key is, whatever Option makes it type', () => {
+      // On a Mac, Option types these signs on the keys for =, - and 0.
+      expect(actionFor(press('≠', { ...zoomKeys, code: 'Equal' }), PREP)).toBe('zoom.in');
+      expect(actionFor(press('–', { ...zoomKeys, code: 'Minus' }), PREP)).toBe('zoom.out');
+      expect(actionFor(press('º', { ...zoomKeys, code: 'Digit0' }), PREP)).toBe('zoom.fit');
+      // And where it leaves them as they are.
+      expect(actionFor(press('=', zoomKeys), SELECTED)).toBe('zoom.in');
+      expect(actionFor(press('-', zoomKeys), SELECTED)).toBe('zoom.out');
+      expect(actionFor(press('0', zoomKeys), SELECTED)).toBe('zoom.fit');
+    });
+
+    it('take plus with Shift held or without, as it is on the key that types =', () => {
+      expect(actionFor(press('±', { ...zoomKeys, shiftKey: true, code: 'Equal' }), PREP)).toBe('zoom.in');
+      expect(actionFor(press('—', { ...zoomKeys, shiftKey: true, code: 'Minus' }), PREP)).toBeNull();
+    });
+
+    it('leave Command alone with those keys to the browser, for its own zoom', () => {
+      for (const key of ['=', '+', '-', '0']) {
+        expect(actionFor(press(key, { metaKey: true }), PREP), key).toBeNull();
+        expect(actionFor(press(key, { metaKey: true, shiftKey: true }), PREP), key).toBeNull();
+        expect(actionFor(press(key, { altKey: true }), PREP), key).toBeNull();
+      }
+    });
+
+    it('do nothing while teaching, where the page is always fitted', () => {
+      for (const key of ['=', '-', '0']) expect(actionFor(press(key, zoomKeys), TEACH), key).toBeNull();
+    });
+
+    it('are shown as the Mac writes them', () => {
+      expect(keysFor('zoom.in')).toEqual(['⌥⌘+', '⌥⇧⌘+']);
+      expect(keyFor('zoom.out')).toBe('⌥⌘−');
+      expect(keyFor('zoom.fit')).toBe('⌥⌘0');
+    });
   });
 
   describe('with a shortcut that needs Option', () => {

@@ -1,0 +1,492 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { addAsset, readLessonFile, writeLessonFile } from '../../src/format';
+import type { AssetMap, ImageObject, Lesson, LessonObject, ShapeObject } from '../../src/format';
+import { quartersPng } from '../helpers/picture-files';
+import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
+import { counter, dragOnPage, expectTool, layerRow, openLessonFile, picturesDrawn, pointOnScreen, prep, selectedIds, sheet, teach, viewport } from './helpers/page';
+
+/**
+ * Zoom, and what is off the page.
+ *
+ * While a lesson is prepared the page can be drawn bigger or smaller than
+ * fitted, by the control in the corner of the page area, by keys and by a
+ * pinch, and scrolled about. Objects can be moved off the page, where they
+ * show on the grey, as far as a page's width or height clear of it. While
+ * teaching the page is fitted, and nothing beyond its edge is seen or pressed.
+ *
+ * No test can pinch a trackpad. Chrome gives a pinch to the page as a wheel
+ * turned with Control held, and that is what stands in for one here.
+ */
+
+const LOOK = { fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
+const rect = (id: string, x: number, y: number, width: number, height: number, label: string): ShapeObject => ({ id, type: 'shape', layer: 'middle', z: Number(id.slice(1)), shape: 'rect', x, y, width, height, ...LOOK, label });
+
+/**
+ * Two pages. The first is portrait: a box `o1` near the top, a box `o2` down
+ * and right of it, a picture `o3` below, and a box `o4` that hangs half off
+ * the left edge. No two of them line up. The second is landscape, with one box.
+ */
+function lesson(png: string): Lesson {
+  const picture: ImageObject = { id: 'o3', type: 'image', layer: 'middle', z: 3, x: 60, y: 420, width: 200, height: 150, asset: png };
+  return {
+    format: 'openpresent',
+    formatVersion: 2,
+    title: 'Zoom',
+    pages: [
+      { id: 'p1', size: [612, 792], background: null, objects: [rect('o1', 100, 100, 120, 50, 'A'), rect('o2', 300, 300, 80, 60, 'B'), picture, rect('o4', -60, 200, 120, 50, 'Half')] },
+      { id: 'p2', size: [792, 612], background: null, objects: [rect('o6', 100, 100, 120, 50, 'Wide')] },
+    ],
+  };
+}
+
+const zoomControl = (page: Page): Locator => page.getByRole('group', { name: 'Zoom' });
+const zoomButton = (page: Page, name: 'Zoom in' | 'Zoom out' | 'Fit'): Locator => zoomControl(page).getByRole('button', { name });
+const percent = (page: Page): Locator => zoomControl(page).locator('.percent');
+const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
+const handle = (page: Page, name: string): Locator => page.locator(`.op-overlay .op-handle[data-handle="${name}"]`);
+
+/** Screen pixels to the point, as the page is drawn now. */
+const scaleNow = (page: Page): Promise<number> =>
+  page.locator('.op-surface').evaluate((surface) => surface.getBoundingClientRect().width / (surface as HTMLElement).offsetWidth);
+
+/** The point of the page, in points, that is at a point on screen. */
+async function pagePointAt(page: Page, x: number, y: number): Promise<[number, number]> {
+  const box = (await sheet(page).boundingBox())!;
+  const scale = await scaleNow(page);
+  return [(x - box.x) / scale, (y - box.y) / scale];
+}
+
+/** The middle of the page area, on screen. */
+async function middleOfArea(page: Page): Promise<[number, number]> {
+  return viewport(page).evaluate((area) => {
+    const box = area.getBoundingClientRect();
+    return [box.left + area.clientWidth / 2, box.top + area.clientHeight / 2] as [number, number];
+  });
+}
+
+/** How far the page area is scrolled, across and down, in screen pixels. */
+const scrolled = (page: Page): Promise<[number, number]> => viewport(page).evaluate((area) => [area.scrollLeft, area.scrollTop] as [number, number]);
+
+/** Scrolls the page area, as two fingers would, to leave a point of the page in the middle of it, or as near as there is ground for. */
+async function bringToMiddle(page: Page, x: number, y: number): Promise<void> {
+  const [atX, atY] = await pointOnScreen(page, x, y);
+  const [middleX, middleY] = await middleOfArea(page);
+  await viewport(page).evaluate((area, [dx, dy]) => area.scrollBy(dx!, dy!), [atX - middleX, atY - middleY]);
+}
+
+/** Zooms with the control's buttons until it says a percent. */
+async function zoomTo(page: Page, wanted: number): Promise<void> {
+  for (let presses = 0; presses < 12; presses++) {
+    const now = Number((await percent(page).textContent())!.replace('%', ''));
+    if (now === wanted) return;
+    await zoomButton(page, now < wanted ? 'Zoom in' : 'Zoom out').click();
+  }
+  await expect(percent(page)).toHaveText(`${wanted}%`);
+}
+
+/**
+ * What stands in for two fingers pinching on the trackpad with the pointer
+ * at a point on screen: the wheel turned with Control held, a little at a
+ * time, which is how Chrome gives a pinch to a page. Up is fingers parting.
+ */
+async function pinch(page: Page, at: [number, number], deltaY: number, times: number): Promise<void> {
+  await page.mouse.move(...at);
+  await page.keyboard.down('Control');
+  for (let turn = 0; turn < times; turn++) await page.mouse.wheel(0, deltaY);
+  await page.keyboard.up('Control');
+}
+
+/** The objects on a page of the lesson in the window, read from a saved copy. */
+async function objectsNow(page: Page, pageNumber = 1): Promise<LessonObject[]> {
+  await saveToDisk(page);
+  return readLessonFile((await readDiskFile(page, 'Zoom.op'))!).lesson.pages[pageNumber - 1]!.objects;
+}
+
+/** One object of the first page, with its numbers to the nearest point. */
+async function placed(page: Page, id: string): Promise<{ x: number; y: number; width: number; height: number; rotation: number }> {
+  const object = (await objectsNow(page)).find((each) => each.id === id) as ShapeObject;
+  return { x: Math.round(object.x), y: Math.round(object.y), width: Math.round(object.width), height: Math.round(object.height), rotation: Math.round(object.rotation ?? 0) };
+}
+
+/** Which object, if any, a press at a point of the page, in points, would land on. */
+async function objectUnder(page: Page, x: number, y: number): Promise<string | null> {
+  const at = await pointOnScreen(page, x, y);
+  return page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.closest<HTMLElement>('[data-object-id]')?.dataset.objectId ?? null, at);
+}
+
+/** Drags from the middle of something on screen to a point of the page, in points. */
+async function pullTo(page: Page, from: Locator, x: number, y: number): Promise<void> {
+  const box = (await from.boundingBox())!;
+  const start: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
+  const end = await pointOnScreen(page, x, y);
+  await page.mouse.move(...start);
+  await page.mouse.down();
+  await page.mouse.move((start[0] + end[0]) / 2, (start[1] + end[1]) / 2, { steps: 3 });
+  await page.mouse.move(...end, { steps: 3 });
+  await page.mouse.up();
+}
+
+test.beforeEach(async ({ page }) => {
+  await fakeDisk(page);
+  await page.goto('./');
+  const assets: AssetMap = new Map();
+  const png = await addAsset(assets, quartersPng(), 'png');
+  await openLessonFile(page, 'Zoom', writeLessonFile({ lesson: lesson(png), assets }));
+  await picturesDrawn(page, 1);
+});
+
+test.describe('the zoom control', () => {
+  test('is in the corner of the page area while preparing, and starts at the page fitted', async ({ page }) => {
+    await expect(percent(page)).toHaveText('100%');
+    await expect(zoomButton(page, 'Fit')).toBeDisabled();
+    const area = (await viewport(page).boundingBox())!;
+    const control = (await zoomControl(page).boundingBox())!;
+    expect(area.x + area.width - (control.x + control.width)).toBeLessThan(40);
+    expect(area.y + area.height - (control.y + control.height)).toBeLessThan(40);
+    await expect(viewport(page)).not.toHaveAttribute('data-zoomed');
+  });
+
+  test('steps the page bigger and smaller, says how big as a percent of fitted, and fits it again', async ({ page }) => {
+    const fitted = (await sheet(page).boundingBox())!;
+    await zoomButton(page, 'Zoom in').click();
+    await expect(percent(page)).toHaveText('125%');
+    expect((await sheet(page).boundingBox())!.width).toBeCloseTo(fitted.width * 1.25, 0);
+    await zoomButton(page, 'Zoom in').click();
+    await expect(percent(page)).toHaveText('150%');
+    expect((await sheet(page).boundingBox())!.height).toBeCloseTo(fitted.height * 1.5, 0);
+
+    await zoomButton(page, 'Fit').click();
+    await expect(percent(page)).toHaveText('100%');
+    const again = (await sheet(page).boundingBox())!;
+    expect([again.x, again.y, again.width, again.height]).toEqual([fitted.x, fitted.y, fitted.width, fitted.height]);
+    expect(await scrolled(page)).toEqual([0, 0]);
+
+    await zoomButton(page, 'Zoom out').click();
+    await expect(percent(page)).toHaveText('75%');
+    expect((await sheet(page).boundingBox())!.width).toBeCloseTo(fitted.width * 0.75, 0);
+  });
+
+  test('goes from a quarter of fitted to eight times, and no further either way', async ({ page }) => {
+    const seen: string[] = [];
+    while (await zoomButton(page, 'Zoom out').isEnabled()) {
+      await zoomButton(page, 'Zoom out').click();
+      seen.push((await percent(page).textContent())!);
+    }
+    expect(seen).toEqual(['75%', '67%', '50%', '33%', '25%']);
+    seen.length = 0;
+    while (await zoomButton(page, 'Zoom in').isEnabled()) {
+      await zoomButton(page, 'Zoom in').click();
+      seen.push((await percent(page).textContent())!);
+    }
+    expect(seen).toEqual(['33%', '50%', '67%', '75%', '100%', '125%', '150%', '200%', '300%', '400%', '600%', '800%']);
+  });
+
+  test('zooms about the middle of the page area', async ({ page }) => {
+    await zoomTo(page, 150);
+    await bringToMiddle(page, 400, 500);
+    const before = await pagePointAt(page, ...(await middleOfArea(page)));
+    await zoomButton(page, 'Zoom in').click();
+    await expect(percent(page)).toHaveText('200%');
+    const after = await pagePointAt(page, ...(await middleOfArea(page)));
+    expect(after[0]).toBeCloseTo(before[0], 0);
+    expect(after[1]).toBeCloseTo(before[1], 0);
+  });
+});
+
+test.describe('the keys that zoom', () => {
+  test('are Command and Option with plus, minus and nought', async ({ page }) => {
+    await page.keyboard.press('Meta+Alt+Equal');
+    await expect(percent(page)).toHaveText('125%');
+    await page.keyboard.press('Meta+Alt+Shift+Equal');
+    await expect(percent(page)).toHaveText('150%');
+    await page.keyboard.press('Meta+Alt+Minus');
+    await expect(percent(page)).toHaveText('125%');
+    await page.keyboard.press('Meta+Alt+Digit0');
+    await expect(percent(page)).toHaveText('100%');
+  });
+
+  test('are said on the buttons', async ({ page }) => {
+    await expect(zoomButton(page, 'Zoom in')).toHaveAttribute('title', 'Zoom in (⌥⌘+)');
+    await expect(zoomButton(page, 'Zoom out')).toHaveAttribute('title', 'Zoom out (⌥⌘−)');
+    await expect(zoomButton(page, 'Fit')).toHaveAttribute('title', 'Fit the page to its area (⌥⌘0)');
+  });
+});
+
+test.describe('a pinch on the trackpad', () => {
+  /** Notes, for each wheel event that reaches the window, whether the app stopped the browser from acting on it. */
+  async function noteWheels(page: Page): Promise<() => Promise<boolean[]>> {
+    await page.evaluate(() => {
+      const stopped: boolean[] = [];
+      (window as unknown as { __wheels: boolean[] }).__wheels = stopped;
+      window.addEventListener('wheel', (event) => stopped.push(event.defaultPrevented));
+    });
+    return () => page.evaluate(() => (window as unknown as { __wheels: boolean[] }).__wheels);
+  }
+
+  test('zooms the page about the pointer, and never the browser’s own window', async ({ page }) => {
+    const wheels = await noteWheels(page);
+    const at = await pointOnScreen(page, 200, 150);
+    // Each hundredth of the wheel is as much again: five turns of twenty are 2.72 times.
+    await pinch(page, at, -20, 5);
+    await expect(percent(page)).toHaveText('272%');
+    const under = await pagePointAt(page, ...at);
+    expect(under[0]).toBeCloseTo(200, 0);
+    expect(under[1]).toBeCloseTo(150, 0);
+    expect(await wheels()).toEqual([true, true, true, true, true]);
+    expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+
+    // And the same pinch back ends where it began.
+    await pinch(page, at, 20, 5);
+    await expect(percent(page)).toHaveText('100%');
+    expect((await pagePointAt(page, ...at))[0]).toBeCloseTo(200, 0);
+  });
+
+  test('about a pointer off the page keeps the grey under it where it is', async ({ page }) => {
+    await zoomTo(page, 50);
+    const at = await pointOnScreen(page, -150, 300);
+    await pinch(page, at, -10, 3);
+    await expect(percent(page)).toHaveText('67%');
+    // To the pixel the page area is scrolled by, which at this size is more than a point.
+    const under = await pagePointAt(page, ...at);
+    expect(Math.abs(under[0] + 150)).toBeLessThan(2);
+    expect(Math.abs(under[1] - 300)).toBeLessThan(2);
+  });
+
+  test('does nothing while teaching, and still is not left to the browser', async ({ page }) => {
+    await teach(page);
+    const wheels = await noteWheels(page);
+    const fitted = (await sheet(page).boundingBox())!;
+    await pinch(page, [fitted.x + 200, fitted.y + 200], -20, 3);
+    expect(await wheels()).toEqual([true, true, true]);
+    expect((await sheet(page).boundingBox())!.width).toBe(fitted.width);
+    await prep(page);
+    await expect(percent(page)).toHaveText('100%');
+  });
+});
+
+test.describe('a zoomed page', () => {
+  test('is scrolled both ways by two fingers or the wheel, and a fitted landscape page not at all', async ({ page }) => {
+    await zoomTo(page, 200);
+    const before = await scrolled(page);
+    await page.mouse.move(...(await middleOfArea(page)));
+    await page.mouse.wheel(40, 30);
+    await expect.poll(() => scrolled(page)).toEqual([before[0] + 40, before[1] + 30]);
+
+    await zoomButton(page, 'Fit').click();
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await page.mouse.wheel(40, 30);
+    await page.waitForTimeout(200);
+    expect(await scrolled(page)).toEqual([0, 0]);
+  });
+
+  test('has the grey round it to scroll over, as far as an object can be from the page and half a page more', async ({ page }) => {
+    await zoomTo(page, 200);
+    const size = (await sheet(page).boundingBox())!;
+    const room = await viewport(page).evaluate((area) => [area.scrollWidth, area.scrollHeight]);
+    expect(room[0]).toBeCloseTo(size.width * 4, 0);
+    expect(room[1]).toBeCloseTo(size.height * 4, 0);
+  });
+
+  test('keeps its zoom when the page is turned, with the same part of the page in the middle', async ({ page }) => {
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    const wide = (await sheet(page).boundingBox())!;
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 2');
+
+    await zoomTo(page, 200);
+    await bringToMiddle(page, 153, 198);
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await expect(percent(page)).toHaveText('200%');
+    expect((await sheet(page).boundingBox())!.width).toBeCloseTo(wide.width * 2, 0);
+    // A quarter of the way across and down the one page, and so of the other.
+    const middle = await pagePointAt(page, ...(await middleOfArea(page)));
+    expect(middle[0]).toBeCloseTo(198, 0);
+    expect(middle[1]).toBeCloseTo(153, 0);
+  });
+
+  test('is fitted while teaching, with no control to zoom by, and is as it was left back in Prep', async ({ page }) => {
+    const fitted = (await sheet(page).boundingBox())!;
+    await zoomTo(page, 200);
+    await bringToMiddle(page, 400, 600);
+    await teach(page);
+    await expect(zoomControl(page)).toHaveCount(0);
+    await expect(viewport(page)).not.toHaveAttribute('data-zoomed');
+    // Teach has the room the panels had, so the page is fitted to more.
+    expect((await sheet(page).boundingBox())!.width).toBeGreaterThan(fitted.width);
+    expect(await viewport(page).evaluate((area) => area.scrollWidth - area.clientWidth)).toBe(0);
+    await page.keyboard.press('Meta+Alt+Equal');
+    await expect(viewport(page)).not.toHaveAttribute('data-zoomed');
+
+    await prep(page);
+    await expect(percent(page)).toHaveText('200%');
+    expect((await sheet(page).boundingBox())!.width).toBeCloseTo(fitted.width * 2, 0);
+    const middle = await pagePointAt(page, ...(await middleOfArea(page)));
+    expect(middle[0]).toBeCloseTo(400, 0);
+    expect(middle[1]).toBeCloseTo(600, 0);
+  });
+
+  test('is not kept with the lesson: another lesson opens fitted', async ({ page }) => {
+    await zoomTo(page, 300);
+    const assets: AssetMap = new Map();
+    const png = await addAsset(assets, quartersPng(), 'png');
+    await openLessonFile(page, 'Another', writeLessonFile({ lesson: { ...lesson(png), title: 'Another' }, assets }));
+    await expect(percent(page)).toHaveText('100%');
+    await expect(viewport(page)).not.toHaveAttribute('data-zoomed');
+    expect(await scrolled(page)).toEqual([0, 0]);
+  });
+});
+
+for (const zoom of [150, 50]) {
+  test.describe(`at ${zoom}%, and scrolled`, () => {
+    test.beforeEach(async ({ page }) => {
+      await zoomTo(page, zoom);
+      await bringToMiddle(page, 250, 250);
+    });
+
+    test('an object is dragged as far as the pointer goes', async ({ page }) => {
+      await dragOnPage(page, [[160, 125], [260, 325]], { command: true });
+      expect(await placed(page, 'o1')).toMatchObject({ x: 200, y: 300 });
+    });
+
+    test('a drag is pulled into line with another object, and the line shows', async ({ page }) => {
+      // Two points short of level with the top of `o2`, which is within reach at either size.
+      await dragOnPage(page, [[160, 125], [160, 323]], { release: false });
+      await expect(page.locator('.op-alignment-lines line')).not.toHaveCount(0);
+      await page.mouse.up();
+      expect(await placed(page, 'o1')).toMatchObject({ x: 100, y: 300 });
+    });
+
+    test('an object is resized by a handle to where the pointer goes', async ({ page }) => {
+      await page.mouse.click(...(await pointOnScreen(page, 160, 125)));
+      await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+      await pullTo(page, handle(page, 'bottom-right'), 300, 250);
+      expect(await placed(page, 'o1')).toMatchObject({ x: 100, y: 100, width: 200, height: 150 });
+    });
+
+    test('an object is turned by its handle to where the pointer goes', async ({ page }) => {
+      await page.mouse.click(...(await pointOnScreen(page, 160, 125)));
+      await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+      // To level with its middle, on the right: a quarter turn.
+      await pullTo(page, page.locator('.op-overlay .op-turn-handle'), 360, 125);
+      expect((await placed(page, 'o1')).rotation).toBe(90);
+    });
+
+    test('a picture is cropped by a handle to where the pointer goes', async ({ page }) => {
+      await bringToMiddle(page, 160, 495);
+      await page.mouse.dblclick(...(await pointOnScreen(page, 160, 495)));
+      const cropping = page.getByRole('group', { name: 'Crop picture' });
+      await expect(cropping).toBeVisible();
+      await pullTo(page, cropping.locator('[data-handle="right"]'), 160, 495);
+      await page.keyboard.press('Enter');
+      await expect(cropping).toHaveCount(0);
+      const picture = (await objectsNow(page)).find((each) => each.id === 'o3') as ImageObject;
+      expect(Math.round(picture.width)).toBe(100);
+      expect(picture.crop!.width).toBeCloseTo(0.5, 2);
+    });
+
+    test('a pen stroke is drawn under the pointer', async ({ page }) => {
+      await page.keyboard.press('b');
+      await dragOnPage(page, [[300, 150], [400, 250]]);
+      const scale = await scaleNow(page);
+      const origin = (await sheet(page).boundingBox())!;
+      const ink = (await page.locator('.op-ink path').boundingBox())!;
+      expect((ink.x - origin.x) / scale).toBeGreaterThan(295);
+      expect((ink.x - origin.x) / scale).toBeLessThan(301);
+      expect((ink.y + ink.height - origin.y) / scale).toBeGreaterThan(249);
+      expect((ink.y + ink.height - origin.y) / scale).toBeLessThan(255);
+    });
+  });
+}
+
+test.describe('off the page, while preparing', () => {
+  test('an object shows whole on the grey, with the page’s edge drawn, and is picked up there', async ({ page }) => {
+    await expect(page.locator('.op-edge')).toBeVisible();
+    // `o4` hangs half off the left edge. The half on the grey is there to be pressed.
+    expect(await objectUnder(page, -5, 225)).toBe('o4');
+    await page.mouse.click(...(await pointOnScreen(page, -5, 225)));
+    await expect.poll(() => selectedIds(page)).toEqual(['o4']);
+  });
+
+  test('an object is dragged off the page, and stops a page’s width clear of it', async ({ page }) => {
+    await zoomTo(page, 25);
+    await dragOnPage(page, [[160, 125], [-300, 125]], { command: true });
+    expect(await placed(page, 'o1')).toMatchObject({ x: -360, y: 100 });
+    // Wholly on the grey, and still there to be seen and pressed.
+    const edge = (await sheet(page).boundingBox())!;
+    const box = (await element(page, 'o1').boundingBox())!;
+    expect(box.x + box.width).toBeLessThan(edge.x);
+    expect(await objectUnder(page, -300, 125)).toBe('o1');
+
+    // As far as the pointer can take it: its right edge a page's width left of the page.
+    await dragOnPage(page, [[-300, 125], [-1400, 125]], { command: true });
+    expect(await placed(page, 'o1')).toMatchObject({ x: -732, y: 100 });
+    expect(await objectUnder(page, -672, 125)).toBe('o1');
+
+    // And a page's height below it.
+    await dragOnPage(page, [[-672, 125], [300, 2600]], { command: true });
+    expect(await placed(page, 'o1')).toMatchObject({ x: 240, y: 1584 });
+    await bringToMiddle(page, 300, 1609);
+    expect(await objectUnder(page, 300, 1609)).toBe('o1');
+  });
+
+  test('an object off the page keeps its handles, stays in Layers, is taken by Select All, and is dragged back', async ({ page }) => {
+    await zoomTo(page, 50);
+    await dragOnPage(page, [[160, 125], [-240, 125]], { command: true });
+    await expect.poll(() => selectedIds(page)).toEqual(['o1']);
+    await pullTo(page, handle(page, 'bottom-right'), -130, 200);
+    expect(await placed(page, 'o1')).toMatchObject({ x: -300, y: 100, width: 170, height: 100 });
+
+    await page.mouse.click(...(await pointOnScreen(page, 500, 700)));
+    await expect.poll(() => selectedIds(page)).toEqual([]);
+    await expect(layerRow(page, 'Wide')).toHaveCount(0);
+    await expect(page.locator('[data-row-id="o1"]')).toBeVisible();
+    await page.keyboard.press('Meta+a');
+    await expect.poll(() => selectedIds(page)).toEqual(['o1', 'o2', 'o3', 'o4']);
+    await page.keyboard.press('Escape');
+
+    await dragOnPage(page, [[-215, 150], [185, 150]], { command: true });
+    expect(await placed(page, 'o1')).toMatchObject({ x: 100, y: 100 });
+  });
+
+  test('nothing new is begun on the grey: no ink, no text box and no shape, though an object is under the pointer there', async ({ page }) => {
+    await page.keyboard.press('b');
+    await dragOnPage(page, [[-5, 225], [-5, 240]]);
+    await expect(page.locator('.op-ink')).toHaveCount(0);
+    await page.keyboard.press('u');
+    await dragOnPage(page, [[-5, 225], [100, 280]]);
+    await expect(page.locator('.op-shape')).toHaveCount(3);
+    await page.keyboard.press('t');
+    await page.mouse.click(...(await pointOnScreen(page, -5, 225)));
+    await expect(page.locator('.op-text-editor')).toHaveCount(0);
+    await expectTool(page, 'Text');
+  });
+});
+
+test.describe('off the page, while teaching', () => {
+  test('nothing is seen or pressed beyond the page’s edge', async ({ page }) => {
+    await teach(page);
+    await expect(page.locator('.op-edge')).toBeHidden();
+    // The half of `o4` that is on the page is there, and the half that hangs off it is not.
+    expect(await objectUnder(page, 5, 225)).toBe('o4');
+    expect(await objectUnder(page, -5, 225)).toBeNull();
+    // Where it would be is the grey of the page area, to the pixel.
+    const [x, y] = await pointOnScreen(page, -8, 225);
+    const shot = await page.screenshot({ clip: { x: Math.round(x) - 1, y: Math.round(y) - 1, width: 3, height: 3 } });
+    const grey = await page.screenshot({ clip: { x: Math.round(x) - 1, y: Math.round(y) + 150, width: 3, height: 3 } });
+    expect(shot.equals(grey)).toBe(true);
+  });
+
+  test('an object that was left off the page is not there at all, and is back in Prep', async ({ page }) => {
+    await zoomTo(page, 50);
+    await dragOnPage(page, [[160, 125], [-240, 125]], { command: true });
+    await teach(page);
+    await expect(element(page, 'o1')).toBeAttached();
+    expect(await objectUnder(page, -240, 125)).toBeNull();
+    await prep(page);
+    expect(await objectUnder(page, -240, 125)).toBe('o1');
+  });
+});

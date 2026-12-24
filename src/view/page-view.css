@@ -1,10 +1,7 @@
 /* The area the page sits in. It fills whatever element hosts it. */
 .op-viewport {
-  box-sizing: border-box;
   width: 100%;
   height: 100%;
-  display: grid;
-  justify-items: center;
   overflow: hidden;
   background: var(--stage, #dfe2e6);
 }
@@ -12,24 +9,66 @@
 /* A portrait page fits the width and scrolls. The gutter is reserved whether
    or not a scrollbar shows, so the page's width never jumps. */
 .op-viewport[data-fit='width'] {
-  align-items: start;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
 
-/* A landscape page fits whole, so nothing scrolls. */
-.op-viewport[data-fit='page'] {
+/* A zoomed page scrolls both ways, over the grey round it. The scrollbars
+   are there whether or not there is anywhere to scroll to, so that what room
+   they take, where they take any, does not come and go with the zoom. */
+.op-viewport[data-zoomed] {
+  overflow: scroll;
+}
+
+/* What the area scrolls over: the sheet, and the grey round it. An object
+   that hangs off the page shows on the grey while a lesson is prepared, and
+   is cut off at the ground's edge, so that it adds nothing to scroll to. */
+.op-ground {
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
   align-items: center;
+  min-height: 100%;
+  overflow: clip;
+}
+
+/* A fitted portrait page starts at the top, with its own height to scroll down. */
+.op-viewport[data-fit='width']:not([data-zoomed]) .op-ground {
+  align-items: start;
+}
+
+/* A fitted landscape page sits whole in the middle, so nothing scrolls. */
+.op-viewport[data-fit='page']:not([data-zoomed]) .op-ground {
+  height: 100%;
 }
 
 /* The sheet of paper, sized in CSS pixels. */
 .op-page {
   position: relative;
-  overflow: hidden;
   background: #fff;
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 8%),
     0 2px 8px rgb(0 0 0 / 14%);
+}
+
+/* While teaching, nothing beyond the edge of the page is seen or pressed. */
+.op-viewport[data-mode='teach'] .op-page {
+  overflow: hidden;
+}
+
+/* The page's edge, while a lesson is prepared: a line just outside the
+   sheet, over whatever hangs off the page, so that it is plain where the
+   page ends. No pixel of the page itself is drawn on. */
+.op-edge {
+  position: absolute;
+  inset: 0;
+  display: none;
+  outline: 1px solid rgb(0 0 0 / 30%);
+  pointer-events: none;
+}
+
+.op-viewport[data-mode='prep'] .op-edge {
+  display: block;
 }
 
 /* The PDF page behind everything. It has more pixels than the sheet on a dense
@@ -630,11 +669,6 @@ line.op-shape-outline {
   z-index: 100000;
   transform-origin: 0 0;
   outline: none;
-}
-
-/* The whole of the picture is seen while it is cropped, so what hangs over the edge of the page is not cut off there. */
-.op-page:has(.op-crop) {
-  overflow: visible;
 }
 
 .op-crop img {

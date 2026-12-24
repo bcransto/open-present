@@ -906,6 +906,9 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `C`                  | Clear the class ink on this page                           |
 | `⌥R`                 | Turn the revealer on or off (Teach only)                   |
 | `\`                  | Hide both side panels, or show them again (Prep only)      |
+| `⌥⌘+` `⌥⇧⌘+`         | Zoom in on the page (Prep only)                            |
+| `⌥⌘−`                | Zoom out (Prep only)                                       |
+| `⌥⌘0`                | Fit the page to its area again (Prep only)                 |
 | `Esc`                | Finish a text box, or clear the selection; back to Select  |
 | `←` `↑` `Page Up`    | Previous page                                              |
 | `→` `↓` `Page Down`  | Next page                                                  |
@@ -948,8 +951,11 @@ drag while it lasts.
 While a picture is being cropped, `Return` keeps the crop and `Esc` drops it, for the same reason and
 in the same way. Any other shortcut keeps the crop and then does what the table says.
 
-Option changes what a letter types: on a Mac, Option and R types ®. So `⌥R` is told by where the
-key is on the keyboard, the place a US keyboard has its R, and not by what it typed.
+Option changes what a key types: on a Mac, Option and R types ®, and Option and = types ≠. So `⌥R`
+is told by where the key is on the keyboard, the place a US keyboard has its R, and not by what it
+typed, and the keys that zoom are told the same way: plus is the key that types =, with Shift or
+without. Command alone with those keys is the browser's own zoom, of the whole window, and is
+left to it.
 
 `\` is the other way about: it is told by what the key types, with no other key held. That suits a
 keyboard that has a backslash key of its own, as a US or a British one has. On a layout that types

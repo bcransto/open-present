@@ -5,6 +5,7 @@ import { PAGE_GUTTER, fitPage } from '../view/fit';
 import { PageView } from '../view/page-view';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import { PictureError, takeInPicture } from '../view/picture-file';
+import { FITTED } from '../view/zoom';
 import { describeLesson, runSteps, shownAfterTaps } from './steps';
 import { PAGE_AREA_IN_THE_APP } from './api';
 import type { Base64, Headless } from './api';
@@ -113,6 +114,8 @@ const headless: Headless = {
         hidden,
         highlightId: null,
         locks: 'kept',
+        // The tool's pictures are of the page fitted, as it is taught from.
+        zoom: FITTED,
         cover,
       });
 

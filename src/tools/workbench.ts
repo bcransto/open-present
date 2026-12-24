@@ -288,7 +288,7 @@ export class Workbench {
       // Only a pen reports how hard it is pressing.
       pressure: pointer?.pointerType === 'pen' ? pointer.pressure : NO_PRESSURE,
       pointerId: pointer?.pointerId ?? -1,
-      onPage: target !== null && this.#view.sheet.contains(target),
+      onPage: this.#view.isOnPage(event.clientX, event.clientY),
     };
   }
 

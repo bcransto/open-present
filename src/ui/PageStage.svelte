@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { Workbench } from '../tools/workbench';
   import { PageView } from '../view/page-view';
+  import { zoomPinched } from '../view/zoom';
+  import ZoomControl from './ZoomControl.svelte';
   import type { Session } from './session.svelte';
 
   interface Props {
@@ -45,9 +47,25 @@
     created.viewport.addEventListener('dragover', onDragOver);
     created.viewport.addEventListener('drop', onDrop);
 
+    // Two fingers pinching on the trackpad reach the page as a wheel turned
+    // with Control held. While preparing, that zooms the page about the
+    // pointer. Left to itself the browser would magnify the whole window, so
+    // it is never left to: not while teaching either, where the page stays fitted.
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const zoom = zoomPinched(session.zoom, event.deltaY);
+      if (session.mode !== 'prep' || zoom === session.zoom) return;
+      created.zoomAbout(event.clientX, event.clientY);
+      session.setZoom(zoom);
+    };
+    // Said not to be passive, which is what lets it stop the browser's own zoom.
+    created.viewport.addEventListener('wheel', onWheel, { passive: false });
+
     return () => {
       created.viewport.removeEventListener('dragover', onDragOver);
       created.viewport.removeEventListener('drop', onDrop);
+      created.viewport.removeEventListener('wheel', onWheel);
       onview?.(null);
       tools.destroy();
       created.destroy();
@@ -112,16 +130,28 @@
       highlightId: session.highlightId,
       locks: session.locks,
       cover: session.cover,
+      zoom: session.zoom,
     });
   });
 </script>
 
-<div class="stage" bind:this={host}></div>
+<div class="stage">
+  <div class="area" bind:this={host}></div>
+  {#if session.mode === 'prep'}
+    <ZoomControl {session} />
+  {/if}
+</div>
 
 <style>
   .stage {
+    /* For the zoom control, which sits in its corner. */
+    position: relative;
     grid-area: stage;
     min-width: 0;
     min-height: 0;
+  }
+
+  .area {
+    height: 100%;
   }
 </style>

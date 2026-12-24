@@ -33,6 +33,7 @@
   import { SettingsElsewhere } from './ui/settings-elsewhere.svelte';
   import { listenForShortcuts } from './ui/shortcuts';
   import type { PageView } from './view/page-view';
+  import { FITTED } from './view/zoom';
 
   // Only the page area can say how big text is drawn, and it is made after
   // the session. So the session is given a way to ask it once it is there.
@@ -132,6 +133,9 @@
         'ink.clear': () => session.clearClassInk(),
         'revealer.toggle': () => session.toggleRevealer(),
         'panels.toggle': () => (panels = withBothPanelsToggled(panels)),
+        'zoom.in': () => session.zoomBy(1),
+        'zoom.out': () => session.zoomBy(-1),
+        'zoom.fit': () => session.setZoom(FITTED),
         escape: () => session.escape(),
         'selection.all': () => session.selectAll(),
         'selection.delete': () => session.deleteSelection(),

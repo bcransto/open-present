@@ -3,6 +3,7 @@ import type { AssetMap, InkPoint, LessonObject, Page } from '../format';
 import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, heldAboveCover, holdOf, isLocked, pastCover, roomAboveCover, rotationOf, showingOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
+import type { Size } from './fit';
 import { handleHold, wordsComeFirst } from './handle-hold';
 import { InkLayer, drawInk, drawInkLeft } from './ink-element';
 import { ObjectLayer } from './object-layer';
@@ -12,6 +13,7 @@ import type { ObjectLayerState } from './object-layer';
 import { PdfBackground } from './pdf-background';
 import { createTextRuler } from './text-box';
 import type { TextRuler } from './text-box';
+import { FITTED, limitZoom, placePage, scrollKeeping } from './zoom';
 import './page-view.css';
 
 export interface PageViewState extends ObjectLayerState {
@@ -22,6 +24,20 @@ export interface PageViewState extends ObjectLayerState {
    * `null` when there is no cover. Everything below the edge is covered.
    */
   cover: number | null;
+  /**
+   * How many times its fitted size the page is drawn while a lesson is
+   * prepared: see zoom.ts. While teaching the page is always fitted, whatever
+   * this says.
+   */
+  zoom: number;
+}
+
+/** A part of the page to leave at a place in the page area, when the page is laid out afresh. */
+interface Kept {
+  /** How far across the page and down it, as a share of its width and its height: the same part of a page of another size. */
+  share: readonly [across: number, down: number];
+  /** Where in the page area, in screen pixels from its top-left. */
+  at: readonly [x: number, y: number];
 }
 
 /** How far the turning handle is from the edge of the object it turns, in screen pixels. */
@@ -36,6 +52,7 @@ const NOTHING: PageViewState = {
   highlightId: null,
   locks: 'kept',
   cover: null,
+  zoom: FITTED,
 };
 
 /**
@@ -43,13 +60,23 @@ const NOTHING: PageViewState = {
  * refitted whenever the host changes size. Plain DOM, no framework.
  *
  *   host
- *   └── .op-viewport   scrolls a portrait page
- *       └── .op-page   the sheet, in CSS pixels
- *           ├── canvas.op-background   the PDF page, in device pixels
- *           └── .op-surface            the page's coordinate space, in PDF points
- *               ├── .op-object …                     the page's objects, each also .op-text, .op-shape, .op-ink or .op-image
- *               ├── svg.op-class-ink                 class ink, above them all, and not among them
- *               └── .op-overlay                      a box being dragged, the selected object's handles, copies being dragged and the revealer's cover, empty at rest
+ *   └── .op-viewport   scrolls a portrait page, and a page that is zoomed
+ *       └── .op-ground   what it scrolls over: the sheet and the grey round it. Nothing shows beyond it
+ *           └── .op-page   the sheet, in CSS pixels
+ *               ├── canvas.op-background   the PDF page, in device pixels
+ *               ├── .op-surface            the page's coordinate space, in PDF points
+ *               │   ├── .op-object …                     the page's objects, each also .op-text, .op-shape, .op-ink or .op-image
+ *               │   ├── svg.op-class-ink                 class ink, above them all, and not among them
+ *               │   └── .op-overlay                      a box being dragged, the selected object's handles, copies being dragged and the revealer's cover, empty at rest
+ *               └── .op-edge               the page's edge, drawn over whatever hangs off it while a lesson is prepared
+ *
+ * While a lesson is prepared an object shows whole, on the page and off it,
+ * and the page can be zoomed. While teaching the page is fitted and the sheet
+ * cuts off what is beyond its edge, where nothing is seen or pressed.
+ *
+ * However the page is zoomed or scrolled, a point on screen is the same point
+ * of the page by one rule, `sheetPoint`: by where the sheet is on screen and
+ * how many pixels a point takes. Everything that places a pointer asks it.
  */
 export class PageView {
   /** The area the page sits in. Tools listen here for the pointer. */
@@ -82,11 +109,29 @@ export class PageView {
   #coverHeld: number | null = null;
   #assets: AssetMap = new Map();
   #scale = 1;
+  readonly #ground: HTMLDivElement;
+  /** How many times its fitted size the page is drawn now. */
+  #zoom = FITTED;
+  /** The part of the page a zoom is to leave where it is, for the next time the page is shown: see `zoomAbout`. */
+  #about: Kept | null = null;
+  /**
+   * What is in the middle of the page area, as the page was last laid out or
+   * scrolled. It is kept and not asked for when it is wanted, because by then
+   * the area can have changed its size under the page, as it does when the
+   * panels go for teaching, and the middle of it is somewhere else.
+   */
+  #middle: Kept['share'] | null = null;
+  /** How big the page area was when the page was last laid out in it. */
+  #laidOutIn: Size = [0, 0];
+  /** What was in the middle of the page area when a zoomed page was fitted for teaching, to go back to. */
+  #leftForClass: Kept['share'] | null = null;
 
   constructor(host: HTMLElement) {
     this.viewport = document.createElement('div');
     this.viewport.className = 'op-viewport';
-    this.viewport.style.padding = `${PAGE_GUTTER}px`;
+
+    this.#ground = document.createElement('div');
+    this.#ground.className = 'op-ground';
 
     this.sheet = document.createElement('div');
     this.sheet.className = 'op-page';
@@ -95,8 +140,12 @@ export class PageView {
     this.surface = document.createElement('div');
     this.surface.className = 'op-surface';
 
-    this.sheet.append(this.surface);
-    this.viewport.append(this.sheet);
+    const edge = document.createElement('div');
+    edge.className = 'op-edge';
+
+    this.sheet.append(this.surface, edge);
+    this.#ground.append(this.sheet);
+    this.viewport.append(this.#ground);
     host.append(this.viewport);
 
     this.ruler = createTextRuler(this.sheet);
@@ -106,13 +155,15 @@ export class PageView {
     this.overlay = new Overlay(this.surface);
     this.#background = new PdfBackground(this.sheet);
     this.#resizeObserver = new ResizeObserver(() => {
-      this.#layout();
+      // A zoomed page is fitted afresh to the area's new size, and keeps what was in the middle of it there.
+      this.#layout(this.#zoom === FITTED ? null : this.#inTheMiddle());
       // The handles are sized and placed in screen pixels, which the page's new size has changed.
       if (this.#page) this.showHandlesOf(this.#withHandles, this.#page);
       // So has the strip of the cover that is always left.
       this.#drawCover();
     });
     this.#resizeObserver.observe(this.viewport);
+    this.viewport.addEventListener('scroll', this.#noteMiddle);
     this.#watchPixelRatio();
   }
 
@@ -123,6 +174,10 @@ export class PageView {
    */
   show(page: Page, assets: AssetMap, state: PageViewState = NOTHING): void {
     const turned = this.#page?.id !== page.id || this.#assets !== assets;
+    const zoom = state.teaching ? FITTED : limitZoom(state.zoom);
+    const keep = this.#toKeep(zoom, turned, state.teaching);
+    this.#zoom = zoom;
+    this.#about = null;
     if (turned) {
       this.objects.clear();
       this.ink.clear();
@@ -136,7 +191,7 @@ export class PageView {
     this.sheet.dataset.pageId = page.id;
     this.viewport.dataset.tool = state.tool;
     this.viewport.dataset.mode = state.teaching ? 'teach' : 'prep';
-    this.#layout();
+    this.#layout(keep);
     this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
     // Drawing the page again draws each stroke whole. What the eraser has taken so far stays taken.
@@ -145,7 +200,75 @@ export class PageView {
     // Where the window has the cover. One that is being dragged stays where it is held.
     this.#cover = state.cover;
     this.#drawCover();
-    if (turned) this.viewport.scrollTop = 0;
+    // A fitted page that is turned to starts at its top.
+    if (turned && zoom === FITTED) {
+      this.viewport.scrollTo(0, 0);
+      this.#noteMiddle();
+    }
+  }
+
+  /**
+   * Says that the next change of zoom is to be about a point on screen: the
+   * part of the page under it stays under it, as under the pointer when two
+   * fingers pinch on the trackpad. A zoom nobody said this of is about the
+   * middle of the page area.
+   */
+  zoomAbout(clientX: number, clientY: number): void {
+    const area = this.viewport.getBoundingClientRect();
+    this.#about = this.#keptAt([clientX - area.left - this.viewport.clientLeft, clientY - area.top - this.viewport.clientTop]);
+  }
+
+  /**
+   * What the page being shown is to leave in view, and where, or `null` to
+   * leave the page area scrolled as it is.
+   *
+   * A change of zoom keeps a part of the page where it is: the part it was
+   * said to be about, or else what is in the middle. A zoomed page turned to
+   * has the same part of it in the middle as the page before had. And a
+   * zoomed page that was fitted for teaching comes back as it was left.
+   *
+   * @param zoom what the page is about to be drawn at
+   */
+  #toKeep(zoom: number, turned: boolean, teaching: boolean): Kept | null {
+    const middle = this.#inTheMiddle();
+    const left = this.#leftForClass;
+    if (!teaching) this.#leftForClass = null;
+    if (!middle) return null;
+    if (teaching && this.#zoom !== FITTED) this.#leftForClass = middle.share;
+    if (!teaching && left && zoom !== FITTED) return { share: left, at: middle.at };
+    if (zoom !== this.#zoom) return this.#about ?? middle;
+    return turned && zoom !== FITTED ? middle : null;
+  }
+
+  /** Where the middle of the page area is, in screen pixels from its top-left. */
+  #middleOfArea(): [x: number, y: number] {
+    return [this.viewport.clientWidth / 2, this.viewport.clientHeight / 2];
+  }
+
+  /**
+   * What is in the middle of the page area, to be in the middle of it as it
+   * is now, or `null` before any page is shown. That is what is there now,
+   * unless the area has changed its size since the page was laid out in it:
+   * then it is what was there last.
+   */
+  #inTheMiddle(): Kept | null {
+    const sameArea = this.viewport.clientWidth === this.#laidOutIn[0] && this.viewport.clientHeight === this.#laidOutIn[1];
+    if (sameArea) this.#noteMiddle();
+    return this.#middle && { share: this.#middle, at: this.#middleOfArea() };
+  }
+
+  /** Takes note of what is in the middle of the page area, once the page is laid out and whenever it is scrolled. */
+  #noteMiddle = (): void => {
+    this.#middle = this.#keptAt(this.#middleOfArea())?.share ?? null;
+  };
+
+  /** The part of the page that is at a place in the page area now, or `null` before any page is shown. */
+  #keptAt(at: readonly [x: number, y: number]): Kept | null {
+    const page = this.#page;
+    if (!page) return null;
+    const area = this.viewport.getBoundingClientRect();
+    const [x, y] = this.sheetPoint(area.left + this.viewport.clientLeft + at[0], area.top + this.viewport.clientTop + at[1]);
+    return { share: [x / page.size[0], y / page.size[1]], at };
   }
 
   /**
@@ -306,6 +429,17 @@ export class PageView {
   }
 
   /**
+   * True if a point on screen is on the sheet of paper, and not on the grey
+   * round it. An object that hangs off the page is drawn on the grey too
+   * while a lesson is prepared, so what was pressed does not say.
+   */
+  isOnPage(clientX: number, clientY: number): boolean {
+    const box = this.sheet.getBoundingClientRect();
+    // A sheet whose edge is part-way across a pixel has the whole of that pixel, as Chrome gives a press on it to the sheet.
+    return clientX >= Math.floor(box.left) && clientX <= Math.ceil(box.right) && clientY >= Math.floor(box.top) && clientY <= Math.ceil(box.bottom);
+  }
+
+  /**
    * The objects under a point on screen, top one first. Ink is never among
    * them while teaching, because it takes no clicks: a tap goes through it.
    */
@@ -344,32 +478,54 @@ export class PageView {
 
   destroy(): void {
     this.#resizeObserver.disconnect();
+    this.viewport.removeEventListener('scroll', this.#noteMiddle);
     this.#stopWatchingPixelRatio();
     this.#background.destroy();
     this.objects.destroy();
     this.viewport.remove();
   }
 
-  #layout(): void {
+  /**
+   * Sizes the page for its area and its zoom: zoom.ts says how big, and what
+   * there is to scroll over.
+   *
+   * @param keep a part of the page to leave at a place in the area, by scrolling, once it is laid out
+   */
+  #layout(keep: Kept | null = null): void {
     const page = this.#page;
     if (!page) return;
     const [pageWidth, pageHeight] = page.size;
+    const zoomed = this.#zoom !== FITTED;
 
-    // The mode depends only on the page's shape. Set it before measuring,
-    // because it decides whether room is kept for a scrollbar.
+    // The mode depends only on the page's shape, and whether there are
+    // scrollbars only on that and on whether it is zoomed. Set both before
+    // measuring, because they decide what room is kept for a scrollbar.
     const mode = fitPage(page.size, [0, 0]).mode;
     this.viewport.dataset.fit = mode;
+    this.viewport.toggleAttribute('data-zoomed', zoomed);
 
-    const fit = fitPage(page.size, [this.viewport.clientWidth, this.viewport.clientHeight]);
-    this.#scale = fit.scale;
-    this.sheet.style.width = `${fit.width}px`;
-    this.sheet.style.height = `${fit.height}px`;
+    const area: Size = [this.viewport.clientWidth, this.viewport.clientHeight];
+    this.#laidOutIn = area;
+    // A landscape page is fitted to the whole of its area, with no scrollbar, and is zoomed from that size:
+    // the scrollbars a zoomed one has, where scrollbars take up room, do not make it smaller.
+    const fitArea: Size = mode === 'page' ? [this.viewport.offsetWidth, this.viewport.offsetHeight] : area;
+    const placed = placePage(page.size, fitArea, this.#zoom, area);
+    const [width, height] = placed.sheet;
+    this.#scale = placed.scale;
+    // A fitted page is put in its place by the style sheet, with its gutter round it. A zoomed one is in the middle of ground of a size.
+    this.#ground.style.padding = zoomed ? '' : `${PAGE_GUTTER}px`;
+    this.#ground.style.width = zoomed ? `${placed.ground[0]}px` : '';
+    this.#ground.style.height = zoomed ? `${placed.ground[1]}px` : '';
+    this.sheet.style.width = `${width}px`;
+    this.sheet.style.height = `${height}px`;
     this.surface.style.width = `${pageWidth}px`;
     this.surface.style.height = `${pageHeight}px`;
-    this.surface.style.transform = `scale(${fit.scale})`;
-    this.surface.style.setProperty('--op-scale', String(fit.scale));
+    this.surface.style.transform = `scale(${placed.scale})`;
+    this.surface.style.setProperty('--op-scale', String(placed.scale));
 
-    this.#background.update(page.background, this.#assets, fit.width, fit.height);
+    this.#background.update(page.background, this.#assets, width, height);
+    if (keep) this.viewport.scrollTo(...scrollKeeping(placed, area, [keep.share[0] * pageWidth, keep.share[1] * pageHeight], keep.at));
+    this.#noteMiddle();
   }
 
   /**
