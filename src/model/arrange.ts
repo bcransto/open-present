@@ -295,6 +295,16 @@ export function limitMove(covers: readonly Bounds[], delta: readonly [number, nu
  * be: its footing does not go past the page's left or top edge, and ten points of it stay short of
  * the right and the bottom.
  *
+ * That is so of every object whose footing is on the page to begin with, each way of the page by
+ * itself. One that is off it already, as a member of a group can be that was left hanging over
+ * the edge while the lesson was prepared, does not hold the rest: it goes where they go, and no
+ * further than an object may be from its page, which `reachOf` says, by its footing. So a group is
+ * held on the page by the members that are on it, and all of it keeps its shape.
+ *
+ * If none of them is on the page that way, the one nearest it holds them all, as an object by
+ * itself always has: it can come back onto the page, as far as its far side, and goes no further
+ * out. Without that there would be nothing left on the page to take hold of them by.
+ *
  * @param footings the point of each object that is kept on the page, before the drag: see `footingInClass`
  */
 export function limitMoveInClass(
@@ -303,7 +313,21 @@ export function limitMoveInClass(
   pageSize: readonly [number, number],
 ): [dx: number, dy: number] {
   if (footings.length === 0) return [saved(delta[0]), saved(delta[1])];
-  const limit = (axis: 0 | 1): number =>
-    cutShort(delta[axis], Math.max(...footings.map((footing) => -footing[axis])), Math.min(...footings.map((footing) => pageSize[axis] - KEEP_ON_PAGE - footing[axis])));
+  const reach = reachOf(pageSize);
+  const limit = (axis: 0 | 1): number => {
+    const along = footings.map((footing) => footing[axis]);
+    const last = pageSize[axis] - KEEP_ON_PAGE;
+    /** How far a footing is off the part of the page it is kept on. */
+    const off = (at: number): number => Math.max(-at, at - last, 0);
+    const nearest = Math.min(...along.map(off));
+    const first = along.findIndex((at) => off(at) === nearest);
+    const holds = (at: number, index: number): boolean => (nearest === 0 ? off(at) === 0 : index === first);
+    const [near, far] = axis === 0 ? [reach.left, right(reach)] : [reach.top, bottom(reach)];
+    return cutShort(
+      delta[axis],
+      Math.max(...along.map((at, index) => (holds(at, index) ? 0 : near) - at)),
+      Math.min(...along.map((at, index) => (holds(at, index) ? last : far) - at)),
+    );
+  };
   return [limit(0), limit(1)];
 }

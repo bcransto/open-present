@@ -258,6 +258,45 @@ describe('limitMoveInClass', () => {
   });
 });
 
+describe('a drag while teaching, of a group with a member that hangs off the page', () => {
+  const page = [612, 792] as const;
+
+  it('is held on the page by the members that are on it, and not stopped by one that is off it already', () => {
+    // One member's footing is 50 points off the left edge. The other is on the page, 100 from the edge.
+    const group = [[-50, 100], [100, 100]] as const;
+    expect(limitMoveInClass(group, [-20, 0], page)).toEqual([-20, 0]);
+    expect(limitMoveInClass(group, [-300, 0], page)).toEqual([-100, 0]);
+    expect(limitMoveInClass(group, [900, 0], page)).toEqual([502, 0]);
+  });
+
+  it('moves across with members off both sides, as far as the ones on the page may go', () => {
+    const group = [[-50, 100], [300, 100], [700, 100]] as const;
+    expect(limitMoveInClass(group, [-1000, 0], page)).toEqual([-300, 0]);
+    expect(limitMoveInClass(group, [1000, 0], page)).toEqual([302, 0]);
+  });
+
+  it('takes a member that is off the page no further than an object may be from its page', () => {
+    // The one on the page could go 500 to the left. The one off it is 200 short of a page's width clear.
+    expect(limitMoveInClass([[-412, 100], [500, 100]], [-1000, 0], page)).toEqual([-200, 0]);
+    expect(limitMoveInClass([[1100, 100], [100, 100]], [1000, 0], page)).toEqual([124, 0]);
+    expect(limitMoveInClass([[100, 1500], [100, 100]], [0, 1000], page)).toEqual([0, 84]);
+  });
+
+  it('with no member on the page, is held by the one nearest it, which can come back and go no further out', () => {
+    // Both hang off: one 50 off the left, one past the last ten points at the right.
+    const group = [[-50, 100], [700, 100]] as const;
+    expect(limitMoveInClass(group, [-30, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass(group, [30, 0], page)).toEqual([30, 0]);
+    // The nearest comes onto the page and stops at its far side, unless the other would be out of reach first.
+    expect(limitMoveInClass(group, [5000, 0], page)).toEqual([524, 0]);
+  });
+
+  it('goes by each way of the page by itself', () => {
+    // Off the top, and on the page across: across it is held as any object on the page is.
+    expect(limitMoveInClass([[100, -40], [300, 200]], [-500, -500], page)).toEqual([-100, -200]);
+  });
+});
+
 describe('backWithinReach', () => {
   const page = [400, 300] as const;
   const at = (left: number, top: number) => ({ left, top, width: 50, height: 40 });
