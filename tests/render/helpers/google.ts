@@ -1,5 +1,4 @@
 import type { BrowserContext } from '@playwright/test';
-import { API_KEY, CLIENT_ID, PROJECT_NUMBER, SCOPE } from '../../../src/addons/drive-link/google';
 import { FOLDER } from '../../helpers/fake-google.ts';
 import type { FakeGoogle } from '../../helpers/fake-google.ts';
 
@@ -28,6 +27,10 @@ import type { FakeGoogle } from '../../helpers/fake-google.ts';
  */
 
 const API = 'https://www.googleapis.com';
+/** The one thing of the teacher's the app may ask Google for: the files opened with it, and no others. */
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+/** A client's ID, as Google makes them: the number of its Google Cloud project, a dash, and the rest. */
+const A_CLIENT = /^(\d+)-[a-z0-9]+\.apps\.googleusercontent\.com$/;
 
 /** What the app's own code asked Google's window to show. */
 export interface WindowShown {
@@ -144,14 +147,17 @@ export async function throughFakeGoogle(context: BrowserContext, google: FakeGoo
     await route.fulfill({ status: answer.status, headers: given, body: Buffer.from(await answer.arrayBuffer()) });
   });
 
+  // The project of the client that last signed in. A file chosen in Google's window is the app's to see only when the window is given that project.
+  let project = '';
   await context.route('https://accounts.google.com/**', async (route) => {
     const asked = new URL(route.request().url());
     const query = asked.searchParams;
     const back = query.get('redirect_uri') ?? '';
     standIn.signIns.push(asked);
+    if (A_CLIENT.test(query.get('client_id') ?? '')) project = A_CLIENT.exec(query.get('client_id')!)![1]!;
     const wrong =
       query.get('scope') !== SCOPE ? `the scope ${query.get('scope')}`
-      : query.get('client_id') !== CLIENT_ID ? `the client ${query.get('client_id')}`
+      : !A_CLIENT.test(query.get('client_id') ?? '') ? `the client ${query.get('client_id')}`
       : query.get('response_type') !== 'token' ? `the response type ${query.get('response_type')}`
       : back !== app ? `to come back to ${back}`
       : null;
@@ -174,7 +180,7 @@ export async function throughFakeGoogle(context: BrowserContext, google: FakeGoo
   await context.exposeBinding('__googleWindow', (_source, shown: WindowShown) => {
     standIn.windows.push(shown);
     // What Google's window does with a token that has run out, or with no key, is not known here, so nothing is chosen in it.
-    const unknown = !google.takes(shown.token) ? 'a token Google would not take' : shown.key !== API_KEY ? 'another key' : shown.appId !== PROJECT_NUMBER ? 'another app' : null;
+    const unknown = !google.takes(shown.token) ? 'a token Google would not take' : shown.key === '' ? 'no key' : shown.appId !== project ? 'another project than the one signed in to' : null;
     if (unknown) {
       standIn.untrue.push(`Google’s window was shown with ${unknown}.`);
       return null;
