@@ -46,6 +46,12 @@ interface Kept {
   at: readonly [x: number, y: number] | 'middle';
 }
 
+/** A zoom about a point on screen: where the point is, in the window's pixels, and the part of the page to leave under it. */
+interface About {
+  point: readonly [x: number, y: number];
+  kept: Kept;
+}
+
 /** How far the turning handle is from the edge of the object it turns, in screen pixels. */
 const TURN_HANDLE_REACH = 28;
 
@@ -118,21 +124,19 @@ export class PageView {
   readonly #ground: HTMLDivElement;
   /** How many times its fitted size the page is drawn now. */
   #zoom = FITTED;
-  /** The part of the page a zoom is to leave where it is, for the next time the page is shown: see `zoomAbout`. */
-  #about: Kept | null = null;
-  /** Where on screen that was said of, in the window's pixels. */
-  #aboutPoint: readonly [x: number, y: number] = [0, 0];
+  /** The zoom about a point that the page is to be shown with next, if one was asked for: see `zoomAbout`. */
+  #about: About | null = null;
   /**
-   * The part of the page the last zoom was about, where on screen it was
-   * said of, and how far the page area was left scrolled. A pinch is many
-   * zooms about one point, and each is about this part of the page for as
-   * long as the pointer and the scrolling are where that zoom left them. To
-   * ask the screen afresh each time what is under the pointer would be to
-   * ask what the last scroll left there, and where a browser scrolls only by
-   * whole pixels that is up to a pixel off, the same way every time: the
-   * page would creep under the pointer as it is pinched.
+   * The zoom about a point that the page was last shown with, and how far
+   * the page area was left scrolled. A pinch is many zooms about one point,
+   * and each is about the same part of the page for as long as the pointer
+   * and the scrolling are where the last left them, and the page area
+   * the size it was. To ask the screen afresh each time what is under the
+   * pointer would be to ask what the last scroll left there, and a scroll
+   * lands on a whole pixel, up to half of one from what was asked: the page
+   * would creep under the pointer as it is pinched.
    */
-  #pinned: { point: readonly [x: number, y: number]; kept: Kept; scrolled: readonly [left: number, top: number] } | null = null;
+  #pinned: (About & { scrolled: readonly [left: number, top: number] }) | null = null;
   /**
    * Where the page was last put, and how big the page area was then. What
    * was in the middle of the area is worked out from these and from how far
@@ -201,7 +205,7 @@ export class PageView {
     const turned = this.#page?.id !== page.id || this.#assets !== assets;
     const zoom = state.teaching ? FITTED : limitZoom(state.zoom);
     const keep = this.#toKeep(zoom, turned, state.teaching);
-    const about = keep !== null && keep === this.#about ? { point: this.#aboutPoint, kept: keep } : null;
+    const about = this.#about;
     this.#zoom = zoom;
     this.#about = null;
     if (turned) {
@@ -218,7 +222,8 @@ export class PageView {
     this.viewport.dataset.tool = state.tool;
     this.viewport.dataset.mode = state.teaching ? 'teach' : 'prep';
     this.#layout(keep);
-    this.#pinned = about && { ...about, scrolled: [this.viewport.scrollLeft, this.viewport.scrollTop] };
+    // Only if that is what the page was laid out to keep: a zoom about a point that changed no zoom kept nothing.
+    this.#pinned = about && keep === about.kept ? { ...about, scrolled: [this.viewport.scrollLeft, this.viewport.scrollTop] } : null;
     this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
     // Drawing the page again draws each stroke whole. What the eraser has taken so far stays taken.
@@ -241,8 +246,8 @@ export class PageView {
     const pinned = this.#pinned;
     const area = this.viewport.getBoundingClientRect();
     const still = pinned && pinned.point[0] === clientX && pinned.point[1] === clientY && pinned.scrolled[0] === this.viewport.scrollLeft && pinned.scrolled[1] === this.viewport.scrollTop;
-    this.#aboutPoint = [clientX, clientY];
-    this.#about = still ? pinned.kept : this.#keptAt([clientX - area.left - this.viewport.clientLeft, clientY - area.top - this.viewport.clientTop]);
+    const kept = still ? pinned.kept : this.#keptAt([clientX - area.left - this.viewport.clientLeft, clientY - area.top - this.viewport.clientTop]);
+    this.#about = kept && { point: [clientX, clientY], kept };
   }
 
   /**
@@ -263,7 +268,7 @@ export class PageView {
     if (!middle) return null;
     if (teaching && this.#zoom !== FITTED) this.#leftForClass = middle.share;
     if (!teaching && left && zoom !== FITTED) return { share: left, at: 'middle' };
-    if (zoom !== this.#zoom) return this.#about ?? middle;
+    if (zoom !== this.#zoom) return this.#about?.kept ?? middle;
     return turned && zoom !== FITTED ? middle : null;
   }
 
@@ -564,6 +569,8 @@ export class PageView {
     const zoomed = this.#zoom !== FITTED;
     const resized = this.viewport.clientWidth !== this.#laidOutIn[0] || this.viewport.clientHeight !== this.#laidOutIn[1];
     if (zoomed && resized) keep ??= this.#inTheMiddle();
+    // An area of another size has the page fitted to it afresh, which moves the page under the pointer.
+    if (resized) this.#pinned = null;
 
     // The mode depends only on the page's shape, and whether there are
     // scrollbars only on that and on whether it is zoomed. Set both before

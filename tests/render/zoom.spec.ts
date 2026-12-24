@@ -305,6 +305,27 @@ test.describe('a pinch on the trackpad', () => {
     expect(Math.abs(under[1] - before[1]) * scale).toBeLessThan(1.01);
   });
 
+  test('after the window has changed size, is about what is under the pointer then', async ({ page }) => {
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    // Pinched small about the middle of the page area, a landscape page has nothing to scroll over, before or after.
+    const [x, y] = await middleOfArea(page);
+    const at: [number, number] = [Math.round(x), Math.round(y)];
+    await pinch(page, at, 22.5, 8);
+    await expect(percent(page)).toHaveText('25%');
+    expect(await scrolled(page)).toEqual([0, 0]);
+    // A narrower window fits the page afresh, and moves it under the pointer, which stays where it was.
+    await page.setViewportSize({ width: 1080, height: 720 });
+    await expect.poll(async () => (await middleOfArea(page))[0]).toBeLessThan(x - 50);
+    expect(await scrolled(page)).toEqual([0, 0]);
+    const before = await pagePointAt(page, ...at);
+    await pinch(page, at, -22.5, 8);
+    const scale = await scaleNow(page);
+    const under = await pagePointAt(page, ...at);
+    expect(Math.abs(under[0] - before[0]) * scale).toBeLessThan(1.01);
+    expect(Math.abs(under[1] - before[1]) * scale).toBeLessThan(1.01);
+  });
+
   test('about a pointer off the page keeps the grey under it where it is', async ({ page }) => {
     await zoomTo(page, 50);
     const { at, under: before } = await pixelAt(page, -150, 300);
