@@ -518,12 +518,17 @@ test.describe('several objects at once', () => {
 
   test('dragged past an edge, they go off the page together, keeping their places among themselves', async ({ page }) => {
     await selectRows(page, 'A', 'B');
+    const before = { a: await placeOf(page, shapeNamed(page, 'A')), b: await placeOf(page, shapeNamed(page, 'B')) };
+    // Two hundred pixels to the left, with Command held, so that it is pulled into line with nothing.
     await drag(page, [280, 250], [80, 250], { command: true });
 
     const a = await placeOf(page, shapeNamed(page, 'A'));
     const b = await placeOf(page, shapeNamed(page, 'B'));
-    expect(a.left).toBeLessThan(-10);
-    expect(b.left - a.left).toBeCloseTo(120, 0);
+    // Exactly as far as the pointer went, which takes the first of them past the page's left edge.
+    expect(a.left - before.a.left).toBeCloseTo(-200, 0);
+    expect(b.left - before.b.left).toBeCloseTo(-200, 0);
+    expect(a.top).toBeCloseTo(before.a.top, 0);
+    expect(a.left).toBeLessThan(0);
   });
 
   test('a click on one of them, without a drag, selects just that one', async ({ page }) => {
