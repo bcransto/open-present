@@ -4,7 +4,7 @@ import { addAsset, readLessonFile, writeLessonFile } from '../../src/format';
 import type { AssetMap, ImageObject, Lesson, LessonObject, ShapeObject } from '../../src/format';
 import { quartersPng } from '../helpers/picture-files';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { counter, dragOnPage, expectTool, layerRow, openLessonFile, picturesDrawn, pointOnScreen, prep, selectedIds, sheet, teach, viewport } from './helpers/page';
+import { counter, dragOnPage, expectTool, layerRow, layers, openLessonFile, picturesDrawn, pointOnScreen, prep, selectedIds, sheet, teach, toolButton, viewport } from './helpers/page';
 
 /**
  * Zoom, and what is off the page.
@@ -280,6 +280,16 @@ test.describe('a pinch on the trackpad', () => {
     const under = await pagePointAt(page, ...at);
     expect(Math.abs(under[0] + 150)).toBeLessThan(2);
     expect(Math.abs(under[1] - 300)).toBeLessThan(2);
+  });
+
+  test('over a panel, the top bar or the zoom control zooms nothing, and is not left to the browser there either', async ({ page }) => {
+    const wheels = await noteWheels(page);
+    for (const over of [layers(page), page.locator('header'), zoomControl(page), toolButton(page, 'Pen')]) {
+      const box = (await over.boundingBox())!;
+      await pinch(page, [box.x + box.width / 2, box.y + box.height / 2], -20, 1);
+    }
+    expect(await wheels()).toEqual([true, true, true, true]);
+    await expect(percent(page)).toHaveText('100%');
   });
 
   test('does nothing while teaching, and still is not left to the browser', async ({ page }) => {

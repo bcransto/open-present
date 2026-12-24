@@ -47,25 +47,28 @@
     created.viewport.addEventListener('dragover', onDragOver);
     created.viewport.addEventListener('drop', onDrop);
 
-    // Two fingers pinching on the trackpad reach the page as a wheel turned
-    // with Control held. While preparing, that zooms the page about the
-    // pointer. Left to itself the browser would magnify the whole window, so
-    // it is never left to: not while teaching either, where the page stays fitted.
+    // Two fingers pinching on the trackpad reach the window as a wheel turned
+    // with Control held. Over the page area while preparing, that zooms the
+    // page about the pointer. Left to itself the browser would magnify the
+    // whole window, so it is never left to, wherever in the window the
+    // pointer is: over a panel or the top bar, and while teaching, where the
+    // page stays fitted, it does nothing at all.
     const onWheel = (event: WheelEvent): void => {
       if (!event.ctrlKey) return;
       event.preventDefault();
+      const overPage = event.target instanceof Node && created.viewport.contains(event.target);
       const zoom = zoomPinched(session.zoom, event.deltaY);
-      if (session.mode !== 'prep' || zoom === session.zoom) return;
+      if (session.mode !== 'prep' || !overPage || zoom === session.zoom) return;
       created.zoomAbout(event.clientX, event.clientY);
       session.setZoom(zoom);
     };
     // Said not to be passive, which is what lets it stop the browser's own zoom.
-    created.viewport.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
       created.viewport.removeEventListener('dragover', onDragOver);
       created.viewport.removeEventListener('drop', onDrop);
-      created.viewport.removeEventListener('wheel', onWheel);
+      window.removeEventListener('wheel', onWheel);
       onview?.(null);
       tools.destroy();
       created.destroy();
