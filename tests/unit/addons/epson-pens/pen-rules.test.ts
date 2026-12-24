@@ -265,8 +265,13 @@ describe('a hold of the button', () => {
     rules.take(at(1, 10, 10, 'held'), 10);
     rules.take(at(1, 100, 10, 'held'), 20);
     rules.wake(20 + SILENT);
-    expect(seen.slice(-3)).toEqual(['pointerup pen1 100,10', 'click pen1 100,10', 'rubbed out']);
+    // Nothing is clicked: the pen was not seen to let go.
+    expect(seen.slice(-3)).toEqual(['pointermove pen1 100,10', 'pointerup pen1 100,10', 'rubbed out']);
     expect(rules.busy).toBeNull();
+    // Heard of again with its button still held, it does not rub out again, nor draw, until it has lifted.
+    rules.take(at(1, 150, 10, 'held'), 30 + SILENT);
+    rules.take(at(1, 150, 10, 'down'), 40 + SILENT);
+    expect(only(seen, 'pointerdown')).toHaveLength(1);
   });
 
   it('ends when the projector is unplugged', () => {
@@ -332,7 +337,7 @@ describe('a stroke cut short', () => {
     const { rules, seen } = board();
     rules.take(at(1, 10, 10, 'down'), 0);
     rules.take(at(1, 50, 10, 'down'), 10);
-    rules.cutShort(20);
+    rules.cutShort();
     expect(seen.at(-1)).toBe('pointerup pen1 50,10');
     expect(rules.busy).toBeNull();
     rules.take(at(1, 60, 10, 'down'), 30);
@@ -342,18 +347,23 @@ describe('a stroke cut short', () => {
     rules.take(at(1, 10, 10, 'near'), 50);
     rules.take(at(1, 10, 10, 'held'), 60);
     rules.take(at(1, 100, 10, 'held'), 70);
-    rules.cutShort(80);
-    expect(seen.slice(-3)).toEqual(['pointerup pen1 100,10', 'click pen1 100,10', 'rubbed out']);
+    rules.cutShort();
+    // Nothing is clicked: the pen was not seen to let go.
+    expect(seen.slice(-3)).toEqual(['pointermove pen1 100,10', 'pointerup pen1 100,10', 'rubbed out']);
     expect(rules.busy).toBeNull();
     expect(rules.wakeAt).toBeNull();
+    // And the pen, its button held when last heard of, rubs out no more and draws nothing until it has lifted.
+    rules.take(at(1, 150, 10, 'held'), 90);
+    rules.take(at(1, 150, 10, 'down'), 100);
+    expect(only(seen, 'pointerdown')).toHaveLength(2);
   });
 
   it('by nothing at all when no pen is in the middle of anything, and a button being held is given up with no click', () => {
     const { rules, seen } = board();
-    rules.cutShort(0);
+    rules.cutShort();
     rules.take(at(1, 10, 10, 'near'), 10);
     rules.take(at(1, 10, 10, 'held'), 20);
-    rules.cutShort(30);
+    rules.cutShort();
     rules.take(at(1, 10, 10, 'near'), 40);
     expect(seen.filter((line) => !line.startsWith('pointermove'))).toEqual([]);
     expect(rules.busy).toBeNull();

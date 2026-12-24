@@ -517,7 +517,7 @@ export class EpsonPens {
       () => {
         // A key let go while another window is in front is never heard of.
         this.#keys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
-        this.#rules.cutShort(performance.now());
+        this.#rules.cutShort();
         this.#setAlarm();
       },
       { signal },

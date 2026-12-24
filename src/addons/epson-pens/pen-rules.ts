@@ -191,7 +191,7 @@ export class PenRules<T> {
     const holder = this.#button.heldBy;
     if (holder !== null && this.#button.due(now) === 'long') this.#does.button('long', holder);
     const heard = this.#heard;
-    if (heard && now - heard.at >= SILENT) this.cutShort(now);
+    if (heard && now - heard.at >= SILENT) this.cutShort();
   }
 
   /**
@@ -200,14 +200,17 @@ export class PenRules<T> {
    * so, and when whoever owns this can no longer follow it, as when another
    * app comes to the front. Whatever the pen does next, it starts again.
    */
-  cutShort(now: number): void {
+  cutShort(): void {
     const heard = this.#heard;
     if (!heard) return;
     this.#heard = null;
     this.#button.lose();
     this.#resting.set(heard.pen.pen, null);
-    if (this.#erasing) this.#rubbedOut(heard.pen, now);
-    else this.#pointer.end();
+    // Let go where it had reached, with nothing clicked: the pen was not seen to let go, rubbing out or drawing.
+    this.#pointer.end();
+    if (!this.#erasing) return;
+    this.#erasing = false;
+    this.#does.erasing(false);
   }
 
   /**
