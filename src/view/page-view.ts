@@ -37,8 +37,13 @@ export interface PageViewState extends ObjectLayerState {
 interface Kept {
   /** How far across the page and down it, as a share of its width and its height: the same part of a page of another size. */
   share: readonly [across: number, down: number];
-  /** Where in the page area, in screen pixels from its top-left. */
-  at: readonly [x: number, y: number];
+  /**
+   * Where in the page area, in screen pixels from its top-left, or the
+   * middle of it. The middle is asked for by name and found once the page
+   * is laid out, since laying it out can change the area's size: scrollbars
+   * that take up room come with a zoom and go with it.
+   */
+  at: readonly [x: number, y: number] | 'middle';
 }
 
 /** How far the turning handle is from the edge of the object it turns, in screen pixels. */
@@ -239,27 +244,22 @@ export class PageView {
     if (!teaching) this.#leftForClass = null;
     if (!middle) return null;
     if (teaching && this.#zoom !== FITTED) this.#leftForClass = middle.share;
-    if (!teaching && left && zoom !== FITTED) return { share: left, at: middle.at };
+    if (!teaching && left && zoom !== FITTED) return { share: left, at: 'middle' };
     if (zoom !== this.#zoom) return this.#about ?? middle;
     return turned && zoom !== FITTED ? middle : null;
-  }
-
-  /** Where the middle of the page area is, in screen pixels from its top-left. */
-  #middleOfArea(): [x: number, y: number] {
-    return [this.viewport.clientWidth / 2, this.viewport.clientHeight / 2];
   }
 
   /**
    * What was in the middle of the page area as the page was last laid out
    * in it, wherever it has been scrolled to since, to be in the middle of
-   * the area as it is now. `null` before any page is shown.
+   * the area it is laid out in next. `null` before any page is shown.
    */
   #inTheMiddle(): Kept | null {
     const placed = this.#placed;
     if (!placed) return null;
     const scrolled = this.#scrolledBeforeResize();
     const share = (axis: 0 | 1): number => (scrolled[axis] + this.#laidOutIn[axis] / 2 - placed.at[axis]) / placed.sheet[axis];
-    return { share: [share(0), share(1)], at: this.#middleOfArea() };
+    return { share: [share(0), share(1)], at: 'middle' };
   }
 
   /**
@@ -559,7 +559,10 @@ export class PageView {
     this.surface.style.setProperty('--op-scale', String(placed.scale));
 
     this.#background.update(page.background, this.#assets, width, height);
-    if (keep) this.viewport.scrollTo(...scrollKeeping(placed, area, [keep.share[0] * pageWidth, keep.share[1] * pageHeight], keep.at));
+    if (keep) {
+      const at = keep.at === 'middle' ? ([area[0] / 2, area[1] / 2] as const) : keep.at;
+      this.viewport.scrollTo(...scrollKeeping(placed, area, [keep.share[0] * pageWidth, keep.share[1] * pageHeight], at));
+    }
     this.#noteScroll();
   }
 
