@@ -2594,7 +2594,10 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
 - **Render tests** drive the built app in Chromium: with a mouse, and in `touch.spec.ts` with
   emulated finger touches. Chrome's Open and Save windows cannot be driven from a test, so they
   are replaced with stand-ins that pick a file in the browser's private file system. Reading and
-  writing after that is the app's real code.
+  writing after that is the app's real code. The tests that measure the page area or scroll it
+  run three times, since Chrome scrolls in three ways: with scroll bars that lie over the page,
+  as on a Mac with a trackpad; with scroll bars that take up room, as with a mouse plugged in;
+  and with them hidden, as GitHub's Linux has them. `playwright.config.ts` says which tests.
 - **Fixture tests** open every file in `tests/fixtures/` and check that it is still the lesson it
   was saved as. Then they open it in the app and check each page, in Prep and in Teach, against
   two things saved earlier: a picture, and a list of every object as drawn, with its place, size,
