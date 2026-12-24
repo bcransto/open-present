@@ -539,6 +539,22 @@ test.describe('placing an item', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
+  test('made elsewhere with something hanging off its page is pictured as far as the page’s edge, as a page is while teaching', async ({ page }) => {
+    // A small page, drawn a pixel to the point, with a red box that hangs over its right edge and its bottom.
+    const box: ShapeObject = { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', x: 40, y: 10, width: 200, height: 100, fill: '#c0392b', stroke: null, strokeWidth: 0 };
+    const lesson: Lesson = { format: 'openpresent', formatVersion: 2, title: 'Hanging', pages: [{ id: 'p1', size: [60, 30], background: null, objects: [box] }] };
+    await writeFolderFile(page, FOLDER, 'Hanging.op', writeLessonFile({ lesson, assets: new Map() }));
+    await comeBack(page);
+    const picture = (await item(page, 'Hanging').locator('.picture').boundingBox())!;
+    expect([picture.width, picture.height]).toEqual([60, 30]);
+    const spot = (x: number, y: number): Promise<Buffer> => page.screenshot({ clip: { x: Math.round(picture.x + x), y: Math.round(picture.y + y), width: 2, height: 2 } });
+    const white = await spot(-8, 15);
+    // The part of the box that is on its page is drawn, and no more of it: not to the right of the page, nor below it.
+    expect((await spot(50, 20)).equals(white)).toBe(false);
+    expect((await spot(68, 20)).equals(white)).toBe(true);
+    expect((await spot(50, 36)).equals(white)).toBe(true);
+  });
+
   test('made elsewhere on a big page is carried by what is on it, and that is what lands under the pointer', async ({ page }) => {
     // A lesson of one Letter page with one small box far from its corner, as someone might save from the app.
     const box: ShapeObject = { id: 'o1', type: 'shape', layer: 'middle', z: 0, shape: 'rect', x: 300, y: 500, width: 60, height: 40, fill: '#fdf0c4', stroke: null, strokeWidth: 0 };

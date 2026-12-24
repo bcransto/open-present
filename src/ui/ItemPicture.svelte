@@ -47,6 +47,8 @@
   .picture {
     position: relative;
     flex: none;
+    /* The picture is of the item's page and no more: what hangs off the page is cut at its edge, as while teaching. */
+    overflow: hidden;
     pointer-events: none;
   }
 
