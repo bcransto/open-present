@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -198,7 +198,8 @@ describe('installing it', () => {
     expect(readFileSync(places.agent, 'utf8')).toContain('<string>folder-id</string>');
     expect(ran).toContain(`launchctl bootstrap gui/501 ${places.agent}`);
     expect(said.at(-1)).toBe('Started: http://127.0.0.1:8787/mcp, keeping the lessons in somewhere.');
-    expect(existsSync(`${places.agent}.writing`)).toBe(false);
+    // Nothing is left of the file it was written to, beside its place.
+    expect(readdirSync(dirname(places.agent))).toEqual([`${LABEL}.plist`]);
   });
 
   it('sets launchd\u2019s own log aside as it starts the service, once that is past a mebibyte, keeping one before it', async () => {

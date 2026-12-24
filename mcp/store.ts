@@ -8,12 +8,13 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { link, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { link, open, readdir, realpath, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { UsageError } from '../cli/engine.ts';
 import { LESSON_EXTENSION, forFileName, isLessonFileName } from '../src/model/file-name.ts';
+import { WRITTEN_BESIDE, movedIntoPlace, writtenBeside } from './beside.ts';
 import type { Outcome } from './outcome.ts';
 
 /** A lesson in the store, as it is listed. */
@@ -110,10 +111,6 @@ export function checkNewName(name: string): void {
   if (Buffer.byteLength(name) > 255) throw new UsageError(`"${name}" is too long to be the name of a file.`);
 }
 
-/** A new name for a file being written beside a lesson, hidden and never one a lesson has; and what every such name is. */
-const savingName = (): string => `.${randomUUID()}.saving`;
-const SAVING = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.saving$/;
-
 /**
  * A folder on this Mac, given when the server starts, and its lesson files.
  *
@@ -122,8 +119,8 @@ const SAVING = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\
  * plain file directly in the folder whose name ends in `.op` and does not
  * start with a dot: a folder in it, a link to somewhere else and a hidden
  * file are none. A file is opened so that a link put in its place is not
- * followed, and is written beside where it goes and then moved into place,
- * which replaces a link rather than writing through it.
+ * followed, and is written beside where it goes and then moved into place
+ * (see beside.ts), which replaces a link rather than writing through it.
  */
 export class FolderStore implements LessonStore {
   private readonly folder: string;
@@ -143,7 +140,7 @@ export class FolderStore implements LessonStore {
     // A save cut short, by the server being ended in the middle of one, leaves what it was writing beside
     // the lesson. Only a plain file of the name a save gives is one: nothing else is taken away.
     for (const entry of await readdir(real, { withFileTypes: true })) {
-      if (entry.isFile() && SAVING.test(entry.name)) await rm(join(real, entry.name), { force: true });
+      if (entry.isFile() && WRITTEN_BESIDE.test(entry.name)) await rm(join(real, entry.name), { force: true });
     }
     return new FolderStore(real);
   }
@@ -187,22 +184,6 @@ export class FolderStore implements LessonStore {
     return { ...lesson, bytes, revision: revisionOf(bytes) };
   }
 
-  /** Writes bytes to a new hidden file in the folder, and gives back its name. */
-  private async written(bytes: Uint8Array): Promise<string> {
-    const name = savingName();
-    const file = await open(join(this.folder, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
-    try {
-      await file.writeFile(bytes);
-      await file.sync();
-    } catch (error) {
-      await file.close();
-      await rm(join(this.folder, name), { force: true });
-      throw error;
-    }
-    await file.close();
-    return name;
-  }
-
   async replace(id: string, bytes: Uint8Array, revision: string): Promise<Outcome> {
     const lesson = await this.find(id);
     const now = await this.bytesOf(lesson.name);
@@ -210,29 +191,23 @@ export class FolderStore implements LessonStore {
     // Something else can still change the file in the moment between this look and the move below. A
     // folder gives no way to close that gap: Drive, which will take the folder's place, does.
     if (revisionOf(now) !== revision) throw notThatRevision(lesson.name, revision);
-    const beside = await this.written(bytes);
-    try {
-      await rename(join(this.folder, beside), join(this.folder, lesson.name));
-    } catch (error) {
-      await rm(join(this.folder, beside), { force: true });
-      throw error;
-    }
+    await movedIntoPlace(await writtenBeside(this.folder, bytes, 0o644), join(this.folder, lesson.name));
     // A file put in place on this Mac's disk is saved, or the move above threw.
     return { changed: 'yes', id, name: lesson.name, revision: revisionOf(bytes), told: [], detail: '' };
   }
 
   async create(name: string, bytes: Uint8Array): Promise<Outcome> {
     checkNewName(name);
-    const beside = await this.written(bytes);
+    const beside = await writtenBeside(this.folder, bytes, 0o644);
     try {
       // A link to a name that is taken fails, whatever has it and in whatever capitals a Mac's disk takes
       // for the same name. So nothing is ever written over, with no moment between a look and the write.
-      await link(join(this.folder, beside), join(this.folder, name));
+      await link(beside, join(this.folder, name));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw nameTaken(name);
       throw error;
     } finally {
-      await rm(join(this.folder, beside), { force: true });
+      await rm(beside, { force: true });
     }
     return { changed: 'yes', id: idOf(name), name, revision: revisionOf(bytes), told: [], detail: '' };
   }

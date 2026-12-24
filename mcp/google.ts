@@ -12,12 +12,12 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
-import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, open, rename, rm } from 'node:fs/promises';
+import { mkdir, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { UsageError } from '../cli/engine.ts';
+import { movedIntoPlace, writtenBeside } from './beside.ts';
 import { inALine } from './error-text.ts';
 import { Unavailable } from './store.ts';
 
@@ -136,23 +136,13 @@ export async function readSignIn(path: string): Promise<SignIn> {
 
 /**
  * Keeps a sign-in, readable by its owner alone, in place of any there was.
- * It is written beside its place and moved there, so that one cut short
- * leaves the one before as it was.
+ * It is written beside its place and moved there (see beside.ts), so that
+ * one cut short leaves the one before as it was.
  */
 export async function writeSignIn(path: string, signIn: SignIn): Promise<void> {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const beside = join(dirname(path), `.${randomUUID()}.saving`);
-  const file = await open(beside, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-  try {
-    await file.writeFile(`${JSON.stringify({ kind: KIND, client_id: signIn.clientId, client_secret: signIn.clientSecret, refresh_token: signIn.refreshToken }, null, 2)}\n`);
-    await file.sync();
-    await file.close();
-    await rename(beside, path);
-  } catch (error) {
-    await file.close().catch(() => undefined);
-    await rm(beside, { force: true });
-    throw error;
-  }
+  const kept = `${JSON.stringify({ kind: KIND, client_id: signIn.clientId, client_secret: signIn.clientSecret, refresh_token: signIn.refreshToken }, null, 2)}\n`;
+  await movedIntoPlace(await writtenBeside(dirname(path), kept, 0o600), path);
 }
 
 /** A request that had no answer: Google could not be reached, or did not answer in time, or stopped part way. */

@@ -22,11 +22,12 @@
  * Node runs this file as it is, with its types stripped, so it uses nothing
  * that needs compiling.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, pageMessage } from '../cli/engine.ts';
 import { AccessCheck } from './access.ts';
+import { movedIntoPlace, writtenBeside } from './beside.ts';
 import { SERVICE_ONLY_OPTIONS, STOPPING_DEFAULTS, folderIdOf, publicHostOf, withDashedFolder } from './command.ts';
 import { isDriveId } from './drive-store.ts';
 
@@ -389,14 +390,13 @@ async function install(args: string[], io: ServiceIo): Promise<void> {
   mkdirSync(dirname(places.agent), { recursive: true });
   mkdirSync(places.logs, { recursive: true, mode: 0o700 });
   // Written beside its place and moved there, so that launchd never reads half of one.
-  const writing = `${places.agent}.writing`;
-  writeFileSync(writing, agentOf(settings, places), { mode: 0o644 });
-  const checked = await io.run('plutil', ['-lint', writing]);
+  const beside = await writtenBeside(dirname(places.agent), agentOf(settings, places), 0o644);
+  const checked = await io.run('plutil', ['-lint', beside]);
   if (checked.code !== 0) {
-    rmSync(writing, { force: true });
+    rmSync(beside, { force: true });
     throw new Error(`The agent written is not a property list launchd can read: ${checked.out.trim()}`);
   }
-  renameSync(writing, places.agent);
+  await movedIntoPlace(beside, places.agent);
   io.out(`Wrote ${places.agent}: it runs ${settings.copy} with Node at ${settings.node}, and is given ${settings.stopSeconds} seconds to stop.`);
   io.out(reachOf(settings.serverArgs));
   await start(io);
