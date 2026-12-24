@@ -617,6 +617,50 @@ test.describe('a zoomed page', () => {
     expect(Math.abs(middle[1] - 600)).toBeLessThan(1.5);
   });
 
+  test.describe('scrolled to the far end of its ground, at 200%', () => {
+    /** What is in the middle of the page area, in points of the page, once the page has been laid out. */
+    async function middleNow(page: Page): Promise<[number, number]> {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      return pagePointAt(page, ...(await middleOfArea(page)));
+    }
+    const near = (got: [number, number], wanted: [number, number]): void => {
+      expect(Math.abs(got[0] - wanted[0]), `across: ${got[0]} for ${wanted[0]}`).toBeLessThan(1.5);
+      expect(Math.abs(got[1] - wanted[1]), `down: ${got[1]} for ${wanted[1]}`).toBeLessThan(1.5);
+    };
+    let far: [number, number];
+
+    test.beforeEach(async ({ page }) => {
+      await zoomTo(page, 200);
+      await viewport(page).evaluate((area) => area.scrollTo(area.scrollWidth, area.scrollHeight));
+      far = await middleNow(page);
+      // The page is 612 by 792 and its ground reaches a page and a half past its right and bottom edges.
+      expect(far[0]).toBeGreaterThan(1300);
+      expect(far[1]).toBeGreaterThan(1700);
+    });
+
+    test('keeps what was in the middle when the panels are hidden, which makes its area wider, and when they are shown again', async ({ page }) => {
+      // The wider area pulls the scrolling back before the page is laid out in it. The middle is where it was all the same.
+      await page.keyboard.press('\\');
+      await expect(layers(page)).toHaveCount(0);
+      near(await middleNow(page), far);
+      await page.keyboard.press('\\');
+      await expect(layers(page)).toHaveCount(1);
+      near(await middleNow(page), far);
+    });
+
+    test('is back with the same in the middle after teaching', async ({ page }) => {
+      await teach(page);
+      await prep(page);
+      await expect(percent(page)).toHaveText('200%');
+      near(await middleNow(page), far);
+    });
+
+    test('keeps what was in the middle when the window is made bigger', async ({ page }) => {
+      await page.setViewportSize({ width: 1500, height: 900 });
+      near(await middleNow(page), far);
+    });
+  });
+
   test('is not moved by Space while a text box is typed in, where it is a space', async ({ page }) => {
     await zoomTo(page, 150);
     await bringToMiddle(page, 300, 200);

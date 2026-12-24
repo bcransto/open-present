@@ -124,6 +124,13 @@ export class PageView {
    */
   #placed: Placed | null = null;
   #laidOutIn: Size = [0, 0];
+  /**
+   * How far the page area was scrolled when it was last heard from while it
+   * was still the size the page was laid out in. An area that grows pulls its
+   * own scrolling back, if it was scrolled near the far end of the ground,
+   * before anyone can ask how far that was: this is what it was.
+   */
+  #scrolledTo: [left: number, top: number] = [0, 0];
   /** What was in the middle of the page area when a zoomed page was fitted for teaching, to go back to. */
   #leftForClass: Kept['share'] | null = null;
 
@@ -155,6 +162,7 @@ export class PageView {
     this.ink = new InkLayer(this.surface);
     this.overlay = new Overlay(this.surface);
     this.#background = new PdfBackground(this.sheet);
+    this.viewport.addEventListener('scroll', this.#noteScroll);
     this.#resizeObserver = new ResizeObserver(() => {
       this.#layout();
       // The handles are sized and placed in screen pixels, which the page's new size has changed.
@@ -249,10 +257,37 @@ export class PageView {
   #inTheMiddle(): Kept | null {
     const placed = this.#placed;
     if (!placed) return null;
-    const scrolled = [this.viewport.scrollLeft, this.viewport.scrollTop] as const;
+    const scrolled = this.#scrolledBeforeResize();
     const share = (axis: 0 | 1): number => (scrolled[axis] + this.#laidOutIn[axis] / 2 - placed.at[axis]) / placed.sheet[axis];
     return { share: [share(0), share(1)], at: this.#middleOfArea() };
   }
+
+  /**
+   * How far the page area was scrolled, across and down, while it was the
+   * size the page was laid out in. That is how far it is scrolled now, which
+   * is asked of it and not remembered, since a scroll made by the app is
+   * heard of only a moment later. The one time it is not is when the area
+   * has grown and is scrolled as far as it now goes: then it may have been
+   * pulled back to there, and it was as far as it was last heard to be, if
+   * that is further.
+   */
+  #scrolledBeforeResize(): [left: number, top: number] {
+    const area = this.viewport;
+    const now: [number, number] = [area.scrollLeft, area.scrollTop];
+    const size = [area.clientWidth, area.clientHeight] as const;
+    const furthest = [area.scrollWidth - size[0], area.scrollHeight - size[1]] as const;
+    const was = (axis: 0 | 1): number => {
+      const pulledBack = size[axis] > this.#laidOutIn[axis] && now[axis] >= furthest[axis] - 1;
+      return pulledBack ? Math.max(now[axis], this.#scrolledTo[axis]) : now[axis];
+    };
+    return [was(0), was(1)];
+  }
+
+  /** Takes note of how far the page area is scrolled, unless it has changed size and is waiting to be laid out afresh. */
+  #noteScroll = (): void => {
+    const area = this.viewport;
+    if (area.clientWidth === this.#laidOutIn[0] && area.clientHeight === this.#laidOutIn[1]) this.#scrolledTo = [area.scrollLeft, area.scrollTop];
+  };
 
   /** The part of the page that is at a place in the page area now, or `null` before any page is shown. */
   #keptAt(at: readonly [x: number, y: number]): Kept | null {
@@ -470,6 +505,7 @@ export class PageView {
 
   destroy(): void {
     this.#resizeObserver.disconnect();
+    this.viewport.removeEventListener('scroll', this.#noteScroll);
     this.#stopWatchingPixelRatio();
     this.#background.destroy();
     this.objects.destroy();
@@ -524,6 +560,7 @@ export class PageView {
 
     this.#background.update(page.background, this.#assets, width, height);
     if (keep) this.viewport.scrollTo(...scrollKeeping(placed, area, [keep.share[0] * pageWidth, keep.share[1] * pageHeight], keep.at));
+    this.#noteScroll();
   }
 
   /**
