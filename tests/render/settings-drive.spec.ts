@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { BrowserContext, Page } from '@playwright/test';
 import { FakeGoogle } from '../helpers/fake-google.ts';
+import { throughFakeGoogle } from './helpers/google';
 
 /**
  * The settings kept in Google Drive by the Drive add-on, in a browser, against a Google of the tests' own that
@@ -19,49 +20,11 @@ test.afterEach(async () => {
   await google.close();
 });
 
-const API = 'https://www.googleapis.com';
 const NAME = 'OpenPresent Settings.json';
-
-/** Sends what the page asks of Google to the fake, as if it were Google, and Google's sign-in straight back signed in. */
-async function throughFakeGoogle(context: BrowserContext): Promise<void> {
-  await context.route(`${API}/**`, async (route) => {
-    const request = route.request();
-    const origin = request.headers()['origin'] ?? '*';
-    const cors = {
-      'access-control-allow-origin': origin,
-      'access-control-allow-methods': 'DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT',
-      'access-control-allow-headers': 'authorization,content-type,x-upload-content-type,x-upload-content-length',
-      'access-control-expose-headers': 'date,location',
-    };
-    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const headers = { ...request.headers() };
-    delete headers['host'];
-    const body = request.postDataBuffer();
-    let answer: Response;
-    try {
-      answer = await fetch(request.url().replace(API, google.endpoints.drive), { method: request.method(), headers, body: body ? new Uint8Array(body) : undefined, redirect: 'manual' });
-    } catch {
-      return route.abort('connectionfailed');
-    }
-    const given: Record<string, string> = { ...cors };
-    answer.headers.forEach((value, key) => {
-      // The address to send an upload to is the fake's, and is Google's as the page sees it.
-      given[key] = key === 'location' ? value.replace(google.endpoints.drive, API) : value;
-    });
-    delete given['content-length'];
-    await route.fulfill({ status: answer.status, headers: given, body: Buffer.from(await answer.arrayBuffer()) });
-  });
-  await context.route('https://accounts.google.com/**', async (route) => {
-    const asked = new URL(route.request().url());
-    expect(asked.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/drive.file');
-    const back = new URLSearchParams({ access_token: google.accessToken(), token_type: 'Bearer', expires_in: '3600', state: asked.searchParams.get('state') ?? '' });
-    await route.fulfill({ status: 302, headers: { location: `${asked.searchParams.get('redirect_uri')}#${back}` } });
-  });
-}
 
 /** A Mac with the Drive add-on turned on, as one that has opened a lesson from Drive before, and the app open in it. */
 async function mac(context: BrowserContext): Promise<Page> {
-  await throughFakeGoogle(context);
+  await throughFakeGoogle(context, google, test.info().project.use.baseURL!);
   await context.addInitScript(() => {
     if (localStorage.getItem('openpresent.addons') === null) localStorage.setItem('openpresent.addons', '["drive-link"]');
   });
