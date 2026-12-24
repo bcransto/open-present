@@ -3,7 +3,7 @@ import { cornerOf, measureCorner, placeInWindow, zoomOf } from '../../../../src/
 import type { DisplayBox, Magnified, WindowEdges } from '../../../../src/addons/epson-pens/place';
 
 /**
- * What Chrome 143 on a Mac really reported, read on 24 December 2026 with a display of 1920 by 1080 that counts two
+ * What Chrome 159 on a Mac really reported, read on 24 December 2026 with a display of 1920 by 1080 that counts two
  * of its own pixels to each of the desktop's. Each is a window as Chrome described it, and a mouse event in it: where
  * the event said the mouse was on the desktop, and where in the page. A pen at that place on the desktop has to land
  * at that place in the page.
