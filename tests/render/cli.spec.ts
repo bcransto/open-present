@@ -333,7 +333,7 @@ test('the tool refuses a step a value the app\'s controls would never give, says
     'Step 1 (addShape) could not be done. strokeWidth must be from 0 to 40 in halves of a point, which are the widths the app makes an outline.',
   );
   expect(await refused({ do: 'addShape', box }, { do: 'restyleShapes', ids: ['o1'], style: { fill: '#C0392B' } })).toContain(
-    'Step 2 (restyleShapes) could not be done. fill must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.',
+    'Step 2 (restyleShapes) could not be done. fill must be a color as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.',
   );
   // A locked object is moved only by a step that says locks are ignored, and by no other word.
   const locked: Step[] = [{ do: 'addShape', box }, { do: 'setLocked', ids: ['o1'], locked: true }];

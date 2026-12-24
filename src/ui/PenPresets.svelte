@@ -17,7 +17,7 @@
 </script>
 
 <div class="presets" class:compact>
-  <div class="set" role="group" aria-label="{named} colour">
+  <div class="set" role="group" aria-label="{named} color">
     {#each presets.colours as colour (colour.value)}
       <button
         type="button"

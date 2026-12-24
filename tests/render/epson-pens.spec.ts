@@ -277,7 +277,7 @@ const colourOf = (page: Page, nth: number): Promise<string> =>
 /** What was drawn while teaching, which is kept apart from what the lesson was prepared with. */
 const classInk = (page: Page) => page.locator('.op-class-ink path:not(.op-ink-drawing)');
 const classColourOf = (page: Page, nth: number): Promise<string> => classInk(page).nth(nth).evaluate((path) => getComputedStyle(path).fill);
-const preset = (page: Page, name: string) => page.getByRole('group', { name: 'Pen colour' }).getByRole('button', { name });
+const preset = (page: Page, name: string) => page.getByRole('group', { name: 'Pen color' }).getByRole('button', { name });
 const BLACK = 'rgb(28, 37, 48)';
 const RED = 'rgb(192, 57, 43)';
 const BLUE = 'rgb(11, 110, 143)';
@@ -499,7 +499,7 @@ test.describe("an Epson projector's pens", () => {
   test('while teaching with the highlighter in hand, a click of the button gives that pen the highlighter’s next colour, and leaves its pen’s colour alone', async ({ page }) => {
     await teach(page);
     await page.keyboard.press('l');
-    const highlighter = (name: string) => page.getByRole('group', { name: 'Highlighter colour' }).getByRole('button', { name });
+    const highlighter = (name: string) => page.getByRole('group', { name: 'Highlighter color' }).getByRole('button', { name });
     await pressButton(page, 1, 400, 300);
     await letGo(page, 1, 400, 300);
     await expect(highlighter('Green')).toHaveAttribute('aria-pressed', 'true');

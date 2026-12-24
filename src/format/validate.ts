@@ -71,7 +71,7 @@ function wantColor(o: Fields, key: string, path: string, report: Report, nullabl
   const value = o[key];
   if (nullable && value === null) return;
   if (typeof value !== 'string' || !HEX_COLOR.test(value)) {
-    report(at(path, key), `must be a hex colour such as #1c2530${nullable ? ', or null' : ''}`);
+    report(at(path, key), `must be a hex color such as #1c2530${nullable ? ', or null' : ''}`);
   }
 }
 

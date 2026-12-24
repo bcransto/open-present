@@ -352,27 +352,27 @@ test.describe('the highlighter', () => {
   test('has colours and widths of its own, and the pen has no highlighter among its colours', async ({ page }) => {
     await page.keyboard.press('b');
     const names = (group: Locator): Promise<Array<string | null>> => group.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
-    expect(await names(page.getByRole('group', { name: 'Pen colour' }))).toEqual(['Black', 'Red', 'Blue', 'Green']);
+    expect(await names(page.getByRole('group', { name: 'Pen color' }))).toEqual(['Black', 'Red', 'Blue', 'Green']);
     await page.keyboard.press('l');
     const controls = page.getByRole('region', { name: 'Highlighter' });
-    expect(await names(controls.getByRole('group', { name: 'Highlighter colour' }))).toEqual(['Yellow', 'Green', 'Pink', 'Blue']);
+    expect(await names(controls.getByRole('group', { name: 'Highlighter color' }))).toEqual(['Yellow', 'Green', 'Pink', 'Blue']);
     expect(await names(controls.getByRole('group', { name: 'Highlighter width' }))).toEqual(['Narrow', 'Medium', 'Wide']);
-    await expect(swatch(page, 'Highlighter colour', 'Yellow')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Highlighter color', 'Yellow')).toHaveAttribute('aria-pressed', 'true');
     await expect(swatch(page, 'Highlighter width', 'Medium')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('region', { name: 'Pen' })).toHaveCount(0);
   });
 
   test('keeps its colour and width apart from the pen’s, and both are as they were left when the app is next opened', async ({ page }) => {
     await page.keyboard.press('b');
-    await swatch(page, 'Pen colour', 'Red').click();
+    await swatch(page, 'Pen color', 'Red').click();
     await swatch(page, 'Pen width', 'Thick').click();
     await page.keyboard.press('l');
     // The pen's red and its width have not come with it.
-    await expect(swatch(page, 'Highlighter colour', 'Yellow')).toHaveAttribute('aria-pressed', 'true');
-    await swatch(page, 'Highlighter colour', 'Pink').click();
+    await expect(swatch(page, 'Highlighter color', 'Yellow')).toHaveAttribute('aria-pressed', 'true');
+    await swatch(page, 'Highlighter color', 'Pink').click();
     await swatch(page, 'Highlighter width', 'Wide').click();
     await page.keyboard.press('b');
-    await expect(swatch(page, 'Pen colour', 'Red')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Pen color', 'Red')).toHaveAttribute('aria-pressed', 'true');
     await expect(swatch(page, 'Pen width', 'Thick')).toHaveAttribute('aria-pressed', 'true');
 
     await stroke(page, [100, 150], [300, 150]);
@@ -384,10 +384,10 @@ test.describe('the highlighter', () => {
     await page.reload();
     await expect(sheet(page)).toBeVisible();
     await page.keyboard.press('l');
-    await expect(swatch(page, 'Highlighter colour', 'Pink')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Highlighter color', 'Pink')).toHaveAttribute('aria-pressed', 'true');
     await expect(swatch(page, 'Highlighter width', 'Wide')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('b');
-    await expect(swatch(page, 'Pen colour', 'Red')).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch(page, 'Pen color', 'Red')).toHaveAttribute('aria-pressed', 'true');
     await expect(swatch(page, 'Pen width', 'Thick')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -395,7 +395,7 @@ test.describe('the highlighter', () => {
     await teach(page);
     await page.keyboard.press('l');
     const strip = page.locator('.strip');
-    await strip.getByRole('group', { name: 'Highlighter colour' }).getByRole('button', { name: 'Green' }).click();
+    await strip.getByRole('group', { name: 'Highlighter color' }).getByRole('button', { name: 'Green' }).click();
     await strip.getByRole('group', { name: 'Highlighter width' }).getByRole('button', { name: 'Narrow' }).click();
     await stroke(page, [100, 200], [300, 200]);
 
@@ -404,7 +404,7 @@ test.describe('the highlighter', () => {
     const scale = (await sheet(page).boundingBox())!.width / 612;
     expect(place.bottom - place.top).toBeCloseTo(14 * scale, -1);
     // The pen's own are not shown with them.
-    await expect(strip.getByRole('group', { name: 'Pen colour' })).toHaveCount(0);
+    await expect(strip.getByRole('group', { name: 'Pen color' })).toHaveCount(0);
   });
 
   test('is rubbed out by the eraser as the pen’s ink is, and cleared with the class ink', async ({ page }) => {

@@ -1292,7 +1292,7 @@ What a control can give is said in the model, once, and the control and the comm
 both ask it. A size of text is a whole number from 4 to 400: `textSizeFrom` in
 `src/model/text.ts` makes one of whatever is typed in the Size field. An outline is from 0 to 40
 points wide in halves of a point: `outlineWidthFrom` in `src/model/shape.ts`. A colour is `#` and
-six hex digits in small letters, which is what a swatch holds and what Another colour gives:
+six hex digits in small letters, which is what a swatch holds and what Another color gives:
 `isPickedColour` in `src/model/colour.ts`, where the colours on the swatches are too. The pen has
 four colours and four widths and no others, `PEN_COLOURS` and `PEN_WIDTHS` in `src/model/ink.ts`,
 and the highlighter four colours and three widths of its own, `HIGHLIGHTER_COLOURS` and

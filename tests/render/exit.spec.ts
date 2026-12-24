@@ -264,7 +264,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await swatch(window, 'Highlighter width', 'Narrow').click();
     await drag([78, 91], [200, 93], [240, 92]);
     await window.keyboard.press('b');
-    await swatch(window, 'Pen colour', 'Blue').click();
+    await swatch(window, 'Pen color', 'Blue').click();
     await swatch(window, 'Pen width', 'Thick').click();
     await strokeWithAPen(window, [[380, 430, 0.2], [430, 455, 0.9], [480, 425, 0.6], [530, 450, 0.3]]);
     await window.keyboard.press('v');
@@ -290,7 +290,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await arrange.getByLabel('Fit width to text').check();
     await text.getByRole('button', { name: 'Bold', exact: true }).click();
     await setField(text.getByLabel('Size'), '30');
-    await text.getByRole('group', { name: 'Colour' }).getByRole('button', { name: 'Red', exact: true }).click();
+    await text.getByRole('group', { name: 'Color' }).getByRole('button', { name: 'Red', exact: true }).click();
     await arrange.getByRole('button', { name: 'Upper', exact: true }).click();
     // The note: it wraps at a width, is set in the middle, and starts hidden.
     await pick('o2');
@@ -404,10 +404,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await dragInTeach('o20', [40, 40]);
     // Class ink: a stroke, and a dot. k1 and k2.
     await window.keyboard.press('b');
-    await swatch(window, 'Pen colour', 'Red').click();
+    await swatch(window, 'Pen color', 'Red').click();
     await swatch(window, 'Pen width', 'Fine').click();
     await drag([80, 440], [160, 420], [250, 450]);
-    await swatch(window, 'Pen colour', 'Green').click();
+    await swatch(window, 'Pen color', 'Green').click();
     await swatch(window, 'Pen width', 'Medium').click();
     await drag([300, 440]);
     // One of each thing the Shape tool draws in class: o21 to o25.

@@ -247,7 +247,7 @@ describe('paintRefused', () => {
   });
 
   it('refuses a fill or an outline in a colour no colour control gives, and says what one is', () => {
-    const colour = 'must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.';
+    const colour = 'must be a color as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.';
     for (const value of ['#FDF0C4', '#fdf0c480', 'yellow', undefined]) {
       expect(paintRefused({ fill: value })).toBe(`fill ${colour}`);
       expect(paintRefused({ stroke: value })).toBe(`stroke ${colour}`);

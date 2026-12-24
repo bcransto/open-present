@@ -102,7 +102,7 @@
   </div>
 
   <div class="row top">
-    <span class="label" id="text-colour-label">Colour</span>
+    <span class="label" id="text-colour-label">Color</span>
     <ColourPicker
       value={style.color}
       labelledby="text-colour-label"

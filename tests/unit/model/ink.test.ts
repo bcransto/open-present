@@ -612,7 +612,7 @@ describe('penRefused', () => {
   });
 
   it('refuses any other colour, the highlighter’s among them, and says which the pen has', () => {
-    const colours = "color must be one of the pen's colours: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green).";
+    const colours = "color must be one of the pen's colors: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green).";
     for (const color of ['#6b3fa0', '#C0392B', '#ffd60a', '#ffd60a80', 'red', null]) expect(penRefused({ color })).toBe(colours);
   });
 
@@ -626,7 +626,7 @@ describe('penRefused', () => {
     expect(penRefused({}, 'highlighter')).toBeNull();
     for (const { value } of HIGHLIGHTER_COLOURS) expect(penRefused({ color: value }, 'highlighter')).toBeNull();
     for (const { value } of HIGHLIGHTER_WIDTHS) expect(penRefused({ width: value }, 'highlighter')).toBeNull();
-    const colours = "color must be one of the highlighter's colours: #ffd60a80 (Yellow), #5fd35f80 (Green), #ff6fb580 (Pink), #4fb3ff80 (Blue).";
+    const colours = "color must be one of the highlighter's colors: #ffd60a80 (Yellow), #5fd35f80 (Green), #ff6fb580 (Pink), #4fb3ff80 (Blue).";
     for (const color of ['#1c2530', '#ffd60a', '#FFD60A80', null]) expect(penRefused({ color }, 'highlighter')).toBe(colours);
     const widths = "width must be one of the highlighter's widths: 14 (Narrow), 20 (Medium), 28 (Wide).";
     for (const width of [3, 6, 16, '20', null]) expect(penRefused({ width }, 'highlighter')).toBe(widths);

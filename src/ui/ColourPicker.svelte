@@ -51,8 +51,8 @@
   <input
     type="color"
     class="custom"
-    aria-label="Another colour"
-    title="Another colour"
+    aria-label="Another color"
+    title="Another color"
     value={(value ?? '#ffffff').slice(0, 7)}
     onchange={(event) => onpick(event.currentTarget.value)}
   />

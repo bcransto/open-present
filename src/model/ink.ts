@@ -99,7 +99,7 @@ export function inkStyleOf(styles: InkStyles, tool: InkTool, holder: PenHolder):
 export function penRefused(given: Readonly<Partial<Record<keyof PenStyle, unknown>>>, tool: InkTool = 'pen'): string | null {
   const { colours, widths } = INK_TOOLS[tool];
   const listed = (presets: ReadonlyArray<{ value: string | number; name: string }>): string => presets.map(({ value, name }) => `${value} (${name})`).join(', ');
-  if ('color' in given && !colours.some((colour) => colour.value === given.color)) return `color must be one of the ${tool}'s colours: ${listed(colours)}.`;
+  if ('color' in given && !colours.some((colour) => colour.value === given.color)) return `color must be one of the ${tool}'s colors: ${listed(colours)}.`;
   if ('width' in given && !widths.some((width) => width.value === given.width)) return `width must be one of the ${tool}'s widths: ${listed(widths)}.`;
   return null;
 }

@@ -225,7 +225,7 @@ test.describe('a drawn shape', () => {
     // Chrome's colour window cannot be driven from a test. Its field is handed a colour in capitals, as nothing
     // but a script can hand it one, and tells the app it changed, as the window does when a colour is chosen.
     const another = async (group: string): Promise<void> => {
-      await page.getByRole('group', { name: group, exact: true }).getByLabel('Another colour').evaluate((field: HTMLInputElement) => {
+      await page.getByRole('group', { name: group, exact: true }).getByLabel('Another color').evaluate((field: HTMLInputElement) => {
         field.value = '#AB12CD';
         field.dispatchEvent(new Event('change', { bubbles: true }));
       });
@@ -236,7 +236,7 @@ test.describe('a drawn shape', () => {
     await clickPage(page, 300, 500);
     await page.keyboard.type('Joules');
     await page.keyboard.press('Escape');
-    await another('Colour');
+    await another('Color');
     await saveToDisk(page);
     const [shape, text] = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!).lesson.pages[0]!.objects as [ShapeObject, TextObject];
     expect([shape.fill, shape.stroke, text.color]).toEqual(['#ab12cd', '#ab12cd', '#ab12cd']);

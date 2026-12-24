@@ -229,7 +229,7 @@ describe('textStyleRefused', () => {
   });
 
   it('refuses a colour no colour control gives, and says what one is', () => {
-    const colours = 'color must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b.';
+    const colours = 'color must be a color as the app gives one: # and six hex digits in small letters, such as #c0392b.';
     for (const color of ['#C0392B', '#c0392b80', 'red', null]) expect(textStyleRefused({ color })).toBe(colours);
   });
 });

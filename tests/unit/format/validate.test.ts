@@ -436,9 +436,9 @@ describe('a polygon', () => {
     ['a corner that is not finite', { points: [[100, 60], [160, 180], [40, Infinity]] }, 'points[2] must be [x, y]'],
     ['a corner as text', { points: [[100, 60], ['160', 180], [40, 180]] }, 'points[1] must be [x, y]'],
     ['a corner that is no list', { points: [[100, 60], [160, 180], { x: 40, y: 180 }] }, 'points[2] must be [x, y]'],
-    ['no fill said', { fill: undefined }, 'fill must be a hex colour such as #1c2530, or null'],
-    ['a fill that is no colour', { fill: 'blue' }, 'fill must be a hex colour such as #1c2530, or null'],
-    ['no outline said', { stroke: undefined }, 'stroke must be a hex colour such as #1c2530, or null'],
+    ['no fill said', { fill: undefined }, 'fill must be a hex color such as #1c2530, or null'],
+    ['a fill that is no colour', { fill: 'blue' }, 'fill must be a hex color such as #1c2530, or null'],
+    ['no outline said', { stroke: undefined }, 'stroke must be a hex color such as #1c2530, or null'],
     ['no width of outline', { strokeWidth: undefined }, 'strokeWidth must be a number'],
     ['an outline less than nothing wide', { strokeWidth: -1 }, 'strokeWidth must be 0 or more'],
   ];

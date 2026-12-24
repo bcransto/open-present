@@ -177,10 +177,10 @@ async function drawTheLesson(page: Page): Promise<void> {
   // Class ink on both pages: two strokes here, one rubbed out, and one on the first page.
   await teach(page);
   await page.keyboard.press('b');
-  await swatch(page, 'Pen colour', 'Blue').click();
+  await swatch(page, 'Pen color', 'Blue').click();
   await swatch(page, 'Pen width', 'Thick').click();
   await stroke(page, [100, 200], [200, 230], [320, 210]);
-  await swatch(page, 'Pen colour', 'Red').click();
+  await swatch(page, 'Pen color', 'Red').click();
   await stroke(page, [100, 320], [220, 330]);
   await page.keyboard.press('e');
   // Along the whole of it, so that none of it is left.

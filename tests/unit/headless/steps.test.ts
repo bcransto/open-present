@@ -873,7 +873,7 @@ describe('a step for each thing a person can do in the app', () => {
     expect(attempt({ do: 'addText', at: [0, 0], words: 'Hi', style: { fontSize: 500 } })).toThrow(`Step 1 (addText) ${sizes}`);
     expect(attempt({ do: 'editText', id: 'o1', words: 'Hi', style: { fontSize: 17.6 } })).toThrow(`Step 1 (editText) ${sizes}`);
     expect(attempt({ do: 'restyleText', ids: ['o1'], style: { fontSize: 3 } })).toThrow(`Step 1 (restyleText) ${sizes}`);
-    const colours = 'color must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b.';
+    const colours = 'color must be a color as the app gives one: # and six hex digits in small letters, such as #c0392b.';
     expect(attempt({ do: 'addText', at: [0, 0], words: 'Hi', style: { color: '#C0392B' } })).toThrow(colours);
     expect(attempt({ do: 'editText', id: 'o1', words: 'Hi', style: { color: '#c0392b80' } })).toThrow(colours);
     expect(attempt({ do: 'restyleText', ids: ['o1'], style: { color: '#C0392B' } })).toThrow(colours);
@@ -896,7 +896,7 @@ describe('a step for each thing a person can do in the app', () => {
     expect(attempt({ do: 'addShape', box, style: { strokeWidth: 99 } })).toThrow(`Step 1 (addShape) ${widths}`);
     expect(attempt({ do: 'restyleShapes', ids: ['o2'], style: { strokeWidth: 1.3 } })).toThrow(`Step 1 (restyleShapes) ${widths}`);
     expect(attempt({ do: 'addPolygon', sides: 5, box, style: { strokeWidth: 40.5 } })).toThrow(`Step 1 (addPolygon) ${widths}`);
-    const colour = 'must be a colour as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.';
+    const colour = 'must be a color as the app gives one: # and six hex digits in small letters, such as #c0392b, or null for none.';
     expect(attempt({ do: 'addShape', box, style: { fill: '#FDF0C4' } })).toThrow(`fill ${colour}`);
     expect(attempt({ do: 'restyleShapes', ids: ['o2'], style: { stroke: '#0b6e8f80' } })).toThrow(`stroke ${colour}`);
     expect(attempt({ do: 'addPolygon', sides: 5, box, style: { fill: '#fdf0c480' } })).toThrow(`fill ${colour}`);
@@ -921,11 +921,11 @@ describe('a step for each thing a person can do in the app', () => {
     const context = built();
     const attempt = (pen: object) => () => runSteps(context, [{ do: 'drawStroke', pen, points: [[1, 1], [20, 20]] }]);
     expect(attempt({ color: '#123456' })).toThrow(
-      "Step 1 (drawStroke) could not be done. color must be one of the pen's colours: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green).",
+      "Step 1 (drawStroke) could not be done. color must be one of the pen's colors: #1c2530 (Black), #c0392b (Red), #0b6e8f (Blue), #1e7b34 (Green).",
     );
     expect(attempt({ width: 77 })).toThrow("Step 1 (drawStroke) could not be done. width must be one of the pen's widths: 1.5 (Fine), 3 (Medium), 6 (Thick), 14 (Marker).");
     // The highlighter's yellow is the highlighter's, and no colour of the pen.
-    expect(attempt({ color: '#ffd60a80' })).toThrow("color must be one of the pen's colours");
+    expect(attempt({ color: '#ffd60a80' })).toThrow("color must be one of the pen's colors");
     expect(objects(context)).toHaveLength(3);
   });
 
@@ -944,7 +944,7 @@ describe('a step for each thing a person can do in the app', () => {
 
     const attempt = (step: object) => () => runSteps(context, [{ do: 'drawStroke', points, ...step } as Step]);
     expect(attempt({ tool: 'highlighter', pen: { color: '#1c2530' } })).toThrow(
-      "Step 1 (drawStroke) could not be done. color must be one of the highlighter's colours: #ffd60a80 (Yellow), #5fd35f80 (Green), #ff6fb580 (Pink), #4fb3ff80 (Blue).",
+      "Step 1 (drawStroke) could not be done. color must be one of the highlighter's colors: #ffd60a80 (Yellow), #5fd35f80 (Green), #ff6fb580 (Pink), #4fb3ff80 (Blue).",
     );
     expect(attempt({ tool: 'highlighter', pen: { width: 3 } })).toThrow("width must be one of the highlighter's widths: 14 (Narrow), 20 (Medium), 28 (Wide).");
     expect(attempt({ tool: 'brush' })).toThrow('Step 1 (drawStroke) could not be done. tool must be one of: pen, highlighter.');
