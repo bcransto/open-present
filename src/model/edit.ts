@@ -1,7 +1,7 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
 import { withTapTarget } from './actions';
-import { alignMoves, backWithinReach, centreMoves, roomToDraw, distributeMoves, keptInReach, limitMove, limitMoveInClass, measure, toBeCentred, wholeOnPage } from './arrange';
+import { alignMoves, backWithinReach, centreMoves, distributeMoves, keptInReach, limitMove, limitMoveInClass, measure, roomToDraw, toBeCentred, wholeOnPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
 import type { Orientation } from './blank';
