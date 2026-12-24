@@ -174,7 +174,7 @@
 
 <style>
   .settings {
-    width: min(560px, calc(100vw - 32px));
+    width: min(600px, calc(100vw - 32px));
     padding: 20px 22px 18px;
     border: 1px solid #cdd1d7;
     border-radius: 12px;
