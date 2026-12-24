@@ -480,6 +480,17 @@ describe('actionFor', () => {
       expect(actionFor(press('—', { ...zoomKeys, shiftKey: true, code: 'Minus' }), PREP)).toBeNull();
     });
 
+    it('are the same on the numeric keypad, where Option changes nothing', () => {
+      expect(actionFor(press('+', { ...zoomKeys, code: 'NumpadAdd' }), PREP)).toBe('zoom.in');
+      expect(actionFor(press('-', { ...zoomKeys, code: 'NumpadSubtract' }), PREP)).toBe('zoom.out');
+      expect(actionFor(press('0', { ...zoomKeys, code: 'Numpad0' }), PREP)).toBe('zoom.fit');
+      // And nothing there without Command and Option both, or while teaching.
+      expect(actionFor(press('+', { metaKey: true, code: 'NumpadAdd' }), PREP)).toBeNull();
+      expect(actionFor(press('0', { ...zoomKeys, code: 'Numpad0' }), TEACH)).toBeNull();
+      // Some other key that types one of them is not it.
+      expect(actionFor(press('+', { ...zoomKeys, code: 'BracketRight' }), PREP)).toBeNull();
+    });
+
     it('leave Command alone with those keys to the browser, for its own zoom', () => {
       for (const key of ['=', '+', '-', '0']) {
         expect(actionFor(press(key, { metaKey: true }), PREP), key).toBeNull();

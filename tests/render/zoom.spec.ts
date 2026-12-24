@@ -235,6 +235,16 @@ test.describe('the keys that zoom', () => {
     await expect(percent(page)).toHaveText('100%');
   });
 
+  test('are the same on the numeric keypad', async ({ page }) => {
+    await page.keyboard.press('Meta+Alt+NumpadAdd');
+    await expect(percent(page)).toHaveText('125%');
+    await page.keyboard.press('Meta+Alt+NumpadAdd');
+    await page.keyboard.press('Meta+Alt+NumpadSubtract');
+    await expect(percent(page)).toHaveText('125%');
+    await page.keyboard.press('Meta+Alt+Numpad0');
+    await expect(percent(page)).toHaveText('100%');
+  });
+
   test('are said on the buttons', async ({ page }) => {
     await expect(zoomButton(page, 'Zoom in')).toHaveAttribute('title', 'Zoom in (⌥⌘+)');
     await expect(zoomButton(page, 'Zoom out')).toHaveAttribute('title', 'Zoom out (⌥⌘−)');

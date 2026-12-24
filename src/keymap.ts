@@ -255,14 +255,20 @@ function worksIn(shortcut: Shortcut, context: KeyContext): boolean {
   return shortcut.teaching === undefined || shortcut.teaching === context.teaching;
 }
 
-/** Where the signs that have shortcuts are on the keyboard, as `KeyboardEvent.code` names the place. Plus is on the key that types =. */
-const PLACE_OF_SIGN: Readonly<Record<string, string>> = { '+': 'Equal', '-': 'Minus' };
+/**
+ * Where the signs that have shortcuts are on the keyboard, as `KeyboardEvent.code` names the places: in the
+ * main block of keys, where a US keyboard has them, and on the numeric keypad. Plus is on the key that types =.
+ */
+const PLACES_OF_SIGN: Readonly<Record<string, readonly string[]>> = { '+': ['Equal', 'NumpadAdd'], '-': ['Minus', 'NumpadSubtract'] };
 
-/** Where a key is on the keyboard, if it is a letter, a digit or one of those signs: `KeyR`, where a US keyboard has its R. */
-function placeOf(key: string): string | null {
-  if (/^[a-z]$/i.test(key)) return `Key${key.toUpperCase()}`;
-  if (/^[0-9]$/.test(key)) return `Digit${key}`;
-  return PLACE_OF_SIGN[key] ?? null;
+/**
+ * Where a key is on the keyboard, if it is a letter, a digit or one of those signs: `KeyR`, where a US keyboard
+ * has its R. A digit or a sign is in two places, the second on the numeric keypad. None for any other key.
+ */
+function placesOf(key: string): readonly string[] {
+  if (/^[a-z]$/i.test(key)) return [`Key${key.toUpperCase()}`];
+  if (/^[0-9]$/.test(key)) return [`Digit${key}`, `Numpad${key}`];
+  return PLACES_OF_SIGN[key] ?? [];
 }
 
 /**
@@ -272,8 +278,8 @@ function placeOf(key: string): string | null {
  * told by its name, which Option leaves alone.
  */
 function isKeyOf(shortcut: Shortcut, press: KeyPress): boolean {
-  const place = shortcut.option ? placeOf(shortcut.key) : null;
-  return place ? press.code === place : shortcut.key.toLowerCase() === press.key.toLowerCase();
+  const places = shortcut.option ? placesOf(shortcut.key) : [];
+  return places.length > 0 ? places.includes(press.code) : shortcut.key.toLowerCase() === press.key.toLowerCase();
 }
 
 /**
