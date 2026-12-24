@@ -310,6 +310,10 @@ describe('stopping, starting and taking it away', () => {
     said = [];
     await service(['status'], io());
     expect(said.at(-1)).toBe(`The last of its log, ${places.log}:\n  fifth from last\n  ${long}\n  é third from last\n  second from last\n  last`);
+    // The end of a line that the part read begins in the middle of is no line: the fifth from last is said whole, however long.
+    writeFileSync(places.log, ['before', long, 'fourth', 'third', 'second', 'last', ''].join('\n'));
+    await service(['status'], io());
+    expect(said.at(-1)).toBe(`The last of its log, ${places.log}:\n  ${long}\n  fourth\n  third\n  second\n  last`);
     // A log shorter than five lines is said whole, and one with nothing in it not at all.
     writeFileSync(places.log, 'only\n');
     await service(['status'], io());
