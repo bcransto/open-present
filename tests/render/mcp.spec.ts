@@ -819,8 +819,11 @@ test('lets no more wait than may, and does not do what was asked by a caller who
     process.kill(chrome!, 'SIGSTOP');
     // One at the engine, which hangs there, and one waiting behind it, whose caller gives up and goes,
     // closing its connection, as a client that is ended does.
+    // It has its turn once it reads the lesson, which it does before it asks the engine anything.
+    const atItsTurn = new Promise<void>((come) => (it.store.afterRead = () => come()));
     const hung = call(it.client, 'describe_lesson', { lesson: id });
-    await new Promise((done) => setTimeout(done, 500));
+    await atItsTurn;
+    it.store.afterRead = null;
     const url = new URL(it.server.url);
     const given = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
     given.on('error', () => undefined);

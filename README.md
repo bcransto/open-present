@@ -2782,10 +2782,23 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   (`retries: 0` in `playwright.config.ts`). A test waits for the thing it needs and not for a time:
   that the browser has stored the window's own lesson as the window shows it, that both of two
   saves have come. Where the app itself goes by a clock, a test moves the page's clock on rather
-  than sit through it. The waits of a fixed time that are left wait for nothing to happen, which
-  has no moment of its own to wait for, or are the slowness of a stand-in that is slow on purpose.
-  A test's time limit is raised only where the test does nothing but slow work, and it says why
-  where it is raised. What several test files need is in `tests/helpers/` and
+  than sit through it. Some waits of a fixed time are left, and not all of them are harmless.
+  Most wait for nothing to happen, which has no moment of its own to wait for, or are the slowness
+  of a stand-in that is slow on purpose. Three kinds wait for a thing the test has no way to
+  see, and guess at how long it takes. In `mcp.spec.ts`, 300 to 1000 milliseconds are given for a
+  request to reach a server running as a program of its own, which says nothing as a request
+  comes, and 500 for a request to take its place in the queue: on a very busy machine a request
+  can come later than that, and the test then fails when the server is not at fault. One of
+  them, the test of the server told twice to stop, could pass without having tried what it is for.
+  In `epson-pens.spec.ts`, 50 milliseconds are given for two windows to hear from each other
+  which has the pen: later than that, those tests fail without a fault. In `files.spec.ts`, 150
+  to 300 milliseconds are given for a write that did not wait its turn to show itself: on a slow
+  machine such a write could come later and the test pass over it. That writes to one file never
+  overlap is held without any clock by the random runs of saving
+  (`tests/unit/ui/window-saving.test.ts`), which play the app's own saving against files that
+  record every write. A test's time limit is raised only where the test does slow work, as much
+  as that work takes: a test that starts the command line tool is given time for each start
+  (`tests/render/helpers/tool.ts`). It says why where it is raised. What several test files need is in `tests/helpers/` and
   `tests/render/helpers/`, once.
 - **Render tests** drive the built app in Chromium: with a mouse, and in `touch.spec.ts` with
   emulated finger touches. Chrome's Open and Save windows cannot be driven from a test, so they

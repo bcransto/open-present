@@ -884,12 +884,16 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
     await penStroke(page, 1, [100, 200], [300, 200]);
     await teach(page);
     // Teaching, a click waits four tenths of a second to be known for single. Before that is up, it is Prep.
+    // The page's clock is stopped for it, so that the mode is changed within that time however busy the machine is.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
     await click(page, 1);
     await prep(page);
-    await page.waitForTimeout(700);
+    await page.clock.fastForward(700);
     // Neither mode's click was done: the pen's colour is as it was, and nothing was undone.
     await expect(preset(page, 'Black')).toHaveAttribute('aria-pressed', 'true');
     await expect(ink(page)).toHaveCount(1);
+    await page.clock.resume();
     // And the next click is Prep's, at once.
     await click(page, 1);
     await expect(ink(page)).toHaveCount(0);
