@@ -174,8 +174,9 @@
         'nudge.farRight': () => stage.nudge(10, 0),
         'nudge.farUp': () => stage.nudge(0, -10),
         'nudge.farDown': () => stage.nudge(0, 10),
+        'page.hold': (held) => stage.holdPage(held),
       },
-      () => ({ typing: session.isEditing, teaching: session.mode === 'teach', selected: session.selection.length > 0 }),
+      () => ({ typing: session.isEditing, teaching: session.mode === 'teach', selected: session.selection.length > 0, overPage: stage.pointerIsOver() }),
       // A shortcut pressed while a picture is cropped is for the lesson with the crop kept: to undo it, to copy the picture, to turn the page.
       () => session.keepCrop(),
       () => stage.finishNudge(),

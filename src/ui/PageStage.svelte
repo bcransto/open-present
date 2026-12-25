@@ -95,6 +95,16 @@
     workbench?.finishNudge();
   }
 
+  /** Holds the page, to be moved by a drag, or lets it go. See `Workbench.holdPage`. */
+  export function holdPage(held: boolean): void {
+    workbench?.holdPage(held);
+  }
+
+  /** True while the pointer is over the page area. */
+  export function pointerIsOver(): boolean {
+    return workbench?.pointerIsOver ?? false;
+  }
+
   // What a drag on the page is for: the tool, the mode, and the page as it
   // was when the drag began. A gesture works everything out from that page,
   // and changes the lesson only once, when it ends. The same goes for a

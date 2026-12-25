@@ -42,7 +42,19 @@ export type ShortcutAction =
   | 'nudge.farLeft'
   | 'nudge.farRight'
   | 'nudge.farUp'
-  | 'nudge.farDown';
+  | 'nudge.farDown'
+  | HeldAction;
+
+/**
+ * An action that lasts for as long as its key is held, and is not done at a press: it begins as the key goes
+ * down and ends as the key is let go. Holding the page, to move it about by a drag, is the one there is.
+ */
+export type HeldAction = 'page.hold';
+
+/** True for an action that lasts for as long as its key is held. */
+export function isHeldAction(action: ShortcutAction): action is HeldAction {
+  return action === 'page.hold';
+}
 
 /**
  * Copy, cut and paste. These are not acted on as key presses. Their keys are
@@ -56,8 +68,11 @@ export type ShortcutAction =
  */
 export type ClipboardAction = 'clipboard.copy' | 'clipboard.cut' | 'clipboard.paste';
 
-/** An action that is acted on when its key is pressed: every one but copy, cut and paste. */
+/** An action that a key brings about: every one but copy, cut and paste. */
 export type KeyAction = Exclude<ShortcutAction, ClipboardAction>;
+
+/** An action that is done when its key is pressed, and is then over. */
+export type PressAction = Exclude<KeyAction, HeldAction>;
 
 /** The clipboard events a browser raises, by name. */
 export type ClipboardEventName = 'copy' | 'cut' | 'paste';
@@ -110,6 +125,11 @@ export interface Shortcut {
    * key repeats. Without this, holding a key down is one press.
    */
   repeats?: boolean;
+  /**
+   * Whether it needs the pointer to be over the page area (`true`). Left
+   * out, it works wherever the pointer is.
+   */
+  overPage?: boolean;
 }
 
 export const KEYMAP: readonly Shortcut[] = [
@@ -143,6 +163,11 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'zoom.in', key: '+', cmd: true, option: true, shift: true, teaching: false },
   { action: 'zoom.out', key: '-', cmd: true, option: true, teaching: false },
   { action: 'zoom.fit', key: '0', cmd: true, option: true, teaching: false },
+  // Held, while preparing, it holds the page: a drag then moves the page about in its area, whatever the tool, as
+  // the Hand tool's drag does. Only with the pointer over the page area, so that anywhere else Space is left to
+  // scroll a panel or press a button. Shift may be held with it or not, as it may with a drag.
+  { action: 'page.hold', key: ' ', teaching: false, overPage: true },
+  { action: 'page.hold', key: ' ', shift: true, teaching: false, overPage: true },
   // Finishes a text box and returns to Select.
   { action: 'escape', key: 'Escape', whileTyping: true },
   // In a text box, Cmd+A selects the text, as usual.
@@ -195,6 +220,7 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   '-': '−',
   PageUp: 'Page Up',
   PageDown: 'Page Down',
+  ' ': 'Space',
 };
 
 /** A shortcut as shown in a tooltip or menu, the way macOS writes them: `⇧⌘S`, `⌥R`, `V`, `←`. */
@@ -244,6 +270,14 @@ export interface KeyContext {
   teaching: boolean;
   /** True while something is selected. */
   selected: boolean;
+  /** True while the pointer is over the page area. */
+  overPage: boolean;
+  /**
+   * True while the keyboard is with a control that the keyboard itself took
+   * it to, by Tab or an arrow, and not one a click left it with. Space is how
+   * such a control is pressed.
+   */
+  onControl: boolean;
 }
 
 /** True if a shortcut works in what the window is doing now, whatever its keys. */
@@ -252,6 +286,9 @@ function worksIn(shortcut: Shortcut, context: KeyContext): boolean {
   const selected = !context.teaching && context.selected;
   if (context.typing && !(shortcut.whileTyping ?? shortcut.cmd ?? false)) return false;
   if (shortcut.selected !== undefined && shortcut.selected !== selected) return false;
+  if (shortcut.overPage !== undefined && shortcut.overPage !== context.overPage) return false;
+  // Space presses a control that the keyboard was taken to, wherever the pointer rests. It is that control's.
+  if (shortcut.key === ' ' && context.onControl) return false;
   return shortcut.teaching === undefined || shortcut.teaching === context.teaching;
 }
 

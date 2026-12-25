@@ -1,17 +1,75 @@
 import { actionFor, clipboardActionFor } from '../keymap';
-import type { ClipboardAction, ClipboardEventName, KeyAction, KeyContext } from '../keymap';
+import { isHeldAction } from '../keymap';
+import type { ClipboardAction, ClipboardEventName, HeldAction, KeyContext, PressAction } from '../keymap';
 import { isMenuOpen, isScreenOpen, isTextTarget } from '../text-target';
 
 /** Keys that only change what another key does. One pressed on its own is not another key. */
 const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt', 'CapsLock']);
 
 /**
- * What each shortcut does. One that is a key press is simply run. Copy, cut
- * and paste are run when the browser raises their clipboard event, and are
- * handed the clipboard that comes with it: to put something on, for a copy or
- * a cut, or to read, for a paste.
+ * What each shortcut does. One that is a key press is simply run. One that
+ * lasts while its key is held is told when the key goes down, with `true`,
+ * and again when it is let go, with `false`. Copy, cut and paste are run when
+ * the browser raises their clipboard event, and are handed the clipboard that
+ * comes with it: to put something on, for a copy or a cut, or to read, for a
+ * paste.
  */
-export type ShortcutHandlers = Record<KeyAction, () => void> & Record<ClipboardAction, (clipboard: DataTransfer) => void>;
+export type ShortcutHandlers = Record<PressAction, () => void> & Record<HeldAction, (held: boolean) => void> & Record<ClipboardAction, (clipboard: DataTransfer) => void>;
+
+/** What the window is doing, as whoever owns the window can say it. Where the keyboard is, is found out here. */
+export type WindowContext = Omit<KeyContext, 'onControl'>;
+
+/**
+ * Keeps track of the controls the keyboard has been taken to by the
+ * keyboard, by Tab or an arrow, since the pointer last pressed. One of these
+ * that has the keyboard is pressed by Space. It is by the control and not by
+ * the moment, because the keyboard is handed about without anyone asking: a
+ * screen or a menu that closes gives it back to whatever opened it, and the
+ * window coming back to the front tells the control that had it that it has
+ * it again. Neither makes a button that was clicked one the keyboard was
+ * taken to, whatever key was pressed last, and neither undoes it for one
+ * that was.
+ *
+ * The browser's own word for it, `:focus-visible`, will not do: Chrome makes
+ * it so of a button a click left the keyboard with as soon as any key goes
+ * down, Space among them.
+ *
+ * @returns `onControl`, which says whether the keyboard is with such a control now, and `stop`
+ */
+function followKeyboard(): { onControl(): boolean; stop(): void } {
+  /** True if the last thing heard from was a key that takes the keyboard from one control to another: Tab, or an arrow. */
+  let lastWasStep = false;
+  let ledTo = new WeakSet<EventTarget>();
+  const noteKey = (event: KeyboardEvent): void => {
+    const steps = event.key === 'Tab' || event.key.startsWith('Arrow');
+    lastWasStep = steps && !event.metaKey && !event.ctrlKey && !event.altKey;
+  };
+  const notePointer = (): void => {
+    lastWasStep = false;
+    ledTo = new WeakSet();
+  };
+  /** The keyboard has gone to something: taken there by the keyboard, if Tab or an arrow was the last thing heard from. */
+  const noteFocus = (event: FocusEvent): void => {
+    if (lastWasStep && event.target) ledTo.add(event.target);
+  };
+  /** The window is left. What is heard when it comes back was not brought about by a key pressed before. */
+  const noteLeft = (): void => {
+    lastWasStep = false;
+  };
+  window.addEventListener('keydown', noteKey, true);
+  window.addEventListener('pointerdown', notePointer, true);
+  window.addEventListener('focusin', noteFocus);
+  window.addEventListener('blur', noteLeft);
+  return {
+    onControl: () => document.activeElement !== null && ledTo.has(document.activeElement),
+    stop: () => {
+      window.removeEventListener('keydown', noteKey, true);
+      window.removeEventListener('pointerdown', notePointer, true);
+      window.removeEventListener('focusin', noteFocus);
+      window.removeEventListener('blur', noteLeft);
+    },
+  };
+}
 
 /** The clipboard events listened for. Each is the browser's answer to its keys, or to its Edit menu. */
 const CLIPBOARD_EVENTS: readonly ClipboardEventName[] = ['copy', 'cut', 'paste'];
@@ -25,6 +83,15 @@ const CLIPBOARD_EVENTS: readonly ClipboardEventName[] = ['copy', 'cut', 'paste']
  * is told then, or as soon as anything else happens that it must not be left
  * running through: another key pressed, a press of the pointer, or the window
  * losing the keyboard, after which its key could be let go unseen.
+ *
+ * A shortcut that lasts while its key is held is another thing: see
+ * `HeldAction`. Its handler is told as the key goes down and as it is let go.
+ * While it is held the key does nothing else, however often it repeats: it
+ * scrolls nothing, and presses no button that a click left the keyboard
+ * with. It is held through any other key and through a press of the pointer,
+ * which is what it is held for, and is let go when the window loses the
+ * keyboard, since the key let go after that is never heard. Nothing the
+ * window has open is finished for it, as it is for a shortcut that is pressed.
  *
  * Copy, cut and paste are not key presses here. The browser raises a
  * clipboard event for their keys, and the keymap is asked whether that event
@@ -40,7 +107,7 @@ const CLIPBOARD_EVENTS: readonly ClipboardEventName[] = ['copy', 'cut', 'paste']
  * @param released told when the key of the shortcut that ran last is let go,
  *   or that is cut short
  */
-export function listenForShortcuts(handlers: ShortcutHandlers, context: () => KeyContext, before: () => void, released: () => void): () => void {
+export function listenForShortcuts(handlers: ShortcutHandlers, context: () => WindowContext, before: () => void, released: () => void): () => void {
   /** The key whose shortcut ran last, until it is let go. */
   let down: string | null = null;
   const letGo = (): void => {
@@ -48,14 +115,28 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
     down = null;
     released();
   };
+  /** The key that is held for what lasts while it is held, and what that is. */
+  let held: { key: string; action: HeldAction } | null = null;
+  const letGoOfHeld = (): void => {
+    if (held === null) return;
+    const { action } = held;
+    held = null;
+    handlers[action](false);
+  };
+  const keyboard = followKeyboard();
 
   /** What the window is doing, as an event aimed at this target finds it. */
   const contextAt = (target: EventTarget | null): KeyContext => {
     const now = context();
-    return { ...now, typing: now.typing || isTextTarget(target) };
+    return { ...now, typing: now.typing || isTextTarget(target), onControl: keyboard.onControl() };
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    // A key that is held does nothing else while it is held, however the window has changed since it went down.
+    if (held !== null && event.key === held.key) {
+      event.preventDefault();
+      return;
+    }
     // Another key ends what the last one was doing, before it does anything itself.
     if (event.key !== down && !MODIFIERS.has(event.key)) letGo();
     if (isScreenOpen()) return;
@@ -64,11 +145,21 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
     const action = actionFor(event, contextAt(event.target));
     if (!action) return;
     event.preventDefault();
+    if (isHeldAction(action)) {
+      held = { key: event.key, action };
+      handlers[action](true);
+      return;
+    }
     down = event.key;
     before();
     handlers[action]();
   };
   const onKeyUp = (event: KeyboardEvent): void => {
+    if (held !== null && event.key === held.key) {
+      // A button that has the keyboard is pressed by its key coming up. Not by this one.
+      event.preventDefault();
+      letGoOfHeld();
+    }
     // While Command is held, macOS sends no keyup for the other keys. So letting go of Command counts too.
     if (event.key === down || event.key === 'Meta') letGo();
   };
@@ -91,7 +182,11 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Ke
   // Before the press reaches the page or a control, so that it starts from the lesson as it now is.
   window.addEventListener('pointerdown', letGo, true);
   window.addEventListener('blur', letGo);
+  window.addEventListener('blur', letGoOfHeld);
   return () => {
+    keyboard.stop();
+    letGoOfHeld();
+    window.removeEventListener('blur', letGoOfHeld);
     window.removeEventListener('keydown', onKeyDown);
     for (const name of CLIPBOARD_EVENTS) window.removeEventListener(name, onClipboard);
     window.removeEventListener('keyup', onKeyUp);

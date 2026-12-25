@@ -1081,6 +1081,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `L`                  | Highlighter                                                |
 | `E`                  | Eraser                                                     |
 | `H`                  | Hand, to scroll the page by dragging                       |
+| `Space` `⇧Space`     | Held, with the pointer over the page area: a drag moves the page, whatever the tool (Prep only) |
 | `C`                  | Clear the class ink on this page                           |
 | `⌥R`                 | Turn the revealer on or off (Teach only)                   |
 | `\`                  | Hide both side panels, or show them again (Prep only)      |
@@ -1490,9 +1491,12 @@ as the Epson pens add-on does by sending the page what a mouse would. Whether a 
 sheet or on the grey is `isOnPage` beside it, by the same rectangle, since an object that hangs off
 the page is under the pointer on the grey too. How far off its page an object may be is the model's
 `reachOf` in `src/model/arrange.ts`, and `roomToDraw` there says what a shape may be drawn out
-into. A drag with Space held is the `Workbench`'s: it sends the press to the Hand tool's own drag.
-It leaves Space to a control the keyboard was taken to by the keyboard, by Tab or an arrow, since
-the pointer last pressed. It keeps track of which controls those are itself: Chrome's
+into. Space is in the keymap with every other key, as `page.hold`: a shortcut that lasts while its
+key is held, which the listener in `src/ui/shortcuts.ts` tells the `Workbench` of as the key goes
+down and as it is let go. While the page is held the `Workbench` sends a press to the Hand tool's
+own drag. The keymap leaves Space to a control the keyboard was taken to by the keyboard, by Tab or
+an arrow, since the pointer last pressed. The listener keeps track of which controls those are
+itself: Chrome's
 `:focus-visible` is so of a button a click left the keyboard with as soon as any key goes down.
 It is by the control and not by the last key pressed, because a screen or a menu that closes
 hands the keyboard back to whatever opened it, which does not make a clicked button one the

@@ -494,12 +494,12 @@ test.describe('a zoomed page', () => {
       const at = await pointOnScreen(page, 160, 125);
       await page.mouse.move(...at);
       await page.keyboard.down('Space');
-      await expect(viewport(page)).toHaveClass(/is-space-held/);
+      await expect(viewport(page)).toHaveClass(/is-page-held/);
       await page.mouse.down();
       await page.mouse.move(at[0] - 80, at[1] - 60, { steps: 4 });
       await page.mouse.up();
       await page.keyboard.up('Space');
-      await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+      await expect(viewport(page)).not.toHaveClass(/is-page-held/);
       expect(await scrolled(page), key).toEqual([before[0] + 80, before[1] + 60]);
       await bringToMiddle(page, 160, 125);
     }
@@ -538,7 +538,7 @@ test.describe('a zoomed page', () => {
     await expect(zoomButton(page, 'Zoom in')).toBeFocused();
     await page.keyboard.press('Space');
     await expect(percent(page)).toHaveText('125%');
-    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
   });
 
   /** Holds Space with the pointer in the middle of the page area and drags; says how far the page moved, in screen pixels. */
@@ -617,13 +617,13 @@ test.describe('a zoomed page', () => {
     await expect(pageButton(page)).toBeFocused();
     await page.keyboard.press('Space');
     await expect(pageMenu(page)).toBeVisible();
-    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
   });
 
   test('is not moved by Space once teaching has begun, though Space is still held from before', async ({ page }) => {
     await page.mouse.move(...(await middleOfArea(page)));
     await page.keyboard.down('Space');
-    await expect(viewport(page)).toHaveClass(/is-space-held/);
+    await expect(viewport(page)).toHaveClass(/is-page-held/);
     await teach(page);
     const at = await middleOfArea(page);
     const cursor = (): Promise<string> => sheet(page).evaluate((paper) => getComputedStyle(paper).cursor);
@@ -647,7 +647,7 @@ test.describe('a zoomed page', () => {
     await page.mouse.down();
     await page.mouse.move(at[0] - 30, at[1] - 20, { steps: 3 });
     await page.keyboard.up('Space');
-    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
     await page.mouse.move(at[0] - 70, at[1] - 50, { steps: 3 });
     await page.mouse.up();
     expect(await scrolled(page)).toEqual([before[0] + 70, before[1] + 50]);
@@ -670,10 +670,10 @@ test.describe('a zoomed page', () => {
     const at = await middleOfArea(page);
     await page.mouse.move(...at);
     await page.keyboard.down('Space');
-    await expect(viewport(page)).toHaveClass(/is-space-held/);
+    await expect(viewport(page)).toHaveClass(/is-page-held/);
     // Another window comes to the front: Space let go there is never heard here.
     await page.evaluate(() => void window.dispatchEvent(new Event('blur')));
-    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
     await page.mouse.down();
     await page.mouse.move(at[0] + 40, at[1] + 10, { steps: 3 });
     await page.mouse.up();
@@ -799,14 +799,14 @@ test.describe('a zoomed page', () => {
 
     await page.keyboard.down('Shift');
     await page.keyboard.down('Space');
-    await expect(held).toHaveClass(/is-space-held/);
+    await expect(held).toHaveClass(/is-page-held/);
     await page.keyboard.up('Space');
     await page.keyboard.up('Shift');
-    await expect(held).not.toHaveClass(/is-space-held/);
+    await expect(held).not.toHaveClass(/is-page-held/);
     for (const with_ of ['Meta', 'Control', 'Alt']) {
       await page.keyboard.down(with_);
       await page.keyboard.down('Space');
-      await expect(held, with_).not.toHaveClass(/is-space-held/);
+      await expect(held, with_).not.toHaveClass(/is-page-held/);
       await page.keyboard.up('Space');
       await page.keyboard.up(with_);
     }
@@ -815,10 +815,10 @@ test.describe('a zoomed page', () => {
     const panel = (await layers(page).boundingBox())!;
     await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
     await page.keyboard.down('Space');
-    await expect(held).not.toHaveClass(/is-space-held/);
+    await expect(held).not.toHaveClass(/is-page-held/);
     await page.mouse.move(...at);
     await page.keyboard.down('Space');
-    await expect(held).not.toHaveClass(/is-space-held/);
+    await expect(held).not.toHaveClass(/is-page-held/);
     await page.keyboard.up('Space');
 
     // Held, it stays held as the key repeats, through the key of a tool, which still picks its tool, and through a press.
@@ -827,14 +827,14 @@ test.describe('a zoomed page', () => {
     await page.keyboard.down('Space');
     await page.keyboard.press('b');
     await expectTool(page, 'Pen');
-    await expect(held).toHaveClass(/is-space-held/);
+    await expect(held).toHaveClass(/is-page-held/);
     await page.mouse.down();
-    await expect(held).toHaveClass(/is-space-held/);
+    await expect(held).toHaveClass(/is-page-held/);
     await page.mouse.move(at[0] - 50, at[1] - 40, { steps: 3 });
     await page.mouse.up();
-    await expect(held).toHaveClass(/is-space-held/);
+    await expect(held).toHaveClass(/is-page-held/);
     await page.keyboard.up('Space');
-    await expect(held).not.toHaveClass(/is-space-held/);
+    await expect(held).not.toHaveClass(/is-page-held/);
     expect(await scrolled(page)).toEqual([before[0] + 50, before[1] + 40]);
     await expect(page.locator('.op-ink')).toHaveCount(0);
   });
@@ -845,7 +845,7 @@ test.describe('a zoomed page', () => {
     const cropping = page.getByRole('group', { name: 'Crop picture' });
     await expect(cropping).toBeVisible();
     await page.keyboard.down('Space');
-    await expect(viewport(page)).toHaveClass(/is-space-held/);
+    await expect(viewport(page)).toHaveClass(/is-page-held/);
     await page.keyboard.up('Space');
     await expect(cropping).toBeVisible();
   });
@@ -856,7 +856,7 @@ test.describe('a zoomed page', () => {
     await page.keyboard.press('t');
     await page.mouse.click(...(await pointOnScreen(page, 300, 200)));
     await page.keyboard.type('a b');
-    await expect(viewport(page)).not.toHaveClass(/is-space-held/);
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
     await page.keyboard.press('Escape');
     await expect(page.locator('.op-text')).toHaveText('a b');
   });

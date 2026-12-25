@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEYMAP, actionFor, clipboardActionFor, describeShortcut, isClipboardAction, keyFor, keysFor, withKey } from '../../src/keymap';
+import { KEYMAP, actionFor, clipboardActionFor, describeShortcut, isClipboardAction, isHeldAction, keyFor, keysFor, withKey } from '../../src/keymap';
 import type { KeyContext, KeyPress, Shortcut, ShortcutAction } from '../../src/keymap';
 
 /** The places on a US keyboard of the signs that have shortcuts. Plus is typed on the key that types =. */
@@ -17,12 +17,12 @@ function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
 const held = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => press(key, { ...modifiers, repeat: true });
 
 /** Preparing, with nothing selected and nothing being typed. */
-const PREP: KeyContext = { typing: false, teaching: false, selected: false };
+const PREP: KeyContext = { typing: false, teaching: false, selected: false, overPage: false, onControl: false };
 /** Preparing, with something selected. */
 const SELECTED: KeyContext = { ...PREP, selected: true };
 /** Typing in a text box, which is selected as it is typed in. */
 const TYPING: KeyContext = { ...SELECTED, typing: true };
-const TEACH: KeyContext = { typing: false, teaching: true, selected: false };
+const TEACH: KeyContext = { ...PREP, teaching: true };
 
 /** The four arrow keys. */
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const;
@@ -76,6 +76,32 @@ describe('the keymap', () => {
     expect(actionFor(press('\\', { metaKey: true }), PREP)).toBeNull();
     expect(actionFor(press('|', { shiftKey: true, code: 'Backslash' }), PREP)).toBeNull();
     expect(keyFor('panels.toggle')).toBe('\\');
+  });
+
+  it('holds the page to be moved with Space, with Shift or without, while preparing and with the pointer over the page area', () => {
+    const OVER: KeyContext = { ...PREP, overPage: true };
+    expect(actionFor(press(' '), OVER)).toBe('page.hold');
+    expect(actionFor(press(' ', { shiftKey: true }), OVER)).toBe('page.hold');
+    expect(actionFor(press(' '), { ...OVER, selected: true })).toBe('page.hold');
+    // Anywhere else Space is left alone, to scroll a panel or press a button.
+    expect(actionFor(press(' '), PREP)).toBeNull();
+    expect(actionFor(press(' '), { ...TEACH, overPage: true })).toBeNull();
+    // While text is typed it is a space.
+    expect(actionFor(press(' '), { ...OVER, typing: true })).toBeNull();
+    // It is how a control that the keyboard was taken to is pressed, wherever the pointer rests.
+    expect(actionFor(press(' '), { ...OVER, onControl: true })).toBeNull();
+    for (const with_ of ['metaKey', 'ctrlKey', 'altKey'] as const) expect(actionFor(press(' ', { [with_]: true }), OVER), with_).toBeNull();
+    // A key that was already down when the pointer came over the page is not taken late.
+    expect(actionFor(held(' '), OVER)).toBeNull();
+    expect(keysFor('page.hold')).toEqual(['Space', '⇧Space']);
+  });
+
+  it('says which actions last for as long as their key is held, which is that one alone', () => {
+    expect([...new Set(KEYMAP.map((shortcut) => shortcut.action))].filter(isHeldAction)).toEqual(['page.hold']);
+  });
+
+  it('leaves a control that the keyboard was taken to its own keys only where they press it: every other single key still does its action there', () => {
+    expect(actionFor(press('v'), { ...PREP, onControl: true })).toBe('tool.select');
   });
 
   it('leaves the keys for copy, cut and paste to the browser, which raises a clipboard event for each', () => {
@@ -236,7 +262,7 @@ describe('the keymap', () => {
   it('does nothing again for any other key held down', () => {
     // Copy, cut and paste are not acted on as key presses at all.
     for (const shortcut of KEYMAP.filter((each) => !each.repeats && !isClipboardAction(each.action))) {
-      const context = shortcut.teaching ? TEACH : shortcut.selected ? SELECTED : PREP;
+      const context = { ...(shortcut.teaching ? TEACH : shortcut.selected ? SELECTED : PREP), overPage: shortcut.overPage ?? false };
       const modifiers = { metaKey: shortcut.cmd ?? false, shiftKey: shortcut.shift ?? false, altKey: shortcut.option ?? false };
       expect(actionFor(press(shortcut.key, modifiers), context), shortcut.key).toBe(shortcut.action);
       expect(actionFor(held(shortcut.key, modifiers), context), shortcut.key).toBeNull();
@@ -375,6 +401,7 @@ describe('shortcuts as shown to a person', () => {
       'nudge.farRight': true,
       'nudge.farUp': true,
       'nudge.farDown': true,
+      'page.hold': true,
     };
     for (const action of Object.keys(actions) as ShortcutAction[]) {
       expect(keyFor(action), action).not.toBe('');
