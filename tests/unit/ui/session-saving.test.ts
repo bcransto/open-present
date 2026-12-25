@@ -192,6 +192,24 @@ describe('what a lesson says of where an add-on keeps it', () => {
     expect(window.keptElsewhere).toEqual({ by: 'an-add-on', where: { version: 3 } });
   });
 
+  it('is stored again when a save to a place ends after the add-on let go of the lesson, since that place has then learned more', () => {
+    const window = session();
+    let stored = 0;
+    window.whenSaved(() => void (stored += 1));
+    const drive = place('Cells.op', { version: 1 });
+    window.keepElsewhere(drive);
+    window.duplicatePage();
+    const saving = window.toSaveAs('Cells.op', window.pressSave())!;
+    window.leaveElsewhere(drive);
+    drive.where = { version: 2 };
+
+    expect(window.markSavedElsewhere(saving.written, drive)).toBe(false);
+    expect(stored).toBe(1);
+    // The lesson is not marked as saved: nothing keeps it there now.
+    expect(window.isDirty).toBe(true);
+    expect(window.keptElsewhere).toEqual({ by: 'an-add-on', where: { version: 2 } });
+  });
+
   it('taken up again in a place that says something newer, is what that place says, and not what was said when it was let go', () => {
     const window = session();
     const old = place('Cells.op', { version: 1 });

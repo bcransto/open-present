@@ -419,7 +419,13 @@ export class Session implements Workspace {
    * @returns false, with nothing done, if the lesson in the window is another by now, or is no longer kept there
    */
   markSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean {
-    if (written.lesson !== this.#doc || this.#elsewhere !== elsewhere) return false;
+    if (written.lesson !== this.#doc) return false;
+    if (this.#elsewhere !== elsewhere) {
+      // The lesson is not marked as saved. But if the add-on let go of it while this save was under way, what the
+      // lesson says of where it is kept has changed with the save, and what is stored of the lesson must say so too.
+      this.#whenSaved?.();
+      return false;
+    }
     this.#savedAs(elsewhere.name, written);
     return true;
   }

@@ -1953,6 +1953,34 @@ test.describe('the Google Drive add-on turned off while a lesson is saved to its
   });
 });
 
+test.describe('the Google Drive add-on turned off while a lesson is saved, and nothing changed after', () => {
+  test('has what the browser stores of the lesson say the file as that save left it, so a window opened on it again asks nothing at Save', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    await changesStored(page);
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    const answered = standIn.answered;
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect.poll(() => standIn.answered, { timeout: 10_000 }).toBe(answered + 1);
+    await settled(page);
+
+    // Nothing more is typed. What is stored says the version the save left, not the one the lesson was opened at.
+    const saved = google.files.get(id)!.revisions.at(-1)!.id;
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => copy.elsewhere)).toMatchObject([{ where: { file: { id, revision: saved } } }]);
+
+    await page.goto(link(id));
+    await expect.poll(() => fileMenuHas(page, 'Save to Google Drive…')).toBe(true);
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'One']);
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(asked.asked).toEqual([]);
+  });
+});
+
 test.describe('the Google Drive add-on turned off as a page comes back from Google signed in', () => {
   test('while the lesson it came back for is opened, does not go on to show Google’s window, which the teacher asked for before it was turned off', async ({ page }) => {
     const id = inDrive('Cells.op');
