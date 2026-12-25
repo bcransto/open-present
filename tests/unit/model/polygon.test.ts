@@ -281,8 +281,8 @@ describe('a point inside a polygon', () => {
     expect(insidePolygon([[0, 0], [50, 0], [100, 0]])).toEqual([50, 0]);
   });
 
-  // Corners are as many as whoever sends them makes them. Each level line is one pass along them, so this is
-  // quick. Were every stretch of every line measured against every side, it would not finish in the time a test is given.
+  // Corners are as many as whoever sends them makes them, and the point is found by passing along them a fixed
+  // number of times. This holds only that it is found for so many, and is where it should be: it does not time it.
   it('is found for a polygon of a great many corners', () => {
     const corners = Array.from({ length: 50_000 }, (_, index): [number, number] => [Math.cos((index / 50_000) * 2 * Math.PI) * 100, Math.sin((index / 50_000) * 2 * Math.PI) * 100]);
     const [x, y] = insidePolygon(corners);
