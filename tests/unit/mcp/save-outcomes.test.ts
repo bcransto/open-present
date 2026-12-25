@@ -460,8 +460,12 @@ describe('two at once on one Google Drive, and a save Drive makes late', () => {
     const place = await setUp(plain);
     const { google, lessons, store } = place;
     const other = another(place);
-    // Both wait to be sent, so that each one's last look for the name comes before either is made.
-    google.misbehave('upload', { slow: 300 }, { slow: 300 });
+    // Neither is made until both have been sent, so that each one's last look for the name comes before either is made.
+    let sent = 0;
+    let bothSent!: () => void;
+    const both = new Promise<void>((come) => (bothSent = come));
+    const held = (): Promise<void> => ((sent += 1) === 2 && bothSent(), both);
+    google.misbehave('upload', { held }, { held });
     const [one, two] = await Promise.all([store.create('Momentum.op', bytes('momentum')), other.create('Momentum.op', bytes('momentum'))]);
     expect([one.changed, two.changed]).toEqual(['yes', 'yes']);
     expect([notesOf(one), notesOf(two)]).toEqual([['twin'], ['twin']]);

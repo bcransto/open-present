@@ -52,6 +52,8 @@ export type Misdeed =
   | { hang: true }
   /** Answers only after so many milliseconds. */
   | { slow: number }
+  /** Answers only once something else has happened, which it is told of as the request comes. */
+  | { held: () => Promise<void> }
   /** Begins its answer, sends half of it and closes the connection. */
   | { cut: true }
   /** Does what was asked, then closes the connection with no answer. */
@@ -362,6 +364,7 @@ export class FakeGoogle {
     const misdeed = this.misdeeds.get(route)?.shift();
     if (misdeed && 'hang' in misdeed) return;
     if (misdeed && 'slow' in misdeed) await new Promise((done) => setTimeout(done, misdeed.slow));
+    if (misdeed && 'held' in misdeed) await misdeed.held();
     if (misdeed && 'status' in misdeed) {
       const headers: Record<string, string> = { 'content-type': 'application/json' };
       if (misdeed.retryAfter) headers['retry-after'] = misdeed.retryAfter;
