@@ -115,7 +115,7 @@ async function buildLesson(page: Page): Promise<void> {
   await addText(page, 200, 120, 'Potential energy');
   await page.getByLabel('Size', { exact: true }).fill('30');
   await page.getByLabel('Size', { exact: true }).press('Enter');
-  await page.getByRole('button', { name: 'Align centre', exact: true }).click();
+  await page.getByRole('button', { name: 'Align center', exact: true }).click();
   await page.keyboard.press('PageUp');
   await expect(counter(page)).toHaveText('1 / 3');
 }

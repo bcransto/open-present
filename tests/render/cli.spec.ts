@@ -497,7 +497,7 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
     const placed = readLessonFile(await save()).lesson.pages[0]!.objects;
 
     await selectRows(page, 'Reveal', 'The joule');
-    await page.getByRole('region', { name: 'Arrange' }).getByRole('button', { name: 'Align vertical centres' }).click();
+    await page.getByRole('region', { name: 'Arrange' }).getByRole('button', { name: 'Align vertical centers' }).click();
     // One change made and taken back.
     await selectRows(page, 'Reveal');
     await page.getByLabel('Label').fill('Tap me');
@@ -977,7 +977,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await arrange.getByRole('button', { name: 'Align top edges' }).click();
     await selectRows(page, 'Reveal', 'Ellipse', 'Line');
     await arrange.getByRole('button', { name: 'Distribute horizontally' }).click();
-    await arrange.getByRole('button', { name: 'Centre on the page horizontally' }).click();
+    await arrange.getByRole('button', { name: 'Center on the page horizontally' }).click();
 
     // Sent to another layer, sent to the back, and dropped among the ink by its row.
     await selectRows(page, 'Line');
@@ -1402,7 +1402,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     expect(report.steps.map((step) => step.did)).toEqual([
       'Add Text', 'Add Text', 'Add Shape', 'Add Shape', 'Add Shape', 'Draw', 'Draw',
       'Change Text', 'Change Text', 'Resize', 'Change Width', 'Change Width', 'Hide at Start', 'Change Label', 'Change Shape', 'Change Shape', 'Change Action', 'Move', 'Resize', 'Resize', 'Resize', 'Resize',
-      'Move', 'Move', 'Move', 'Align', 'Distribute', 'Centre on Page', 'Change Layer', 'Reorder', 'Reorder',
+      'Move', 'Move', 'Move', 'Align', 'Distribute', 'Center on Page', 'Change Layer', 'Reorder', 'Reorder',
       'Change Text', 'Undo Change Text', 'Redo Change Text',
       'Add Shape', 'Change Action', 'Delete',
       'Add Page', 'Add Text', 'Edit Text',

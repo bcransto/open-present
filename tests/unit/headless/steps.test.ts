@@ -423,7 +423,7 @@ describe('a step for each thing a person can do in the app', () => {
     const context = built();
     const page = context.doc.lesson.pages[0]!;
     const apart = object<ShapeObject>(context, 'o3').x - object<ShapeObject>(context, 'o2').x;
-    expect(did(context, [{ do: 'centreOnPage', ids: ['o2', 'o3'], axis: 'horizontal' }])).toEqual(['Centre on Page']);
+    expect(did(context, [{ do: 'centreOnPage', ids: ['o2', 'o3'], axis: 'horizontal' }])).toEqual(['Center on Page']);
     const described = describeLesson(context.doc.lesson, measureText).pages[0]!.objects;
     const [button, answer] = ['o2', 'o3'].map((id) => described.find((each) => each.id === id)!.box!);
     const left = Math.min(button!.left, answer!.left);

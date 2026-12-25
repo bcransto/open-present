@@ -296,7 +296,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await pick('o2');
     await setField(arrange.getByLabel('W', { exact: true }), '170');
     await text.getByRole('button', { name: 'Italic', exact: true }).click();
-    await text.getByRole('button', { name: 'Align centre', exact: true }).click();
+    await text.getByRole('button', { name: 'Align center', exact: true }).click();
     await action.getByLabel('Hidden when the lesson starts').check();
     // A text box that is a button, set right and turned. It shows the highlighter.
     await pick('o3');

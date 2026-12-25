@@ -82,7 +82,7 @@ async function drawTheLesson(page: Page): Promise<void> {
   await text(page).getByRole('button', { name: 'Ink', exact: true }).click();
   await setField(text(page).getByLabel('Size'), '14');
   await text(page).getByRole('button', { name: 'Italic', exact: true }).click();
-  await text(page).getByRole('button', { name: 'Align centre', exact: true }).click();
+  await text(page).getByRole('button', { name: 'Align center', exact: true }).click();
   await setField(arrange(page).getByLabel('W', { exact: true }), '150');
   await action(page).getByLabel('Hidden when the lesson starts').check();
 

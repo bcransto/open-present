@@ -773,7 +773,7 @@ describe('moving and arranging', () => {
     run(doc, edit.centreOnPage(page(), ['o7'], 'horizontal', measureText));
     expect(middleOfAll(page(), ['o7'])[0]).toBeCloseTo(width / 2, 2);
     expect(byId<ShapeObject>(page(), 'o7').y).toBe(y);
-    expect(doc.undoLabel).toBe('Centre on Page');
+    expect(doc.undoLabel).toBe('Center on Page');
 
     const { x } = byId<ShapeObject>(page(), 'o7');
     run(doc, edit.centreOnPage(page(), ['o7'], 'vertical', measureText));

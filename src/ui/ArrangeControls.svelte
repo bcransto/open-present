@@ -51,16 +51,16 @@
 
   const alignments: Array<{ value: Alignment; name: string; icon: string }> = [
     { value: 'left', name: 'Align left edges', icon: 'M4 3v14M7 6h9v3H7zM7 11h5v3H7z' },
-    { value: 'center', name: 'Align horizontal centres', icon: 'M10 3v14M5 6h10v3H5zM7 11h6v3H7z' },
+    { value: 'center', name: 'Align horizontal centers', icon: 'M10 3v14M5 6h10v3H5zM7 11h6v3H7z' },
     { value: 'right', name: 'Align right edges', icon: 'M16 3v14M4 6h9v3H4zM8 11h5v3H8z' },
     { value: 'top', name: 'Align top edges', icon: 'M3 4h14M6 7h3v9H6zM11 7h3v5h-3z' },
-    { value: 'middle', name: 'Align vertical centres', icon: 'M3 10h14M6 5h3v10H6zM11 7h3v6h-3z' },
+    { value: 'middle', name: 'Align vertical centers', icon: 'M3 10h14M6 5h3v10H6zM11 7h3v6h-3z' },
     { value: 'bottom', name: 'Align bottom edges', icon: 'M3 16h14M6 4h3v9H6zM11 8h3v5h-3z' },
   ];
 
   const centrings: Array<{ value: Axis; name: string; icon: string }> = [
-    { value: 'horizontal', name: 'Centre on the page horizontally', icon: 'M3 2h14v16H3zM10 2v5M10 13v5M6 7h8v6H6z' },
-    { value: 'vertical', name: 'Centre on the page vertically', icon: 'M3 2h14v16H3zM3 10h4M13 10h4M7 6h6v8H7z' },
+    { value: 'horizontal', name: 'Center on the page horizontally', icon: 'M3 2h14v16H3zM10 2v5M10 13v5M6 7h8v6H6z' },
+    { value: 'vertical', name: 'Center on the page vertically', icon: 'M3 2h14v16H3zM3 10h4M13 10h4M7 6h6v8H7z' },
   ];
 
   const flips: Array<{ value: Axis; name: string; icon: string }> = [

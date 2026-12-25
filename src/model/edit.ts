@@ -712,7 +712,7 @@ export function centreOnPage(
   measureText: TextMeasurer,
   locks: Locks = 'kept',
 ): Command | null {
-  return moveEach(page, centreMoves(toBeCentred(page, ids, measureText, locks), page.size, axis), 'Centre on Page', measureText);
+  return moveEach(page, centreMoves(toBeCentred(page, ids, measureText, locks), page.size, axis), 'Center on Page', measureText);
 }
 
 /**

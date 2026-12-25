@@ -12,7 +12,7 @@ export const STRONG_COLOURS: readonly NamedColour[] = [
   { value: '#1e7b34', name: 'Green' },
   { value: '#0b6e8f', name: 'Blue' },
   { value: '#6b3fa0', name: 'Purple' },
-  { value: '#7a8490', name: 'Grey' },
+  { value: '#7a8490', name: 'Gray' },
   { value: '#ffffff', name: 'White' },
 ];
 
@@ -24,7 +24,7 @@ export const FILL_COLOURS: readonly NamedColour[] = [
   { value: '#fde2de', name: 'Pale red' },
   { value: '#e9e2f5', name: 'Pale purple' },
   { value: '#ffffff', name: 'White' },
-  { value: '#7a8490', name: 'Grey' },
+  { value: '#7a8490', name: 'Gray' },
   { value: '#1c2530', name: 'Ink' },
 ];
 

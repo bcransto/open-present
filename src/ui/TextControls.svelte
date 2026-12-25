@@ -10,7 +10,7 @@
 
   const alignments: Array<{ value: TextAlign; name: string; lines: string }> = [
     { value: 'left', name: 'Align left', lines: 'M4 5h12M4 8.5h7M4 12h12M4 15.5h7' },
-    { value: 'center', name: 'Align centre', lines: 'M4 5h12M6.5 8.5h7M4 12h12M6.5 15.5h7' },
+    { value: 'center', name: 'Align center', lines: 'M4 5h12M6.5 8.5h7M4 12h12M6.5 15.5h7' },
     { value: 'right', name: 'Align right', lines: 'M4 5h12M9 8.5h7M4 12h12M9 15.5h7' },
   ];
 

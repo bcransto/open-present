@@ -668,7 +668,7 @@ test.describe('the text controls', () => {
 
     await wordsOf(kinetic).click();
     await page.getByRole('button', { name: 'Green', exact: true }).click();
-    await page.getByRole('button', { name: 'Align centre', exact: true }).click();
+    await page.getByRole('button', { name: 'Align center', exact: true }).click();
     await page.getByLabel('Size', { exact: true }).fill('30');
     await page.getByLabel('Size', { exact: true }).press('Enter');
 

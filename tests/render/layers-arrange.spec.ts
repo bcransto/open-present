@@ -590,11 +590,11 @@ test.describe('several objects at once', () => {
     same((await places()).map((place) => place.bottom), 420);
     await undoButton(page).click();
 
-    await arrange(page).getByRole('button', { name: 'Align horizontal centres' }).click();
+    await arrange(page).getByRole('button', { name: 'Align horizontal centers' }).click();
     same((await places()).map((place) => place.left + place.width / 2), 270);
     await undoButton(page).click();
 
-    await arrange(page).getByRole('button', { name: 'Align vertical centres' }).click();
+    await arrange(page).getByRole('button', { name: 'Align vertical centers' }).click();
     same((await places()).map((place) => place.top + place.height / 2), 260);
   });
 
@@ -604,7 +604,7 @@ test.describe('several objects at once', () => {
     const before = await places();
     await page.keyboard.press('Meta+a');
 
-    await arrange(page).getByRole('button', { name: 'Centre on the page horizontally' }).click();
+    await arrange(page).getByRole('button', { name: 'Center on the page horizontally' }).click();
     const across = await places();
     // Together they ran from 80 to 460: the middle of that is now the middle of the page.
     expect((across[0]!.left + across[2]!.right) / 2).toBeCloseTo(sheetSize.width / 2, 0);
@@ -614,9 +614,9 @@ test.describe('several objects at once', () => {
       expect(place.left - before[index]!.left).toBeCloseTo(moved, 0);
       expect(place.top).toBeCloseTo(before[index]!.top, 0);
     }
-    await expect(undoButton(page)).toHaveAttribute('title', /Undo Centre on Page/);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Center on Page/);
 
-    await arrange(page).getByRole('button', { name: 'Centre on the page vertically' }).click();
+    await arrange(page).getByRole('button', { name: 'Center on the page vertically' }).click();
     const down = await places();
     expect((Math.min(...down.map((place) => place.top)) + Math.max(...down.map((place) => place.bottom))) / 2).toBeCloseTo(sheetSize.height / 2, 0);
     for (const [index, place] of down.entries()) expect(place.left).toBeCloseTo(across[index]!.left, 0);
@@ -627,7 +627,7 @@ test.describe('several objects at once', () => {
   });
 
   test('centre on the page takes one object or more, and leaves a locked one where it is', async ({ page }) => {
-    const centre = arrange(page).getByRole('button', { name: 'Centre on the page horizontally' });
+    const centre = arrange(page).getByRole('button', { name: 'Center on the page horizontally' });
     const sheetSize = await sheetBox(page);
     await rowButton(page, 'A').click();
     await expect(centre).toBeEnabled();
