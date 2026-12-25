@@ -7,7 +7,7 @@ import { blankLesson } from '../../../../src/model';
 import { answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, Asked, FakeGiven } from './stand-ins';
 
-const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false };
+const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false, sha256: null };
 /** What Drive says the file is, at a revision. */
 const inDrive = (revision: string, id = 'file-1'): Answer => answer(200, { id, name: 'Cells.op', mimeType: 'application/octet-stream', headRevisionId: revision });
 /** What is in the file. */

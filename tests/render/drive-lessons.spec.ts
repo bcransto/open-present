@@ -1022,6 +1022,67 @@ test.describe('a save to Drive that takes a while', () => {
   });
 });
 
+test.describe('a save to Drive that Drive never answers', () => {
+  test('runs out of time and is told as a save that failed, the lesson still Edited, and Save pressed again then saves it', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await page.clock.install();
+    await addText(page, 200, 300, 'One');
+    // Drive takes the request that sends the file, and says nothing.
+    google.misbehave('upload', { hang: true });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    // Pressed again meanwhile, as a teacher would: that save waits its turn.
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveCount(0);
+
+    // Longer than a small lesson is given to reach Drive.
+    await page.clock.fastForward(45_000);
+    await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Google Drive did not answer in time. Save can be pressed again. ${SAVE_AS}`, { timeout: 10_000 });
+    // The save that waited was then made, and Drive took it.
+    await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'One']]);
+    expect(asked.asked).toEqual([]);
+  });
+
+  test('but which Drive did take: the next Save asks nothing about a change in Drive, since what Drive holds is what this window sent', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    // Drive takes the file, and the answer never arrives.
+    google.misbehave('upload', { lose: true });
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Google Drive could not be reached. ${SAVE_AS}`);
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'One']]);
+
+    // More is typed, and Save pressed: Drive's file has changed since it was opened here, but only by this window's own save.
+    await addText(page, 200, 400, 'Two');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(asked.asked).toEqual([]);
+    expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'One', 'Two']);
+  });
+
+  test('and which someone else then saved over: the next Save still asks before replacing theirs', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    google.misbehave('upload', { lose: true });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveText('Edited');
+    await expect(notice(page)).toContainText('could not be reached');
+    google.saveElsewhere(id, lessonBytes('Theirs'));
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(asked.asked).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
+  });
+});
+
 test.describe('a sign-in that has run out while a lesson from Drive is saved', () => {
   const NOT_TAKEN = `Google signed you in, but Drive would not take it, so “Cells.op” was not saved. Choose File > Save to try again. ${SAVE_AS}`;
 

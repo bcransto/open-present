@@ -15,7 +15,7 @@
 
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere, KeptElsewhere } from '../../ui/elsewhere';
-import { about, replace } from './drive';
+import { about, contentHash, replace } from './drive';
 import type { DriveFile, Refusal } from './drive';
 import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
@@ -28,6 +28,12 @@ import { showInAddress, signIn } from './trip';
 interface Open {
   file: DriveFile;
   elsewhere: Elsewhere;
+  /**
+   * What was last sent to the file in a save that Drive did not answer, or that failed on the way. Drive may
+   * have taken it all the same. If the file is next found changed, and holds just this, the change is this
+   * window's own.
+   */
+  unanswered: Uint8Array | null;
 }
 
 export class LessonInDrive {
@@ -60,6 +66,7 @@ export class LessonInDrive {
   keptIn(file: DriveFile): Elsewhere {
     const open: Open = {
       file,
+      unanswered: null,
       elsewhere: {
         name: file.name,
         // The file as Drive last said it is, which a saving brings up to date.
@@ -236,6 +243,9 @@ export class LessonInDrive {
     if (now.file.trashed) {
       throw new ElsewhereError(`“${name}” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or ${OUT_OF_TRASH}`);
     }
+    // A save of this window's that seemed to fail may have reached Drive all the same. The file is then changed,
+    // and holds exactly what this window sent: that is no one else's saving, and nothing is asked about it.
+    if (open.unanswered && now.file.sha256 !== null && now.file.sha256 === (await contentHash(open.unanswered))) open.file = now.file;
     const changed = now.file.revision !== open.file.revision;
     if (changed && !tab.confirm(`“${name}” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?`)) {
       throw new ElsewhereError(`“${name}” was not saved. ${SAVE_AS}`);
@@ -243,6 +253,8 @@ export class LessonInDrive {
 
     const saved = await replace(open.file, bytes, token, drive);
     if (saved.kind === 'signed-out') return signedOut();
+    // Drive did not answer, or could not be reached: it may yet have the file as it was sent.
+    open.unanswered = saved.kind === 'failed' ? bytes : null;
     if (saved.kind !== 'saved') throw this.#notSaved(open, saved);
     // The file as Drive has it now, which is what the lesson is next saved over, and what is stored of it says.
     open.file = saved.file;

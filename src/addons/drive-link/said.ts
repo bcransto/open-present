@@ -37,5 +37,6 @@ export function fileSaid(kept: KeptElsewhere | null): DriveFile | null {
     canEdit: file.canEdit !== false,
     // A file in the trash is not opened, so a lesson is not one's. The saving itself asks Drive.
     trashed: false,
+    sha256: null,
   };
 }

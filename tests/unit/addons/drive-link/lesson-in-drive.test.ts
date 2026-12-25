@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { keepAccount, keepToken, keptAccount, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
+import { contentHash } from '../../../../src/addons/drive-link/drive';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { fileSaid } from '../../../../src/addons/drive-link/said';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, FakeGiven } from './stand-ins';
 
-const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false };
+const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false, sha256: null };
 /** What Drive says the file is, at a revision. */
 const inDrive = (revision: string, more: object = {}): Answer => answer(200, { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', headRevisionId: revision, ...more });
 const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
@@ -68,6 +69,38 @@ describe('a lesson kept in a Drive file', () => {
     expect(await refused(save())).toBe(`“Cells.op” could not be saved to Google Drive: Backend Error ${SAVE_AS}`);
     expect(await refused(save())).toBe(`“Cells.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded. ${SAVE_AS}`);
     expect(asked.filter((each) => each.method === 'PUT')).toEqual([]);
+  });
+
+  // The SHA-256 of the bytes the stand-in lesson gives to be saved.
+  const SENT = 'a3b4b2aa12f29e8a0f8d6b6f0b0a0b9a6e0a0c0f5f3b5c7a7f8b9c0d1e2f3a4b';
+
+  it('that seemed to fail on the way, and that Drive took all the same, is not asked about at the next saving: what Drive holds is what this window sent', async () => {
+    const hash = await contentHash(LESSON_BYTES);
+    expect(hash).not.toBe(SENT);
+    const { all, asked, save } = kept(inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), new Error('The connection was lost.'), inDrive('rev-2', { sha256Checksum: hash }), ...taken('rev-3'));
+    expect(await refused(save())).toBe(`“Cells.op” could not be saved to Google Drive: Google Drive could not be reached. ${SAVE_AS}`);
+    await save();
+    expect(all.tab.questions).toEqual([]);
+    expect(asked).toHaveLength(6);
+    expect(fileKept(all)).toMatchObject({ revision: 'rev-3' });
+  });
+
+  it('that seemed to fail, when the file is then found changed and holding something else, is asked about as any change in Drive is', async () => {
+    const { all, save } = kept(inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), new Error('The connection was lost.'), inDrive('rev-2', { sha256Checksum: SENT }), inDrive('rev-2'));
+    await refused(save());
+    expect(await refused(save())).toBe(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(all.tab.questions).toHaveLength(1);
+    // Nor when Drive gives nothing to tell what the file holds.
+    expect(await refused(save())).toBe(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(all.tab.questions).toHaveLength(2);
+  });
+
+  it('that worked is forgotten as one that might have landed: a file that later holds those same bytes by someone else’s saving is asked about', async () => {
+    const hash = await contentHash(LESSON_BYTES);
+    const { all, save } = kept(inDrive('rev-1'), ...taken('rev-2'), inDrive('rev-9', { sha256Checksum: hash }));
+    await save();
+    expect(await refused(save())).toBe(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(all.tab.questions).toHaveLength(1);
   });
 
   it('that Drive says it has no file for is offered Sign In to Google Again, once, whether Drive says so before the saving or as it is sent', async () => {
@@ -173,7 +206,7 @@ describe('what a lesson says of the Drive file it is kept in', () => {
   it('is read only if this add-on wrote it and it is a whole file', () => {
     expect(fileSaid({ by: 'drive-link', where: { file: FILE } })).toEqual(FILE);
     // Whether the teacher may save it is asked of Drive at each saving, so not known is taken for yes.
-    expect(fileSaid({ by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/zip' } } })).toEqual({ id: 'file-1', name: 'Cells.op', mimeType: 'application/zip', revision: null, canEdit: true, trashed: false });
+    expect(fileSaid({ by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/zip' } } })).toEqual({ id: 'file-1', name: 'Cells.op', mimeType: 'application/zip', revision: null, canEdit: true, trashed: false, sha256: null });
     for (const said of [null, { by: 'another-add-on', where: { file: FILE } }, { by: 'drive-link', where: null }, { by: 'drive-link', where: 'file-1' }, { by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op' } } }, { by: 'drive-link', where: { file: { ...FILE, id: 7 } } }]) {
       expect(fileSaid(said), JSON.stringify(said)).toBeNull();
     }

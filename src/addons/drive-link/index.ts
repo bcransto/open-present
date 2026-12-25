@@ -55,6 +55,7 @@ import { SAVE_TO_DRIVE, notSavedYet } from './telling';
 import { thisTab as tab } from './this-tab';
 import { showInAddress, started } from './trip';
 
+// The browser's own `fetch`, which breaks a request off when it is told to give it up.
 const drive: Fetch = (url, init) => fetch(url, init as RequestInit);
 
 const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLesson }) => {

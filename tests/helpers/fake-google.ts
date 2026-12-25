@@ -96,7 +96,8 @@ function detailsOf(file: FakeFile, fields: string[]): Record<string, unknown> {
   if (head) all.modifiedTime = head.modifiedTime;
   if (file.appProperties) all.appProperties = file.appProperties;
   // Only a file with content of its own, not a folder, a shortcut or a Google Doc, has these.
-  if (head && !isGoogleKind(file.mimeType)) Object.assign(all, { size: String(head.bytes.byteLength), md5Checksum: md5(head.bytes), headRevisionId: head.id });
+  // The SHA-256 of what is in the file is among what Drive's own account of a file lists. It has not been seen here on Drive itself.
+  if (head && !isGoogleKind(file.mimeType)) Object.assign(all, { size: String(head.bytes.byteLength), md5Checksum: md5(head.bytes), sha256Checksum: createHash('sha256').update(head.bytes).digest('hex'), headRevisionId: head.id });
   if (file.driveId) all.driveId = file.driveId;
   // A file in a shared drive is the drive's, and one shared with the teacher is its owner's.
   all.ownedByMe = !file.owner && !file.driveId;

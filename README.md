@@ -765,6 +765,13 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   not work, the teacher is told the lesson was not saved, nothing is left to save it later, and the
   lesson is still the Drive file's, with its changes, so that Save can be pressed again. **Save
   As** puts the lesson in a file on this Mac, and from then on it is kept there and not in Drive.
+- **When Drive does not answer.** A request to Drive is given half a minute, and one that sends a
+  lesson is given that and the time the lesson takes over a slow link, so a lesson of 2 megabytes
+  has 70 seconds. A save that runs out of time is a save that failed: the teacher is told, the
+  lesson stays marked Edited and stored in the browser, and Save can be pressed again. A save
+  that seemed to fail may have reached Drive all the same. The next Save finds the file changed,
+  and if the file holds exactly what this window sent, it asks nothing about it: only a change
+  that is someone else's is asked about.
 - **A file in Drive's trash.** Drive still serves a file that is in its trash, and still takes a
   save over it. So the add-on asks Drive whether the file is there, each time it opens a lesson
   and before each save. A lesson whose file is in the trash is not saved into it: the teacher is

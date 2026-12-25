@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { about, contents, create, replace } from '../../../../src/addons/drive-link/drive';
+import { describe, expect, it, vi } from 'vitest';
+import { about, contentHash, contents, create, replace, timeToSend } from '../../../../src/addons/drive-link/drive';
 import { answer, driveSaying } from './stand-ins';
 
 const CELLS = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', headRevisionId: 'rev-1', modifiedTime: '2026-12-01T10:00:00Z', capabilities: { canEdit: true } };
@@ -10,7 +10,7 @@ describe('asking Drive what a file is', () => {
     const drive = driveSaying(answer(200, CELLS), answer(200, { ...CELLS, trashed: true }));
     expect(await about('file-1', 'token', drive.fetch)).toEqual({
       kind: 'file',
-      file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false },
+      file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false, sha256: null },
     });
     expect(await about('file-1', 'token', drive.fetch)).toMatchObject({ file: { trashed: true } });
     const [asked] = drive.asked;
@@ -128,5 +128,83 @@ describe('making a new file in a Drive folder', () => {
     expect(await create('Atoms.op', 'folder-1', BYTES, 'token', refused.fetch)).toEqual({ kind: 'failed', message: 'Insufficient permissions for the specified parent.' });
     const ended = driveSaying(answer(401));
     expect(await create('Atoms.op', 'folder-1', BYTES, 'token', ended.fetch)).toEqual({ kind: 'signed-out' });
+  });
+});
+
+describe('a request that Drive does not answer', () => {
+  /** A Drive that takes what it is asked and says nothing, until the asking is given up. */
+  const silent = (): { fetch: Parameters<typeof about>[2]; asked: number; givenUp: number } => {
+    const drive = {
+      asked: 0,
+      givenUp: 0,
+      fetch: ((_url, init) => {
+        drive.asked += 1;
+        return new Promise((_resolve, reject) =>
+          init.signal!.addEventListener('abort', () => {
+            drive.givenUp += 1;
+            reject(new Error('aborted'));
+          }),
+        );
+      }) as Parameters<typeof about>[2],
+    };
+    return drive;
+  };
+
+  it('is given up after half a minute, and is one that failed, with the way out said', async () => {
+    vi.useFakeTimers();
+    try {
+      const drive = silent();
+      const asking = about('file-1', 'token', drive.fetch);
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(drive.givenUp).toBe(0);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await asking).toEqual({ kind: 'failed', message: 'Google Drive did not answer in time. Save can be pressed again.' });
+      expect(drive.givenUp).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is given longer when it sends a file, by the time the file takes over a slow link', async () => {
+    expect(timeToSend(0)).toBe(30_000);
+    expect(timeToSend(2_000_000)).toBe(70_000);
+    vi.useFakeTimers();
+    try {
+      // Drive says where to send the file, and then says nothing of the 2 megabytes sent there.
+      const drive = silent();
+      const first = answer(200, {}, { Location: 'https://upload.example/session-1' });
+      const fetch: typeof drive.fetch = (url, init) => (init.method === 'PATCH' ? Promise.resolve(first) : drive.fetch(url, init));
+      const saving = replace({ id: 'file-1', mimeType: 'application/zip' }, new Uint8Array(2_000_000), 'token', fetch);
+      await vi.advanceTimersByTimeAsync(69_000);
+      expect(drive.givenUp).toBe(0);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await saving).toMatchObject({ kind: 'failed' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is not given up once Drive has answered, however long after', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal: AbortSignal | undefined;
+      const found = await about('file-1', 'token', async (_url, init) => {
+        signal = init.signal;
+        return answer(200, CELLS);
+      });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(found.kind).toBe('file');
+      expect(signal!.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('what tells exactly what is in a file', () => {
+  it('is the SHA-256 of its bytes, as Drive gives it for a file', async () => {
+    expect(await contentHash(new TextEncoder().encode('abc'))).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    const drive = driveSaying(answer(200, { ...CELLS, sha256Checksum: 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD' }));
+    expect(await about('file-1', 'token', drive.fetch)).toMatchObject({ file: { sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' } });
   });
 });
