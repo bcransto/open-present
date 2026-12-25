@@ -133,7 +133,8 @@ what is typed in it wraps at that width, so a sentence runs down the page and no
 it. A click too near the page's right edge for a box that wide gives one that stops at the edge.
 The box is outlined while it is typed in, at the width it will have. A click outside it or `Esc`
 finishes it and leaves it selected with the Select tool. Choosing another tool finishes it too,
-with that tool in hand and nothing selected. A box left empty is
+with that tool in hand: the box stays selected if the tool is Select, and with any other tool
+nothing is selected. A box left empty is
 discarded. A click on a text box that is already there types in that box, and so does a
 double-click with the Select tool.
 

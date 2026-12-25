@@ -8,7 +8,7 @@ import { arrange, boxes, clickPage, counter, editor, placeOf, redoButton, sheet,
  * order in the document does not say which is which.
  */
 const box = (page: Page, text: string) => boxes(page).filter({ hasText: text });
-const toolButton = (page: Page, name: 'Select' | 'Text') =>
+const toolButton = (page: Page, name: 'Select' | 'Text' | 'Pen') =>
   page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name });
 const textControls = (page: Page) => page.getByRole('region', { name: 'Text' });
 
@@ -213,6 +213,20 @@ test.describe('the Text tool', () => {
 
     await expect(editor(page)).toHaveCount(0);
     await expect(boxes(page)).toHaveText('Kinetic energy');
+  });
+
+  test('picking another tool leaves the box selected if the tool is Select, and nothing selected with any other', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Kinetic energy');
+    await toolButton(page, 'Select').click();
+    await expect(boxes(page)).toContainClass('is-selected');
+
+    await page.keyboard.press('t');
+    await clickPage(page, 200, 400);
+    await page.keyboard.type('Potential energy');
+    await toolButton(page, 'Pen').click();
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Potential energy']);
+    await expect(page.locator('.is-selected')).toHaveCount(0);
   });
 });
 
