@@ -89,8 +89,8 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     const { driveId, token } = returned;
     void (async () => {
       // Save sent the page to Google, and the page is back from that trip: the lesson is saved now, and at no other time.
-      if (then === 'save-over' && has(driveId)) lesson.saveAfterSigningIn();
-      else if (driveId && !has(driveId)) await opening.fromDrive(driveId, token, true);
+      const saving = then === 'save-over' && lesson.saveAfterSigningIn(driveId);
+      if (!saving && driveId && !has(driveId)) await opening.fromDrive(driveId, token, true);
       if (stopped) return;
       // Signed in, the settings are matched, if this Mac keeps them in Drive; said as a notice when the teacher asked.
       const matched = await settingsKept.signedIn(then === 'settings');

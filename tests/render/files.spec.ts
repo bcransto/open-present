@@ -280,6 +280,22 @@ test.describe('saving', () => {
     await expect(notice(page).locator('span')).toHaveText('“Weight.op” could not be saved.');
   });
 
+  test('a save to a file that the teacher does not let the app change, when Chrome asks, says so, with what they can do', async ({ page }) => {
+    await addText(page, 200, 150, 'First');
+    await setDisk(page, { saveAs: 'Weight.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await addText(page, 200, 400, 'Second');
+    // As after Chrome has been restarted: it asks again whether the file may be changed, and the teacher says no.
+    await page.evaluate(() => {
+      Object.assign(FileSystemFileHandle.prototype, { queryPermission: async () => 'prompt', requestPermission: async () => 'denied' });
+    });
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page).locator('span')).toHaveText('OpenPresent was not allowed to change “Weight.op”. Use Save As to save a copy.');
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(await wordsOnDisk(page, 'Weight.op')).toEqual(['First']);
+  });
+
   test('saving while a text box is being typed in saves that box too', async ({ page }) => {
     await page.keyboard.press('t');
     await sheet(page).click({ position: { x: 200, y: 150 } });

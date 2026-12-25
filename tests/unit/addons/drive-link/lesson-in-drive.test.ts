@@ -468,7 +468,7 @@ describe('a sign-in that has run out as a lesson is saved to its Drive file', ()
 describe('the lesson that was on its way to Drive when the page went to Google', () => {
   it('is saved under its file’s name when the page is back, marked as saved, and the teacher is told', async () => {
     const { all, lesson, asked } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn('file-1');
     await all.session.saving;
     expect(all.session.done).toEqual(['saved']);
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive.']);
@@ -477,10 +477,21 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     expect(asked).toHaveLength(3);
   });
 
+  // Nothing is saved unasked: Save was pressed for that file's lesson, and for no other.
+  it('is not saved if the lesson that came back with the page is not the lesson of the file the page went for', async () => {
+    const { all, lesson, asked } = kept();
+    expect(lesson.saveAfterSigningIn('file-9')).toBe(false);
+    await all.session.saving;
+    expect(asked).toEqual([]);
+    expect(all.session.done).toEqual([]);
+    all.session.elsewhere = null;
+    expect(lesson.saveAfterSigningIn('file-1')).toBe(false);
+  });
+
   it('changed since Save was pressed, is said to be saved as it was then, and not as it is', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
     all.session.changedSince = true;
-    lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn('file-1');
     await all.session.saving;
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive as it was when you pressed Save. What has changed since is not saved yet.']);
     // The next save to the file makes that untrue, and no save to anywhere else does.
@@ -489,7 +500,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
 
   it('is not saved, and the page does not go to Google again, when Drive will not take the new sign-in either: the teacher is told to save again', async () => {
     const { all, lesson } = kept(answer(401));
-    lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn('file-1');
     await all.session.saving;
     expect(all.session.notices).toEqual([`Google signed you in, but Drive would not take it, so “Cells.op” was not saved. Choose File > Save to try again. ${SAVE_AS}`]);
     expect(all.tab.left).toEqual([]);
@@ -498,7 +509,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
 
   it('that Drive would not take the new sign-in for is the Drive file’s still, and the next Save goes to Google for another sign-in', async () => {
     const { all, lesson, save } = kept(answer(401));
-    lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn('file-1');
     await all.session.saving;
     expect(all.session.elsewhere!.name).toBe('Cells.op');
     expect(fileKept(all)).toEqual(FILE);
@@ -512,7 +523,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
 
   it('is not marked as saved, nor said to be, if another lesson is in the window by the time Drive has taken it', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn('file-1');
     const saving = all.session.saving;
     all.session.movedOn = true;
     await saving;
@@ -522,7 +533,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
 
   it('is not marked as saved, nor said to be, if it was put somewhere else while it was sent', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn('file-1');
     const saving = all.session.saving;
     all.session.elsewhere = null;
     await saving;
@@ -532,7 +543,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
 
   it('is not marked as saved, nor said to be, if the add-on was turned off while it was sent', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn('file-1');
     const saving = all.session.saving;
     // Turned off, the add-on lets the lesson go.
     all.off = true;

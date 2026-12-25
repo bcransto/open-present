@@ -257,6 +257,29 @@ describe('a request that Drive does not answer, or stops answering', () => {
       }
     }));
 
+  it('has half a minute for the first piece of its answer from when the answer begins, not from when it was asked', () =>
+    withClock(async () => {
+      // Drive takes twenty seconds to begin its answer, and twenty-five more to send the first of it: forty-five in all.
+      const slow: Parameters<typeof about>[2] = async (url, init) => {
+        await new Promise((soon) => setTimeout(soon, 20_000));
+        return inPieces([[25_000, new TextEncoder().encode(JSON.stringify(CELLS))]], 'ends')(url, init);
+      };
+      const asking = about('file-1', 'token', slow);
+      await vi.advanceTimersByTimeAsync(46_000);
+      expect(await asking).toMatchObject({ kind: 'file' });
+    }));
+
+  it('that sent a file has the longer limit only until Drive begins to answer: an answer that then stops is given up after half a minute', () =>
+    withClock(async () => {
+      const fetch: Parameters<typeof about>[2] = (url, init) => (init.method === 'PATCH' ? Promise.resolve(where) : inPieces([[1000, new Uint8Array([123])]], 'stops')(url, init));
+      let ended: unknown = null;
+      void replace(file, TWO_MEGABYTES, 'token', fetch).then((result) => (ended = result));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(ended).toBeNull();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(ended).toEqual(STOPPED);
+    }));
+
   it('is not given up while a large file is still coming, however long the whole of it takes', () =>
     withClock(async () => {
       // A piece every twenty seconds for five minutes: never half a minute of silence.

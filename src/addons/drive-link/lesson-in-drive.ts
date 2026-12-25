@@ -124,7 +124,8 @@ export class LessonInDrive {
 
   /**
    * Has the address name a Drive file's lesson, or none, and notes whose link the address then holds. Nothing
-   * else here writes the address, so what is noted is always so.
+   * else in this file writes the address, so what is noted is so of whatever this file last put there. A link
+   * that the add-on's starting puts there for a lesson that waits is not this file's, and is left alone: `movedOn`.
    */
   #show(open: Open | null): void {
     showInAddress(this.#given.tab, open?.file.id ?? null);
@@ -213,14 +214,19 @@ export class LessonInDrive {
 
   /**
    * Saves the lesson that was on its way to Drive when the page went to Google. The page is back from that trip
-   * and no other: `Then`. It is Save pressed again, for the lesson that came back with the page, which whoever
-   * calls this has seen is this file's. This once the teacher is told when it is saved, and the page does not
-   * go to Google a second time.
+   * and no other: `Then`. It is Save pressed again, for the lesson that came back with the page, and only if
+   * that lesson is the file's that Save was pressed for: nothing else is ever saved unasked. This once the
+   * teacher is told when it is saved, and the page does not go to Google a second time.
+   *
+   * @param driveId the file the page went to Google for
+   * @returns false, with nothing done, if the lesson in the window is not that file's
    */
-  saveAfterSigningIn(): void {
+  saveAfterSigningIn(driveId: string): boolean {
+    if (this.file?.id !== driveId) return false;
     this.#backFromGoogle = true;
     this.#given.session.save();
     this.#backFromGoogle = false;
+    return true;
   }
 
   /** Saves a lesson over its Drive file, as the place the session keeps it in is asked to: `Elsewhere.save`. */

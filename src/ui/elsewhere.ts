@@ -73,7 +73,7 @@ export type KeepNew = () => Promise<NewPlace | null>;
  * Saving elsewhere failed for a reason worth telling the teacher. `message` is fit to show: it says what
  * happened, which is so whatever is in the window by the time it is told. `advice` says what the teacher can
  * do about it with the lesson, and is told only while that lesson is still the one in the window:
- * `Session.tellSaveFailed`.
+ * the rule of saving sees to that (`src/saving/rule.ts`).
  */
 export class ElsewhereError extends Error {
   readonly advice: string;
