@@ -116,8 +116,13 @@ its middle on the page too, so it is on the page when a tap shows it.
 What the rule does not promise: an object whose middle is off the page, prepared so, has only
 the spot it is held by kept on the page, and in a group, if it is not the one pressed, it goes
 where the rest go and can be carried right off the page, though no further than an object may be
-from its page. It is brought back by dragging the group back. Nothing is moved by the app of
-itself. The pictures the command line
+from its page. Dragging the group back brings it back, as far as what holds the group may go:
+something that began nearer an edge than thirty points, once it has been dragged further in,
+comes back only to thirty points. A text box drawn in class that hugs its words and is turned is
+laid out again where it is dropped, so the spot it was held by need not be a spot of it after.
+A step of the command line tool has no press, so nothing but the middles on the page holds what
+it moves: it can take an object prepared with its middle off the page out of sight. Nothing is
+moved by the app of itself. The pictures the command line
 tool and the MCP server draw of a page are of the page alone, cut at its edge, in Prep as in Teach.
 
 **Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge

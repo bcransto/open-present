@@ -228,6 +228,12 @@ export type Step =
    * Moves text boxes, shapes, pictures and polygons together by one amount
    * while teaching, as dragging them then does. Where they were prepared is left as it is. One
    * drawn in class was not prepared anywhere, and is simply moved.
+   *
+   * The move is cut short so that each object whose middle is on the page keeps its middle on the
+   * page, thirty points in from its edges. A drag is held by the spot that is pressed as well, and a
+   * step has no press. So a step can take out of sight an object that was prepared with its middle
+   * off the page, which a drag could not: with no middle on the page, the object nearest the page
+   * goes no further off, and that is all that is held.
    */
   | { do: 'moveInClass'; page?: number; ids: string[]; by: [dx: number, dy: number] }
   /** Lines objects up with each other by an edge or by their centres. */

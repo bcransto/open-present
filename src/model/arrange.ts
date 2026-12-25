@@ -308,8 +308,11 @@ export function limitMove(covers: readonly Bounds[], delta: readonly [number, nu
  *
  * The spot that is held is the point of the page under the press as the drag began. It is a point
  * of the object that was pressed, and it took a press, so wherever the drag leaves it, the object
- * can be picked up again by that same spot of it. That is so of any object, however it was
- * prepared: most of it off the page, its middle in a hollow, or one of a group.
+ * can be picked up again by that same spot of it. That is so of an object however it was
+ * prepared: most of it off the page, its middle in a hollow, or one of a group. There is one it is
+ * not so of: a text box drawn in class that hugs its words and is turned. Dropped in a new place it
+ * is laid out again, since how its words wrap goes by where it is on the page, and the spot it was
+ * held by need not be a spot of it after.
  *
  * The middle of an object is its grip, which `gripOf` says: the middle of what a press takes of
  * it. Every object dragged whose grip is on the page holds, showing or hidden. An answer that is
@@ -322,8 +325,10 @@ export function limitMove(covers: readonly Bounds[], delta: readonly [number, nu
  *
  * A member of a group whose grip is off the page, and which is not the one pressed, does not
  * hold. It goes where the rest go, and its grip no further than an object may be from its page,
- * which `reachOf` says. It can be carried off the page, and brought back by the spot that was
- * held.
+ * which `reachOf` says. It can be carried off the page. Dragged back by the spot that was held, it
+ * comes back as far as what holds may go, which is to where it began unless something that holds
+ * began nearer an edge than thirty points and has since been taken further in: that comes back
+ * only to thirty points, and the member is then left that much short of where it began.
  *
  * A move with no press, as a step of the command line tool makes, has no spot that is held. The
  * grips on the page hold it. With none on the page, the grip nearest the page holds: it can come
