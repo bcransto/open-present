@@ -32,7 +32,7 @@ export async function saveAsNew(given: Given, lesson: LessonInDrive): Promise<vo
 
     const saving = session.toSaveAs(name, pressed);
     if (!saving) return;
-    session.showNotice(`Saving “${name}” to Google Drive…`, 'a save');
+    session.showNotice(`Saving “${name}” to Google Drive…`);
     const made = await create(name, folder.id, saving.bytes, token, drive);
     // Turned off meanwhile, the add-on sends the page nowhere. It still says how the save ended, since it said one was under way.
     if (made.kind === 'signed-out' && !stopped()) return void (await lesson.signInThen('save'));
@@ -42,13 +42,14 @@ export async function saveAsNew(given: Given, lesson: LessonInDrive): Promise<vo
     }
     // The file is the lesson's that was written. If another lesson is in the window by now, or the teacher has since saved this one
     // somewhere else, or the add-on was turned off, the lesson is not given the file, and the teacher is told that the file was made.
-    if (stopped() || !session.keepSavedElsewhere(saving.written, lesson.keptIn(made.file))) {
-      session.showNotice(`“${made.file.name}” is in Google Drive, in “${folder.name}”, as it was when you pressed Save. The lesson in this window is not kept there.`, 'a save');
+    const place = lesson.keptIn(made.file);
+    if (stopped() || !session.keepSavedElsewhere(saving.written, place)) {
+      session.showNotice(`“${made.file.name}” is in Google Drive, in “${folder.name}”, as it was when you pressed Save. The lesson in this window is not kept there.`);
       return;
     }
     showInAddress(tab, made.file.id);
-    saySaved(session, made.file.name, folder.name);
+    saySaved(session, place, folder.name);
   } catch (error) {
-    say(session, error, 'The lesson could not be saved to Google Drive.', 'a save');
+    say(session, error, 'The lesson could not be saved to Google Drive.');
   }
 }

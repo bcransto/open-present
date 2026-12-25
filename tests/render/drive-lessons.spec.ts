@@ -916,6 +916,34 @@ test.describe('a save to Drive that takes a while', () => {
     expect((await storedCopies(page)).map((copy) => [(JSON.parse(copy.lessonJson) as { title: string }).title, copy.fileName, copy.elsewhere])).toEqual([['Other', 'Other.op', null]]);
   });
 
+  // A notice that a save failed was once taken away by any save that worked, and the teacher never learned that the file on this Mac had nothing in it.
+  test('that is recorded leaves a notice that a save to this Mac failed meanwhile, since that file still has nothing of the lesson', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    const answered = standIn.answered;
+
+    await page.evaluate(() => {
+      FileSystemFileHandle.prototype.createWritable = async () => {
+        throw new DOMException('The disk is full.', 'QuotaExceededError');
+      };
+    });
+    await setDisk(page, { saveAs: 'OnMac.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    const failed = '“OnMac.op” could not be saved. Use Save As to save a copy somewhere else.';
+    await expect(notice(page)).toHaveText(failed);
+
+    // The save to Drive has ended and been recorded: the lesson is saved there, and is still said not to be in the file on this Mac.
+    await expect.poll(() => standIn.answered, { timeout: 10_000 }).toBe(answered + 1);
+    await settled(page);
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(lessonName(page)).toHaveText('Cells');
+    await expect(notice(page)).toHaveText(failed);
+  });
+
   test('is finished before another save of the lesson is begun: Save pressed meanwhile is made after it, once, of the lesson as it then is, and asks nothing', async ({ page }) => {
     const id = inDrive('Cells.op');
     const asked = questions(page);

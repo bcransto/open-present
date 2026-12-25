@@ -3,6 +3,7 @@
  */
 
 import { ElsewhereError } from '../../ui/elsewhere';
+import type { Elsewhere } from '../../ui/elsewhere';
 import { PickerError } from './choosing';
 import type { WindowLesson } from './given';
 
@@ -31,20 +32,19 @@ export const OUT_OF_TRASH = `choose File > ${SAVE_TO_DRIVE} to keep this lesson 
  * while, and the lesson can be changed meanwhile: what was saved is then the lesson as it was, and the window
  * still shows it as changed.
  *
+ * @param place where the session keeps the lesson, which is the Drive file's
  * @param folder the folder it was made in, for a file that is new
  */
-export function saySaved(session: WindowLesson, fileName: string, folder?: string): void {
-  const saved = folder === undefined ? `“${fileName}” is saved in Google Drive` : `“${fileName}” is saved in Google Drive, in “${folder}”,`;
-  session.showNotice(session.isDirty ? `${saved} as it was when you pressed Save. What has changed since is not saved yet.` : `${saved.replace(/,$/, '')}.`, 'a save');
+export function saySaved(session: WindowLesson, place: Elsewhere, folder?: string): void {
+  const saved = folder === undefined ? `“${place.name}” is saved in Google Drive` : `“${place.name}” is saved in Google Drive, in “${folder}”,`;
+  if (!session.isDirty) return session.showNotice(`${saved.replace(/,$/, '')}.`);
+  // That some of it is not saved yet is so until the next save to the file.
+  session.showNotice(`${saved} as it was when you pressed Save. What has changed since is not saved yet.`, { saveTo: place });
 }
 
-/**
- * Tells the teacher of something that went wrong with Google's window, or with what followed it.
- *
- * @param about `'a save'` when what went wrong was a save of the lesson
- */
-export function say(session: WindowLesson, error: unknown, otherwise: string, about?: 'a save'): void {
+/** Tells the teacher of something that went wrong with Google's window, or with what followed it. */
+export function say(session: WindowLesson, error: unknown, otherwise: string): void {
   const known = error instanceof PickerError || error instanceof ElsewhereError;
   if (!known) console.error(error);
-  session.showNotice(known ? (error as Error).message : otherwise, about);
+  session.showNotice(known ? (error as Error).message : otherwise);
 }

@@ -108,8 +108,8 @@ export class Session implements Workspace {
   /** The ids of the lesson's pages, in order, when last looked at. What a change did to them says which page to show. */
   #pageIds: readonly string[] = ['p1'];
   #notice = $state<string | null>(null);
-  /** Whether the notice says how a save went, which the next save recorded makes untrue: see `showNotice`. */
-  #noticeIsOfASave = false;
+  /** The place the notice says a save to went wrong in, or is on its way to, if it says so of one: see `showNotice`. */
+  #noticeOfSaveTo: object | null = null;
   /** The file on disk the lesson is saved as, once it has been saved or opened. */
   #file = $state.raw<FileSystemFileHandle | null>(null);
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
@@ -423,7 +423,7 @@ export class Session implements Workspace {
       this.#elsewhere = null;
       this.#saidKeptElsewhere = null;
     }
-    this.#savedAs(handle.name, written);
+    this.#savedAs(handle, handle.name, written);
     return true;
   }
 
@@ -440,7 +440,7 @@ export class Session implements Workspace {
       this.#whenSaved?.();
       return false;
     }
-    this.#savedAs(elsewhere.name, written);
+    this.#savedAs(elsewhere, elsewhere.name, written);
     return true;
   }
 
@@ -454,7 +454,7 @@ export class Session implements Workspace {
     if (written.lesson !== this.#doc || !this.#isLatestChoice(written)) return false;
     this.#file = null;
     this.#elsewhere = elsewhere;
-    this.#savedAs(elsewhere.name, written);
+    this.#savedAs(elsewhere, elsewhere.name, written);
     return true;
   }
 
@@ -472,15 +472,15 @@ export class Session implements Workspace {
   }
 
   /**
-   * The lesson in the window was saved, under this file name, as it stood when it was written. Its title
-   * follows the name, as the title in what was written does: see `toSaveAs`. Changed since, it is still not
-   * saved.
+   * The lesson in the window was saved in this place, under this file name, as it stood when it was written.
+   * Its title follows the name, as the title in what was written does: see `toSaveAs`. Changed since, it is
+   * still not saved.
    */
-  #savedAs(fileName: string, written: Written): void {
+  #savedAs(place: object, fileName: string, written: Written): void {
     this.#doc.retitle(titleFromFileName(fileName));
     this.#doc.markSaved(written.at);
-    // What was said of an earlier save, or of this one while it was on its way, is no longer so.
-    if (this.#noticeIsOfASave) this.#tell(null);
+    // What was said of an earlier save to this place is no longer so. What was said of a save to another place still is.
+    if (this.#noticeOfSaveTo === place) this.#tell(null);
     this.#whenSaved?.();
   }
 
@@ -1434,21 +1434,22 @@ export class Session implements Workspace {
   }
 
   /**
-   * @param about `'a save'` for a notice that says how a save of the lesson went, or is going. The next save of
-   *   the lesson that is recorded makes such a notice untrue, and takes it away: a lesson that is saved is not
-   *   left beside a notice that it was not, or that only some of it was.
+   * @param about for a notice that says a save to a place failed, or saved only some of the lesson: the place,
+   *   which is the file or the place of an add-on's. The next save to that place that is recorded makes such a
+   *   notice untrue, and takes it away: a lesson that is saved there is not left beside a notice that it was
+   *   not. A save recorded in any other place leaves it, since it is still so of the place it names.
    */
-  showNotice(message: string, about?: 'a save'): void {
-    this.#tell(message, about === 'a save');
+  showNotice(message: string, about?: { saveTo: object }): void {
+    this.#tell(message, about?.saveTo);
   }
 
   dismissNotice(): void {
     this.#tell(null);
   }
 
-  #tell(message: string | null, ofASave = false): void {
+  #tell(message: string | null, ofSaveTo: object | null = null): void {
     this.#notice = message;
-    this.#noticeIsOfASave = message !== null && ofASave;
+    this.#noticeOfSaveTo = message === null ? null : ofSaveTo;
   }
 
   #listen(): () => void {

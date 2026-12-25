@@ -238,6 +238,30 @@ test.describe('saving', () => {
     await expect.poll(async () => (await storedCopies(page)).map((copy) => (JSON.parse(copy.lessonJson) as { title: string }).title)).toEqual(['Untitled Lesson']);
   });
 
+  test('a save to the lesson’s file that the Mac refuses is said to have failed until a save to that file works, and no longer', async ({ page }) => {
+    await addText(page, 200, 150, 'First');
+    await setDisk(page, { saveAs: 'Weight.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+
+    await addText(page, 200, 400, 'Second');
+    await page.evaluate(() => {
+      const createWritable = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function () {
+        FileSystemFileHandle.prototype.createWritable = createWritable;
+        throw new DOMException('The disk is full.', 'QuotaExceededError');
+      };
+    });
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toContainText('“Weight.op” could not be saved. Use Save As to save a copy somewhere else.');
+    await expect(lessonState(page)).toHaveText('Edited');
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+    expect(await wordsOnDisk(page, 'Weight.op')).toEqual(['First', 'Second']);
+  });
+
   test('saving while a text box is being typed in saves that box too', async ({ page }) => {
     await page.keyboard.press('t');
     await sheet(page).click({ position: { x: 200, y: 150 } });

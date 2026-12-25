@@ -379,11 +379,11 @@ describe('a save, which is of the lesson and to the place that Save was pressed 
   });
 });
 
-describe('a notice that says how a save went', () => {
-  it('is taken away by the next save of the lesson that is recorded, and a notice of anything else is left', () => {
+describe('a notice that says how a save to a place went', () => {
+  it('is taken away by the next save to that place that is recorded, and a notice of anything else is left', () => {
     const window = session();
     const there = file('Cells.op');
-    window.showNotice('“Cells.op” could not be saved.', 'a save');
+    window.showNotice('“Cells.op” could not be saved.', { saveTo: there });
     window.markSaved(there, window.toSaveAs('Cells.op', window.pressSave())!.written);
     expect(window.notice).toBeNull();
 
@@ -392,21 +392,53 @@ describe('a notice that says how a save went', () => {
     expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
   });
 
+  // A save to this Mac that failed is not made good by a save to Drive that worked: the file on this Mac still has nothing of the lesson.
+  it('is left by a save to another place that is recorded, for a file and for a place of an add-on’s', () => {
+    const window = session();
+    const [onMac, other, drive] = [file('OnMac.op'), file('Other.op'), place('Cells.op')];
+    window.keepElsewhere(drive);
+    window.showNotice('“OnMac.op” could not be saved.', { saveTo: onMac });
+    window.markSavedElsewhere(window.toSaveAs('Cells.op', window.pressSave())!.written, drive);
+    expect(window.notice).toBe('“OnMac.op” could not be saved.');
+    window.markSaved(other, window.toSaveAs('Other.op', window.pressSave())!.written);
+    expect(window.notice).toBe('“OnMac.op” could not be saved.');
+
+    window.showNotice('“Cells.op” could not be saved to Google Drive.', { saveTo: drive });
+    window.markSaved(other, window.toSaveAs('Other.op', window.pressSave())!.written);
+    expect(window.notice).toBe('“Cells.op” could not be saved to Google Drive.');
+  });
+
+  it('is taken away by a save recorded in a place of an add-on’s, whether the lesson was kept there or is from then on', () => {
+    const window = session();
+    const [first, second] = [place('Cells.op'), place('Plants.op')];
+    window.showNotice('Only some of “Cells.op” is saved.', { saveTo: first });
+    window.keepSavedElsewhere(window.toSaveAs('Cells.op', window.pressSave())!.written, first);
+    expect(window.notice).toBeNull();
+    window.showNotice('“Cells.op” could not be saved.', { saveTo: first });
+    window.markSavedElsewhere(window.toSaveAs('Cells.op', window.pressSave())!.written, first);
+    expect(window.notice).toBeNull();
+    window.showNotice('“Plants.op” could not be saved.', { saveTo: second });
+    window.markSavedElsewhere(window.toSaveAs('Cells.op', window.pressSave())!.written, first);
+    expect(window.notice).toBe('“Plants.op” could not be saved.');
+  });
+
   it('that was replaced by a notice of something else does not make that one go at the next save', () => {
     const window = session();
-    window.showNotice('“Cells.op” could not be saved.', 'a save');
+    const there = file('Cells.op');
+    window.showNotice('“Cells.op” could not be saved.', { saveTo: there });
     window.showNotice('What is on the clipboard cannot be pasted.');
-    window.markSaved(file('Cells.op'), window.toSaveAs('Cells.op', window.pressSave())!.written);
+    window.markSaved(there, window.toSaveAs('Cells.op', window.pressSave())!.written);
     expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
   });
 
   it('is left by a save that is not recorded, as one of another lesson is not', () => {
     const window = session();
+    const there = file('First.op');
     const saving = window.toSaveAs('First.op', window.pressSave())!;
     window.open({ lesson: { ...window.lesson, title: 'Second' }, assets: new Map() }, { unsaved: true });
-    window.showNotice('“Second.op” could not be saved.', 'a save');
-    window.markSaved(file('First.op'), saving.written);
-    expect(window.notice).toBe('“Second.op” could not be saved.');
+    window.showNotice('“First.op” could not be saved.', { saveTo: there });
+    window.markSaved(there, saving.written);
+    expect(window.notice).toBe('“First.op” could not be saved.');
   });
 });
 

@@ -90,7 +90,7 @@ export class Files {
       const own = session.file && (await chosen.isSameEntry(session.file)) ? session.file : chosen;
       await this.#saveTo(own, pressed);
     } catch (error) {
-      this.#report(error, DiskError, 'This lesson could not be saved.', '', 'a save');
+      this.#report(error, DiskError, 'This lesson could not be saved.');
     }
   }
 
@@ -105,7 +105,7 @@ export class Files {
         // Marked as saved as it was written. Another lesson that is in the window by now is left alone.
         session.markSaved(handle, saving.written);
       } catch (error) {
-        this.#report(error, DiskError, 'This lesson could not be saved.', '', 'a save');
+        this.#report(error, DiskError, 'This lesson could not be saved.', '', { saveTo: handle });
       }
     });
   }
@@ -121,13 +121,13 @@ export class Files {
         // Marked as saved as it was written. Saved as a file on this Mac in the meantime, the lesson is kept there now, and another lesson is left alone.
         session.markSavedElsewhere(saving.written, elsewhere);
       } catch (error) {
-        this.#report(error, ElsewhereError, 'This lesson could not be saved.', '', 'a save');
+        this.#report(error, ElsewhereError, 'This lesson could not be saved.', '', { saveTo: elsewhere });
       }
     });
   }
 
   /** Shows an error's own message if it is one written for the teacher, else a plain one. */
-  #report(error: unknown, expected: new (...args: never[]) => Error, fallback: string, prefix = '', about?: 'a save'): void {
+  #report(error: unknown, expected: new (...args: never[]) => Error, fallback: string, prefix = '', about?: { saveTo: object }): void {
     const known = error instanceof expected || error instanceof DiskError || error instanceof LessonFormatError;
     if (!known) console.error(error);
     this.#session.showNotice(known ? `${prefix}${(error as Error).message}` : fallback, about);

@@ -113,6 +113,8 @@ export interface FakeLesson extends WindowLesson {
   readonly turnsTaken: object[];
   /** Every notice shown, in order. */
   readonly notices: string[];
+  /** For each notice shown, in order, the place it says a save to went wrong in, or `null` if it says so of none. */
+  readonly noticesOfSaveTo: Array<object | null>;
   /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when the lesson in it was marked as saved, and `ready Cells.op` when it was made ready to save under a name. */
   readonly done: string[];
 }
@@ -138,8 +140,12 @@ export function fakeLesson(): FakeLesson {
     typing: false,
     turnsTaken: [],
     notices: [],
+    noticesOfSaveTo: [],
     done: [],
-    showNotice: (message) => void lesson.notices.push(message),
+    showNotice: (message, about) => {
+      lesson.notices.push(message);
+      lesson.noticesOfSaveTo.push(about?.saveTo ?? null);
+    },
     dismissNotice: () => {},
     open: (_file, source) => {
       lesson.elsewhere = source.elsewhere;

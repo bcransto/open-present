@@ -365,6 +365,8 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     await lesson.saveAfterSigningIn();
     expect(all.session.done).toEqual(['ready Cells.op', 'saved']);
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive.']);
+    // That it is saved stays so, whatever is saved next.
+    expect(all.session.noticesOfSaveTo).toEqual([null]);
     expect(asked).toHaveLength(3);
   });
 
@@ -380,12 +382,16 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     all.session.changedSince = true;
     await lesson.saveAfterSigningIn();
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive as it was when you pressed Save. What has changed since is not saved yet.']);
+    // The next save to the file makes that untrue, and no save to anywhere else does.
+    expect(all.session.noticesOfSaveTo).toEqual([all.session.elsewhere]);
   });
 
   it('is not saved, and the page does not go to Google again, when Drive will not take the new sign-in either: the teacher is told to save again', async () => {
     const { all, lesson } = kept(answer(401));
     await lesson.saveAfterSigningIn();
     expect(all.session.notices).toEqual([`Google signed you in, but Drive would not take it, so “Cells.op” was not saved. Choose File > Save to try again. ${SAVE_AS}`]);
+    // A save to the file that works makes that untrue, and no save to anywhere else does.
+    expect(all.session.noticesOfSaveTo).toEqual([all.session.elsewhere]);
     expect(all.tab.left).toEqual([]);
     expect(all.session.done).toEqual(['ready Cells.op']);
   });

@@ -213,10 +213,10 @@ export class LessonInDrive {
         await this.#save(open, saving.bytes, false);
         // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file.
         if (stopped() || !session.markSavedElsewhere(saving.written, open.elsewhere)) return;
-        saySaved(session, open.file.name);
+        saySaved(session, open.elsewhere);
       } catch (error) {
         if (!(error instanceof ElsewhereError)) console.error(error);
-        session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`, 'a save');
+        session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`, { saveTo: open.elsewhere });
       }
     });
   }
