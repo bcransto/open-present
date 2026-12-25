@@ -757,14 +757,19 @@ never meets it.
   no screen, no disk and no Drive: it is told what happened and answers with what is to be done,
   and the session, the File menu and the add-on only carry that out. Its contract is written at
   its head, and a test plays it through twenty thousand runs made at random and checks the
-  contract after every step (`tests/unit/saving`). The real session is played in the same way
-  (`tests/unit/ui/session-saving.test.ts`). What it comes to for a teacher: a save is of the
+  contract after every step (`tests/unit/saving`). The app's own code is played in the same way,
+  against the same contract: the session, the File menu, what reaches the disk and what stores
+  the lesson in the browser, with stand-ins only for the browser's own windows, file handles and
+  storage (`tests/unit/ui/window-saving.test.ts`). What it comes to for a teacher: a save is of the
   lesson that was in the window when it was pressed, and to the place it was pressed for. Writes
   to one place never overlap, whichever lessons they are of: Save pressed while a save is under
   way is made after it, once however many times it is pressed, and writes the lesson as it is by
   then. A save to another place does not wait, so a lesson can be saved on this Mac while a save
-  to Drive is stuck. One place reached twice is one place: a file chosen again with Save As or
-  opened again, and a Drive file opened again. A lesson takes a new place and its name only once
+  to Drive is stuck. One place reached twice is one place: a file chosen again with Save As,
+  opened again, or come back with as the window was reloaded, and a Drive file opened again.
+  Every file on this Mac is come by in one way (`FilesOnThisMac`, in `src/storage/disk.ts`),
+  and nothing that keeps a lesson in a file or writes to one takes a handle that has not been
+  through it. A lesson takes a new place and its name only once
   the save there has worked, and it is kept where the teacher last chose: a Save As that finishes
   late does not undo one pressed after it, and a plain Save that finishes late does not take the
   lesson back. A save that fails leaves the lesson with the name it had, not saved, and kept where

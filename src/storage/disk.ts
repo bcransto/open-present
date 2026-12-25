@@ -61,8 +61,60 @@ function needChrome(): DiskError {
   return new DiskError('Opening and saving lesson files needs Google Chrome.');
 }
 
-/** Shows the Open window. Resolves to `null` if it is closed without a choice. */
-export async function chooseFileToOpen(): Promise<FileSystemFileHandle | null> {
+declare const oneHandle: unique symbol;
+
+/**
+ * A file on this Mac, by the one handle this window knows it by. Only `FilesOnThisMac` gives one, and
+ * everything that keeps a lesson in a file, or saves to one, takes only these: so a file's handle that has not
+ * been through `FilesOnThisMac.known` cannot be where a lesson is kept, nor be written to.
+ */
+export type FileOnThisMac = FileSystemFileHandle & { readonly [oneHandle]: true };
+
+/**
+ * Every file on this Mac that this window has opened a lesson from, saved one to, or had one come back with.
+ *
+ * The browser gives a new handle each time a file is chosen, and another for a lesson that comes back with its
+ * file as the window is reloaded. The rule of saving tells places apart by which handle they are: where a
+ * lesson is kept, whose turn it is to save, and which save a notice is of (`src/saving/rule.ts`, P7). So this
+ * is the one way a handle comes to be used for a lesson: `known` changes it for the handle the file is already
+ * known by, if it is. A file is then one place, however it was reached and whichever lesson is saved to it, and
+ * no two writes to it are ever under way at once.
+ */
+export class FilesOnThisMac {
+  readonly #files: FileOnThisMac[] = [];
+
+  /**
+   * The one handle this window knows a file by.
+   *
+   * One file come by twice in the same moment is still known by one handle. The list is looked through as it
+   * is when each of its handles is come to, not as it was when the looking began, and a handle is added in
+   * the same moment that the looking for it ends. So of two lookings under way at once, the one that ends
+   * later comes to the handle the other added.
+   */
+  async known(handle: FileSystemFileHandle): Promise<FileOnThisMac> {
+    for (const one of this.#files) if (one === handle || (await handle.isSameEntry(one))) return one;
+    this.#files.push(handle as FileOnThisMac);
+    return handle as FileOnThisMac;
+  }
+
+  /** Shows the Open window. Resolves to `null` if it is closed without a choice. */
+  async chooseToOpen(): Promise<FileOnThisMac | null> {
+    const chosen = await chooseFileToOpen();
+    return chosen && this.known(chosen);
+  }
+
+  /**
+   * Shows the Save window. Resolves to `null` if it is closed without a choice.
+   *
+   * @param near a file to start beside, so Save As opens in the lesson's own folder
+   */
+  async chooseWhereToSave(suggestedName: string, near?: FileOnThisMac | null): Promise<FileOnThisMac | null> {
+    const chosen = await chooseWhereToSave(suggestedName, near);
+    return chosen && this.known(chosen);
+  }
+}
+
+async function chooseFileToOpen(): Promise<FileSystemFileHandle | null> {
   const show = pickers().showOpenFilePicker;
   if (!show) throw needChrome();
   try {
@@ -74,15 +126,7 @@ export async function chooseFileToOpen(): Promise<FileSystemFileHandle | null> {
   }
 }
 
-/**
- * Shows the Save window. Resolves to `null` if it is closed without a choice.
- *
- * @param near a file to start beside, so Save As opens in the lesson's own folder
- */
-export async function chooseWhereToSave(
-  suggestedName: string,
-  near?: FileSystemFileHandle | null,
-): Promise<FileSystemFileHandle | null> {
+async function chooseWhereToSave(suggestedName: string, near?: FileSystemFileHandle | null): Promise<FileSystemFileHandle | null> {
   const show = pickers().showSaveFilePicker;
   if (!show) throw needChrome();
   try {
@@ -93,7 +137,7 @@ export async function chooseWhereToSave(
   }
 }
 
-export async function readFile(handle: FileSystemFileHandle): Promise<Uint8Array> {
+export async function readFile(handle: FileOnThisMac): Promise<Uint8Array> {
   try {
     const file = await handle.getFile();
     return new Uint8Array(await file.arrayBuffer());
@@ -109,8 +153,8 @@ export async function readFile(handle: FileSystemFileHandle): Promise<Uint8Array
  * After Chrome has been restarted it asks the teacher to allow changes to the
  * file again. That question can only be asked in response to a click or a key.
  */
-export async function writeFile(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
-  const guarded = handle as FileSystemFileHandle & WithPermission;
+export async function writeFile(handle: FileOnThisMac, bytes: Uint8Array): Promise<void> {
+  const guarded = handle as FileOnThisMac & WithPermission;
   if (guarded.queryPermission && (await guarded.queryPermission({ mode: 'readwrite' })) !== 'granted') {
     const answer = await guarded.requestPermission?.({ mode: 'readwrite' });
     if (answer !== 'granted') {

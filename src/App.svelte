@@ -22,6 +22,7 @@
     revealerWasOn,
   } from './storage/remembered';
   import { CORE_SETTINGS } from './settings/core';
+  import { FilesOnThisMac } from './storage/disk';
   import { keepStorage } from './storage/persist';
   import type { StorageKept } from './storage/persist';
   import { Autosaver } from './ui/autosaver';
@@ -59,9 +60,11 @@
     inkStyles: inkStylesAsLeft(() => localStorage),
     settings,
   });
-  const files = new Files(session);
+  // The one way this window comes by a file on this Mac, for whatever opens a lesson from one or brings one back with it.
+  const disk = new FilesOnThisMac();
+  const files = new Files(session, disk);
   const pictures = new Pictures(session);
-  const autosaver = new Autosaver(session);
+  const autosaver = new Autosaver(session, disk);
   // A save is not done until what the browser stores of the lesson says so too. It is not left to the usual short wait.
   session.whenSaved(() => void autosaver.flush());
   const library = new Library(session);

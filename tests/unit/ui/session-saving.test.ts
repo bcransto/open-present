@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { readLessonFile } from '../../../src/format';
 import { CORE_SETTINGS } from '../../../src/settings/core';
+import type { FileOnThisMac } from '../../../src/storage/disk';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
-import type { Elsewhere, NewPlace, Saved } from '../../../src/ui/elsewhere';
+import type { Elsewhere, Saved } from '../../../src/ui/elsewhere';
 import { Session } from '../../../src/ui/session.svelte';
 import { Settings } from '../../../src/ui/settings.svelte';
 import { measureText } from '../../helpers/editing';
-import { aStep, firstWrong } from '../saving/runs';
-import { play } from '../saving/world';
-import type { Asked, Lesson, Place, Step, Window } from '../saving/world';
 
 /**
- * The session carrying out the rule of saving (`src/saving/rule.ts`). The rule itself is held to its contract
- * by a test of its own. Here it is the real session that is played, with stand-in files and places and no
- * window, no disk and no add-on: first through runs made at random, in the same world and against the same
- * checker as the rule, which is the test that the app does what the rule says; and then step by step, for
- * what the session adds of its own in carrying it out.
+ * The session carrying out the rule of saving (`src/saving/rule.ts`), step by step, for what the session adds
+ * of its own in carrying it out. The rule itself is held to its contract by a test of its own, and the session
+ * with the File menu and the files of this Mac is played at random against that contract in
+ * `window-saving.test.ts`. Here the files and places are stand-ins, with no window, no disk and no add-on.
  */
 
 function storage(): KeptOnThisMac {
@@ -28,7 +25,7 @@ function session(): Session {
 }
 
 /** A file on this Mac, as much as the session asks of one. */
-const file = (name: string) => ({ name }) as FileSystemFileHandle;
+const file = (name: string) => ({ name }) as FileOnThisMac;
 
 /** A write, a save or a making that ends when the test says, as a slow disk or a slow Drive does. */
 interface Held<T> {
@@ -41,8 +38,8 @@ interface Held<T> {
 const forTeacher = (message: string, advice: string): Error => Object.assign(new Error(message), { advice });
 
 /** The File menu's hands, stood in for: the Save window chooses what the test says, and every write waits to be ended. */
-function hands(window: Session): { choose: FileSystemFileHandle | null; asked: number; writes: Array<Held<void> & { to: FileSystemFileHandle }> } {
-  const disk = { choose: null as FileSystemFileHandle | null, asked: 0, writes: [] as Array<Held<void> & { to: FileSystemFileHandle }> };
+function hands(window: Session): { choose: FileOnThisMac | null; asked: number; writes: Array<Held<void> & { to: FileOnThisMac }> } {
+  const disk = { choose: null as FileOnThisMac | null, asked: 0, writes: [] as Array<Held<void> & { to: FileOnThisMac }> };
   window.saveFilesWith({
     where: async () => {
       disk.asked += 1;
@@ -74,108 +71,6 @@ const soon = async (): Promise<void> => {
 
 /** Another lesson put in the window, as New Lesson or File > Open does. */
 const replace = (window: Session): void => window.open({ lesson: { ...window.lesson, title: 'Another' }, assets: new Map() }, { unsaved: true });
-
-/**
- * The real session, as the world plays a window: its files and places are stand-ins that pass every write to
- * the world's own places, which keep their own record.
- *
- * @param keepsNew whether an add-on that keeps new lessons is on: Save on a lesson kept nowhere then goes to it
- */
-function real(keepsNew: boolean) {
-  return (_lesson: Lesson, _kept: Place | null, _saved: boolean, asked: Asked): Window => {
-    const window = session();
-    /** The lesson in the window, as the world knows it, by a mark the session writes into every file of it. */
-    const lessons = new Map<string, Lesson>();
-    const mark = (lesson: Lesson): string => {
-      const id = `p${1000 + lessons.size}`;
-      lessons.set(id, lesson);
-      return id;
-    };
-    const lessonIn = (bytes: Uint8Array): Lesson => lessons.get(readLessonFile(bytes).lesson.pages[0]!.id)!;
-    const things = new Map<string, FileSystemFileHandle | Elsewhere>();
-    const keys = new Map<object, string>();
-    let tokens = 0;
-    const ends = new Map<number, (how: { worked: true } | { worked: false; message: string; advice: string }) => void>();
-    const asks = new Map<number, (place: Place | null) => void>();
-    /** Sends a write to the world, and ends as the world then says. */
-    const written = (to: Place, bytes: Uint8Array): Promise<void> =>
-      new Promise((works, fails) => {
-        const token = (tokens += 1);
-        ends.set(token, (how) => (how.worked ? works() : fails(forTeacher(how.message, how.advice))));
-        asked.write(token, to, lessonIn(bytes));
-      });
-    const thing = (key: string): FileSystemFileHandle | Elsewhere => {
-      if (!things.has(key)) {
-        const made: FileSystemFileHandle | Elsewhere = key.startsWith('Drive')
-          ? { name: key, kept: { by: 'an-add-on', where: key }, save: (bytes) => written(key, bytes) }
-          : file(key);
-        things.set(key, made);
-        keys.set(made, key);
-      }
-      return things.get(key)!;
-    };
-    const asking = <T>(how: 'save-as' | 'save-new', given: (place: Place) => T): Promise<T | null> =>
-      new Promise((answer) => {
-        const token = (tokens += 1);
-        asks.set(token, (place) => answer(place === null ? null : given(place)));
-        asked.ask(token, how);
-      });
-    window.saveFilesWith({ where: () => asking('save-as', (to) => thing(to as string) as FileSystemFileHandle), write: (to, bytes) => written(keys.get(to)!, bytes) });
-    const newPlace = (to: Place): NewPlace => {
-      const { as } = to as { as: string };
-      return { name: as, make: async (bytes) => (await written(to, bytes), { place: thing(as) as Elsewhere }) };
-    };
-    if (keepsNew) window.offerToKeepNew(() => asking('save-new', newPlace));
-    const opened = (lesson: Lesson, kept: Place | null, isSaved: boolean): void => {
-      const pages = window.lesson.pages.slice(0, 1).map((page) => ({ ...page, id: mark(lesson) }));
-      const lessonFile = { lesson: { ...window.lesson, title: lesson.name, pages }, assets: new Map() };
-      const where = kept === null ? null : thing(kept as string);
-      if (where && 'save' in where) window.open(lessonFile, { elsewhere: where, readOnly: false, unsaved: !isSaved });
-      else if (where) window.open(lessonFile, { handle: where, unsaved: !isSaved });
-      else window.open(lessonFile, { unsaved: true });
-    };
-    opened(_lesson, _kept, _saved);
-    return {
-      press: (what) => (what === 'save' ? window.save() : what === 'save-as' ? window.saveAs() : window.saveNew()),
-      choose: (token, to) => asks.get(token)!(to),
-      end: (token, how) => ends.get(token)!(how),
-      open: opened,
-      letGo: (from) => window.leaveElsewhere(thing(from as string) as Elsewhere),
-      takeUp: (to) => window.keepElsewhere(thing(to as string) as Elsewhere),
-      dismiss: () => window.dismissNotice(),
-      reload: () => {},
-      changed: (what) => (what === 'edit' ? window.duplicatePage() : window.undo()),
-      settled: soon,
-      get kept() {
-        const kept = window.file ?? window.elsewhere;
-        return kept ? keys.get(kept)! : null;
-      },
-      saved: () => !window.isDirty,
-      get notice() {
-        return window.notice;
-      },
-    };
-  };
-}
-
-describe('the session, played at random in the world the rule of saving is played in', () => {
-  /** Every step but a reload: a window that is reloaded is a new session, which begins from what the browser stored, and that is not this test's. */
-  const stepFor = (keepsNew: boolean) => (random: () => number): Step => {
-    for (;;) {
-      const step = aStep(random);
-      if (step.a === 'reload' || (!keepsNew && (step.a === 'save-new' || (step.a === 'choose' && step.place === 'new')))) continue;
-      return step;
-    }
-  };
-
-  it('keeps the contract through three thousand runs, with an add-on that keeps new lessons', async () => {
-    expect(await firstWrong(3000, 20261225, (steps) => play(steps, real(true)), stepFor(true))).toBeNull();
-  }, 60_000);
-
-  it('keeps the contract through three thousand runs, with no add-on, so that Save on a lesson kept nowhere asks for a file', async () => {
-    expect(await firstWrong(3000, 20261226, (steps) => play(steps, real(false)), stepFor(false))).toBeNull();
-  }, 60_000);
-});
 
 describe('a save, as the session carries it out', () => {
   it('writes the lesson with the title its file’s name gives it, and changes nothing of the lesson in the window until the write has worked', async () => {

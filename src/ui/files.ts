@@ -1,6 +1,7 @@
 import { LessonFormatError, readLessonFile } from '../format';
 import { blankLesson, fileNameFor } from '../model';
-import { DiskError, chooseFileToOpen, chooseWhereToSave, readFile, writeFile } from '../storage/disk';
+import { DiskError, readFile, writeFile } from '../storage/disk';
+import type { FileOnThisMac, FilesOnThisMac } from '../storage/disk';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import type { Session } from './session.svelte';
 
@@ -11,31 +12,13 @@ import type { Session } from './session.svelte';
  */
 export class Files {
   readonly #session: Session;
-  /** Every file on this Mac this window has opened a lesson from or saved one to, each by one handle: see `#known`. */
-  readonly #files: FileSystemFileHandle[] = [];
+  readonly #disk: FilesOnThisMac;
 
-  constructor(session: Session) {
+  /** @param disk this window's files on this Mac, which every file a lesson is opened from or saved to is come by through */
+  constructor(session: Session, disk: FilesOnThisMac) {
     this.#session = session;
+    this.#disk = disk;
     session.saveFilesWith({ where: () => this.#where(), write: writeFile });
-  }
-
-  /**
-   * The one handle this window knows a file by. The browser gives a new handle each time a file is chosen, and
-   * the rule of saving tells places apart by which handle they are: where a lesson is kept, whose turn it is
-   * to save, and which save a notice is of (`src/saving/rule.ts`, P7). So every handle the browser gives is first changed
-   * here for the one the file is already known by, if it is. So is the handle of a lesson that came back with
-   * its file as the window was reloaded, before it is saved to. A file is then one place, however it was
-   * reached and whichever lesson is saved to it, and no two writes to it are ever under way at once.
-   *
-   * One file chosen twice in the same moment is still known by one handle. The list is looked through as it
-   * is when each of its handles is come to, not as it was when the looking began, and a handle is added in
-   * the same moment that the looking for it ends. So of two lookings under way at once, the one that ends
-   * later comes to the handle the other added.
-   */
-  async #known(handle: FileSystemFileHandle): Promise<FileSystemFileHandle> {
-    for (const one of this.#files) if (one === handle || (await handle.isSameEntry(one))) return one;
-    this.#files.push(handle);
-    return handle;
   }
 
   /**
@@ -75,9 +58,8 @@ export class Files {
     const session = this.#session;
     if (!this.mayReplaceLesson()) return;
     try {
-      const chosen = await chooseFileToOpen();
-      if (!chosen) return;
-      const handle = await this.#known(chosen);
+      const handle = await this.#disk.chooseToOpen();
+      if (!handle) return;
       const opened = readLessonFile(await readFile(handle));
       session.open(opened, { handle, readOnly: opened.readOnly });
       if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
@@ -92,9 +74,6 @@ export class Files {
    * that is asked for.
    */
   save(): void {
-    const { file } = this.#session;
-    // The file a lesson came back with as the window was reloaded did not come by `#known`. It is known from here.
-    if (file && !this.#files.includes(file)) this.#files.push(file);
     this.#session.save();
   }
 
@@ -103,12 +82,11 @@ export class Files {
     this.#session.saveAs();
   }
 
-  /** Shows the Save window, and gives the file chosen by the one handle this window knows it by. */
-  async #where(): Promise<FileSystemFileHandle | null> {
+  /** Shows the Save window, and gives the file chosen. */
+  async #where(): Promise<FileOnThisMac | null> {
     const session = this.#session;
     try {
-      const chosen = await chooseWhereToSave(fileNameFor(session.name), session.file);
-      return chosen && (await this.#known(chosen));
+      return await this.#disk.chooseWhereToSave(fileNameFor(session.name), session.file);
     } catch (error) {
       this.#report(error, DiskError, 'This lesson could not be saved.');
       return null;

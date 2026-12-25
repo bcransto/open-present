@@ -807,6 +807,32 @@ test.describe('a save to this Mac that takes a while', () => {
     await expect(lessonState(page)).toHaveCount(0);
   });
 
+  test('to the file a lesson came back with as the window was reloaded, chosen again with Save As, and with Save while that is still being written, are made one after the other', async ({ page }) => {
+    await addText(page, 200, 150, 'One');
+    await setDisk(page, { saveAs: 'A.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await addText(page, 200, 300, 'Two');
+    await waitForStoredCopy(page, 'Two');
+    await page.reload();
+    await expect(boxes(page)).toHaveText(['One', 'Two']);
+
+    // The browser gave the lesson's file back by one handle, and gives it by another when it is chosen here.
+    await setDisk(page, { saveAs: 'A.op' });
+    const held = await holdNextWrite(page);
+    await page.keyboard.press('Meta+Shift+s');
+    await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
+    await addText(page, 200, 450, 'Three');
+    await page.keyboard.press('Meta+s');
+    // Long enough for a write that did not wait its turn to be finished.
+    await page.waitForTimeout(300);
+    await held.release();
+    await expect.poll(held.finished).toBe(2);
+
+    expect(await wordsOnDisk(page, 'A.op')).toEqual(['One', 'Two', 'Three']);
+    await expect(lessonState(page)).toHaveCount(0);
+  });
+
   test('to one new file chosen twice in the same moment is to one file: the second is made after the first', async ({ page }) => {
     // A file the window knows already, so that telling whether the next is that one takes the browser a moment.
     await addText(page, 200, 150, 'One');

@@ -93,7 +93,8 @@ export interface Window {
 /** What a window asks of the world. */
 export interface Asked {
   ask(token: number, how: 'anywhere' | 'save-as' | 'save-new'): void;
-  write(token: number, place: Place, lesson: Lesson): void;
+  /** @param at for a window that writes real files: the point the lesson that was written stands at, read from what was written */
+  write(token: number, place: Place, lesson: Lesson, at?: number): void;
 }
 
 /** A window that does what the rule says, and nothing else. */
@@ -168,6 +169,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   // ---- What the world itself holds, and writes down ----
   let lesson = newLesson();
   let point = 0;
+  /** The point the lesson cannot be taken back past with Undo: where it stood when it was opened, or when the window was last reloaded. */
+  let floor = 0;
   const presses: PressMade[] = [];
   const writes: WriteMade[] = [];
   const asks: Array<{ token: number; how: 'anywhere' | 'save-as' | 'save-new'; press: PressMade }> = [];
@@ -186,8 +189,10 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       const press = presses.at(-1)!;
       asks.push({ token, how, press });
     },
-    write: (token, place, of) => {
+    write: (token, place, of, at) => {
       clock += 1;
+      // P2: each write is of the lesson as it stands when the write begins.
+      if (at !== undefined && at !== point) fail(`P2: a write to ${show(place)} was of the lesson as it stood at ${at}, and it stands at ${point}`);
       // P2: writes to one place never overlap.
       if (writes.some((write) => write.place === place && write.endedAt === null)) fail(`P2: a write to ${show(place)} was begun while another was under way there`);
       if (of !== lesson) fail(`P1: a write to ${show(place)} was begun of a lesson that is not in the window`);
@@ -310,12 +315,13 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       point += 1;
       window.changed?.('edit');
     } else if (each.a === 'undo') {
-      if (point === 0) return;
+      if (point === floor) return;
       point -= 1;
       window.changed?.('undo');
     } else if (each.a === 'open') {
       lesson = newLesson();
       point = 0;
+      floor = 0;
       const kept = each.kept === null ? null : PLACES[each.kept % PLACES.length]!;
       put_(kept);
       openedAt = clock;
@@ -350,6 +356,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       for (const press of presses) if (writeOf(press) === null) press.letGo = true;
       asks.length = 0;
       put = { kept, at: clock };
+      // A lesson that comes back has none of its history: what was done before cannot be undone.
+      floor = point;
       // What is marked as saved comes back as it was stored: it is so of what the window knew, and a write that landed unknown to it is not counted.
       said = null;
       window.reload(point);

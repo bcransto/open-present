@@ -72,6 +72,7 @@ import { FITTED, limitZoom, zoomStepped } from '../view/zoom';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
 import { Saving } from '../saving/rule';
 import type { PressNumber, ToDo, WriteNumber } from '../saving/rule';
+import type { FileOnThisMac } from '../storage/disk';
 import type { Elsewhere, KeepNew, KeptElsewhere, NewPlace, Saved } from './elsewhere';
 import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
@@ -89,14 +90,14 @@ export interface SessionOptions {
 }
 
 /** Anywhere a lesson can be saved: a file on this Mac, a place an add-on keeps lessons in, or one it is yet to make. */
-type Place = FileSystemFileHandle | Elsewhere | NewPlace;
+type Place = FileOnThisMac | Elsewhere | NewPlace;
 
 /** What the session saves to files on this Mac with. It is given them, so that it reaches for no disk itself. */
 export interface FileHands {
   /** Asks the teacher for a file to save to. Resolves to `null` if none was chosen, or the asking failed, which the teacher was then told. */
-  where(): Promise<FileSystemFileHandle | null>;
+  where(): Promise<FileOnThisMac | null>;
   /** Replaces what is in a file. It must come to an end, one way or the other. */
-  write(file: FileSystemFileHandle, bytes: Uint8Array): Promise<void>;
+  write(file: FileOnThisMac, bytes: Uint8Array): Promise<void>;
 }
 
 /**
@@ -116,7 +117,7 @@ export class Session implements Workspace {
   #pageIds: readonly string[] = ['p1'];
   #notice = $state<string | null>(null);
   /** The file on disk the lesson is saved as, once it has been saved or opened. */
-  #file = $state.raw<FileSystemFileHandle | null>(null);
+  #file = $state.raw<FileOnThisMac | null>(null);
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
   #elsewhere = $state.raw<Elsewhere | null>(null);
   /** What is done each time a save of the lesson is recorded: see `whenSaved`. */
@@ -220,7 +221,7 @@ export class Session implements Workspace {
   open(
     file: LessonFile,
     source: DocumentOptions & {
-      handle?: FileSystemFileHandle | null;
+      handle?: FileOnThisMac | null;
       elsewhere?: Elsewhere | null;
       keptElsewhere?: KeptElsewhere | null;
       leftByAnotherWindow?: boolean;
@@ -253,7 +254,7 @@ export class Session implements Workspace {
   }
 
   /** The file the lesson is saved as, or `null` if it has never been saved. */
-  get file(): FileSystemFileHandle | null {
+  get file(): FileOnThisMac | null {
     return this.#file;
   }
 
@@ -388,7 +389,7 @@ export class Session implements Workspace {
     for (const each of todo) {
       if (each.do === 'ask') this.#ask(each.press, each.how);
       else if (each.do === 'write') void this.#write(each.write, each.place);
-      else if (each.do === 'saved') this.#savedIn(each.place as FileSystemFileHandle | Elsewhere, each.at);
+      else if (each.do === 'saved') this.#savedIn(each.place as FileOnThisMac | Elsewhere, each.at);
       // No point the lesson can be at is this one, so it is not saved wherever it stands.
       else if (each.do === 'unsaved') this.#doc.markSaved({});
       else if (each.do === 'notice') this.#notice = each.text;
@@ -400,8 +401,8 @@ export class Session implements Workspace {
   #ask(press: PressNumber, how: 'anywhere' | 'save-as' | 'save-new'): void {
     // Save As is always a file on this Mac. A lesson kept nowhere is an add-on's to keep, if one keeps new lessons.
     const keepNew = how === 'save-as' ? null : this.#keepNew;
-    const asking: Promise<FileSystemFileHandle | NewPlace | null> = keepNew ? keepNew() : how === 'save-new' || !this.#hands ? Promise.resolve(null) : this.#hands.where();
-    const answer = (place: FileSystemFileHandle | NewPlace | null): void =>
+    const asking: Promise<FileOnThisMac | NewPlace | null> = keepNew ? keepNew() : how === 'save-new' || !this.#hands ? Promise.resolve(null) : this.#hands.where();
+    const answer = (place: FileOnThisMac | NewPlace | null): void =>
       this.#carryOut(this.#saving.on(place ? { is: 'chosen', press, place, at: this.#doc.savePoint } : { is: 'not-chosen', press }));
     void asking.then(answer, (error: unknown) => {
       console.error(error);
@@ -446,7 +447,7 @@ export class Session implements Workspace {
    * The lesson in the window is kept in this place, and was saved there as it stood at this point. Its title
    * follows its file's name there, as the title in what was written does. Changed since, it is still not saved.
    */
-  #savedIn(place: FileSystemFileHandle | Elsewhere, at: SavePoint): void {
+  #savedIn(place: FileOnThisMac | Elsewhere, at: SavePoint): void {
     if ('save' in place) {
       this.#file = null;
       this.#elsewhere = place;

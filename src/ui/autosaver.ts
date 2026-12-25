@@ -1,6 +1,7 @@
 import { parseLesson, serializeLesson } from '../format';
 import { Autosave } from '../storage/autosave';
 import type { WindowOpened } from '../storage/autosave';
+import type { FilesOnThisMac } from '../storage/disk';
 import type { KeptElsewhere } from './elsewhere';
 import type { Session } from './session.svelte';
 
@@ -13,12 +14,15 @@ const DELAY = 800;
  */
 export class Autosaver {
   readonly #session: Session;
+  readonly #disk: FilesOnThisMac;
   #autosave: Autosave | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #writing: Promise<void> = Promise.resolve();
 
-  constructor(session: Session) {
+  /** @param disk this window's files on this Mac: the file a lesson comes back with is come by through it, as every file is */
+  constructor(session: Session, disk: FilesOnThisMac) {
     this.#session = session;
+    this.#disk = disk;
   }
 
   /**
@@ -45,10 +49,12 @@ export class Autosaver {
       try {
         const { snapshot, assets } = restored;
         const opened = parseLesson(JSON.parse(snapshot.lessonJson));
+        // What is stored is a handle of its own for the file, as each is that the browser gives.
+        const handle = snapshot.handle && (await this.#disk.known(snapshot.handle));
         this.#session.open(
           { lesson: opened.lesson, assets },
           {
-            handle: snapshot.handle,
+            handle,
             keptElsewhere: snapshot.elsewhere ?? null,
             leftByAnotherWindow: restored.leftByAnother,
             unsaved: snapshot.dirty,
