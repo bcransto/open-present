@@ -1164,7 +1164,11 @@ test.describe('a save to Drive that takes a while', () => {
     // The file made in Drive is there, as it was sent. The lesson is not its.
     expect(versions(google.named('Second.op', science)[0]!.id).map(wordsIn)).toEqual([['One']]);
     await addText(page, 200, 500, 'Three');
-    // That the file was made and is not the lesson's tells the teacher nothing new once the lesson is changed.
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    // That the file was made and is not the lesson's is as true after a change and a Save as before: it stays until it is dismissed.
+    await expect(notice(page)).toHaveText(NOT_KEPT('Second.op'));
+    await page.getByRole('alert').getByRole('button', { name: 'Dismiss' }).click();
     await expect(notice(page)).toHaveCount(0);
     await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.fileName, copy.elsewhere])).toEqual([['OnMac.op', null]]);
   });
@@ -1185,6 +1189,48 @@ test.describe('a save to Drive that takes a while', () => {
 
     await page.keyboard.press('Meta+s');
     await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('of a lesson changed meanwhile is said to be saved as it was only while something is unsaved: the words go when a Save As to this Mac has saved all of it', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'One');
+    asked.answers.push('Second');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    await addText(page, 200, 400, 'Two');
+    await expect(notice(page)).toHaveText('“Second.op” is saved in Google Drive, in “Science”, as it was when it was sent. What has changed since is not saved yet.', { timeout: 10_000 });
+
+    await setDisk(page, { saveAs: 'OnMac.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect(lessonName(page)).toHaveText('OnMac');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('of a lesson changed meanwhile is said to be saved as it was only while something is unsaved: the words go when the change is undone, and are not said again when it is redone', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'One');
+    asked.answers.push('Second');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    await addText(page, 200, 400, 'Two');
+    await expect(notice(page)).toHaveText('“Second.op” is saved in Google Drive, in “Science”, as it was when it was sent. What has changed since is not saved yet.', { timeout: 10_000 });
+    await expect(lessonState(page)).toHaveText('Edited');
+
+    await page.keyboard.press('Meta+z');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+    await page.keyboard.press('Meta+Shift+z');
+    await expect(lessonState(page)).toHaveText('Edited');
     await expect(notice(page)).toHaveCount(0);
   });
 
@@ -2526,6 +2572,22 @@ test.describe('the Google Drive add-on turned off while a lesson is saved to its
 
 // Each of these once came out otherwise. Turning the add-on off is no choice of the teacher's about where the lesson is kept, and undoes none.
 test.describe('the Google Drive add-on turned off while a save is under way', () => {
+  test('with nothing under way says that the lesson is kept nowhere and that Save will ask where, through a change to the lesson, until it is dismissed; and it does not come back', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect(notice(page)).toHaveText(WORDS.keptNoLonger('Cells').text);
+    await addText(page, 200, 300, 'One');
+    await page.keyboard.press('Meta+z');
+    await expect(notice(page)).toHaveText(WORDS.keptNoLonger('Cells').text);
+
+    await page.getByRole('alert').getByRole('button', { name: 'Dismiss' }).click();
+    await expect(notice(page)).toHaveCount(0);
+    await addText(page, 200, 400, 'Two');
+    await expect(boxes(page)).toHaveCount(2);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
   test('to a file on this Mac, chosen with Save As: the lesson is kept in that file once it is written, by its name, and is saved', async ({ page }) => {
     const id = inDrive('Cells.op');
     await openLinked(page, id);
@@ -2548,7 +2610,8 @@ test.describe('the Google Drive add-on turned off while a save is under way', ()
     await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
     await fileMenu(page, 'Turn Off Google Drive');
     await expect(lessonState(page)).toHaveText('Edited');
-    await expect(notice(page)).toContainText(WORDS.keptNoLonger('Cells').text);
+    // The lesson is on its way to a file: Save would go into it and ask nothing, so that Save will ask where is not said.
+    await expect(notice(page)).toHaveCount(0);
 
     await expect(lessonName(page)).toHaveText('OnMac', { timeout: 10_000 });
     await expect(lessonState(page)).toHaveCount(0);

@@ -65,23 +65,35 @@
  *     place works, when a save of that lesson to any other place, pressed after the notice was shown, works,
  *     and when that lesson leaves the window. A save that could not even be asked for, as when the Save
  *     window cannot be shown, is told in the same way, as a save that failed of no place.
- *     Words on where the lesson is kept, or on what Save will do with it, say one of four things: that it
- *     is kept in a place and saved there as it stands; that it is kept nowhere; that it is not kept in a
- *     place; or that it is kept in a place and has not been saved there since they were said, so that Save
- *     will write it there. Whoever says them says which (`OfKeeping`), and says them only when they are so.
+ *     Words on where the lesson is kept, or on what Save will do with it, say one of five things: that it
+ *     is kept in a place and saved there as it stands; that it is kept nowhere, so that Save will ask
+ *     where; that it is not kept in a place; that it is kept in a place and has not been saved there since
+ *     they were said, so that Save will write it there; or that it is kept in a place which holds it as it
+ *     was, and has been changed since. Whoever says them says which (`OfKeeping`).
+ *     Such words show while they are so, and go exactly when they are so no longer. Said when they are not
+ *     so, they are not shown, and what was showing is left. Nothing else takes them away but other words
+ *     taking their place, the teacher dismissing them, and the lesson leaving the window: no save that
+ *     leaves them so, and no change to the lesson that leaves them so. Once gone they are not said again
+ *     by this rule, though they come to be so again: the teacher has what the window itself shows, the
+ *     lesson's name and whether it is saved. What makes each not so:
+ *     that it is saved in a place: its being kept otherwise; a change to it, or the undoing of one, that
+ *     leaves it other than the place holds; and a write to that place that works and is not of the lesson
+ *     as it then stands.
+ *     That it is kept nowhere and Save will ask where: its being kept somewhere; and its being on its way
+ *     to a place (WHERE A PRESS SAVES TO), since Save would then go there and ask nothing. If that save
+ *     then fails, the notice that it failed is what the teacher is told.
+ *     That it is not kept in a place: its coming to be kept there.
+ *     That it has not been saved in a place since: its being kept otherwise; and a write of it to that
+ *     place that works.
+ *     That it has been changed since the place was written: its being kept otherwise; and the place
+ *     holding it as it stands, by a save, or by the changes being undone.
+ *     When a save was pressed has no part in any of this.
  *     Words reach the notice bar only through this rule, and it is told them in four ways, each with what
  *     takes them away: as words said (`told`), which must come with what they say of where the lesson is
- *     kept, or that they say nothing of it; as a write that failed; as a place that could not be asked for;
- *     and as a write that is taking long. Whether words that are said to say nothing of it do say nothing
- *     is not this rule's to know. They are never
- *     left showing once they are not so, and no save that leaves them so takes them away. What makes them
- *     not so is the lesson coming to be kept otherwise than they say, by a save that works, whenever it was
- *     pressed, or by an add-on that lets the lesson go or takes it up; of words that it is saved in a place,
- *     a write to that place that works and is not of the lesson as it then stands; and of words that it has
- *     not been saved in a place, a write of it to that place that works. When a save was pressed has no part
- *     in it: one pressed before the words were said takes them away if it makes them not so, and one pressed
- *     after leaves them if it does not. Words of the first three kinds are also taken away, so or not, when
- *     the lesson is changed, since by then the teacher has read them and gone on.
+ *     kept, or that they say nothing of it; as a write that failed, which is a notice that a save failed
+ *     unless it comes with what its words say of where the lesson is kept; as a place that could not be
+ *     asked for; and as a write that is taking long. Whether words that are said to say nothing of it do
+ *     say nothing is not this rule's to know.
  *     Words can also be said to be so only while whoever said them is there, as an add-on's that name its
  *     own menu, or say that it is doing something. They are taken away when that one says it is there no
  *     longer, whatever else they say.
@@ -95,9 +107,11 @@
  *     hang. A write to a file on this Mac is the one thing given no limit, since one that was given up could
  *     still land. Instead, whatever makes a write may say that it is taking long (`slow`). The teacher is
  *     then told so, with what they can do meanwhile, until that write ends. Its turn is held all the while.
- *     A notice that a save failed is not given up for this one: it stays. The teacher is told that the write
- *     is taking long once that notice, and any that took its place, has gone, if the write has still not
- *     ended: of several such writes, the one begun last. A press
+ *     A notice that a save failed is not given up for this one: it stays. And when other words take the
+ *     place of a notice that a write is taking long, that is not forgotten. The teacher is told that the
+ *     write is taking long once whatever is showing has gone or been dismissed, if the write has still not
+ *     ended: of several such writes, the one begun last, and then the next. Only the teacher dismissing
+ *     the notice of a write that is taking long ends the telling of it before the write ends. A press
  *     whose place is still being chosen holds nothing up, and no other press waits on its answer: a question
  *     of where to save that is never answered loses that one press, which the teacher can see is still being
  *     asked, and no other.
@@ -112,17 +126,22 @@ export type WriteNumber = number;
  * What words for the teacher say of where the lesson is kept, or of what Save will do with it (P6). `kept`:
  * that it is kept in this place and saved there as it stands, or with `null` that it is kept nowhere, so that
  * Save will ask where. `notKept`: that it is not kept in this place. `notSavedIn`: that it is kept in this
- * place and has not been saved there since the words were said, so that Save will write it there. Words of
- * these three are taken away when they are so no longer.
- *
- * `saveTo` is for words that only some of the lesson is saved in this place. They are taken away by the next
- * save of the lesson to that place that works, and by nothing else that makes them untrue: what is to be done
- * about that awaits the owner.
+ * place and has not been saved there since the words were said, so that Save will write it there.
+ * `changedSince`: that it is kept in this place, which holds it as it was, and has been changed since. Each
+ * shows while it is so, and is taken away when it is so no longer.
  */
-export type OfKeeping<Place> = { kept: Place | null } | { notKept: Place } | { notSavedIn: Place } | { saveTo: Place };
+export type OfKeeping<Place> = { kept: Place | null } | { notKept: Place } | { notSavedIn: Place } | { changedSince: Place };
 
 /** What words for the teacher are said to be of when they say nothing of where the lesson is kept, or of what Save will do with it. */
 export const NOT_OF_KEEPING = 'not of keeping';
+
+/**
+ * How a write ended. It worked: a place that did not exist until the write made it is then known by `as`. Or
+ * it failed, with words for the teacher: what happened, and what they can do about it with the lesson. Those
+ * are a notice that a save failed, unless they come with what they say of where the lesson is kept (`of`), as
+ * of a file that was made and that the lesson is not kept in: they are then words of that kind (P6).
+ */
+export type Ended<Place> = { worked: true; as?: Place } | { worked: false; message: string; advice?: string; of?: OfKeeping<Place> };
 
 /** Something that happened. `at` is where the lesson in the window stands among its changes at that moment. */
 type Happened<Lesson, Place, Point> =
@@ -139,14 +158,14 @@ type Happened<Lesson, Place, Point> =
    * A write has ended. It worked, or it failed with words for the teacher: what happened, and what they can
    * do about it with the lesson. A place that did not exist until the write made it is then known by `as`.
    */
-  | { is: 'ended'; write: WriteNumber; how: { worked: true; as?: Place } | { worked: false; message: string; advice?: string }; at: Point }
+  | { is: 'ended'; write: WriteNumber; how: Ended<Place>; at: Point }
   /**
    * A write is taking long, and has not ended. The words are for the teacher: what is happening, and what
    * they can do meanwhile with the lesson.
    */
   | { is: 'slow'; write: WriteNumber; message: string; advice?: string }
-  /** Another lesson is in the window, kept in this place or nowhere. */
-  | { is: 'opened'; lesson: Lesson; kept: Place | null }
+  /** Another lesson is in the window, kept in this place or nowhere. `saved` is the point it is saved as there, or `null` if it is not saved. */
+  | { is: 'opened'; lesson: Lesson; kept: Place | null; at: Point; saved: { at: Point } | null }
   /** An add-on that kept the lesson in a place keeps it no longer, or takes up a lesson that says it is kept there. */
   | { is: 'let-go'; place: Place }
   | { is: 'taken-up'; place: Place }
@@ -158,7 +177,7 @@ type Happened<Lesson, Place, Point> =
   /** Whoever said words that are so only while it is there is there no longer, as an add-on that was turned off. */
   | { is: 'sayer-gone'; by: unknown }
   /** The lesson in the window was changed, or a change to it was undone. */
-  | { is: 'changed' }
+  | { is: 'changed'; at: Point }
   | { is: 'dismissed' };
 
 /** What is to be done about something that happened. */
@@ -224,27 +243,52 @@ export class Saving<Lesson, Place, Point> {
   /** The presses whose place the teacher has been asked for, and has not yet said. */
   #asked: Press<Lesson, Place>[] = [];
   /**
-   * The writes under way that were said to be taking long while a notice that a save failed was showing, with
-   * the words there are for the teacher. They are told once nothing else is being said (P8).
+   * The writes under way that are taking long and that the teacher is not being told of: said to be so while a
+   * notice that a save failed was showing, or told and then given up for other words. Each is with the words
+   * there are for the teacher, and is told once nothing else is being said (P8).
    */
-  readonly #unsaid = new Map<WriteNumber, { write: Write<Lesson, Place, Point>; message: string; advice?: string }>();
+  readonly #unsaid = new Map<WriteNumber, Long<Lesson, Place, Point>>();
   /**
-   * What the teacher is told, and what takes it away: a save that works, of the kinds `failed` and `saveTo` say;
-   * the end of the write that `slow` says is taking long; or for words that say where the lesson is kept
-   * (`says`), whatever makes that not so, and any change to the lesson. Words that are so only while whoever
-   * said them is there (`by`) are taken away when that one goes. `after` is the number of the latest
-   * press made when the words were said: a press of a greater number was made after them.
+   * What the teacher is told, and what takes it away: a save that works, of the kind `failed` says; the end of
+   * the write that `slow` says is taking long; or for words that say where the lesson is kept (`says`), their
+   * being so no longer. `savedSince` is true of words that the lesson has not been saved in a place once a
+   * write of it there has worked. Words that are so only while whoever said them is there (`by`) are taken
+   * away when that one goes. `after` is the number of the latest press made when the words were said: a press
+   * of a greater number was made after them.
    */
-  #notice: { text: string; after: PressNumber; failed?: { place: Place | null }; saveTo?: Place; slow?: WriteNumber; by?: unknown; says?: { kept: Place | null } | { notKept: Place } | { notSavedIn: Place } } | null = null;
+  #notice: Notice<Lesson, Place, Point> | null = null;
+  /** Where the lesson in the window stands among its changes. */
+  #at: Point;
+  /** The point the lesson is saved as in the place it is kept in, as the window is told (`saved`, `unsaved`), or `null` if it is not saved. */
+  #saved: { at: Point } | null;
 
-  /** @param lesson the lesson in the window, kept in this place or nowhere */
-  constructor(lesson: Lesson, kept: Place | null) {
+  /**
+   * @param lesson the lesson in the window, kept in this place or nowhere
+   * @param at where it stands among its changes
+   * @param saved the point it is saved as in the place it is kept in, or `null` if it is not saved
+   */
+  constructor(lesson: Lesson, kept: Place | null, at: Point, saved: { at: Point } | null) {
     this.#lesson = lesson;
     this.#kept = kept;
+    this.#at = at;
+    this.#saved = saved;
   }
 
   /** Takes in something that happened, and says what is to be done about it, in order. */
   on(happened: Happened<Lesson, Place, Point>): ToDo<Lesson, Place, Point>[] {
+    if ('at' in happened) this.#at = happened.at;
+    const todo = this.#about(happened);
+    for (const each of todo) {
+      if (each.do === 'saved') this.#saved = { at: each.at };
+      else if (each.do === 'unsaved') this.#saved = null;
+    }
+    // P6: words on where the lesson is kept go exactly when they are so no longer, whatever it was that made them so.
+    const said = this.#notice;
+    return said?.says && !this.#so(said.says, said.savedSince === true) ? [...todo, ...this.#say(null)] : todo;
+  }
+
+  /** Takes in something that happened, and says what is to be done about it, in order. */
+  #about(happened: Happened<Lesson, Place, Point>): ToDo<Lesson, Place, Point>[] {
     switch (happened.is) {
       case 'pressed':
         return this.#pressed(happened.what, happened.at);
@@ -258,8 +302,7 @@ export class Saving<Lesson, Place, Point> {
         if (!press || happened.message === undefined) return [];
         // It is a save that failed, of no place yet: so until a save of that lesson, pressed after this, works.
         if (press.lesson !== this.#lesson) return this.#say(happened.message);
-        this.#notice = { text: happened.message, after: this.#presses, failed: { place: null } };
-        return [{ do: 'notice', text: happened.message }];
+        return this.#show({ text: happened.message, after: this.#presses, failed: { place: null } });
       }
       case 'ended':
         return this.#ended(happened.write, happened.how, happened.at);
@@ -271,11 +314,12 @@ export class Saving<Lesson, Place, Point> {
           this.#unsaid.set(write.number, { write, message: happened.message, advice: happened.advice });
           return [];
         }
-        return this.#sayLong(write, happened.message, happened.advice);
+        return this.#sayLong({ write, message: happened.message, advice: happened.advice });
       }
       case 'opened':
         this.#lesson = happened.lesson;
         this.#kept = happened.kept;
+        this.#saved = happened.saved;
         // Whatever was said was said of the lesson that has left.
         return this.#say(null);
       case 'let-go':
@@ -283,7 +327,7 @@ export class Saving<Lesson, Place, Point> {
         this.#kept = null;
         this.#keptSince = 0;
         // Kept nowhere, it is not saved, whatever the place it was in holds.
-        return [{ do: 'unsaved' }, { do: 'store' }, ...this.#unsayIfNotSo()];
+        return [{ do: 'unsaved' }, { do: 'store' }];
       case 'taken-up': {
         this.#kept = happened.place;
         this.#keptSince = 0;
@@ -291,20 +335,18 @@ export class Saving<Lesson, Place, Point> {
         // lesson, whether before it was let go or since, what the place holds is what the lesson is saved as.
         const held = this.#holds.get(happened.place);
         const saved: ToDo<Lesson, Place, Point>[] = held?.lesson === this.#lesson ? [{ do: 'saved', place: happened.place, at: held.at }, { do: 'store' }] : [];
-        return [...saved, ...this.#unsayIfNotSo()];
+        return saved;
       }
       case 'told': {
-        const { of } = happened;
-        this.#notice = { text: happened.text, after: this.#presses, by: happened.by, ...(of === NOT_OF_KEEPING ? {} : 'saveTo' in of ? { saveTo: of.saveTo } : { says: of }) };
-        return [{ do: 'notice', text: happened.text }];
+        const says = happened.of === NOT_OF_KEEPING ? undefined : happened.of;
+        // P6: said when they are not so, they are not shown, and what was showing is left.
+        if (says && !this.#so(says, false)) return [];
+        return this.#show({ text: happened.text, after: this.#presses, by: happened.by, says });
       }
       case 'sayer-gone':
         return this.#notice?.by !== undefined && this.#notice.by === happened.by ? this.#say(null) : [];
-      case 'changed': {
-        const says = this.#notice?.says;
-        // That the lesson has not been saved in a place is no less so for a change, and is what the teacher needs to know until it is saved.
-        return says && !('notSavedIn' in says) ? this.#say(null) : [];
-      }
+      case 'changed':
+        return [];
       case 'dismissed':
         return this.#say(null);
     }
@@ -374,14 +416,14 @@ export class Saving<Lesson, Place, Point> {
     return [{ do: 'write', write: this.#writes, place, lesson: this.#lesson }];
   }
 
-  #ended(number: WriteNumber, how: { worked: true; as?: Place } | { worked: false; message: string; advice?: string }, at: Point): ToDo<Lesson, Place, Point>[] {
+  #ended(number: WriteNumber, how: Ended<Place>, at: Point): ToDo<Lesson, Place, Point>[] {
     const turns = this.#underWay(number);
     const write = turns?.writing;
     if (!turns || !write) return [];
     turns.writing = null;
     // It is taking long no longer.
     this.#unsaid.delete(number);
-    const told = this.#notice?.slow === number ? this.#say(null) : [];
+    const told = this.#notice?.slow?.write.number === number ? this.#say(null) : [];
     let place = write.place;
     if (how.worked && how.as !== undefined && how.as !== place) {
       // The place did not exist until this write made it. It is known by its own key from now on, and so are the presses that wait for it.
@@ -389,10 +431,8 @@ export class Saving<Lesson, Place, Point> {
       place = how.as;
       this.#turns.set(place, turns);
     }
-    const todo = how.worked ? this.#worked(write, place) : this.#failed(write, how.message, how.advice);
-    const ofLesson = write.lesson === this.#lesson;
-    const unsaid = how.worked ? this.#unsayIfNotSo({ place, ofLesson, asItStands: ofLesson && write.at === at }) : [];
-    return [...told, ...todo, ...unsaid, ...this.#next(place, at)];
+    const todo = how.worked ? this.#worked(write, place) : this.#failed(write, how);
+    return [...told, ...todo, ...this.#next(place, at)];
   }
 
   /** The turns of the place that a write is under way to, or `undefined` if no write of that number is under way. */
@@ -415,54 +455,82 @@ export class Saving<Lesson, Place, Point> {
     const said = this.#notice;
     const pressedAfter = said !== null && Math.max(...write.presses.map((press) => press.joinedBy)) > said.after;
     // A notice that a save failed is always of the lesson in the window, as this write is: it is shown only of that lesson, and goes as another is opened.
-    const untrue = (said?.saveTo !== undefined && said.saveTo === place) || (said?.failed !== undefined && (said.failed.place === place || pressedAfter));
-    if (untrue) todo.push(...this.#say(null));
+    if (said?.failed !== undefined && (said.failed.place === place || pressedAfter)) todo.push(...this.#say(null));
+    // Words that the lesson has not been saved in this place are so no longer.
+    if (said?.says && 'notSavedIn' in said.says && said.says.notSavedIn === place) said.savedSince = true;
     return [...todo, { do: 'store' }];
   }
 
   /**
-   * Takes away words on where the lesson is kept if they are so no longer (P6): it is kept otherwise than they
-   * say, they say it is saved in a place that has just been written with something else, or they say it has not
-   * been saved in a place that has just been written with it.
+   * Whether words on where the lesson is kept are so (P6).
    *
-   * @param written a write that has just worked, whether it was of the lesson in the window, and whether of that lesson as it now stands
+   * @param savedSince for words that the lesson has not been saved in a place: whether a write of it there has worked since they were said
    */
-  #unsayIfNotSo(written?: { place: Place; ofLesson: boolean; asItStands: boolean }): ToDo<Lesson, Place, Point>[] {
-    const says = this.#notice?.says;
-    if (!says) return [];
-    const so =
-      'notKept' in says
-        ? this.#kept !== says.notKept
-        : 'notSavedIn' in says
-          ? this.#kept === says.notSavedIn && !(written?.place === says.notSavedIn && written.ofLesson)
-          : this.#kept === says.kept && (written?.place !== says.kept || written.asItStands);
-    return so ? [] : this.#say(null);
+  #so(says: OfKeeping<Place>, savedSince: boolean): boolean {
+    if ('notKept' in says) return this.#kept !== says.notKept;
+    if ('notSavedIn' in says) return this.#kept === says.notSavedIn && !savedSince;
+    if ('changedSince' in says) return this.#kept === says.changedSince && !this.#savedAsItStands();
+    // Kept nowhere, and Save will ask where: not while the lesson is on its way to a place, which is where Save would then go.
+    if (says.kept === null) return this.#kept === null && this.#onItsWay().length === 0;
+    return this.#kept === says.kept && this.#savedAsItStands();
   }
 
-  #failed(write: Write<Lesson, Place, Point>, message: string, advice: string | undefined): ToDo<Lesson, Place, Point>[] {
+  #savedAsItStands(): boolean {
+    return this.#saved !== null && this.#saved.at === this.#at;
+  }
+
+  #failed(write: Write<Lesson, Place, Point>, how: { message: string; advice?: string; of?: OfKeeping<Place> }): ToDo<Lesson, Place, Point>[] {
     // What the teacher can do about it is said only while that lesson is still the one in the window.
-    if (write.lesson !== this.#lesson) return this.#say(message);
-    this.#notice = { text: advice ? `${message} ${advice}` : message, after: this.#presses, failed: { place: write.place } };
-    return [{ do: 'notice', text: this.#notice.text }];
+    if (write.lesson !== this.#lesson) return this.#say(how.message);
+    const text = how.advice ? `${how.message} ${how.advice}` : how.message;
+    // Words that say where the lesson is kept are of that kind, and stay while they are so. Any others are a notice that a save failed.
+    return this.#show({ text, after: this.#presses, ...(how.of ? { says: how.of } : { failed: { place: write.place } }) });
   }
 
   /** Says that a write is taking long, with what the teacher can do meanwhile only while its lesson is still the one in the window. */
-  #sayLong(write: Write<Lesson, Place, Point>, message: string, advice: string | undefined): ToDo<Lesson, Place, Point>[] {
-    const text = advice && write.lesson === this.#lesson ? `${message} ${advice}` : message;
-    this.#notice = { text, after: this.#presses, slow: write.number };
-    return [{ do: 'notice', text }];
+  #sayLong(long: Long<Lesson, Place, Point>): ToDo<Lesson, Place, Point>[] {
+    const text = long.advice && long.write.lesson === this.#lesson ? `${long.message} ${long.advice}` : long.message;
+    return this.#show({ text, after: this.#presses, slow: long });
   }
 
-  /** Shows these words, or with `null` takes away what is showing: a write still taking long that has not been said to be is then said (P8). */
-  #say(text: string | null): ToDo<Lesson, Place, Point>[] {
-    if (text === null && this.#unsaid.size > 0) {
-      // The write begun last has the greatest number.
-      const long = this.#unsaid.get(Math.max(...this.#unsaid.keys()))!;
-      this.#unsaid.clear();
-      return this.#sayLong(long.write, long.message, long.advice);
-    }
-    if (text === null && this.#notice === null) return [];
-    this.#notice = text === null ? null : { text, after: this.#presses };
-    return [{ do: 'notice', text }];
+  /** Shows a notice in place of whatever is showing. P8: a write that was being said to be taking long, and has not ended, is not forgotten. */
+  #show(notice: Notice<Lesson, Place, Point>): ToDo<Lesson, Place, Point>[] {
+    const was = this.#notice?.slow;
+    if (was && this.#underWay(was.write.number)) this.#unsaid.set(was.write.number, was);
+    this.#notice = notice;
+    return [{ do: 'notice', text: notice.text }];
   }
+
+  /** Shows these words, or with `null` takes away what is showing: a write still taking long that the teacher is not being told of is then told (P8). */
+  #say(text: string | null): ToDo<Lesson, Place, Point>[] {
+    if (text !== null) return this.#show({ text, after: this.#presses });
+    const showing = this.#notice !== null;
+    // What is taken away is not kept for later, though it be of a write that is taking long: it has ended, or the teacher dismissed it.
+    this.#notice = null;
+    if (this.#unsaid.size > 0) {
+      // The write begun last has the greatest number.
+      const number = Math.max(...this.#unsaid.keys());
+      const long = this.#unsaid.get(number)!;
+      this.#unsaid.delete(number);
+      return this.#sayLong(long);
+    }
+    return showing ? [{ do: 'notice', text: null }] : [];
+  }
+}
+
+/** A write that is taking long, with the words there are for the teacher. */
+interface Long<Lesson, Place, Point> {
+  write: Write<Lesson, Place, Point>;
+  message: string;
+  advice?: string;
+}
+
+interface Notice<Lesson, Place, Point> {
+  text: string;
+  after: PressNumber;
+  failed?: { place: Place | null };
+  slow?: Long<Lesson, Place, Point>;
+  by?: unknown;
+  says?: OfKeeping<Place>;
+  savedSince?: boolean;
 }

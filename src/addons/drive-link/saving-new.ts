@@ -45,10 +45,10 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
             const why = made.kind === 'failed' ? made.message : made.kind === 'signed-out' ? 'Drive would not take the sign-in.' : 'Drive has no such folder for you now.';
             throw new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why}`, SAVE_AS);
           }
-          // Turned off meanwhile, the add-on keeps no lesson. It still says how the save ended, since it said one was under way.
-          // These are words of a save that did not keep the lesson, which the rule of saving shows and takes away. The lesson
-          // cannot come to be kept in that file while they show: nothing keeps a lesson in Drive with the add-on off.
-          if (stopped()) throw new ElsewhereError(madeNotKept(made.file.name, folder.name));
+          // Turned off meanwhile, the add-on keeps no lesson. It still says how the save ended, since it said one was under way:
+          // as words on where the lesson is kept, which stay while they are so. The file is no place of the session's, so the
+          // lesson does not come to be kept in it.
+          if (stopped()) throw new ElsewhereError(madeNotKept(made.file.name, folder.name), '', { notKept: made.file });
           const place = lesson.keptIn(made.file);
           return {
             place,

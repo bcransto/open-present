@@ -354,7 +354,7 @@ describe('a save, as the session carries it out', () => {
 });
 
 describe('what the teacher is told, which the rule of saving keeps', () => {
-  it('is shown and dismissed as asked, and words that are so until the next save to a place are taken away by that save', async () => {
+  it('is shown and dismissed as asked; and words that the lesson has been changed since its file was written go when a save there has all of it, when a Save As elsewhere works, and when the change is undone', async () => {
     const window = session();
     const disk = hands(window);
     window.showNotice('What is on the clipboard cannot be pasted.', NOT_OF_KEEPING);
@@ -362,45 +362,58 @@ describe('what the teacher is told, which the rule of saving keeps', () => {
     window.dismissNotice();
     expect(window.notice).toBeNull();
 
-    disk.choose = file('Cells.op');
+    const cells = (disk.choose = file('Cells.op'));
     window.save();
     await soon();
     disk.writes[0]!.works();
     await soon();
-    window.showNotice('Only some of “Cells.op” is saved.', { saveTo: disk.choose });
-    window.showNotice('What is on the clipboard cannot be pasted.', NOT_OF_KEEPING);
+    // Said when nothing has changed since, they are not shown.
+    window.showNotice('Only some of “Cells.op” is saved.', { changedSince: cells });
+    expect(window.notice).toBeNull();
+    window.duplicatePage();
+    window.showNotice('Only some of “Cells.op” is saved.', { changedSince: cells });
+    expect(window.notice).toBe('Only some of “Cells.op” is saved.');
     window.save();
     await soon();
     disk.writes[1]!.works();
     await soon();
-    // A notice of something else, which replaced it, is left.
-    expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
-    window.showNotice('Only some of “Cells.op” is saved.', { saveTo: disk.choose });
-    // A save to another file that works leaves them: that file is not the one they are of.
-    const kept = disk.choose;
-    window.save();
-    disk.choose = file('Copy.op');
+    expect(window.notice).toBeNull();
+
+    // A Save As elsewhere that works: the lesson is kept there, all of it.
+    window.duplicatePage();
+    window.showNotice('Only some of “Cells.op” is saved.', { changedSince: cells });
+    const copy = (disk.choose = file('Copy.op'));
     window.saveAs();
     await soon();
-    disk.writes[3]!.works();
-    await soon();
-    expect([window.notice, window.file]).toEqual(['Only some of “Cells.op” is saved.', disk.choose]);
+    expect(window.notice).toBe('Only some of “Cells.op” is saved.');
     disk.writes[2]!.works();
     await soon();
-    expect([window.notice, window.file, disk.writes[2]!.to]).toEqual([null, disk.choose, kept]);
+    expect([window.notice, window.file, window.isDirty]).toEqual([null, copy, false]);
+
+    // The change undone: the lesson is as its file holds it. Changed again, the words are not said again.
+    window.duplicatePage();
+    window.showNotice('Only some of “Copy.op” is saved.', { changedSince: copy });
+    window.undo();
+    expect([window.notice, window.isDirty]).toEqual([null, false]);
+    window.redo();
+    expect([window.notice, window.isDirty]).toEqual([null, true]);
   });
 
-  it('on where the lesson is kept, as that it is kept nowhere, is taken away by the next change to the lesson, and other words are not', () => {
+  it('on where the lesson is kept, as that it is kept nowhere, stays through a change to the lesson and the undoing of it, and goes as a Save As for the lesson is given its file', async () => {
     const window = session();
-    window.showNotice('“Cells” in this window is no longer kept in Google Drive.', { kept: null });
+    const disk = hands(window);
+    window.showNotice('“Cells” in this window is no longer kept in Google Drive. Save will ask where to keep this lesson.', { kept: null });
     window.duplicatePage();
-    expect(window.notice).toBeNull();
-    window.showNotice('“Cells” in this window is no longer kept in Google Drive.', { kept: null });
     window.undo();
+    expect(window.notice).toBe('“Cells” in this window is no longer kept in Google Drive. Save will ask where to keep this lesson.');
+    disk.choose = file('Cells.op');
+    window.saveAs();
+    await soon();
+    // The file is being written: Save would go into it now, and ask nothing.
     expect(window.notice).toBeNull();
-    window.showNotice('What is on the clipboard cannot be pasted.', NOT_OF_KEEPING);
-    window.duplicatePage();
-    expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
+    disk.writes[0]!.works();
+    await soon();
+    expect([window.notice, window.file]).toEqual([null, disk.choose]);
   });
 
   it('is nothing once another lesson is in the window', () => {

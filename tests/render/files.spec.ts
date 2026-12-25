@@ -622,6 +622,41 @@ test.describe('a save to this Mac that takes a while', () => {
     expect(await wordsOnDisk(page, 'Y.op')).toEqual(['One', 'Two']);
   });
 
+  test('that is said to be taking long is said so again when a notice that took its place is dismissed, if it has still not ended; and dismissed itself, it is not said again', async ({ page }) => {
+    await addText(page, 200, 150, 'One');
+    await setDisk(page, { saveAs: 'X.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await addText(page, 200, 300, 'Two');
+    const held = await holdNextWrite(page);
+    await page.clock.install();
+    await page.keyboard.press('Meta+s');
+    await page.waitForFunction(() => (window as unknown as { __held: { holding: boolean } }).__held.holding);
+    await page.clock.fastForward(10_500);
+    await expect(notice(page)).toContainText('“X.op” is taking a long time to save.');
+
+    // A Save As to another file, which the Mac refuses: that it failed is said in place of the other.
+    await page.evaluate(() => {
+      const createWritable = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function () {
+        FileSystemFileHandle.prototype.createWritable = createWritable;
+        throw new DOMException('The disk is full.', 'QuotaExceededError');
+      };
+    });
+    await setDisk(page, { saveAs: 'Y.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect(notice(page)).toContainText('“Y.op” could not be saved.');
+    const dismiss = page.getByRole('alert').getByRole('button', { name: 'Dismiss' });
+    await dismiss.click();
+    await expect(notice(page)).toContainText('“X.op” is taking a long time to save.');
+    await dismiss.click();
+    await expect(notice(page)).toHaveCount(0);
+    await held.release();
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+    expect(await wordsOnDisk(page, 'X.op')).toEqual(['One', 'Two']);
+  });
+
   // Turns were once kept for each handle the browser gave, and the browser gives a new one each time a file is chosen.
   for (const again of ['Save', 'Save As'] as const) {
     test(`to a new file, with ${again} pressed while it is still being written: ${again === 'Save' ? 'the lesson is on its way to that file, so nothing more is asked, and one more save follows into it' : 'the same file chosen again is the same file, and its save follows the one under way'}`, async ({ page }) => {

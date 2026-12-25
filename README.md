@@ -814,16 +814,25 @@ never meets it.
   happened and what the teacher can do. It goes when a save to that place works, when a save
   anywhere else that was pressed after it works, and when that lesson leaves the window. A Save
   window that could not be shown is told in the same way, in words that say which save was not
-  made. A notice of where the lesson is kept, or of what Save will do with it, goes when what it
-  says stops being so, and not before. Such a notice says one of four things: that the lesson is
-  saved in a place, as "is saved in Google Drive"; that it is kept nowhere, so that Save will ask
-  where; that it is not kept in a file that was made of it; or that it is kept in a place and
-  not saved there, so that Save will write it there, as of work another window left, or of a
-  save that Google's sign-in stopped. What makes one untrue is a save that works, or the add-on,
-  putting the lesson somewhere other than the notice says, whenever that save was pressed; for
-  "is saved", its file being written with anything but the lesson as it stands; and for "not
-  saved there", a save of the lesson there that works. A save that leaves it true leaves it. The
-  first three also go at the next change to the lesson. What the app or an add-on puts in the
+  made. A notice of where the lesson is kept, or of what Save will do with it, shows while what
+  it says is so and goes exactly when it stops being so. Such a notice says one of five things:
+  that the lesson is saved in a place, as "is saved in Google Drive"; that it is kept nowhere,
+  so that Save will ask where; that it is not kept in a file that was made of it; that it is
+  kept in a place and not saved there, so that Save will write it there, as of work another
+  window left, or of a save that Google's sign-in stopped; or that it is saved in a place as it
+  was, and has been changed since. "Is saved" goes when the lesson is changed, or its file is
+  written with anything but the lesson as it stands. "Kept nowhere: Save will ask where" goes
+  when the lesson is kept somewhere, and as soon as a save that will keep it has its place and
+  is being written, since Save would then go there and ask nothing; said at such a time it is
+  not shown, and if that save fails, that it failed is what is said. "Not saved there" goes
+  when a save of the lesson there works. "Changed since" goes when nothing is unsaved any
+  longer: when a save has all of it, or the changes are undone. Each of the last three also
+  goes when a save that works, or the add-on, puts the lesson somewhere else, whenever that
+  save was pressed. A change to the lesson takes none of them away while it is still so, and
+  neither does a save that leaves it so; the teacher can dismiss any notice, and one that has
+  gone is not said again by itself, though it come to be so again. The one exception is a
+  write that is taking long: if other words took the place of that notice and then go or are
+  dismissed while the write has still not ended, it is said again. What the app or an add-on puts in the
   notice bar is said through one door, `Session.showNotice`, which does not compile without what
   the words say of keeping, or that they say nothing of it; the only other words shown there are
   the rule's own, of a save that failed or is taking long. (The Settings screen and the library
@@ -837,11 +846,8 @@ never meets it.
   sentence of keeping only by a list of words, and it does not see words that come from an
   error's message or are worked out as the app runs. What an add-on says that is so only while
   it is on, as words that name its items in the File menu or say that it is opening a lesson,
-  goes when the add-on is turned off. Two notices are known to stay while untrue and
-  await a decision: "What has changed since is not saved yet" once everything is saved, and
-  "Save will ask where to keep this lesson" while a save that will keep it is being written, as
-  with "Save will keep it as a new file" of a linked lesson that was not opened
-  (`AWAITING_THE_OWNER` in `tests/unit/saving/world.ts`). If
+  goes when the add-on is turned off. The random runs of the rule check after every step that no notice of this kind shows
+  while untrue, and excuse none. If
   another lesson is in the window by the time a slow save fails, only what happened is said.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and

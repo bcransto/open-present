@@ -1,3 +1,5 @@
+import type { OfKeeping } from '../saving/rule';
+
 /**
  * A place a lesson is kept that is not a file on this Mac.
  *
@@ -77,10 +79,13 @@ export type KeepNew = () => Promise<NewPlace | null>;
  */
 export class ElsewhereError extends Error {
   readonly advice: string;
+  /** What the words say of where the lesson is kept, if they say something of it: they are then shown while that is so, and are no notice that a save failed. */
+  readonly of?: OfKeeping<object>;
 
-  constructor(message: string, advice = '') {
+  constructor(message: string, advice = '', of?: OfKeeping<object>) {
     super(message);
     this.name = 'ElsewhereError';
     this.advice = advice;
+    this.of = of;
   }
 }

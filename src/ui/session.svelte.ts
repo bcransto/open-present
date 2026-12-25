@@ -136,7 +136,7 @@ export class Session implements Workspace {
   /** Whether the lesson in the window is one that another window left, taken up as this window opened: see `leftByAnotherWindow`. */
   #leftByAnotherWindow = false;
   /** The rule of saving, which is told everything that happens to do with saving, and says what is to be done: see `#carryOut`. */
-  readonly #saving = new Saving<LessonDocument, Place, SavePoint>(this.#doc, null);
+  readonly #saving = new Saving<LessonDocument, Place, SavePoint>(this.#doc, null, this.#doc.savePoint, null);
   /** What the session saves to files on this Mac with, once the File menu has given it: `saveFilesWith`. */
   #hands: FileHands | null = null;
   /**
@@ -257,7 +257,7 @@ export class Session implements Workspace {
     this.#selection = [];
     this.#coverEdge = COVERS_ALL;
     // Whatever was said was said of the lesson that has left, and whatever was to be saved of it is let go.
-    this.#carryOut(this.#saving.on({ is: 'opened', lesson: this.#doc, kept: this.#file ?? this.#elsewhere }));
+    this.#carryOut(this.#saving.on({ is: 'opened', lesson: this.#doc, kept: this.#file ?? this.#elsewhere, at: this.#doc.savePoint, saved: this.#doc.isDirty ? null : { at: this.#doc.savePoint } }));
     // Every lesson opens with its page fitted. The zoom is no part of a lesson, and is kept nowhere.
     this.#zoom = FITTED;
     this.#revision++;
@@ -431,7 +431,7 @@ export class Session implements Workspace {
    */
   async #write(write: WriteNumber, place: Place): Promise<void> {
     const lesson = this.#doc;
-    let how: { worked: true; as?: Elsewhere } | { worked: false; message: string; advice?: string };
+    let how: { worked: true; as?: Elsewhere } | { worked: false; message: string; advice?: string; of?: OfKeeping<Place> };
     let after: Saved | undefined;
     try {
       const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(place.name) }, assets: this.assets });
@@ -450,7 +450,8 @@ export class Session implements Workspace {
       // An error written for the teacher says what happened, and what they can do about it: `DiskError`, `ElsewhereError`.
       const advice = error instanceof Error ? (error as { advice?: unknown }).advice : undefined;
       if (typeof advice !== 'string') console.error(error);
-      how = typeof advice === 'string' ? { worked: false, message: (error as Error).message, advice } : { worked: false, message: `“${place.name}” could not be saved.` };
+      const of = (error as { of?: OfKeeping<Place> }).of;
+      how = typeof advice === 'string' ? { worked: false, message: (error as Error).message, advice, of } : { worked: false, message: `“${place.name}” could not be saved.` };
     }
     this.#carryOut(this.#saving.on({ is: 'ended', write, how, at: this.#doc.savePoint }));
     const into = how.worked ? (how.as ?? place) : null;
@@ -1452,8 +1453,8 @@ export class Session implements Workspace {
     const doc = this.#doc;
     let point = doc.savePoint;
     return doc.subscribe(() => {
-      // The rule of saving is told of a change to the lesson, since some of what the teacher is told is said only until one.
-      if (doc.savePoint !== point) this.#carryOut(this.#saving.on({ is: 'changed' }));
+      // The rule of saving is told of a change to the lesson, since some of what the teacher is told is so only of the lesson as it stood.
+      if (doc.savePoint !== point) this.#carryOut(this.#saving.on({ is: 'changed', at: doc.savePoint }));
       point = doc.savePoint;
       // A change, or the undoing of one, can add a page, take away the page in
       // view, or move it. Which page is then shown is the model's to say.

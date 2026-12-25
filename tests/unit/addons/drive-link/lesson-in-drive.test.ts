@@ -535,7 +535,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     await all.session.saving;
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive as it was when it was sent. What has changed since is not saved yet.']);
     // The next save to the file makes that untrue, and no save to anywhere else does.
-    expect(all.session.noticesAbout).toEqual([{ saveTo: all.session.elsewhere }]);
+    expect(all.session.noticesAbout).toEqual([{ changedSince: all.session.elsewhere }]);
   });
 
   it('is not saved, and the page does not go to Google again, when Drive will not take the new sign-in either: the teacher is told to save again', async () => {

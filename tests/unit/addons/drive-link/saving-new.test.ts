@@ -89,7 +89,7 @@ describe('a lesson saved as a new file in Drive', () => {
     await save();
     expect(all.session.notices.at(-1)).toBe('“Plants.op” is saved in Google Drive, in “Science”, as it was when it was sent. What has changed since is not saved yet.');
     // The next save to the new file makes that untrue. That the save is on its way is replaced by how it ended, and is no save's to take away.
-    expect(all.session.noticesAbout).toEqual([null, { saveTo: all.session.elsewhere }]);
+    expect(all.session.noticesAbout).toEqual([null, { changedSince: all.session.elsewhere }]);
   });
 
   it('is not made if the teacher closes the question of what to call it, or chooses no folder', async () => {

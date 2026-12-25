@@ -64,10 +64,10 @@ export const WORDS = {
     text: folder === undefined ? `“${place.name}” is saved in Google Drive.` : `“${place.name}” is saved in Google Drive, in “${folder}”.`,
     of: { kept: place },
   }),
-  /** The lesson is kept in its Drive file, which holds it as it was before it was last changed. That some of it is not saved yet is so until the next save to the file. */
+  /** The lesson is kept in its Drive file, which holds it as it was before it was last changed. That some of it is not saved yet is so until the file holds it as it stands, or it is kept elsewhere. */
   savedAsSent: (place: Elsewhere, folder?: string): Told => ({
     text: `${folder === undefined ? `“${place.name}” is saved in Google Drive` : `“${place.name}” is saved in Google Drive, in “${folder}”,`} as it was when it was sent. What has changed since is not saved yet.`,
-    of: { saveTo: place },
+    of: { changedSince: place },
   }),
   /** The add-on was turned off, and the lesson is kept nowhere. */
   keptNoLonger: (name: string): Told => ({

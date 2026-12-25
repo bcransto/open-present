@@ -233,7 +233,7 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
         // A place a notice is of is the session's own name for it: where the lesson is kept, or an add-on's place.
         const here = (session.file ?? session.elsewhere)!;
         const mine =
-          of === NOT_OF_KEEPING ? of : 'kept' in of ? { kept: of.kept === null ? null : here } : 'notKept' in of ? { notKept: placeCalled(of.notKept as string) } : 'notSavedIn' in of ? { notSavedIn: here } : { saveTo: here };
+          of === NOT_OF_KEEPING ? of : 'kept' in of ? { kept: of.kept === null ? null : here } : 'notKept' in of ? { notKept: placeCalled(of.notKept as string) } : 'notSavedIn' in of ? { notSavedIn: here } : { changedSince: here };
         session.showNotice(text, mine, whileThere ? SAYER : undefined);
       },
       // Long enough for a write to this Mac to be said to be taking long.

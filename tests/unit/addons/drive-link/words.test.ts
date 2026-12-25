@@ -4,7 +4,7 @@ import type { Told } from '../../../../src/addons/drive-link/telling';
 import type { OfKeeping } from '../../../../src/saving/rule';
 import type { Elsewhere } from '../../../../src/ui/elsewhere';
 import { firstWrongOf, seeds } from '../../saving/runs';
-import { AWAITING_THE_OWNER, play, ruled } from '../../saving/world';
+import { play, ruled } from '../../saving/world';
 import type { Place, Sentences } from '../../saving/world';
 
 /**
@@ -54,13 +54,13 @@ describe('what the Drive add-on says of where a lesson is kept', () => {
 
   for (const [n, way] of WAYS.entries()) {
     it(`is taken away when it is so no longer, and not before, through five thousand runs of whatever a teacher and the places can do (${Object.values(way).join(', ')}; way ${n + 1})`, async () => {
-      expect(await firstWrongOf(playedFrom, 5000, (steps) => play(steps, ruled, AWAITING_THE_OWNER, said(way)))).toBeNull();
+      expect(await firstWrongOf(playedFrom, 5000, (steps) => play(steps, ruled, said(way)))).toBeNull();
     }, 30_000 * playedFrom.length);
   }
 
   // The judging has teeth: these are the words as they were when they stayed on screen after a Save As to this Mac.
-  it('is found out when a sentence is said to be of something other than it says: work another window left, said as if only a save to Drive could make it untrue', async () => {
-    const asItWas = { ...WORDS, leftByAnotherWindow: (place: Elsewhere): Told => ({ text: WORDS.leftByAnotherWindow(place).text, of: { saveTo: place } }) };
-    expect(await firstWrongOf([1, 2, 3], 5000, (steps) => play(steps, ruled, AWAITING_THE_OWNER, said(WAYS[0]!, asItWas)))).toMatch(/^P6: the teacher is told “This is “.*” with changes that were not saved, as another window left it/);
+  it('is found out when a sentence is said to be of something other than it says: work another window left, said as if a save that left some of it unsaved would leave it so', async () => {
+    const asItWas = { ...WORDS, leftByAnotherWindow: (place: Elsewhere): Told => ({ text: WORDS.leftByAnotherWindow(place).text, of: { changedSince: place } }) };
+    expect(await firstWrongOf([1, 2, 3], 5000, (steps) => play(steps, ruled, said(WAYS[0]!, asItWas)))).toMatch(/^P6: .*with changes that were not saved, as another window left it/);
   }, 90_000);
 });
