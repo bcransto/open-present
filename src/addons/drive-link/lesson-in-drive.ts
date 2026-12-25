@@ -95,6 +95,10 @@ export class LessonInDrive {
     if (!file) return;
     session.keepElsewhere(this.keptIn(file));
     this.#showInAddress();
+    // Work that another window left is not what the teacher did here, and Drive may have moved on since: they are told what it is.
+    if (session.leftByAnotherWindow) {
+      session.showNotice(`This is “${file.name}” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.`);
+    }
   }
 
   /** Puts the link of the window's Drive file in the address, when a lesson becomes the file's. */

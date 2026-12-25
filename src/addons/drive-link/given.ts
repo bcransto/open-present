@@ -22,6 +22,8 @@ export interface WindowLesson {
   readonly elsewhere: Elsewhere | null;
   /** What the lesson says of where it is kept elsewhere, whether or not anything keeps it there now. */
   readonly keptElsewhere: KeptElsewhere | null;
+  /** True if the lesson is one another window, now gone, left behind, which this window took up as it opened. */
+  readonly leftByAnotherWindow: boolean;
   readonly keepNew: KeepNew | null;
   showNotice(message: string): void;
   dismissNotice(): void;

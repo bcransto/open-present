@@ -1419,6 +1419,104 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await expect(boxes(later)).toHaveCount(0);
   });
 
+  test('an older unsaved copy that another window left is not brought into a window that has the lesson saved, when that window is only reloaded; a window opened for the lesson afresh takes it up, and says so', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Stale work');
+    await changesStored(page);
+    // A second window opens the lesson, adds to it and saves, and the first is then closed with its work unsaved.
+    const second = await context.newPage();
+    await fakeDisk(second);
+    const asked = questions(second);
+    await second.goto(link(id));
+    await expect(lessonName(second)).toHaveText('Cells');
+    await addText(second, 200, 400, 'Saved from B');
+    await second.keyboard.press('Meta+s');
+    await expect(lessonState(second)).toHaveCount(0);
+    expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'Saved from B']);
+    await page.close();
+
+    await second.reload();
+    await expect(boxes(second)).toHaveText(['Kinetic energy', 'Saved from B']);
+    await expect(lessonState(second)).toHaveCount(0);
+    await expect(notice(second)).toHaveCount(0);
+    expect(asked.asked).toEqual([]);
+
+    // The unsaved work is not lost: a window opened for the lesson afresh has it, and is told what it is.
+    const third = await context.newPage();
+    await fakeDisk(third);
+    const asking = questions(third);
+    await third.goto(link(id));
+    await expect(boxes(third)).toHaveText(['Kinetic energy', 'Stale work']);
+    await expect(lessonState(third)).toHaveText('Edited');
+    await expect(notice(third)).toHaveText(
+      'This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.',
+    );
+    await third.keyboard.press('Meta+s');
+    await expect.poll(() => asking.asked).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
+  });
+
+  test('a window opened for one Drive lesson does not take up the unsaved copy of another Drive lesson, which a window opened plainly then has, and is told what it is', async ({ page, context }) => {
+    const cells = inDrive('Cells.op');
+    const plants = inDrive('Plants.op');
+    await openLinked(page, cells);
+    await addText(page, 200, 300, 'Unsaved work');
+    await changesStored(page);
+    await page.close();
+
+    const forPlants = await context.newPage();
+    await fakeDisk(forPlants);
+    const asked = questions(forPlants);
+    await forPlants.goto(link(plants));
+    await expect(lessonName(forPlants)).toHaveText('Plants');
+    await expect(boxes(forPlants)).toHaveText('Kinetic energy');
+    await expect(lessonState(forPlants)).toHaveCount(0);
+    expect(asked.asked).toEqual([]);
+
+    const plain = await context.newPage();
+    await fakeDisk(plain);
+    await plain.goto('./');
+    await expect(boxes(plain)).toHaveText(['Kinetic energy', 'Unsaved work']);
+    await expect(lessonName(plain)).toHaveText('Cells');
+    await expect(notice(plain)).toHaveText('This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.');
+    // Told once: a reload of that window has the lesson as its own, and says nothing.
+    await plain.reload();
+    await expect(boxes(plain)).toHaveText(['Kinetic energy', 'Unsaved work']);
+    await expect.poll(() => new URL(plain.url()).search).toBe(`?drive_id=${cells}`);
+    await expect(notice(plain)).toHaveCount(0);
+  });
+
+  test('a window opened for a Drive lesson that takes up its unsaved copy still leaves the next lesson another window left, saved on this Mac, for a window opened plainly', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    // First a lesson made from a PDF and saved on this Mac, in a window that is closed.
+    await page.goto('./');
+    await importPdf(page, 'Energy.pdf', buildPdf([{ width: 612, height: 792, gray: 0.9 }]));
+    await expect(page.locator('canvas.op-background')).toBeVisible();
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.dirty, copy.fileName])).toEqual([[false, 'Energy.op']]);
+    await page.close();
+    // Then a Drive lesson with changes, in a window that is closed after it.
+    const first = await context.newPage();
+    await fakeDisk(first);
+    await first.goto(link(id));
+    await expect(lessonName(first)).toHaveText('Cells');
+    await addText(first, 200, 300, 'Unsaved work');
+    await expect.poll(async () => (await storedCopies(first)).some((copy) => copy.lessonJson.includes('Unsaved work'))).toBe(true);
+    await first.close();
+
+    const again = await context.newPage();
+    await fakeDisk(again);
+    await again.goto(link(id));
+    await expect(boxes(again)).toHaveText(['Kinetic energy', 'Unsaved work']);
+
+    const plain = await context.newPage();
+    await fakeDisk(plain);
+    await plain.goto('./');
+    await expect(lessonName(plain)).toHaveText('Energy');
+    await expect(plain.locator('canvas.op-background')).toBeVisible();
+  });
+
   test('of two copies of a Drive lesson left with changes, the window opened for that lesson takes the newer, and the older is kept for another window', async ({ page, context }) => {
     const id = inDrive('Cells.op');
     await openLinked(page, id);

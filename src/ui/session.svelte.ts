@@ -113,6 +113,7 @@ export class Session implements Workspace {
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
   #elsewhere = $state.raw<Elsewhere | null>(null);
   #whenSaved: (() => void) | null = null;
+  #leftByAnotherWindow = false;
   /** How many times a save has been asked for in this window: each takes the next number, so a later press has a later one. */
   #saves = 0;
   /** The number of the save that last put the lesson where it is kept, or one more than the last save readied before it was put there some other way: see `#isLatestChoice`. */
@@ -215,6 +216,7 @@ export class Session implements Workspace {
       handle?: FileSystemFileHandle | null;
       elsewhere?: Elsewhere | null;
       keptElsewhere?: KeptElsewhere | null;
+      leftByAnotherWindow?: boolean;
       pageIndex?: number;
       mode?: Mode;
     } = {},
@@ -228,6 +230,7 @@ export class Session implements Workspace {
     this.#ignoringLocks = false;
     this.#file = source.handle ?? null;
     this.#elsewhere = source.handle ? null : (source.elsewhere ?? null);
+    this.#leftByAnotherWindow = source.leftByAnotherWindow === true;
     const said = source.handle || this.#elsewhere ? null : (source.keptElsewhere ?? null);
     this.#saidKeptElsewhere = said && (() => said);
     this.#pageIds = file.lesson.pages.map((page) => page.id);
@@ -249,6 +252,15 @@ export class Session implements Workspace {
   /** Where the lesson is kept instead of in a file on this Mac, or `null` if it is kept in a file or nowhere yet. */
   get elsewhere(): Elsewhere | null {
     return this.#elsewhere;
+  }
+
+  /**
+   * True if the lesson in the window is one that another window, now gone, left behind with its changes, and
+   * that this window took up as it opened. It was not the teacher's own doing in this window, so whatever
+   * takes the lesson up may want to say what it is.
+   */
+  get leftByAnotherWindow(): boolean {
+    return this.#leftByAnotherWindow;
   }
 
   /**

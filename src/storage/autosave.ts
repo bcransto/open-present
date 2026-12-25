@@ -57,6 +57,17 @@ export interface Snapshot {
 export interface Restored {
   snapshot: Snapshot;
   assets: AssetMap;
+  /** True if the lesson is one that another window, now gone, left behind, and not this window's own from before a reload. */
+  leftByAnother: boolean;
+}
+
+/** What a window is, to whatever decides which lesson it takes up. */
+export interface WindowOpened {
+  /**
+   * True for a window that has only now been opened. False for one that was reloaded, or that Chrome brought
+   * back with its tab: such a window has shown a lesson before, and what it showed was its own.
+   */
+  afresh: boolean;
 }
 
 function request<T>(pending: IDBRequest<T>): Promise<T> {
@@ -98,16 +109,19 @@ function holdLock(name: string): Promise<boolean> {
  * This window's id. It is kept in session storage, so it survives a reload
  * and is gone when the window closes. The lock says the window is alive.
  */
-async function claimWindowId(): Promise<string> {
+async function claimWindowId(): Promise<{ id: string; afresh: boolean }> {
   let id = sessionStorage.getItem(WINDOW_ID_KEY);
+  // A window that has an id from before has been here before. One that takes another's copy of an id has not.
+  let afresh = id === null;
   for (;;) {
     id ??= crypto.randomUUID();
     if (await holdLock(WINDOW_LOCK + id)) break;
     // A duplicated tab starts with a copy of the first one's id. Take another.
     id = null;
+    afresh = true;
   }
   sessionStorage.setItem(WINDOW_ID_KEY, id);
-  return id;
+  return { id, afresh };
 }
 
 export class Autosave {
@@ -130,14 +144,16 @@ export class Autosave {
    * Opens the store and finds this window's lesson. Rejects if the browser's storage cannot be used.
    *
    * @param adopts for a window with no lesson of its own stored: which of the lessons that windows now gone
-   *   left behind it may take up. It takes the latest of those.
+   *   left behind it may take up, given what kind of window it is. It takes the latest of those.
    */
-  static async start(adopts: (left: Snapshot) => boolean): Promise<Autosave> {
+  static async start(adopts: (left: Snapshot, window: WindowOpened) => boolean): Promise<Autosave> {
     const database = await openDatabase();
-    const windowId = await claimWindowId();
+    const { id: windowId, afresh } = await claimWindowId();
 
-    // One window at a time decides which abandoned slot it takes.
-    const snapshot = await navigator.locks.request(ADOPTION_LOCK, () => claimSlot(database, windowId, adopts));
+    // One window at a time decides which abandoned slot it takes. The lock matters: which windows are alive is
+    // found out before the slots are read, and a window that started meanwhile must not be taken for one that has gone.
+    const claimed = await navigator.locks.request(ADOPTION_LOCK, () => claimSlot(database, windowId, (left) => adopts(left, { afresh })));
+    const snapshot = claimed?.snapshot ?? null;
 
     const assets: AssetMap = new Map();
     if (snapshot) {
@@ -149,7 +165,7 @@ export class Autosave {
     }
 
     const stored = await request(database.transaction(ASSETS).objectStore(ASSETS).getAllKeys());
-    return new Autosave(database, windowId, new Set(stored.map(String)), snapshot ? { snapshot, assets } : null);
+    return new Autosave(database, windowId, new Set(stored.map(String)), snapshot ? { snapshot, assets, leftByAnother: claimed!.leftByAnother } : null);
   }
 
   /** Stores this window's lesson, replacing what was stored before. */
@@ -189,7 +205,7 @@ export class Autosave {
  * if it has one (a reload), otherwise the newest slot whose window is gone
  * that this window may adopt.
  */
-async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left: Snapshot) => boolean): Promise<Snapshot | null> {
+async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left: Snapshot) => boolean): Promise<{ snapshot: Snapshot; leftByAnother: boolean } | null> {
   const alive = new Set((await navigator.locks.query()).held?.map((lock) => lock.name));
 
   const transaction = database.transaction([SLOTS, ASSETS], 'readwrite');
@@ -202,6 +218,7 @@ async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left:
   const all = keys.map((key, index) => ({ key, snapshot: records[index]! }));
 
   let mine = all.find((slot) => slot.key === windowId)?.snapshot ?? null;
+  let leftByAnother = false;
   const kept = new Set<string>();
   const abandoned = all
     .filter((slot) => slot.key !== windowId && !alive.has(WINDOW_LOCK + slot.key))
@@ -213,6 +230,7 @@ async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left:
     const taken = abandoned.find((slot) => adopts(slot.snapshot));
     if (taken) {
       mine = taken.snapshot;
+      leftByAnother = true;
       slots.put(mine, windowId);
       slots.delete(taken.key);
       kept.add(windowId);
@@ -243,5 +261,5 @@ async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left:
   }
 
   await done;
-  return mine;
+  return mine && { snapshot: mine, leftByAnother };
 }

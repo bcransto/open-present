@@ -379,6 +379,17 @@ describe('a save, which is of the lesson and to the place that Save was pressed 
   });
 });
 
+describe('a lesson that another window left behind', () => {
+  it('is known for one while it is the lesson in the window, and no longer once another lesson is', () => {
+    const window = session();
+    expect(window.leftByAnotherWindow).toBe(false);
+    window.open({ lesson: window.lesson, assets: new Map() }, { unsaved: true, leftByAnotherWindow: true });
+    expect(window.leftByAnotherWindow).toBe(true);
+    window.open({ lesson: { ...window.lesson, title: 'Another' }, assets: new Map() });
+    expect(window.leftByAnotherWindow).toBe(false);
+  });
+});
+
 describe('saves to one place', () => {
   it('take turns: one asked for while another is under way begins when that one is over', async () => {
     const window = session();

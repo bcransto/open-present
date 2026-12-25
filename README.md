@@ -714,9 +714,12 @@ the window is then saved as a lesson kept nowhere is, its link is taken out of t
 is its Drive file's again when the add-on is next on. A lesson that an add-on keeps says for itself
 where it is kept, in what the browser stores of it, and only the add-on that wrote that reads it.
 A window opened for an add-on's lesson, as by a link, shows that lesson. If a window that has gone
-left that very lesson with changes, the window takes it up, changes and all: a teacher whose Mac
-restarted, and who opens the lesson from Drive again, finds their unsaved work in it. Any other
-lesson that another window left waits for a window opened plainly. Add-ons start once
+left that very lesson with changes, a window newly opened for it takes it up, changes and all: a
+teacher whose Mac restarted, and who opens the lesson from Drive again, finds their unsaved work
+in it, and is told what it is, that Drive's copy may be newer, and that Save will ask before
+replacing it. A window that already had the lesson, and is only reloaded, takes up nothing: it
+shows the lesson as it was saved. Any other lesson that another window left waits for a window
+opened plainly. Add-ons start once
 the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
 for good, delete its folder and its lines in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
 Epson projector, which is for one classroom's setup, and one for lessons kept in Google Drive.

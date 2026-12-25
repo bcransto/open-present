@@ -49,6 +49,7 @@ export type AddonSession = Pick<
   | 'file'
   | 'elsewhere'
   | 'keptElsewhere'
+  | 'leftByAnotherWindow'
   | 'open'
   | 'keepElsewhere'
   | 'leaveElsewhere'
@@ -108,15 +109,17 @@ const ADDONS: readonly Run.Listed<AddonSession, AddonScreen>[] = [
 /**
  * Says which of the lessons that windows now gone left behind this window may take up as it starts. A window
  * opened plainly takes up any. A window opened for an add-on's lesson, as by a link to one (`Listed.wanted`),
- * is for that lesson: it takes up only a lesson that is that very one, as the add-on says, and leaves any
- * other for a window opened plainly.
+ * is for that lesson. If it has only now been opened, it takes up a lesson that is that very one, as the
+ * add-on says: the teacher's unsaved work on the lesson they are opening. It leaves any other for a window
+ * opened plainly. And a window that has shown the lesson before, and is only reloaded, takes up none: it has
+ * the lesson as it was saved, and work that another window left would come into it unasked and unexplained.
  *
  * @returns asked of what a stored lesson says of where it is kept, which is `null` for one kept in a file or nowhere
  */
-export function lessonsTakenUp(): (kept: KeptElsewhere | null) => boolean {
+export function lessonsTakenUp(): (kept: KeptElsewhere | null, window: { afresh: boolean }) => boolean {
   const openedFor = ADDONS.filter((listed) => listed.possible() && listed.wanted?.() === true);
   if (openedFor.length === 0) return () => true;
-  return (kept) => kept !== null && openedFor.some((listed) => listed.opensLessonKept?.(kept) === true);
+  return (kept, window) => kept !== null && window.afresh && openedFor.some((listed) => listed.opensLessonKept?.(kept) === true);
 }
 
 /** The app, as much as is needed to offer add-ons and to run them. */

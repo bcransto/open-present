@@ -100,6 +100,7 @@ export interface FakeLesson extends WindowLesson {
   /** What the lesson was stored with, to say where it is kept, when nothing keeps it there now: as it comes back after a reload. */
   said: KeptElsewhere | null;
   keepNew: KeepNew | null;
+  leftByAnotherWindow: boolean;
   /** Which lesson is in the window: a test puts another object here for another lesson put there, as by New Lesson. */
   inWindow: object;
   /** Whether it is one this version cannot save. */
@@ -130,6 +131,7 @@ export function fakeLesson(): FakeLesson {
       return lesson.elsewhere?.kept ?? lesson.said;
     },
     keepNew: null,
+    leftByAnotherWindow: false,
     inWindow: {},
     cannotSave: false,
     changedSince: false,
