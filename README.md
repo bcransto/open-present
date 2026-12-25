@@ -759,7 +759,11 @@ never meets it.
   no screen, no disk and no Drive: it is told what happened and answers with what is to be done,
   and the session, the File menu and the add-on only carry that out. Its contract is written at
   its head, and a test plays it through twenty thousand runs made at random and checks the
-  contract after every step (`tests/unit/saving`). The app's own code is played in the same way,
+  contract after every step (`tests/unit/saving`). The runs are made from a seed that is new
+  every time the tests run, so that they do not pass by the luck of one seed. A run that fails
+  is cut down and printed with its seed; `SAVING_SEED=` that seed plays it again, and
+  `SAVING_SEEDS=200` plays two hundred new seeds, for a long search. What a search finds becomes
+  a named case, which is played every time. The app's own code is played in the same way,
   against the same contract: the session, the File menu, what reaches the disk and what stores
   the lesson in the browser, with stand-ins only for the browser's own windows, file handles and
   storage, and in one of its runs the Drive add-on's own keeping of a lesson in a Drive file

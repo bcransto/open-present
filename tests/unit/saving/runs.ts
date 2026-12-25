@@ -47,8 +47,31 @@ async function shortest(steps: Step[], goesWrong: (steps: Step[]) => Promise<boo
 
 const written = (steps: Step[]): string => steps.map((step) => JSON.stringify(step)).join('\n  ');
 
-/** Plays so many runs, and gives the first that goes wrong, cut down, with what went wrong in it. */
-export async function firstWrong(runs: number, seed: number, playing: (steps: Step[]) => Promise<string | null> = play, aStepOf: (random: () => number) => Step = aStep): Promise<string | null> {
+/**
+ * The seeds this run of the tests plays from. They are new every time, so that the tests do not pass by the
+ * luck of one seed: whatever some order of events breaks is found sooner or later, and is then a named case.
+ * `SAVING_SEED` gives the one seed to play, to see a failure again. `SAVING_SEEDS` gives how many new seeds to
+ * play, for a long search.
+ */
+export function seeds(): number[] {
+  const { SAVING_SEED, SAVING_SEEDS } = process.env;
+  if (SAVING_SEED) return [Number(SAVING_SEED)];
+  return Array.from({ length: Number(SAVING_SEEDS ?? 1) }, () => Math.floor(Math.random() * 2 ** 32));
+}
+
+/**
+ * Plays so many runs from each seed, and gives the first run that goes wrong, cut down, with what went wrong
+ * in it and the seed that found it.
+ */
+export async function firstWrongOf(playedFrom: number[], runs: number, playing: (steps: Step[]) => Promise<string | null> = play, aStepOf: (random: () => number) => Step = aStep): Promise<string | null> {
+  for (const seed of playedFrom) {
+    const wrong = await firstWrong(runs, seed, playing, aStepOf);
+    if (wrong !== null) return `${wrong}\n  found with SAVING_SEED=${seed}`;
+  }
+  return null;
+}
+
+async function firstWrong(runs: number, seed: number, playing: (steps: Step[]) => Promise<string | null>, aStepOf: (random: () => number) => Step): Promise<string | null> {
   const random = numbers(seed);
   for (let run = 0; run < runs; run++) {
     const steps = Array.from({ length: 8 + Math.floor(random() * 40) }, () => aStepOf(random));

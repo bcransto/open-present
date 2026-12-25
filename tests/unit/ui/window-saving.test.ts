@@ -16,7 +16,7 @@ import { Settings } from '../../../src/ui/settings.svelte';
 import { measureText } from '../../helpers/editing';
 import { answer, fakeTab } from '../addons/drive-link/stand-ins';
 import type { Answer } from '../addons/drive-link/stand-ins';
-import { aStep, firstWrong } from '../saving/runs';
+import { aStep, firstWrongOf, seeds } from '../saving/runs';
 import { play } from '../saving/world';
 import type { Asked, Lesson, Place, Step, Window } from '../saving/world';
 import { browser, fileOf, handleTo } from './this-mac';
@@ -261,6 +261,7 @@ function app(keepsNew: boolean, inDrive = false) {
 }
 
 describe('the app’s own saving, played at random in the world the rule of saving is played in', () => {
+  const playedFrom = seeds();
   /** @param waits whether time passes. It does not where the places are Drive's: Drive's own limits on silence are not the world's to play. */
   const stepFor = (keepsNew: boolean, waits = true) => (random: () => number): Step => {
     for (;;) {
@@ -272,16 +273,16 @@ describe('the app’s own saving, played at random in the world the rule of savi
   };
 
   it('keeps the contract through three thousand runs, with an add-on that keeps new lessons', async () => {
-    expect(await firstWrong(3000, 20261225, (steps) => play(steps, app(true)), stepFor(true))).toBeNull();
-  }, 120_000);
+    expect(await firstWrongOf(playedFrom, 3000, (steps) => play(steps, app(true)), stepFor(true))).toBeNull();
+  }, 120_000 * playedFrom.length);
 
   it('keeps the contract through three thousand runs, with no add-on, so that Save on a lesson kept nowhere asks for a file', async () => {
-    expect(await firstWrong(3000, 20261226, (steps) => play(steps, app(false)), stepFor(false))).toBeNull();
-  }, 120_000);
+    expect(await firstWrongOf(playedFrom, 3000, (steps) => play(steps, app(false)), stepFor(false))).toBeNull();
+  }, 120_000 * playedFrom.length);
 
   it('keeps the contract through two thousand runs, with the Drive add-on’s own keeping of a lesson in a Drive file, which is a new thing each time it is opened', async () => {
-    expect(await firstWrong(2000, 20261227, (steps) => play(steps, app(true, true)), stepFor(true, false))).toBeNull();
-  }, 120_000);
+    expect(await firstWrongOf(playedFrom, 2000, (steps) => play(steps, app(true, true)), stepFor(true, false))).toBeNull();
+  }, 120_000 * playedFrom.length);
 
   it('keeps it through: a Drive file opened as a lesson while the lesson before is still being sent to it, and saved: the two saves follow one another', async () => {
     const steps: Step[] = [{ a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'end', which: 0, worked: true }, { a: 'end', which: 0, worked: true }];

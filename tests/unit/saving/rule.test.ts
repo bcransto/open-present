@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Saving } from '../../../src/saving/rule';
-import { firstWrong } from './runs';
+import { firstWrongOf, seeds } from './runs';
 import { play } from './world';
 import type { Step } from './world';
 
@@ -17,9 +17,10 @@ import type { Step } from './world';
  */
 
 describe('the rule of saving', () => {
-  it('keeps its contract through twenty thousand runs of whatever a teacher and the places can do, in any order', async () => {
-    expect(await firstWrong(20_000, 20261225)).toBeNull();
-  });
+  const playedFrom = seeds();
+  it('keeps its contract through twenty thousand runs of whatever a teacher and the places can do, in any order, from a seed that is new each time', async () => {
+    expect(await firstWrongOf(playedFrom, 20_000)).toBeNull();
+  }, 30_000 * playedFrom.length);
 
   // Each is a run that once went wrong in the app, played here against the rule. They are also found by the random runs.
   const save: Step = { a: 'save' };
