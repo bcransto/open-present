@@ -5,7 +5,7 @@ import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, FakeGiven } from './stand-ins';
 
-const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true };
+const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false };
 /** What Drive says the file is, at a revision. */
 const inDrive = (revision: string, more: object = {}): Answer => answer(200, { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', headRevisionId: revision, ...more });
 const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
@@ -69,6 +69,22 @@ describe('a lesson kept in a Drive file', () => {
     expect(asked.filter((each) => each.method === 'PUT')).toEqual([]);
   });
 
+  it('is not sent to a file that is in Drive’s trash, which Drive would take it into: the teacher is told where the file is', async () => {
+    const { all, asked, save } = kept(inDrive('rev-1', { trashed: true }));
+    expect(await refused(save())).toBe('“Cells.op” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or choose File > Save to Google Drive to keep this lesson as a new file.');
+    expect(asked).toHaveLength(1);
+    expect(fileKept(all)).toEqual(FILE);
+  });
+
+  it('sent to a file that was put in the trash meanwhile is not called saved, and is known as Drive now has it, so the next saving asks nothing about it', async () => {
+    const { all, asked, save } = kept(inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), inDrive('rev-2', { trashed: true }), inDrive('rev-2', { trashed: true }));
+    expect(await refused(save())).toBe('“Cells.op” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash. Restore it in Drive, or choose File > Save to Google Drive to keep this lesson as a new file.');
+    expect(fileKept(all)).toMatchObject({ revision: 'rev-2' });
+    expect(await refused(save())).toContain('is in the trash in Google Drive, so it was not saved.');
+    expect(all.tab.questions).toEqual([]);
+    expect(asked).toHaveLength(4);
+  });
+
   it('is no longer the file’s once the window’s lesson is kept somewhere else: the address names the file no longer, and a saving then says so', async () => {
     const { all, lesson, asked, save } = kept();
     // As the add-on is told when the lesson comes to be kept in the file.
@@ -113,7 +129,7 @@ describe('what a lesson says of the Drive file it is kept in', () => {
   it('is read only if this add-on wrote it and it is a whole file', () => {
     expect(fileSaid({ by: 'drive-link', where: { file: FILE } })).toEqual(FILE);
     // Whether the teacher may save it is asked of Drive at each saving, so not known is taken for yes.
-    expect(fileSaid({ by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/zip' } } })).toEqual({ id: 'file-1', name: 'Cells.op', mimeType: 'application/zip', revision: null, canEdit: true });
+    expect(fileSaid({ by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/zip' } } })).toEqual({ id: 'file-1', name: 'Cells.op', mimeType: 'application/zip', revision: null, canEdit: true, trashed: false });
     for (const said of [null, { by: 'another-add-on', where: { file: FILE } }, { by: 'drive-link', where: null }, { by: 'drive-link', where: 'file-1' }, { by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op' } } }, { by: 'drive-link', where: { file: { ...FILE, id: 7 } } }]) {
       expect(fileSaid(said), JSON.stringify(said)).toBeNull();
     }

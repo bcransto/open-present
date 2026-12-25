@@ -749,6 +749,12 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   not work, the teacher is told the lesson was not saved, nothing is left to save it later, and the
   lesson is still the Drive file's, with its changes, so that Save can be pressed again. **Save
   As** puts the lesson in a file on this Mac, and from then on it is kept there and not in Drive.
+- **A file in Drive's trash.** Drive still serves a file that is in its trash, and still takes a
+  save over it. So the add-on asks Drive whether the file is there, each time it opens a lesson
+  and before each save. A lesson whose file is in the trash is not saved into it: the teacher is
+  told where the file is, the lesson stays marked Edited and stored in the browser, and they can
+  restore the file in Drive and save again, or keep the lesson as a new file with **File > Save
+  to Google Drive…**. A link to a file in the trash says so and opens nothing.
 - **A lesson with changes in the window.** A lesson from Drive is not opened over changes that are
   not saved without asking. If the teacher keeps them, the lesson from Drive waits, and **File >
   Open Linked Lesson** opens it when they are ready, as once the lesson in the window is saved on

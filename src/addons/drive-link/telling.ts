@@ -17,6 +17,9 @@ export function notSavedYet(name: string): string {
   return `“${name}” was not saved. Choose File > Save to try again. ${SAVE_AS}`;
 }
 
+/** What a teacher can do with a lesson whose Drive file is in the trash: it ends each notice that says so of a save. */
+export const OUT_OF_TRASH = 'choose File > Save to Google Drive to keep this lesson as a new file.';
+
 /** Tells the teacher of something that went wrong with Google's window, or with what followed it. */
 export function say(session: WindowLesson, error: unknown, otherwise: string): void {
   const known = error instanceof PickerError || error instanceof ElsewhereError;

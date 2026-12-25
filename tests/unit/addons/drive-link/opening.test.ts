@@ -7,7 +7,7 @@ import { blankLesson } from '../../../../src/model';
 import { answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, Asked, FakeGiven } from './stand-ins';
 
-const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true };
+const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false };
 /** What Drive says the file is, at a revision. */
 const inDrive = (revision: string, id = 'file-1'): Answer => answer(200, { id, name: 'Cells.op', mimeType: 'application/octet-stream', headRevisionId: revision });
 /** What is in the file. */
@@ -60,6 +60,14 @@ describe('a lesson opened from Drive', () => {
     opening.start('file-1');
     expect(JSON.parse(sentFor(all).get('state')!)).toEqual({ nonce: 'a-nonce', driveId: 'file-1' });
     expect(asked).toEqual([]);
+  });
+
+  it('that is in Drive’s trash is not fetched: the teacher is told where it is', async () => {
+    const { all, opening, asked } = signedIn(answer(200, { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', trashed: true }));
+    await opening.fromDrive('file-1', 'a-token', false);
+    expect(all.session.notices.at(-1)).toBe('“Cells.op” is in the trash in Google Drive. Restore it in Drive to open it here.');
+    expect(asked).toHaveLength(1);
+    expect(all.session.done).toEqual([]);
   });
 
   it('that is not a lesson by its name is not fetched', async () => {

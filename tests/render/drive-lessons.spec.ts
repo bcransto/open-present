@@ -672,6 +672,59 @@ test.describe('Save on a lesson opened from Google Drive', () => {
   });
 });
 
+test.describe('a lesson whose file is in the trash in Google Drive', () => {
+  // By Drive's own account a file in the trash is still served and can still be saved over, and says it is trashed.
+  // The stand-in does as that account says. It has not been seen on Drive itself.
+  const IN_TRASH = '“Cells.op” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or choose File > Save to Google Drive to keep this lesson as a new file.';
+
+  test('is not saved into it: Save says where the file is and what to do, and the lesson is still Edited and still stored', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mitochondria');
+    await changesStored(page);
+    google.files.get(id)!.trashed = true;
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(IN_TRASH);
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(versions(id)).toHaveLength(1);
+    expect(google.count('start')).toBe(0);
+    expect((await storedCopies(page)).map((copy) => copy.dirty)).toEqual([true]);
+
+    // Restored in Drive, it is saved as ever.
+    google.files.get(id)!.trashed = false;
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(versions(id)).toHaveLength(2);
+  });
+
+  test('put there while the save was on its way is not called saved: the teacher is told the save went into the trash', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mitochondria');
+    // In the trash by the time the file is sent, after Drive has said it was not.
+    google.misbehave('start', { before: () => void (google.files.get(id)!.trashed = true) });
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText('“Cells.op” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash. Restore it in Drive, or choose File > Save to Google Drive to keep this lesson as a new file.');
+    await expect(lessonState(page)).toHaveText('Edited');
+    // And the next Save is refused, without asking whether to replace what this window itself sent.
+    const asked = questions(page);
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(IN_TRASH);
+    expect(asked.asked).toEqual([]);
+  });
+
+  test('is not opened by its link: the teacher is told where it is', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    google.files.get(id)!.trashed = true;
+    await page.goto(link(id));
+    await expect(notice(page)).toHaveText('“Cells.op” is in the trash in Google Drive. Restore it in Drive to open it here.');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    expect(google.count('media')).toBe(0);
+  });
+});
+
 test.describe('a save to Drive that takes a while', () => {
   test('marks as saved what it sent, and no more: words typed meanwhile are still Edited, still stored, and are in the next save', async ({ page }) => {
     const id = inDrive('Cells.op');

@@ -12,7 +12,7 @@ export const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 /** What Drive is asked for to tell one saving of a file from the next, as `revisionIn` reads it. */
 export const REVISION_FIELDS = 'headRevisionId,modifiedTime';
-const FIELDS = `id,name,mimeType,${REVISION_FIELDS},capabilities/canEdit`;
+const FIELDS = `id,name,mimeType,${REVISION_FIELDS},capabilities/canEdit,trashed`;
 
 /** As much of `fetch` as is used here. */
 export type Fetch = (
@@ -36,6 +36,11 @@ export interface DriveFile {
   revision: string | null;
   /** Whether the teacher may save over it. */
   canEdit: boolean;
+  /**
+   * Whether it is in Drive's trash. Drive still serves a file that is there, and still takes a saving over
+   * it, so nothing but this says that the file is one the teacher threw away.
+   */
+  trashed: boolean;
 }
 
 /** Why Drive did not do what was asked. */
@@ -205,7 +210,7 @@ export async function ask(
 }
 
 function fileIn(body: unknown): DriveFile {
-  const { id, name, mimeType, headRevisionId, modifiedTime, capabilities } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const { id, name, mimeType, headRevisionId, modifiedTime, capabilities, trashed } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
   if (typeof id !== 'string' || typeof name !== 'string') throw new Refused({ kind: 'failed', message: 'Google Drive gave an answer that was not a file.' });
   const revision = revisionIn({ headRevisionId, modifiedTime });
   return {
@@ -215,6 +220,7 @@ function fileIn(body: unknown): DriveFile {
     revision,
     // Drive is believed when it says no. Said nothing, the saving itself will tell.
     canEdit: (capabilities as { canEdit?: unknown } | null | undefined)?.canEdit !== false,
+    trashed: trashed === true,
   };
 }
 

@@ -20,7 +20,7 @@ import type { DriveFile, Refusal } from './drive';
 import type { Given } from './given';
 import { forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
-import { SAVE_AS, notSavedYet } from './telling';
+import { OUT_OF_TRASH, SAVE_AS, notSavedYet } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** The name this add-on is listed under, which is what it signs a lesson it keeps with. */
@@ -45,6 +45,8 @@ export function fileSaid(kept: KeptElsewhere | null): DriveFile | null {
     revision: typeof file.revision === 'string' ? file.revision : null,
     // Not known is taken for yes. The saving itself asks Drive.
     canEdit: file.canEdit !== false,
+    // A file in the trash is not opened, so a lesson is not one's. The saving itself asks Drive.
+    trashed: false,
   };
 }
 
@@ -209,6 +211,10 @@ export class LessonInDrive {
     if (now.kind === 'signed-out') return signedOut();
     if (now.kind !== 'file') throw notSaved(name, now);
     if (!now.file.canEdit) throw new ElsewhereError(`You may look at “${name}” in Google Drive, but not change it. ${SAVE_AS}`);
+    // Drive would take the saving, and the lesson would be in a file the teacher threw away, where they would not look for it.
+    if (now.file.trashed) {
+      throw new ElsewhereError(`“${name}” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or ${OUT_OF_TRASH}`);
+    }
     const changed = now.file.revision !== open.file.revision;
     if (changed && !tab.confirm(`“${name}” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?`)) {
       throw new ElsewhereError(`“${name}” was not saved. ${SAVE_AS}`);
@@ -219,6 +225,10 @@ export class LessonInDrive {
     if (saved.kind !== 'saved') throw notSaved(name, saved);
     // The file as Drive has it now, which is what the lesson is next saved over, and what is stored of it says.
     open.file = saved.file;
+    // Thrown away between Drive saying it was not and the saving reaching it: the lesson is not to be called saved.
+    if (saved.file.trashed) {
+      throw new ElsewhereError(`“${name}” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash. Restore it in Drive, or ${OUT_OF_TRASH}`);
+    }
   }
 
   /**

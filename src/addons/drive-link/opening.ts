@@ -127,6 +127,10 @@ export class Opening {
       return;
     }
     const { file } = found;
+    if (file.trashed) {
+      session.showNotice(`“${file.name}” is in the trash in Google Drive. Restore it in Drive to open it here.`);
+      return;
+    }
     if (!isLessonFileName(file.name)) {
       session.showNotice(`“${file.name}” is not an OpenPresent lesson.`);
       return;

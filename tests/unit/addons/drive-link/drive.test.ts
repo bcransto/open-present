@@ -6,13 +6,16 @@ const CELLS = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-str
 const BYTES = new Uint8Array([80, 75, 3, 4]);
 
 describe('asking Drive what a file is', () => {
-  it('gives its name, its kind, what tells one saving from the next, and whether it may be saved', async () => {
-    const drive = driveSaying(answer(200, CELLS));
+  it('gives its name, its kind, what tells one saving from the next, whether it may be saved, and whether it is in the trash', async () => {
+    const drive = driveSaying(answer(200, CELLS), answer(200, { ...CELLS, trashed: true }));
     expect(await about('file-1', 'token', drive.fetch)).toEqual({
       kind: 'file',
-      file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true },
+      file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false },
     });
+    expect(await about('file-1', 'token', drive.fetch)).toMatchObject({ file: { trashed: true } });
     const [asked] = drive.asked;
+    // Drive says whether a file is in the trash only when it is asked.
+    expect(new URL(asked!.url).searchParams.get('fields')!.split(',')).toContain('trashed');
     expect(asked!.url).toContain('https://www.googleapis.com/drive/v3/files/file-1?');
     expect(asked!.url).toContain('supportsAllDrives=true');
     expect(asked!.headers.Authorization).toBe('Bearer token');
