@@ -19,16 +19,37 @@ export function polygonBounds(points: readonly Corner[]): Bounds {
   return boundsAround(points);
 }
 
+/** How many level lines across a polygon are looked along for a point inside it: `insidePolygon`. */
+const LINES_ACROSS = 8;
+
 /**
- * A point that is inside a polygon whatever its shape, before it is turned: for taking hold of it by. The
- * middle of the box around its corners will not do, since a polygon with a hollow, such as an L or a C, has
- * none of itself there. It is on the level line through the middle of that box, in the middle of the widest
- * stretch of the polygon that the line crosses. For corners all in one line, which enclose nothing, it is a
- * point of that line.
+ * A point that is well inside a polygon whatever its shape, before it is turned: for taking hold of it by.
+ *
+ * The middle of the box around its corners will not do. A polygon with a hollow, such as an L or a C, has
+ * none of itself there, and one whose outline runs through there has only its edge. So the polygon is
+ * crossed by level lines, an eighth of its height apart. On each, the widest stretch that is inside it is
+ * found, and the middle of that. Of those middles, the answer is the one furthest from the outline, and of
+ * two as far, the one nearer the middle of the polygon's height. That is the middle of a square, the thick
+ * part of an L, and the head of a shape with a wide head and a thin stem.
+ *
+ * For corners all in one line, which enclose nothing, it is the middle of the box around them.
  */
 export function insidePolygon(points: readonly Corner[]): Point {
   const bounds = polygonBounds(points);
-  const y = bounds.top + bounds.height / 2;
+  let best: { point: Point; depth: number } | null = null;
+  // The middle line first, and then those either side of it, going outward.
+  for (let step = 0; step < LINES_ACROSS - 1; step++) {
+    const line = LINES_ACROSS / 2 + (step % 2 === 0 ? step / 2 : -(step + 1) / 2);
+    const middle = middleOfWidest(points, bounds.top + (bounds.height * line) / LINES_ACROSS);
+    if (!middle) continue;
+    const depth = farFromOutline(points, middle);
+    if (!best || depth > best.depth) best = { point: middle, depth };
+  }
+  return best?.point ?? [bounds.left + bounds.width / 2, bounds.top + bounds.height / 2];
+}
+
+/** The middle of the widest stretch of a level line that is inside a polygon, or `null` if the line crosses none of it. */
+function middleOfWidest(points: readonly Corner[], y: number): Point | null {
   // Where each side crosses the level line. A side counts its upper end and not its lower, so a corner on the line is counted once.
   const crossings: number[] = [];
   points.forEach(([x1, y1], index) => {
@@ -42,8 +63,20 @@ export function insidePolygon(points: readonly Corner[]): Point {
     const [from, to] = [crossings[index]!, crossings[index + 1]!];
     if (!widest || to - from > widest[1] - widest[0]) widest = [from, to];
   }
-  // A level line of corners crosses nothing, and its middle is the middle of its box.
-  return widest ? [(widest[0] + widest[1]) / 2, y] : [bounds.left + bounds.width / 2, y];
+  return widest && [(widest[0] + widest[1]) / 2, y];
+}
+
+/** How far a point is from the nearest side of a polygon. */
+function farFromOutline(points: readonly Corner[], [x, y]: Point): number {
+  let nearest = Infinity;
+  points.forEach(([x1, y1], index) => {
+    const [x2, y2] = points[(index + 1) % points.length]!;
+    const [dx, dy] = [x2 - x1, y2 - y1];
+    // How far along the side the nearest point of it is: at an end, for a point that is beyond it.
+    const along = Math.min(1, Math.max(0, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)));
+    nearest = Math.min(nearest, Math.hypot(x - (x1 + along * dx), y - (y1 + along * dy)));
+  });
+  return nearest;
 }
 
 /** True for a polygon with nothing to see: no fill and no outline. It can still be a tap target, as a shape with neither can. */

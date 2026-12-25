@@ -98,12 +98,13 @@ corners of a freeform polygon stay on the page.
 In Teach nothing beyond the page's edge is seen or pressed: an object that hangs over the edge is
 cut off there, and one that is wholly off the page is not there at all. A drag in Teach lets an
 object hang off any edge of the page, the same on all four, until its middle is thirty points in
-from that edge. So up to half of an object can be off the page, at a side or at a corner, and its
+from that edge. So about half of an object can be off the page, at a side or at a corner, and its
 middle is always there to press and bring it back, with room for a finger. An object less than
 sixty points across does not reach the edge at all. The middle is of what a press takes of the
 object, since that is what it is picked up by: for a text box the middle of its words, wherever
-in the box they are set, and for a polygon with a hollow in it, such as an L, a point that is
-inside it. An object whose middle is nearer the edge than that already, prepared so or saved so by
+in the box they are set. For a polygon it is a point well inside it, which is its middle for a
+plain one and is not for one with a hollow, such as an L, or with a wide head and a thin stem:
+more than half of such a polygon can be off the page one way, and less the other. An object whose middle is nearer the edge than that already, prepared so or saved so by
 an older version, is shown where it is, is never moved by the app of itself, goes no nearer the
 edge, and can be dragged back. A group is dragged as one, and is held by every member that a
 press could take: one that is showing, with its middle on the page. So a small button prepared at

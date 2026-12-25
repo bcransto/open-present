@@ -276,9 +276,9 @@ describe('the point an object is taken hold of by', () => {
     expect([x, y].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([87.5, 250]);
   });
 
-  it('is a point inside a polygon, where the middle of its box is on its edge or outside it', () => {
-    // The middle of the triangle's box, (140, 135), is on its long side.
-    expect(grip(triangle)).toEqual([90, 135]);
+  it('is a point well inside a polygon, where the middle of its box is on its edge or outside it', () => {
+    // The middle of the triangle's box, (140, 135), is on its long side. This is 37.5 points from every side.
+    expect(grip(triangle)).toEqual([102.5, 153.75]);
   });
 
   it('is nothing for a kind from a newer build', () => {

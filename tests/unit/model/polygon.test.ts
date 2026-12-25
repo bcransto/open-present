@@ -262,13 +262,31 @@ describe('a point inside a polygon', () => {
     expect(insidePolygon([[0, 0], [100, 0], [100, 20], [20, 20], [20, 80], [100, 80], [100, 100], [0, 100]])).toEqual([10, 50]);
   });
 
-  it('is in the widest stretch of one that the level line through its middle crosses twice', () => {
-    // A U on its side would do; this is two arms of unlike width joined above the line.
+  it('is in the widest stretch of one that a level line crosses twice', () => {
+    // Two arms of unlike width joined above the line.
     expect(insidePolygon([[0, 0], [100, 0], [100, 100], [40, 100], [40, 20], [10, 20], [10, 100], [0, 100]])).toEqual([70, 50]);
+  });
+
+  it('is in the head of one with a wide head and a thin stem, though the stem is what is at the middle of its height', () => {
+    // The stem is ten across. Its middle would be five points from the outline, and the head's is twelve and a half.
+    expect(insidePolygon([[0, 0], [100, 0], [100, 30], [55, 30], [55, 100], [45, 100], [45, 30], [0, 30]])).toEqual([50, 12.5]);
+  });
+
+  it('is well inside one whose outline runs along the middle of its height, and not on that outline', () => {
+    // A U, whose bar begins at the middle of its height: the point is in the middle of the bar.
+    expect(insidePolygon([[0, 0], [20, 0], [20, 50], [80, 50], [80, 0], [100, 0], [100, 100], [0, 100]])).toEqual([50, 75]);
   });
 
   it('is a point of the line for corners that are all in one line', () => {
     expect(insidePolygon([[0, 0], [50, 0], [100, 0]])).toEqual([50, 0]);
+  });
+
+  it('is found for a polygon of a great many corners without taking long', () => {
+    const corners = Array.from({ length: 200_000 }, (_, index): [number, number] => [Math.cos((index / 200_000) * 2 * Math.PI) * 100, Math.sin((index / 200_000) * 2 * Math.PI) * 100]);
+    const began = performance.now();
+    const [x, y] = insidePolygon(corners);
+    expect(Math.hypot(x, y)).toBeLessThan(1);
+    expect(performance.now() - began).toBeLessThan(1000);
   });
 });
 

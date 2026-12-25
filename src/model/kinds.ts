@@ -564,7 +564,7 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     // Where the polygon is, without the half of its outline that lies outside that.
     box: (object) => polygonBounds(object.points),
     held: (object) => whole(polygonBounds(object.points)),
-    // Only the drawn polygon takes a press, and the middle of its box can be in a hollow of it.
+    // Only the drawn polygon takes a press, and the middle of its box can be in a hollow of it, or on its outline.
     grip: (object) => insidePolygon(object.points),
     rotation: (object) => object.rotation ?? 0,
     // The box around its corners is known exactly from them, so about its middle a turn changes the angle and nothing else.
@@ -712,12 +712,13 @@ export function holdOf(object: LessonObject, page: Page, measureText: TextMeasur
 }
 
 /**
- * A point of an object that a press there is sure to take, where the object is drawn, turned if it is: the
- * point to take hold of it by. What an object is picked up by is narrower than its box: an ellipse leaves
- * the corners of its box out, a turned object the corners of the rectangle it covers, a polygon its
- * hollows, and a text box everything but its words. So this is the middle of what it is picked up by, which
- * its kind says, and for a polygon a point inside it. A drag while teaching keeps it on the page: see
- * `limitMoveInClass`. `null` for a kind of object from a newer build.
+ * The point an object is taken hold of by while teaching, where the object is drawn, turned if it is. What an
+ * object is picked up by is narrower than its box: an ellipse leaves the corners of its box out, a turned
+ * object the corners of the rectangle it covers, a polygon its hollows, and a text box everything but its
+ * words. So this is the middle of what it is picked up by, which its kind says, and for a polygon a point
+ * well inside it. A press there takes the object, unless what it is picked up by has no size at all, as a
+ * text box with no words has none. A drag while teaching keeps it on the page: see `limitMoveInClass`.
+ * `null` for a kind of object from a newer build.
  */
 export function gripOf(object: LessonObject, page: Page, measureText: TextMeasurer): Point | null {
   const held = holdOf(object, page, measureText);
