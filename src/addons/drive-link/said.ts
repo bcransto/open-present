@@ -33,8 +33,8 @@ export function fileSaid(kept: KeptElsewhere | null): DriveFile | null {
     name: file.name,
     mimeType: file.mimeType,
     revision: typeof file.revision === 'string' ? file.revision : null,
-    // Not known is taken for yes. The saving itself asks Drive.
-    canEdit: file.canEdit !== false,
+    // Whether the teacher may save over it is not taken from what was stored. The saving itself asks Drive.
+    canEdit: true,
     // A file in the trash is not opened, so a lesson is not one's. The saving itself asks Drive.
     trashed: false,
     sha256: null,
