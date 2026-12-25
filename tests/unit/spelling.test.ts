@@ -17,14 +17,15 @@ import { readStepKinds } from '../../mcp/step-shapes.ts';
  *
  * WHAT IS NOT LOOKED AT. Words put together from pieces in the code, where no piece is a British word by
  * itself. Words that come from outside the code as it runs: a file's name, what Google answers. A British
- * word that is not in the list below. The README, which is not seen in the app.
+ * word that is not in the list below: of words in "-ise" and words that double an "l", only those listed,
+ * since most words that end so are spelled the same in both. The README, which is not seen in the app.
  *
  * A name in the code that is in quotes is not seen. Each such name that a British hand spelled is listed
  * here (`NAMES_KEPT`), so that a label of one small word, as 'centre' would be, is not passed over as a name.
  */
 
 const BRITISH =
-  /\b(?:centre[sd]?|centring|\w*colour\w*|grey\w*|labell(?:ed|ing)|cancell(?:ed|ing)|metres?|behaviour\w*|favour\w*|neighbour\w*|honour\w*|organis\w+|recognis\w+|realis\w+|analys(?:e|ed|ing)|licence|programme|dialogue|catalogue|whilst|amongst|learnt|spelt|(?<![/\w.-])bins?(?![/\w-]|\.\w)|tick(?:s|ed|ing)?|untick\w*|rub(?:s|bed|bing)?|rubbers?|anticlockwise|maths|full stops?)\b/i;
+  /\b(?:centre[sd]?|centring|\w*colour\w*|grey\w*|metres?|behaviour\w*|favour\w*|neighbour\w*|honour\w*|(?:organ|recogn|real|custom|minim|maxim|summar|priorit|final|initial|normal|emphas|apolog|author|categor|optim|special|standard|synchron|util|visual|capital|memor|general|personal|familiar|critic|item|central)is(?:e[sd]?|ing|ations?)|(?:trav|mod|lev|sign|fu|chann|canc|lab|tot|counc|couns|marv|quarr|tunn|dia|pan|pencil|equ|initi)ell(?:ed|ing|ers?|ous)|jewellery|cheques?|analys(?:e|ed|ing)|licence|programme|dialogue|catalogue|whilst|amongst|learnt|spelt|(?<![/\w.-])bins?(?![/\w-]|\.\w)|tick(?:s|ed|ing)?|untick\w*|rub(?:s|bed|bing)?|rubbers?|anticlockwise|maths|full stops?)\b/i;
 const WRITTEN_OUT = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`|>[^<>{}\n]+</g;
 /** Names in the code that keep a British spelling: files, and the ids and classes of a screen's own parts. */
 const NAMES_KEPT = new Set(['./colour', 'colour', 'tick', 'text-colour-label', 'arrange-centre-label', 'nextColour', './ColourPicker.svelte']);
@@ -134,7 +135,8 @@ describe('the words a teacher sees, and the words Claude is given', () => {
     expect(found('/**\n * A note that names `code`, and the\n * colour of `more code`.\n */\nconst a = 1;')).toBe(false);
     // Other forms of a word, and a word that follows something other than "the".
     for (const words of ['A colourful page', 'Greyscale', 'Multicoloured', 'Restore it from Drive’s bin.', 'Empty the bins', 'Unticked', 'The behaviours of a button']) expect(found(`'${words}'`), words).toBe(true);
-    for (const words of ['A colorful page', 'Grayscale', 'tsc --bin', 'a binary file', 'the cabin', 'a sticker']) expect(found(`'${words}'`), words).toBe(false);
+    for (const words of ['Customise the page', 'It is minimised', 'Organisation', 'Travelling', 'Labelled', 'Cancelling', 'A modelling tool', 'Pay by cheque']) expect(found(`'${words}'`), words).toBe(true);
+    for (const words of ['A colorful page', 'Grayscale', 'tsc --bin', 'a binary file', 'the cabin', 'a sticker', 'Otherwise it will rise', 'A precise promise', 'Customize it', 'Traveling', 'It is spelled so', 'Selling and telling', 'A parallel line']) expect(found(`'${words}'`), words).toBe(false);
     expect(withoutCodeNames('Puts objects at the center of the page: `centreOnPage`.')).not.toMatch(BRITISH);
   });
 });
