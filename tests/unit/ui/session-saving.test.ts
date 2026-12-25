@@ -351,6 +351,44 @@ describe('a save, which is of the lesson and to the place that Save was pressed 
     expect(order).toEqual(['second lesson']);
   });
 
+  // A file can be chosen for a new lesson while the lesson before it is still being written there.
+  it('of a second lesson to a place the first is still being saved to is made once that save is over, once for all the times it was asked, and never beside another', async () => {
+    const window = session();
+    const there = {};
+    const [first, second] = [slow(), slow()];
+    const order: string[] = [];
+    let atOnce = 0;
+    const saving = (name: string, until: Promise<void>) => async (): Promise<void> => {
+      order.push(`${name} begun`);
+      atOnce += 1;
+      expect(atOnce).toBe(1);
+      await until;
+      atOnce -= 1;
+      order.push(`${name} over`);
+    };
+    const one = window.saveInTurn(there, window.pressSave(), saving('first lesson', first.done));
+    await new Promise((soon) => setTimeout(soon, 0));
+    const waited = window.saveInTurn(there, window.pressSave(), saving('first lesson again', Promise.resolve()));
+    replace(window);
+    const other = window.saveInTurn(there, window.pressSave(), saving('second lesson', second.done));
+    // Asked for again before its turn has come, it is that same save.
+    expect(window.saveInTurn(there, window.pressSave(), saving('second lesson twice', Promise.resolve()))).toBe(other);
+    await new Promise((soon) => setTimeout(soon, 0));
+    expect(order).toEqual(['first lesson begun']);
+
+    first.finish();
+    await Promise.all([one, waited]);
+    await new Promise((soon) => setTimeout(soon, 0));
+    expect(order).toEqual(['first lesson begun', 'first lesson over', 'second lesson begun']);
+    // Asked for while it is under way, it is one more save, after this one.
+    const again = window.saveInTurn(there, window.pressSave(), saving('second lesson again', Promise.resolve()));
+    expect(again).not.toBe(other);
+    expect(window.saveInTurn(there, window.pressSave(), saving('second lesson a fourth time', Promise.resolve()))).toBe(again);
+    second.finish();
+    await Promise.all([other, again]);
+    expect(order).toEqual(['first lesson begun', 'first lesson over', 'second lesson begun', 'second lesson over', 'second lesson again begun', 'second lesson again over']);
+  });
+
   it('takes its place among the choices of where to keep the lesson when it is pressed, not when it is made', () => {
     const window = session();
     window.duplicatePage();

@@ -756,8 +756,10 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   times it is pressed, and takes in what was typed meanwhile. If by then another lesson is in the
   window, or the lesson has been saved somewhere else, the save that waited is dropped, and
   nothing is written. A save to another place does not wait, so a lesson can be saved on this Mac
-  while a save to Drive is stuck. The file a lesson is kept in, chosen again with Save As, is that
-  same file, and waits its turn as Save does.
+  while a save to Drive is stuck. A file on this Mac is one place however it was reached: chosen
+  again with Save As, opened again, or chosen for a new lesson while the lesson before is still
+  being written to it, a save to it waits for the save to it that is under way, and the later
+  press is the later write.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for

@@ -399,13 +399,14 @@ export class Session implements Workspace {
     this.#turns.set(place, turns);
     if (turns.waiting?.lesson === pressed.lesson) return turns.waiting.save;
     const begin = (): Promise<void> => {
-      if (turns.waiting?.save === waiting) turns.waiting = null;
+      turns.waiting = null;
       const moved = pressed.kept === place && (this.#file ?? this.#elsewhere) !== place;
       turns.underWay = pressed.lesson !== this.#doc || moved ? Promise.resolve() : save();
       return turns.underWay;
     };
-    // Whether the save before it worked or not.
-    const waiting = (turns.waiting?.save ?? turns.underWay).then(begin, begin);
+    // After the save under way, whether it worked or not. A save that waits already is of another lesson, one that has left
+    // the window for good: it is dropped as its turn comes, a moment before this one's, and so is nothing to wait for.
+    const waiting = turns.underWay.then(begin, begin);
     turns.waiting = { save: waiting, lesson: pressed.lesson };
     return waiting;
   }

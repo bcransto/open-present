@@ -14,9 +14,30 @@ import type { Pressed } from './written';
  */
 export class Files {
   readonly #session: Session;
+  /** Every file on this Mac this window has opened a lesson from or saved one to, each by one handle: see `#known`. */
+  readonly #files: FileSystemFileHandle[] = [];
 
   constructor(session: Session) {
     this.#session = session;
+  }
+
+  /**
+   * The one handle this window knows a file by. The browser gives a new handle each time a file is chosen, and
+   * the session tells places apart by which handle they are: where a lesson is kept, whose turn it is to save
+   * (`Session.saveInTurn`), and which save a notice is of. So every handle the browser gives is first changed
+   * here for the one the file is already known by, if it is. So is the handle of a lesson that came back with
+   * its file as the window was reloaded, before it is saved to. A file is then one place, however it was
+   * reached and whichever lesson is saved to it, and no two writes to it are ever under way at once.
+   *
+   * One file chosen twice in the same moment is still known by one handle. The list is looked through as it
+   * is when each of its handles is come to, not as it was when the looking began, and a handle is added in
+   * the same moment that the looking for it ends. So of two lookings under way at once, the one that ends
+   * later comes to the handle the other added.
+   */
+  async #known(handle: FileSystemFileHandle): Promise<FileSystemFileHandle> {
+    for (const one of this.#files) if (one === handle || (await handle.isSameEntry(one))) return one;
+    this.#files.push(handle);
+    return handle;
   }
 
   /**
@@ -56,8 +77,9 @@ export class Files {
     const session = this.#session;
     if (!this.mayReplaceLesson()) return;
     try {
-      const handle = await chooseFileToOpen();
-      if (!handle) return;
+      const chosen = await chooseFileToOpen();
+      if (!chosen) return;
+      const handle = await this.#known(chosen);
       const opened = readLessonFile(await readFile(handle));
       session.open(opened, { handle, readOnly: opened.readOnly });
       if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
@@ -70,8 +92,11 @@ export class Files {
   async save(): Promise<void> {
     const session = this.#session;
     const { file, elsewhere } = session;
-    if (file) await this.#saveTo(file, session.pressSave());
-    else if (elsewhere) await this.#saveElsewhere(elsewhere, session.pressSave());
+    if (file) {
+      // The press is taken first: the save is of the lesson in the window now.
+      const pressed = session.pressSave();
+      await this.#saveTo(await this.#known(file), pressed);
+    } else if (elsewhere) await this.#saveElsewhere(elsewhere, session.pressSave());
     else if (session.keepNew) await session.keepNew();
     else await this.saveAs();
   }
@@ -86,9 +111,8 @@ export class Files {
     try {
       const chosen = await chooseWhereToSave(fileNameFor(session.name), session.file);
       if (!chosen) return;
-      // The file the lesson is kept in already, chosen again, is that same file: a save to it takes its turn with the others.
-      const own = session.file && (await chosen.isSameEntry(session.file)) ? session.file : chosen;
-      await this.#saveTo(own, pressed);
+      // A file that a save is under way to, chosen again, is that same file: this save takes its turn after that one.
+      await this.#saveTo(await this.#known(chosen), pressed);
     } catch (error) {
       this.#report(error, DiskError, 'This lesson could not be saved.');
     }
