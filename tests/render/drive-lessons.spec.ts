@@ -89,6 +89,16 @@ const versions = (id: string): Uint8Array[] => google.files.get(id)!.revisions.m
 const wordsIn = (bytes: Uint8Array): string[] =>
   readLessonFile(bytes).lesson.pages.flatMap((each) => each.objects.filter((object): object is TextObject => object.type === 'text').map((object) => object.text));
 
+/** The words of the text boxes in a file on the fake disk, or none while the file is not there or is still being written. */
+async function wordsOnDisk(page: Page, name: string): Promise<string[]> {
+  const bytes = await readDiskFile(page, name);
+  try {
+    return bytes ? wordsIn(bytes) : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Answers the browser's own questions as a teacher would, in order: true for OK, false for Cancel, and words
  * to type them into one that asks for some. One that no answer was given for is cancelled. Every question is
@@ -935,14 +945,16 @@ test.describe('a save to Drive that takes a while', () => {
     google.misbehave('upload', { slow: 1500 });
     await page.keyboard.press('Meta+s');
     await expect.poll(() => google.count('upload')).toBe(1);
+    const answered = standIn.answered;
 
     await addText(page, 200, 400, 'Two');
     await setDisk(page, { saveAs: 'OnMac.op' });
     await page.keyboard.press('Meta+Shift+s');
-    await expect.poll(async () => wordsIn((await readDiskFile(page, 'OnMac.op')) ?? lessonBytes('None'))).toEqual(['One', 'Two']);
-    const answered = standIn.answered;
-    await expect.poll(() => standIn.answered, { timeout: 10_000 }).toBe(answered + 1);
+    // Saved on this Mac while Drive is still to answer: the window says so before Drive does.
+    await expect(lessonName(page)).toHaveText('OnMac');
+    await expect.poll(() => standIn.answered, { timeout: 10_000 }).toBeGreaterThan(answered);
     await settled(page);
+    expect(wordsIn((await readDiskFile(page, 'OnMac.op'))!)).toEqual(['One', 'Two']);
 
     await expect(lessonName(page)).toHaveText('OnMac');
     expect(search(page)).toBe('');
@@ -1333,7 +1345,7 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await page.close();
     // Stored after the first window has gone, so that it is the later of the two.
     await addText(second, 200, 400, 'Newer work');
-    await changesStored(second);
+    await expect.poll(async () => (await storedCopies(second)).some((copy) => copy.lessonJson.includes('Newer work'))).toBe(true);
     await second.close();
 
     const again = await context.newPage();
@@ -1544,7 +1556,7 @@ test.describe('a lesson from Drive that is then kept somewhere else', () => {
     await addText(page, 200, 300, 'On this Mac');
     await page.keyboard.press('Meta+s');
     await expect(lessonState(page)).toHaveCount(0);
-    await expect.poll(async () => wordsIn((await readDiskFile(page, 'Cells.op')) ?? lessonBytes('None'))).toEqual(['Kinetic energy', 'On this Mac']);
+    await expect.poll(() => wordsOnDisk(page, 'Cells.op')).toEqual(['Kinetic energy', 'On this Mac']);
     expect(versions(id)).toHaveLength(1);
     expect(google.count('start')).toBe(0);
   });

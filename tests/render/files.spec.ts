@@ -22,6 +22,15 @@ const wordsIn = (bytes: Uint8Array): string[] => {
   if (bytes.byteLength === 0) return [];
   return readLessonFile(bytes).lesson.pages.flatMap((each) => each.objects.filter((object): object is TextObject => object.type === 'text').map((object) => object.text));
 };
+/** The words of the text boxes in a file on the fake disk, or none while the file is not there or is still being written. */
+async function wordsOnDisk(page: Page, name: string): Promise<string[]> {
+  const bytes = await readDiskFile(page, name);
+  try {
+    return bytes ? wordsIn(bytes) : [];
+  } catch {
+    return [];
+  }
+}
 const lessonState = (page: Page) => page.locator('header .state');
 const notice = (page: Page) => page.getByRole('alert');
 
@@ -311,7 +320,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await page.keyboard.press('Meta+s');
     await expect.poll(begun).toBe(1);
     await addText(page, 200, 450, 'Three');
-    await expect.poll(async () => wordsIn((await readDiskFile(page, 'Untitled Lesson.op'))!)).toEqual(['One', 'Two']);
+    await expect.poll(() => wordsOnDisk(page, 'Untitled Lesson.op')).toEqual(['One', 'Two']);
 
     await expect(lessonState(page)).toHaveText('Edited');
     await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.dirty, copy.lessonJson.includes('Three')])).toEqual([[true, true]]);
@@ -352,14 +361,14 @@ test.describe('a save to this Mac that takes a while', () => {
     page.once('dialog', (dialog) => void dialog.accept());
     await fileMenu(page, 'New Lesson');
     await addText(page, 200, 150, 'Second lesson');
-    await expect.poll(async () => wordsIn((await readDiskFile(page, 'First.op')) ?? new Uint8Array())).toEqual(['First lesson']);
+    await expect.poll(() => wordsOnDisk(page, 'First.op')).toEqual(['First lesson']);
 
     await expect(lessonName(page)).toHaveText('Untitled Lesson');
     await expect(lessonState(page)).toHaveText('Edited');
     // Save asks where to put it: it has no file.
     await setDisk(page, { saveAs: 'Second.op' });
     await page.keyboard.press('Meta+s');
-    await expect.poll(async () => wordsIn((await readDiskFile(page, 'Second.op')) ?? new Uint8Array())).toEqual(['Second lesson']);
+    await expect.poll(() => wordsOnDisk(page, 'Second.op')).toEqual(['Second lesson']);
     expect(wordsIn((await readDiskFile(page, 'First.op'))!)).toEqual(['First lesson']);
     expect((await diskCalls(page)).filter((call) => call.window === 'save')).toHaveLength(2);
   });
