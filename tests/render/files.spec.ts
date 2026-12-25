@@ -559,20 +559,23 @@ test.describe('a save to this Mac that takes a while', () => {
   /**
    * Holds the next write to a file at the point where Chrome would swap the new file in, until the test lets it
    * go. Writes asked for after it are not held: so a write that ought to have waited for the held one, and did
-   * not, is finished first, and the held one then lands on top of it.
+   * not, is finished first, and the held one then lands on top of it. Letting it go waits first for the write
+   * to have come to that point: let go before then, it would be held for ever.
    */
   async function holdNextWrite(page: Page): Promise<{ release: () => Promise<void>; finished: () => Promise<number> }> {
     await page.evaluate(() => {
       const createWritable = FileSystemFileHandle.prototype.createWritable;
-      const held = { release: (): void => {}, finished: 0 };
+      const held = { release: (): void => {}, holding: false, finished: 0 };
       (window as unknown as { __held: typeof held }).__held = held;
       let first = true;
       FileSystemFileHandle.prototype.createWritable = async function (...options) {
         const stream = await createWritable.apply(this, options);
         const close = stream.close.bind(stream);
-        const hold = first ? new Promise<void>((resolve) => (held.release = resolve)) : Promise.resolve();
+        const isHeld = first;
+        const hold = isHeld ? new Promise<void>((resolve) => (held.release = resolve)) : Promise.resolve();
         first = false;
         stream.close = async () => {
+          if (isHeld) held.holding = true;
           await hold;
           await close();
           held.finished += 1;
@@ -580,9 +583,12 @@ test.describe('a save to this Mac that takes a while', () => {
         return stream;
       };
     });
-    type Held = { __held: { release: () => void; finished: number } };
+    type Held = { __held: { release: () => void; holding: boolean; finished: number } };
     return {
-      release: () => page.evaluate(() => (window as unknown as Held).__held.release()),
+      release: async () => {
+        await page.waitForFunction(() => (window as unknown as Held).__held.holding);
+        await page.evaluate(() => (window as unknown as Held).__held.release());
+      },
       finished: () => page.evaluate(() => (window as unknown as Held).__held.finished),
     };
   }
