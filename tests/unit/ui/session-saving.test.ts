@@ -105,6 +105,76 @@ describe('a save recorded in the session', () => {
   });
 });
 
+describe('where a lesson is kept, when two saves that would each put it somewhere are under way at once', () => {
+  // The later choice of the teacher stands, whichever save finishes first.
+  it('is where the later save put it, when the earlier finishes last', () => {
+    const window = session();
+    window.duplicatePage();
+    const toDrive = window.toSaveAs('Second.op')!;
+    const toThisMac = window.toSaveAs('OnMac.op')!;
+
+    expect(window.markSaved(file('OnMac.op'), toThisMac.written)).toBe(true);
+    expect(window.keepSavedElsewhere(toDrive.written, place('Second.op'))).toBe(false);
+    expect(window.name).toBe('OnMac');
+    expect(window.file?.name).toBe('OnMac.op');
+    expect(window.elsewhere).toBeNull();
+    expect(window.keptElsewhere).toBeNull();
+  });
+
+  it('is where the later save put it, when the earlier finishes first', () => {
+    const window = session();
+    window.duplicatePage();
+    const toDrive = window.toSaveAs('Second.op')!;
+    const toThisMac = window.toSaveAs('OnMac.op')!;
+
+    expect(window.keepSavedElsewhere(toDrive.written, place('Second.op'))).toBe(true);
+    expect(window.name).toBe('Second');
+    expect(window.markSaved(file('OnMac.op'), toThisMac.written)).toBe(true);
+    expect(window.name).toBe('OnMac');
+    expect(window.elsewhere).toBeNull();
+  });
+
+  it('is the same the other way about: a save to a new file on this Mac does not take back a lesson since saved to an add-on’s place', () => {
+    const window = session();
+    window.duplicatePage();
+    const toThisMac = window.toSaveAs('OnMac.op')!;
+    const toDrive = window.toSaveAs('Second.op')!;
+    const drive = place('Second.op');
+
+    expect(window.keepSavedElsewhere(toDrive.written, drive)).toBe(true);
+    expect(window.markSaved(file('OnMac.op'), toThisMac.written)).toBe(false);
+    expect(window.elsewhere).toBe(drive);
+    expect(window.file).toBeNull();
+    expect(window.name).toBe('Second');
+  });
+
+  it('is not changed by a save that was begun before an add-on took the lesson up, or let it go', () => {
+    const window = session();
+    window.duplicatePage();
+    const before = window.toSaveAs('OnMac.op')!;
+    const drive = place('Cells.op');
+    window.keepElsewhere(drive);
+    expect(window.markSaved(file('OnMac.op'), before.written)).toBe(false);
+    expect(window.elsewhere).toBe(drive);
+
+    const again = window.toSaveAs('Again.op')!;
+    window.leaveElsewhere(drive);
+    expect(window.keepSavedElsewhere(again.written, place('Again.op'))).toBe(false);
+    expect(window.elsewhere).toBeNull();
+  });
+
+  it('is changed as ever by a save to a new place that is the only one under way', () => {
+    const window = session();
+    const first = file('First.op');
+    window.duplicatePage();
+    window.markSaved(first, window.toSaveAs('First.op')!.written);
+    // In place, and then Save As.
+    expect(window.markSaved(first, window.toSaveAs('First.op')!.written)).toBe(true);
+    expect(window.markSaved(file('Copy.op'), window.toSaveAs('Copy.op')!.written)).toBe(true);
+    expect(window.name).toBe('Copy');
+  });
+});
+
 describe('what a lesson says of where an add-on keeps it', () => {
   it('is what its place says now, and once an add-on lets it go, what the place said then', () => {
     const window = session();

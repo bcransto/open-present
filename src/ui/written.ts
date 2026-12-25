@@ -8,10 +8,14 @@
  */
 import type { SavePoint } from '../model';
 
-/** Which lesson a save wrote, and where that lesson stood among its changes. It says nothing to whoever carries it. */
+/**
+ * Which lesson a save wrote, where that lesson stood among its changes, and where the save came among the saves
+ * of this window: a later number is a later choice of the teacher's. It says nothing to whoever carries it.
+ */
 export interface Written {
   readonly lesson: object;
   readonly at: SavePoint;
+  readonly order: number;
 }
 
 /** A lesson made ready to be saved: the bytes to write, and what they are a writing of. */

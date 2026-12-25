@@ -113,6 +113,10 @@ export class Session implements Workspace {
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
   #elsewhere = $state.raw<Elsewhere | null>(null);
   #whenSaved: (() => void) | null = null;
+  /** How many saves have been readied in this window: each takes the next number, so a later save has a later one. */
+  #saves = 0;
+  /** The number of the save that last put the lesson where it is kept, or one more than the last save readied before it was put there some other way: see `#isLatestChoice`. */
+  #keptSince = 0;
   /** The saves under way and waiting, by the place each saves to: see `saveInTurn`. */
   readonly #turns = new WeakMap<object, Turns>();
   /** What a lesson that no add-on has taken up says of where it is kept: see `keptElsewhere`. */
@@ -260,6 +264,7 @@ export class Session implements Workspace {
   keepElsewhere(elsewhere: Elsewhere): void {
     this.#file = null;
     this.#elsewhere = elsewhere;
+    this.#keptSince = this.#saves + 1;
   }
 
   /**
@@ -271,6 +276,7 @@ export class Session implements Workspace {
     if (this.#elsewhere !== elsewhere) return;
     this.#saidKeptElsewhere = elsewhere.kept;
     this.#elsewhere = null;
+    this.#keptSince = this.#saves + 1;
   }
 
   /** What Save does with a lesson that is kept nowhere yet, in place of asking for a file on this Mac, or `null`. */
@@ -330,7 +336,8 @@ export class Session implements Workspace {
     this.finishEditing();
     if (this.refusesSaving()) return null;
     const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(fileName) }, assets: this.assets });
-    return { bytes, written: { lesson: this.#doc, at: this.#doc.savePoint } };
+    this.#saves += 1;
+    return { bytes, written: { lesson: this.#doc, at: this.#doc.savePoint, order: this.#saves } };
   }
 
   /**
@@ -366,9 +373,12 @@ export class Session implements Workspace {
    */
   markSaved(handle: FileSystemFileHandle, written: Written): boolean {
     if (written.lesson !== this.#doc) return false;
-    this.#file = handle;
-    this.#elsewhere = null;
-    this.#saidKeptElsewhere = null;
+    if (this.#file !== handle) {
+      if (!this.#isLatestChoice(written)) return false;
+      this.#file = handle;
+      this.#elsewhere = null;
+      this.#saidKeptElsewhere = null;
+    }
     this.#savedAs(handle.name, written);
     return true;
   }
@@ -388,12 +398,26 @@ export class Session implements Workspace {
    * Records that a lesson has just been saved in a place of an add-on's where it was not kept before, which is
    * where it is kept from now on.
    *
-   * @returns false, with nothing done, if another lesson is in the window by now: the place is not this one's
+   * @returns false, with nothing done, if another lesson is in the window by now, or the teacher has since chosen another place for this one: the place is not this lesson's
    */
   keepSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean {
-    if (written.lesson !== this.#doc) return false;
-    this.keepElsewhere(elsewhere);
+    if (written.lesson !== this.#doc || !this.#isLatestChoice(written)) return false;
+    this.#file = null;
+    this.#elsewhere = elsewhere;
     this.#savedAs(elsewhere.name, written);
+    return true;
+  }
+
+  /**
+   * True if a save that would move the lesson to a new place may still do so, and notes that it has. Where a
+   * lesson is kept is the teacher's latest choice. A save that was begun before another, and finishes after
+   * that one has put the lesson somewhere, does not take the lesson back: what it wrote is in its place, and
+   * the lesson stays where the later choice put it. So does one begun before the lesson was put somewhere by
+   * other means than a save, as when an add-on takes it up or lets it go.
+   */
+  #isLatestChoice(written: Written): boolean {
+    if (written.order < this.#keptSince) return false;
+    this.#keptSince = written.order;
     return true;
   }
 

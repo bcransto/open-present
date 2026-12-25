@@ -853,6 +853,34 @@ test.describe('a save to Drive that takes a while', () => {
     await expect(notice(page)).toHaveCount(0);
   });
 
+  test('as a new file does not take back a lesson that the teacher has since saved on this Mac: the later choice of where to keep it stands', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'One');
+    asked.answers.push('Second');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+
+    await addText(page, 200, 400, 'Two');
+    await setDisk(page, { saveAs: 'OnMac.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect.poll(async () => wordsIn((await readDiskFile(page, 'OnMac.op')) ?? lessonBytes('None'))).toEqual(['One', 'Two']);
+    const answered = standIn.answered;
+    await expect.poll(() => standIn.answered, { timeout: 10_000 }).toBe(answered + 1);
+    await settled(page);
+
+    await expect(lessonName(page)).toHaveText('OnMac');
+    expect(search(page)).toBe('');
+    await expect(lessonState(page)).toHaveCount(0);
+    // The file made in Drive is there, as it was sent. The lesson is not its.
+    expect(versions(google.named('Second.op', science)[0]!.id).map(wordsIn)).toEqual([['One']]);
+    await addText(page, 200, 500, 'Three');
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.fileName, copy.elsewhere])).toEqual([['OnMac.op', null]]);
+  });
+
   test('as a new file does nothing to another lesson that is in the window by the time Drive answers: it is not called by the file’s name, nor saved over it', async ({ page }) => {
     standIn.choose = () => science;
     const asked = questions(page);

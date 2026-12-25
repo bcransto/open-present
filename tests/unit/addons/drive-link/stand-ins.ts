@@ -164,7 +164,7 @@ export function fakeLesson(): FakeLesson {
       lesson.finishEditing();
       if (lesson.refusesSaving()) return null;
       lesson.done.push(`ready ${fileName}`);
-      return { bytes: LESSON_BYTES, written: { lesson: lesson.inWindow, at: null } };
+      return { bytes: LESSON_BYTES, written: { lesson: lesson.inWindow, at: null, order: 1 } };
     },
     saveInTurn: (_place, save) => save(),
     markSavedElsewhere: (written, elsewhere) => {
