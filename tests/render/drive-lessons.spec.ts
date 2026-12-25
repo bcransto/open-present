@@ -1651,6 +1651,29 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await expect.poll(() => asking.asked).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
   });
 
+  test('a tab that already had the app open, and then has a Drive lesson’s link put in its address, is no new window: it shows the lesson as Drive has it, and leaves the unsaved copy for one that is', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    const tab = await context.newPage();
+    await fakeDisk(tab);
+    await tab.goto('./');
+    await expect(lessonName(tab)).toHaveText('Untitled Lesson');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Left behind');
+    await changesStored(page);
+    await page.close();
+
+    await tab.goto(link(id));
+    await expect(lessonName(tab)).toHaveText('Cells');
+    await expect(boxes(tab)).toHaveText(['Kinetic energy']);
+    await expect(lessonState(tab)).toHaveCount(0);
+    await expect(notice(tab)).toHaveCount(0);
+
+    const fresh = await context.newPage();
+    await fakeDisk(fresh);
+    await fresh.goto(link(id));
+    await expect(boxes(fresh)).toHaveText(['Kinetic energy', 'Left behind']);
+  });
+
   // Chrome's Duplicate gives the new tab a copy of what the first tab keeps, its name for itself among it. The first tab still has that name, so the copy takes another, and is a new window.
   test('a tab duplicated from a window that is still open is a window opened afresh: opened for a Drive lesson, it takes up the unsaved copy another window left', async ({ page, context }) => {
     const id = inDrive('Cells.op');
