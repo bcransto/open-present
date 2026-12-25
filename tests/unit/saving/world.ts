@@ -428,8 +428,9 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       const long = writes.filter((write) => write.endedAt === null && !write.slow && onThisMac(write.place));
       for (const write of long) {
         write.slow = true;
-        said = { text: write.lesson === lesson ? `${SLOW(write.place)} ${SLOW_ADVICE}` : SLOW(write.place), failed: null, slow: write };
         window.slow?.(write.token, SLOW(write.place), SLOW_ADVICE);
+        // P6: a notice that a save failed is so until something makes it untrue, and time passing does not.
+        if (!said?.failed) said = { text: write.lesson === lesson ? `${SLOW(write.place)} ${SLOW_ADVICE}` : SLOW(write.place), failed: null, slow: write };
       }
       window.timePasses?.();
     } else {

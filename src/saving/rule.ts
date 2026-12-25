@@ -71,7 +71,8 @@
  *     worked or failed. Whatever makes the writes must see to that, with a time limit on anything that could
  *     hang. A write to a file on this Mac is the one thing given no limit, since one that was given up could
  *     still land. Instead, whatever makes a write may say that it is taking long (`slow`). The teacher is
- *     then told so, with what they can do meanwhile, until that write ends. Its turn is held all the while. A press whose place is still being chosen holds nothing up, and no other press waits on its
+ *     then told so, with what they can do meanwhile, until that write ends. Its turn is held all the while.
+ *     A notice that a save failed is not given up for this one: it stays, and this is not said. A press whose place is still being chosen holds nothing up, and no other press waits on its
  *     answer: a question of where to save that is never answered loses that one press, which the teacher
  *     can see is still being asked, and no other.
  */
@@ -204,7 +205,8 @@ export class Saving<Lesson, Place, Point> {
         return this.#ended(happened.write, happened.how, happened.at);
       case 'slow': {
         const write = this.#underWay(happened.write)?.writing;
-        if (!write) return [];
+        // A notice that a save failed is so until a save makes it untrue (P6). It is not given up for this.
+        if (!write || this.#notice?.failed) return [];
         // What the teacher can do meanwhile is said only while that lesson is still the one in the window.
         const text = happened.advice && write.lesson === this.#lesson ? `${happened.message} ${happened.advice}` : happened.message;
         this.#notice = { text, failed: null, saveTo: null, slow: write.number };

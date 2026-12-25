@@ -59,6 +59,7 @@ describe('the rule of saving', () => {
     ['a save that failed, the add-on turned off, a Save As pressed before that then answered, and Save: the Save is made into the file, and the notice goes', [{ a: 'open', kept: 2, saved: true }, { a: 'save-as' }, save, { a: 'end', which: 0, worked: false }, { a: 'let-go' }, { a: 'choose', which: 0, place: 0 }, save, ends, ends]],
     // Found by a review, in the app.
     ['a Save window that could not be shown is said, and that is said no longer once a Save pressed after it has worked', [edit, save, { a: 'choose', which: 0, place: 'cannot' }, save, { a: 'choose', which: 0, place: 0 }, ends]],
+    ['a write that is taking long does not take away a notice that a save to another file failed, and that notice is still there when the slow write ends', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, ends]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
   }
