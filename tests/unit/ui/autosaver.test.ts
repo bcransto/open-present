@@ -85,4 +85,23 @@ describe('the copy of the lesson that the browser stores', () => {
     expect(await after).toBe(true);
     expect(browser.holds).toBe(3);
   });
+
+  // It is stored as the window is about to go, with nobody to hear of it: a storing that fails must not be a fault that stops what follows.
+  it('that cannot be stored as the window goes is written down for whoever mends the app and is no fault to the window: the storing ends, and the next copy is stored', async () => {
+    const { session, autosaver } = await started();
+    const first = autosaver.flush();
+    await soon();
+    browser.storings[0]!.fail();
+    await expect(first).resolves.toBeUndefined();
+    expect(vi.mocked(console.warn).mock.calls).toEqual([['The lesson could not be autosaved.', new Error('The browser’s storage is full.')]]);
+    expect(browser.holds).toBeNull();
+
+    session.duplicatePage();
+    const second = autosaver.flush();
+    await soon();
+    expect(asked()).toEqual([2, 3]);
+    browser.storings[1]!.end();
+    await second;
+    expect(browser.holds).toBe(3);
+  });
 });
