@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { createServer } from 'vite';
+import type { InlineConfig } from 'vite';
 import type { Headless } from '../src/headless/api';
 import type { LessonDescription, Step, StepResult } from '../src/headless/steps';
 
@@ -211,12 +212,38 @@ export interface EngineOptions {
   endsOnSignal?: boolean;
 }
 
+/**
+ * Has Vite serve the libraries the app uses as they are, and bundle none of them first.
+ *
+ * Left to itself Vite bundles them into one folder for the whole project, `node_modules/.vite/deps`, which every
+ * engine and the app's own dev server would share. It throws that folder away and makes it again when it was
+ * made under another `NODE_ENV`, as a run under the tests and one from a shell are. The Svelte plugin has it
+ * thrown away when it reads its own record of the folder while another engine is half-way through writing it,
+ * which it does at every start. So engines that started together threw away what each other's pages were
+ * loading from: a page was slow to start, or never started.
+ *
+ * With nothing found by looking and nothing asked for, Vite bundles nothing, and no engine touches anything
+ * another reads. Leaving Svelte out is what stops the Svelte plugin asking for its own. The one thing still
+ * written is that plugin's record, in a folder of the engines' own, which nothing then acts on.
+ */
+const BUNDLES_NOTHING = {
+  cacheDir: 'node_modules/.vite/engine',
+  optimizeDeps: { noDiscovery: true, exclude: ['svelte'] },
+  ssr: { optimizeDeps: { noDiscovery: true, exclude: ['svelte'] } },
+} satisfies InlineConfig;
+
 export async function startEngine({ endsOnSignal = true }: EngineOptions = {}): Promise<Engine> {
   // The page is served straight from the source by Vite, so it is never out of date. Vite is given a
   // server to work in rather than starting its own, because one it starts itself ends the program when
   // the program is told to end, or its input closes, before whoever started the engine can close it.
   const pages = createHttpServer();
-  const server = await createServer({ root, logLevel: 'silent', clearScreen: false, server: { middlewareMode: true, hmr: { server: pages } } });
+  const server = await createServer({
+    root,
+    logLevel: 'silent',
+    clearScreen: false,
+    ...BUNDLES_NOTHING,
+    server: { middlewareMode: true, hmr: { server: pages } },
+  });
   pages.on('request', server.middlewares);
   const closeServer = async (): Promise<void> => {
     try {
@@ -262,7 +289,7 @@ export async function startEngine({ endsOnSignal = true }: EngineOptions = {}): 
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));
       await page.goto(`http://127.0.0.1:${port}/cli/page.html`);
-      // Vite may reload the page once while it gets its own house in order. Wait for the page to be there to stay.
+      // The page is there once its own code has run, which Vite serves it piece by piece.
       await page.waitForFunction(() => 'openpresent' in globalThis, undefined, { timeout: 60_000 }).catch(() => {
         throw new Error(`The page did not start. ${problems.join(' ')}`);
       });

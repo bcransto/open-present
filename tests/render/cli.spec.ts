@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
@@ -245,6 +247,16 @@ for (const [width, height] of [[1100, 1400], [1099, 1400], [1100, 1401], [1280, 
     }
   });
 }
+
+test('the tool bundles nothing as it starts, so it shares no folder of bundled code with any other copy of itself', async () => {
+  // Vite keeps what it bundles of the libraries the app uses in one folder for the whole project, and throws that
+  // folder away when it was made under another setting, or when the Svelte plugin reads its own record of it while
+  // another copy is writing it. Several tools starting at once each threw away what the others' pages were loading
+  // from, and a page then never started. So the tool is to bundle nothing, which Vite's own log of it shows.
+  const fixture = fixtures.find((each) => each.name === 'all-objects')!;
+  const { stderr } = await promisify(execFile)(process.execPath, ['cli/op.ts', 'describe', fixture.path], { cwd: root, env: { ...process.env, DEBUG: 'vite:deps' }, maxBuffer: 64 * 1024 * 1024 });
+  expect(stderr).not.toContain('vite:deps');
+});
 
 test('the tool refuses a page area that is no size, and a width given along with one', async ({}, testInfo) => {
   const out = testInfo.outputPath('never.png');
