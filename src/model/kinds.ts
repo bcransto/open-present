@@ -1,5 +1,5 @@
 import { isKnownObject } from '../format';
-import type { Crop, ImageObject, KnownObject, LessonObject, ObjectType, Page, ShapeKind, TextObject, Turned } from '../format';
+import type { Crop, ImageObject, KnownObject, LessonObject, ObjectType, Page, ShapeKind, ShapeObject, TextObject, Turned } from '../format';
 import type { Axis } from './arrange';
 import type { ObjectPatch } from './commands';
 import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
@@ -357,7 +357,38 @@ export function shapeKindName(kind: ShapeKind): string {
   return SHAPE_NAMES[kind];
 }
 
-const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
+/**
+ * A line. It is saved as a shape object, with a rectangle and an ellipse, and is a kind of its own all the
+ * same: it has two ends and no box to speak of, keeps no angle, and is resized, turned and flipped by its ends.
+ */
+type LineObject = ShapeObject & { shape: 'line' };
+
+/**
+ * What a rectangle, an ellipse and a line are alike in, as shape objects: a name, a place, a look, and the box
+ * each covers, which for a line is the box it runs from corner to corner of.
+ */
+const AS_A_SHAPE = {
+  name: (object) => object.label?.trim() || SHAPE_NAMES[object.shape],
+  position: (object) => [object.x, object.y],
+  move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
+  canHaveTapAction: true,
+  paint: paintIn,
+  // Where the shape is, without the half of its outline that lies outside that.
+  box: (object) => shapeBounds(object),
+  held: (object) => whole(shapeBounds(object)),
+  gripInClass: (_object, hold) => middleOfBox(hold),
+  // Never on a line, which the format refuses.
+  rotation: (object) => object.rotation ?? 0,
+  pivot: 'corner',
+  frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
+} satisfies Partial<Kind<ShapeObject>>;
+
+/**
+ * The table of kinds. There is a row for each type of object a lesson holds, which a new type does not compile
+ * without, and one more for the line. The `shape` row is a rectangle's and an ellipse's: a line is never
+ * looked up there. See `kindOf`.
+ */
+const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } & { line: Kind<LineObject> } = {
   text: {
     name(object) {
       const firstLine = object.text.split('\n').find((line) => line.trim() !== '');
@@ -392,29 +423,24 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     flip: () => null,
   },
   shape: {
-    name: (object) => object.label?.trim() || SHAPE_NAMES[object.shape],
-    position: (object) => [object.x, object.y],
-    move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
-    canHaveTapAction: true,
-    paint: paintIn,
-    // Where the shape is, without the half of its outline that lies outside that.
-    box: (object) => shapeBounds(object),
-    held: (object) => whole(shapeBounds(object)),
-    gripInClass: (_object, hold) => middleOfBox(hold),
-    // Never on a line, which the format refuses.
-    rotation: (object) => object.rotation ?? 0,
-    pivot: 'corner',
-    frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
-    fit(object, to) {
-      // A line's two ends can be anywhere, and as close as they like.
-      if (object.shape === 'line') return given(to);
-      return given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_SHAPE_SIDE, value) : value));
-    },
-    resizing: (object) => (object.shape === 'line' ? { by: 'ends' } : { by: 'box', smallest: SMALLEST_SHAPE_SIDE }),
-    spine: (object) => (object.shape === 'line' ? [[object.x, object.y], [object.x + object.width, object.y + object.height]] : null),
-    angle: (object) => (object.shape === 'line' ? lineAngle(object) : (object.rotation ?? 0)),
+    ...AS_A_SHAPE,
+    fit: (_object, to) => given(to, (field, value) => (field === 'width' || field === 'height' ? Math.max(SMALLEST_SHAPE_SIDE, value) : value)),
+    resizing: () => ({ by: 'box', smallest: SMALLEST_SHAPE_SIDE }),
+    spine: () => null,
+    angle: (object) => object.rotation ?? 0,
+    turn: turnedByAngle,
+    face: facedByAngle,
+    // A rectangle or an ellipse is its own mirror image.
+    flip: () => null,
+  },
+  line: {
+    ...AS_A_SHAPE,
+    // A line's two ends can be anywhere, and as close as they like.
+    fit: (_object, to) => given(to),
+    resizing: () => ({ by: 'ends' }),
+    spine: (object) => [[object.x, object.y], [object.x + object.width, object.y + object.height]],
+    angle: lineAngle,
     turn(object, degrees, about) {
-      if (object.shape !== 'line') return turnedByAngle(object, degrees, about);
       // A line keeps no angle. Any turn but a quarter turn puts its ends on the angle it showed and the amount.
       if (degrees % 90 !== 0) return lineAt(object, lineAngle(object) + degrees, about);
       // A quarter turn, or several, takes its two ends round the point, where across and down only change places.
@@ -423,15 +449,9 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
       const [endX, endY] = turnedAbout([object.x + object.width, object.y + object.height], centre, degrees).map(saved) as [number, number];
       return { x, y, width: saved(endX - x), height: saved(endY - y) };
     },
-    face: (object, angle, about) => (object.shape === 'line' ? lineAt(object, angle, about) : facedByAngle(object, angle, about)),
-    flip(object, across) {
-      // A rectangle or an ellipse is its own mirror image.
-      if (object.shape !== 'line') return null;
-      // Its start goes to the other side of the box it covers, and it runs back from there.
-      return across === 'horizontal'
-        ? { x: saved(object.x + object.width), width: saved(-object.width) }
-        : { y: saved(object.y + object.height), height: saved(-object.height) };
-    },
+    face: lineAt,
+    // Its start goes to the other side of the box it covers, and it runs back from there.
+    flip: (object, across) => (across === 'horizontal' ? { x: saved(object.x + object.width), width: saved(-object.width) } : { y: saved(object.y + object.height), height: saved(-object.height) }),
   },
   ink: {
     name: () => 'Ink',
@@ -592,8 +612,9 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
 
 /** What the table says about this object's own kind. */
 function kindOf<T extends KnownObject>(object: T): Kind<T> {
-  // The table is keyed by type, so the entry found is the one for this object.
-  return KINDS[object.type] as unknown as Kind<T>;
+  // The table is keyed by type, but for the line, so the entry found is the one for this object.
+  const kind = object.type === 'shape' && object.shape === 'line' ? KINDS.line : KINDS[object.type];
+  return kind as unknown as Kind<T>;
 }
 
 /** What to call an object in the layers panel: its own words if it has any, else what it is. */
