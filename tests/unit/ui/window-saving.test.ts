@@ -7,7 +7,7 @@ import type { DriveFile, Fetch } from '../../../src/addons/drive-link/drive';
 import { keepToken } from '../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../src/addons/drive-link/lesson-in-drive';
 import { SAVE_AS } from '../../../src/addons/drive-link/telling';
-import { FilesOnThisMac, SLOW_AFTER } from '../../../src/storage/disk';
+import { FilesOnThisMac } from '../../../src/storage/disk';
 import { Autosaver } from '../../../src/ui/autosaver';
 import type { Elsewhere, NewPlace } from '../../../src/ui/elsewhere';
 import { Files } from '../../../src/ui/files';
@@ -29,9 +29,11 @@ import type { Disk, MacFile } from './this-mac';
  * place.
  *
  * What is real here is the session, the File menu's actions (`Files`), the code that reaches the disk
- * (`src/storage/disk.ts`), and what stores the lesson in the browser and brings it back (`Autosaver`). What
- * stands in is the browser: its Open and Save windows, its handles to files, which are a new handle each time
- * a file is come by, so that only the browser can say two are one file, and its storage. The world is told of
+ * (`src/storage/disk.ts`), and what decides when the lesson is stored in the browser and brings it back
+ * (`Autosaver`). What stands in is the browser's Open and Save windows and its handles to files, which are a
+ * new handle each time a file is come by, so that only the browser can say two are one file; and the app's
+ * own code that reads and writes the browser's storage (`src/storage/autosave.ts`), in whose place is a
+ * plain stand-in that holds one lesson (`this-mac.ts`). So that code is not held here: the app's tests hold it. The world is told of
  * every write by the FILE it is to, whichever handle it was made through, and of where the lesson that was
  * written stood, as read from the bytes.
  *
@@ -244,7 +246,8 @@ function app(keepsNew: boolean, inDrive = false) {
       wordsOnLettingGo: (place) => (inDrive ? `“${place as string}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.` : null),
       wordsOfFailure: (place) => (inDrive && typeof place === 'string' && place.startsWith('Drive') ? [`“${place}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS] : null),
       dismiss: () => session.dismissNotice(),
-      timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),
+      // Ten seconds, after which a write to this Mac is said to be taking long.
+      timePasses: () => vi.advanceTimersByTime(10_000),
       reload: () => void (doing = doing.then(reload)),
       changed: storing((what) => (what === 'edit' ? session.duplicatePage() : session.undo())),
       settled: async () => {

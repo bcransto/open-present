@@ -12,7 +12,7 @@ import type { Answer, Asked, FakeGiven } from './stand-ins';
  */
 
 const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
-const NOT_KEPT = '“Plants.op” is in Google Drive, in “Science”, as it was when you pressed Save. The lesson in this window is not kept there.';
+const NOT_KEPT = '“Plants.op” is in Google Drive, in “Science”, as it was when it was sent. The lesson in this window is not kept there.';
 /** Drive's answers to the making of a file: where to send it, and the file as it then is. */
 const made = (): Answer[] => [
   answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }),
@@ -66,7 +66,7 @@ describe('a lesson saved as a new file in Drive', () => {
     const { all, save } = signedIn(...made());
     all.session.changedSince = true;
     await save();
-    expect(all.session.notices.at(-1)).toBe('“Plants.op” is saved in Google Drive, in “Science”, as it was when you pressed Save. What has changed since is not saved yet.');
+    expect(all.session.notices.at(-1)).toBe('“Plants.op” is saved in Google Drive, in “Science”, as it was when it was sent. What has changed since is not saved yet.');
     // The next save to the new file makes that untrue. That the save is on its way is replaced by how it ended, and is no save's to take away.
     expect(all.session.noticesOfSaveTo).toEqual([null, all.session.elsewhere]);
   });

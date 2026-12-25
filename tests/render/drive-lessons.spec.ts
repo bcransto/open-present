@@ -45,7 +45,7 @@ const NO_LONGER = `“Cells.op” is no longer in Google Drive, or you may no lo
 /** What the teacher is told of a lesson kept nowhere, when a lesson a link asked for is not opened over it. */
 const KEPT_NOWHERE = 'The lesson in this window is kept nowhere yet: Save will keep it as a new file. ';
 /** What the teacher is told when a file was made in Drive for a lesson that is not then kept in it. */
-const NOT_KEPT = (name: string): string => `“${name}” is in Google Drive, in “Science”, as it was when you pressed Save. The lesson in this window is not kept there.`;
+const NOT_KEPT = (name: string): string => `“${name}” is in Google Drive, in “Science”, as it was when it was sent. The lesson in this window is not kept there.`;
 const CANNOT_SAVE = 'This lesson was saved by a newer version of OpenPresent, and this version cannot save it.';
 
 const notice = (page: Page) => page.getByRole('alert').locator('span');
@@ -1116,7 +1116,7 @@ test.describe('a save to Drive that takes a while', () => {
     await page.keyboard.press('Meta+s');
     await expect.poll(() => google.count('upload')).toBe(1);
     await addText(page, 200, 400, 'Two');
-    await expect(notice(page)).toHaveText('“Second.op” is saved in Google Drive, in “Science”, as it was when you pressed Save. What has changed since is not saved yet.', { timeout: 10_000 });
+    await expect(notice(page)).toHaveText('“Second.op” is saved in Google Drive, in “Science”, as it was when it was sent. What has changed since is not saved yet.', { timeout: 10_000 });
     await expect(lessonState(page)).toHaveText('Edited');
 
     await page.keyboard.press('Meta+s');

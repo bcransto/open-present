@@ -760,46 +760,46 @@ never meets it.
   no screen, no disk and no Drive: it is told what happened and answers with what is to be done,
   and the session, the File menu and the add-on only carry that out. Its contract is written at
   its head, and a test plays it through twenty thousand runs made at random and checks the
-  contract after every step (`tests/unit/saving`). The runs are made from a seed that is new
-  every time the tests run, so that they do not pass by the luck of one seed. A run that fails
-  is cut down and printed with its seed; `SAVING_SEED=` that seed plays it again, and
-  `SAVING_SEEDS=200` plays two hundred new seeds, for a long search. What a search finds becomes
-  a named case, which is played every time. The app's own code is played in the same way,
-  against the same contract: the session, the File menu, what reaches the disk and what stores
-  the lesson in the browser, with stand-ins only for the browser's own windows, file handles and
-  storage, and in one of its runs the Drive add-on's own keeping of a lesson in a Drive file
-  (`tests/unit/ui/window-saving.test.ts`). There a file is a new handle each time it is come by,
-  and a Drive file a new thing each time it is opened, so only the app's own code makes either
-  one place. What it comes to for a teacher: a save is of the
-  lesson that was in the window when it was pressed, and to the place it was pressed for. Writes
-  to one place never overlap, whichever lessons they are of: Save pressed while a save is under
-  way is made after it, once however many times it is pressed, and writes the lesson as it is by
-  then. A save to another place does not wait, so a lesson can be saved on this Mac while a save
-  to Drive is stuck. One place reached twice is one place: a file chosen again with Save As,
-  opened again, or come back with as the window was reloaded, and a Drive file opened again.
-  Every file on this Mac is come by in one way (`FilesOnThisMac`, in `src/storage/disk.ts`),
-  and nothing that keeps a lesson in a file or writes to one takes a handle that has not been
-  through it. A lesson takes a new place and its name only once
-  the save there has worked, and it is kept where the teacher last chose: a Save As that finishes
-  late does not undo one pressed after it, and a plain Save that finishes late does not take the
-  lesson back. A save that fails leaves the lesson with the name it had, not saved, and kept where
-  it was. A save marks as saved what it wrote and no more: words typed while it is under way are
+  contract after every step (`tests/unit/saving`). The runs are made from a seed that is new every
+  time the tests run, so that they do not pass by the luck of one seed. A run that fails is cut
+  down and printed with its seed; `SAVING_SEED=` that seed plays it again, and `SAVING_SEEDS=200`
+  plays two hundred new seeds, for a long search. What a search finds becomes a named case, which
+  is played every time. The app's own code is played in the same way, against the same contract:
+  the session, the File menu, what reaches the disk and what decides when the lesson is stored in
+  the browser and brings it back. What stands in is the browser's own windows and file handles,
+  and the app's code that reads and writes the browser's storage (`src/storage/autosave.ts`),
+  which is played by a plain stand-in that holds one lesson. In one of its runs it has the Drive
+  add-on's own keeping of a lesson in a Drive file (`tests/unit/ui/window-saving.test.ts`). There
+  a file is a new handle each time it is come by, and a Drive file a new thing each time it is
+  opened, so only the app's own code makes either one place. What it comes to for a teacher: a
+  save is of the lesson that was in the window when it was pressed, and to the place it was
+  pressed for. Writes to one place never overlap, whichever lessons they are of: Save pressed
+  while a save is under way is made after it, once however many times it is pressed, and writes
+  the lesson as it is by then. A save to another place does not wait, so a lesson can be saved on
+  this Mac while a save to Drive is stuck. One place reached twice is one place: a file chosen
+  again with Save As, opened again, or come back with as the window was reloaded, and a Drive file
+  opened again. Every file on this Mac is come by in one way (`FilesOnThisMac`, in
+  `src/storage/disk.ts`), and nothing that keeps a lesson in a file or writes to one takes a
+  handle that has not been through it. A lesson takes a new place and its name only once the save
+  there has worked, and it is kept where the teacher last chose: a Save As that finishes late does
+  not undo one pressed after it, and a plain Save that finishes late does not take the lesson
+  back. A save that fails leaves the lesson with the name it had, not saved, and kept where it
+  was. A save marks as saved what it wrote and no more: words typed while it is under way are
   still marked Edited when it is done. Words in a text box that is being typed in are taken into
   the lesson when Save is pressed, and the box is closed then; a box begun after that is not
   closed by a save that waited. Save on a lesson that is kept nowhere, and is still being written
-  to the first place chosen for it, goes into that place and asks nothing more. While the
-  question of where to save it is still open, each Save asks for itself, so a window that never
-  answers holds no later Save up. A write to a file on this Mac is given no time limit, since
-  one that was given up could still land. If it has not ended after ten seconds the teacher is
-  told it is taking long, and that Save As saves the lesson somewhere else meanwhile; that
-  notice goes when the write ends. If another lesson
-  is in the window by the time a save's turn comes, that save is dropped: the new lesson is never
-  written over the old one's file, nor called by its name. A Save that waits for the place the
-  lesson was kept in is dropped once a later Save As has worked; if that Save As fails or is
-  closed, the Save is made. The notice of a save that failed says what happened and what the
-  teacher can do. It goes when a save to that place works, when a save anywhere else that was
-  pressed after it works, and when that lesson leaves the window. If another lesson is in the
-  window by the time a slow save fails, only what happened is said.
+  to the first place chosen for it, goes into that place and asks nothing more. While the question
+  of where to save it is still open, each Save asks for itself, so a window that never answers
+  holds no later Save up. A write to a file on this Mac is given no time limit, since one that was
+  given up could still land. If it has not ended after ten seconds the teacher is told it is
+  taking long, and that Save As saves the lesson somewhere else meanwhile; that notice goes when
+  the write ends. If another lesson is in the window by the time a save's turn comes, that save is
+  dropped: the new lesson is never written over the old one's file, nor called by its name. A Save
+  that waits for the place the lesson was kept in is dropped once a later Save As has worked; if
+  that Save As fails or is closed, the Save is made. The notice of a save that failed says what
+  happened and what the teacher can do. It goes when a save to that place works, when a save
+  anywhere else that was pressed after it works, and when that lesson leaves the window. If
+  another lesson is in the window by the time a slow save fails, only what happened is said.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for
@@ -808,16 +808,18 @@ never meets it.
   account. A lesson with changes comes back with them, still its file's.
 - **Saving.** Save sends the lesson to its Drive file, leaving its name, its folder and who it is
   shared with as they are. If the file was changed in Drive after it was opened here, by a
-  colleague or in another window, the teacher is asked before it is replaced. If the hour's sign-in
-  has run out, the page goes to Google and back first, with the lesson's changes stored in the
-  browser meanwhile, and is then saved. The browser is given five seconds to store them, there
-  and wherever else the add-on waits for the lesson to be stored. If it has not by then, the
-  page does not go: the teacher is told the lesson was not saved and that Save As keeps it on
-  this Mac, since a save could not be made on the way back without the lesson there. That is the one time a lesson is saved without Save being
-  pressed again, and it is for the page that comes back from that trip alone. If the sign-in does
-  not work, the teacher is told the lesson was not saved, nothing is left to save it later, and the
-  lesson is still the Drive file's, with its changes, so that Save can be pressed again. **Save
-  As** puts the lesson in a file on this Mac, and from then on it is kept there and not in Drive.
+  colleague or in another window, the teacher is asked before it is replaced. If the hour's
+  sign-in has run out, the page goes to Google and back first, with the lesson's changes stored in
+  the browser meanwhile, and is then saved. That save on the way back is the one time a lesson is
+  saved without Save being pressed again, and it is for the page that comes back from that trip
+  alone. The browser is given five seconds to store the changes, there and wherever else the
+  add-on waits for the lesson to be stored. If it has not by then, the page does not go: the
+  teacher is told that they need to sign in to Google again, that this browser cannot hold the
+  lesson while they do, and that Save As keeps it on this Mac. A save could not be made on the way
+  back without the lesson there. If the sign-in does not work, the teacher is told the lesson was
+  not saved, nothing is left to save it later, and the lesson is still the Drive file's, with its
+  changes, so that Save can be pressed again. **Save As** puts the lesson in a file on this Mac,
+  and from then on it is kept there and not in Drive.
 - **When Drive does not answer.** Drive is given half a minute to begin its answer to a request,
   and then half a minute for each next piece of the answer. It is a limit on silence, so a large
   lesson that is still coming is not cut off, and one that stops coming part way is given up. A

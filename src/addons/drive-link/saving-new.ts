@@ -44,7 +44,7 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
             const why = made.kind === 'failed' ? made.message : made.kind === 'signed-out' ? 'Drive would not take the sign-in.' : 'Drive has no such folder for you now.';
             throw new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why}`, SAVE_AS);
           }
-          const notKept = `“${made.file.name}” is in Google Drive, in “${folder.name}”, as it was when you pressed Save. The lesson in this window is not kept there.`;
+          const notKept = `“${made.file.name}” is in Google Drive, in “${folder.name}”, as it was when it was sent. The lesson in this window is not kept there.`;
           // Turned off meanwhile, the add-on keeps no lesson. It still says how the save ended, since it said one was under way.
           if (stopped()) throw new ElsewhereError(notKept);
           const place = lesson.keptIn(made.file);

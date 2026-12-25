@@ -40,11 +40,13 @@
  *     made. Three things are not such a press. One for a lesson that the teacher has since put out of the
  *     window: that lesson was let go. One whose choosing of a place the teacher closed without choosing. And
  *     a Save of the lesson where it was kept, or into a place it was on its way to, that is still waiting
- *     when the lesson is by then kept somewhere else, or nowhere: a later Save As has worked; or the place it
- *     was on its way to could not be had, which the teacher was told; or the add-on that kept the lesson in
- *     that place was turned off, and keeps it no longer. After that last the lesson is kept nowhere and still
- *     shows its changes as not saved, and the next Save asks where. If a Save As pressed later fails or is
- *     closed, the lesson is still kept where it was, and the Save that waits there is made.
+ *     when the lesson is by then kept somewhere else, or nowhere. That is so when a choice of another place
+ *     has worked meanwhile, whenever that choice was pressed: whatever the Save would have written that the
+ *     new place lacks still shows as not saved. It is so when the place the Save was on its way to could not
+ *     be had, which the teacher was told. And it is so when the add-on that kept the lesson in that place was
+ *     turned off, and keeps it no longer: the lesson is then kept nowhere and marked as not saved, the
+ *     teacher is told so, and the next Save asks where. If a choice of another place fails or is closed, the
+ *     lesson is still kept where it was, and the Save that waits there is made.
  *
  * P5. A lesson is put somewhere otherwise than by a save when it is opened, in the place it is opened from or
  *     in none; when the add-on that kept it is turned off, which leaves it kept nowhere; and when an add-on
@@ -72,9 +74,10 @@
  *     hang. A write to a file on this Mac is the one thing given no limit, since one that was given up could
  *     still land. Instead, whatever makes a write may say that it is taking long (`slow`). The teacher is
  *     then told so, with what they can do meanwhile, until that write ends. Its turn is held all the while.
- *     A notice that a save failed is not given up for this one: it stays, and this is not said. A press whose place is still being chosen holds nothing up, and no other press waits on its
- *     answer: a question of where to save that is never answered loses that one press, which the teacher
- *     can see is still being asked, and no other.
+ *     A notice that a save failed is not given up for this one: it stays, and this is not said. A press
+ *     whose place is still being chosen holds nothing up, and no other press waits on its answer: a question
+ *     of where to save that is never answered loses that one press, which the teacher can see is still being
+ *     asked, and no other.
  */
 
 /** Which press of Save this was, among all those in this window: a later press has a greater number. */

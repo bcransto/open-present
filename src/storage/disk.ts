@@ -147,7 +147,7 @@ export async function readFile(handle: FileOnThisMac): Promise<Uint8Array> {
 }
 
 /** How long a write to a file may take, in milliseconds, before the teacher is told that it is taking long. */
-export const SLOW_AFTER = 10_000;
+const SLOW_AFTER = 10_000;
 
 /**
  * Replaces a file's contents. Chrome writes to a temporary file and swaps it

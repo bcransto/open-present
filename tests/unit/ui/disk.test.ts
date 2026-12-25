@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SLOW_AFTER, writeFile } from '../../../src/storage/disk';
+import { writeFile } from '../../../src/storage/disk';
 import type { FileOnThisMac } from '../../../src/storage/disk';
 
 /**
  * Writing a file on this Mac (`src/storage/disk.ts`), for what cannot be seen in the app without a disk that
  * does not answer: when a write is said to be taking long.
  */
+
+/** How long a write may take before it is said to be taking long: ten seconds. */
+const SLOW_AFTER = 10_000;
 
 /** A file whose write ends when the test says, and which Chrome asks about first if it is said to. */
 function slowFile(asks = false) {

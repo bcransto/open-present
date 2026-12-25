@@ -523,7 +523,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     all.session.changedSince = true;
     lesson.saveAfterSigningIn('file-1');
     await all.session.saving;
-    expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive as it was when you pressed Save. What has changed since is not saved yet.']);
+    expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive as it was when it was sent. What has changed since is not saved yet.']);
     // The next save to the file makes that untrue, and no save to anywhere else does.
     expect(all.session.noticesOfSaveTo).toEqual([all.session.elsewhere]);
   });

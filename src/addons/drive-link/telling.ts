@@ -38,7 +38,7 @@ export function saySaved(session: WindowLesson, place: Elsewhere, folder?: strin
   // That it is saved tells the teacher nothing new once the lesson is changed or saved again.
   if (!session.isDirty) return session.showNotice(`${saved.replace(/,$/, '')}.`, { passing: true });
   // That some of it is not saved yet is so until the next save to the file.
-  session.showNotice(`${saved} as it was when you pressed Save. What has changed since is not saved yet.`, { saveTo: place });
+  session.showNotice(`${saved} as it was when it was sent. What has changed since is not saved yet.`, { saveTo: place });
 }
 
 /** Tells the teacher of something that went wrong with Google's window, or with what followed it. */
