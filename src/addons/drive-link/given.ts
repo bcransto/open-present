@@ -32,6 +32,7 @@ export interface WindowLesson {
   finishEditing(): void;
   refusesSaving(): boolean;
   toSaveAs(fileName: string): ToSave | null;
+  saveInTurn(place: object, save: () => Promise<void>): Promise<void>;
   markSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;
   keepSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;
 }

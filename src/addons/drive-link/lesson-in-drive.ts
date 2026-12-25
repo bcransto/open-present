@@ -173,21 +173,24 @@ export class LessonInDrive {
    * Saves the lesson that was on its way to Drive when the page went to Google. The page is back from that trip
    * and no other: `Then`.
    */
-  async saveAfterSigningIn(): Promise<void> {
+  saveAfterSigningIn(): Promise<void> {
     const { session, stopped } = this.#given;
     const open = this.#open();
-    if (!open) return;
-    try {
-      const saving = session.toSaveAs(open.file.name);
-      if (!saving) return;
-      await this.#save(open, saving.bytes, false);
-      // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file.
-      if (stopped() || !session.markSavedElsewhere(saving.written, open.elsewhere)) return;
-      session.showNotice(`“${open.file.name}” is saved in Google Drive.`);
-    } catch (error) {
-      if (!(error instanceof ElsewhereError)) console.error(error);
-      session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`);
-    }
+    if (!open) return Promise.resolve();
+    // In its turn among the saves to the file, as a save the teacher presses for is.
+    return session.saveInTurn(open.elsewhere, async () => {
+      try {
+        const saving = session.toSaveAs(open.file.name);
+        if (!saving) return;
+        await this.#save(open, saving.bytes, false);
+        // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file.
+        if (stopped() || !session.markSavedElsewhere(saving.written, open.elsewhere)) return;
+        session.showNotice(`“${open.file.name}” is saved in Google Drive.`);
+      } catch (error) {
+        if (!(error instanceof ElsewhereError)) console.error(error);
+        session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`);
+      }
+    });
   }
 
   /**

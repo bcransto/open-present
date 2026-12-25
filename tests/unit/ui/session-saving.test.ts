@@ -8,8 +8,9 @@ import { Settings } from '../../../src/ui/settings.svelte';
 import { measureText } from '../../helpers/editing';
 
 /**
- * The session's own rules for a save: what is marked as saved, and where the lesson is then kept. They are run
- * here on the session itself, with no window, no disk and no add-on.
+ * The session's own rules for a save: what is marked as saved, where the lesson is then kept, and that saves
+ * to one place take turns. They are run here on the session itself, with no window, no disk and no add-on,
+ * so that saves can be made to overlap exactly as wanted.
  */
 
 function storage(): KeptOnThisMac {
@@ -35,6 +36,13 @@ function place(name: string, where: unknown = name): Elsewhere & { where: unknow
     save: async () => {},
   };
   return made;
+}
+
+/** Something that settles when the test says, as a slow disk or a slow Drive does. */
+function slow(): { done: Promise<void>; finish: () => void } {
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => (finish = resolve));
+  return { done, finish };
 }
 
 describe('a save recorded in the session', () => {
@@ -154,5 +162,77 @@ describe('what a lesson says of where an add-on keeps it', () => {
     expect(window.keptElsewhere).toEqual(said);
     window.open({ lesson: window.lesson, assets: new Map() }, { keptElsewhere: said, handle: file('OnMac.op') });
     expect(window.keptElsewhere).toBeNull();
+  });
+});
+
+describe('saves to one place', () => {
+  it('take turns: one asked for while another is under way begins when that one is over', async () => {
+    const window = session();
+    const there = {};
+    const first = slow();
+    const order: string[] = [];
+    const one = window.saveInTurn(there, async () => {
+      order.push('first begun');
+      await first.done;
+      order.push('first over');
+    });
+    await expect.poll(() => order).toEqual(['first begun']);
+    const two = window.saveInTurn(there, async () => void order.push('second begun'));
+    await new Promise((soon) => setTimeout(soon, 0));
+    expect(order).toEqual(['first begun']);
+    first.finish();
+    await Promise.all([one, two]);
+    expect(order).toEqual(['first begun', 'first over', 'second begun']);
+  });
+
+  it('asked for again and again while one is under way, make one save more, not one for each asking', async () => {
+    const window = session();
+    const there = {};
+    const first = slow();
+    let made = 0;
+    const save = async (): Promise<void> => {
+      made += 1;
+      if (made === 1) await first.done;
+    };
+    const under = window.saveInTurn(there, save);
+    await expect.poll(() => made).toBe(1);
+    const all = [under, window.saveInTurn(there, save), window.saveInTurn(there, save), window.saveInTurn(there, save)];
+    first.finish();
+    await Promise.all(all);
+    expect(made).toBe(2);
+    // And with none under way, the next is made at once.
+    await window.saveInTurn(there, save);
+    expect(made).toBe(3);
+  });
+
+  it('are made in turn though the one before failed', async () => {
+    const window = session();
+    const there = {};
+    const first = slow();
+    const one = window.saveInTurn(there, async () => {
+      await first.done;
+      throw new Error('The disk is full.');
+    });
+    await new Promise((soon) => setTimeout(soon, 0));
+    let made = false;
+    const two = window.saveInTurn(there, async () => void (made = true));
+    first.finish();
+    await expect(one).rejects.toThrow('The disk is full.');
+    await two;
+    expect(made).toBe(true);
+    // And one asked for after a save has failed, with none under way.
+    made = false;
+    await window.saveInTurn(there, async () => void (made = true));
+    expect(made).toBe(true);
+  });
+
+  it('do not wait for a save to another place, so a lesson can be saved on this Mac while a save somewhere slow is stuck', async () => {
+    const window = session();
+    const stuck = slow();
+    void window.saveInTurn({}, () => stuck.done);
+    let made = false;
+    await window.saveInTurn({}, async () => void (made = true));
+    expect(made).toBe(true);
+    stuck.finish();
   });
 });

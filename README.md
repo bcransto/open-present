@@ -736,7 +736,10 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   leaves the lesson with the name it had, not saved, and kept where it was. A save marks as saved
   what it wrote and no more. Words typed while it is under way are still marked Edited when it is
   done, and are in the next save. A new lesson put in the window meanwhile is left alone: it is
-  not called by the file's name, and the file is not made its own.
+  not called by the file's name, and the file is not made its own. Two saves to one file never
+  overlap: Save pressed while a save is under way is made after it, once however many times it is
+  pressed, of the lesson as it then is. A save to another place does not wait, so a lesson can be
+  saved on this Mac while a save to Drive is stuck.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for

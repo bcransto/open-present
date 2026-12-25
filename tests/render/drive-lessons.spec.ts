@@ -830,6 +830,29 @@ test.describe('a save to Drive that takes a while', () => {
     expect((await storedCopies(page)).map((copy) => [(JSON.parse(copy.lessonJson) as { title: string }).title, copy.fileName, copy.elsewhere])).toEqual([['Other', 'Other.op', null]]);
   });
 
+  test('is finished before another save of the lesson is begun: Save pressed meanwhile is made after it, once, of the lesson as it then is, and asks nothing', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+
+    // Three presses of Save while the first save is still on its way.
+    await addText(page, 200, 400, 'Two');
+    await page.keyboard.press('Meta+s');
+    await page.keyboard.press('Meta+s');
+    await addText(page, 200, 500, 'Three');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
+
+    // Drive was sent the lesson twice, never two at once, and holds the latest last.
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'One'], ['Kinetic energy', 'One', 'Two', 'Three']]);
+    expect(asked.asked).toEqual([]);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
   test('as a new file does nothing to another lesson that is in the window by the time Drive answers: it is not called by the file’s name, nor saved over it', async ({ page }) => {
     standIn.choose = () => science;
     const asked = questions(page);

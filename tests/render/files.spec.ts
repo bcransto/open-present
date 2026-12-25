@@ -320,6 +320,27 @@ test.describe('a save to this Mac that takes a while', () => {
     expect(wordsIn((await readDiskFile(page, 'Untitled Lesson.op'))!)).toEqual(['One', 'Two', 'Three']);
   });
 
+  test('is finished before another save of the lesson is begun: Save pressed meanwhile is made after it, once, of the lesson as it then is', async ({ page }) => {
+    await addText(page, 200, 150, 'One');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    const begun = await slowDisk(page);
+
+    await addText(page, 200, 300, 'Two');
+    await page.keyboard.press('Meta+s');
+    await expect.poll(begun).toBe(1);
+    await addText(page, 200, 450, 'Three');
+    await page.keyboard.press('Meta+s');
+    await page.keyboard.press('Meta+s');
+    await addText(page, 200, 600, 'Four');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
+
+    expect(wordsIn((await readDiskFile(page, 'Untitled Lesson.op'))!)).toEqual(['One', 'Two', 'Three', 'Four']);
+    // Written twice since the disk was slowed: the save under way, and one more for all that was pressed meanwhile.
+    expect(await begun()).toBe(2);
+  });
+
   test('does nothing to another lesson that is in the window by the time it finishes: the new lesson is not called by the file’s name, nor saved over it', async ({ page }) => {
     const begun = await slowDisk(page);
     await addText(page, 200, 150, 'First lesson');

@@ -86,6 +86,12 @@ export interface SessionOptions {
   settings: Settings;
 }
 
+/** The saves to one place: the one under way, or the last there was, and the one that waits for it, if any. */
+interface Turns {
+  underWay: Promise<void>;
+  waiting: Promise<void> | null;
+}
+
 /**
  * What the window is showing: the open lesson, the page in view, the active
  * tool and what is selected. This is the bridge between the plain-data model
@@ -107,6 +113,8 @@ export class Session implements Workspace {
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
   #elsewhere = $state.raw<Elsewhere | null>(null);
   #whenSaved: (() => void) | null = null;
+  /** The saves under way and waiting, by the place each saves to: see `saveInTurn`. */
+  readonly #turns = new WeakMap<object, Turns>();
   /** What a lesson that no add-on has taken up says of where it is kept: see `keptElsewhere`. */
   #saidKeptElsewhere: KeptElsewhere | null = null;
   /** An add-on's way of keeping a lesson that is kept nowhere yet, if one has offered it. */
@@ -323,6 +331,32 @@ export class Session implements Workspace {
     if (this.refusesSaving()) return null;
     const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(fileName) }, assets: this.assets });
     return { bytes, written: { lesson: this.#doc, at: this.#doc.savePoint } };
+  }
+
+  /**
+   * Makes a save of the lesson to a place in its turn, so that two saves to one place never overlap. A save
+   * asked for while another to that place is under way is made after it, of the lesson as it then is. Asked for
+   * again before its turn has come, it is that same save: one save follows, not one for each time it was asked.
+   *
+   * Two saves under way at once to one file would each ask what the file is before the other had changed it,
+   * and the slower would leave the file holding the older lesson. Saves to different places do not wait for
+   * each other, so that a lesson can still be saved on this Mac while a save somewhere slow is stuck.
+   *
+   * @param place where the lesson is saved: the file, or the place an add-on keeps it in
+   * @param save makes the save: it readies the lesson with `toSaveAs` when its turn comes, and records it when it is done
+   */
+  saveInTurn(place: object, save: () => Promise<void>): Promise<void> {
+    const turns = this.#turns.get(place) ?? { underWay: Promise.resolve(), waiting: null };
+    this.#turns.set(place, turns);
+    if (turns.waiting) return turns.waiting;
+    const begin = (): Promise<void> => {
+      turns.waiting = null;
+      turns.underWay = save();
+      return turns.underWay;
+    };
+    // Whether the save before it worked or not.
+    turns.waiting = turns.underWay.then(begin, begin);
+    return turns.waiting;
   }
 
   /**

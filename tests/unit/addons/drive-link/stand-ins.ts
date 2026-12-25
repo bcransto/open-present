@@ -166,6 +166,7 @@ export function fakeLesson(): FakeLesson {
       lesson.done.push(`ready ${fileName}`);
       return { bytes: LESSON_BYTES, written: { lesson: lesson.inWindow, at: null } };
     },
+    saveInTurn: (_place, save) => save(),
     markSavedElsewhere: (written, elsewhere) => {
       if (written.lesson !== lesson.inWindow || lesson.elsewhere !== elsewhere) return false;
       lesson.isDirty = false;

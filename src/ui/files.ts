@@ -87,30 +87,36 @@ export class Files {
     }
   }
 
-  async #saveTo(handle: FileSystemFileHandle): Promise<void> {
+  /** Writes the lesson to a file, in its turn among the saves to that file: `Session.saveInTurn`. */
+  #saveTo(handle: FileSystemFileHandle): Promise<void> {
     const session = this.#session;
-    try {
-      const saving = session.toSaveAs(handle.name);
-      if (!saving) return;
-      await writeFile(handle, saving.bytes);
-      // Marked as saved as it was written. Another lesson that is in the window by now is left alone.
-      session.markSaved(handle, saving.written);
-    } catch (error) {
-      this.#report(error, DiskError, 'This lesson could not be saved.');
-    }
+    return session.saveInTurn(handle, async () => {
+      try {
+        const saving = session.toSaveAs(handle.name);
+        if (!saving) return;
+        await writeFile(handle, saving.bytes);
+        // Marked as saved as it was written. Another lesson that is in the window by now is left alone.
+        session.markSaved(handle, saving.written);
+      } catch (error) {
+        this.#report(error, DiskError, 'This lesson could not be saved.');
+      }
+    });
   }
 
-  async #saveElsewhere(elsewhere: Elsewhere): Promise<void> {
+  /** Saves the lesson where an add-on keeps it, in its turn among the saves there. */
+  #saveElsewhere(elsewhere: Elsewhere): Promise<void> {
     const session = this.#session;
-    try {
-      const saving = session.toSaveAs(elsewhere.name);
-      if (!saving) return;
-      await elsewhere.save(saving.bytes);
-      // Marked as saved as it was written. Saved as a file on this Mac in the meantime, the lesson is kept there now, and another lesson is left alone.
-      session.markSavedElsewhere(saving.written, elsewhere);
-    } catch (error) {
-      this.#report(error, ElsewhereError, 'This lesson could not be saved.');
-    }
+    return session.saveInTurn(elsewhere, async () => {
+      try {
+        const saving = session.toSaveAs(elsewhere.name);
+        if (!saving) return;
+        await elsewhere.save(saving.bytes);
+        // Marked as saved as it was written. Saved as a file on this Mac in the meantime, the lesson is kept there now, and another lesson is left alone.
+        session.markSavedElsewhere(saving.written, elsewhere);
+      } catch (error) {
+        this.#report(error, ElsewhereError, 'This lesson could not be saved.');
+      }
+    });
   }
 
   /** Shows an error's own message if it is one written for the teacher, else a plain one. */
