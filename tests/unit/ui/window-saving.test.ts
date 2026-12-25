@@ -352,7 +352,7 @@ describe('the Save window, as the File menu asks for it', () => {
     files.saveAs();
     await soon();
     console.error = logged;
-    expect([session.notice, session.file]).toEqual(['This lesson could not be saved.', null]);
+    expect([session.notice, session.file]).toEqual(['The Save window could not be shown, so that save was not made.', null]);
   });
 
   it('in a browser that has none says that Google Chrome is needed', async () => {

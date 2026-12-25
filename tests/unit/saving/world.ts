@@ -209,7 +209,7 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
 
 const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? place : place.as}” could not be saved.`;
 const ADVICE = 'Use Save As to save a copy somewhere else.';
-const CANNOT_ASK = 'This lesson could not be saved.';
+const CANNOT_ASK = 'The Save window could not be shown, so that save was not made.';
 const PLAIN = 'What is on the clipboard cannot be pasted.';
 const PASSING = 'This is how things stand with the lesson.';
 const SLOW = (place: Place): string => `“${place as string}” is taking a long time to save.`;

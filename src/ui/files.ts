@@ -93,7 +93,7 @@ export class Files {
     } catch (error) {
       if (error instanceof DiskError) throw error;
       console.error(error);
-      throw new DiskError('This lesson could not be saved.', { cause: error });
+      throw new DiskError('The Save window could not be shown, so that save was not made.', { cause: error });
     }
   }
 
