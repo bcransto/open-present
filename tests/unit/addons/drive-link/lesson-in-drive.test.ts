@@ -124,11 +124,20 @@ describe('a lesson kept in a Drive file', () => {
     expect(fileKept(all)).toEqual(FILE);
   });
 
-  it('offered for one file and then for another, signs in again for the one in hand, with one item in the menu', async () => {
+  it('offered for one file and then for another, with no Drive lesson in the window, signs in again for the one it was last offered for, with one item in the menu', async () => {
+    const { all, lesson } = kept();
+    all.session.elsewhere = null;
+    lesson.offerSignInAgain('file-9');
+    lesson.offerSignInAgain('file-8');
+    expect(all.items).toHaveLength(1);
+    all.session.isDirty = false;
+    await all.items[0]!.run();
+    expect(JSON.parse(new URL(all.tab.left[0]!).searchParams.get('state')!)).toEqual({ nonce: 'a-nonce', driveId: 'file-8' });
+  });
+
+  it('offered for a file that could not be opened, signs in again for the Drive lesson that is in the window when it is chosen', async () => {
     const { all, lesson } = kept();
     lesson.offerSignInAgain('file-9');
-    lesson.offerSignInAgain('file-1');
-    expect(all.items).toHaveLength(1);
     all.session.isDirty = false;
     await all.items[0]!.run();
     expect(JSON.parse(new URL(all.tab.left[0]!).searchParams.get('state')!)).toEqual({ nonce: 'a-nonce', driveId: 'file-1' });

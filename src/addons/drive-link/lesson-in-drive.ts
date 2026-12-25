@@ -167,10 +167,11 @@ export class LessonInDrive {
 
   /**
    * Offers to sign in again, choosing the account, for a teacher whose account cannot see a file: Drive says it
-   * has no such file, as a lesson is opened or as one is saved. The item is put in the File menu once, and is
-   * for the file it was last offered for, which is the one the teacher has in hand. A lesson with changes is
-   * stored before the page goes, and says for itself whose it is, so it is in the window, the file's still,
-   * when the page is back.
+   * has no such file, as a lesson is opened or as one is saved. The item is put in the File menu once. It signs
+   * in again for the lesson the teacher has in hand when they choose it: the Drive file of the lesson in the
+   * window, or, where the window has no Drive file's lesson, the file the item was last offered for, which is
+   * one that could not be opened. A lesson with changes is stored before the page goes, and says for itself
+   * whose it is, so it is in the window, the file's still, when the page is back.
    */
   offerSignInAgain(driveId: string): void {
     const { session, tab, keepLesson, addFileMenuItem } = this.#given;
@@ -183,7 +184,7 @@ export class LessonInDrive {
         if (session.isDirty && !(await keepLesson()) && !tab.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
         forgetToken(tab);
         forgetAccount(tab);
-        signIn(tab, this.#signInAgainFor!, true);
+        signIn(tab, this.file?.id ?? this.#signInAgainFor!, true);
       },
     });
   }
