@@ -1,12 +1,13 @@
 <script lang="ts">
-  import type { LayerName } from '../format';
+  import { LAYERS } from '../format';
   import { canHaveTapAction, isClassInk, objectKind, objectName, stackOf, tapTargets } from '../model';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
 
-  const layers: LayerName[] = ['class', 'upper', 'middle', 'base'];
+  // The layers from the top one down, which is how the layers panel lists them.
+  const layers = [...LAYERS].reverse();
 
   // What the panel shows for the one selected object. An object that changes
   // is replaced by a fresh copy, so this is worked out again when it does.
