@@ -556,6 +556,21 @@ test.describe('a zoomed page', () => {
     await expect(percent(page)).toHaveText('125%');
   });
 
+  for (const held of ['Meta', 'Control', 'Alt']) {
+    test(`does not leave Space to a control the keyboard came to after Tab was pressed with ${held}: that is no step from one control to the next`, async ({ page }) => {
+      await page.mouse.move(...(await middleOfArea(page)));
+      await zoomButton(page, 'Zoom out').focus();
+      await page.keyboard.press(`${held}+Tab`);
+      // Wherever that left the keyboard, it is put on Zoom in by something other than a key, as when the app gives it back to a button.
+      await zoomButton(page, 'Zoom in').focus();
+      await page.keyboard.down('Space');
+      await expect(viewport(page)).toHaveClass(/is-page-held/);
+      await page.keyboard.up('Space');
+      await expect(viewport(page)).not.toHaveClass(/is-page-held/);
+      await expect(percent(page)).toHaveText('100%');
+    });
+  }
+
   test('held Space does nothing else, however often it repeats, and coming up does not press the button a click left the keyboard with', async ({ page }) => {
     await zoomTo(page, 150);
     // The keyboard is left with the Pen's button by a click, and the tool is then changed by a key: Space pressing that button would bring the pen back.
