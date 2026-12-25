@@ -21,6 +21,13 @@ export function polygonBounds(points: readonly Corner[]): Bounds {
 
 /** How many level lines across a polygon are looked along for a point inside it: `insidePolygon`. */
 const LINES_ACROSS = 8;
+/**
+ * How much more, in points, one place in a polygon has to be than another to be chosen over it. Two places as
+ * good as each other come out a hair apart by the sums, and which way the hair falls turns on where the
+ * polygon is. With this, the first of the two is chosen wherever it is, so a polygon that is moved is taken
+ * hold of by the same part of itself.
+ */
+const BETTER_BY = 1e-6;
 
 /**
  * A point that is well inside a polygon whatever its shape, before it is turned: for taking hold of it by.
@@ -28,8 +35,8 @@ const LINES_ACROSS = 8;
  * The middle of the box around its corners will not do. A polygon with a hollow, such as an L or a C, has
  * none of itself there, and one whose outline runs through there has only its edge. So the polygon is
  * crossed by level lines, an eighth of its height apart. On each, the widest stretch that is inside it is
- * found, and the middle of that. Of those middles, the answer is the one furthest from the outline, and of
- * two as far, the one nearer the middle of the polygon's height. That is the middle of a square, the thick
+ * found, the leftmost of two as wide, and the middle of that. Of those middles, the answer is the one furthest
+ * from the outline, and of two as far, the one nearer the middle of the polygon's height, the upper first. That is the middle of a square, the thick
  * part of an L, and the head of a shape with a wide head and a thin stem.
  *
  * For corners all in one line, which enclose nothing, it is the middle of the box around them.
@@ -43,7 +50,7 @@ export function insidePolygon(points: readonly Corner[]): Point {
     const middle = middleOfWidest(points, bounds.top + (bounds.height * line) / LINES_ACROSS);
     if (!middle) continue;
     const depth = farFromOutline(points, middle);
-    if (!best || depth > best.depth) best = { point: middle, depth };
+    if (!best || depth > best.depth + BETTER_BY) best = { point: middle, depth };
   }
   return best?.point ?? [bounds.left + bounds.width / 2, bounds.top + bounds.height / 2];
 }
@@ -61,7 +68,7 @@ function middleOfWidest(points: readonly Corner[], y: number): Point | null {
   let widest: [from: number, to: number] | null = null;
   for (let index = 0; index + 1 < crossings.length; index += 2) {
     const [from, to] = [crossings[index]!, crossings[index + 1]!];
-    if (!widest || to - from > widest[1] - widest[0]) widest = [from, to];
+    if (!widest || to - from > widest[1] - widest[0] + BETTER_BY) widest = [from, to];
   }
   return widest && [(widest[0] + widest[1]) / 2, y];
 }

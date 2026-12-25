@@ -277,6 +277,27 @@ describe('a point inside a polygon', () => {
     expect(insidePolygon([[0, 0], [20, 0], [20, 50], [80, 50], [80, 0], [100, 0], [100, 100], [0, 100]])).toEqual([50, 75]);
   });
 
+  it('is the same point of a polygon wherever the polygon is, though two places in it are as good as each other', () => {
+    // A C has two arms as deep as each other, and a U two uprights as wide. Which is chosen must not turn on where the shape is,
+    // or a shape that is moved would be taken hold of by another part of itself.
+    const shapes: Array<Array<[number, number]>> = [
+      [[0, 0], [100, 0], [100, 30], [30, 30], [30, 70], [100, 70], [100, 100], [0, 100]],
+      [[0, 0], [30, 0], [30, 70], [70, 70], [70, 0], [100, 0], [100, 100], [0, 100]],
+      [[0, 0], [61.37, 0], [61.37, 18.11], [18.11, 18.11], [18.11, 43.26], [61.37, 43.26], [61.37, 61.37], [0, 61.37]],
+    ];
+    let seed = 20261225;
+    const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    for (const shape of shapes) {
+      const [x, y] = insidePolygon(shape);
+      for (let move = 0; move < 2000; move++) {
+        const [dx, dy] = [Math.round((next() - 0.5) * 200_000) / 100, Math.round((next() - 0.5) * 200_000) / 100];
+        const moved = shape.map(([px, py]): [number, number] => [Math.round((px + dx) * 100) / 100, Math.round((py + dy) * 100) / 100]);
+        const [mx, my] = insidePolygon(moved);
+        expect(Math.hypot(mx - dx - x, my - dy - y), `moved by ${dx}, ${dy}`).toBeLessThan(1e-6);
+      }
+    }
+  });
+
   it('is a point of the line for corners that are all in one line', () => {
     expect(insidePolygon([[0, 0], [50, 0], [100, 0]])).toEqual([50, 0]);
   });
