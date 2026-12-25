@@ -6,7 +6,7 @@ import type { Step } from './world';
  * that still do, so that what is printed is a case a person can read.
  */
 
-/** Numbers that are the same every time the tests run. */
+/** Numbers that follow from a seed: the same seed gives the same numbers, so a run that went wrong can be played again. */
 function numbers(seed: number): () => number {
   let state = seed >>> 0;
   return () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -52,12 +52,24 @@ const written = (steps: Step[]): string => steps.map((step) => JSON.stringify(st
  * The seeds this run of the tests plays from. They are new every time, so that the tests do not pass by the
  * luck of one seed: whatever some order of events breaks is found sooner or later, and is then a named case.
  * `SAVING_SEED` gives the one seed to play, to see a failure again. `SAVING_SEEDS` gives how many new seeds to
- * play, for a long search.
+ * play, for a long search. Either that is not a number of the kind it must be is refused: a search that played
+ * nothing would pass, and so would one that played some other seed than the one asked for.
  */
-export function seeds(): number[] {
-  const { SAVING_SEED, SAVING_SEEDS } = process.env;
-  if (SAVING_SEED) return [Number(SAVING_SEED)];
-  return Array.from({ length: Number(SAVING_SEEDS ?? 1) }, () => Math.floor(Math.random() * 2 ** 32));
+export function seeds(asked: { SAVING_SEED?: string; SAVING_SEEDS?: string } = process.env): number[] {
+  const { SAVING_SEED, SAVING_SEEDS } = asked;
+  if (SAVING_SEED !== undefined) {
+    const seed = wholeNumber(SAVING_SEED);
+    if (seed === null || seed >= 2 ** 32) throw new Error(`SAVING_SEED must be a seed that a failed run printed, a whole number from 0 to ${2 ** 32 - 1}. It is “${SAVING_SEED}”.`);
+    return [seed];
+  }
+  const many = SAVING_SEEDS === undefined ? 1 : wholeNumber(SAVING_SEEDS);
+  if (many === null || many < 1) throw new Error(`SAVING_SEEDS must be how many new seeds to play, a whole number from 1 up. It is “${SAVING_SEEDS}”.`);
+  return Array.from({ length: many }, () => Math.floor(Math.random() * 2 ** 32));
+}
+
+/** The whole number, zero or more, that these digits write, or `null` if they are anything else. */
+function wholeNumber(written: string): number | null {
+  return /^\d+$/.test(written) ? Number(written) : null;
 }
 
 /**

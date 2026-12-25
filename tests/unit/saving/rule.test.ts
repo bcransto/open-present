@@ -72,6 +72,21 @@ describe('the rule of saving', () => {
   }
 });
 
+describe('the seeds the runs are played from', () => {
+  it('are one new seed with nothing asked, as many new ones as `SAVING_SEEDS` says, or the one `SAVING_SEED` gives', () => {
+    expect(seeds({})).toHaveLength(1);
+    expect(seeds({ SAVING_SEEDS: '7' })).toHaveLength(7);
+    expect(seeds({ SAVING_SEED: '2754573825' })).toEqual([2754573825]);
+    expect(seeds({ SAVING_SEED: '0' })).toEqual([0]);
+  });
+
+  // A search that plays nothing passes, and so does one that quietly plays another seed than was asked for.
+  it('are refused, and nothing is played, when what is asked for is no count of seeds or no seed', () => {
+    for (const SAVING_SEEDS of ['0', '-3', '1.5', 'many', '']) expect(() => seeds({ SAVING_SEEDS })).toThrow('SAVING_SEEDS');
+    for (const SAVING_SEED of ['oops', '-1', '1.5', '4294967296', '']) expect(() => seeds({ SAVING_SEED })).toThrow('SAVING_SEED');
+  });
+});
+
 describe('what the rule of saving says is to be done', () => {
   // Said exactly, for a few events, so that what each is answered with is read here and not only checked by the world.
   it('for Save on a lesson kept in a place: write it there, and when that has worked, the lesson is saved there as it stood', () => {
