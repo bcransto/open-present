@@ -2378,7 +2378,11 @@ found out.
 **Two lessons of one name.** Drive lets a folder hold two files of one name. Both are listed, each
 with its own id. `create_lesson` refuses a name any lesson in the folder that the server can see
 has, in any capitals, as a Mac's disk would; it looks again just before the lesson is sent, and
-after it is made: one of the name made at the same moment is kept, and the caller told. A file of
+after it is made. If two callers make one name at the same moment, both lessons are made and
+kept. Each caller looks for another of the name once, as its own is made. The one whose lesson is
+made later is told of the other. The one whose lesson is made first is told only if the other was
+made before it looked, and is not told afterwards: so at least one caller is told, and it may be
+only one. A file of
 the name that the server cannot see is not known to it, and a second of that name can be made.
 
 **When Google fails.** Each call to the store, to list, read, save or make a lesson, has

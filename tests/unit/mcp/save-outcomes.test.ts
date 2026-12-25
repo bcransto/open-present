@@ -456,7 +456,7 @@ describe('two at once on one Google Drive, and a save Drive makes late', () => {
     expect(google.files.get(energy)!.revisions.map((each) => text(each.bytes))).toEqual([BEFORE, holds === 'from one' ? 'from the other' : 'from one', holds]);
   });
 
-  it('both making one name: both are made, each told of the other, and Drive holds two of the name, each with its own id', async () => {
+  it('both making one name, at the same moment: both are made, each told of the other, and Drive holds two of the name, each with its own id', async () => {
     const place = await setUp(plain);
     const { google, lessons, store } = place;
     const other = another(place);
@@ -472,6 +472,39 @@ describe('two at once on one Google Drive, and a save Drive makes late', () => {
     const made = google.named('Momentum.op', lessons);
     expect(made).toHaveLength(2);
     expect(new Set([one.id, two.id])).toEqual(new Set(made.map((each) => each.id)));
+  });
+
+  // What the server really does, seen on GitHub when the test above left the order to chance. Each looks for
+  // another of the name once, as its own is made. The one made first looks before the other exists.
+  it('both making one name, one made before the other: both are made, and only the one made later is told of the other', async () => {
+    const place = await setUp(plain);
+    const { google, lessons, store } = place;
+    const other = another(place);
+    // Neither is made until both have been sent. Then one is made, and its maker answered, before the other is made.
+    let sent = 0;
+    let bothSent!: () => void;
+    const both = new Promise<void>((come) => (bothSent = come));
+    let firstAnswered!: () => void;
+    const first = new Promise<void>((come) => (firstAnswered = come));
+    const held = async (): Promise<void> => {
+      const mine = (sent += 1);
+      if (mine === 2) bothSent();
+      await both;
+      if (mine === 2) await first;
+    };
+    google.misbehave('upload', { held }, { held });
+    const answered: string[][] = [];
+    const making = [store, other].map(async (each) => {
+      const outcome = await each.create('Momentum.op', bytes('momentum'));
+      answered.push(notesOf(outcome));
+      firstAnswered();
+      return outcome;
+    });
+    const [one, two] = await Promise.all(making);
+    expect([one!.changed, two!.changed]).toEqual(['yes', 'yes']);
+    // In the order they were answered: the first knows of no twin, and is not told later.
+    expect(answered).toEqual([[], ['twin']]);
+    expect(google.named('Momentum.op', lessons)).toHaveLength(2);
   });
 
   it('a save Drive makes after saying its address has run out, before the server looks: told saved', async () => {
