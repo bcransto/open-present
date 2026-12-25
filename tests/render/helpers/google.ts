@@ -51,8 +51,11 @@ export interface StandIn {
   signInGives: 'token' | 'dead-token' | { refused: string };
   /** Each time Google's window for choosing in Drive was shown. */
   readonly windows: WindowShown[];
-  /** What the teacher chooses in Google's window: a file's or a folder's id, or `null` to close it without choosing. */
-  choose: (shown: WindowShown) => string | null;
+  /**
+   * What the teacher chooses in Google's window: a file's or a folder's id, or `null` to close it without choosing.
+   * Given as a promise that never ends, it is a window that never says what was chosen in it.
+   */
+  choose: (shown: WindowShown) => string | null | Promise<string | null>;
   /** Whether the script for Google's window can be fetched. */
   windowFetched: boolean;
   /** What the page did that the real Google is not known to take. */
@@ -196,7 +199,7 @@ export async function throughFakeGoogle(context: BrowserContext, google: FakeGoo
   await context.route('https://apis.google.com/**', (route) =>
     standIn.windowFetched ? route.fulfill({ status: 200, contentType: 'text/javascript', body: WINDOW_SCRIPT }) : route.abort('connectionfailed'),
   );
-  await context.exposeBinding('__googleWindow', (_source, shown: WindowShown) => {
+  await context.exposeBinding('__googleWindow', async (_source, shown: WindowShown) => {
     standIn.windows.push(shown);
     // What Google's window does with a token that has run out, or with no key, is not known here, so nothing is chosen in it.
     const unknown = !google.takes(shown.token) ? 'a token Google would not take' : shown.key === '' ? 'no key' : shown.appId !== project ? 'another project than the one signed in to' : null;
@@ -204,7 +207,7 @@ export async function throughFakeGoogle(context: BrowserContext, google: FakeGoo
       standIn.untrue.push(`Google’s window was shown with ${unknown}.`);
       return null;
     }
-    const id = standIn.choose(shown);
+    const id = await standIn.choose(shown);
     if (id === null) return null;
     const file = google.files.get(id);
     const offered = shown.views.some(({ viewId, set }) => {

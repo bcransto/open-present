@@ -1149,6 +1149,27 @@ test.describe('a save to Drive that takes a while', () => {
     await expect(notice(page)).toHaveCount(0);
   });
 
+  // Save pressed again once waited on that window's answer, for as long as the lesson was in the window: nothing was asked, said or saved.
+  test('as a new file, whose folder window never says what was chosen, does not hold Save up: pressed again, the name is asked again, and what is then chosen is made', async ({ page }) => {
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'One');
+    standIn.choose = () => new Promise<never>(() => {});
+    asked.answers.push('First');
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => standIn.windows.length).toBe(1);
+
+    standIn.choose = () => science;
+    asked.answers.push('Second');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(lessonName(page)).toHaveText('Second');
+    expect(asked.asked).toEqual(['Save to Google Drive as:', 'Save to Google Drive as:']);
+    expect(google.named('Second.op', science)).toHaveLength(1);
+    expect(google.named('First.op', science)).toHaveLength(0);
+  });
+
   // The second press once joined the saves of whatever Drive lesson was in the window when the file was made, and let two of that lesson's saves go at once.
   test('as a new file, with Save pressed again, and then another Drive lesson opened before the file is made: that press does nothing to the other lesson, whose saves still follow one another', async ({ page }) => {
     const plants = inDrive('Plants.op');

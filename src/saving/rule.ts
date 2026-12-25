@@ -11,6 +11,14 @@
  * on this Mac, or somewhere an add-on keeps lessons. The caller must give one place one key however it was
  * reached (P7). A point is where a lesson stands among its changes.
  *
+ * WHERE A PRESS SAVES TO. Save As, and an add-on's way of saving to a new place: where the teacher then
+ * chooses. Save: where the lesson is kept. Save on a lesson that is kept nowhere: the lesson may be on its way
+ * to a place already, which is one that a press for this lesson chose, whose place is known, and whose save has
+ * not ended. This Save goes to that place, the latest pressed if there are several, and asks nothing. If the
+ * lesson is on its way nowhere, this Save asks where, as a choice of its own. That is so even while an earlier
+ * question of where to save has had no answer: each such press asks for itself, each answer is made, and the
+ * lesson is kept as P5 says.
+ *
  * THE CONTRACT. These hold after every event, in every order of events.
  *
  * P1. No place ever ends holding a lesson other than one that Save was pressed for on it.
@@ -51,7 +59,9 @@
  *
  * P8. Nothing waits for ever, GIVEN the rule's one assumption: every write it asks for is reported as ended,
  *     worked or failed. Whatever makes the writes must see to that, with a time limit on anything that could
- *     hang. A press whose place is still being chosen holds nothing up.
+ *     hang. A press whose place is still being chosen holds nothing up, and no other press waits on its
+ *     answer: a question of where to save that is never answered loses that one press, which the teacher
+ *     can see is still being asked, and no other.
  */
 
 /** Which press of Save this was, among all those in this window: a later press has a greater number. */
@@ -108,7 +118,7 @@ interface Press<Lesson, Place> {
   place: Place | null;
   /** The number of the latest press that was joined to it, which is its own if none was: its write is that press's too. */
   joinedBy: PressNumber;
-  /** True once its write has begun, or it has been dropped. */
+  /** True once the write it is in has begun, or it has been dropped. */
   over: boolean;
 }
 
@@ -140,8 +150,8 @@ export class Saving<Lesson, Place, Point> {
   readonly #turns = new Map<Place, Turns<Lesson, Place, Point>>();
   /** What each place holds, as far as this window knows: the last write to it that worked. */
   readonly #holds = new Map<Place, { lesson: Lesson; at: Point }>();
-  /** The presses that chose, or are choosing, a place, and whose write has not begun. */
-  #choosing: Press<Lesson, Place>[] = [];
+  /** The presses whose place the teacher has been asked for, and has not yet said. */
+  #asked: Press<Lesson, Place>[] = [];
   #notice: { text: string; failed: { lesson: Lesson; place: Place; shownAfter: PressNumber } | null; saveTo: Place | null } | null = null;
 
   /** @param lesson the lesson in the window, kept in this place or nowhere */
@@ -172,10 +182,8 @@ export class Saving<Lesson, Place, Point> {
         return this.#pressed(happened.what, happened.at);
       case 'chosen': {
         const press = this.#taken(happened.press);
-        if (!press) return [];
         // A press for a lesson that has left the window takes its turn like any other, and is dropped as its turn comes.
-        this.#choosing.push(press);
-        return this.#queue(happened.place, press, happened.at);
+        return press ? this.#queue(happened.place, press, happened.at) : [];
       }
       case 'not-chosen':
         this.#taken(happened.press);
@@ -217,7 +225,9 @@ export class Saving<Lesson, Place, Point> {
     if (this.#kept !== null) return this.#queue(this.#kept, press, at);
     // Kept nowhere yet. If the lesson is already on its way to a place the teacher chose, that is where this
     // Save goes too: it is not asked for a second place. The latest such choice is the one that will stand.
-    const onItsWay = [...this.#choosing.filter((earlier) => earlier.lesson === this.#lesson), ...this.#movingTo()].sort((a, b) => a.number - b.number).at(-1);
+    const onItsWay = this.#onItsWay().at(-1);
+    // A question of where to save that has had no answer is no such place, and may never have one. This Save
+    // is not left to wait on it: it asks for itself.
     if (!onItsWay) return this.#ask(press, 'anywhere');
     // A choice whose write has not begun will write the lesson as it is when it does: this press is in that write.
     if (!onItsWay.over) {
@@ -227,20 +237,21 @@ export class Saving<Lesson, Place, Point> {
     return this.#queue(onItsWay.place!, { ...press, chooses: false }, at);
   }
 
-  /** The choices of a place, for the lesson in the window, whose writes are under way. */
-  #movingTo(): Press<Lesson, Place>[] {
-    return [...this.#turns.values()].flatMap(({ writing }) => (writing?.lesson === this.#lesson ? writing.presses.filter((press) => press.chooses) : []));
+  /** The choices of a place, for the lesson in the window, whose place is known and whose save has not ended: earliest pressed first. */
+  #onItsWay(): Press<Lesson, Place>[] {
+    const all = [...this.#turns.values()].flatMap(({ writing, waiting }) => [...(writing?.presses ?? []), ...waiting]);
+    return all.filter((press) => press.chooses && press.lesson === this.#lesson).sort((a, b) => a.number - b.number);
   }
 
   #ask(press: Press<Lesson, Place>, how: 'anywhere' | 'save-as' | 'save-new'): ToDo<Lesson, Place, Point>[] {
-    this.#choosing.push(press);
+    this.#asked.push(press);
     return [{ do: 'ask', press: press.number, how }];
   }
 
-  /** Takes a press out of those that are choosing, and gives it, or `null` if there is none of that number. */
+  /** Takes a press out of those whose place is being asked for, and gives it, or `null` if there is none of that number. */
   #taken(number: PressNumber): Press<Lesson, Place> | null {
-    const press = this.#choosing.find((each) => each.number === number && each.place === null) ?? null;
-    this.#choosing = this.#choosing.filter((each) => each !== press);
+    const press = this.#asked.find((each) => each.number === number) ?? null;
+    this.#asked = this.#asked.filter((each) => each !== press);
     return press;
   }
 
@@ -263,7 +274,6 @@ export class Saving<Lesson, Place, Point> {
     const waited = turns.waiting;
     turns.waiting = [];
     for (const press of waited) press.over = true;
-    this.#choosing = this.#choosing.filter((press) => !press.over);
     const ofLesson = waited.filter((press) => press.lesson === this.#lesson);
     if (!ofLesson.some((press) => press.chooses || this.#kept === place)) {
       this.#turns.delete(place);

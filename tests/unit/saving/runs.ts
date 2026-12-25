@@ -18,7 +18,8 @@ export function aStep(random: () => number): Step {
   if (pick < 20) return { a: 'save' };
   if (pick < 29) return { a: 'save-as' };
   if (pick < 33) return { a: 'save-new' };
-  if (pick < 48) return { a: 'choose', which, place: random() < 0.15 ? 'closed' : random() < 0.25 ? 'new' : Math.floor(random() * 2) };
+  if (pick < 46) return { a: 'choose', which, place: random() < 0.15 ? 'closed' : random() < 0.25 ? 'new' : Math.floor(random() * 2) };
+  if (pick < 48) return { a: 'choose-again', which, place: Math.floor(random() * 2) };
   if (pick < 71) return { a: 'end', which, worked: random() < 0.8 };
   if (pick < 82) return { a: 'edit' };
   if (pick < 85) return { a: 'undo' };

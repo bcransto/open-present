@@ -41,6 +41,11 @@ describe('the rule of saving', () => {
     ['Save on a lesson that is kept nowhere and on its way to a file goes into that file, and asks nothing', [edit, ...saveAs(0), edit, save, ends, ends]],
     // Found by the random runs, and so in the app until now.
     ['a save to an add-on’s place that lands while the add-on is off: taken up there again, the lesson is saved as that save left it, not as it was before', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'undo' }, { a: 'let-go' }, ends, { a: 'take-up' }]],
+    // Found by a review. A question of where to save that is never answered, or is closed, loses no other press.
+    ['Save on a new lesson, and Save again while the first question of where to save has had no answer: it is asked again, and what is then chosen is made', [edit, save, save, { a: 'choose', which: 1, place: 0 }, ends]],
+    ['two questions of where to save, answered the later first: both are made, and the lesson is kept where the later press chose', [edit, save, save, { a: 'choose', which: 1, place: 0 }, { a: 'choose', which: 0, place: 1 }, ends, ends]],
+    ['Save As under way, Save As pressed again, Save, and that second Save window closed: the Save is made, into the file the lesson was on its way to', [edit, ...saveAs(0), { a: 'save-as' }, edit, save, { a: 'choose', which: 0, place: 'closed' }, ends, ends]],
+    ['a question of where to save that is answered a second time is not a second save', [edit, ...saveAs(0), { a: 'choose-again', which: 0, place: 1 }, ends, { a: 'choose-again', which: 0, place: 1 }]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
   }

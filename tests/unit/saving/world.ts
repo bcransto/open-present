@@ -26,6 +26,8 @@ export type Step =
   | { a: 'save-new' }
   /** Answers one of the questions of where to save: with a place there is already, with a new place of an add-on's, or by closing it. */
   | { a: 'choose'; which: number; place: number | 'new' | 'closed' }
+  /** A question of where to save that was answered already is answered a second time, as a window that calls back twice would. */
+  | { a: 'choose-again'; which: number; place: number }
   | { a: 'end'; which: number; worked: boolean }
   | { a: 'edit' }
   | { a: 'undo' }
@@ -46,8 +48,6 @@ interface PressMade {
   readonly pressedAt: number;
   /** True for a press that chooses where the lesson is kept: Save As, Save to a new place, and Save on a lesson kept nowhere and on its way nowhere. */
   chooses: boolean;
-  /** For a Save that went where an earlier choice was going: that choice. */
-  follows: PressMade | null;
   place: Place | null;
   /** When its place was known. */
   knownAt: number | null;
@@ -174,6 +174,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   const presses: PressMade[] = [];
   const writes: WriteMade[] = [];
   const asks: Array<{ token: number; how: 'anywhere' | 'save-as' | 'save-new'; press: PressMade }> = [];
+  /** The questions of where to save that have been answered, by what the window called them. */
+  const answered: number[] = [];
   /** Where the lesson was kept when it was last put somewhere otherwise than by a save, and when that was: only a choice pressed since can have moved it. */
   let put: { kept: Place | null; at: number } = { kept: null, at: 0 };
   let openedAt = 0;
@@ -225,22 +227,21 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   /** A press is made, and written down with where the contract says it goes. */
   const pressed = (what: 'save' | 'save-as' | 'save-new'): void => {
     clock += 1;
-    const press: PressMade = { n: presses.length + 1, what, lesson, pressedAt: clock, chooses: what !== 'save', follows: null, place: null, knownAt: null, letGo: false };
+    const press: PressMade = { n: presses.length + 1, what, lesson, pressedAt: clock, chooses: what !== 'save', place: null, knownAt: null, letGo: false };
     if (what === 'save') {
       const kept = keptByContract();
       if (kept !== null) {
         press.place = kept;
         press.knownAt = clock;
       } else {
-        // Kept nowhere. If the lesson is on its way to a place the teacher chose, that is where this Save goes: the latest such choice.
-        const onItsWay = presses.filter((earlier) => earlier.chooses && earlier.lesson === lesson && !earlier.letGo && (writeOf(earlier)?.endedAt ?? null) === null).at(-1) ?? null;
+        // Kept nowhere. The contract says where this Save goes: to the place of the latest pressed choice for this
+        // lesson whose place is known and whose save has not ended, and with none such, where the teacher then says.
+        const onItsWay = presses.filter((earlier) => earlier.chooses && earlier.lesson === lesson && !earlier.letGo && earlier.place !== null && (writeOf(earlier)?.endedAt ?? null) === null).at(-1) ?? null;
         if (!onItsWay) press.chooses = true;
         else {
-          press.follows = onItsWay;
-          const under = writeOf(onItsWay);
-          // Its write is under way: this Save is one more write there, after it. Not begun: this Save is in that write.
+          // That choice's write is under way: this Save is one more write there, after it. Not begun: this Save is in that write.
           press.place = onItsWay.place;
-          press.knownAt = under ? clock : onItsWay.knownAt;
+          press.knownAt = clock;
         }
       }
     }
@@ -305,9 +306,11 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
         press.place = place;
         press.knownAt = clock;
       } else press.letGo = true;
-      // Whatever follows this choice goes where it goes.
-      for (const follower of presses) if (follower.follows === press && follower.place === null) Object.assign(follower, { place: press.place, knownAt: press.knownAt, letGo: press.letGo });
+      answered.push(asked!.token);
       window.choose(asked!.token, place, point);
+    } else if (each.a === 'choose-again') {
+      // Nothing is written down: the question was answered once, and that answer stands. A write made for this one is a write nobody asked for.
+      if (answered.length > 0) window.choose(answered[each.which % answered.length]!, PLACES[each.place % 2]!, point);
     } else if (each.a === 'end') {
       const under = writes.filter((write) => write.endedAt === null);
       if (under.length > 0) end(under[each.which % under.length]!, each.worked);
@@ -355,6 +358,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       }
       for (const press of presses) if (writeOf(press) === null) press.letGo = true;
       asks.length = 0;
+      answered.length = 0;
       put = { kept, at: clock };
       // A lesson that comes back has none of its history: what was done before cannot be undone.
       floor = point;
@@ -379,8 +383,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     if (wrong) return wrong;
   }
   if (writes.some((write) => write.endedAt === null)) return 'P8: writes were still being begun after a thousand had ended';
+  // A question of where to save that was never answered still stands: its press is not one that was lost.
   for (const asked of asks) asked.press.letGo = true;
-  for (const follower of presses) if (follower.follows?.letGo && follower.place === null) follower.letGo = true;
 
   // P4: no press is without effect and without a word.
   for (const press of presses) {
