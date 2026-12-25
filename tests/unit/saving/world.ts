@@ -54,6 +54,8 @@ export type Step =
   | { a: 'let-go' }
   | { a: 'take-up' }
   | { a: 'dismiss' }
+  /** The teacher is told something that is no word of a save that failed: plain words, or words on how things stand, which are `passing`. */
+  | { a: 'say'; how: 'plain' | 'passing' }
   /** Time passes: every write to a file on this Mac that is under way has by now been long enough to be said to be slow. */
   | { a: 'wait' }
   /** The window is reloaded. Whatever was being written lands or is lost, and no one is told. */
@@ -107,6 +109,8 @@ export interface Window {
   letGo(place: Place): void;
   takeUp(place: Place): void;
   dismiss(): void;
+  /** The teacher is told something, as an add-on tells it. */
+  say(text: string, about?: { passing?: boolean }): void;
   /** A write is taking long: for a window that is told so. */
   slow?(write: number, message: string, advice: string): void;
   /** Long enough passes for a write to be taking long: for a window that keeps the time itself. */
@@ -184,6 +188,8 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
       carryOut(rule.on({ is: 'taken-up', place }));
     },
     dismiss: () => carryOut(rule.on({ is: 'dismissed' })),
+    say: (text, about) => carryOut(rule.on({ is: 'told', text, ...about })),
+    changed: () => carryOut(rule.on({ is: 'changed' })),
     slow: (write, message, advice) => carryOut(rule.on({ is: 'slow', write, message, advice })),
     reload: () => {
       // The lesson comes back as it was stored, with nothing under way and nothing said.
@@ -204,6 +210,8 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
 const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? place : place.as}” could not be saved.`;
 const ADVICE = 'Use Save As to save a copy somewhere else.';
 const CANNOT_ASK = 'This lesson could not be saved.';
+const PLAIN = 'What is on the clipboard cannot be pasted.';
+const PASSING = 'This is how things stand with the lesson.';
 const SLOW = (place: Place): string => `“${place as string}” is taking a long time to save.`;
 const SLOW_ADVICE = 'Save As saves the lesson somewhere else meanwhile.';
 /** Whether a place is a file on this Mac. Only a write to one is ever said to be slow: an add-on's place has time limits of its own. */
@@ -235,8 +243,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   let openedAt = 0;
   let openedSaved: number | null = null;
   let letGoOf: Place | null = null;
-  /** The notice the contract says is showing, and, for one that a save failed, what it is of. */
-  let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade; passing?: boolean } | null = null;
+  /** The notice the contract says is showing, and, for one that a save failed, what it is of. Words on how things stand are `passing`, with when they were said. */
+  let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade; passing?: { at: number } } | null = null;
   /** The write that has ended in the step now being played, if one has. */
   let ending: WriteMade | null = null;
   let wrong: string | null = null;
@@ -333,13 +341,14 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     const [message, advice] = window.wordsOfFailure?.(place) ?? [MESSAGE(place), ADVICE];
     // P8: a write that was said to be taking long is said so no longer.
     if (said?.slow === write) said = null;
-    // Words on how things stood tell nothing new once a save of the lesson has worked.
-    if (worked && inWindow && said?.passing) said = null;
+    /** Whether this write is that of a press made after some moment. */
+    const pressedSince = (at: number): boolean => presses.some((press) => press.pressedAt > at && writeOf(press) === write);
+    // P6: words on how things stood tell nothing new once a save of the lesson has worked, if it was pressed after they were said.
+    if (worked && inWindow && said?.passing && pressedSince(said.passing.at)) said = null;
     // P6, worked out before the window is told: what a save that worked takes away, and what one that failed says.
     if (worked && said?.failed && said.failed.lesson === write.lesson && inWindow) {
       const sameplace = said.failed.place !== null && called(said.failed.place) === called(place);
-      const pressedSince = presses.some((press) => press.pressedAt > said!.failed!.at && writeOf(press) === write);
-      if (sameplace || pressedSince) said = null;
+      if (sameplace || pressedSince(said.failed.at)) said = null;
     }
     if (!worked) said = inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock } } : { text: message, failed: null };
     window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message, advice }, point);
@@ -421,7 +430,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       letGoOf = kept;
       put_(null);
       const told = window.wordsOnLettingGo?.(kept) ?? null;
-      if (told !== null) said = { text: told, failed: null, passing: true };
+      if (told !== null) said = { text: told, failed: null, passing: { at: clock } };
       window.letGo(kept);
     } else if (each.a === 'take-up') {
       if (letGoOf === null || keptByContract() !== null) return;
@@ -431,6 +440,10 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     } else if (each.a === 'dismiss') {
       said = null;
       window.dismiss();
+    } else if (each.a === 'say') {
+      clock += 1;
+      said = each.how === 'passing' ? { text: PASSING, failed: null, passing: { at: clock } } : { text: PLAIN, failed: null };
+      window.say(said.text, { passing: each.how === 'passing' });
     } else if (each.a === 'wait') {
       // P8: each is said to be taking long, the one begun last being what is then showing, with what can be done only while its lesson is in the window.
       const long = writes.filter((write) => write.endedAt === null && !write.slow && onThisMac(write.place));

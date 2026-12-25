@@ -60,6 +60,8 @@ describe('the rule of saving', () => {
     // Found by a review, in the app.
     ['a Save window that could not be shown is said, and that is said no longer once a Save pressed after it has worked', [edit, save, { a: 'choose', which: 0, place: 'cannot' }, save, { a: 'choose', which: 0, place: 0 }, ends]],
     ['a write that is taking long does not take away a notice that a save to another file failed, and that notice is still there when the slow write ends', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, ends]],
+    // Found by a review, in the app: the add-on's word that it keeps the lesson no longer went as a save pressed before it landed.
+    ['words on how things stand are left by a save pressed before they were said, and taken away by one pressed after', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'say', how: 'passing' }, ends, save, ends]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
   }
@@ -126,6 +128,21 @@ describe('what the rule of saving says is to be done', () => {
     // Other words are left by a change.
     rule.on({ is: 'told', text: 'What is on the clipboard cannot be pasted.' });
     expect(rule.on({ is: 'changed' })).toEqual([]);
+  });
+
+  it('for a save that works, pressed before words on how things stand were said: those words are left; and for one pressed after them: they are taken away', () => {
+    const rule = new Saving<string, string, number>('Cells', 'Drive:1');
+    rule.on({ is: 'pressed', what: 'save', at: 1 });
+    rule.on({ is: 'pressed', what: 'save-as', at: 1 });
+    rule.on({ is: 'let-go', place: 'Drive:1' });
+    rule.on({ is: 'told', text: '“Cells” is no longer kept in Google Drive.', passing: true });
+    // The save to Drive lands. It was pressed before the teacher was told, so it is no news of what they were told.
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'store' }]);
+    // Nor is a Save As pressed before, though its place is chosen after.
+    rule.on({ is: 'chosen', press: 2, place: 'A.op', at: 1 });
+    expect(rule.on({ is: 'ended', write: 2, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'store' }]);
+    rule.on({ is: 'pressed', what: 'save', at: 1 });
+    expect(rule.on({ is: 'ended', write: 3, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'notice', text: null }, { do: 'store' }]);
   });
 
   it('for a lesson let go by the add-on that kept it: it is not saved; and taken up again in a place where nothing this window wrote was of this lesson: nothing more', () => {

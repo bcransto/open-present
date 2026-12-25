@@ -1420,8 +1420,8 @@ export class Session implements Workspace {
   /**
    * @param about `saveTo`, for words that are so only until the next save to a place works, as that only some
    *   of the lesson is saved there: the place. That save then takes the notice away. `passing`, for words on
-   *   how things stand, as that the lesson is saved: the next change to the lesson, or the next save of it
-   *   that works, takes them away, since they tell nothing new by then. A notice that a save failed is the
+   *   how things stand, as that the lesson is saved: the next change to the lesson, or a save of it that is
+   *   pressed after this and works, takes them away, since they tell nothing new by then. A notice that a save failed is the
    *   rule of saving's own to show and to take away.
    */
   showNotice(message: string, about?: { saveTo?: object; passing?: boolean }): void {

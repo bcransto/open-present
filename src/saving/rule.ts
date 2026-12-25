@@ -64,6 +64,10 @@
  *     place works, when a save of that lesson to any other place, pressed after the notice was shown, works,
  *     and when that lesson leaves the window. A save that could not even be asked for, as when the Save
  *     window cannot be shown, is told in the same way, as a save that failed of no place.
+ *     Words on how things stand, as that a lesson is saved, or that an add-on keeps it no longer, are so
+ *     when they are said and stay so. They are taken away once they tell nothing new: when the lesson is
+ *     changed, and when a save of it that was pressed after they were said works. A save pressed before
+ *     they were said is no news of them, whenever it ends, and leaves them.
  *
  * P7. One place reached twice is one place. That is the caller's to make so, by the key it gives: a file on
  *     this Mac by asking the browser whether two handles are one file, an add-on's place by whatever names it
@@ -114,7 +118,8 @@ export type Happened<Lesson, Place, Point> =
   /**
    * The teacher was told something. `saveTo` is for words that are so only until the next save to that place
    * works. `passing` is for words on how things stand, as that a lesson is saved: they stay true, and tell the
-   * teacher nothing new once the lesson is changed or a save of it works, so they are taken away then.
+   * teacher nothing new once the lesson is changed or a save of it, pressed after they were said, works, so
+   * they are taken away then (P6).
    */
   | { is: 'told'; text: string; saveTo?: Place; passing?: boolean }
   /** The lesson in the window was changed, or a change to it was undone. */
@@ -185,10 +190,11 @@ export class Saving<Lesson, Place, Point> {
   #asked: Press<Lesson, Place>[] = [];
   /**
    * What the teacher is told, and what takes it away: a save that works, of the kinds `failed` and `saveTo` say;
-   * the end of the write that `slow` says is taking long; or for words that are `passing`, any save of the
-   * lesson that works and any change to it.
+   * the end of the write that `slow` says is taking long; or for words that are `passing`, any change to the
+   * lesson, and a save of it that works and was pressed after they were said. `after` is the number of the
+   * latest press made when the words were said: a press of a greater number was made after them.
    */
-  #notice: { text: string; failed?: { lesson: Lesson; place: Place | null; shownAfter: PressNumber }; saveTo?: Place; slow?: WriteNumber; passing?: boolean } | null = null;
+  #notice: { text: string; after: PressNumber; failed?: { lesson: Lesson; place: Place | null }; saveTo?: Place; slow?: WriteNumber; passing?: boolean } | null = null;
 
   /** @param lesson the lesson in the window, kept in this place or nowhere */
   constructor(lesson: Lesson, kept: Place | null) {
@@ -211,7 +217,7 @@ export class Saving<Lesson, Place, Point> {
         if (!press || happened.message === undefined) return [];
         // It is a save that failed, of no place yet: so until a save of that lesson, pressed after this, works.
         if (press.lesson !== this.#lesson) return this.#say(happened.message);
-        this.#notice = { text: happened.message, failed: { lesson: press.lesson, place: null, shownAfter: this.#presses } };
+        this.#notice = { text: happened.message, after: this.#presses, failed: { lesson: press.lesson, place: null } };
         return [{ do: 'notice', text: happened.message }];
       }
       case 'ended':
@@ -222,7 +228,7 @@ export class Saving<Lesson, Place, Point> {
         if (!write || this.#notice?.failed) return [];
         // What the teacher can do meanwhile is said only while that lesson is still the one in the window.
         const text = happened.advice && write.lesson === this.#lesson ? `${happened.message} ${happened.advice}` : happened.message;
-        this.#notice = { text, slow: write.number };
+        this.#notice = { text, after: this.#presses, slow: write.number };
         return [{ do: 'notice', text }];
       }
       case 'opened':
@@ -245,7 +251,7 @@ export class Saving<Lesson, Place, Point> {
         return held?.lesson === this.#lesson ? [{ do: 'saved', place: happened.place, at: held.at }, { do: 'store' }] : [];
       }
       case 'told':
-        this.#notice = { text: happened.text, saveTo: happened.saveTo, passing: happened.passing };
+        this.#notice = { text: happened.text, after: this.#presses, saveTo: happened.saveTo, passing: happened.passing };
         return [{ do: 'notice', text: happened.text }];
       case 'changed':
         return this.#notice?.passing ? this.#say(null) : [];
@@ -354,10 +360,10 @@ export class Saving<Lesson, Place, Point> {
     }
     if (this.#kept === place) todo.push({ do: 'saved', place, at: write.at });
     const said = this.#notice;
-    const pressedLast = Math.max(...write.presses.map((press) => press.joinedBy));
-    const untrue = (said?.saveTo !== undefined && said.saveTo === place) || (said?.failed?.lesson === write.lesson && (said.failed.place === place || pressedLast > said.failed.shownAfter));
-    // Words on how things stood tell nothing new now.
-    const stale = said?.passing === true;
+    const pressedAfter = said !== null && Math.max(...write.presses.map((press) => press.joinedBy)) > said.after;
+    const untrue = (said?.saveTo !== undefined && said.saveTo === place) || (said?.failed?.lesson === write.lesson && (said.failed.place === place || pressedAfter));
+    // Words on how things stood tell nothing new now, unless this save was pressed before they were said: it is then no news of them.
+    const stale = said?.passing === true && pressedAfter;
     if (untrue || stale) todo.push(...this.#say(null));
     return [...todo, { do: 'store' }];
   }
@@ -365,13 +371,13 @@ export class Saving<Lesson, Place, Point> {
   #failed(write: Write<Lesson, Place, Point>, message: string, advice: string | undefined): ToDo<Lesson, Place, Point>[] {
     // What the teacher can do about it is said only while that lesson is still the one in the window.
     if (write.lesson !== this.#lesson) return this.#say(message);
-    this.#notice = { text: advice ? `${message} ${advice}` : message, failed: { lesson: write.lesson, place: write.place, shownAfter: this.#presses } };
+    this.#notice = { text: advice ? `${message} ${advice}` : message, after: this.#presses, failed: { lesson: write.lesson, place: write.place } };
     return [{ do: 'notice', text: this.#notice.text }];
   }
 
   #say(text: string | null): ToDo<Lesson, Place, Point>[] {
     if (text === null && this.#notice === null) return [];
-    this.#notice = text === null ? null : { text };
+    this.#notice = text === null ? null : { text, after: this.#presses };
     return [{ do: 'notice', text }];
   }
 }

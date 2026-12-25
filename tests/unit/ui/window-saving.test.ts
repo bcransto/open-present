@@ -246,6 +246,7 @@ function app(keepsNew: boolean, inDrive = false) {
       wordsOnLettingGo: (place) => (inDrive ? `“${place as string}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.` : null),
       wordsOfFailure: (place) => (inDrive && typeof place === 'string' && place.startsWith('Drive') ? [`“${place}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS] : null),
       dismiss: () => session.dismissNotice(),
+      say: (text, about) => session.showNotice(text, about),
       // Ten seconds, after which a write to this Mac is said to be taking long.
       timePasses: () => vi.advanceTimersByTime(10_000),
       reload: () => void (doing = doing.then(reload)),
@@ -296,6 +297,11 @@ describe('the app’s own saving, played at random in the world the rule of savi
 
   it('keeps it through: a Drive file opened as a lesson while the lesson before is still being sent to it, and saved: the two saves follow one another', async () => {
     const steps: Step[] = [{ a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'end', which: 0, worked: true }, { a: 'end', which: 0, worked: true }];
+    expect(await play(steps, app(true, true))).toBeNull();
+  });
+
+  it('keeps it through: Save to Drive, and the add-on turned off while the lesson is sent: what is said of that is still said once the save has landed', async () => {
+    const steps: Step[] = [{ a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'let-go' }, { a: 'end', which: 0, worked: true }];
     expect(await play(steps, app(true, true))).toBeNull();
   });
 
