@@ -791,6 +791,65 @@ test.describe('a zoomed page', () => {
     });
   });
 
+  test('is held by Space with Shift too, but with no other key that changes a key; only with the pointer over the page area; and through a tool’s key, the key repeating and a press', async ({ page }) => {
+    await zoomTo(page, 150);
+    const at = await middleOfArea(page);
+    await page.mouse.move(...at);
+    const held = viewport(page);
+
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('Space');
+    await expect(held).toHaveClass(/is-space-held/);
+    await page.keyboard.up('Space');
+    await page.keyboard.up('Shift');
+    await expect(held).not.toHaveClass(/is-space-held/);
+    for (const with_ of ['Meta', 'Control', 'Alt']) {
+      await page.keyboard.down(with_);
+      await page.keyboard.down('Space');
+      await expect(held, with_).not.toHaveClass(/is-space-held/);
+      await page.keyboard.up('Space');
+      await page.keyboard.up(with_);
+    }
+
+    // Over a panel it is not taken, and it is not taken late, as the key repeats, once the pointer is over the page.
+    const panel = (await layers(page).boundingBox())!;
+    await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
+    await page.keyboard.down('Space');
+    await expect(held).not.toHaveClass(/is-space-held/);
+    await page.mouse.move(...at);
+    await page.keyboard.down('Space');
+    await expect(held).not.toHaveClass(/is-space-held/);
+    await page.keyboard.up('Space');
+
+    // Held, it stays held as the key repeats, through the key of a tool, which still picks its tool, and through a press.
+    const before = await scrolled(page);
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.press('b');
+    await expectTool(page, 'Pen');
+    await expect(held).toHaveClass(/is-space-held/);
+    await page.mouse.down();
+    await expect(held).toHaveClass(/is-space-held/);
+    await page.mouse.move(at[0] - 50, at[1] - 40, { steps: 3 });
+    await page.mouse.up();
+    await expect(held).toHaveClass(/is-space-held/);
+    await page.keyboard.up('Space');
+    await expect(held).not.toHaveClass(/is-space-held/);
+    expect(await scrolled(page)).toEqual([before[0] + 50, before[1] + 40]);
+    await expect(page.locator('.op-ink')).toHaveCount(0);
+  });
+
+  test('held by Space, leaves a picture that is being cropped still being cropped', async ({ page }) => {
+    await bringToMiddle(page, 160, 495);
+    await page.mouse.dblclick(...(await pointOnScreen(page, 160, 495)));
+    const cropping = page.getByRole('group', { name: 'Crop picture' });
+    await expect(cropping).toBeVisible();
+    await page.keyboard.down('Space');
+    await expect(viewport(page)).toHaveClass(/is-space-held/);
+    await page.keyboard.up('Space');
+    await expect(cropping).toBeVisible();
+  });
+
   test('is not moved by Space while a text box is typed in, where it is a space', async ({ page }) => {
     await zoomTo(page, 150);
     await bringToMiddle(page, 300, 200);
