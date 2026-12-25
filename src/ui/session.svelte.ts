@@ -356,6 +356,11 @@ export class Session implements Workspace {
     return { lesson: this.#doc, kept: this.#file ?? this.#elsewhere, order: this.#saves };
   }
 
+  /** True while the lesson a press of Save was for is still the one in the window. */
+  holds(pressed: Pressed): boolean {
+    return pressed.lesson === this.#doc;
+  }
+
   /**
    * The lesson, ready to be saved under a file name: what is written has the title the name of its file gives
    * it. Every save is of this, wherever it goes: a file on this Mac, or a place an add-on keeps it.
@@ -376,7 +381,7 @@ export class Session implements Workspace {
    *   longer holds the lesson that was pressed for, and for a lesson this version cannot save, which the teacher is then told
    */
   toSaveAs(fileName: string, pressed: Pressed): ToSave | null {
-    if (pressed.lesson !== this.#doc) return null;
+    if (!this.holds(pressed)) return null;
     if (this.refusesSaving()) return null;
     const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(fileName) }, assets: this.assets });
     return { bytes, written: { lesson: this.#doc, at: this.#doc.savePoint, order: pressed.order } };
@@ -1448,6 +1453,21 @@ export class Session implements Workspace {
    */
   showNotice(message: string, about?: { saveTo: object }): void {
     this.#tell(message, about?.saveTo);
+  }
+
+  /**
+   * Tells the teacher that a save failed. What happened is always told. What they can do about it is told only
+   * while the lesson the save was of is still the one in the window: by the time a slow save fails, the teacher
+   * may have put another lesson there, and advice about "the lesson in this window" would then be about the
+   * wrong lesson.
+   *
+   * @param pressed the press the save was for: `pressSave`
+   * @param failure what happened, and what the teacher can do about it with the lesson, if anything
+   * @param saveTo the place the save was to, if it got as far as having one: see `showNotice`
+   */
+  tellSaveFailed(pressed: Pressed, failure: { message: string; advice?: string }, saveTo?: object): void {
+    if (!this.holds(pressed)) return this.#tell(failure.message);
+    this.#tell(failure.advice ? `${failure.message} ${failure.advice}` : failure.message, saveTo);
   }
 
   dismissNotice(): void {

@@ -17,11 +17,12 @@ import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere, KeptElsewhere } from '../../ui/elsewhere';
 import { about, contentHash, replace } from './drive';
 import type { DriveFile, Refusal } from './drive';
+import type { Pressed } from '../../ui/written';
 import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
 import { fileSaid, saying } from './said';
-import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, notSavedYet, saySaved } from './telling';
+import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, saySaved } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** A Drive file, as Drive last said it is, and the place the session keeps the file's lesson in. */
@@ -200,23 +201,41 @@ export class LessonInDrive {
    * and no other: `Then`.
    */
   saveAfterSigningIn(): Promise<void> {
+    // The page is back from the trip that Save sent it on: the save is of the lesson that came back with it.
+    return this.#saveFor(this.#given.session.pressSave(), { mayLeave: false, says: true });
+  }
+
+  /**
+   * Saves the lesson into its Drive file for a press of Save that came while that file was still being made,
+   * when the lesson was kept nowhere: `SavingNew`. It says nothing when it has saved, as Save on a lesson kept
+   * in Drive says nothing. A lesson that is no Drive file's after all is left alone.
+   */
+  saveOnceMade(pressed: Pressed): Promise<void> {
+    return this.#saveFor(pressed, { mayLeave: true, says: false });
+  }
+
+  /**
+   * Saves the window's lesson over its Drive file for a press of Save, where the app's own Save does not make
+   * the save itself.
+   *
+   * @param how whether the page may go to Google for a new token, and whether the teacher is told when it is saved
+   */
+  #saveFor(pressed: Pressed, how: { mayLeave: boolean; says: boolean }): Promise<void> {
     const { session, stopped } = this.#given;
     const open = this.#open();
     if (!open) return Promise.resolve();
-    // The page is back from the trip that Save sent it on: the save is of the lesson that came back with it.
-    const pressed = session.pressSave();
     // In its turn among the saves to the file, as a save the teacher presses for is.
     return session.saveInTurn(open.elsewhere, pressed, async () => {
       try {
         const saving = session.toSaveAs(open.file.name, pressed);
         if (!saving) return;
-        await this.#save(open, saving.bytes, false);
+        await this.#save(open, saving.bytes, how.mayLeave);
         // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file.
-        if (stopped() || !session.markSavedElsewhere(saving.written, open.elsewhere)) return;
+        if (stopped() || !session.markSavedElsewhere(saving.written, open.elsewhere) || !how.says) return;
         saySaved(session, open.elsewhere);
       } catch (error) {
         if (!(error instanceof ElsewhereError)) console.error(error);
-        session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`, { saveTo: open.elsewhere });
+        session.tellSaveFailed(pressed, error instanceof ElsewhereError ? error : { message: `“${open.file.name}” could not be saved to Google Drive.` }, open.elsewhere);
       }
     });
   }
@@ -229,13 +248,14 @@ export class LessonInDrive {
    */
   async #save(open: Open, bytes: Uint8Array, mayLeave: boolean): Promise<void> {
     const { tab, drive } = this.#given;
-    if (this.#open() !== open) throw new ElsewhereError(`This lesson is no longer kept in Google Drive. ${SAVE_AS}`);
+    // The session drops a save to a place the lesson has since been taken from. This is for anything else that asks the place to save.
+    if (this.#open() !== open) throw new ElsewhereError('This lesson is no longer kept in Google Drive.', SAVE_AS);
     const { name } = open.file;
     const signedOut = (): Promise<never> => {
       if (mayLeave) return this.#signInToSave(open);
       // The token is of no use, so the next Save goes to Google for another.
       forgetToken(tab);
-      throw new ElsewhereError(`Google signed you in, but Drive would not take it, so ${notSavedYet(name)}`);
+      throw new ElsewhereError(`Google signed you in, but Drive would not take it, so “${name}” was not saved.`, TRY_AGAIN);
     };
 
     const token = keptToken(tab);
@@ -243,17 +263,17 @@ export class LessonInDrive {
     const now = await about(open.file.id, token, drive);
     if (now.kind === 'signed-out') return signedOut();
     if (now.kind !== 'file') throw this.#notSaved(open, now);
-    if (!now.file.canEdit) throw new ElsewhereError(`You may look at “${name}” in Google Drive, but not change it. ${SAVE_AS}`);
+    if (!now.file.canEdit) throw new ElsewhereError(`You may look at “${name}” in Google Drive, but not change it.`, SAVE_AS);
     // Drive would take the saving, and the lesson would be in a file the teacher threw away, where they would not look for it.
     if (now.file.trashed) {
-      throw new ElsewhereError(`“${name}” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or ${OUT_OF_TRASH}`);
+      throw new ElsewhereError(`“${name}” is in the trash in Google Drive, so it was not saved.`, `Restore it in Drive and save again, or ${OUT_OF_TRASH}`);
     }
     // A save of this window's that seemed to fail may have reached Drive all the same. The file is then changed,
     // and holds exactly what this window sent: that is no one else's saving, and nothing is asked about it.
     if (open.unanswered && now.file.sha256 !== null && now.file.sha256 === (await contentHash(open.unanswered))) open.file = now.file;
     const changed = now.file.revision !== open.file.revision;
     if (changed && !tab.confirm(`“${name}” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?`)) {
-      throw new ElsewhereError(`“${name}” was not saved. ${SAVE_AS}`);
+      throw new ElsewhereError(`“${name}” was not saved.`, SAVE_AS);
     }
 
     const saved = await replace(open.file, bytes, token, drive);
@@ -265,7 +285,7 @@ export class LessonInDrive {
     open.file = saved.file;
     // Thrown away between Drive saying it was not and the saving reaching it: the lesson is not to be called saved.
     if (saved.file.trashed) {
-      throw new ElsewhereError(`“${name}” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash. Restore it in Drive, or ${OUT_OF_TRASH}`);
+      throw new ElsewhereError(`“${name}” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash.`, `Restore it in Drive, or ${OUT_OF_TRASH}`);
     }
   }
 
@@ -276,7 +296,7 @@ export class LessonInDrive {
   async #signInToSave(open: Open): Promise<never> {
     const { tab, keepLesson } = this.#given;
     if (!(await keepLesson())) {
-      throw new ElsewhereError(`You need to sign in to Google again, and this browser cannot hold “${open.file.name}” while you do. ${SAVE_AS}`);
+      throw new ElsewhereError(`You need to sign in to Google again, and this browser cannot hold “${open.file.name}” while you do.`, SAVE_AS);
     }
     forgetToken(tab);
     signIn(tab, open.file.id, false, 'save-over');
@@ -289,8 +309,8 @@ export class LessonInDrive {
    */
   #notSaved(open: Open, why: Exclude<Refusal, { kind: 'signed-out' }>): ElsewhereError {
     const { name } = open.file;
-    if (why.kind !== 'not-found') return new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why.message} ${SAVE_AS}`);
+    if (why.kind !== 'not-found') return new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why.message}`, SAVE_AS);
     this.offerSignInAgain(open.file.id);
-    return new ElsewhereError(`“${name}” is no longer in Google Drive, or you may no longer open it. ${SIGN_IN_AGAIN} ${SAVE_AS}`);
+    return new ElsewhereError(`“${name}” is no longer in Google Drive, or you may no longer open it.`, `${SIGN_IN_AGAIN} ${SAVE_AS}`);
   }
 }

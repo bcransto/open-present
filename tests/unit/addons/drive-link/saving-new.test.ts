@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { keepToken, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
-import { saveAsNew } from '../../../../src/addons/drive-link/saving-new';
+import { SavingNew } from '../../../../src/addons/drive-link/saving-new';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, Asked, FakeGiven } from './stand-ins';
 
@@ -32,7 +32,7 @@ function signedIn(...answers: (Answer | Error)[]): Window {
   all.tab.answers.push('Plants');
   all.choosing.chooseFolder = async () => ({ id: 'folder-1', name: 'Science' });
   const lesson = new LessonInDrive(all);
-  return { all, asked: drive.asked, save: () => saveAsNew(all, lesson), offAt: (nth) => void (offAt = nth) };
+  return { all, asked: drive.asked, save: new SavingNew(all, lesson).save, offAt: (nth) => void (offAt = nth) };
 }
 
 describe('a lesson saved as a new file in Drive', () => {
@@ -125,7 +125,7 @@ describe('another lesson put in the window while a lesson is saved as a new file
     keepToken(all.tab, 'a-token', 3600);
     all.tab.answers.push('Plants');
     all.choosing.chooseFolder = async () => ({ id: 'folder-1', name: 'Science' });
-    await saveAsNew(all, new LessonInDrive(all));
+    await new SavingNew(all, new LessonInDrive(all)).save();
 
     expect(drive.asked).toHaveLength(2);
     expect(all.session.elsewhere).toBeNull();
@@ -134,6 +134,102 @@ describe('another lesson put in the window while a lesson is saved as a new file
     expect(all.tab.at.search).toBe('');
     // The teacher is told that the file was made, and is not left with a notice that it is still being saved.
     expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', '“Plants.op” is in Google Drive, in “Science”, as it was when you pressed Save. The lesson in this window is not kept there.']);
+  });
+});
+
+describe('Save pressed again while a lesson is being made a new file in Drive', () => {
+  /** Drive's answers to a save over the file that was made: what the file is, where to send it, and the file as it then is. */
+  const savedOver = (): Answer[] => [
+    answer(200, { id: 'file-7', name: 'Plants.op', mimeType: 'application/octet-stream', headRevisionId: 'rev-1' }),
+    answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }),
+    answer(200, { id: 'file-7', name: 'Plants.op', mimeType: 'application/octet-stream', headRevisionId: 'rev-2' }),
+  ];
+  /** A window whose first Save is held as the teacher chooses a folder, until the test lets it go on. */
+  const held = (...answers: (Answer | Error)[]): Window & { choose: () => void } => {
+    const window = signedIn(...answers);
+    let choose!: () => void;
+    const chosen = new Promise<void>((resolve) => (choose = resolve));
+    window.all.choosing.chooseFolder = async () => (await chosen, { id: 'folder-1', name: 'Science' });
+    return { ...window, choose };
+  };
+
+  it('is one save more, into the file that was made: no name is asked for again, and no second file is made', async () => {
+    const { all, asked, save, choose } = held(...made(), ...savedOver());
+    const first = save();
+    all.session.changedSince = true;
+    const again = save();
+    choose();
+    await Promise.all([first, again]);
+
+    expect(all.tab.questions).toEqual(['Save to Google Drive as:']);
+    // The file is made, and then saved over, in its turn among the saves to it.
+    expect(asked.map((each) => each.method ?? 'GET')).toEqual(['POST', 'PUT', 'GET', 'PATCH', 'PUT']);
+    expect(all.session.turnsTaken).toEqual([all.session.elsewhere]);
+    expect(fileKept(all)).toMatchObject({ id: 'file-7', revision: 'rev-2' });
+    // It says nothing of its own, as Save on a lesson kept in Drive says nothing.
+    expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', '“Plants.op” is saved in Google Drive, in “Science”, as it was when you pressed Save. What has changed since is not saved yet.']);
+  });
+
+  it('goes to Google for a new sign-in if Drive will not take the old one by then, as Save on a lesson kept in Drive does', async () => {
+    const { all, save, choose } = held(...made(), answer(401));
+    const first = save();
+    void save();
+    choose();
+    await first;
+    await vi.waitFor(() => expect(all.tab.left).toHaveLength(1));
+    expect(takeThen(all.tab)).toBe('save-over');
+  });
+
+  it('does nothing more if the file was not made after all: the teacher has been told, and is not asked for a name they did not ask to give', async () => {
+    const { all, asked, save, choose } = held(answer(403, { error: { message: 'The user’s Drive storage quota has been exceeded.' } }));
+    const first = save();
+    const again = save();
+    choose();
+    await Promise.all([first, again]);
+    expect(all.tab.questions).toEqual(['Save to Google Drive as:']);
+    expect(asked).toHaveLength(1);
+    expect(all.session.notices.at(-1)).toBe(`“Plants.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded. ${SAVE_AS}`);
+    expect(all.session.turnsTaken).toEqual([]);
+  });
+
+  it('for another lesson that is in the window by then, is that lesson’s own new file, asked for by name', async () => {
+    const { all, save, choose } = held(...made());
+    const first = save();
+    all.session.inWindow = {};
+    all.tab.answers.push(null);
+    await save();
+    expect(all.tab.questions).toEqual(['Save to Google Drive as:', 'Save to Google Drive as:']);
+    choose();
+    await first;
+  });
+
+  it('once the file is made, is asked afresh: a lesson then kept nowhere, as after the add-on was off and on, is a new file again', async () => {
+    const { all, save } = signedIn(...made());
+    await save();
+    all.session.elsewhere = null;
+    all.tab.answers.push(null);
+    await save();
+    expect(all.tab.questions).toEqual(['Save to Google Drive as:', 'Save to Google Drive as:']);
+  });
+});
+
+describe('a new file in Drive that could not be made', () => {
+  it('is told with what the teacher can do while the lesson is still in the window, and without it once another lesson is there', async () => {
+    const refusal = (): Answer => answer(403, { error: { message: 'The user’s Drive storage quota has been exceeded.' } });
+    const still = signedIn(refusal());
+    await still.save();
+    expect(still.all.session.notices.at(-1)).toBe(`“Plants.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded. ${SAVE_AS}`);
+
+    const drive = driveSaying(refusal());
+    const all = given((url, init) => {
+      all.session.inWindow = {};
+      return drive.fetch(url, init);
+    });
+    keepToken(all.tab, 'a-token', 3600);
+    all.tab.answers.push('Plants');
+    all.choosing.chooseFolder = async () => ({ id: 'folder-1', name: 'Science' });
+    await new SavingNew(all, new LessonInDrive(all)).save();
+    expect(all.session.notices.at(-1)).toBe('“Plants.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded.');
   });
 });
 

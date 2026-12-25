@@ -35,11 +35,18 @@ interface WithPermission {
   requestPermission?(descriptor: { mode: 'readwrite' }): Promise<Permission>;
 }
 
-/** Disk access failed for a reason worth telling the teacher. `message` is fit to show. */
+/**
+ * Disk access failed for a reason worth telling the teacher. `message` is fit to show: it says what happened.
+ * `advice`, if there is any, says what the teacher can do about it with the lesson, and is told only while
+ * that lesson is still the one in the window.
+ */
 export class DiskError extends Error {
-  constructor(message: string, cause?: unknown) {
-    super(message, { cause });
+  readonly advice: string;
+
+  constructor(message: string, more: { cause?: unknown; advice?: string } = {}) {
+    super(message, { cause: more.cause });
     this.name = 'DiskError';
+    this.advice = more.advice ?? '';
   }
 }
 
@@ -91,7 +98,7 @@ export async function readFile(handle: FileSystemFileHandle): Promise<Uint8Array
     const file = await handle.getFile();
     return new Uint8Array(await file.arrayBuffer());
   } catch (error) {
-    throw new DiskError(`“${handle.name}” could not be read. It may have been moved or deleted.`, error);
+    throw new DiskError(`“${handle.name}” could not be read. It may have been moved or deleted.`, { cause: error });
   }
 }
 
@@ -107,7 +114,7 @@ export async function writeFile(handle: FileSystemFileHandle, bytes: Uint8Array)
   if (guarded.queryPermission && (await guarded.queryPermission({ mode: 'readwrite' })) !== 'granted') {
     const answer = await guarded.requestPermission?.({ mode: 'readwrite' });
     if (answer !== 'granted') {
-      throw new DiskError(`OpenPresent was not allowed to change “${handle.name}”. Use Save As to save a copy.`);
+      throw new DiskError(`OpenPresent was not allowed to change “${handle.name}”.`, { advice: 'Use Save As to save a copy.' });
     }
   }
 
@@ -118,7 +125,7 @@ export async function writeFile(handle: FileSystemFileHandle, bytes: Uint8Array)
     await writable.close();
   } catch (error) {
     await writable?.abort().catch(() => {});
-    throw new DiskError(`“${handle.name}” could not be saved. Use Save As to save a copy somewhere else.`, error);
+    throw new DiskError(`“${handle.name}” could not be saved.`, { cause: error, advice: 'Use Save As to save a copy somewhere else.' });
   }
 }
 

@@ -58,6 +58,8 @@ export type AddonSession = Pick<
   | 'finishEditing'
   | 'refusesSaving'
   | 'pressSave'
+  | 'holds'
+  | 'tellSaveFailed'
   | 'toSaveAs'
   | 'saveInTurn'
   | 'markSavedElsewhere'

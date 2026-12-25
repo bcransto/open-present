@@ -744,10 +744,14 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   lesson chosen there. **File > Open** opens a file on this Mac, as ever.
 - **Saving a new lesson.** Once the add-on is on, Save asks a lesson that is kept nowhere yet for
   its name, and then for a folder in Google's window, and makes the file in that folder. From then
-  on Save sends the lesson to that file. **File > Save to Google Drive…** does the same for any
-  lesson, as a new file. **Save As** keeps a lesson on this Mac, as ever. A lesson takes the name
+  on Save sends the lesson to that file. Save pressed again while the file is still being made
+  asks for no second name and makes no second file: it waits, and then saves into the file that
+  was made. **File > Save to Google Drive…** does the same for any lesson, as a new file. **Save As** keeps a lesson on this Mac, as ever. A lesson takes the name
   typed only once it is saved under it, in Drive or on this Mac: a save that is refused or fails
-  leaves the lesson with the name it had, not saved, and kept where it was. A save marks as saved
+  leaves the lesson with the name it had, not saved, and kept where it was. The notice of a save
+  that failed says what happened, and what the teacher can do about it. If another lesson is in
+  the window by the time a slow save fails, only what happened is said, since the advice would be
+  about the wrong lesson. A save marks as saved
   what it wrote and no more. Words typed while it is under way are still marked Edited when it is
   done, and are in the next save. A new lesson put in the window meanwhile is left alone: it is
   not called by the file's name, and the file is not made its own. A save is of the lesson that

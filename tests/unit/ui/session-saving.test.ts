@@ -256,10 +256,10 @@ describe('what a lesson says of where an add-on keeps it', () => {
   });
 });
 
-describe('a save, which is of the lesson and to the place that Save was pressed for', () => {
-  /** Another lesson put in the window, as New Lesson or File > Open does. */
-  const replace = (window: Session): void => window.open({ lesson: { ...window.lesson, title: 'Another' }, assets: new Map() }, { unsaved: true });
+/** Another lesson put in the window, as New Lesson or File > Open does. */
+const replace = (window: Session): void => window.open({ lesson: { ...window.lesson, title: 'Another' }, assets: new Map() }, { unsaved: true });
 
+describe('a save, which is of the lesson and to the place that Save was pressed for', () => {
   it('is not made ready of another lesson that is in the window by then, and nothing is said', () => {
     const window = session();
     window.duplicatePage();
@@ -495,6 +495,37 @@ describe('a notice that says how a save to a place went', () => {
     window.showNotice('“First.op” could not be saved.', { saveTo: there });
     window.markSaved(there, saving.written);
     expect(window.notice).toBe('“First.op” could not be saved.');
+  });
+});
+
+describe('a save that failed', () => {
+  const failure = { message: '“Cells.op” could not be saved.', advice: 'Use Save As to save a copy somewhere else.' };
+
+  it('is told with what the teacher can do about it, as a notice of a save to its place, while its lesson is still in the window', () => {
+    const window = session();
+    const there = file('Cells.op');
+    const pressed = window.pressSave();
+    expect(window.holds(pressed)).toBe(true);
+    window.tellSaveFailed(pressed, failure, there);
+    expect(window.notice).toBe('“Cells.op” could not be saved. Use Save As to save a copy somewhere else.');
+    window.markSaved(there, window.toSaveAs('Cells.op', window.pressSave())!.written);
+    expect(window.notice).toBeNull();
+
+    window.tellSaveFailed(pressed, { message: 'This lesson could not be saved.' });
+    expect(window.notice).toBe('This lesson could not be saved.');
+  });
+
+  // The advice is about "the lesson in this window", which is by then another lesson.
+  it('is told as what happened and no more once another lesson is in the window, and a save of that lesson to the same place leaves it said', () => {
+    const window = session();
+    const there = file('Cells.op');
+    const pressed = window.pressSave();
+    replace(window);
+    expect(window.holds(pressed)).toBe(false);
+    window.tellSaveFailed(pressed, failure, there);
+    expect(window.notice).toBe('“Cells.op” could not be saved.');
+    window.markSaved(there, window.toSaveAs('Cells.op', window.pressSave())!.written);
+    expect(window.notice).toBe('“Cells.op” could not be saved.');
   });
 });
 

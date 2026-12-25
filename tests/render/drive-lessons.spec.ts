@@ -954,6 +954,24 @@ test.describe('a save to Drive that takes a while', () => {
     expect(asked.asked).toEqual([]);
   });
 
+  // It once ended with advice for "the lesson in this window", which by then was another lesson.
+  test('that fails once another lesson is in the window says what happened to the lesson that failed, and gives no advice about the one in the window', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    google.misbehave('about', { slow: 1500 });
+    google.misbehave('upload', { status: 500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('about')).toBe(2);
+    asked.answers.push(true);
+    await fileMenu(page, 'New Lesson');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+
+    await expect(notice(page)).toHaveText('“Cells.op” could not be saved to Google Drive: Drive said backendError.', { timeout: 10_000 });
+    expect(versions(id)).toHaveLength(1);
+  });
+
   // A notice that a save failed was once taken away by any save that worked, and the teacher never learned that the file on this Mac had nothing in it.
   test('that is recorded leaves a notice that a save to this Mac failed meanwhile, since that file still has nothing of the lesson', async ({ page }) => {
     const id = inDrive('Cells.op');
@@ -1078,6 +1096,31 @@ test.describe('a save to Drive that takes a while', () => {
 
     await page.keyboard.press('Meta+s');
     await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  // Save pressed again while the file was being made once asked for a name again, and made a second file.
+  test('as a new file, with Save pressed again while Drive makes the file, is followed by one save into that same file: nothing more is asked, and no second file is made', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'One');
+    asked.answers.push('Second');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    await addText(page, 200, 400, 'Two');
+    await page.keyboard.press('Meta+s');
+    await page.keyboard.press('Meta+s');
+
+    await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
+    await expect(lessonName(page)).toHaveText('Second');
+    await settled(page);
+    expect(asked.asked).toEqual(['Save to Google Drive as:']);
+    expect(google.named('Second.op', science)).toHaveLength(1);
+    expect(versions(google.named('Second.op', science)[0]!.id).map(wordsIn)).toEqual([['One'], ['One', 'Two']]);
+    // The first save's notice, that what had changed since was not saved yet, went when the second was recorded.
     await expect(notice(page)).toHaveCount(0);
   });
 

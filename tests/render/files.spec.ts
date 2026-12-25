@@ -262,6 +262,24 @@ test.describe('saving', () => {
     expect(await wordsOnDisk(page, 'Weight.op')).toEqual(['First', 'Second']);
   });
 
+  test('a save that the Mac refuses once another lesson is in the window says which file could not be saved, and gives no advice about the lesson in the window', async ({ page }) => {
+    await addText(page, 200, 150, 'First');
+    await setDisk(page, { saveAs: 'Weight.op' });
+    await page.evaluate(() => {
+      FileSystemFileHandle.prototype.createWritable = async () => {
+        await new Promise((soon) => setTimeout(soon, 1000));
+        throw new DOMException('The disk is full.', 'QuotaExceededError');
+      };
+    });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
+    page.once('dialog', (dialog) => void dialog.accept());
+    await fileMenu(page, 'New Lesson');
+    await expect(boxes(page)).toHaveCount(0);
+
+    await expect(notice(page).locator('span')).toHaveText('“Weight.op” could not be saved.');
+  });
+
   test('saving while a text box is being typed in saves that box too', async ({ page }) => {
     await page.keyboard.press('t');
     await sheet(page).click({ position: { x: 200, y: 150 } });

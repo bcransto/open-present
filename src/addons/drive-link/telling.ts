@@ -11,12 +11,10 @@ import type { WindowLesson } from './given';
 export const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
 
 /**
- * The end of a notice of a save that did not happen because the sign-in did not work. The lesson is the Drive
+ * What a teacher can do when a save did not happen because the sign-in did not work. The lesson is the Drive
  * file's still, with its changes, so Save can be pressed again.
  */
-export function notSavedYet(name: string): string {
-  return `“${name}” was not saved. Choose File > Save to try again. ${SAVE_AS}`;
-}
+export const TRY_AGAIN = `Choose File > Save to try again. ${SAVE_AS}`;
 
 /** What a teacher is told to try when Drive has no such file for the account signed in. The File menu has the item then: `LessonInDrive.offerSignInAgain`. */
 export const SIGN_IN_AGAIN = 'If you signed in with an account other than your school one, choose File > Sign In to Google Again.';

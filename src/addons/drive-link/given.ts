@@ -26,6 +26,7 @@ export interface WindowLesson {
   readonly leftByAnotherWindow: boolean;
   readonly keepNew: KeepNew | null;
   showNotice(message: string, about?: { saveTo: object }): void;
+  tellSaveFailed(pressed: Pressed, failure: { message: string; advice?: string }, saveTo?: object): void;
   dismissNotice(): void;
   open(file: LessonFile, source: { elsewhere: Elsewhere; readOnly: boolean }): void;
   keepElsewhere(elsewhere: Elsewhere): void;
@@ -34,6 +35,7 @@ export interface WindowLesson {
   finishEditing(): void;
   refusesSaving(): boolean;
   pressSave(): Pressed;
+  holds(pressed: Pressed): boolean;
   toSaveAs(fileName: string, pressed: Pressed): ToSave | null;
   saveInTurn(place: object, pressed: Pressed, save: () => Promise<void>): Promise<void>;
   markSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;

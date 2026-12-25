@@ -49,9 +49,9 @@ import { LessonInDrive } from './lesson-in-drive';
 import { whenKeptElsewhere } from './lesson-watch.svelte';
 import { Opening } from './opening';
 import { chooseFolder, chooseLesson } from './picker';
-import { saveAsNew } from './saving-new';
+import { SavingNew } from './saving-new';
 import { settingsPlace } from './settings-place';
-import { SAVE_TO_DRIVE, notSavedYet } from './telling';
+import { SAVE_TO_DRIVE, TRY_AGAIN } from './telling';
 import { thisTab as tab } from './this-tab';
 import { showInAddress, started } from './trip';
 
@@ -63,7 +63,8 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   const given: Given = { session, keepLesson, addFileMenuItem, tab, drive, choosing: { chooseLesson, chooseFolder }, stopped: () => stopped };
   const lesson = new LessonInDrive(given);
   const opening = new Opening(given, lesson);
-  const keepNew = (): Promise<void> => saveAsNew(given, lesson);
+  const savingNew = new SavingNew(given, lesson);
+  const keepNew = savingNew.save;
 
   const stopWatching = whenKeptElsewhere(session, () => {
     lesson.movedOn();
@@ -73,7 +74,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   const settingsKept = addSettingsPlace(settingsPlace(tab, drive, () => lesson.signInThen('settings')));
 
   addFileMenuItem({ label: 'Open from Google Drive…', run: () => opening.chosen() });
-  addFileMenuItem({ label: SAVE_TO_DRIVE, run: keepNew });
+  addFileMenuItem({ label: SAVE_TO_DRIVE, run: savingNew.asNew });
   // Save gives a lesson that is kept nowhere yet to Drive. Save As keeps one on this Mac, as ever.
   session.offerToKeepNew(keepNew);
 
@@ -102,7 +103,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   } else if (returned.kind === 'refused') {
     if (returned.driveId) lesson.offerSignInAgain(returned.driveId);
     const unsaved = then === 'save-over' && has(returned.driveId) ? lesson.file!.name : null;
-    session.showNotice(`You were not signed in to Google (${returned.error}), so ${unsaved === null ? 'Google Drive cannot be used.' : notSavedYet(unsaved)}`);
+    session.showNotice(`You were not signed in to Google (${returned.error}), so ${unsaved === null ? 'Google Drive cannot be used.' : `“${unsaved}” was not saved. ${TRY_AGAIN}`}`);
   } else if (asked) {
     if (asked.kind === 'file') {
       // Drive says who chose the file, so that Google signs in that account where there are several.

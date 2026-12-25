@@ -29,7 +29,8 @@ function kept(...answers: (Answer | Error)[]): { all: FakeGiven; lesson: LessonI
 async function refused(saving: Promise<void>): Promise<string> {
   const error: unknown = await saving.then(() => null, (thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(ElsewhereError);
-  return (error as Error).message;
+  const { message, advice } = error as ElsewhereError;
+  return advice ? `${message} ${advice}` : message;
 }
 
 describe('a lesson kept in a Drive file', () => {

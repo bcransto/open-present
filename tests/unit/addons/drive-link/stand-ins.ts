@@ -142,6 +142,10 @@ export function fakeLesson(): FakeLesson {
       lesson.notices.push(message);
       lesson.noticesOfSaveTo.push(about?.saveTo ?? null);
     },
+    tellSaveFailed: (pressed, failure, saveTo) => {
+      const inWindow = pressed.lesson === lesson.inWindow;
+      lesson.showNotice(inWindow && failure.advice ? `${failure.message} ${failure.advice}` : failure.message, inWindow && saveTo ? { saveTo } : undefined);
+    },
     dismissNotice: () => {},
     open: (_file, source) => {
       lesson.elsewhere = source.elsewhere;
@@ -174,6 +178,7 @@ export function fakeLesson(): FakeLesson {
       lesson.finishEditing();
       return { lesson: lesson.inWindow, kept: lesson.file ?? lesson.elsewhere, order: 1 };
     },
+    holds: (pressed) => pressed.lesson === lesson.inWindow,
     toSaveAs: (fileName, pressed) => {
       if (pressed.lesson !== lesson.inWindow) return null;
       if (lesson.refusesSaving()) return null;
