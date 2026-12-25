@@ -246,8 +246,8 @@ test.describe('the prep/teach switch', () => {
     await page.keyboard.press('b');
     await stroke(page, [100, 200], [300, 200]);
     await teach(page);
-    await expect.poll(async () => (await storedCopies(page)).length).toBe(1);
-    await page.waitForTimeout(1200);
+    // Stored as it now is: the stroke in it, and being taught. A copy stored a moment before teaching began is not that.
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.teaching, copy.lessonJson.includes('"type":"ink"')])).toEqual([[true, true]]);
 
     await page.reload();
 

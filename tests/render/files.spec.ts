@@ -599,10 +599,15 @@ test.describe('a save to this Mac that takes a while', () => {
     await expect(lessonState(page)).toHaveCount(0);
     await addText(page, 200, 300, 'Two');
     const held = await holdNextWrite(page);
+    // The page's clock is the test's to move on from here, so the ten seconds are not sat through, and are exactly ten.
+    await page.clock.install();
     await page.keyboard.press('Meta+s');
-    await page.waitForTimeout(8000);
+    // The write is under way, and held: the clock that will say it is taking long has been started.
+    await page.waitForFunction(() => (window as unknown as { __held: { holding: boolean } }).__held.holding);
+    await page.clock.fastForward(9_500);
     await expect(notice(page)).toHaveCount(0);
-    await expect(notice(page)).toContainText('“X.op” is taking a long time to save. Save As saves the lesson somewhere else meanwhile.', { timeout: 5000 });
+    await page.clock.fastForward(1_000);
+    await expect(notice(page)).toContainText('“X.op” is taking a long time to save. Save As saves the lesson somewhere else meanwhile.');
 
     await setDisk(page, { saveAs: 'Y.op' });
     await page.keyboard.press('Meta+Shift+s');

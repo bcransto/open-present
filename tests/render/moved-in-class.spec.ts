@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, LessonObject } from '../../src/format';
-import { fakeDisk, readDiskFile } from './helpers/disk';
+import { fakeDisk, readDiskFile, storedCopies } from './helpers/disk';
 import { clickAt, counter, openLessonFile, pointOnScreen, prep, sheet, teach, undoButton } from './helpers/page';
 
 /**
@@ -415,8 +415,8 @@ test.describe('while teaching', () => {
   test('a reload in the middle of a lesson keeps what was moved', async ({ page }) => {
     await dragOnPage(page, [90, 90], [390, 140]);
     await expectAt(page, 'o1', [360, 110]);
-    // Kept in the browser about a second after the change.
-    await page.waitForTimeout(1500);
+    // Kept in the browser a moment after the change: with the move in it, and being taught.
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.teaching, copy.lessonJson.includes('"movedInClass"')])).toEqual([[true, true]]);
 
     await page.reload();
 
