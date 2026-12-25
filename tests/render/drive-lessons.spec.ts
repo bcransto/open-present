@@ -358,6 +358,55 @@ test.describe('opening a lesson from Google Drive', () => {
   });
 });
 
+test.describe('a lesson with changes, when another lesson’s Drive file is opened', () => {
+  // In each of these, taking the lesson in the window for the Drive file's would save one lesson over another with no question asked.
+  test('from Drive itself, is not taken for the file chosen: the teacher is asked, and on Cancel Save still goes to its own file', async ({ page }) => {
+    const cells = inDrive('Cells.op');
+    const plants = inDrive('Plants.op');
+    const asked = questions(page);
+    await openLinked(page, cells);
+    await addText(page, 200, 300, 'Mitochondria');
+    await changesStored(page);
+
+    standIn.choose = () => plants;
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    expect(asked.asked).toEqual(['“Cells” has changes that are not saved.\n\nDiscard them, and open “Plants.op”?']);
+    expect(search(page)).toBe(`?drive_id=${cells}`);
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(wordsIn(versions(cells).at(-1)!)).toContain('Mitochondria');
+    expect(versions(plants)).toHaveLength(1);
+  });
+
+  test('brought back by the browser under the app’s plain address, and replaced there by a new lesson, is not taken for the Drive file when its link is opened again', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mitochondria');
+    await changesStored(page);
+
+    // The plain address names no lesson, so what the tab kept of the Drive file is dropped there.
+    await page.goto('./');
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mitochondria']);
+    asked.answers.push(true);
+    await fileMenu(page, 'New Lesson');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await addText(page, 200, 300, 'Another lesson altogether');
+    await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Another lesson altogether'))).toBe(true);
+
+    await page.goto(link(id));
+    await expect(notice(page)).toHaveText('“Cells.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    expect(asked.asked.at(-1)).toBe('“Untitled Lesson” has changes that are not saved.\n\nDiscard them, and open “Cells.op”?');
+    await expect(boxes(page)).toHaveText('Another lesson altogether');
+    // Save does not send it to the Drive file: it is kept nowhere, and is asked a name for.
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => asked.asked.at(-1)).toBe('Save to Google Drive as:');
+    expect(versions(id)).toHaveLength(1);
+  });
+});
+
 test.describe('File > Open from Google Drive', () => {
   test('signs in first, then shows Google’s window with My Drive and the shared drives, and opens the lesson chosen', async ({ page }) => {
     const id = inDrive('Cells.op', { visible: false });
