@@ -777,10 +777,15 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   not work, the teacher is told the lesson was not saved, nothing is left to save it later, and the
   lesson is still the Drive file's, with its changes, so that Save can be pressed again. **Save
   As** puts the lesson in a file on this Mac, and from then on it is kept there and not in Drive.
-- **When Drive does not answer.** A request to Drive is given half a minute, and one that sends a
-  lesson is given that and the time the lesson takes over a slow link, so a lesson of 2 megabytes
-  has 70 seconds. A save that runs out of time is a save that failed: the teacher is told, the
-  lesson stays marked Edited and stored in the browser, and Save can be pressed again. A save
+- **When Drive does not answer.** Drive is given half a minute to begin its answer to a request,
+  and then half a minute for each next piece of the answer. It is a limit on silence, so a large
+  lesson that is still coming is not cut off, and one that stops coming part way is given up. A
+  request that sends a lesson is given the half minute and the time the lesson takes over a slow
+  link, 400 kilobits a second, so a lesson of 2 megabytes has 70 seconds. A save that runs out of
+  time is a save that failed: the teacher is told, and the lesson stays marked Edited and stored
+  in the browser. Where the lesson did not reach Drive in its time, the notice says the
+  connection may be too slow for it, and names Save As to this Mac, since Save again would go the
+  same way. A lesson that Drive does not answer for as it is opened is told as not opened. A save
   that seemed to fail may have reached Drive all the same. The next Save finds the file changed,
   and if the file holds exactly what this window sent, it asks nothing about it: only a change
   that is someone else's is asked about.

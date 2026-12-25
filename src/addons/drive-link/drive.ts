@@ -15,27 +15,36 @@ export const REVISION_FIELDS = 'headRevisionId,modifiedTime';
 const FIELDS = `id,name,mimeType,${REVISION_FIELDS},capabilities/canEdit,trashed,sha256Checksum`;
 
 /**
- * How long Drive is given to answer, in milliseconds, before a request is given up as one that failed. A
- * request that is never answered would otherwise never end: the teacher would be told nothing, and the save
- * that waits its turn behind it would never be made.
+ * How long Drive may say nothing, in milliseconds, before a request is given up as one that failed. A request
+ * that never ends would otherwise leave the teacher told nothing, and the save that waits its turn behind it
+ * never made.
  *
- * Half a minute is for a request that sends and fetches no file, which Drive answers in well under a second.
- * A request that sends a file is given that and the time the file takes over the slowest link it is meant to
- * work on, 400 kilobits a second, which is 50,000 bytes: so a lesson of 2 megabytes has 70 seconds, and one of
- * 50 megabytes, with a long PDF in it, has 17 minutes. Fetching a file is given five minutes, since how big it
- * is is not known until it has come.
+ * It is a limit on silence, and not on the whole of a request. Drive has half a minute to begin its answer,
+ * which it does in well under a second, and from then on half a minute for each next piece of the answer. So a
+ * large lesson that is still coming is never cut off, however long all of it takes, and one that stops coming
+ * part way is given up.
+ *
+ * A request that sends a file cannot be watched as it goes: the browser says nothing until Drive answers. It
+ * is given the half minute and the time the file takes over the slowest link it is meant to work on, 400
+ * kilobits a second, which is 50,000 bytes: so a lesson of 2 megabytes has 70 seconds, and one of 50
+ * megabytes, with a long PDF in it, has 17 minutes.
  */
-const ANSWER_WITHIN = 30_000;
+const SILENT_FOR = 30_000;
 const SLOWEST_LINK = 50_000;
-const FETCH_WITHIN = 5 * 60_000;
 
-/** How long a request that sends so many bytes is given: see `ANSWER_WITHIN`. */
+/** How long Drive is given to begin its answer to a request that sends so many bytes of a file: see `SILENT_FOR`. */
 export function timeToSend(bytes: number): number {
-  return ANSWER_WITHIN + (bytes / SLOWEST_LINK) * 1000;
+  return SILENT_FOR + (bytes / SLOWEST_LINK) * 1000;
 }
 
-/** What is said of a request that Drive did not answer in time. */
-const NO_ANSWER = 'Google Drive did not answer in time. Save can be pressed again.';
+/**
+ * What is said of a request that was given up. Each says what happened and no more. What the teacher can do
+ * next is said by whatever was asking, which knows whether a lesson was being opened or saved.
+ */
+const NO_ANSWER = 'Google Drive did not answer in time.';
+/** Trying again would go the same way on the same link, so it is not offered. */
+const TOO_SLOW = 'The file did not reach Google Drive in the time it was given. The connection may be too slow for a file of its size.';
+const STOPPED = 'Google Drive stopped answering part way.';
 
 /** As much of `fetch` as is used here. */
 export type Fetch = (
@@ -45,9 +54,25 @@ export type Fetch = (
   ok: boolean;
   status: number;
   headers: { get(name: string): string | null };
-  json(): Promise<unknown>;
+  /** The answer as it comes, piece by piece. The browser gives none for an answer that has nothing in it. */
+  body?: ReadableStream<Uint8Array> | null;
   arrayBuffer(): Promise<ArrayBuffer>;
 }>;
+
+/** Drive's answer to a request, all of it. */
+export interface Answer {
+  headers: { get(name: string): string | null };
+  bytes: Uint8Array;
+}
+
+/** What an answer says, read as JSON, or `null` if it is not JSON. */
+export function saidIn(answer: Answer): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(answer.bytes));
+  } catch {
+    return null;
+  }
+}
 
 /** A file, as Drive knows it. */
 export interface DriveFile {
@@ -103,19 +128,15 @@ export async function orRefusal<T>(asking: () => Promise<T>): Promise<T | Refusa
 export function about(id: string, token: string, fetch: Fetch): Promise<{ kind: 'file'; file: DriveFile } | Refusal> {
   return orRefusal(async () => {
     const answer = await ask(`${FILES}/${encodeURIComponent(id)}?fields=${FIELDS}&supportsAllDrives=true`, token, fetch);
-    return { kind: 'file', file: fileIn(await answer.json().catch(() => null)) };
+    return { kind: 'file', file: fileIn(saidIn(answer)) };
   });
 }
 
 /** Fetches what is in a file. */
 export function contents(id: string, token: string, fetch: Fetch): Promise<{ kind: 'bytes'; bytes: Uint8Array } | Refusal> {
   return orRefusal(async () => {
-    const answer = await ask(`${FILES}/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, token, fetch, {}, FETCH_WITHIN);
-    try {
-      return { kind: 'bytes', bytes: new Uint8Array(await answer.arrayBuffer()) };
-    } catch {
-      throw new Refused({ kind: 'failed', message: 'The file stopped coming from Google Drive part way.' });
-    }
+    const answer = await ask(`${FILES}/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, token, fetch);
+    return { kind: 'bytes', bytes: answer.bytes };
   });
 }
 
@@ -141,9 +162,9 @@ export function replace(
     });
     const where = start.headers.get('Location');
     const sent = where
-      ? await ask(where, token, fetch, { method: 'PUT', headers: { 'Content-Type': file.mimeType }, body: bytes }, timeToSend(bytes.byteLength))
-      : await ask(`${to}&uploadType=media`, token, fetch, { method: 'PATCH', headers: { 'Content-Type': file.mimeType }, body: bytes }, timeToSend(bytes.byteLength));
-    return { kind: 'saved', file: fileIn(await sent.json().catch(() => null)) };
+      ? await ask(where, token, fetch, { method: 'PUT', headers: { 'Content-Type': file.mimeType }, body: bytes }, bytes.byteLength)
+      : await ask(`${to}&uploadType=media`, token, fetch, { method: 'PATCH', headers: { 'Content-Type': file.mimeType }, body: bytes }, bytes.byteLength);
+    return { kind: 'saved', file: fileIn(saidIn(sent)) };
   });
 }
 
@@ -182,19 +203,25 @@ export function create(
     });
     const where = start.headers.get('Location');
     const sent = where
-      ? await ask(where, token, fetch, { method: 'PUT', headers: { 'Content-Type': type }, body: bytes }, timeToSend(bytes.byteLength))
-      : await ask(`${to}&uploadType=multipart`, token, fetch, {
-          method: 'POST',
-          headers: { 'Content-Type': `multipart/related; boundary=${BOUNDARY}` },
-          body: joined(
-            new TextEncoder().encode(`--${BOUNDARY}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`),
-            called,
-            new TextEncoder().encode(`\r\n--${BOUNDARY}\r\nContent-Type: ${type}\r\n\r\n`),
-            bytes,
-            new TextEncoder().encode(`\r\n--${BOUNDARY}--`),
-          ),
-        });
-    return { kind: 'saved', file: fileIn(await sent.json().catch(() => null)) };
+      ? await ask(where, token, fetch, { method: 'PUT', headers: { 'Content-Type': type }, body: bytes }, bytes.byteLength)
+      : await ask(
+          `${to}&uploadType=multipart`,
+          token,
+          fetch,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': `multipart/related; boundary=${BOUNDARY}` },
+            body: joined(
+              new TextEncoder().encode(`--${BOUNDARY}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`),
+              called,
+              new TextEncoder().encode(`\r\n--${BOUNDARY}\r\nContent-Type: ${type}\r\n\r\n`),
+              bytes,
+              new TextEncoder().encode(`\r\n--${BOUNDARY}--`),
+            ),
+          },
+          bytes.byteLength,
+        );
+    return { kind: 'saved', file: fileIn(saidIn(sent)) };
   });
 }
 
@@ -213,35 +240,60 @@ function joined(...parts: Uint8Array[]): Uint8Array {
 }
 
 /**
- * Asks Drive for something, and has its answer, or throws what Drive said instead. An asking that Drive does
- * not answer in time is broken off, and is one that failed.
+ * Asks Drive for something, and has all of its answer, or throws what Drive said instead. An asking that
+ * Drive does not answer, or stops answering, is broken off, and is one that failed: see `SILENT_FOR`.
  *
- * @param within how long Drive is given to answer, in milliseconds
+ * @param sending how many bytes of a file the asking sends, for which Drive is given longer to begin its answer
  */
 export async function ask(
   url: string,
   token: string,
   fetch: Fetch,
   init: { method?: string; headers?: Record<string, string>; body?: Uint8Array } = {},
-  within = ANSWER_WITHIN,
-): Promise<Awaited<ReturnType<Fetch>>> {
-  let response: Awaited<ReturnType<Fetch>>;
+  sending = 0,
+): Promise<Answer> {
+  // Broken off, the browser fails the asking, or the reading of its answer, whichever is under way.
   const givenUp = new AbortController();
-  const limit = setTimeout(() => givenUp.abort(), within);
+  let limit = setTimeout(() => givenUp.abort(), timeToSend(sending));
+  /** Drive has said something, and has half a minute to say the next thing. */
+  const heard = (): void => {
+    clearTimeout(limit);
+    limit = setTimeout(() => givenUp.abort(), SILENT_FOR);
+  };
+  let response: Awaited<ReturnType<Fetch>> | undefined;
+  let bytes: Uint8Array;
   try {
     response = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` }, signal: givenUp.signal });
+    heard();
+    bytes = await wholeOf(response, heard);
   } catch {
-    throw new Refused({ kind: 'failed', message: givenUp.signal.aborted ? NO_ANSWER : 'Google Drive could not be reached.' });
+    const message = response ? STOPPED : !givenUp.signal.aborted ? 'Google Drive could not be reached.' : sending > 0 ? TOO_SLOW : NO_ANSWER;
+    throw new Refused({ kind: 'failed', message });
   } finally {
     clearTimeout(limit);
   }
   if (response.status === 401) throw new Refused({ kind: 'signed-out' });
   if (response.status === 404) throw new Refused({ kind: 'not-found' });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Refused({ kind: 'failed', message: messageIn(body) ?? `Google Drive said no (${response.status}).` });
+  const answer = { headers: response.headers, bytes };
+  if (!response.ok) throw new Refused({ kind: 'failed', message: messageIn(saidIn(answer)) ?? `Google Drive said no (${response.status}).` });
+  return answer;
+}
+
+/**
+ * All of an answer, read as it comes.
+ *
+ * @param heard called as each piece of it comes
+ */
+async function wholeOf(response: Awaited<ReturnType<Fetch>>, heard: () => void): Promise<Uint8Array> {
+  if (!response.body) return new Uint8Array(await response.arrayBuffer());
+  const pieces: Uint8Array[] = [];
+  const reader = response.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return joined(...pieces);
+    pieces.push(value);
+    heard();
   }
-  return response;
 }
 
 function fileIn(body: unknown): DriveFile {

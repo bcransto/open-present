@@ -345,6 +345,18 @@ test.describe('opening a lesson from Google Drive', () => {
     expect(google.count('media')).toBe(2);
   });
 
+  // It once said "Save can be pressed again" of a lesson that was being opened.
+  test('when Drive never answers, says so after half a minute, and says nothing of saving', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    google.misbehave('about', { hang: true });
+    await page.clock.install();
+    await page.goto(link(id));
+    await expect.poll(() => google.count('about')).toBe(1);
+    await page.clock.fastForward(31_000);
+    await expect(notice(page)).toHaveText('The lesson could not be opened from Google Drive: Google Drive did not answer in time.', { timeout: 10_000 });
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+  });
+
   test('when Drive fails, refuses or cannot be reached says which, in Drive’s words, and leaves the window as it was', async ({ page }) => {
     const id = inDrive('Cells.op');
     google.misbehave('about', { status: 500 });
@@ -1118,13 +1130,31 @@ test.describe('a save to Drive that Drive never answers', () => {
 
     // Longer than a small lesson is given to reach Drive.
     await page.clock.fastForward(45_000);
-    await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Google Drive did not answer in time. Save can be pressed again. ${SAVE_AS}`, { timeout: 10_000 });
+    // Said as it is: trying again over the same link would go the same way, so the way out that is named is this Mac.
+    await expect(notice(page)).toHaveText(
+      `“Cells.op” could not be saved to Google Drive: The file did not reach Google Drive in the time it was given. The connection may be too slow for a file of its size. ${SAVE_AS}`,
+      { timeout: 10_000 },
+    );
     // The save that waited was then made, and Drive took it.
     await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
     // It is saved now, and is no longer said to have failed.
     await expect(notice(page)).toHaveCount(0);
     expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'One']]);
     expect(asked.asked).toEqual([]);
+  });
+
+  test('when it is the question before the file is sent that is never answered, says Drive did not answer, and the lesson is still Edited', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await page.clock.install();
+    await addText(page, 200, 300, 'One');
+    google.misbehave('about', { hang: true });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('about')).toBe(2);
+    await page.clock.fastForward(31_000);
+    await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Google Drive did not answer in time. ${SAVE_AS}`, { timeout: 10_000 });
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(versions(id)).toHaveLength(1);
   });
 
   test('but which Drive did take: the next Save asks nothing about a change in Drive, since what Drive holds is what this window sent', async ({ page }) => {

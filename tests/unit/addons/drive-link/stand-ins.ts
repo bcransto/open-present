@@ -18,11 +18,7 @@ export function answer(status: number, body: unknown = {}, headers: Record<strin
     ok: status >= 200 && status < 300,
     status,
     headers: { get: (name) => headers[name] ?? null },
-    json: async () => {
-      if (body instanceof Uint8Array) throw new Error('Not JSON.');
-      return body;
-    },
-    arrayBuffer: async () => (body instanceof Uint8Array ? (body.slice().buffer as ArrayBuffer) : new ArrayBuffer(0)),
+    arrayBuffer: async () => (body instanceof Uint8Array ? body : new TextEncoder().encode(JSON.stringify(body))).slice().buffer as ArrayBuffer,
   };
 }
 

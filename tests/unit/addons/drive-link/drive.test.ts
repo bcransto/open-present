@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { about, contentHash, contents, create, replace, timeToSend } from '../../../../src/addons/drive-link/drive';
 import { answer, driveSaying } from './stand-ins';
+import type { Answer } from './stand-ins';
 
 const CELLS = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', headRevisionId: 'rev-1', modifiedTime: '2026-12-01T10:00:00Z', capabilities: { canEdit: true } };
 const BYTES = new Uint8Array([80, 75, 3, 4]);
@@ -131,7 +132,7 @@ describe('making a new file in a Drive folder', () => {
   });
 });
 
-describe('a request that Drive does not answer', () => {
+describe('a request that Drive does not answer, or stops answering', () => {
   /** A Drive that takes what it is asked and says nothing, until the asking is given up. */
   const silent = (): { fetch: Parameters<typeof about>[2]; asked: number; givenUp: number } => {
     const drive = {
@@ -149,44 +150,86 @@ describe('a request that Drive does not answer', () => {
     };
     return drive;
   };
-
-  it('is given up after half a minute, and is one that failed, with the way out said', async () => {
+  /**
+   * A Drive whose answer comes in pieces, each after a wait in milliseconds, and then ends, or stops coming and
+   * never ends. As in a browser, the reading of it fails when the asking is broken off.
+   */
+  const inPieces = (pieces: Array<[after: number, bytes: Uint8Array]>, then: 'ends' | 'stops'): Parameters<typeof about>[2] => async (_url, init): Promise<Answer> => ({
+    ...answer(200),
+    body: new ReadableStream<Uint8Array>({
+      async start(controller) {
+        init.signal!.addEventListener('abort', () => controller.error(new Error('aborted')));
+        for (const [after, bytes] of pieces) {
+          await new Promise((soon) => setTimeout(soon, after));
+          if (init.signal!.aborted) return;
+          controller.enqueue(bytes);
+        }
+        if (then === 'ends') controller.close();
+      },
+    }),
+  });
+  /** Runs a test with the clock in its hands. */
+  const withClock = async (test: () => Promise<void>): Promise<void> => {
     vi.useFakeTimers();
     try {
+      await test();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const NO_ANSWER = { kind: 'failed', message: 'Google Drive did not answer in time.' };
+  const TOO_SLOW = { kind: 'failed', message: 'The file did not reach Google Drive in the time it was given. The connection may be too slow for a file of its size.' };
+  const STOPPED = { kind: 'failed', message: 'Google Drive stopped answering part way.' };
+  const where = answer(200, {}, { Location: 'https://upload.example/session-1' });
+  const file = { id: 'file-1', mimeType: 'application/zip' };
+  const TWO_MEGABYTES = new Uint8Array(2_000_000);
+
+  it('is given up after half a minute, and is one that failed', () =>
+    withClock(async () => {
       const drive = silent();
       const asking = about('file-1', 'token', drive.fetch);
       await vi.advanceTimersByTimeAsync(29_000);
       expect(drive.givenUp).toBe(0);
       await vi.advanceTimersByTimeAsync(2000);
-      expect(await asking).toEqual({ kind: 'failed', message: 'Google Drive did not answer in time. Save can be pressed again.' });
+      // Said as it is of any request: what the teacher can do next is said by whatever was asking, for a lesson being opened or one being saved.
+      expect(await asking).toEqual(NO_ANSWER);
       expect(drive.givenUp).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    }));
 
-  it('is given longer when it sends a file, by the time the file takes over a slow link', async () => {
-    expect(timeToSend(0)).toBe(30_000);
-    expect(timeToSend(2_000_000)).toBe(70_000);
-    vi.useFakeTimers();
-    try {
+  it('is given longer when it sends a file, by the time the file takes over a slow link, and is then said to have been too slow, not to be tried again', () =>
+    withClock(async () => {
+      expect(timeToSend(0)).toBe(30_000);
+      expect(timeToSend(2_000_000)).toBe(70_000);
       // Drive says where to send the file, and then says nothing of the 2 megabytes sent there.
       const drive = silent();
-      const first = answer(200, {}, { Location: 'https://upload.example/session-1' });
-      const fetch: typeof drive.fetch = (url, init) => (init.method === 'PATCH' ? Promise.resolve(first) : drive.fetch(url, init));
-      const saving = replace({ id: 'file-1', mimeType: 'application/zip' }, new Uint8Array(2_000_000), 'token', fetch);
+      const fetch: typeof drive.fetch = (url, init) => (init.method === 'PATCH' ? Promise.resolve(where) : drive.fetch(url, init));
+      const saving = replace(file, TWO_MEGABYTES, 'token', fetch);
       await vi.advanceTimersByTimeAsync(69_000);
       expect(drive.givenUp).toBe(0);
       await vi.advanceTimersByTimeAsync(2000);
-      expect(await saving).toMatchObject({ kind: 'failed' });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+      expect(await saving).toEqual(TOO_SLOW);
+    }));
 
-  it('is not given up once Drive has answered, however long after', async () => {
-    vi.useFakeTimers();
-    try {
+  // Each way a file is sent has the longer limit: a file of 2 megabytes sent with half a minute would fail on a slow link every time.
+  for (const [how, send] of [
+    ['a new file, sent where Drive says', (fetch) => create('Atoms.op', 'folder-1', TWO_MEGABYTES, 'token', (url, init) => (init.body === TWO_MEGABYTES ? fetch(url, init) : Promise.resolve(where)))],
+    ['a new file, sent with its name when Drive gives nowhere to send it', (fetch) => create('Atoms.op', 'folder-1', TWO_MEGABYTES, 'token', (url, init) => (url.includes('uploadType=multipart') ? fetch(url, init) : Promise.resolve(answer(200))))],
+    ['a file saved over, sent in one asking when Drive gives nowhere to send it', (fetch) => replace(file, TWO_MEGABYTES, 'token', (url, init) => (url.includes('uploadType=media') ? fetch(url, init) : Promise.resolve(answer(200))))],
+  ] as Array<[string, (fetch: Parameters<typeof about>[2]) => Promise<unknown>]>) {
+    it(`has the longer limit for ${how}`, () =>
+      withClock(async () => {
+        const drive = silent();
+        const sending = send(drive.fetch);
+        await vi.advanceTimersByTimeAsync(69_000);
+        expect(drive.asked).toBe(1);
+        expect(drive.givenUp).toBe(0);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(await sending).toEqual(TOO_SLOW);
+      }));
+  }
+
+  it('is not given up once Drive has answered in full, however long after', () =>
+    withClock(async () => {
       let signal: AbortSignal | undefined;
       const found = await about('file-1', 'token', async (_url, init) => {
         signal = init.signal;
@@ -195,9 +238,38 @@ describe('a request that Drive does not answer', () => {
       await vi.advanceTimersByTimeAsync(120_000);
       expect(found.kind).toBe('file');
       expect(signal!.aborted).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    }));
+
+  it('is given up when the answer begins and then stops coming for half a minute, for a file being fetched and for any other answer', () =>
+    withClock(async () => {
+      for (const ask of [
+        () => contents('file-1', 'token', inPieces([[1000, BYTES]], 'stops')),
+        () => about('file-1', 'token', inPieces([[1000, new TextEncoder().encode('{"id":')]], 'stops')),
+        // Nothing of it comes at all, though Drive began to answer.
+        () => about('file-1', 'token', inPieces([], 'stops')),
+      ]) {
+        let ended: unknown = null;
+        void ask().then((result) => (ended = result));
+        await vi.advanceTimersByTimeAsync(29_000);
+        expect(ended).toBeNull();
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(ended).toEqual(STOPPED);
+      }
+    }));
+
+  it('is not given up while a large file is still coming, however long the whole of it takes', () =>
+    withClock(async () => {
+      // A piece every twenty seconds for five minutes: never half a minute of silence.
+      const pieces = Array.from({ length: 15 }, (_, piece): [number, Uint8Array] => [20_000, new Uint8Array([piece])]);
+      const fetching = contents('file-1', 'token', inPieces(pieces, 'ends'));
+      await vi.advanceTimersByTimeAsync(301_000);
+      expect(await fetching).toEqual({ kind: 'bytes', bytes: new Uint8Array(pieces.map(([, bytes]) => bytes[0]!)) });
+    }));
+
+  it('gives what Drive said, read in pieces, as it would if it came at once', async () => {
+    const said = new TextEncoder().encode(JSON.stringify(CELLS));
+    const found = await about('file-1', 'token', inPieces([[0, said.slice(0, 20)], [0, said.slice(20)]], 'ends'));
+    expect(found).toMatchObject({ kind: 'file', file: { id: 'file-1', name: 'Cells.op', revision: 'rev-1' } });
   });
 });
 

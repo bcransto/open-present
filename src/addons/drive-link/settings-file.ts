@@ -14,8 +14,8 @@
  */
 
 import type { PlaceRead, PlaceWrite, Trouble } from '../../settings/place';
-import { FILES, REVISION_FIELDS, Refused, ask, contents, create, orRefusal, replace, revisionIn } from './drive';
-import type { Fetch, Refusal } from './drive';
+import { FILES, REVISION_FIELDS, Refused, ask, contents, create, orRefusal, replace, revisionIn, saidIn } from './drive';
+import type { Answer, Fetch, Refusal } from './drive';
 
 export const SETTINGS_NAME = 'OpenPresent Settings.json';
 /** What the app sets on the file for itself, which no one else sees, to find it by wherever it is and whatever it is called. */
@@ -40,7 +40,7 @@ interface Found {
 }
 
 /** The time by Google's clock that an answer says it was given, if it says. */
-function clockOf(answer: Awaited<ReturnType<Fetch>>): number | null {
+function clockOf(answer: Answer): number | null {
   const at = Date.parse(answer.headers.get('Date') ?? '');
   return Number.isFinite(at) ? at : null;
 }
@@ -66,7 +66,7 @@ function foundIn(body: unknown): Found | null {
 async function settingsFiles(token: string, fetch: Fetch): Promise<{ files: Found[]; more: boolean; now: number | null }> {
   const query = new URLSearchParams({ q: QUERY, fields: `files(${FIELDS}),nextPageToken,incompleteSearch`, orderBy: 'createdTime', pageSize: '100' });
   const answer = await ask(`${FILES}?${query}`, token, fetch);
-  const listed = (await answer.json().catch(() => null)) as { files?: unknown; nextPageToken?: unknown; incompleteSearch?: unknown } | null;
+  const listed = saidIn(answer) as { files?: unknown; nextPageToken?: unknown; incompleteSearch?: unknown } | null;
   if (!Array.isArray(listed?.files)) throw new Refused({ kind: 'failed', message: 'Google Drive gave an answer that was not a list of files.' });
   // The one made first may be among those not looked at, and another Mac may find it.
   if (listed.incompleteSearch === true) throw new Refused({ kind: 'failed', message: 'Google Drive could not look everywhere for the settings file just now.' });
@@ -80,7 +80,7 @@ async function settingsFiles(token: string, fetch: Fetch): Promise<{ files: Foun
 async function look(id: string, token: string, fetch: Fetch): Promise<{ file: Found | null; now: number | null }> {
   try {
     const answer = await ask(`${FILES}/${encodeURIComponent(id)}?fields=${FIELDS}&supportsAllDrives=true`, token, fetch);
-    return { file: foundIn(await answer.json().catch(() => null)), now: clockOf(answer) };
+    return { file: foundIn(saidIn(answer)), now: clockOf(answer) };
   } catch (error) {
     if (error instanceof Refused && error.why.kind === 'not-found') return { file: null, now: null };
     throw error;
