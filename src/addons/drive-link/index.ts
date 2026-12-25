@@ -64,7 +64,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   const keepNew = (): Promise<void> => saveAsNew(given, lesson);
 
   const stopWatching = whenKeptElsewhere(session, () => lesson.movedOn());
-  const settingsKept = addSettingsPlace(settingsPlace(given, lesson));
+  const settingsKept = addSettingsPlace(settingsPlace(tab, drive, () => lesson.signInThen('settings')));
 
   addFileMenuItem({ label: 'Open from Google Drive…', run: () => opening.chosen() });
   addFileMenuItem({ label: 'Save to Google Drive…', run: keepNew });

@@ -6,13 +6,15 @@
  */
 
 import type { SettingsPlace } from '../../settings/place';
-import type { Given } from './given';
+import type { Fetch } from './drive';
 import { forgetToken, keptToken } from './kept';
-import type { LessonInDrive } from './lesson-in-drive';
 import { SETTINGS_NAME, readSettings, writeSettings } from './settings-file';
+import type { Tab } from './tab';
 
-export function settingsPlace(given: Given, lesson: LessonInDrive): SettingsPlace {
-  const { tab, drive } = given;
+/**
+ * @param signIn sends the page to Google to sign in, for the settings to be matched when it is back: false if the page stays
+ */
+export function settingsPlace(tab: Tab, drive: Fetch, signIn: () => Promise<boolean>): SettingsPlace {
   /** The token for asking Drive of the settings, or null where this tab is not signed in: a token Drive would not take is dropped. */
   const withToken = async <T extends { kind: string; now: number | null }>(asking: (token: string) => Promise<T>): Promise<T | { kind: 'signed-out'; now: null }> => {
     const token = keptToken(tab);
@@ -24,7 +26,7 @@ export function settingsPlace(given: Given, lesson: LessonInDrive): SettingsPlac
     label: 'Google Drive',
     about: `in “${SETTINGS_NAME}”, which is made at the top of My Drive and is found in whatever folder you move it to. This window is signed in to Google once a lesson is opened from Google Drive or saved to it.`,
     signedIn: () => keptToken(tab) !== null,
-    signIn: () => lesson.signInThen('settings'),
+    signIn,
     read: (where) => withToken((token) => readSettings(where, token, drive)),
     write: (text, over) => withToken((token) => writeSettings(text, over, token, drive)),
   };
