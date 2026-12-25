@@ -12,6 +12,7 @@ import type { Setting, SettingValue } from '../settings';
 import type { PlaceOffered, SettingsPlace } from '../settings/place';
 import { addonsTurnedOn, rememberAddons } from '../storage/remembered';
 import type { KeptOnThisMac } from '../storage/remembered';
+import type { KeptElsewhere } from '../ui/elsewhere';
 
 /** An item an add-on puts in a menu. */
 export interface MenuItem {
@@ -89,6 +90,12 @@ export interface Listed<S, P> {
    * until then. Once on, the menu has an item to turn it off.
    */
   wanted?(): boolean;
+  /**
+   * For such an add-on, on a page opened for it: whether a lesson that says this of where it is kept is the
+   * lesson the page was opened for. A window opened for a lesson takes up no lesson that another window left
+   * behind, but that one: the teacher's unsaved work on the lesson they are opening.
+   */
+  opensLessonKept?(kept: KeptElsewhere): boolean;
   load(): Promise<Addon<S, P>>;
 }
 

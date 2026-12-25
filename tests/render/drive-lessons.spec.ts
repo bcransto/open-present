@@ -4,11 +4,12 @@ import { strToU8, zipSync } from 'fflate';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
 import { FakeGoogle } from '../helpers/fake-google.ts';
+import { buildPdf } from '../helpers/minimal-pdf';
 import { sampleLesson } from '../helpers/sample';
 import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
 import { settled, throughFakeGoogle } from './helpers/google';
 import type { StandIn } from './helpers/google';
-import { addText, lessonName, sheet } from './helpers/page';
+import { addText, importPdf, lessonName, sheet } from './helpers/page';
 
 /**
  * Lessons kept in Google Drive by the Drive add-on, as a teacher opens and saves them, in the real app, against a
@@ -1131,6 +1132,95 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await later.goto('./');
     await expect(boxes(later)).toHaveText('Scratch, never saved');
     await expect(lessonState(later)).toHaveText('Edited');
+  });
+
+  test('a Drive lesson’s unsaved changes, left by a window that closed, come back when that lesson is opened from Drive again, and not in a later window too', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Unsaved work');
+    await changesStored(page);
+    await page.close();
+
+    // As a teacher does after the Mac restarts: back to Drive, and Open with on the lesson.
+    const again = await context.newPage();
+    await fakeDisk(again);
+    const asked = questions(again);
+    await again.goto(openWith(id));
+    await expect(boxes(again)).toHaveText(['Kinetic energy', 'Unsaved work']);
+    await expect(lessonName(again)).toHaveText('Cells');
+    await expect(lessonState(again)).toHaveText('Edited');
+    // Once the add-on is on, the lesson is its file's: the address is the file's own link.
+    await expect.poll(() => new URL(again.url()).search).toBe(`?drive_id=${id}`);
+    expect(google.count('media')).toBe(1);
+    expect(asked.asked).toEqual([]);
+
+    await addText(again, 200, 400, 'Later work');
+    // A new window is not signed in, so the save goes to Google and back first.
+    await again.keyboard.press('Meta+s');
+    await expect(notice(again)).toHaveText('“Cells.op” is saved in Google Drive.');
+    await expect(lessonState(again)).toHaveCount(0);
+    expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'Unsaved work', 'Later work']);
+    expect(asked.asked).toEqual([]);
+
+    // The copy was taken up, not copied: no window opened later finds it.
+    const later = await context.newPage();
+    await fakeDisk(later);
+    await later.goto('./');
+    await expect(lessonName(later)).toHaveText('Untitled Lesson');
+    await expect(boxes(later)).toHaveCount(0);
+  });
+
+  test('of two copies of a Drive lesson left with changes, the window opened for that lesson takes the newer, and the older is kept for another window', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Older work');
+    await changesStored(page);
+    const second = await context.newPage();
+    await fakeDisk(second);
+    await second.goto(link(id));
+    await expect(lessonName(second)).toHaveText('Cells');
+    await page.close();
+    // Stored after the first window has gone, so that it is the later of the two.
+    await addText(second, 200, 400, 'Newer work');
+    await changesStored(second);
+    await second.close();
+
+    const again = await context.newPage();
+    await fakeDisk(again);
+    await again.goto(link(id));
+    await expect(boxes(again)).toHaveText(['Kinetic energy', 'Newer work']);
+    await expect(lessonState(again)).toHaveText('Edited');
+
+    const plain = await context.newPage();
+    await fakeDisk(plain);
+    await plain.goto('./');
+    await expect(boxes(plain)).toHaveText(['Kinetic energy', 'Older work']);
+    await expect(lessonName(plain)).toHaveText('Cells');
+  });
+
+  test('a lesson another window left, saved on this Mac, is still there with its PDF pages for a window opened plainly, when a window opened for a Drive lesson comes first', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    // A lesson made from a PDF and saved to a file on this Mac, in a window that is closed. It has no changes, and is stored so that the next window picks up where this one left off.
+    await page.goto('./');
+    await importPdf(page, 'Energy.pdf', buildPdf([{ width: 612, height: 792, gray: 0.9 }]));
+    await expect(page.locator('canvas.op-background')).toBeVisible();
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.dirty, copy.fileName, copy.assetPaths.length])).toEqual([[false, 'Energy.op', 1]]);
+    await page.close();
+
+    const linked = await context.newPage();
+    await fakeDisk(linked);
+    await linked.goto(link(id));
+    await expect(lessonName(linked)).toHaveText('Cells');
+    await expect(boxes(linked)).toHaveText('Kinetic energy');
+
+    const plain = await context.newPage();
+    await fakeDisk(plain);
+    await plain.goto('./');
+    await expect(lessonName(plain)).toHaveText('Energy');
+    await expect(plain.locator('canvas.op-background')).toBeVisible();
+    await expect(plain.getByRole('alert')).toHaveCount(0);
   });
 
   test('a new lesson made after the add-on is turned off is not taken for the Drive lesson that was in the window, on a reload', async ({ page }) => {

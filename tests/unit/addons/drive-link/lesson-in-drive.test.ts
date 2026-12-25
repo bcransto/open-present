@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { keepAccount, keepToken, keptAccount, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
-import { LessonInDrive, fileSaid } from '../../../../src/addons/drive-link/lesson-in-drive';
+import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
+import { fileSaid } from '../../../../src/addons/drive-link/said';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, FakeGiven } from './stand-ins';

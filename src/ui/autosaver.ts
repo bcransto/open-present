@@ -1,5 +1,6 @@
 import { parseLesson, serializeLesson } from '../format';
 import { Autosave } from '../storage/autosave';
+import type { KeptElsewhere } from './elsewhere';
 import type { Session } from './session.svelte';
 
 /** How long after the last change the lesson is stored, in milliseconds. */
@@ -24,13 +25,14 @@ export class Autosaver {
    * Nothing is stored before this has finished, so the blank lesson a window
    * starts with can never replace the one being restored.
    *
-   * @param adopts whether a window with nothing stored of its own takes up what a window that has gone left
-   *   behind. Not for a window that was opened for a lesson of its own, which is then the lesson it shows.
+   * @param takesUp for a window with nothing stored of its own: which of the lessons that windows now gone left
+   *   behind it may take up, asked of what each says of where it is kept. A window opened for a lesson of its
+   *   own takes up only that lesson.
    */
-  async start(adopts: boolean): Promise<void> {
+  async start(takesUp: (kept: KeptElsewhere | null) => boolean): Promise<void> {
     let autosave: Autosave;
     try {
-      autosave = await Autosave.start(adopts);
+      autosave = await Autosave.start((snapshot) => takesUp(snapshot.elsewhere ?? null));
     } catch (error) {
       // Without the browser's storage the app still works. It just cannot recover from a crash.
       console.warn('Autosave is off: the browser’s storage could not be used.', error);

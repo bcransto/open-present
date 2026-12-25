@@ -23,7 +23,10 @@
  */
 
 import type { KeptOnThisMac } from '../storage/remembered';
+import type { KeptElsewhere } from '../ui/elsewhere';
 import type { Session } from '../ui/session.svelte';
+// What is known of the Drive add-on before it is fetched. The rest of it is fetched when it is turned on.
+import * as driveLink from './drive-link/listed';
 import { runAddons } from './run';
 import type * as Run from './run';
 
@@ -90,38 +93,27 @@ const ADDONS: readonly Run.Listed<AddonSession, AddonScreen>[] = [
   // A lesson opened from Google Drive, with Open with > OpenPresent or a link, and saved back there.
   // Opening a lesson from Drive turns it on, so anyone who never does never meets it.
   {
-    name: 'drive-link',
+    name: driveLink.NAME,
     label: 'Google Drive',
     possible: () => true,
-    wanted: openedForDrive,
+    wanted: driveLink.openedForDrive,
+    opensLessonKept: driveLink.isLessonAskedFor,
     load: async () => (await import('./drive-link')).default,
   },
 ];
 
 /**
- * True if the page was opened for a lesson in Google Drive. Google Drive opens it with a `state` that says what
- * to do, the app's own link has a `drive_id`, and Google sends the page back from signing in with its answer
- * after the `#`. What each says is read by the add-on, once it is fetched.
+ * Says which of the lessons that windows now gone left behind this window may take up as it starts. A window
+ * opened plainly takes up any. A window opened for an add-on's lesson, as by a link to one (`Listed.wanted`),
+ * is for that lesson: it takes up only a lesson that is that very one, as the add-on says, and leaves any
+ * other for a window opened plainly.
+ *
+ * @returns asked of what a stored lesson says of where it is kept, which is `null` for one kept in a file or nowhere
  */
-function openedForDrive(): boolean {
-  const query = new URLSearchParams(location.search);
-  if (query.has('drive_id')) return true;
-  const answer = new URLSearchParams(location.hash.replace(/^#/, ''));
-  if (answer.has('state') && (answer.has('access_token') || answer.has('error'))) return true;
-  try {
-    const state: unknown = JSON.parse(query.get('state') ?? 'null');
-    return typeof state === 'object' && state !== null && typeof (state as { action?: unknown }).action === 'string';
-  } catch {
-    return false;
-  }
-}
-
-/**
- * True if this page was opened for an add-on to show a lesson of its own in, as by a link to one: `Listed.wanted`.
- * Such a window is for that lesson. The app asks, so as not to bring into it a lesson that another window left behind.
- */
-export function openedForAnAddon(): boolean {
-  return ADDONS.some((listed) => listed.possible() && listed.wanted?.() === true);
+export function lessonsTakenUp(): (kept: KeptElsewhere | null) => boolean {
+  const openedFor = ADDONS.filter((listed) => listed.possible() && listed.wanted?.() === true);
+  if (openedFor.length === 0) return () => true;
+  return (kept) => kept !== null && openedFor.some((listed) => listed.opensLessonKept?.(kept) === true);
 }
 
 /** The app, as much as is needed to offer add-ons and to run them. */

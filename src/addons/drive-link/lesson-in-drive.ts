@@ -20,34 +20,14 @@ import type { DriveFile, Refusal } from './drive';
 import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
+import { fileSaid, saying } from './said';
 import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, notSavedYet } from './telling';
 import { showInAddress, signIn } from './trip';
-
-/** The name this add-on is listed under, which is what it signs a lesson it keeps with. */
-const KEPT_BY = 'drive-link';
 
 /** A Drive file, as Drive last said it is, and the place the session keeps the file's lesson in. */
 interface Open {
   file: DriveFile;
   elsewhere: Elsewhere;
-}
-
-/** The Drive file a lesson says it is kept in, or `null` if it does not say so in this add-on's terms. */
-export function fileSaid(kept: KeptElsewhere | null): DriveFile | null {
-  if (kept?.by !== KEPT_BY) return null;
-  const file = (kept.where as { file?: Partial<DriveFile> } | null)?.file;
-  const whole = file && typeof file.id === 'string' && typeof file.name === 'string' && typeof file.mimeType === 'string';
-  if (!whole) return null;
-  return {
-    id: file.id!,
-    name: file.name!,
-    mimeType: file.mimeType!,
-    revision: typeof file.revision === 'string' ? file.revision : null,
-    // Not known is taken for yes. The saving itself asks Drive.
-    canEdit: file.canEdit !== false,
-    // A file in the trash is not opened, so a lesson is not one's. The saving itself asks Drive.
-    trashed: false,
-  };
 }
 
 export class LessonInDrive {
@@ -83,7 +63,7 @@ export class LessonInDrive {
         name: file.name,
         // The file as Drive last said it is, which a saving brings up to date.
         get kept(): KeptElsewhere {
-          return { by: KEPT_BY, where: { file: open.file } };
+          return saying(open.file);
         },
         save: (bytes) => this.#save(open, bytes, true),
       },

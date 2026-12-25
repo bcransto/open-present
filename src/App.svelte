@@ -10,7 +10,7 @@
   import PageStage from './ui/PageStage.svelte';
   import ToolStrip from './ui/ToolStrip.svelte';
   import TopBar from './ui/TopBar.svelte';
-  import { openedForAnAddon, startAddons } from './addons';
+  import { lessonsTakenUp, startAddons } from './addons';
   import type { MenuItem } from './addons';
   import { withBothPanelsToggled, withPanelToggled } from './panels';
   import {
@@ -99,8 +99,8 @@
     void keepStorage(navigator.storage).then((answer) => (storageKept = answer));
     let stopAddons = (): void => {};
     let closed = false;
-    // A window opened for a lesson of its own, as by a link, shows that lesson, and takes up none that another window left.
-    void autosaver.start(!openedForAnAddon()).finally(() => {
+    // A window opened for a lesson of its own, as by a link, shows that lesson. Of what other windows left, it takes up only that very lesson.
+    void autosaver.start(lessonsTakenUp()).finally(() => {
       if (closed) return;
       stopAddons = startAddons({
         session,

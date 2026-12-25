@@ -8,8 +8,9 @@ import type { AssetMap } from '../format';
  * again. A window that is opened fresh takes over the most recent slot whose
  * window has gone, which is how a lesson comes back after Chrome is restarted.
  * A slot that belongs to a window still open is never touched. A window that
- * was opened for a lesson of its own, as by a link, takes over no slot: what
- * another window left is left for a window that is opened for nothing else.
+ * was opened for a lesson of its own, as by a link, takes over only a slot
+ * that holds that very lesson: any other is left for a window that is opened
+ * for nothing else.
  *
  * PDFs are stored once, by their content hash, apart from the slots, so
  * saving a change writes a few kilobytes, not the whole PDF.
@@ -128,10 +129,10 @@ export class Autosave {
   /**
    * Opens the store and finds this window's lesson. Rejects if the browser's storage cannot be used.
    *
-   * @param adopts whether a window with no lesson of its own stored takes up the latest one that a window which
-   *   has gone left behind. Not for a window that was opened for a lesson of its own.
+   * @param adopts for a window with no lesson of its own stored: which of the lessons that windows now gone
+   *   left behind it may take up. It takes the latest of those.
    */
-  static async start(adopts: boolean): Promise<Autosave> {
+  static async start(adopts: (left: Snapshot) => boolean): Promise<Autosave> {
     const database = await openDatabase();
     const windowId = await claimWindowId();
 
@@ -185,10 +186,10 @@ export class Autosave {
 
 /**
  * Finds the slot this window starts from, and tidies up the rest: its own slot
- * if it has one (a reload), otherwise the newest slot whose window is gone, if
- * this window adopts one.
+ * if it has one (a reload), otherwise the newest slot whose window is gone
+ * that this window may adopt.
  */
-async function claimSlot(database: IDBDatabase, windowId: string, adopts: boolean): Promise<Snapshot | null> {
+async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left: Snapshot) => boolean): Promise<Snapshot | null> {
   const alive = new Set((await navigator.locks.query()).held?.map((lock) => lock.name));
 
   const transaction = database.transaction([SLOTS, ASSETS], 'readwrite');
@@ -209,22 +210,25 @@ async function claimSlot(database: IDBDatabase, windowId: string, adopts: boolea
   for (const slot of all) if (alive.has(WINDOW_LOCK + slot.key) || slot.key === windowId) kept.add(slot.key);
 
   if (!mine) {
-    const newest = abandoned.shift();
-    if (newest && adopts) {
-      mine = newest.snapshot;
+    const taken = abandoned.find((slot) => adopts(slot.snapshot));
+    if (taken) {
+      mine = taken.snapshot;
       slots.put(mine, windowId);
-      slots.delete(newest.key);
+      slots.delete(taken.key);
       kept.add(windowId);
-    } else if (newest) {
-      // Left as it is, changes or none, for the next window that adopts one.
-      kept.add(newest.key);
+      abandoned.splice(abandoned.indexOf(taken), 1);
     }
   }
+  // The newest of the rest, if this window would not have had it, is left as it is, changes or none, with its
+  // pictures and PDF pages: it is what the next window that is opened plainly takes up.
+  const next = abandoned[0];
+  if (next && !adopts(next.snapshot)) kept.add(next.key);
 
   // Of the other abandoned slots, keep only recent ones with unsaved changes,
   // for the next window that opens.
   const cutoff = Date.now() - KEEP_ABANDONED_FOR;
   for (const slot of abandoned) {
+    if (kept.has(slot.key)) continue;
     if (slot.snapshot.dirty && slot.snapshot.updatedAt > cutoff) kept.add(slot.key);
     else slots.delete(slot.key);
   }
