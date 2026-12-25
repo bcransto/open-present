@@ -692,7 +692,7 @@ has agreed. Clearing the browser's data by hand clears it all the same, so
 is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
 the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to
 (`src/ui/elsewhere.ts`), offer to keep a lesson that is kept nowhere yet, which Save then uses in
-place of asking for a file on this Mac, put items in the File menu, and add settings of its own to the
+place of asking for a file on this Mac, put items in the File menu and take them out again, and add settings of its own to the
 Settings screen while it is on, and offer a place other than this Mac to keep the settings in too,
 which the Settings screen then offers the teacher to turn on, and that is all it is given. An
 add-on is off until it is turned on: in a browser where it could work, the File menu has an item

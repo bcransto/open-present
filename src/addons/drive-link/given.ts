@@ -35,8 +35,8 @@ export interface Given {
   session: WindowLesson;
   /** Stores the window's lesson in the browser now: `Host.keepLesson`. */
   keepLesson(): Promise<boolean>;
-  /** Puts an item in the File menu: `Host.addFileMenuItem`. */
-  addFileMenuItem(item: MenuItem): void;
+  /** Puts an item in the File menu, and gives back what takes it away again: `Host.addFileMenuItem`. */
+  addFileMenuItem(item: MenuItem): () => void;
   tab: Tab;
   /** Asks Drive: the browser's `fetch`. */
   drive: Fetch;

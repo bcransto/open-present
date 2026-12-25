@@ -387,6 +387,37 @@ describe('an add-on’s items in the File menu', () => {
     expect(window.menu()).toEqual(['Choose Projector…', 'Turn Off Pens']);
   });
 
+  it('are each taken away again by what putting it there gives back, and the others are left', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    startAddons(window.in, [pens]);
+    await window.choose('Turn On Pens');
+    const takeAway = pens.hosts[0]!.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
+    pens.hosts[0]!.addFileMenuItem({ label: 'Calibrate…', run: () => {} });
+    expect(window.menu()).toEqual(['Choose Projector…', 'Calibrate…', 'Turn Off Pens']);
+    takeAway();
+    expect(window.menu()).toEqual(['Calibrate…', 'Turn Off Pens']);
+    // Taken away twice, or after the add-on is off, it does nothing.
+    takeAway();
+    expect(window.menu()).toEqual(['Calibrate…', 'Turn Off Pens']);
+    await window.choose('Turn Off Pens');
+    takeAway();
+    expect(window.menu()).toEqual(['Turn On Pens']);
+  });
+
+  it('taken away by an earlier start do not take away an item of the same words that a later start put there', async () => {
+    const pens = keeping();
+    const window = app(storage());
+    startAddons(window.in, [pens]);
+    await window.choose('Turn On Pens');
+    const takeAway = pens.hosts[0]!.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
+    await window.choose('Turn Off Pens');
+    await window.choose('Turn On Pens');
+    pens.hosts[1]!.addFileMenuItem({ label: 'Choose Projector…', run: () => {} });
+    takeAway();
+    expect(window.menu()).toEqual(['Choose Projector…', 'Turn Off Pens']);
+  });
+
   it('put there, or settings added, once the app has stopped its add-ons, are not', async () => {
     const pens = keeping();
     const window = app(storage());

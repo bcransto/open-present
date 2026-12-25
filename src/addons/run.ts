@@ -44,8 +44,12 @@ export interface Host<S, P> {
   session: S;
   /** What is on the screen, as much as add-ons are given of it. */
   screen: P;
-  /** Puts an item in the File menu, which is there for as long as the add-on is on. */
-  addFileMenuItem(item: MenuItem): void;
+  /**
+   * Puts an item in the File menu, which is there for as long as the add-on is on, or until it is taken away.
+   *
+   * @returns takes the item away again, for one that is offered only for a time. It does nothing once the item is gone.
+   */
+  addFileMenuItem(item: MenuItem): () => void;
   /**
    * Adds settings of the add-on's own, which the Settings screen lists for as long as it is on. What is kept for them
    * is kept while it is off. Each name begins with the add-on's name and a dot, so that no add-on's can be taken for
@@ -163,9 +167,15 @@ export function runAddons<S, P>(app: AddonsIn<S, P>, addons: readonly Listed<S, 
       screen: app.screen,
       keepLesson: () => app.keepLesson(),
       addFileMenuItem: (item) => {
-        if (!running()) return;
+        if (!running()) return () => {};
         addon.items.push(item);
         show();
+        return () => {
+          // Turned off, the add-on has no items left, and those of a later start are not this one's to take.
+          if (!addon.items.includes(item)) return;
+          addon.items = addon.items.filter((each) => each !== item);
+          show();
+        };
       },
       addSettings: (settings) => {
         const prefix = `${addon.listed.name}.`;

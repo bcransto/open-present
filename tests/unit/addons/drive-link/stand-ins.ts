@@ -167,7 +167,7 @@ export interface FakeGiven extends Given {
   held: number;
   /** Set true to turn the add-on off. */
   off: boolean;
-  /** The items put in the File menu, in order. */
+  /** The items in the File menu, in order. */
   readonly items: MenuItem[];
 }
 
@@ -185,7 +185,13 @@ export function given(drive: Fetch): FakeGiven {
       return all.canHold;
     },
     items: [],
-    addFileMenuItem: (item) => void all.items.push(item),
+    addFileMenuItem: (item) => {
+      all.items.push(item);
+      return () => {
+        const at = all.items.indexOf(item);
+        if (at >= 0) all.items.splice(at, 1);
+      };
+    },
     choosing: { chooseLesson: async () => null, chooseFolder: async () => null },
     stopped: () => all.off,
   };
