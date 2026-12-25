@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TextAlign } from '../format';
   import { LARGEST_TEXT_SIZE, SMALLEST_TEXT_SIZE, TEXT_SIZE_STEP, textSizeFrom } from '../model';
+  import { keepCaret, leaveOnEnter } from './fields';
   import ColourPicker from './ColourPicker.svelte';
   import type { Session } from './session.svelte';
 
@@ -21,18 +22,6 @@
     if (input.value.trim() !== '' && Number.isFinite(typed)) session.setTextStyle({ fontSize: textSizeFrom(typed) });
     // Show what was applied, whatever was typed.
     input.value = String(session.textStyle.fontSize);
-  }
-
-  // Enter applies the size and lets go of the field, so the tool and page keys
-  // work again straight away.
-  function leaveOnEnter(event: KeyboardEvent): void {
-    if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).blur();
-  }
-
-  // A press on one of these buttons must not take the caret out of a text box
-  // that is being typed in.
-  function keepCaret(event: MouseEvent): void {
-    event.preventDefault();
   }
 </script>
 

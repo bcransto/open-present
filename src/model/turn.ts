@@ -1,7 +1,7 @@
 import type { LessonObject, Page } from '../format';
 import { keptInReach } from './arrange';
 import type { ObjectPatch } from './commands';
-import { turnedAbout } from './geometry';
+import { turnedAbout, withinATurn } from './geometry';
 import type { Point, TextMeasurer } from './geometry';
 import { toHundredths } from './hundredths';
 import { angleOf, facePatchOf, middleOf, outlineOf, rotationOf, spineOf, turnPatchOf } from './kinds';
@@ -17,7 +17,7 @@ const TURN_STEP = 15;
 
 /** An amount of turn as the shortest way round: more than -180 degrees, and up to 180. */
 function shortestWay(degrees: number): number {
-  const within = ((degrees % 360) + 360) % 360;
+  const within = withinATurn(degrees);
   return within > 180 ? within - 360 : within;
 }
 

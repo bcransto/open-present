@@ -1,6 +1,7 @@
 import { assetsOf } from './assets';
 import { fromBase64, isBase64, toBase64 } from './base64';
 import { LessonFormatError } from './errors';
+import { isFields } from './fields';
 import type { AssetMap } from './lesson-file';
 import { parseLesson, serializeLesson } from './lesson-json';
 import type { Lesson, LessonObject, Page } from './types';
@@ -132,10 +133,6 @@ function readAssets(value: unknown): Record<string, string> | null {
     files[path] = text;
   }
   return files;
-}
-
-function isFields(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

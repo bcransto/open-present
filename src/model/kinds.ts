@@ -2,7 +2,7 @@ import { isKnownObject } from '../format';
 import type { Crop, ImageObject, KnownObject, LessonObject, ObjectType, Page, ShapeKind, ShapeObject, TextObject, Turned } from '../format';
 import type { Axis } from './arrange';
 import type { ObjectPatch } from './commands';
-import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners } from './geometry';
+import { boundsAround, cornersTouch, overlaps, turnedAbout, turnedCorners, withinATurn } from './geometry';
 import type { Bounds, Point, TextMeasurer } from './geometry';
 import { saved, toHundredths } from './hundredths';
 import { inkBounds, inkPoint } from './ink';
@@ -191,7 +191,7 @@ function given(to: FrameChange, limit: (field: FrameField, value: number) => num
 
 /** An angle as it is saved: from 0 up to but not including 360, to a hundredth of a degree. */
 function fullTurn(degrees: number): number {
-  return (toHundredths(((degrees % 360) + 360) % 360) % 360) + 0;
+  return (toHundredths(withinATurn(degrees)) % 360) + 0;
 }
 
 /**

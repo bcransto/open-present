@@ -1,4 +1,5 @@
 import { LessonFormatError } from './errors';
+import { isFields } from './fields';
 
 /** A parsed lesson.json of some older version, before validation. */
 export type RawLesson = Record<string, unknown>;
@@ -7,10 +8,6 @@ export type RawLesson = Record<string, unknown>;
 type Migration = (doc: RawLesson) => RawLesson;
 
 export type MigrationTable = Readonly<Record<number, Migration>>;
-
-function isFields(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * Version 1 kept what was drawn while teaching in a list of its own on each

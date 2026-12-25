@@ -48,3 +48,5 @@ export { pictureMediaType, pictureTypeOf } from './picture-type';
 export type { PictureType } from './picture-type';
 export { addAsset, readLessonAlone, readLessonFile, writeLessonFile } from './lesson-file';
 export type { AssetMap, LessonFile } from './lesson-file';
+export { isFields } from './fields';
+export { fromBase64, toBase64 } from './base64';

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isShapeObject } from '../format';
   import { FILL_COLOURS, NARROWEST_OUTLINE, OUTLINE_WIDTH_STEP, WIDEST_OUTLINE, outlineWidthFrom } from '../model';
+  import { leaveOnEnter } from './fields';
   import ColourPicker from './ColourPicker.svelte';
   import PolygonSides from './PolygonSides.svelte';
   import ShapeKinds from './ShapeKinds.svelte';
@@ -32,12 +33,6 @@
 
   function labelChanged(event: Event): void {
     session.setShapeLabel((event.currentTarget as HTMLInputElement).value);
-  }
-
-  // Enter applies the value and lets go of the field, so the tool and page
-  // keys work again straight away.
-  function leaveOnEnter(event: KeyboardEvent): void {
-    if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).blur();
   }
 </script>
 

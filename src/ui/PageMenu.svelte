@@ -1,5 +1,6 @@
 <script lang="ts">
   import { LARGEST_PAGE_SIDE, PAGE_SIZES, SMALLEST_PAGE_SIDE } from '../model';
+  import { leaveOnEnter, toOneDecimal } from './fields';
   import Menu from './Menu.svelte';
   import type { Session } from './session.svelte';
 
@@ -9,9 +10,6 @@
   const size = $derived(session.page.size);
   const resizable = $derived(session.canResizePage);
 
-  /** Shown to one decimal place, as the numbers that place an object are. */
-  const shown = (value: number): string => String(Math.round(value * 10) / 10);
-
   function sideChanged(event: Event, side: 0 | 1): void {
     const input = event.currentTarget as HTMLInputElement;
     const value = Number(input.value);
@@ -19,13 +17,7 @@
       session.setPageSize(side === 0 ? [value, size[1]] : [size[0], value]);
     }
     // Show what was applied, or put back what was there if the size was refused.
-    input.value = shown(session.page.size[side]);
-  }
-
-  // Enter applies the value and lets go of the field, so the tool and page
-  // keys work again straight away.
-  function leaveOnEnter(event: KeyboardEvent): void {
-    if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).blur();
+    input.value = toOneDecimal(session.page.size[side]);
   }
 </script>
 
@@ -85,7 +77,7 @@
             min={SMALLEST_PAGE_SIDE}
             max={LARGEST_PAGE_SIDE}
             aria-label="Page width"
-            value={shown(size[0])}
+            value={toOneDecimal(size[0])}
             disabled={!resizable}
             onchange={(event) => sideChanged(event, 0)}
             onkeydown={leaveOnEnter}
@@ -99,7 +91,7 @@
             min={SMALLEST_PAGE_SIDE}
             max={LARGEST_PAGE_SIDE}
             aria-label="Page height"
-            value={shown(size[1])}
+            value={toOneDecimal(size[1])}
             disabled={!resizable}
             onchange={(event) => sideChanged(event, 1)}
             onkeydown={leaveOnEnter}

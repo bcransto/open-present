@@ -1,4 +1,4 @@
-import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
+import { LessonFormatError, fromBase64, readLessonFile, toBase64, writeLessonFile } from '../format';
 import { COVER_STRIP, CommandError, LessonDocument, blankLesson, furthestCoverEdge, hiddenOn, itemFileName, pageNumbered, takenAs, titleFromFileName } from '../model';
 import type { StoredPicture } from '../model';
 import { PAGE_GUTTER, fitPage } from '../view/fit';
@@ -10,12 +10,6 @@ import { describeLesson, runSteps, shownAfterTaps } from './steps';
 import { PAGE_AREA_IN_THE_APP } from './api';
 import type { Base64, Headless } from './api';
 
-const toBytes = (text: Base64): Uint8Array => Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
-const toBase64 = (bytes: Uint8Array): Base64 => {
-  let text = '';
-  for (let start = 0; start < bytes.length; start += 0x8000) text += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
-  return btoa(text);
-};
 
 const stage = document.getElementById('stage');
 if (!stage) throw new Error('OpenPresent: #stage is missing from the headless page.');
@@ -38,7 +32,7 @@ const headless: Headless = {
 
   async createFromPdf(pdf, fileName) {
     try {
-      doc = new LessonDocument(await lessonFileFromPdf(fileName, toBytes(pdf)));
+      doc = new LessonDocument(await lessonFileFromPdf(fileName, fromBase64(pdf)));
       settle();
     } catch (error) {
       if (error instanceof PdfError) throw new Error(error.message);
@@ -48,7 +42,7 @@ const headless: Headless = {
 
   open(file) {
     try {
-      const opened = readLessonFile(toBytes(file));
+      const opened = readLessonFile(fromBase64(file));
       doc = new LessonDocument(opened, { readOnly: opened.readOnly });
       settle();
       return { warnings: opened.warnings, readOnly: opened.readOnly };
@@ -63,13 +57,13 @@ const headless: Headless = {
     const stored = new Map<string, StoredPicture>();
     for (const [name, file] of Object.entries(pictures)) {
       try {
-        stored.set(name, await takeInPicture(doc.assets, toBytes(file)));
+        stored.set(name, await takeInPicture(doc.assets, fromBase64(file)));
       } catch (error) {
         if (error instanceof PictureError) throw new Error(`${name}: ${error.message}`);
         throw error;
       }
     }
-    const given = library && new Map(Object.entries(library).map(([name, file]) => [name, toBytes(file)]));
+    const given = library && new Map(Object.entries(library).map(([name, file]) => [name, fromBase64(file)]));
     const folder = given && new Map(given);
     const results = runSteps({ doc, measureText: view.measureText, clipboard, pictures: stored, library: folder }, steps);
     // What the steps wrote is whatever is in the folder now that was not given.

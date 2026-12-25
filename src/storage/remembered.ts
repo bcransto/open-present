@@ -20,6 +20,7 @@
  * next opened.
  */
 
+import { isFields } from '../format';
 import { DEFAULT_INK_STYLES, penRefused } from '../model';
 import type { InkStyles, InkTool, PenStyle, PenStyles } from '../model';
 import { BOTH_PANELS } from '../panels';
@@ -228,7 +229,7 @@ function settingsIn(store: KeptOnThisMac): KeptSettings {
   const text = store.getItem(SETTINGS_KEY);
   try {
     const kept: unknown = JSON.parse(text ?? '{}');
-    if (typeof kept === 'object' && kept !== null && !Array.isArray(kept)) settings = kept as KeptSettings;
+    if (isFields(kept)) settings = kept as KeptSettings;
   } catch {
     // Something unreadable is as nothing kept, and the next change is kept over it.
   }

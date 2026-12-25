@@ -1,3 +1,5 @@
+import { isFields } from './fields';
+import type { Fields } from './fields';
 import { LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isObjectType } from './types';
 import type { Lesson, LessonObject, ObjectType, Page } from './types';
 import { FORMAT } from './version';
@@ -10,7 +12,6 @@ export interface Issue {
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; issues: Issue[] };
 
-type Fields = Record<string, unknown>;
 type Report = (path: string, message: string) => void;
 
 const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
@@ -24,10 +25,6 @@ export function isAssetPath(value: unknown): value is string {
 /** `pages[0].objects[2].fontSize must be more than 0` */
 export function describeIssue(issue: Issue): string {
   return `${issue.path || 'lesson'} ${issue.message}`;
-}
-
-function isFields(value: unknown): value is Fields {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function at(path: string, key: string | number): string {

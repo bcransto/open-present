@@ -1,6 +1,7 @@
 import { LessonFormatError } from './errors';
+import { isFields } from './fields';
 import { MIGRATIONS, migrate } from './migrate';
-import type { MigrationTable, RawLesson } from './migrate';
+import type { MigrationTable } from './migrate';
 import { isKnownObject } from './types';
 import type { Lesson } from './types';
 import { describeIssue, validateLesson } from './validate';
@@ -25,10 +26,6 @@ interface ParseOptions {
   currentVersion?: number;
   /** For tests. Defaults to this build's MIGRATIONS. */
   migrations?: MigrationTable;
-}
-
-function isRawLesson(value: unknown): value is RawLesson {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function summarize(issues: readonly Issue[]): string {
@@ -62,7 +59,7 @@ function unknownKinds(lesson: Lesson): string[] {
 export function parseLesson(raw: unknown, options: ParseOptions = {}): OpenedLesson {
   const currentVersion = options.currentVersion ?? FORMAT_VERSION;
 
-  if (!isRawLesson(raw) || raw.format !== FORMAT) {
+  if (!isFields(raw) || raw.format !== FORMAT) {
     throw new LessonFormatError('not-a-lesson', 'This is not an OpenPresent lesson.');
   }
   const version = raw.formatVersion;

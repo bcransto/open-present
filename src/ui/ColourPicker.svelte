@@ -1,6 +1,7 @@
 <script lang="ts">
   import { STRONG_COLOURS } from '../model';
   import type { NamedColour } from '../model';
+  import { keepCaret } from './fields';
 
   interface Props {
     /** The colour in use, as a hex string, or `null` for none. */
@@ -16,12 +17,6 @@
   let { value, colours = STRONG_COLOURS, allowNone = false, labelledby, onpick }: Props = $props();
 
   const current = $derived(value?.toLowerCase() ?? null);
-
-  // A press on a swatch must not take the caret out of a text box that is
-  // being typed in.
-  function keepCaret(event: MouseEvent): void {
-    event.preventDefault();
-  }
 </script>
 
 <div class="swatches" role="group" aria-labelledby={labelledby}>

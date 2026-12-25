@@ -35,13 +35,18 @@ export function clampWithin(point: Point, box: Bounds): [x: number, y: number] {
   return [Math.min(Math.max(point[0], box.left), box.left + box.width), Math.min(Math.max(point[1], box.top), box.top + box.height)];
 }
 
+/** An angle as the same way round from 0: from 0 up to but not including 360 degrees. */
+export function withinATurn(degrees: number): number {
+  return ((degrees % 360) + 360) % 360;
+}
+
 /**
  * The cosine and sine of an angle in degrees. A quarter turn and its
  * multiples come out as exactly 0 and 1, where the sums would leave them a
  * hair off, so that something turned by a quarter turn keeps whole numbers whole.
  */
 function cosAndSin(degrees: number): [cos: number, sin: number] {
-  const within = ((degrees % 360) + 360) % 360;
+  const within = withinATurn(degrees);
   if (within % 90 === 0) return [[1, 0, -1, 0][within / 90]!, [0, 1, 0, -1][within / 90]!];
   const radians = (within * Math.PI) / 180;
   return [Math.cos(radians), Math.sin(radians)];

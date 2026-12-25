@@ -4,6 +4,7 @@
   import { withKey } from '../keymap';
   import { angleOf, canBeFlipped, frameOf, isLocked } from '../model';
   import type { Alignment, Axis, FrameField, StackShift } from '../model';
+  import { leaveOnEnter, toOneDecimal } from './fields';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
@@ -73,9 +74,6 @@
     { value: 'vertical', name: 'Distribute vertically', icon: 'M3 3h14M3 17h14M7 6h6v2.5H7zM7 11.5h6V14H7z' },
   ];
 
-  /** Shown to one decimal place, which is finer than anyone places things by hand. */
-  const shown = (value: number): string => String(Math.round(value * 10) / 10);
-
   function numberChanged(event: Event, field: FrameField): void {
     const input = event.currentTarget as HTMLInputElement;
     const value = Number(input.value);
@@ -83,7 +81,7 @@
     if (input.value.trim() !== '' && Number.isFinite(value)) session.setFrameField(field, value);
     // Show what was applied, or put back what was there if the change was refused.
     const now = session.onlySelected && frameOf(session.onlySelected)?.[field];
-    if (typeof now === 'number') input.value = shown(now);
+    if (typeof now === 'number') input.value = toOneDecimal(now);
   }
 
   function angleChanged(event: Event): void {
@@ -93,13 +91,7 @@
     if (input.value.trim() !== '' && Number.isFinite(value)) session.setAngle(value);
     // Show what was applied, or put back what was there if the change was refused.
     const now = session.onlySelected && angleOf(session.onlySelected);
-    if (typeof now === 'number') input.value = shown(now);
-  }
-
-  // Enter applies the value and lets go of the field, so the tool and page
-  // keys work again straight away.
-  function leaveOnEnter(event: KeyboardEvent): void {
-    if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).blur();
+    if (typeof now === 'number') input.value = toOneDecimal(now);
   }
 </script>
 
@@ -110,18 +102,18 @@
     <div class="numbers">
       <label>
         <span>X</span>
-        <input type="number" step="1" value={shown(placed.x)} disabled={placed.locked} onchange={(e) => numberChanged(e, 'x')} onkeydown={leaveOnEnter} />
+        <input type="number" step="1" value={toOneDecimal(placed.x)} disabled={placed.locked} onchange={(e) => numberChanged(e, 'x')} onkeydown={leaveOnEnter} />
       </label>
       <label>
         <span>Y</span>
-        <input type="number" step="1" value={shown(placed.y)} disabled={placed.locked} onchange={(e) => numberChanged(e, 'y')} onkeydown={leaveOnEnter} />
+        <input type="number" step="1" value={toOneDecimal(placed.y)} disabled={placed.locked} onchange={(e) => numberChanged(e, 'y')} onkeydown={leaveOnEnter} />
       </label>
       <label>
         <span>W</span>
         <input
           type="number"
           step="1"
-          value={shown(placed.width)}
+          value={toOneDecimal(placed.width)}
           disabled={placed.locked}
           onchange={(e) => numberChanged(e, 'width')}
           onkeydown={leaveOnEnter}
@@ -133,7 +125,7 @@
           <input
             type="number"
             step="1"
-            value={shown(placed.height)}
+            value={toOneDecimal(placed.height)}
             disabled={placed.locked}
             onchange={(e) => numberChanged(e, 'height')}
             onkeydown={leaveOnEnter}
@@ -162,7 +154,7 @@
           step="15"
           aria-label="Angle"
           title="Degrees clockwise"
-          value={shown(turning.angle)}
+          value={toOneDecimal(turning.angle)}
           disabled={turning.locked}
           onchange={angleChanged}
           onkeydown={leaveOnEnter}
