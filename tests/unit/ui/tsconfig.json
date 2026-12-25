@@ -1,0 +1,11 @@
+{
+  // Unit tests of the session, which holds things of the browser's, such as a file's handle, so
+  // they need browser types as well. The other unit tests deliberately do not get them.
+  "extends": "../../../tsconfig.node.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["./**/*.ts"],
+  // The parent config excludes this folder. Do not inherit that.
+  "exclude": []
+}

@@ -22,5 +22,5 @@
     "allowImportingTsExtensions": true
   },
   "include": ["vite.config.ts", "playwright.config.ts", "cli/**/*.ts", "mcp/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["tests/render"]
+  "exclude": ["tests/render", "tests/unit/ui"]
 }
