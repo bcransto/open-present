@@ -4,7 +4,7 @@
  */
 
 import { CLIENT_ID, DOMAIN, SCOPE } from './google';
-import { forgetNonce, keepNonce, keepOpen, keepThen, keptAccount, keptNonce, keptOpen, takeThen } from './kept';
+import { forgetNonce, keepNonce, keepThen, keptAccount, keptNonce, takeThen } from './kept';
 import type { Then } from './kept';
 import { askedFor, namingFile } from './link';
 import type { Asked } from './link';
@@ -46,8 +46,7 @@ export interface Started {
 }
 
 /**
- * Reads what the page was started for, and tidies what was kept for it: the token is not left in the address,
- * and what was kept of a lesson from Drive is dropped unless this page is for that lesson.
+ * Reads what the page was started for, and tidies what was kept for it: the token is not left in the address.
  */
 export function started(tab: Tab): Started {
   const returned = signInReturned(tab.address().hash, keptNonce(tab));
@@ -59,11 +58,5 @@ export function started(tab: Tab): Started {
     const link = returned.kind === 'not-asked' ? search : namingFile(search, returned.driveId || null);
     tab.showAddress(pathname + link);
   }
-
-  // What was kept of a lesson this tab had from Drive is for that lesson's link only. Under any other address
-  // the lesson in the window may be another by now, and must never be taken for the Drive file's.
-  const asked = returned.kind === 'none' ? askedFor(tab.address().search) : null;
-  const named = returned.kind === 'signed-in' || returned.kind === 'refused' ? returned.driveId || null : asked?.kind === 'file' ? asked.id : null;
-  if (keptOpen(tab)?.file.id !== named) keepOpen(tab, null);
-  return { returned, then, asked };
+  return { returned, then, asked: returned.kind === 'none' ? askedFor(tab.address().search) : null };
 }

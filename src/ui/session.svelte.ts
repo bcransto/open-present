@@ -69,7 +69,7 @@ import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
 import { FITTED, limitZoom, zoomStepped } from '../view/zoom';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
-import type { Elsewhere, KeepNew } from './elsewhere';
+import type { Elsewhere, KeepNew, KeptElsewhere } from './elsewhere';
 import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
@@ -105,6 +105,8 @@ export class Session implements Workspace {
   #file = $state.raw<FileSystemFileHandle | null>(null);
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
   #elsewhere = $state.raw<Elsewhere | null>(null);
+  /** What a lesson that no add-on has taken up says of where it is kept: see `keptElsewhere`. */
+  #saidKeptElsewhere: KeptElsewhere | null = null;
   /** An add-on's way of keeping a lesson that is kept nowhere yet, if one has offered it. */
   #keepNew: KeepNew | null = null;
   #stopListening: () => void;
@@ -185,12 +187,19 @@ export class Session implements Workspace {
   /**
    * Replaces the lesson in the window with another.
    *
-   * @param source where it came from: the file it is saved as, if any, or the place an add-on keeps it, and the
-   *   page to start on, which is the first unless a session is being restored
+   * @param source where it came from: the file it is saved as, if any, or the place an add-on keeps it, or for
+   *   a lesson brought back from the browser's storage what it says of where it is kept; and the page to start
+   *   on, which is the first unless a session is being restored
    */
   open(
     file: LessonFile,
-    source: DocumentOptions & { handle?: FileSystemFileHandle | null; elsewhere?: Elsewhere | null; pageIndex?: number; mode?: Mode } = {},
+    source: DocumentOptions & {
+      handle?: FileSystemFileHandle | null;
+      elsewhere?: Elsewhere | null;
+      keptElsewhere?: KeptElsewhere | null;
+      pageIndex?: number;
+      mode?: Mode;
+    } = {},
   ): void {
     this.finishEditing();
     if (source.mode) this.setMode(source.mode);
@@ -201,6 +210,7 @@ export class Session implements Workspace {
     this.#ignoringLocks = false;
     this.#file = source.handle ?? null;
     this.#elsewhere = source.handle ? null : (source.elsewhere ?? null);
+    this.#saidKeptElsewhere = source.handle || this.#elsewhere ? null : (source.keptElsewhere ?? null);
     this.#pageIds = file.lesson.pages.map((page) => page.id);
     this.#pageId = this.#pageIds[Math.min(Math.max(0, source.pageIndex ?? 0), this.#pageIds.length - 1)]!;
     this.#selection = [];
@@ -223,12 +233,34 @@ export class Session implements Workspace {
   }
 
   /**
+   * What the lesson in the window says of where it is kept, when that is a place of an add-on's: the place it
+   * is kept in now, or for a lesson that no add-on has taken up, what was stored with it. It is what is stored
+   * with the lesson. An add-on that finds its own name on it may take the lesson up, with `keepElsewhere`: it
+   * is the one thing that says a lesson in the window is the lesson kept there. `null` for a lesson kept in a
+   * file on this Mac, or nowhere.
+   */
+  get keptElsewhere(): KeptElsewhere | null {
+    return this.#elsewhere?.kept ?? this.#saidKeptElsewhere;
+  }
+
+  /**
    * Says where the lesson in the window is kept, without opening it again: for an add-on
    * that finds the lesson it keeps already back in the window, changes and all.
    */
   keepElsewhere(elsewhere: Elsewhere): void {
     this.#file = null;
     this.#elsewhere = elsewhere;
+  }
+
+  /**
+   * For an add-on that is stopping: it keeps the lesson no longer. The lesson still says where it was kept, so
+   * that the add-on can take it up when it is on again, and until then it is saved as a lesson kept nowhere is.
+   * Nothing happens if the lesson is not kept there.
+   */
+  leaveElsewhere(elsewhere: Elsewhere): void {
+    if (this.#elsewhere !== elsewhere) return;
+    this.#saidKeptElsewhere = elsewhere.kept;
+    this.#elsewhere = null;
   }
 
   /** What Save does with a lesson that is kept nowhere yet, in place of asking for a file on this Mac, or `null`. */
@@ -293,6 +325,7 @@ export class Session implements Workspace {
   markSaved(handle: FileSystemFileHandle): void {
     this.#file = handle;
     this.#elsewhere = null;
+    this.#saidKeptElsewhere = null;
     this.#savedAs(handle.name);
   }
 

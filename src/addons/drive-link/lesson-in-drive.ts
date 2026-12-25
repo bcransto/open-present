@@ -2,58 +2,142 @@
  * The lesson in the window, while it is kept in a Drive file: which file, saving over it, and going to Google
  * for a new sign-in without losing the lesson's changes.
  *
+ * Which file a lesson is kept in is said by the lesson itself, and by nothing else. The session keeps the
+ * lesson in a place this makes for the file (`keptIn`), and what that place says is stored in the browser with
+ * the lesson (`KeptElsewhere`). A lesson that comes back after a reload, or is taken up by another window,
+ * says which Drive file it is the lesson of, as that file was when it was opened here, and is taken up as that
+ * file's (`takeUp`). The page's address is not asked, nor anything a tab remembers. So a new lesson, or one
+ * from another window, can never be taken for a Drive file's and saved over it.
+ *
  * Before saving, Drive is asked whether the file has changed since it was opened here, and the teacher is
  * asked before someone else's saving is replaced.
  */
 
 import { ElsewhereError } from '../../ui/elsewhere';
-import type { Elsewhere } from '../../ui/elsewhere';
+import type { Elsewhere, KeptElsewhere } from '../../ui/elsewhere';
 import { about, replace } from './drive';
 import type { DriveFile, Refusal } from './drive';
 import type { Given } from './given';
-import { forgetToken, keepOpen, keptToken } from './kept';
+import { forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
 import { SAVE_AS, notSavedYet } from './telling';
 import { showInAddress, signIn } from './trip';
 
-/** A Drive file, and what the session saves the lesson to it with. */
+/** The name this add-on is listed under, which is what it signs a lesson it keeps with. */
+const KEPT_BY = 'drive-link';
+
+/** A Drive file, as Drive last said it is, and the place the session keeps the file's lesson in. */
 interface Open {
   file: DriveFile;
   elsewhere: Elsewhere;
 }
 
+/** The Drive file a lesson says it is kept in, or `null` if it does not say so in this add-on's terms. */
+export function fileSaid(kept: KeptElsewhere | null): DriveFile | null {
+  if (kept?.by !== KEPT_BY) return null;
+  const file = (kept.where as { file?: Partial<DriveFile> } | null)?.file;
+  const whole = file && typeof file.id === 'string' && typeof file.name === 'string' && typeof file.mimeType === 'string';
+  if (!whole) return null;
+  return {
+    id: file.id!,
+    name: file.name!,
+    mimeType: file.mimeType!,
+    revision: typeof file.revision === 'string' ? file.revision : null,
+    // Not known is taken for yes. The saving itself asks Drive.
+    canEdit: file.canEdit !== false,
+  };
+}
+
 export class LessonInDrive {
   readonly #given: Given;
-  /** The lesson in the window, while it is kept in Drive. */
-  #open: Open | null = null;
-
-  /** The name of the Drive file the window's lesson is kept in, or `null` if it is kept in none. */
-  get fileName(): string | null {
-    return this.#open?.file.name ?? null;
-  }
+  /** Each place made for a Drive file. The window's lesson is a Drive file's while the session keeps it in one of them. */
+  readonly #places = new WeakMap<Elsewhere, Open>();
+  /** The Drive file's link is in the address for a lesson of this file. */
+  #inAddress: Open | null = null;
 
   constructor(given: Given) {
     this.#given = given;
   }
 
-  /** Says the window's lesson is this Drive file's, and gives what the session is to save it with. */
-  keptIn(file: DriveFile): Elsewhere {
-    const elsewhere: Elsewhere = { name: file.name, save: (bytes) => this.#save(bytes, true) };
-    this.#open = { file, elsewhere };
-    keepOpen(this.#given.tab, { file });
-    return elsewhere;
+  /** The Drive file the lesson in the window is kept in, as Drive last said it is, or `null` if the lesson is no Drive file's. */
+  get file(): DriveFile | null {
+    return this.#open()?.file ?? null;
+  }
+
+  #open(): Open | null {
+    const { elsewhere } = this.#given.session;
+    return (elsewhere && this.#places.get(elsewhere)) ?? null;
   }
 
   /**
-   * Called whenever the window's lesson is kept somewhere else. A new lesson, or one opened or saved some other
-   * way, is not the Drive file's any more.
+   * Makes the place the session is to keep a Drive file's lesson in. The lesson is the file's once the session
+   * is given it, and for as long as the session keeps the lesson there.
+   */
+  keptIn(file: DriveFile): Elsewhere {
+    const open: Open = {
+      file,
+      elsewhere: {
+        name: file.name,
+        // The file as Drive last said it is, which a saving brings up to date.
+        get kept(): KeptElsewhere {
+          return { by: KEPT_BY, where: { file: open.file } };
+        },
+        save: (bytes) => this.#save(open, bytes, true),
+      },
+    };
+    this.#places.set(open.elsewhere, open);
+    return open.elsewhere;
+  }
+
+  /**
+   * Takes up the lesson in the window as its Drive file's, if the lesson says it is one's and nothing keeps it
+   * yet: as the add-on starts in a window that was reloaded, came back from Google, or took up what another
+   * window left. Drive is not asked. So the lesson is the file's from the moment the add-on is on, and there is
+   * no time in which Save would take it for a lesson kept nowhere and offer to make a new file. It is the file
+   * as it was opened, so a save asks Drive whether the file has changed since, and whether the teacher may
+   * still save it, as any save does.
+   */
+  takeUp(): void {
+    const { session } = this.#given;
+    if (session.file || session.elsewhere) return;
+    const file = fileSaid(session.keptElsewhere);
+    if (!file) return;
+    session.keepElsewhere(this.keptIn(file));
+    this.#showInAddress();
+  }
+
+  /** Puts the link of the window's Drive file in the address, when a lesson becomes the file's. */
+  #showInAddress(): void {
+    const open = this.#open();
+    if (!open) return;
+    showInAddress(this.#given.tab, open.file.id);
+    this.#inAddress = open;
+  }
+
+  /**
+   * Called whenever the window's lesson is kept somewhere else. The address names a lesson's Drive file while
+   * the lesson is in the window, and no longer once a new lesson, or one opened or saved some other way, is.
    */
   movedOn(): void {
-    const { session, tab, stopped } = this.#given;
-    if (stopped() || !this.#open || session.elsewhere === this.#open.elsewhere) return;
-    this.#open = null;
-    keepOpen(tab, null);
+    const { tab, stopped } = this.#given;
+    if (stopped()) return;
+    const open = this.#open();
+    if (open) return this.#showInAddress();
+    if (this.#inAddress) showInAddress(tab, null);
+    this.#inAddress = null;
+  }
+
+  /**
+   * For when the add-on is turned off: it keeps the window's lesson no longer, and the address does not name
+   * the file. The lesson still says which file it is, so the add-on takes it up when it is next on.
+   */
+  letGo(): void {
+    const { session, tab } = this.#given;
+    const open = this.#open();
+    if (!open) return;
+    session.leaveElsewhere(open.elsewhere);
     showInAddress(tab, null);
+    this.#inAddress = null;
   }
 
   /**
@@ -68,8 +152,8 @@ export class LessonInDrive {
       return false;
     }
     forgetToken(tab);
-    // The lesson in the window, if it is Drive's, is Drive's still when the page is back.
-    signIn(tab, this.#open?.file.id ?? '', false, then);
+    // The lesson in the window, if it is Drive's, is Drive's still when the page is back: it says so itself.
+    signIn(tab, this.file?.id ?? '', false, then);
     return true;
   }
 
@@ -79,33 +163,33 @@ export class LessonInDrive {
    */
   async saveAfterSigningIn(): Promise<void> {
     const { session, stopped } = this.#given;
-    const current = this.#open;
-    if (!current) return;
+    const open = this.#open();
+    if (!open) return;
     try {
-      const bytes = session.toSaveAs(current.file.name);
+      const bytes = session.toSaveAs(open.file.name);
       if (!bytes) return;
-      await this.#save(bytes, false);
-      if (stopped() || this.#open !== current) return;
+      await this.#save(open, bytes, false);
+      if (stopped() || this.#open() !== open) return;
       session.markSavedElsewhere();
-      session.showNotice(`“${current.file.name}” is saved in Google Drive.`);
+      session.showNotice(`“${open.file.name}” is saved in Google Drive.`);
     } catch (error) {
       if (!(error instanceof ElsewhereError)) console.error(error);
-      session.showNotice(error instanceof ElsewhereError ? error.message : `“${current.file.name}” could not be saved to Google Drive.`);
+      session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`);
     }
   }
 
   /**
-   * Saves the window's lesson over its Drive file.
+   * Saves a lesson over its Drive file.
    *
+   * @param open the file, and the place the lesson was kept in when the saving was asked for
    * @param mayLeave whether the page may go to Google for a new token. It may not when it has just been.
    */
-  async #save(bytes: Uint8Array, mayLeave: boolean): Promise<void> {
+  async #save(open: Open, bytes: Uint8Array, mayLeave: boolean): Promise<void> {
     const { tab, drive } = this.#given;
-    const current = this.#open;
-    if (!current) throw new ElsewhereError(`This lesson is no longer kept in Google Drive. ${SAVE_AS}`);
-    const { name } = current.file;
+    if (this.#open() !== open) throw new ElsewhereError(`This lesson is no longer kept in Google Drive. ${SAVE_AS}`);
+    const { name } = open.file;
     const signedOut = (): Promise<never> => {
-      if (mayLeave) return this.#signInToSave(current);
+      if (mayLeave) return this.#signInToSave(open);
       // The token is of no use, so the next Save goes to Google for another.
       forgetToken(tab);
       throw new ElsewhereError(`Google signed you in, but Drive would not take it, so ${notSavedYet(name)}`);
@@ -113,35 +197,33 @@ export class LessonInDrive {
 
     const token = keptToken(tab);
     if (!token) return signedOut();
-    const now = await about(current.file.id, token, drive);
+    const now = await about(open.file.id, token, drive);
     if (now.kind === 'signed-out') return signedOut();
     if (now.kind !== 'file') throw notSaved(name, now);
     if (!now.file.canEdit) throw new ElsewhereError(`You may look at “${name}” in Google Drive, but not change it. ${SAVE_AS}`);
-    const changed = now.file.revision !== current.file.revision;
+    const changed = now.file.revision !== open.file.revision;
     if (changed && !tab.confirm(`“${name}” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?`)) {
       throw new ElsewhereError(`“${name}” was not saved. ${SAVE_AS}`);
     }
 
-    const saved = await replace(current.file, bytes, token, drive);
+    const saved = await replace(open.file, bytes, token, drive);
     if (saved.kind === 'signed-out') return signedOut();
     if (saved.kind !== 'saved') throw notSaved(name, saved);
-    // The lesson may have been put somewhere else while it was sent.
-    if (this.#open !== current) return;
-    current.file = saved.file;
-    keepOpen(tab, { file: saved.file });
+    // The file as Drive has it now, which is what the lesson is next saved over, and what is stored of it says.
+    open.file = saved.file;
   }
 
   /**
    * Sends the page to Google in the middle of saving, with the lesson stored in the browser, to be saved when it is back.
    * It never comes back from here: the page goes.
    */
-  async #signInToSave(current: Open): Promise<never> {
+  async #signInToSave(open: Open): Promise<never> {
     const { tab, keepLesson } = this.#given;
     if (!(await keepLesson())) {
-      throw new ElsewhereError(`You need to sign in to Google again, and this browser cannot hold “${current.file.name}” while you do. ${SAVE_AS}`);
+      throw new ElsewhereError(`You need to sign in to Google again, and this browser cannot hold “${open.file.name}” while you do. ${SAVE_AS}`);
     }
     forgetToken(tab);
-    signIn(tab, current.file.id, false, 'save-over');
+    signIn(tab, open.file.id, false, 'save-over');
     return new Promise<never>(() => {});
   }
 }

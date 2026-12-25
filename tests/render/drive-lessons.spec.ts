@@ -942,6 +942,7 @@ test.describe('a lesson from Drive with changes that are not saved', () => {
 });
 
 test.describe('a lesson is taken for a Drive file’s only if it is that file’s lesson', () => {
+  // In each of these, a lesson that is not the Drive file's was once taken for it, and Save wrote it over the file with no question.
   test('a lesson another window left unsaved is not brought into a window that is reloaded on a Drive lesson with no changes: the Drive lesson is opened, and the other is kept for a window of its own', async ({ page, context }) => {
     const id = inDrive('Cells.op');
     const asked = questions(page);
@@ -969,6 +970,139 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await later.goto('./');
     await expect(boxes(later)).toHaveText('Scratch, never saved');
     await expect(lessonState(later)).toHaveText('Edited');
+  });
+
+  test('a new lesson made after the add-on is turned off is not taken for the Drive lesson that was in the window, on a reload', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await fileMenu(page, 'Turn Off Google Drive');
+    // Turned off, the add-on leaves nothing that names the Drive file.
+    await expect.poll(() => search(page)).toBe('');
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'Another lesson altogether');
+    await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Another lesson altogether'))).toBe(true);
+
+    await page.reload();
+    await expect(boxes(page)).toHaveText('Another lesson altogether');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await page.keyboard.press('Meta+s');
+    // It is kept nowhere, and the add-on is off: Save asks for a file on this Mac.
+    await expect.poll(() => diskCalls(page)).toEqual([{ window: 'save', suggestedName: 'Untitled Lesson.op' }]);
+    expect(versions(id)).toHaveLength(1);
+    expect(asked.asked).toEqual([]);
+  });
+
+  test('a new lesson made after the add-on is turned off says nothing of the Drive lesson before it, when a link turns the add-on on again', async ({ page }) => {
+    const cells = inDrive('Cells.op');
+    const plants = inDrive('Plants.op');
+    const asked = questions(page);
+    await openLinked(page, cells);
+    await addText(page, 200, 300, 'Mitochondria');
+    await fileMenu(page, 'Turn Off Google Drive');
+    asked.answers.push(true);
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'Another lesson altogether');
+    await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Another lesson altogether'))).toBe(true);
+
+    await page.goto(link(plants));
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    expect(asked.asked.at(-1)).toBe('“Untitled Lesson” has changes that are not saved.\n\nDiscard them, and open “Plants.op”?');
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => asked.asked.at(-1)).toBe('Save to Google Drive as:');
+    expect(versions(cells)).toHaveLength(1);
+    expect(versions(plants)).toHaveLength(1);
+  });
+
+  test('a lesson from Drive with changes, in the window when the add-on is turned off, is saved as a lesson kept nowhere is, and is its file’s again when a reload of its link turns the add-on on', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mitochondria');
+    await changesStored(page);
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect.poll(() => search(page)).toBe('');
+    await expect(lessonName(page)).toHaveText('Cells');
+    await expect(lessonState(page)).toHaveText('Edited');
+    // Changed again with the add-on off, so that what the browser stores of it is stored then.
+    await addText(page, 200, 400, 'Nucleus');
+    await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Nucleus'))).toBe(true);
+
+    // Opened by its link again, with the lesson and its changes still in the window.
+    await page.goto(link(id));
+    await expect.poll(() => fileMenuHas(page, 'Save to Google Drive…')).toBe(true);
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mitochondria', 'Nucleus']);
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'Mitochondria', 'Nucleus']);
+    expect(asked.asked).toEqual([]);
+  });
+
+  test('what the browser stores of a lesson says which Drive file it is the lesson of, at the version it was opened or last saved at, and says nothing once the lesson is kept on this Mac', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    const opened = google.files.get(id)!.revisions.at(-1)!.id;
+    await addText(page, 200, 300, 'Mitochondria');
+    await changesStored(page);
+    const said = async () => (await storedCopies(page)).map((copy) => copy.elsewhere);
+    expect(await said()).toMatchObject([{ by: 'drive-link', where: { file: { id, name: 'Cells.op', revision: opened } } }]);
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await addText(page, 200, 400, 'Nucleus');
+    await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Nucleus'))).toBe(true);
+    const saved = google.files.get(id)!.revisions.at(-1)!.id;
+    expect(saved).not.toBe(opened);
+    expect(await said()).toMatchObject([{ by: 'drive-link', where: { file: { id, revision: saved } } }]);
+
+    // With the add-on off the lesson still says so. Saved on this Mac, it is kept there, and says nothing of Drive.
+    await fileMenu(page, 'Turn Off Google Drive');
+    await addText(page, 200, 500, 'Ribosome');
+    await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Ribosome'))).toBe(true);
+    expect(await said()).toMatchObject([{ by: 'drive-link', where: { file: { id, revision: saved } } }]);
+    await page.keyboard.press('Meta+Shift+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await addText(page, 200, 600, 'Vacuole');
+    await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Vacuole'))).toBe(true);
+    expect(await said()).toEqual([null]);
+  });
+
+  test('a lesson from Drive with changes, left by a window that closed, is its Drive file’s still in the window that takes it up, and Save asks about a change in Drive as ever', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mine');
+    await changesStored(page);
+    await page.close();
+    google.saveElsewhere(id, lessonBytes('Theirs'));
+
+    const later = await context.newPage();
+    await fakeDisk(later);
+    const asked = questions(later);
+    await later.goto('./');
+    await expect(boxes(later)).toHaveText(['Kinetic energy', 'Mine']);
+    await expect(lessonName(later)).toHaveText('Cells');
+    await expect.poll(() => new URL(later.url()).search).toBe(`?drive_id=${id}`);
+    await later.keyboard.press('Meta+s');
+    await expect(notice(later)).toHaveText(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(asked.asked).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
+  });
+
+  test('a lesson from Drive with changes stays its file’s when another lesson’s link is opened in the window and the teacher keeps the changes', async ({ page }) => {
+    const cells = inDrive('Cells.op');
+    const plants = inDrive('Plants.op');
+    const asked = questions(page);
+    await openLinked(page, cells);
+    await addText(page, 200, 300, 'Mitochondria');
+    await changesStored(page);
+
+    await page.goto(link(plants));
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    expect(asked.asked).toEqual(['“Cells” has changes that are not saved.\n\nDiscard them, and open “Plants.op”?']);
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(wordsIn(versions(cells).at(-1)!)).toContain('Mitochondria');
+    expect(versions(plants)).toHaveLength(1);
+    expect(asked.asked).toHaveLength(1);
   });
 });
 

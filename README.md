@@ -703,7 +703,10 @@ for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Unti
 it is fetched or run, and in a browser where it could not work it is not offered. Google Drive's
 add-on is of another kind, asked for by the page's address: opening a lesson from Drive turns it
 on, which is remembered on this Mac, and until then the File menu has nothing for it. Once on, the
-menu has **Turn Off Google Drive**.
+menu has **Turn Off Google Drive**. Turned off, it keeps no lesson: a lesson from Drive that is in
+the window is then saved as a lesson kept nowhere is, its link is taken out of the address, and it
+is its Drive file's again when the add-on is next on. A lesson that an add-on keeps says for itself
+where it is kept, in what the browser stores of it, and only the add-on that wrote that reads it.
 A window opened for an add-on's lesson, as by a link, shows that lesson: it does not bring back a
 lesson that another window left unsaved, which waits for a window opened plainly. Add-ons start once
 the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
@@ -750,7 +753,11 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   opened in the window, or the lesson in the window is itself saved to Drive, since the address
   then names that file.
 - **Reloading.** A reload opens the lesson from Drive again. One with changes that were not saved
-  comes back with them, still the Drive file's. The tab keeps which file it is, so Drive is not
+  comes back with them, still the Drive file's. The lesson says which file it is the lesson of, and
+  at which saving of it, in what the browser stores of the lesson itself. Nothing else is taken as
+  saying so, not the address and not anything else in the tab, so a new lesson, or one another
+  window left, is never taken for a Drive file's and saved over it. A lesson from Drive that a
+  closed window left with changes is its file's still in the window that takes it up. Drive is not
   asked, and the page does not go to Google, until the lesson is saved: however slow Drive is,
   Save sends the lesson to its own file and never offers to make another. The save then asks
   Drive whether the file has changed, or is gone, as any save does.

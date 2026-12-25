@@ -2,7 +2,7 @@ import type { Fetch } from '../../../../src/addons/drive-link/drive';
 import type { Given, WindowLesson } from '../../../../src/addons/drive-link/given';
 import type { MenuItem } from '../../../../src/addons/run';
 import type { Tab } from '../../../../src/addons/drive-link/tab';
-import type { Elsewhere, KeepNew } from '../../../../src/ui/elsewhere';
+import type { Elsewhere, KeepNew, KeptElsewhere } from '../../../../src/ui/elsewhere';
 
 /**
  * What a piece of the Drive add-on is given, for the unit tests: a Drive that answers as it is told to, a tab
@@ -97,6 +97,8 @@ export interface FakeLesson extends WindowLesson {
   isDirty: boolean;
   file: object | null;
   elsewhere: Elsewhere | null;
+  /** What the lesson was stored with, to say where it is kept, when nothing keeps it there now: as it comes back after a reload. */
+  said: KeptElsewhere | null;
   keepNew: KeepNew | null;
   /** Whether it is one this version cannot save. */
   cannotSave: boolean;
@@ -117,6 +119,10 @@ export function fakeLesson(): FakeLesson {
     isDirty: true,
     file: null,
     elsewhere: null,
+    said: null,
+    get keptElsewhere() {
+      return lesson.elsewhere?.kept ?? lesson.said;
+    },
     keepNew: null,
     cannotSave: false,
     typing: false,
@@ -126,12 +132,19 @@ export function fakeLesson(): FakeLesson {
     dismissNotice: () => {},
     open: (_file, source) => {
       lesson.elsewhere = source.elsewhere;
+      lesson.said = null;
       lesson.isDirty = false;
       lesson.done.push('opened');
     },
     keepElsewhere: (elsewhere) => {
       lesson.file = null;
       lesson.elsewhere = elsewhere;
+      lesson.said = null;
+    },
+    leaveElsewhere: (elsewhere) => {
+      if (lesson.elsewhere !== elsewhere) return;
+      lesson.said = elsewhere.kept;
+      lesson.elsewhere = null;
     },
     offerToKeepNew: (keep) => void (lesson.keepNew = keep),
     finishEditing: () => {
@@ -196,4 +209,10 @@ export function given(drive: Fetch): FakeGiven {
     stopped: () => all.off,
   };
   return all;
+}
+
+/** The Drive file the lesson in a window says it is kept in, as it is stored with the lesson, or `null` if it says none. */
+export function fileKept(all: FakeGiven): unknown {
+  const kept = all.session.keptElsewhere;
+  return kept?.by === 'drive-link' ? (kept.where as { file: unknown }).file : null;
 }

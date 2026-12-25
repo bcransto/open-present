@@ -280,6 +280,8 @@ export interface StoredCopy {
   fileName: string | null;
   dirty: boolean;
   pageIndex: number;
+  /** What the lesson says of where it is kept, when that is a place of an add-on's, or `null`. */
+  elsewhere: { by: string; where: unknown } | null;
 }
 
 /** The lessons the app has stored in the browser for recovery, one for each window. */
@@ -307,6 +309,7 @@ export async function storedCopies(page: Page): Promise<StoredCopy[]> {
                 fileName: slot.fileName,
                 dirty: slot.dirty,
                 pageIndex: slot.pageIndex,
+                elsewhere: slot.elsewhere ?? null,
               })),
             );
           };

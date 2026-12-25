@@ -35,6 +35,12 @@ export interface Snapshot {
   /** The file the lesson is saved as, if it has been saved. */
   fileName: string | null;
   handle: FileSystemFileHandle | null;
+  /**
+   * Where the lesson is kept, if that is not a file on this Mac but a place of an add-on's: what the lesson
+   * says of it, stored here with the lesson so that the two cannot come apart. Absent from a copy stored before
+   * this was kept.
+   */
+  elsewhere?: { by: string; where: unknown } | null;
   /** True if the lesson has changes its file does not. */
   dirty: boolean;
   /** The page in view, counting from 0. */

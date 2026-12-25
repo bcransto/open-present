@@ -46,6 +46,7 @@ export class Autosaver {
           { lesson: opened.lesson, assets },
           {
             handle: snapshot.handle,
+            keptElsewhere: snapshot.elsewhere ?? null,
             unsaved: snapshot.dirty,
             pageIndex: snapshot.pageIndex,
             mode: snapshot.teaching ? 'teach' : 'prep',
@@ -111,6 +112,7 @@ export class Autosaver {
         lessonJson: serializeLesson(session.lesson),
         fileName: session.file?.name ?? null,
         handle: session.file,
+        elsewhere: session.keptElsewhere,
         dirty: session.isDirty,
         pageIndex: session.pageIndex,
         teaching: session.mode === 'teach',

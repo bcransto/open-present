@@ -67,7 +67,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   const stopWatching = whenKeptElsewhere(session, () => {
     lesson.movedOn();
     // The window's lesson is now a Drive file's, so a lesson that waited to be opened waits no longer.
-    if (lesson.fileName !== null) opening.stopWaiting();
+    if (lesson.file) opening.stopWaiting();
   });
   const settingsKept = addSettingsPlace(settingsPlace(tab, drive, () => lesson.signInThen('settings')));
 
@@ -79,15 +79,17 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   forgetTokenOfOld(tab);
 
   const { returned, then, asked } = started(tab);
-  // A lesson this tab had from Drive, with changes, is the Drive file's again before anything else is done.
-  const back = opening.takeBack();
+  // A lesson in the window that says it is a Drive file's is that file's again before anything else is done.
+  lesson.takeUp();
+  /** True if the lesson in the window is this Drive file's. */
+  const has = (driveId: string): boolean => lesson.file?.id === driveId;
   if (returned.kind === 'signed-in') {
     keepToken(tab, returned.token, returned.seconds);
     const { driveId, token } = returned;
     void (async () => {
       // Save sent the page to Google, and the page is back from that trip: the lesson is saved now, and at no other time.
-      if (back && then === 'save-over') await lesson.saveAfterSigningIn();
-      else if (driveId && !back) await opening.fromDrive(driveId, token, true);
+      if (then === 'save-over' && has(driveId)) await lesson.saveAfterSigningIn();
+      else if (driveId && !has(driveId)) await opening.fromDrive(driveId, token, true);
       if (stopped) return;
       // Signed in, the settings are matched, if this Mac keeps them in Drive; said as a notice when the teacher asked.
       const matched = await settingsKept.signedIn(then === 'settings');
@@ -98,14 +100,14 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     })();
   } else if (returned.kind === 'refused') {
     if (returned.driveId) opening.offerSignIn(returned.driveId);
-    const unsaved = back && then === 'save-over' ? lesson.fileName : null;
+    const unsaved = then === 'save-over' && has(returned.driveId) ? lesson.file!.name : null;
     session.showNotice(`You were not signed in to Google (${returned.error}), so ${unsaved === null ? 'Google Drive cannot be used.' : notSavedYet(unsaved)}`);
   } else if (asked) {
     if (asked.kind === 'file') {
       // Drive says who chose the file, so that Google signs in that account where there are several.
       if (asked.account) keepAccount(tab, asked.account);
       showInAddress(tab, asked.id);
-      if (!back) opening.start(asked.id);
+      if (!has(asked.id)) opening.start(asked.id);
     } else if (asked.kind === 'not-an-id') {
       session.showNotice(`This link’s drive_id, “${asked.given}”, is not a Google Drive file’s ID.`);
     } else if (asked.kind === 'new') {
@@ -118,6 +120,8 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   }
 
   return () => {
+    // Turned off, the add-on keeps no lesson, and leaves nothing that names one's Drive file.
+    lesson.letGo();
     stopped = true;
     if (session.keepNew === keepNew) session.offerToKeepNew(null);
     stopWatching();

@@ -6,7 +6,7 @@
  */
 
 import type { LessonFile } from '../../format';
-import type { Elsewhere, KeepNew } from '../../ui/elsewhere';
+import type { Elsewhere, KeepNew, KeptElsewhere } from '../../ui/elsewhere';
 import type { MenuItem } from '../run';
 import type { Choosing } from './choosing';
 import type { Fetch } from './drive';
@@ -19,11 +19,14 @@ export interface WindowLesson {
   /** The file on this Mac the lesson is kept in, if it is kept in one. */
   readonly file: object | null;
   readonly elsewhere: Elsewhere | null;
+  /** What the lesson says of where it is kept elsewhere, whether or not anything keeps it there now. */
+  readonly keptElsewhere: KeptElsewhere | null;
   readonly keepNew: KeepNew | null;
   showNotice(message: string): void;
   dismissNotice(): void;
   open(file: LessonFile, source: { elsewhere: Elsewhere; readOnly: boolean }): void;
   keepElsewhere(elsewhere: Elsewhere): void;
+  leaveElsewhere(elsewhere: Elsewhere): void;
   offerToKeepNew(keep: KeepNew | null): void;
   finishEditing(): void;
   refusesSaving(): boolean;

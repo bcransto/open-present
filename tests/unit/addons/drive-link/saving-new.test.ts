@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { keepToken, keptOpen, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
+import { keepToken, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { saveAsNew } from '../../../../src/addons/drive-link/saving-new';
-import { LESSON_BYTES, answer, driveSaying, given } from './stand-ins';
+import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, Asked, FakeGiven } from './stand-ins';
 
 const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
@@ -45,7 +45,7 @@ describe('a lesson saved as a new file in Drive', () => {
     expect(asked[1]!.body).toBe(LESSON_BYTES);
     expect(all.session.done).toEqual(['ready Plants.op', 'saved']);
     expect(all.session.elsewhere!.name).toBe('Plants.op');
-    expect(keptOpen(all.tab)!.file).toMatchObject({ id: 'file-7', revision: 'rev-1' });
+    expect(fileKept(all)).toMatchObject({ id: 'file-7', revision: 'rev-1' });
     expect(all.tab.at.search).toBe('?drive_id=file-7');
     expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', '“Plants.op” is saved in Google Drive, in “Science”.']);
   });
@@ -91,7 +91,7 @@ describe('a lesson saved as a new file in Drive', () => {
     expect(all.session.notices.at(-1)).toBe(`“Plants.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded. ${SAVE_AS}`);
     expect(all.session.elsewhere).toBeNull();
     expect(all.session.done).toEqual(['ready Plants.op']);
-    expect(keptOpen(all.tab)).toBeNull();
+    expect(fileKept(all)).toBeNull();
   });
 
   it('whose folder Drive no longer has is kept nowhere still, and the teacher is told', async () => {
@@ -121,7 +121,7 @@ describe('the add-on turned off while a lesson is saved as a new file', () => {
     await save();
     expect(all.session.elsewhere).toBeNull();
     expect(all.session.done).toEqual(['ready Plants.op']);
-    expect(keptOpen(all.tab)).toBeNull();
+    expect(fileKept(all)).toBeNull();
     expect(all.tab.at.search).toBe('');
     expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…']);
   });

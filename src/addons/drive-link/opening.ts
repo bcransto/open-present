@@ -7,7 +7,7 @@ import { LessonFormatError, readLessonFile } from '../../format';
 import { isLessonFileName } from '../../model';
 import { about, contents } from './drive';
 import type { Given } from './given';
-import { forgetAccount, forgetToken, keptOpen, keptToken } from './kept';
+import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
 import { say } from './telling';
 import { showInAddress, signIn } from './trip';
@@ -33,33 +33,6 @@ export class Opening {
     const token = keptToken(tab);
     if (token) void this.fromDrive(driveId, token, false);
     else signIn(tab, driveId);
-  }
-
-  /**
-   * Takes the lesson in the window back as its Drive file's, as a page starts: reloaded, or back from Google, the
-   * window has the lesson again, with changes Drive has not, and the tab kept which file it is. The page must be
-   * one started for that lesson, which `started` has seen to.
-   *
-   * Drive is not asked. The lesson is the file's from the moment the add-on is on, so there is no time in which
-   * Save would take it for a lesson kept nowhere and offer to make a new file, however slow Drive is, and nothing
-   * Drive then says can leave it kept nowhere. It is the file as it was opened, so a save asks Drive whether the
-   * file has changed since, and whether the teacher may still save it, as any save does.
-   *
-   * @returns whether the lesson was taken back
-   */
-  takeBack(): boolean {
-    const { session, tab } = this.#given;
-    const was = keptOpen(tab);
-    if (!was || !this.#hasWithChanges()) return false;
-    session.keepElsewhere(this.#lesson.keptIn(was.file));
-    showInAddress(tab, was.file.id);
-    return true;
-  }
-
-  /** True when the window has a lesson with changes that is kept in no file on this Mac: the only lesson that can be a Drive file's with changes Drive has not. */
-  #hasWithChanges(): boolean {
-    const { session } = this.#given;
-    return session.isDirty && !session.file;
   }
 
   /** File > Open from Google Drive: opens a lesson the teacher chooses in Drive. */
@@ -157,12 +130,8 @@ export class Opening {
       return;
     }
 
-    // The window already has this lesson, with changes that Drive has not: it is not fetched over them.
-    const was = keptOpen(tab);
-    if (was && was.file.id === driveId && this.#hasWithChanges()) {
-      // It is still the file as it was opened, so that someone else's saving since is asked about.
-      session.keepElsewhere(this.#lesson.keptIn({ ...file, revision: was.file.revision }));
-      showInAddress(tab, driveId);
+    // The window already has this file's lesson, with changes that Drive has not: it is not fetched over them.
+    if (this.#lesson.file?.id === driveId && session.isDirty) {
       session.dismissNotice();
       return;
     }

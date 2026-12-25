@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { keepToken, keptOpen, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
-import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
+import { keepToken, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
+import { LessonInDrive, fileSaid } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
-import { LESSON_BYTES, answer, driveSaying, given } from './stand-ins';
+import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, FakeGiven } from './stand-ins';
 
 const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true };
@@ -31,10 +31,10 @@ async function refused(saving: Promise<void>): Promise<string> {
 }
 
 describe('a lesson kept in a Drive file', () => {
-  it('is called by the file’s name, and the tab keeps which file it is', () => {
+  it('is called by the file’s name, and says which file it is, to be stored with it', () => {
     const { all } = kept();
     expect(all.session.elsewhere!.name).toBe('Cells.op');
-    expect(keptOpen(all.tab)).toEqual({ file: FILE });
+    expect(fileKept(all)).toEqual(FILE);
   });
 
   it('is saved over the file once Drive says the file is as it was opened, and the next saving is told from that one', async () => {
@@ -42,10 +42,10 @@ describe('a lesson kept in a Drive file', () => {
     await save();
     expect(asked.map((each) => each.method ?? 'GET')).toEqual(['GET', 'PATCH', 'PUT']);
     expect(asked[2]!.body).toBe(LESSON_BYTES);
-    expect(keptOpen(all.tab)!.file.revision).toBe('rev-2');
+    expect(fileKept(all)).toMatchObject({ revision: 'rev-2' });
     await save();
     expect(all.tab.questions).toEqual([]);
-    expect(keptOpen(all.tab)!.file.revision).toBe('rev-3');
+    expect(fileKept(all)).toMatchObject({ revision: 'rev-3' });
   });
 
   it('changed in Drive since it was opened is saved over only if the teacher says so', async () => {
@@ -57,7 +57,7 @@ describe('a lesson kept in a Drive file', () => {
     all.tab.answers.push(true);
     await save();
     expect(asked).toHaveLength(4);
-    expect(keptOpen(all.tab)!.file.revision).toBe('rev-10');
+    expect(fileKept(all)).toMatchObject({ revision: 'rev-10' });
   });
 
   it('is not sent to a file the teacher may only look at, or that Drive no longer has, and Drive’s own words are given when it fails', async () => {
@@ -69,54 +69,143 @@ describe('a lesson kept in a Drive file', () => {
     expect(asked.filter((each) => each.method === 'PUT')).toEqual([]);
   });
 
-  it('is no longer the file’s once the window’s lesson is kept somewhere else, and a saving then says so', async () => {
+  it('is no longer the file’s once the window’s lesson is kept somewhere else: the address names the file no longer, and a saving then says so', async () => {
     const { all, lesson, asked, save } = kept();
-    all.tab.at.search = '?drive_id=file-1';
+    // As the add-on is told when the lesson comes to be kept in the file.
     lesson.movedOn();
-    expect(keptOpen(all.tab)).not.toBeNull();
+    expect(all.tab.at.search).toBe('?drive_id=file-1');
+    expect(lesson.file).toEqual(FILE);
 
     all.session.elsewhere = null;
     lesson.movedOn();
-    expect(keptOpen(all.tab)).toBeNull();
+    expect(lesson.file).toBeNull();
     expect(all.tab.at.search).toBe('');
     expect(await refused(save())).toBe(`This lesson is no longer kept in Google Drive. ${SAVE_AS}`);
     expect(asked).toEqual([]);
   });
-});
 
-describe('a lesson put somewhere else while it is sent to its Drive file', () => {
-  it('is not kept by the tab as that file’s again when Drive has taken it', async () => {
-    const drive = driveSaying(inDrive('rev-1'), ...taken('rev-2'));
-    let lesson!: LessonInDrive;
-    // As the file itself is sent, the teacher saves the lesson to a file on this Mac.
-    const all = given((url, init) => {
-      if (init.method === 'PUT') {
-        all.session.elsewhere = null;
-        lesson.movedOn();
-      }
-      return drive.fetch(url, init);
-    });
-    keepToken(all.tab, 'a-token', 3600);
-    lesson = new LessonInDrive(all);
-    const elsewhere = lesson.keptIn(FILE);
-    all.session.keepElsewhere(elsewhere);
-    all.tab.at.search = '?drive_id=file-1';
-
-    await elsewhere.save(LESSON_BYTES);
-    expect(drive.asked).toHaveLength(3);
-    expect(keptOpen(all.tab)).toBeNull();
-    expect(all.tab.at.search).toBe('');
+  it('leaves the address alone when it was never this lesson’s, as when a link to another lesson waits there', () => {
+    const { all, lesson } = kept();
+    all.session.elsewhere = null;
+    all.tab.at.search = '?drive_id=file-9';
+    lesson.movedOn();
+    expect(all.tab.at.search).toBe('?drive_id=file-9');
   });
 
-  it('is the file’s still, by what the tab keeps and the address, if the add-on is turned off before it is told', () => {
-    // Turned off, the add-on does nothing more to the window or the tab. Turned on again, it finds the lesson as it left it.
+  it('is left as it is, address and all, by an add-on that is turned off before it is told the lesson went elsewhere', () => {
     const { all, lesson } = kept();
-    all.tab.at.search = '?drive_id=file-1';
+    lesson.movedOn();
     all.session.elsewhere = null;
     all.off = true;
     lesson.movedOn();
-    expect(keptOpen(all.tab)).toEqual({ file: FILE });
     expect(all.tab.at.search).toBe('?drive_id=file-1');
+  });
+});
+
+describe('what a lesson says of the Drive file it is kept in', () => {
+  it('is the file as Drive last said it is, brought up to date by each saving', async () => {
+    const { all, save } = kept(inDrive('rev-1'), ...taken('rev-2'));
+    expect(all.session.keptElsewhere).toEqual({ by: 'drive-link', where: { file: FILE } });
+    await save();
+    expect(all.session.keptElsewhere).toEqual({ by: 'drive-link', where: { file: { ...FILE, revision: 'rev-2' } } });
+  });
+
+  it('is read only if this add-on wrote it and it is a whole file', () => {
+    expect(fileSaid({ by: 'drive-link', where: { file: FILE } })).toEqual(FILE);
+    // Whether the teacher may save it is asked of Drive at each saving, so not known is taken for yes.
+    expect(fileSaid({ by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/zip' } } })).toEqual({ id: 'file-1', name: 'Cells.op', mimeType: 'application/zip', revision: null, canEdit: true });
+    for (const said of [null, { by: 'another-add-on', where: { file: FILE } }, { by: 'drive-link', where: null }, { by: 'drive-link', where: 'file-1' }, { by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op' } } }, { by: 'drive-link', where: { file: { ...FILE, id: 7 } } }]) {
+      expect(fileSaid(said), JSON.stringify(said)).toBeNull();
+    }
+  });
+});
+
+describe('a lesson in the window that says it is a Drive file’s, as one brought back after a reload does', () => {
+  /** A window with a lesson in it that was stored with this, and an add-on just started. */
+  function broughtBack(said: unknown, ...answers: (Answer | Error)[]): { all: FakeGiven; lesson: LessonInDrive; asked: ReturnType<typeof driveSaying>['asked'] } {
+    const drive = driveSaying(...answers);
+    const all = given(drive.fetch);
+    all.session.said = said as FakeGiven['session']['said'];
+    return { all, lesson: new LessonInDrive(all), asked: drive.asked };
+  }
+  const SAID = { by: 'drive-link', where: { file: FILE } };
+
+  it('is taken up as that file’s, with nothing asked of Drive and no sign-in needed, and its link is put in the address', () => {
+    const { all, lesson, asked } = broughtBack(SAID);
+    lesson.takeUp();
+    expect(lesson.file).toEqual(FILE);
+    expect(all.session.elsewhere!.name).toBe('Cells.op');
+    expect(all.tab.at.search).toBe('?drive_id=file-1');
+    expect(asked).toEqual([]);
+    expect(all.tab.left).toEqual([]);
+    expect(all.session.notices).toEqual([]);
+  });
+
+  it('taken up, is saved to that file by Save, which asks Drive then whether the file has changed since it was opened', async () => {
+    const { all, lesson, asked } = broughtBack(SAID, inDrive('rev-5'));
+    keepToken(all.tab, 'a-token', 3600);
+    lesson.takeUp();
+    expect(await refused(all.session.elsewhere!.save(LESSON_BYTES))).toBe(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(all.tab.questions).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('taken up already, is left in the place it is kept in', () => {
+    const { all, lesson } = broughtBack(SAID);
+    lesson.takeUp();
+    const place = all.session.elsewhere;
+    lesson.takeUp();
+    expect(all.session.elsewhere).toBe(place);
+  });
+
+  // Whatever the page's address names, and whatever else is in the tab: only what the lesson itself says counts.
+  it('is not taken up when the lesson says nothing, or says another add-on keeps it, or what it says is no file', () => {
+    for (const said of [null, { by: 'another-add-on', where: { file: FILE } }, { by: 'drive-link', where: { file: { name: 'Cells.op' } } }]) {
+      const { all, lesson } = broughtBack(said);
+      all.tab.at.search = '?drive_id=file-1';
+      lesson.takeUp();
+      expect(lesson.file, JSON.stringify(said)).toBeNull();
+      expect(all.session.elsewhere).toBeNull();
+    }
+  });
+
+  it('is not taken up when the lesson is kept in a file on this Mac, or something keeps it already', () => {
+    const onThisMac = broughtBack(SAID);
+    onThisMac.all.session.file = {};
+    onThisMac.lesson.takeUp();
+    expect(onThisMac.all.session.elsewhere).toBeNull();
+
+    const keptAlready = broughtBack(SAID);
+    const another = { name: 'Other.op', kept: { by: 'another-add-on', where: 1 }, save: async () => {} };
+    keptAlready.all.session.elsewhere = another;
+    keptAlready.lesson.takeUp();
+    expect(keptAlready.all.session.elsewhere).toBe(another);
+    expect(keptAlready.lesson.file).toBeNull();
+  });
+});
+
+describe('the add-on turned off with a Drive file’s lesson in the window', () => {
+  it('keeps the lesson no longer and takes the file’s link out of the address, and the lesson still says which file it is', () => {
+    const { all, lesson } = kept();
+    lesson.movedOn();
+    lesson.letGo();
+    expect(all.session.elsewhere).toBeNull();
+    expect(lesson.file).toBeNull();
+    expect(all.tab.at.search).toBe('');
+    expect(fileKept(all)).toEqual(FILE);
+
+    // Turned on again, it takes the lesson up.
+    const again = new LessonInDrive(all);
+    again.takeUp();
+    expect(again.file).toEqual(FILE);
+  });
+
+  it('does nothing to a lesson that is no Drive file’s', () => {
+    const { all, lesson } = kept();
+    all.session.elsewhere = null;
+    all.tab.at.search = '?other=1';
+    lesson.letGo();
+    expect(all.tab.at.search).toBe('?other=1');
   });
 });
 
@@ -129,7 +218,7 @@ describe('a sign-in that has run out as a lesson is saved to its Drive file', ()
 
     expect(all.held).toBe(1);
     // Which file it is says nothing of a save to make. That is kept apart, and is taken by the next page whatever it is.
-    expect(keptOpen(all.tab)).toEqual({ file: FILE });
+    expect(fileKept(all)).toEqual(FILE);
     expect(takeThen(all.tab)).toBe('save-over');
     expect(takeThen(all.tab)).toBeNull();
     expect(keptToken(all.tab)).toBeNull();
@@ -152,7 +241,7 @@ describe('a sign-in that has run out as a lesson is saved to its Drive file', ()
     all.canHold = false;
     expect(await refused(save())).toBe(`You need to sign in to Google again, and this browser cannot hold “Cells.op” while you do. ${SAVE_AS}`);
     expect(all.tab.left).toEqual([]);
-    expect(keptOpen(all.tab)).toEqual({ file: FILE });
+    expect(fileKept(all)).toEqual(FILE);
     expect(keptToken(all.tab)).toBe('a-token');
   });
 });
@@ -178,7 +267,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     const { all, lesson, save } = kept(answer(401));
     await lesson.saveAfterSigningIn();
     expect(all.session.elsewhere!.name).toBe('Cells.op');
-    expect(keptOpen(all.tab)).toEqual({ file: FILE });
+    expect(fileKept(all)).toEqual(FILE);
     // The token Drive turned down is dropped, so Save does not try it again.
     expect(keptToken(all.tab)).toBeNull();
 

@@ -9,6 +9,8 @@
 export interface Elsewhere {
   /** The lesson's file name there, such as `Cells.op`. The lesson is called by it. */
   readonly name: string;
+  /** What is stored with the lesson to say where it is kept, as it stands now: see `KeptElsewhere`. */
+  readonly kept: KeptElsewhere;
   /**
    * Saves the lesson there.
    *
@@ -16,6 +18,22 @@ export interface Elsewhere {
    * @throws ElsewhereError if it could not be saved, for a reason worth telling the teacher
    */
   save(bytes: Uint8Array): Promise<void>;
+}
+
+/**
+ * What a lesson says of where it is kept, when that is not a file on this Mac. It is stored in the browser with
+ * the lesson itself, in the one record, so that a lesson brought back after a reload, or taken up by another
+ * window, says for itself where it is kept. Nothing else is taken as saying so: not the page's address, and
+ * not anything a tab remembers beside the lesson. So no other lesson can be taken for the one kept there.
+ *
+ * The app does not read it. The add-on that wrote it does, when it finds the lesson in a window:
+ * `Session.keptElsewhere`.
+ */
+export interface KeptElsewhere {
+  /** The add-on that keeps the lesson, by the name it is listed under. Another add-on leaves it alone. */
+  readonly by: string;
+  /** Where, in that add-on's own terms: plain values that can be stored. It is read as carefully as anything stored. */
+  readonly where: unknown;
 }
 
 /**

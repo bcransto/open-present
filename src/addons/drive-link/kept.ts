@@ -1,18 +1,19 @@
 /**
  * What the add-on keeps in the tab, to find again after a reload or a trip to Google: the token for Drive,
- * the Drive file of the lesson in the window, and what the page went to Google for.
+ * the account to sign in with, and what the page went to Google for.
+ *
+ * Which Drive file the lesson in the window is kept in is not here. The lesson says that itself, in what the
+ * browser stores of it: `lesson-in-drive.ts`.
  *
  * All of it is kept in this tab only. A token in the browser's shared storage could be read by any other
  * site at the same address.
  */
 
-import type { DriveFile } from './drive';
 import type { Tab } from './tab';
 
 const NONCE = 'open-present:drive-link:nonce';
 const TOKEN = 'open-present:drive-link:token';
 const ACCOUNT = 'open-present:drive-link:account';
-const OPEN = 'open-present:drive-link:open';
 const THEN = 'open-present:drive-link:then';
 
 /**
@@ -29,14 +30,6 @@ interface KeptToken {
   token: string;
   /** When it stops working, in milliseconds since 1970. */
   until: number;
-}
-
-/**
- * The Drive file of the lesson in this tab, kept so that a reload, or a trip to Google, finds the lesson still its own.
- * It says which file and no more: nothing here is something to do.
- */
-export interface KeptOpen {
-  file: DriveFile;
 }
 
 /** The token for Drive, or `null` if the tab has none that still lasts. */
@@ -66,23 +59,6 @@ export function forgetToken(tab: Tab): void {
 /** An earlier version kept its token where every tab could read it. This takes that away. */
 export function forgetTokenOfOld(tab: Tab): void {
   tab.forgetShared(TOKEN);
-}
-
-export function keptOpen(tab: Tab): KeptOpen | null {
-  try {
-    const kept = JSON.parse(tab.kept.getItem(OPEN) ?? 'null') as KeptOpen | null;
-    const file = kept?.file;
-    const whole = file && typeof file.id === 'string' && typeof file.name === 'string' && typeof file.mimeType === 'string';
-    return whole ? { file } : null;
-  } catch {
-    return null;
-  }
-}
-
-/** @param open the lesson's Drive file, or `null` once the lesson in the window is no Drive file's */
-export function keepOpen(tab: Tab, open: KeptOpen | null): void {
-  if (open) tab.kept.setItem(OPEN, JSON.stringify(open));
-  else tab.kept.removeItem(OPEN);
 }
 
 /** Google's ID for the account to sign in with, when Drive has said who chose the file. */
