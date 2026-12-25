@@ -1,4 +1,4 @@
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { FOLDER } from '../../helpers/fake-google.ts';
 import type { FakeGoogle } from '../../helpers/fake-google.ts';
 
@@ -57,6 +57,23 @@ export interface StandIn {
   windowFetched: boolean;
   /** What the page did that the real Google is not known to take. */
   readonly untrue: string[];
+  /** How many answers from Drive's API have been handed to a page. A test that waits for one to come waits on this. */
+  answered: number;
+}
+
+/** An address under Drive's API that is no part of it: asked by `settled`, and answered here with nothing. */
+const SETTLED = `${API}/__settled`;
+
+/**
+ * Waits until a page has asked of Google whatever it was about to ask. A test that says "and then nothing more
+ * happens" says it after this, by counting what the stand-ins were asked, not after some length of time.
+ *
+ * The page is made to ask the stand-in a question of its own, twice over, and to wait for the answers. Whatever
+ * the page had already been handed is dealt with before its own later question is, and what that sets going is
+ * asked of the stand-ins before they answer this.
+ */
+export async function settled(page: Page): Promise<void> {
+  for (let round = 0; round < 2; round++) await page.evaluate((url) => fetch(url).then(() => undefined), SETTLED);
 }
 
 /** Google's script for its window, as much as the app uses, with the choosing handed to the test. */
@@ -117,7 +134,7 @@ const WINDOW_SCRIPT = `(() => {
  * @param app the app's address, which is the one place the stand-in sign-in sends a page back to, as Google's sends it only where the client lists
  */
 export async function throughFakeGoogle(context: BrowserContext, google: FakeGoogle, app: string): Promise<StandIn> {
-  const standIn: StandIn = { signIns: [], signInGives: 'token', windows: [], choose: () => null, windowFetched: true, untrue: [] };
+  const standIn: StandIn = { signIns: [], signInGives: 'token', windows: [], choose: () => null, windowFetched: true, untrue: [], answered: 0 };
 
   await context.route(`${API}/**`, async (route) => {
     const request = route.request();
@@ -129,6 +146,7 @@ export async function throughFakeGoogle(context: BrowserContext, google: FakeGoo
       'access-control-expose-headers': 'date,location',
     };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (request.url() === SETTLED) return route.fulfill({ status: 204, headers: cors });
     const headers = { ...request.headers() };
     delete headers['host'];
     const body = request.postDataBuffer();
@@ -145,6 +163,7 @@ export async function throughFakeGoogle(context: BrowserContext, google: FakeGoo
     });
     delete given['content-length'];
     await route.fulfill({ status: answer.status, headers: given, body: Buffer.from(await answer.arrayBuffer()) });
+    standIn.answered += 1;
   });
 
   // The project of the client that last signed in. A file chosen in Google's window is the app's to see only when the window is given that project.

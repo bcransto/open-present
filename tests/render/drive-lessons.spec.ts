@@ -6,7 +6,7 @@ import type { TextObject } from '../../src/format';
 import { FakeGoogle } from '../helpers/fake-google.ts';
 import { sampleLesson } from '../helpers/sample';
 import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
-import { throughFakeGoogle } from './helpers/google';
+import { settled, throughFakeGoogle } from './helpers/google';
 import type { StandIn } from './helpers/google';
 import { addText, lessonName, sheet } from './helpers/page';
 
@@ -850,8 +850,8 @@ test.describe('a sign-in that has run out while a lesson from Drive is saved', (
     await reloadWithChanges(page);
     await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
     await expect(lessonState(page)).toHaveText('Edited');
-    // Long enough for a save to have been sent, had one been left to do.
-    await page.waitForTimeout(1000);
+    // Whatever the page was going to ask of Google by itself, it has asked by now.
+    await settled(page);
     expect(standIn.signIns).toHaveLength(2);
     expect(versions(id)).toHaveLength(1);
     expect(google.count('start')).toBe(0);
@@ -886,7 +886,7 @@ test.describe('a sign-in that has run out while a lesson from Drive is saved', (
 
     standIn.signInGives = 'token';
     await reloadWithChanges(page);
-    await page.waitForTimeout(1000);
+    await settled(page);
     expect(standIn.signIns).toHaveLength(2);
     expect(versions(id)).toHaveLength(1);
 
@@ -910,7 +910,7 @@ test.describe('a sign-in that has run out while a lesson from Drive is saved', (
     await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
     await expect(lessonState(page)).toHaveText('Edited');
     expect(standIn.signIns).toHaveLength(2);
-    await page.waitForTimeout(500);
+    await settled(page);
     // Nothing was saved, and Drive was not asked about the lesson either: the window has it, and the tab knows whose it is.
     expect(versions(id)).toHaveLength(1);
     expect(google.asked).toHaveLength(askedOfDrive);
@@ -1459,9 +1459,11 @@ test.describe('the Google Drive add-on turned off while Drive is answering', () 
     google.misbehave('about', { slow: 1500 });
     await fileMenu(page, 'Open from Google Drive…');
     await expect(notice(page)).toHaveText('Opening the lesson from Google Drive…');
+    const answered = standIn.answered;
     await fileMenu(page, 'Turn Off Google Drive');
-    await expect.poll(() => google.count('about')).toBe(2);
-    await page.waitForTimeout(1800);
+    // Drive's slow answer has come, and whatever the page did with it is done.
+    await expect.poll(() => standIn.answered).toBe(answered + 1);
+    await settled(page);
     await expect(lessonName(page)).toHaveText('Untitled Lesson');
     expect(google.count('media')).toBe(1);
     expect(search(page)).toBe('');
@@ -1478,9 +1480,12 @@ test.describe('the Google Drive add-on turned off while Drive is answering', () 
     google.misbehave('upload', { slow: 1500 });
     await page.keyboard.press('Meta+s');
     await expect(notice(page)).toHaveText('Saving “Forces.op” to Google Drive…');
+    const answered = standIn.answered;
     await fileMenu(page, 'Turn Off Google Drive');
-    await expect.poll(() => google.named('Forces.op', science).length, { timeout: 5000 }).toBe(1);
-    await page.waitForTimeout(300);
+    // Drive's slow answer has come, and whatever the page did with it is done.
+    await expect.poll(() => standIn.answered, { timeout: 10_000 }).toBe(answered + 1);
+    await settled(page);
+    expect(google.named('Forces.op', science)).toHaveLength(1);
     // The file is in Drive, and the window's lesson is not said to be saved, nor to be that file's.
     await expect(lessonState(page)).toHaveText('Edited');
     expect(search(page)).toBe('');
