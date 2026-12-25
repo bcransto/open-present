@@ -323,6 +323,19 @@ describe('the Save window, as the File menu asks for it', () => {
     expect(shown).toHaveLength(2);
   });
 
+  it('opens beside the lesson’s own file, once the lesson is kept in one', async () => {
+    const shown: Array<{ startIn?: unknown }> = [];
+    const disk: Disk = { written: async () => {}, read: () => new Uint8Array() };
+    const { session, files } = windowWith(async (options) => (shown.push(options), handleTo({ name: 'Cells.op' }, disk)));
+    files.save();
+    await soon();
+    const kept = session.file;
+    expect(kept).not.toBeNull();
+    files.saveAs();
+    await soon();
+    expect(shown[1]!.startIn).toBe(kept);
+  });
+
   it('that could not be shown is said, and nothing is saved', async () => {
     const { session, files } = windowWith(() => Promise.reject(new TypeError('The window could not be shown.')));
     const logged = console.error;
