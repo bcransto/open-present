@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { keepToken, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
+import { keepAccount, keepToken, keptAccount, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive, fileSaid } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
@@ -63,10 +63,37 @@ describe('a lesson kept in a Drive file', () => {
   it('is not sent to a file the teacher may only look at, or that Drive no longer has, and Drive’s own words are given when it fails', async () => {
     const { asked, save } = kept(inDrive('rev-1', { capabilities: { canEdit: false } }), answer(404), answer(500, { error: { message: 'Backend Error' } }), inDrive('rev-1'), answer(403, { error: { message: 'The user’s Drive storage quota has been exceeded.' } }));
     expect(await refused(save())).toBe(`You may look at “Cells.op” in Google Drive, but not change it. ${SAVE_AS}`);
-    expect(await refused(save())).toBe(`“Cells.op” is no longer in Google Drive, or you may no longer open it. ${SAVE_AS}`);
+    expect(await refused(save())).toBe(`“Cells.op” is no longer in Google Drive, or you may no longer open it. If you signed in with an account other than your school one, choose File > Sign In to Google Again. ${SAVE_AS}`);
     expect(await refused(save())).toBe(`“Cells.op” could not be saved to Google Drive: Backend Error ${SAVE_AS}`);
     expect(await refused(save())).toBe(`“Cells.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded. ${SAVE_AS}`);
     expect(asked.filter((each) => each.method === 'PUT')).toEqual([]);
+  });
+
+  it('that Drive says it has no file for is offered Sign In to Google Again, once, whether Drive says so before the saving or as it is sent', async () => {
+    const { all, save } = kept(answer(404), inDrive('rev-1'), answer(404));
+    expect(all.items).toEqual([]);
+    await refused(save());
+    expect(all.items.map((item) => item.label)).toEqual(['Sign In to Google Again']);
+    expect(await refused(save())).toContain('choose File > Sign In to Google Again.');
+    expect(all.items).toHaveLength(1);
+
+    // Chosen, it stores the lesson, drops the token and the account, and has Google ask which account, to come back for the file.
+    keepAccount(all.tab, '108');
+    await all.items[0]!.run();
+    expect(all.held).toBe(1);
+    expect(keptToken(all.tab)).toBeNull();
+    expect(keptAccount(all.tab)).toBeUndefined();
+    const sent = new URL(all.tab.left[0]!).searchParams;
+    expect(sent.get('prompt')).toBe('select_account');
+    expect(JSON.parse(sent.get('state')!)).toEqual({ nonce: 'a-nonce', driveId: 'file-1' });
+    // The lesson is the file's still, and says so, for the page that comes back.
+    expect(fileKept(all)).toEqual(FILE);
+  });
+
+  it('that Drive fails to save for another reason is not offered it', async () => {
+    const { all, save } = kept(answer(500, { error: { message: 'Backend Error' } }));
+    await refused(save());
+    expect(all.items).toEqual([]);
   });
 
   it('is not sent to a file that is in Drive’s trash, which Drive would take it into: the teacher is told where the file is', async () => {

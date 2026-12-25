@@ -18,9 +18,9 @@ import type { Elsewhere, KeptElsewhere } from '../../ui/elsewhere';
 import { about, replace } from './drive';
 import type { DriveFile, Refusal } from './drive';
 import type { Given } from './given';
-import { forgetToken, keptToken } from './kept';
+import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
-import { OUT_OF_TRASH, SAVE_AS, notSavedYet } from './telling';
+import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, notSavedYet } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** The name this add-on is listed under, which is what it signs a lesson it keeps with. */
@@ -56,6 +56,7 @@ export class LessonInDrive {
   readonly #places = new WeakMap<Elsewhere, Open>();
   /** The Drive file's link is in the address for a lesson of this file. */
   #inAddress: Open | null = null;
+  #offeredSignInAgain = false;
 
   constructor(given: Given) {
     this.#given = given;
@@ -161,6 +162,27 @@ export class LessonInDrive {
     return true;
   }
 
+  /**
+   * Offers to sign in again, choosing the account, for a teacher whose account cannot see a file: Drive says it
+   * has no such file, as a lesson is opened or as one is saved. The item is put in the File menu once. A lesson
+   * with changes is stored before the page goes, and says for itself whose it is, so it is in the window, the
+   * file's still, when the page is back.
+   */
+  offerSignInAgain(driveId: string): void {
+    const { session, tab, keepLesson, addFileMenuItem } = this.#given;
+    if (this.#offeredSignInAgain) return;
+    this.#offeredSignInAgain = true;
+    addFileMenuItem({
+      label: 'Sign In to Google Again',
+      run: async () => {
+        if (session.isDirty && !(await keepLesson()) && !tab.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
+        forgetToken(tab);
+        forgetAccount(tab);
+        signIn(tab, driveId, true);
+      },
+    });
+  }
+
   /** Sends the page to Google from the File menu or the Settings screen, to do what was asked when it is back. */
   signInThen(then: Then): Promise<boolean> {
     // The lesson in the window, if it is Drive's, is Drive's still when the page is back: it says so itself.
@@ -209,7 +231,7 @@ export class LessonInDrive {
     if (!token) return signedOut();
     const now = await about(open.file.id, token, drive);
     if (now.kind === 'signed-out') return signedOut();
-    if (now.kind !== 'file') throw notSaved(name, now);
+    if (now.kind !== 'file') throw this.#notSaved(open, now);
     if (!now.file.canEdit) throw new ElsewhereError(`You may look at “${name}” in Google Drive, but not change it. ${SAVE_AS}`);
     // Drive would take the saving, and the lesson would be in a file the teacher threw away, where they would not look for it.
     if (now.file.trashed) {
@@ -222,7 +244,7 @@ export class LessonInDrive {
 
     const saved = await replace(open.file, bytes, token, drive);
     if (saved.kind === 'signed-out') return signedOut();
-    if (saved.kind !== 'saved') throw notSaved(name, saved);
+    if (saved.kind !== 'saved') throw this.#notSaved(open, saved);
     // The file as Drive has it now, which is what the lesson is next saved over, and what is stored of it says.
     open.file = saved.file;
     // Thrown away between Drive saying it was not and the saving reaching it: the lesson is not to be called saved.
@@ -244,11 +266,15 @@ export class LessonInDrive {
     signIn(tab, open.file.id, false, 'save-over');
     return new Promise<never>(() => {});
   }
-}
 
-/** What to tell the teacher when Drive would not save. */
-function notSaved(name: string, why: Exclude<Refusal, { kind: 'signed-out' }>): ElsewhereError {
-  return why.kind === 'not-found'
-    ? new ElsewhereError(`“${name}” is no longer in Google Drive, or you may no longer open it. ${SAVE_AS}`)
-    : new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why.message} ${SAVE_AS}`);
+  /**
+   * What to tell the teacher when Drive would not save. Where Drive says it has no such file, the account
+   * signed in may be one that cannot see it, so signing in again is offered, as it is when a lesson is opened.
+   */
+  #notSaved(open: Open, why: Exclude<Refusal, { kind: 'signed-out' }>): ElsewhereError {
+    const { name } = open.file;
+    if (why.kind !== 'not-found') return new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why.message} ${SAVE_AS}`);
+    this.offerSignInAgain(open.file.id);
+    return new ElsewhereError(`“${name}” is no longer in Google Drive, or you may no longer open it. ${SIGN_IN_AGAIN} ${SAVE_AS}`);
+  }
 }

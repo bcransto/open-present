@@ -738,8 +738,9 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for
-  the hour it lasts. If Drive has no such file for the account signed in, **File > Sign In to
-  Google Again** lets the teacher choose another account.
+  the hour it lasts. If Drive has no such file for the account signed in, when a lesson is opened
+  or when one is saved, **File > Sign In to Google Again** lets the teacher choose another
+  account. A lesson with changes comes back with them, still its file's.
 - **Saving.** Save sends the lesson to its Drive file, leaving its name, its folder and who it is
   shared with as they are. If the file was changed in Drive after it was opened here, by a
   colleague or in another window, the teacher is asked before it is replaced. If the hour's sign-in

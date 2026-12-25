@@ -99,7 +99,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
       else if (then === 'save') await keepNew();
     })();
   } else if (returned.kind === 'refused') {
-    if (returned.driveId) opening.offerSignIn(returned.driveId);
+    if (returned.driveId) lesson.offerSignInAgain(returned.driveId);
     const unsaved = then === 'save-over' && has(returned.driveId) ? lesson.file!.name : null;
     session.showNotice(`You were not signed in to Google (${returned.error}), so ${unsaved === null ? 'Google Drive cannot be used.' : notSavedYet(unsaved)}`);
   } else if (asked) {

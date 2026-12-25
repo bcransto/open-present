@@ -7,20 +7,18 @@ import { LessonFormatError, readLessonFile } from '../../format';
 import { isLessonFileName } from '../../model';
 import { about, contents } from './drive';
 import type { Given } from './given';
-import { forgetAccount, forgetToken, keptToken } from './kept';
+import { forgetToken, keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
-import { say } from './telling';
-import { showInAddress, signIn } from './trip';
+import { SIGN_IN_AGAIN, say } from './telling';
+import { showInAddress } from './trip';
 
-const NOT_FOUND =
-  'Google Drive has no file for this link that you can open. It may not be shared with you. If you signed in with an account other than your school one, choose File > Sign In to Google Again.';
+const NOT_FOUND = `Google Drive has no file for this link that you can open. It may not be shared with you. ${SIGN_IN_AGAIN}`;
 
 export class Opening {
   readonly #given: Given;
   readonly #lesson: LessonInDrive;
   /** What takes Open Linked Lesson out of the File menu, while a lesson a link asked for waits to be opened: see `#leaveWaiting`. */
   #waiting: (() => void) | null = null;
-  #offeredSignIn = false;
 
   constructor(given: Given, lesson: LessonInDrive) {
     this.#given = given;
@@ -45,22 +43,6 @@ export class Opening {
     } catch (error) {
       say(session, error, 'The lesson could not be opened from Google Drive.');
     }
-  }
-
-  /** Offers to sign in again, choosing the account, for a teacher whose account cannot see the file. */
-  offerSignIn(driveId: string): void {
-    const { session, tab, keepLesson, addFileMenuItem } = this.#given;
-    if (this.#offeredSignIn) return;
-    this.#offeredSignIn = true;
-    addFileMenuItem({
-      label: 'Sign In to Google Again',
-      run: async () => {
-        if (session.isDirty && !(await keepLesson()) && !tab.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
-        forgetToken(tab);
-        forgetAccount(tab);
-        signIn(tab, driveId, true);
-      },
-    });
   }
 
   /**
@@ -118,7 +100,7 @@ export class Opening {
         if (stopped()) return;
         if (picked) return this.fromDrive(picked.id, token, justSignedIn, true);
       }
-      this.offerSignIn(driveId);
+      this.#lesson.offerSignInAgain(driveId);
       session.showNotice(NOT_FOUND);
       return;
     }

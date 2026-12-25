@@ -39,6 +39,8 @@ test.afterEach(async () => {
 const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
 const NOT_FOUND =
   'Google Drive has no file for this link that you can open. It may not be shared with you. If you signed in with an account other than your school one, choose File > Sign In to Google Again.';
+/** What Save says when Drive has no such file for the account signed in. */
+const NO_LONGER = `“Cells.op” is no longer in Google Drive, or you may no longer open it. If you signed in with an account other than your school one, choose File > Sign In to Google Again. ${SAVE_AS}`;
 const CANNOT_SAVE = 'This lesson was saved by a newer version of OpenPresent, and this version cannot save it.';
 
 const notice = (page: Page) => page.getByRole('alert').locator('span');
@@ -655,7 +657,7 @@ test.describe('Save on a lesson opened from Google Drive', () => {
 
     // It is taken out of Drive, or is no longer shared.
     google.files.get(id)!.visible = false;
-    await refused(`“Cells.op” is no longer in Google Drive, or you may no longer open it. ${SAVE_AS}`);
+    await refused(NO_LONGER);
 
     expect(standIn.signIns).toHaveLength(1);
   });
@@ -669,6 +671,39 @@ test.describe('Save on a lesson opened from Google Drive', () => {
     await page.keyboard.press('Meta+s');
     await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Drive said insufficientFilePermissions. ${SAVE_AS}`);
     expect(versions(id)).toHaveLength(1);
+  });
+});
+
+test.describe('a lesson whose Drive file is not there for the account signed in, when it is saved', () => {
+  test('is offered Sign In to Google Again, stays in the window Edited and stored, and is saved to its file once the right account is signed in', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mitochondria');
+    await changesStored(page);
+    // As for an account that cannot see the file: Drive says there is none.
+    google.files.get(id)!.visible = false;
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(NO_LONGER);
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(await fileMenuHas(page, 'Sign In to Google Again')).toBe(true);
+
+    google.files.get(id)!.visible = true;
+    await fileMenu(page, 'Sign In to Google Again');
+    await expect.poll(() => standIn.signIns.length).toBe(2);
+    expect(standIn.signIns[1]!.searchParams.get('prompt')).toBe('select_account');
+    // Back, the lesson is the teacher's still, with its changes, and is its file's.
+    await expect.poll(() => fileMenuHas(page, 'Save to Google Drive…')).toBe(true);
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mitochondria']);
+    await expect(lessonName(page)).toHaveText('Cells');
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(google.count('media')).toBe(1);
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'Mitochondria']);
+    expect(asked.asked).toEqual([]);
   });
 });
 
@@ -1043,7 +1078,7 @@ test.describe('a lesson from Drive with changes that are not saved', () => {
     await page.keyboard.press('Meta+s');
     await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Drive said backendError. ${SAVE_AS}`);
     await page.keyboard.press('Meta+s');
-    await expect(notice(page)).toHaveText(`“Cells.op” is no longer in Google Drive, or you may no longer open it. ${SAVE_AS}`);
+    await expect(notice(page)).toHaveText(NO_LONGER);
     await expect(lessonState(page)).toHaveText('Edited');
     await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
     expect(asked.asked).toEqual([]);
