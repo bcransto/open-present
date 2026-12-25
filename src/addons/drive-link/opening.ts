@@ -140,7 +140,7 @@ export class Opening {
         // A lesson kept nowhere is not the one that was asked for, whatever the teacher expected: what Save will do with it is said.
         const keptNowhere = !session.file && !session.elsewhere;
         session.showNotice(
-          `“${file.name}” was not opened. ${keptNowhere ? 'The lesson in this window is kept nowhere yet: Save will keep it as a new file. ' : ''}Choose File > Open Linked Lesson when you are ready.`,
+          `“${file.name}” was not opened. ${keptNowhere ? 'The lesson in this window is kept nowhere yet: Save will keep it as a new file. ' : ''}To open it, choose File > Open Linked Lesson, or open its link again.`,
         );
         return;
       }

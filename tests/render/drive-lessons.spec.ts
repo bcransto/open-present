@@ -378,7 +378,7 @@ test.describe('opening a lesson from Google Drive', () => {
     await changesStored(page);
 
     await page.goto(link(id));
-    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}Choose File > Open Linked Lesson when you are ready.`);
+    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}To open it, choose File > Open Linked Lesson, or open its link again.`);
     expect(asked.asked).toEqual(['“Untitled Lesson” has changes that are not saved.\n\nDiscard them, and open “Cells.op”?']);
     await expect(boxes(page)).toHaveText('Not saved yet');
     await expect(lessonName(page)).toHaveText('Untitled Lesson');
@@ -400,7 +400,7 @@ test.describe('opening a lesson from Google Drive', () => {
     await addText(page, 200, 300, 'Not saved yet');
     await changesStored(page);
     await page.goto(link(id));
-    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}Choose File > Open Linked Lesson when you are ready.`);
+    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}To open it, choose File > Open Linked Lesson, or open its link again.`);
 
     // Saving is how a teacher gets ready.
     await page.keyboard.press('Meta+Shift+s');
@@ -420,7 +420,7 @@ test.describe('opening a lesson from Google Drive', () => {
     await addText(page, 200, 300, 'Not saved yet');
     await changesStored(page);
     await page.goto(link(id));
-    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}Choose File > Open Linked Lesson when you are ready.`);
+    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}To open it, choose File > Open Linked Lesson, or open its link again.`);
     expect(await fileMenuHas(page, 'Open Linked Lesson')).toBe(true);
 
     standIn.choose = () => science;
@@ -444,7 +444,7 @@ test.describe('a lesson with changes that is kept nowhere, in a window opened by
 
     await page.goto(link(id));
     await expect(notice(page)).toHaveText(
-      `“Cells.op” was not opened. ${KEPT_NOWHERE}Choose File > Open Linked Lesson when you are ready.`,
+      `“Cells.op” was not opened. ${KEPT_NOWHERE}To open it, choose File > Open Linked Lesson, or open its link again.`,
     );
     expect(asked.asked).toEqual(['“Untitled Lesson” has changes that are not saved.\n\nDiscard them, and open “Cells.op”?']);
     // The address no longer asks for the lesson that was not opened.
@@ -469,7 +469,7 @@ test.describe('a lesson with changes that is kept nowhere, in a window opened by
     await changesStored(page);
 
     await page.goto(link(plants));
-    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. To open it, choose File > Open Linked Lesson, or open its link again.');
     expect(search(page)).toBe(`?drive_id=${cells}`);
   });
 });
@@ -486,7 +486,7 @@ test.describe('a lesson with changes, when another lesson’s Drive file is open
 
     standIn.choose = () => plants;
     await fileMenu(page, 'Open from Google Drive…');
-    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. To open it, choose File > Open Linked Lesson, or open its link again.');
     expect(asked.asked).toEqual(['“Cells” has changes that are not saved.\n\nDiscard them, and open “Plants.op”?']);
     expect(search(page)).toBe(`?drive_id=${cells}`);
 
@@ -513,7 +513,7 @@ test.describe('a lesson with changes, when another lesson’s Drive file is open
     await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Another lesson altogether'))).toBe(true);
 
     await page.goto(link(id));
-    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}Choose File > Open Linked Lesson when you are ready.`);
+    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}To open it, choose File > Open Linked Lesson, or open its link again.`);
     expect(asked.asked.at(-1)).toBe('“Untitled Lesson” has changes that are not saved.\n\nDiscard them, and open “Cells.op”?');
     await expect(boxes(page)).toHaveText('Another lesson altogether');
     // Save does not send it to the Drive file: it is kept nowhere, and is asked a name for.
@@ -582,7 +582,7 @@ test.describe('File > Open from Google Drive', () => {
     await addText(page, 200, 300, 'Not saved yet');
 
     await fileMenu(page, 'Open from Google Drive…');
-    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}Choose File > Open Linked Lesson when you are ready.`);
+    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}To open it, choose File > Open Linked Lesson, or open its link again.`);
     expect(standIn.signIns).toHaveLength(1);
     await expect(boxes(page)).toHaveText('Not saved yet');
     await expect(lessonState(page)).toHaveText('Edited');
@@ -1631,7 +1631,7 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Another lesson altogether'))).toBe(true);
 
     await page.goto(link(plants));
-    await expect(notice(page)).toHaveText(`“Plants.op” was not opened. ${KEPT_NOWHERE}Choose File > Open Linked Lesson when you are ready.`);
+    await expect(notice(page)).toHaveText(`“Plants.op” was not opened. ${KEPT_NOWHERE}To open it, choose File > Open Linked Lesson, or open its link again.`);
     expect(asked.asked.at(-1)).toBe('“Untitled Lesson” has changes that are not saved.\n\nDiscard them, and open “Plants.op”?');
     await page.keyboard.press('Meta+s');
     await expect.poll(() => asked.asked.at(-1)).toBe('Save to Google Drive as:');
@@ -1721,7 +1721,7 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await changesStored(page);
 
     await page.goto(link(plants));
-    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. To open it, choose File > Open Linked Lesson, or open its link again.');
     expect(asked.asked).toEqual(['“Cells” has changes that are not saved.\n\nDiscard them, and open “Plants.op”?']);
     await page.keyboard.press('Meta+s');
     await expect(lessonState(page)).toHaveCount(0);
@@ -1738,14 +1738,14 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await addText(page, 200, 300, 'Mitochondria');
     standIn.choose = () => plants;
     await fileMenu(page, 'Open from Google Drive…');
-    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. To open it, choose File > Open Linked Lesson, or open its link again.');
 
     // The hour's sign-in has run out, as the tab knows it, so opening the linked lesson goes to Google first.
     await page.evaluate(() => sessionStorage.removeItem('open-present:drive-link:token'));
     await fileMenu(page, 'Open Linked Lesson');
     await expect.poll(() => standIn.signIns.length).toBe(2);
     await expect.poll(() => asked.asked.length).toBe(2);
-    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. To open it, choose File > Open Linked Lesson, or open its link again.');
     await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mitochondria']);
 
     await page.keyboard.press('Meta+s');
