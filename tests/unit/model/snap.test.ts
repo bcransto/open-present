@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { LessonObject, Page } from '../../../src/format';
 import { SNAP_DISTANCE, alignDragged, boundsOfAll, edit, linedUpWith } from '../../../src/model';
 import type { Bounds } from '../../../src/model';
-import { measureText } from '../../helpers/editing';
+import { box, measureText } from '../../helpers/editing';
+import { hundredthsFrom, numbersFrom } from '../../helpers/numbers';
 
 /**
  * Where a drag is pulled to so that what is dragged lines up with what stays, and the lines that
@@ -10,7 +11,6 @@ import { measureText } from '../../helpers/editing';
  */
 
 const PAGE: [number, number] = [1000, 800];
-const box = (left: number, top: number, width: number, height: number): Bounds => ({ left, top, width, height });
 /** A box picked up at 100, 100: 80 wide and 40 tall. */
 const held = box(100, 100, 80, 40);
 /** Far from every stop of the page, so that only what a test puts there pulls. */
@@ -202,9 +202,8 @@ describe('several objects dragged together, pulled back to where they began', ()
 
   it('never end as copies on their originals, whatever two rectangles they are and however little they are dragged', () => {
     // The same numbers every run: a small generator of its own, not the clock's.
-    let seed = 20261215;
-    const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
-    const hundredths = (from: number, to: number): number => Math.round((from + next() * (to - from)) * 100) / 100;
+    const next = numbersFrom(20261215);
+    const hundredths = hundredthsFrom(next);
     for (let round = 0; round < 4000; round++) {
       const pair = ['a', 'b'].map((id) => rect(id, hundredths(50, 700), hundredths(50, 500), hundredths(20, 200), hundredths(20, 200)));
       const on: Page = { id: 'p1', size: [1000, 800], background: null, objects: pair };

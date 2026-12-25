@@ -6,6 +6,7 @@ import { turnedAbout } from '../../../src/model/geometry';
 import { facePatch } from '../../../src/model/turn';
 import { gripInClass } from '../../../src/model/in-class';
 import { measureText, run } from '../../helpers/editing';
+import { hundredthsFrom, numbersFrom } from '../../helpers/numbers';
 
 /** No files: none of the objects these tests copy needs one. */
 const noFiles: AssetMap = new Map();
@@ -260,9 +261,8 @@ describe('turning, setting an angle and flipping, as editing actions', () => {
       expect(byId<ShapeObject>(page(), 'o2').height).toBeGreaterThan(0);
     }
     // And a few thousand more, every one with ends on the hundredths, set to each quarter in turn.
-    let seed = 12345;
-    const random = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-    const hundredth = (from: number, to: number): number => Math.round((from + random() * (to - from)) * 100) / 100;
+    const random = numbersFrom(12345);
+    const hundredth = hundredthsFrom(random);
     const { page } = open(all);
     for (let each = 0; each < 3000; each++) {
       const odd: ShapeObject = { ...line, x: hundredth(150, 450), y: hundredth(200, 550), width: hundredth(-150, 150), height: hundredth(-150, 150) };

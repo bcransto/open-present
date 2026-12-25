@@ -4,7 +4,7 @@ import { boundsOf, boxSelection, measure, alignMoves, touchesBox } from '../../.
 import type { TextMeasurer } from '../../../src/model';
 import { boxOf, outlineOf, rotationOf } from '../../../src/model/kinds';
 import { turnedAbout } from '../../../src/model/geometry';
-import { wordsAcross } from '../../helpers/editing';
+import { box, wordsAcross } from '../../helpers/editing';
 
 /**
  * What a turned object covers, worked out with no screen. An object with an
@@ -109,7 +109,6 @@ describe('a turned stroke of ink', () => {
   });
 
   it('is touched by a selection box where it is drawn', () => {
-    const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
     // Where it was before it was turned, out to the right of where it is now.
     expect(touchesBox(turnedInk, box(180, 700, 20, 20), page, measureText)).toBe(false);
     expect(touchesBox(turnedInk, box(145, 740, 10, 10), page, measureText)).toBe(true);
@@ -117,7 +116,6 @@ describe('a turned stroke of ink', () => {
 });
 
 describe('what a selection box touches, when an object is turned', () => {
-  const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
 
   it('is the turned outline, not the rectangle around it', () => {
     // The top-right corner of the rectangle around the slanted one is empty: the outline runs below it.

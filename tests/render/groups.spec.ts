@@ -6,7 +6,7 @@ import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '.
 import { groupsLessonFile } from '../helpers/groups';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
 import { fixtures } from './helpers/pictures';
-import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
+import { arrange, dragOnPage, element, handles, ignoreLocks, layerRow, objects, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
 
 /**
  * Groups, in the app. A click on one member of a group selects them all, so
@@ -20,10 +20,6 @@ import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectedIds, teach
  * is in no group, and nor is the box `o11`, the only one with its group.
  */
 test.use({ viewport: { width: 1100, height: 1400 } });
-
-const objects = (page: Page): Locator => page.locator('.op-object[data-object-id]');
-const handles = (page: Page): Locator => page.locator('.op-overlay .op-handle');
-const ignoreLocks = (page: Page): Locator => page.getByRole('button', { name: 'Ignore Locks', exact: true });
 
 async function clickAt(page: Page, x: number, y: number, modifiers: Array<'Shift'> = []): Promise<void> {
   for (const key of modifiers) await page.keyboard.down(key);
@@ -235,7 +231,6 @@ test.describe('a row in the layers panel', () => {
 });
 
 test.describe('Group and Ungroup', () => {
-  const arrange = (page: Page): Locator => page.getByRole('region', { name: 'Arrange' });
   const group = (page: Page): Locator => arrange(page).getByRole('button', { name: 'Group', exact: true });
   const ungroup = (page: Page): Locator => arrange(page).getByRole('button', { name: 'Ungroup', exact: true });
 
@@ -396,7 +391,6 @@ test.describe('deleting a group', () => {
 });
 
 test.describe('while teaching, a drag of one member', () => {
-  const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
   const shownMoved = (page: Page, id: string): Promise<string> => element(page, id).evaluate((drawn: HTMLElement) => drawn.style.translate);
   const movedInClass = (all: readonly LessonObject[], ...ids: string[]): Array<[number, number] | undefined> => ids.map((id) => byId(all, id).movedInClass);
 

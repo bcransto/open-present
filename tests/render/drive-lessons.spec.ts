@@ -9,7 +9,7 @@ import { sampleLesson } from '../helpers/sample';
 import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
 import { settled, throughFakeGoogle } from './helpers/google';
 import type { StandIn } from './helpers/google';
-import { addText, importPdf, lessonName, sheet } from './helpers/page';
+import { addText, boxes, importPdf, lessonName, lessonState, sheet } from './helpers/page';
 
 /**
  * Lessons kept in Google Drive by the Drive add-on, as a teacher opens and saves them, in the real app, against a
@@ -49,8 +49,6 @@ const NOT_KEPT = (name: string): string => `“${name}” is in Google Drive, in
 const CANNOT_SAVE = 'This lesson was saved by a newer version of OpenPresent, and this version cannot save it.';
 
 const notice = (page: Page) => page.getByRole('alert').locator('span');
-const lessonState = (page: Page) => page.locator('header .state');
-const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
 const menuItem = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
 
 async function fileMenu(page: Page, item: string): Promise<void> {

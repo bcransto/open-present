@@ -19,7 +19,7 @@ import {
   setDisk,
   writeFolderFile,
 } from './helpers/disk';
-import { counter, layers, lessonName, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
+import { counter, layers, lessonName, library, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
 
 /**
  * The library: a folder of saved objects, each a lesson file of one page.
@@ -64,7 +64,6 @@ async function shelfLesson(): Promise<LessonFile> {
   return { lesson, assets };
 }
 
-const library = (page: Page): Locator => page.getByRole('complementary', { name: 'Library' });
 const libraryButton = (page: Page): Locator => page.locator('header').getByRole('button', { name: 'Library', exact: true });
 /** An item of the library, by its name: what is clicked or dragged to place it. */
 const item = (page: Page, name: string): Locator => library(page).getByRole('button', { name, exact: true });

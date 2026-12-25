@@ -74,3 +74,6 @@ export class Autosave {
     browser.stored = null;
   }
 }
+
+/** An error written for the teacher, as the disk's and an add-on's are: what happened, and what they can do about it. */
+export const forTeacher = (message: string, advice: string): Error => Object.assign(new Error(message), { advice });

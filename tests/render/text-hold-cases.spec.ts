@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import type { Lesson, LessonObject } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
-import { dragOnPage, openLessonFile, pointOnScreen, selectedIds, teach, wordsOf } from './helpers/page';
+import { clickAt, dragOnPage, element, openLessonFile, pointOnScreen, selectedIds, teach, wordsOf } from './helpers/page';
 
 /**
  * More of where a text box is held: the cases `text-hold.spec.ts` has no room
@@ -54,13 +54,6 @@ function lesson(): Lesson {
       },
     ],
   };
-}
-
-const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
-
-/** Clicks the page at a point, in points. */
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await pointOnScreen(page, x, y)));
 }
 
 /** Clicks the middle of something drawn, with the mouse itself, whatever is on top there. */

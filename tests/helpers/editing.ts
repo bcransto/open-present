@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 import { validateLesson } from '../../src/format';
 import type { Page, TextObject } from '../../src/format';
 import { edit } from '../../src/model';
-import type { Command, LessonDocument, Locks, Rubbed, TextMeasurer } from '../../src/model';
+import type { Bounds, Command, LessonDocument, Locks, Rubbed, TextMeasurer } from '../../src/model';
 
 /**
  * What the tests of editing actions share: a stand-in for the screen, and a
@@ -30,7 +30,7 @@ export const measureText: TextMeasurer = (text, pageWidth) => {
 };
 
 /** Makes everything inside a value impossible to alter, so that any attempt to throws. */
-function deepFreeze(value: unknown): void {
+export function deepFreeze(value: unknown): void {
   if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
   Object.freeze(value);
   for (const inner of Object.values(value)) deepFreeze(inner);
@@ -74,3 +74,9 @@ export function rubbedAlong(page: Page, path: ReadonlyArray<readonly [number, nu
   });
   return rubbed;
 }
+
+/** Gives a way to ask a lesson for the id of a new object, as the editing functions that copy are handed one. */
+export const ids = (doc: LessonDocument): (() => string) => () => doc.newId('o');
+
+/** A box on the page, by its left and top edges and its size. */
+export const box = (left: number, top: number, width: number, height: number): Bounds => ({ left, top, width, height });

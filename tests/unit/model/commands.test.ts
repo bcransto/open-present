@@ -16,13 +16,7 @@ import {
 } from '../../../src/model';
 import type { Command } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
-
-/** Makes everything inside a value impossible to alter, so that any attempt to throws. */
-function deepFreeze(value: unknown): void {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
-  Object.freeze(value);
-  for (const inner of Object.values(value)) deepFreeze(inner);
-}
+import { deepFreeze } from '../../helpers/editing';
 
 /**
  * Runs a command through do, undo and redo. After `do` the lesson must still

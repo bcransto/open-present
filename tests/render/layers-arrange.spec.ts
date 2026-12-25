@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
-import { addText, clickPage, drag, dragRow, fitToText, layers, placeOf, rowsIn, selectRows, sheet, undoButton, wordsOf } from './helpers/page';
+import { addText, arrange, clickPage, drag, dragRow, fitToText, layers, placeOf, rowsIn, selectRows, sheet, undoButton, wordsOf } from './helpers/page';
 
 const group = (page: Page, name: 'Class' | 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
 /** A row in the layers panel, found by the object's name. */
 const row = (page: Page, name: string) => layers(page).locator('.row').filter({ has: page.locator('.name', { hasText: name }) });
 const rowButton = (page: Page, name: string) => row(page, name).locator('.pick');
-const arrange = (page: Page) => page.getByRole('region', { name: 'Arrange' });
 const field = (page: Page, name: 'X' | 'Y' | 'W' | 'H') => arrange(page).getByLabel(name, { exact: true });
 const shapeNamed = (page: Page, label: string) =>
   page.locator('.op-shape').filter({ has: page.locator('.op-shape-label', { hasText: label }) });

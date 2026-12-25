@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson } from '../../src/format';
 import { fakeDisk, readDiskFile } from './helpers/disk';
-import { dragRow, layerGroup, layerRow, openLessonFile, prep, rowsIn, selectRows, sheet, teach, undoButton } from './helpers/page';
+import { clickAt, dragRow, editor, ignoreLocks, layerGroup, layerRow, openLessonFile, pointOnScreen, prep, rowsIn, selectRows, teach, undoButton } from './helpers/page';
 
 /**
  * Locked objects. A locked object takes no clicks while preparing, so it
@@ -39,17 +39,6 @@ function lockedLesson(): Lesson {
   };
 }
 
-/** A point on screen, from a place on the page in points. */
-async function onScreen(page: Page, x: number, y: number): Promise<[number, number]> {
-  const box = (await sheet(page).boundingBox())!;
-  const scale = box.width / 612;
-  return [box.x + x * scale, box.y + y * scale];
-}
-
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await onScreen(page, x, y)));
-}
-
 /**
  * Presses at one place on the page, drags to another and lets go. Both are in points.
  *
@@ -58,10 +47,10 @@ async function clickAt(page: Page, x: number, y: number): Promise<void> {
  */
 async function dragOnPage(page: Page, from: [number, number], to: [number, number], command = false): Promise<void> {
   if (command) await page.keyboard.down('Meta');
-  await page.mouse.move(...(await onScreen(page, ...from)));
+  await page.mouse.move(...(await pointOnScreen(page, ...from)));
   await page.mouse.down();
-  await page.mouse.move(...(await onScreen(page, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 3 });
-  await page.mouse.move(...(await onScreen(page, ...to)), { steps: 3 });
+  await page.mouse.move(...(await pointOnScreen(page, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 3 });
+  await page.mouse.move(...(await pointOnScreen(page, ...to)), { steps: 3 });
   await page.mouse.up();
   if (command) await page.keyboard.up('Meta');
 }
@@ -84,7 +73,6 @@ async function expectAt(page: Page, id: string, place: [number, number]): Promis
 }
 
 const padlock = (page: Page, name: string): Locator => layerRow(page, name).getByRole('button', { name: 'Locked', exact: true });
-const ignoreLocks = (page: Page): Locator => page.getByRole('button', { name: 'Ignore Locks', exact: true });
 
 /** Opens the Page menu and chooses an item from it. */
 async function choose(page: Page, name: string): Promise<void> {
@@ -256,7 +244,7 @@ test('a locked text box is not typed in, by a double click or with the Text tool
   await expect(padlock(page, 'Free words')).toHaveAttribute('aria-pressed', 'true');
 
   // A double click lands on the page, not on the box.
-  await page.mouse.dblclick(...(await onScreen(page, 420, 110)));
+  await page.mouse.dblclick(...(await pointOnScreen(page, 420, 110)));
   await expect(editor).toHaveCount(0);
   // The Text tool starts a new box there, which is left empty and so is not kept.
   await page.keyboard.press('t');
@@ -290,7 +278,6 @@ test('a locked text box is not typed in, by a double click or with the Text tool
 
 test.describe('typing in a text box is finished, and what was typed is kept, when a lock is changed', () => {
   const words = (page: Page): Locator => page.locator('[data-object-id="o3"]');
-  const editor = (page: Page): Locator => page.locator('.op-text-editor');
 
   /** Starts typing in the box of free words, and replaces them. */
   async function typeOver(page: Page, text: string): Promise<void> {

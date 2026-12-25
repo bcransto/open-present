@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { dragOnPage, layerRow, openLessonFile, pointOnScreen, selectRows, selectedIds, setField, teach, toolButton, undoButton } from './helpers/page';
+import { arrange, clickAt, dragOnPage, handle, layerRow, objects, openLessonFile, pointOnScreen, selectedIds, selectRows, setField, teach, toolButton, undoButton } from './helpers/page';
 
 /**
  * Turning and flipping, in the app. The one selected object shows a round
@@ -52,17 +52,9 @@ function lesson(): Lesson {
 }
 
 const element = (page: Page, id: string): Locator => page.locator(`.op-object[data-object-id="${id}"]`);
-const objects = (page: Page): Locator => page.locator('.op-object[data-object-id]');
-const handle = (page: Page, name: string): Locator => page.locator(`.op-overlay .op-handle[data-handle="${name}"]`);
 const turnHandle = (page: Page): Locator => page.locator('.op-overlay .op-turn-handle');
-const arrange = (page: Page): Locator => page.getByRole('region', { name: 'Arrange' });
 const angleField = (page: Page): Locator => arrange(page).getByLabel('Angle');
 const flipButton = (page: Page, name: 'Flip left to right' | 'Flip top to bottom'): Locator => arrange(page).getByRole('button', { name });
-
-/** Clicks the page at a point, in points. */
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await pointOnScreen(page, x, y)));
-}
 
 /** Where the middle of something drawn is on the page, in points. */
 async function middleOf(page: Page, drawn: Locator): Promise<[number, number]> {

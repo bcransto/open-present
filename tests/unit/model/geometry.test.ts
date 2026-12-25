@@ -3,7 +3,7 @@ import type { LessonObject, Page, TextObject } from '../../../src/format';
 import { alignMoves, boundsOf, boxBetween, distributeMoves, measure, movePatch, touchesBox } from '../../../src/model';
 import type { Bounds, TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
-import { wordsAcross } from '../../helpers/editing';
+import { box, wordsAcross } from '../../helpers/editing';
 
 /**
  * Stands in for the screen, which is the only thing that can say how big text
@@ -127,7 +127,6 @@ describe('the box between two corners', () => {
 });
 
 describe('whether a box touches an object', () => {
-  const box = (left: number, top: number, width: number, height: number): Bounds => ({ left, top, width, height });
   const touches = (page: Page, id: string, around: Bounds): boolean => touchesBox(byId(page, id), around, page, measureText);
 
   it('does when it lies inside the object, holds it whole, or crosses one of its edges', async () => {

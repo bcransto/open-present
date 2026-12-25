@@ -4,16 +4,7 @@ import type { LessonObject } from '../../../src/format';
 import { MIGRATIONS, migrate } from '../../../src/format/migrate';
 import type { MigrationTable, RawLesson } from '../../../src/format/migrate';
 import { sampleLesson } from '../../helpers/sample';
-
-function errorCode(run: () => unknown): string | undefined {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof LessonFormatError) return error.code;
-    throw error;
-  }
-  return undefined;
-}
+import { errorCode } from '../../helpers/refused';
 
 describe('migrate', () => {
   it('has one step for every version before the current one', () => {

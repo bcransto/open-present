@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { FORMAT_VERSION, readLessonFile, writeLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { diskCalls, fakeDisk, readDiskFile } from './helpers/disk';
-import { addText, counter, fitToText, importPdf, prep, selectRows, setField, shapeKindButton as shapeKind, sheet, stroke, swatch, teach, wordsOf } from './helpers/page';
+import { addText, arrange, counter, fitToText, importPdf, prep, selectRows, setField, shapeKindButton as shapeKind, sheet, stroke, swatch, teach, wordsOf } from './helpers/page';
 
 /**
  * Builds a lesson with the app's own tools, one of everything, saves it, and
@@ -54,7 +54,6 @@ const fixturePath = fileURLToPath(new URL(`../fixtures/v${FORMAT_VERSION}/drawn-
 test.use({ viewport: { width: 1280, height: 900 } });
 
 const text = (page: Page) => page.getByRole('region', { name: 'Text' });
-const arrange = (page: Page) => page.getByRole('region', { name: 'Arrange' });
 const action = (page: Page) => page.getByRole('region', { name: 'Action' });
 
 /** Draws a shape of the kind last chosen, and leaves it selected with the Select tool. */

@@ -3,6 +3,7 @@ import type { InkObject, LessonObject, Page, ShapeObject, TextObject } from '../
 import { angleOf, canBeFlipped, middleOf, flipPatch, turnDragged, turnHandleOf, turnPatch } from '../../../src/model';
 import { turnedAbout } from '../../../src/model/geometry';
 import { measureText } from '../../helpers/editing';
+import { hundredthsFrom, numbersFrom } from '../../helpers/numbers';
 
 /**
  * Turning and flipping, worked out with no screen: the angle an object shows,
@@ -164,9 +165,8 @@ describe('turning a line', () => {
    * it began. This holds it to that, over a few thousand lines.
    */
   it('is within a hundredth of a point of where it began after four quarter turns, or one there and back', () => {
-    let seed = 2468;
-    const random = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-    const hundredth = (from: number, to: number): number => Math.round((from + random() * (to - from)) * 100) / 100;
+    const random = numbersFrom(2468);
+    const hundredth = hundredthsFrom(random);
     const ends = (each: ShapeObject): number[] => [each.x, each.y, each.x + each.width, each.y + each.height];
     const furthest = (a: ShapeObject, b: ShapeObject): number => Math.max(...ends(a).map((value, index) => Math.abs(value - ends(b)[index]!)));
     for (let each = 0; each < 3000; each++) {

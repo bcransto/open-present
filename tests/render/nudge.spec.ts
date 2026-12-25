@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, TextObject } from '../../src/format';
 import { fakeDisk, readDiskFile } from './helpers/disk';
-import { counter, expectTool, openLessonFile, prep, selectRows, sheet, teach, undoButton } from './helpers/page';
+import { clickAt, counter, editor, element, expectTool, ignoreLocks, openLessonFile, pointOnScreen, prep, selectRows, teach, undoButton } from './helpers/page';
 
 /**
  * The arrow keys. While a text box is being typed in, they move the caret.
@@ -41,19 +41,6 @@ function arrowLesson(): Lesson {
   };
 }
 
-/** A point on screen, from a place on the page in points. */
-async function onScreen(page: Page, x: number, y: number): Promise<[number, number]> {
-  const box = (await sheet(page).boundingBox())!;
-  const scale = box.width / 612;
-  return [box.x + x * scale, box.y + y * scale];
-}
-
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await onScreen(page, x, y)));
-}
-
-const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
-
 /**
  * Where an object is drawn from the lesson, in whole points: the place the
  * lesson says it is. A nudge moves by whole points, but a drag is made in
@@ -82,8 +69,6 @@ const selected = (page: Page): Promise<string[]> =>
 async function hold(page: Page, key: string, repeats: number): Promise<void> {
   for (let press = 0; press <= repeats; press++) await page.keyboard.down(key);
 }
-
-const ignoreLocks = (page: Page): Locator => page.getByRole('button', { name: 'Ignore Locks', exact: true });
 
 test.beforeEach(async ({ page }) => {
   await fakeDisk(page);
@@ -277,8 +262,8 @@ test.describe('a held arrow cut short', () => {
   });
 
   test('by a drag on the page, which moves it on from where it was nudged to', async ({ page }) => {
-    const [x, y] = await onScreen(page, 160, 130);
-    const [toX, toY] = await onScreen(page, 200, 130);
+    const [x, y] = await pointOnScreen(page, 160, 130);
+    const [toX, toY] = await pointOnScreen(page, 200, 130);
     await page.mouse.move(x, y);
     await page.mouse.down();
     // Repeats while the pointer is at work do nothing: it has the objects.
@@ -368,7 +353,6 @@ test.describe('turning pages', () => {
 });
 
 test.describe('a text box', () => {
-  const editor = (page: Page): Locator => page.locator('.op-text-editor');
 
   test('being typed in keeps the arrows for the caret, held or not', async ({ page }) => {
     await page.keyboard.press('t');

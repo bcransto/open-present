@@ -4,7 +4,7 @@ import { parseClip, serializeClip } from '../../../src/format';
 import { LessonDocument, blankLesson, boxSelection, edit, paintOf, regularPolygon, handlesOf, hiddenOn, keepsProportions, selectableOn } from '../../../src/model';
 import type { Handle } from '../../../src/model';
 import { outlineOf } from '../../../src/model/kinds';
-import { measureText, run } from '../../helpers/editing';
+import { ids, measureText, run } from '../../helpers/editing';
 
 const noFiles: AssetMap = new Map();
 
@@ -26,7 +26,6 @@ function open(): { doc: LessonDocument; page: () => Page } {
 }
 
 const byId = <T extends LessonObject = PolygonObject>(page: Page, id: string): T => page.objects.find((object) => object.id === id) as T;
-const ids = (doc: LessonDocument): (() => string) => () => doc.newId('o');
 const movedBy = (dx: number, dy: number): Array<[number, number]> => triangle.points.map(([x, y]) => [x + dx, y + dy]);
 
 describe('a polygon, carried by the editing actions', () => {

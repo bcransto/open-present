@@ -1,20 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { fakeDisk, saveToDisk } from './helpers/disk';
-import { counter, drag, layerRow, placeOf, redoButton, rowsIn, sheet, undoButton, viewport } from './helpers/page';
+import { counter, drag, handles, layerRow, placeOf, redoButton, rowsIn, shapes, sheet, undoButton, viewport } from './helpers/page';
 
-/**
- * A press on the page, followed until it lifts, is one gesture: a drag of a
- * shape, a stroke of the pen, a shape being drawn. These tests are about what
- * every gesture has in common, whichever tool started it.
- *
- * A gesture follows the one pointer that started it. It is dropped, with
- * nothing changed, by Esc, or when the tool or the page is changed from the
- * keyboard while it is under way. It is dropped too when the page it was
- * started on is changed under it, as by Delete or Undo: the key does what it
- * does, and the drag is over.
- */
-const shapes = (page: Page): Locator => page.locator('.op-shape:not(.op-shape-preview)');
 const ink = (page: Page): Locator => page.locator('.op-ink');
 
 /** Draws a rectangle and leaves it selected, with the Select tool active. */
@@ -151,7 +139,6 @@ test.describe('changing what the pointer is for drops what it was doing', () => 
 });
 
 test.describe('a key that changes the page drops what the pointer was doing, and then does what it does', () => {
-  const handles = (page: Page): Locator => page.locator('.op-overlay .op-handle');
 
   test('Delete while a handle is dragged deletes the shape, with no handles left behind and nothing to complain of', async ({ page }) => {
     await addShape(page, [100, 120], [220, 200]);

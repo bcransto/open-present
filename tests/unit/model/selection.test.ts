@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { LessonObject, Page, TextObject } from '../../../src/format';
 import { boxSelection, canBeSelectedOnPage, rowRange, rowsOn, selectableOn } from '../../../src/model';
-import type { Bounds, TextMeasurer } from '../../../src/model';
-import { wordsAcross } from '../../helpers/editing';
+import type { TextMeasurer } from '../../../src/model';
+import { box, wordsAcross } from '../../helpers/editing';
 
 function deepFreeze<T>(value: T): T {
   if (typeof value !== 'object' || value === null) return value;
@@ -85,7 +85,6 @@ describe('what a box dragged on the page selects', () => {
     const width = text.autoWidth ? text.text.length * (text.fontSize / 2) : text.width;
     return { width, height: text.fontSize * 1.25, words: wordsAcross(text, width) };
   };
-  const box = (left: number, top: number, width: number, height: number): Bounds => ({ left, top, width, height });
   const all = box(0, 0, 612, 792);
 
   it('is whatever it touches, not only what it holds whole, in the page’s own order', () => {

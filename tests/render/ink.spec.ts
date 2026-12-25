@@ -3,12 +3,10 @@ import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
-import { clickPage, counter, drag, openLessonFile, expectTool, layers, modeButton, placeOf, prep, rowsIn, sheet, stroke, swatch, teach, toolButton, undoButton, viewport } from './helpers/page';
+import { classInk, clickPage, counter, drag, expectTool, layers, modeButton, openLessonFile, placeOf, prep, rowsIn, sheet, stroke, swatch, teach, toolButton, undoButton, viewport } from './helpers/page';
 
 /** Strokes of permanent ink, which are objects. */
 const ink = (page: Page) => page.locator('.op-ink');
-/** Strokes of class ink, not counting one that is being drawn. */
-const classInk = (page: Page) => page.locator('.op-class-ink path:not(.op-ink-drawing)');
 const drawing = (page: Page) => page.locator('.op-ink-drawing');
 const shapes = (page: Page) => page.locator('.op-shape');
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Tools' });

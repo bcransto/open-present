@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import { revealerLesson } from '../helpers/revealer';
 import { fakeDisk } from './helpers/disk';
-import { counter, expectTool, openLessonFile, placeOf, prep, sheet, stroke, teach, toolButton, viewport } from './helpers/page';
+import { classInk, counter, expectTool, openLessonFile, placeOf, prep, sheet, stroke, teach, toolButton, viewport } from './helpers/page';
 
 /**
  * An Epson projector's pens reach the app as USB reports that Chrome reads,
@@ -274,8 +274,6 @@ async function penStroke(page: Page, which: 1 | 2, ...points: Array<[number, num
 const ink = (page: Page) => page.locator('.op-ink');
 const colourOf = (page: Page, nth: number): Promise<string> =>
   ink(page).nth(nth).locator('path').evaluate((path) => getComputedStyle(path).fill);
-/** What was drawn while teaching, which is kept apart from what the lesson was prepared with. */
-const classInk = (page: Page) => page.locator('.op-class-ink path:not(.op-ink-drawing)');
 const classColourOf = (page: Page, nth: number): Promise<string> => classInk(page).nth(nth).evaluate((path) => getComputedStyle(path).fill);
 const preset = (page: Page, name: string) => page.getByRole('group', { name: 'Pen color' }).getByRole('button', { name });
 const BLACK = 'rgb(28, 37, 48)';

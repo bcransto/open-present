@@ -6,10 +6,8 @@ import { readLessonFile } from '../../src/format';
 import type { ShapeObject, TextObject } from '../../src/format';
 import { isPickedColour, labelRefused } from '../../src/model';
 import { fakeDisk, readDiskFile, saveToDisk, setDisk, writeDiskFile } from './helpers/disk';
-import { clickPage, drag, expectTool, placeOf, prep, sheet, teach, toolButton, undoButton } from './helpers/page';
+import { clickPage, drag, expectTool, placeOf, prep, shapes, sheet, teach, toolButton, undoButton } from './helpers/page';
 
-/** Shapes saved on the page, not counting one that is being drawn. */
-const shapes = (page: Page) => page.locator('.op-shape:not(.op-shape-preview)');
 const preview = (page: Page) => page.locator('.op-shape-preview');
 const outlineOf = (shape: Locator) => shape.locator('.op-shape-outline');
 const shapeControls = (page: Page) => page.getByRole('region', { name: 'Shape' });

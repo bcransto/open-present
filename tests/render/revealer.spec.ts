@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import { revealerLesson } from '../helpers/revealer';
 import { fakeDisk, saveToDisk } from './helpers/disk';
-import { counter, dragOnPage, openLessonFile, pointOnScreen, prep, scrolledTo, sheet, teach, viewport } from './helpers/page';
+import { classInk, clickAt, counter, dragOnPage, openLessonFile, pointOnScreen, prep, scrolledTo, sheet, teach, viewport } from './helpers/page';
 
 /**
  * The revealer. While teaching, it lays a black cover over the page, above
@@ -18,11 +18,6 @@ const cover = (page: Page): Locator => page.locator('.op-cover');
 const revealerButton = (page: Page): Locator => page.getByRole('button', { name: 'Revealer' });
 /** The answer on the first page, which its button shows. */
 const answer = (page: Page): Locator => page.locator('[data-object-id="o3"]');
-
-/** Clicks a place on the page in view, in points, whatever is drawn there. */
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await pointOnScreen(page, x, y)));
-}
 
 /** Requires the cover to lie over the whole sheet, to the pixel. */
 async function expectWholePageCovered(page: Page): Promise<void> {
@@ -384,8 +379,6 @@ test.describe('the cover is pulled down', () => {
 test.describe('what is done on the part that shows stops at the cover’s edge', () => {
   // Tall enough to show the whole page while teaching, so that nothing here scrolls it.
   test.use({ viewport: { width: 1100, height: 1400 } });
-
-  const classInk = (page: Page): Locator => page.locator('.op-class-ink path:not(.op-ink-drawing)');
 
   /** Where something is drawn, in points on the page in view. */
   async function drawnAt(page: Page, locator: Locator): Promise<{ left: number; top: number; right: number; bottom: number }> {

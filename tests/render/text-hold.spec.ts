@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { dragOnPage, openLessonFile, pointOnScreen, selectedIds, setField, sheet, teach, wordsOf } from './helpers/page';
+import { arrange, clickAt, dragOnPage, element, openLessonFile, pointOnScreen, selectedIds, setField, sheet, teach, wordsOf } from './helpers/page';
 
 /**
  * A text box is as wide as it was made, and takes a press only where its
@@ -46,14 +46,6 @@ function lesson(): Lesson {
       },
     ],
   };
-}
-
-const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
-const arrange = (page: Page): Locator => page.getByRole('region', { name: 'Arrange' });
-
-/** Clicks the page at a point, in points. */
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await pointOnScreen(page, x, y)));
 }
 
 /** Saves the lesson in the window, to the file it was opened from, and gives back an object of its page. */

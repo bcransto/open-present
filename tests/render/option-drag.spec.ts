@@ -4,7 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson } from '../../src/format';
 import { fakeDisk, readDiskFile, setDisk, writeDiskFile } from './helpers/disk';
-import { dragOnPage, openLessonFile, pointOnScreen, selectRows, selectedIds, teach, undoButton } from './helpers/page';
+import { dragOnPage, element, objects, openLessonFile, pointOnScreen, selectedIds, selectRows, teach, undoButton } from './helpers/page';
 
 /**
  * Option and drag, with the Select tool, while preparing: the objects stay
@@ -43,9 +43,6 @@ function lesson(): Lesson {
   };
 }
 
-const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
-/** The objects of the lesson that are drawn. A copy being dragged is not one of them until it is let go. */
-const objects = (page: Page): Locator => page.locator('.op-object[data-object-id]');
 /** The copies shown under the pointer while a drag would leave copies. */
 const shownCopies = (page: Page): Locator => page.locator('.op-overlay .op-object');
 const notice = (page: Page): Locator => page.getByRole('alert');

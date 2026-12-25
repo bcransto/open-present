@@ -5,7 +5,7 @@ import { addAsset, readLessonFile, writeLessonFile } from '../../src/format';
 import type { AssetMap, ImageObject, InkObject, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { quartersPng } from '../helpers/picture-files';
 import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
-import { counter, dragOnPage, expectTool, layerRow, layers, openLessonFile, picturesDrawn, pointOnScreen, prep, selectedIds, sheet, teach, toolButton, viewport } from './helpers/page';
+import { counter, dragOnPage, element, expectTool, handle, layerRow, layers, openLessonFile, picturesDrawn, pointOnScreen, prep, selectedIds, sheet, teach, toolButton, viewport } from './helpers/page';
 
 /**
  * Zoom, and what is off the page.
@@ -46,8 +46,6 @@ function lesson(png: string): Lesson {
 const zoomControl = (page: Page): Locator => page.getByRole('group', { name: 'Zoom' });
 const zoomButton = (page: Page, name: 'Zoom in' | 'Zoom out' | 'Fit'): Locator => zoomControl(page).getByRole('button', { name });
 const percent = (page: Page): Locator => zoomControl(page).locator('.percent');
-const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
-const handle = (page: Page, name: string): Locator => page.locator(`.op-overlay .op-handle[data-handle="${name}"]`);
 
 /** Screen pixels to the point, as the page is drawn now. */
 const scaleNow = (page: Page): Promise<number> =>

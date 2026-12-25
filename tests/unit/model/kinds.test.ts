@@ -20,8 +20,9 @@ import {
   rotationOf,
 } from '../../../src/model';
 import { gripOf, holdOf, resizingOf, spineOf, touchesBox, turnPatchOf } from '../../../src/model/kinds';
-import { measureText } from '../../helpers/editing';
+import { box, measureText } from '../../helpers/editing';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
+import { hundredthsFrom, numbersFrom } from '../../helpers/numbers';
 
 /** An object of a kind this build does not know, as a newer build might write it. */
 const star = { id: 'o99', type: 'star', layer: 'middle', z: 0, points: 5 } as LessonObject;
@@ -194,7 +195,6 @@ describe('the part of its box an object is picked up by', () => {
   const label = { id: 'o60', type: 'text', layer: 'middle', z: 0, x: 100, y: 200, width: 300, text: 'Ten digits', fontSize: 20, bold: false, italic: false, align: 'left', color: '#1c2530' } as LessonObject;
   const set = (change: object): LessonObject => ({ ...label, ...change }) as LessonObject;
   const page: Page = { id: 'p1', size: [612, 792], background: null, objects: [] };
-  const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
   const hold = (object: LessonObject) => holdOf(object, page, measureText)?.box;
 
   it('is where its words are for a text box, however its lines are set, and as deep as the box', () => {
@@ -438,9 +438,8 @@ describe('a picture', () => {
     expect({ ...twice, ...flipPatch(twice, 'vertical')! }).toEqual(awkward);
 
     // The same numbers every run: a small generator of its own, not the clock's.
-    let seed = 20261215;
-    const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
-    const hundredths = (from: number, to: number): number => Math.round((from + next() * (to - from)) * 100) / 100;
+    const next = numbersFrom(20261215);
+    const hundredths = hundredthsFrom(next);
     for (const angle of [30, 150, 210, 330, 45, 60, 89.99, 90, 123.45, 270, 0.01, 359.99]) {
       for (let round = 0; round < 500; round++) {
         const turned = { ...picture, x: hundredths(0, 600), y: hundredths(0, 700), width: hundredths(5, 300), height: hundredths(5, 300), rotation: angle } as LessonObject;

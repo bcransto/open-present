@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { AssetMap, ImageObject, LessonObject, Page, ShapeObject } from '../../../src/format';
 import { clipAssets, parseClip, serializeClip, serializeLesson } from '../../../src/format';
 import { LessonDocument, blankLesson, boundsOf, edit, hiddenOn, selectableOn, updateObject } from '../../../src/model';
-import { measureText, run } from '../../helpers/editing';
+import { ids, measureText, run } from '../../helpers/editing';
+import { hundredthsFrom, numbersFrom } from '../../helpers/numbers';
 
 /** A lesson's files with none in them: the picture's own file is not there, and a clip is made without it. */
 const noFiles: AssetMap = new Map();
@@ -24,7 +25,6 @@ function open(): { doc: LessonDocument; page: () => Page } {
 }
 
 const byId = <T extends LessonObject = ImageObject>(page: Page, id: string): T => page.objects.find((object) => object.id === id) as T;
-const ids = (doc: LessonDocument): (() => string) => () => doc.newId('o');
 
 describe('a field that is taken off an object and put back', () => {
   /** Opens a lesson with one object, and says what the lesson is saved as. */
@@ -130,9 +130,8 @@ describe('a turned picture resting as far from the page as a drag takes it', () 
 
   it('is exactly back whatever picture it is, pushed as far as it goes past whichever corner of the page', () => {
     // The same numbers every run: a small generator of its own, not the clock's.
-    let seed = 20261215;
-    const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
-    const hundredths = (from: number, to: number): number => Math.round((from + next() * (to - from)) * 100) / 100;
+    const next = numbersFrom(20261215);
+    const hundredths = hundredthsFrom(next);
     for (let round = 0; round < 2000; round++) {
       const { doc, page } = open();
       run(doc, updateObject(page().id, 'o1', { x: hundredths(50, 500), y: hundredths(50, 700), width: hundredths(5, 120), height: hundredths(5, 120), rotation: hundredths(0.01, 359.99) }));

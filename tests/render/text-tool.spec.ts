@@ -1,12 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
-import { clickPage, counter, placeOf, redoButton, sheet, undoButton, wordsOf } from './helpers/page';
+import { arrange, boxes, clickPage, counter, editor, placeOf, redoButton, sheet, undoButton, wordsOf } from './helpers/page';
 
-/** Text boxes saved on the page, not counting one that is being typed in. */
-const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
-/** The text box being typed in. */
-const editor = (page: Page) => page.locator('.op-text-editor');
 /**
  * One saved box, found by its text. Boxes are stacked with z-index, so their
  * order in the document does not say which is which.
@@ -221,7 +217,6 @@ test.describe('the Text tool', () => {
 });
 
 test.describe('a new text box starts with a width', () => {
-  const arrange = (page: Page) => page.getByRole('region', { name: 'Arrange' });
   /** Where a box is and how wide, as shares of the sheet's width, so that it reads the same at any zoom. */
   const across = async (page: Page, locator: Locator) => {
     const wide = (await sheet(page).boundingBox())!.width;
@@ -337,7 +332,6 @@ test.describe('a new text box starts with a width', () => {
 });
 
 test.describe('a short label that has just been typed, and is still selected', () => {
-  const arrange = (page: Page) => page.getByRole('region', { name: 'Arrange' });
   const shown = async (page: Page, field: 'X' | 'W'): Promise<number> => Number(await arrange(page).getByLabel(field, { exact: true }).inputValue());
   /** Presses at a place on screen, drags by an amount in screen pixels and lets go. */
   const dragFrom = async (page: Page, x: number, y: number, by: [number, number]): Promise<void> => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEWEST_SIDES, MOST_SIDES, cornerFinishedOn, cornersFrom, isSideCount, nextCorner, polygonBounds, polygonBoxFromDrag, polygonFromDrag, rectOf, regularPolygon } from '../../../src/model';
 import { insidePolygon } from '../../../src/model/polygon';
+import { numbersFrom } from '../../helpers/numbers';
 
 /** How long each side of a polygon is, in order. */
 const sides = (points: ReadonlyArray<readonly [number, number]>): number[] =>
@@ -285,8 +286,7 @@ describe('a point inside a polygon', () => {
       [[0, 0], [30, 0], [30, 70], [70, 70], [70, 0], [100, 0], [100, 100], [0, 100]],
       [[0, 0], [61.37, 0], [61.37, 18.11], [18.11, 18.11], [18.11, 43.26], [61.37, 43.26], [61.37, 61.37], [0, 61.37]],
     ];
-    let seed = 20261225;
-    const next = (): number => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const next = numbersFrom(20261225);
     for (const shape of shapes) {
       const [x, y] = insidePolygon(shape);
       for (let move = 0; move < 2000; move++) {

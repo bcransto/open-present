@@ -1,16 +1,11 @@
 import { play } from './world';
 import type { Step } from './world';
+import { numbersFrom } from '../../helpers/numbers';
 
 /**
  * Runs made at random for a world to play, and the cutting down of one that goes wrong to the fewest steps
  * that still do, so that what is printed is a case a person can read.
  */
-
-/** Numbers that follow from a seed: the same seed gives the same numbers, so a run that went wrong can be played again. */
-function numbers(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
-}
 
 export function aStep(random: () => number): Step {
   const pick = random() * 100;
@@ -85,7 +80,7 @@ export async function firstWrongOf(playedFrom: number[], runs: number, playing: 
 }
 
 async function firstWrong(runs: number, seed: number, playing: (steps: Step[]) => Promise<string | null>, aStepOf: (random: () => number) => Step): Promise<string | null> {
-  const random = numbers(seed);
+  const random = numbersFrom(seed);
   for (let run = 0; run < runs; run++) {
     const steps = Array.from({ length: 8 + Math.floor(random() * 40) }, () => aStepOf(random));
     if ((await playing(steps)) === null) continue;

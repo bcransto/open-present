@@ -8,6 +8,7 @@ import type { Elsewhere, Saved } from '../../../src/ui/elsewhere';
 import { Session } from '../../../src/ui/session.svelte';
 import { Settings } from '../../../src/ui/settings.svelte';
 import { measureText } from '../../helpers/editing';
+import { forTeacher } from './this-mac';
 
 /**
  * The session carrying out the rule of saving (`src/saving/rule.ts`), step by step, for what the session adds
@@ -34,9 +35,6 @@ interface Held<T> {
   works(value: T): void;
   fails(error: unknown): void;
 }
-
-/** An error written for the teacher, as the disk's and an add-on's are. */
-const forTeacher = (message: string, advice: string): Error => Object.assign(new Error(message), { advice });
 
 /** The File menu's hands, stood in for: the Save window chooses what the test says, and every write waits to be ended. */
 function hands(window: Session): { choose: FileOnThisMac | null; asked: number; writes: Array<Held<void> & { to: FileOnThisMac; slow(message: string, advice: string): void }> } {

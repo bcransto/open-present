@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { clickPage, pointOnScreen, sheet } from './helpers/page';
+import { clickPage, editor, pointOnScreen, sheet } from './helpers/page';
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 const boxWidth = (page: Page) => dialog(page).getByRole('combobox', { name: 'Width of a new text box' });
-const editor = (page: Page) => page.locator('.op-text-editor');
 /** What a setting's list shows as chosen. */
 const chosen = (page: Page) => boxWidth(page).locator('option:checked');
 const eraserChosen = (page: Page) => dialog(page).getByRole('combobox', { name: 'Size of the eraser' }).locator('option:checked');

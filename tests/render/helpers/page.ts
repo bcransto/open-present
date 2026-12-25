@@ -299,3 +299,44 @@ export async function dropFile(page: Page, at: [x: number, y: number], name: str
     [at, name, type, Array.from(bytes)] as const,
   );
 }
+
+/** Everything drawn on the page from the lesson. */
+export const objects = (page: Page): Locator => page.locator('.op-object[data-object-id]');
+
+/** The handles on what is selected. */
+export const handles = (page: Page): Locator => page.locator('.op-overlay .op-handle');
+
+/** One handle on what is selected, by its name: `top-left`, `right`. */
+export const handle = (page: Page, name: string): Locator => page.locator(`.op-overlay .op-handle[data-handle="${name}"]`);
+
+/** The Ignore Locks button. */
+export const ignoreLocks = (page: Page): Locator => page.getByRole('button', { name: 'Ignore Locks', exact: true });
+
+/** The Arrange controls. */
+export const arrange = (page: Page): Locator => page.getByRole('region', { name: 'Arrange' });
+
+/** What is drawn for an object, by its id. */
+export const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
+
+/** What the top bar says of the lesson beside its name: Edited, Read-only, or nothing. */
+export const lessonState = (page: Page) => page.locator('header .state');
+
+/** The text boxes on the page, not counting one that is being typed in. */
+export const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
+
+/** Clicks at a place on the page, in points. */
+export async function clickAt(page: Page, x: number, y: number): Promise<void> {
+  await page.mouse.click(...(await pointOnScreen(page, x, y)));
+}
+
+/** Strokes of class ink, not counting one that is being drawn. */
+export const classInk = (page: Page) => page.locator('.op-class-ink path:not(.op-ink-drawing)');
+
+/** The text box that is being typed in. */
+export const editor = (page: Page) => page.locator('.op-text-editor');
+
+/** The Library panel. */
+export const library = (page: Page): Locator => page.getByRole('complementary', { name: 'Library' });
+
+/** Shapes saved on the page, not counting one that is being drawn. */
+export const shapes = (page: Page) => page.locator('.op-shape:not(.op-shape-preview)');

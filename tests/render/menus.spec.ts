@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { addText, expectTool, toolButton, undoButton } from './helpers/page';
+import { addText, boxes, expectTool, toolButton, undoButton } from './helpers/page';
 
 /**
  * The menus in the top bar, File and Page, and the Esc key. Esc closes a menu
@@ -10,7 +10,6 @@ import { addText, expectTool, toolButton, undoButton } from './helpers/page';
 
 const opener = (page: Page, name: 'File' | 'Page'): Locator => page.getByRole('button', { name, exact: true });
 const menu = (page: Page, name: 'File' | 'Page'): Locator => page.locator(`#${name.toLowerCase()}-menu`);
-const boxes = (page: Page): Locator => page.locator('.op-text:not(.op-text-editor)');
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');

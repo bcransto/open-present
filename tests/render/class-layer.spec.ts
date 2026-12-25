@@ -4,22 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { InkObject, InkPoint, Lesson, LessonObject, ShapeObject } from '../../src/format';
 import { fakeDisk, readDiskFile, setDisk, writeDiskFile } from './helpers/disk';
-import {
-  counter,
-  dragRow,
-  expectTool,
-  layerGroup,
-  layerRow,
-  layers,
-  openLessonFile,
-  prep,
-  rowsIn,
-  selectRows,
-  sheet,
-  teach,
-  toolButton,
-  undoButton,
-} from './helpers/page';
+import { arrange, classInk, counter, dragOnPage, dragRow, expectTool, layerGroup, layerRow, layers, openLessonFile, prep, rowsIn, selectRows, teach, toolButton, undoButton } from './helpers/page';
 
 /**
  * The class layer: a fourth layer, above Upper, that holds what is made while
@@ -65,29 +50,11 @@ function inkyLesson(strokes: number): Lesson {
   return lesson;
 }
 
-/** A point on screen, from a place on the page in points. */
-async function onScreen(page: Page, x: number, y: number): Promise<[number, number]> {
-  const box = (await sheet(page).boundingBox())!;
-  const scale = box.width / 612;
-  return [box.x + x * scale, box.y + y * scale];
-}
-
-/** Presses at one place on the page, drags to another and lets go. Both are in points. */
-async function dragOnPage(page: Page, from: [number, number], to: [number, number]): Promise<void> {
-  await page.mouse.move(...(await onScreen(page, ...from)));
-  await page.mouse.down();
-  await page.mouse.move(...(await onScreen(page, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 3 });
-  await page.mouse.move(...(await onScreen(page, ...to)), { steps: 3 });
-  await page.mouse.up();
-}
-
 const shapes = (page: Page): Locator => page.locator('.op-shape');
 const permanentInk = (page: Page): Locator => page.locator('.op-ink');
-const classInk = (page: Page): Locator => page.locator('.op-class-ink path:not(.op-ink-drawing)');
 const inkRow = (page: Page): Locator => layerRow(page, 'Class ink');
 const strip = (page: Page): Locator => page.locator('.strip');
 const resetInTheStrip = (page: Page): Locator => strip(page).getByRole('button', { name: 'Reset page for the next class', exact: true });
-const arrange = (page: Page): Locator => page.getByRole('region', { name: 'Arrange' });
 
 /** The lesson as saved to its file now. */
 async function saved(page: Page): Promise<Lesson> {
@@ -101,13 +68,13 @@ const byId = <T extends LessonObject>(lesson: Lesson, id: string): T => lesson.p
 /** Draws a shape while teaching, from one place on the page to another, in points. */
 async function drawInClass(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('u');
-  await dragOnPage(page, from, to);
+  await dragOnPage(page, [from, to]);
 }
 
 /** Draws a stroke of class ink while teaching, from one place on the page to another, in points. */
 async function writeInClass(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('b');
-  await dragOnPage(page, from, to);
+  await dragOnPage(page, [from, to]);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -132,7 +99,7 @@ test.describe('while teaching', () => {
     for (const name of ['Rectangle', 'Ellipse', 'Line']) await expect(kinds.getByRole('button', { name, exact: true })).toBeVisible();
     await kinds.getByRole('button', { name: 'Ellipse', exact: true }).click();
     await expect(kinds.getByRole('button', { name: 'Ellipse', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await dragOnPage(page, [300, 300], [380, 360]);
+    await dragOnPage(page, [[300, 300], [380, 360]]);
     expect(byId<ShapeObject>(await saved(page), 'o2')).toMatchObject({ shape: 'ellipse' });
   });
 
@@ -153,7 +120,7 @@ test.describe('while teaching', () => {
     const before = byId<ShapeObject>(await saved(page), 'o2');
     await page.keyboard.press('v');
     // Up the page. Further down would be past the bottom of the window, where the page scrolls under a drag.
-    await dragOnPage(page, [340, 330], [440, 280]);
+    await dragOnPage(page, [[340, 330], [440, 280]]);
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Move/);
 
     const after = byId<ShapeObject>(await saved(page), 'o2');
@@ -167,12 +134,12 @@ test.describe('while teaching', () => {
     await writeInClass(page, [280, 330], [400, 330]);
     await expect(classInk(page)).toHaveCount(1);
     await page.keyboard.press('e');
-    await dragOnPage(page, [340, 280], [340, 380]);
+    await dragOnPage(page, [[340, 280], [340, 380]]);
     // The stroke is in two parts, either side of where the eraser went through it and the shape.
     await expect(classInk(page)).toHaveCount(2);
     await expect(shapes(page)).toHaveCount(2);
     // And is gone once the eraser has been along it.
-    await dragOnPage(page, [280, 330], [400, 330]);
+    await dragOnPage(page, [[280, 330], [400, 330]]);
     await expect(classInk(page)).toHaveCount(0);
     await expect(shapes(page)).toHaveCount(2);
   });
@@ -230,7 +197,7 @@ test.describe('in Prep, the Layers panel', () => {
 
     // Dragged on the page, as any object is while preparing.
     await page.keyboard.press('Escape');
-    await dragOnPage(page, [340, 330], [360, 350]);
+    await dragOnPage(page, [[340, 330], [360, 350]]);
     expect(byId<ShapeObject>(await saved(page), 'o2').x).toBeCloseTo(320, 0);
 
     await layerRow(page, 'Kept?').getByRole('button', { name: 'Locked', exact: true }).click();
@@ -347,7 +314,7 @@ test.describe('a lesson saved by version 1', () => {
 
     // Saved as it would be in version 2. The strokes are class ink, in the order drawn.
     await page.keyboard.press('b');
-    await dragOnPage(page, [100, 200], [200, 200]);
+    await dragOnPage(page, [[100, 200], [200, 200]]);
     await page.keyboard.press('Meta+s');
     await expect(page.locator('header .state')).toHaveCount(0);
     const json = JSON.parse(strFromU8(unzipSync((await readDiskFile(page, 'Circuits.op'))!)['lesson.json']!));

@@ -4,7 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import { CLIP_TYPE, clipOf, readLessonFile, serializeClip, writeLessonFile } from '../../src/format';
 import type { AssetMap, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { fakeDisk, readDiskFile, writeDiskFile, setDisk } from './helpers/disk';
-import { counter, dragOnPage, lessonName, openLessonFile, pointOnScreen, selectRows, selectedIds, teach, undoButton } from './helpers/page';
+import { clickAt, counter, dragOnPage, element, lessonName, openLessonFile, selectedIds, selectRows, teach, undoButton } from './helpers/page';
 
 /** No files: none of the objects these tests copy needs one. */
 const noFiles: AssetMap = new Map();
@@ -59,7 +59,6 @@ function clipLesson(): Lesson {
  */
 const clipboardKey = (page: Page, key: 'c' | 'x' | 'v'): Promise<void> => page.keyboard.press(`ControlOrMeta+${key}`);
 
-const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
 const objects = (page: Page): Locator => page.locator('.op-object');
 const notice = (page: Page): Locator => page.getByRole('alert');
 
@@ -69,10 +68,6 @@ const placeOf = (page: Page, id: string): Promise<number[]> =>
 
 async function expectAt(page: Page, id: string, place: [number, number]): Promise<void> {
   await expect.poll(() => placeOf(page, id), id).toEqual(place);
-}
-
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await pointOnScreen(page, x, y)));
 }
 
 /** Saves the lesson in the window and reads back what was written. */

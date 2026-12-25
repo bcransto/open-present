@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import type { Lesson } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
-import { dragOnPage, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
+import { dragOnPage, element, openLessonFile, pointOnScreen, selectedIds, teach, undoButton } from './helpers/page';
 
 /**
  * Alignment lines, with the Select tool, while preparing: a drag that comes near to lining up with
@@ -43,7 +43,6 @@ function lesson(): Lesson {
   };
 }
 
-const element = (page: Page, id: string): Locator => page.locator(`[data-object-id="${id}"]`);
 const lines = (page: Page): Locator => page.locator('.op-alignment-lines line');
 
 /** Where an object is drawn from the lesson, in whole points. */

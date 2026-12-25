@@ -1,19 +1,10 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { LessonFormatError, addAsset, assetsOf, isInkObject, readLessonFile, writeLessonFile } from '../../../src/format';
+import { addAsset, assetsOf, isInkObject, readLessonFile, writeLessonFile } from '../../../src/format';
 import type { AssetMap, ImageObject, LessonObject } from '../../../src/format';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { sampleLesson, sampleLessonFile } from '../../helpers/sample';
-
-function errorCode(run: () => unknown): string | undefined {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof LessonFormatError) return error.code;
-    throw error;
-  }
-  return undefined;
-}
+import { errorCode } from '../../helpers/refused';
 
 describe('saving and reopening a lesson', () => {
   it('gives back the same lesson and the same assets', async () => {

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import type { InkObject, InkPoint, Lesson } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
-import { layerRow, openLessonFile, prep, sheet, teach } from './helpers/page';
+import { dragOnPage, layerRow, openLessonFile, pointOnScreen, prep, teach } from './helpers/page';
 
 /**
  * A change to a page redraws only what changed.
@@ -58,22 +58,6 @@ function inkyLesson(): Lesson {
   };
 }
 
-/** A point on screen, from a place on the page in points. */
-async function onScreen(page: Page, x: number, y: number): Promise<[number, number]> {
-  const box = (await sheet(page).boundingBox())!;
-  const scale = box.width / 612;
-  return [box.x + x * scale, box.y + y * scale];
-}
-
-/** Presses at one place on the page, drags to another and lets go. Both are in points. */
-async function dragOnPage(page: Page, from: [number, number], to: [number, number]): Promise<void> {
-  await page.mouse.move(...(await onScreen(page, ...from)));
-  await page.mouse.down();
-  await page.mouse.move(...(await onScreen(page, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 3 });
-  await page.mouse.move(...(await onScreen(page, ...to)), { steps: 3 });
-  await page.mouse.up();
-}
-
 /**
  * Does something, and says what on the page was touched while it was done:
  * the id of each object and each stroke of class ink that was restyled, moved,
@@ -119,16 +103,16 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('while preparing', () => {
   test('dragging a box touches only the box', async ({ page }) => {
-    expect(await touchedBy(page, () => dragOnPage(page, [460, 57], [360, 90]))).toEqual(['o3']);
+    expect(await touchedBy(page, () => dragOnPage(page, [[460, 57], [360, 90]]))).toEqual(['o3']);
   });
 
   test('nudging a box with an arrow touches only the box', async ({ page }) => {
-    await page.mouse.click(...(await onScreen(page, 460, 57)));
+    await page.mouse.click(...(await pointOnScreen(page, 460, 57)));
     expect(await touchedBy(page, () => page.keyboard.press('ArrowRight'))).toEqual(['o3']);
   });
 
   test('holding an arrow down touches only the box, while it is held and when it is let go', async ({ page }) => {
-    await page.mouse.click(...(await onScreen(page, 460, 57)));
+    await page.mouse.click(...(await pointOnScreen(page, 460, 57)));
     expect(
       await touchedBy(page, async () => {
         for (let press = 0; press < 5; press++) await page.keyboard.down('ArrowDown');
@@ -138,18 +122,18 @@ test.describe('while preparing', () => {
   });
 
   test('undoing the drag touches only the box', async ({ page }) => {
-    await dragOnPage(page, [460, 57], [360, 90]);
+    await dragOnPage(page, [[460, 57], [360, 90]]);
     expect(await touchedBy(page, () => page.keyboard.press('Meta+z'))).toEqual(['o3']);
   });
 
   test('selecting another object touches only the two whose outlines change', async ({ page }) => {
-    await page.mouse.click(...(await onScreen(page, 460, 57)));
-    expect(await touchedBy(page, async () => page.mouse.click(...(await onScreen(page, 115, 57))))).toEqual(['o1', 'o3']);
+    await page.mouse.click(...(await pointOnScreen(page, 460, 57)));
+    expect(await touchedBy(page, async () => page.mouse.click(...(await pointOnScreen(page, 115, 57))))).toEqual(['o1', 'o3']);
   });
 
   test('a stroke of the pen touches only the new stroke', async ({ page }) => {
     await page.keyboard.press('b');
-    expect(await touchedBy(page, () => dragOnPage(page, [60, 110], [300, 115]))).toEqual([`o${STROKES + 4}`]);
+    expect(await touchedBy(page, () => dragOnPage(page, [[60, 110], [300, 115]]))).toEqual([`o${STROKES + 4}`]);
   });
 
   test('rubbing through one stroke touches that stroke and the stroke made of what is left beyond the cut, and restacks the objects above them', async ({ page }) => {
@@ -158,14 +142,14 @@ test.describe('while preparing', () => {
     // straight above it, and there is no stacking number between it and the next, so each object above is
     // given a new one: see stacking.ts. Nothing under it is touched, and no class ink.
     const strokes = Array.from({ length: STROKES + 1 }, (_, index) => `o${index + 4}`);
-    expect(await touchedBy(page, () => dragOnPage(page, [100, 126], [100, 139]))).toEqual(strokes);
+    expect(await touchedBy(page, () => dragOnPage(page, [[100, 126], [100, 139]]))).toEqual(strokes);
   });
 
   test('rubbing a stroke right out touches only that stroke', async ({ page }) => {
     await page.keyboard.press('e');
     // With the small eraser, which can be run along the first stroke of permanent ink without reaching the second.
     await page.getByRole('group', { name: 'Eraser size' }).getByRole('button', { name: 'Small' }).click();
-    expect(await touchedBy(page, () => dragOnPage(page, [50, 140], [200, 140]))).toEqual(['o4']);
+    expect(await touchedBy(page, () => dragOnPage(page, [[50, 140], [200, 140]]))).toEqual(['o4']);
   });
 
   test('locking a box by its padlock touches only the box', async ({ page }) => {
@@ -186,21 +170,21 @@ test.describe('while teaching', () => {
 
   test('a stroke of the pen touches only the new stroke', async ({ page }) => {
     await page.keyboard.press('b');
-    expect(await touchedBy(page, () => dragOnPage(page, [60, 110], [300, 115]))).toEqual([`k${STROKES + 1}`]);
+    expect(await touchedBy(page, () => dragOnPage(page, [[60, 110], [300, 115]]))).toEqual([`k${STROKES + 1}`]);
   });
 
   test('rubbing through one stroke touches only that stroke, and the stroke made of what is left beyond the cut', async ({ page }) => {
     await page.keyboard.press('e');
-    expect(await touchedBy(page, () => dragOnPage(page, [370, 126], [370, 139]))).toEqual(['k1', `k${STROKES + 1}`]);
+    expect(await touchedBy(page, () => dragOnPage(page, [[370, 126], [370, 139]]))).toEqual(['k1', `k${STROKES + 1}`]);
   });
 
   test('drawing a shape touches only the new shape', async ({ page }) => {
     await page.keyboard.press('u');
-    expect(await touchedBy(page, () => dragOnPage(page, [200, 95], [310, 130]))).toEqual([`o${STROKES + 4}`]);
+    expect(await touchedBy(page, () => dragOnPage(page, [[200, 95], [310, 130]]))).toEqual([`o${STROKES + 4}`]);
   });
 
   test('tapping a button touches only what it shows', async ({ page }) => {
-    expect(await touchedBy(page, async () => page.mouse.click(...(await onScreen(page, 115, 57))))).toEqual(['o2']);
+    expect(await touchedBy(page, async () => page.mouse.click(...(await pointOnScreen(page, 115, 57))))).toEqual(['o2']);
     await expect(page.locator('.op-text', { hasText: 'The answer' })).toBeVisible();
   });
 
@@ -210,11 +194,11 @@ test.describe('while teaching', () => {
   });
 
   test('dragging a box touches only the box', async ({ page }) => {
-    expect(await touchedBy(page, () => dragOnPage(page, [460, 57], [360, 90]))).toEqual(['o3']);
+    expect(await touchedBy(page, () => dragOnPage(page, [[460, 57], [360, 90]]))).toEqual(['o3']);
   });
 
   test('going back to preparing after a box was dragged touches only it and what starts hidden', async ({ page }) => {
-    await dragOnPage(page, [460, 57], [360, 90]);
+    await dragOnPage(page, [[460, 57], [360, 90]]);
     // The box was moved in class, which is not shown while preparing.
     expect(await touchedBy(page, () => prep(page))).toEqual(['o2', 'o3']);
     expect(await touchedBy(page, () => teach(page))).toEqual(['o2', 'o3']);

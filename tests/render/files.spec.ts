@@ -8,7 +8,7 @@ import type { TextObject } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { sampleLesson } from '../helpers/sample';
 import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies, writeDiskFile } from './helpers/disk';
-import { addText, counter, importPdf, lessonName, openLessonFile, selectRows, sheet } from './helpers/page';
+import { addText, boxes, counter, importPdf, lessonName, lessonState, openLessonFile, selectRows, sheet } from './helpers/page';
 
 const PDF = buildPdf([
   { width: 612, height: 792, gray: 0.9 },
@@ -16,7 +16,6 @@ const PDF = buildPdf([
   { width: 612, height: 1008, gray: 0.3 },
 ]);
 
-const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
 /** The words of the text boxes in a lesson file, or none for bytes that are no lesson yet. */
 const wordsIn = (bytes: Uint8Array): string[] => {
   if (bytes.byteLength === 0) return [];
@@ -31,7 +30,6 @@ async function wordsOnDisk(page: Page, name: string): Promise<string[]> {
     return [];
   }
 }
-const lessonState = (page: Page) => page.locator('header .state');
 const notice = (page: Page) => page.getByRole('alert');
 
 async function fileMenu(page: Page, item: string): Promise<void> {

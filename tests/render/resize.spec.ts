@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { writeLessonFile } from '../../src/format';
 import type { Lesson } from '../../src/format';
 import { fakeDisk } from './helpers/disk';
-import { counter, dragOnPage, openLessonFile, pointOnScreen, scrolledTo, selectRows, selectedIds, teach, undoButton, viewport } from './helpers/page';
+import { clickAt, counter, dragOnPage, handle, handles, ignoreLocks, openLessonFile, pointOnScreen, scrolledTo, selectedIds, selectRows, teach, undoButton, viewport } from './helpers/page';
 import { drawnBoxes } from './helpers/seen';
 
 /**
@@ -49,14 +49,6 @@ function lesson(): Lesson {
       },
     ],
   };
-}
-
-const handles = (page: Page): Locator => page.locator('.op-overlay .op-handle');
-const handle = (page: Page, name: string): Locator => page.locator(`.op-overlay .op-handle[data-handle="${name}"]`);
-const ignoreLocks = (page: Page): Locator => page.getByRole('button', { name: 'Ignore Locks', exact: true });
-
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await pointOnScreen(page, x, y)));
 }
 
 /** Where each handle showing is drawn on the page, by its name, in points to one decimal place. */

@@ -19,7 +19,7 @@ import type { Answer } from '../addons/drive-link/stand-ins';
 import { aStep, firstWrongOf, seeds } from '../saving/runs';
 import { play } from '../saving/world';
 import type { Asked, Lesson, Place, Step, Window } from '../saving/world';
-import { browser, fileOf, handleTo } from './this-mac';
+import { browser, fileOf, forTeacher, handleTo } from './this-mac';
 import type { Disk, MacFile } from './this-mac';
 
 /**
@@ -52,9 +52,6 @@ beforeAll(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
 
 // Time passes only when the test says: the short wait before a lesson is stored, and the long one before a write is said to be slow.
 beforeAll(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
-
-/** An error written for the teacher, as an add-on's are. */
-const forTeacher = (message: string, advice: string): Error => Object.assign(new Error(message), { advice });
 
 /** How many of the browser's own hashings are under way. A hashing ends in a turn of its own, which a test must wait for. */
 let hashing = 0;

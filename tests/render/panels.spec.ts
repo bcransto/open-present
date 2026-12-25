@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { addText, layers, prep, sheet, teach, viewport } from './helpers/page';
+import { addText, layers, library, prep, sheet, teach, viewport } from './helpers/page';
 
 /**
  * Hiding and showing the two panels beside the page, while preparing: the
@@ -10,7 +10,6 @@ import { addText, layers, prep, sheet, teach, viewport } from './helpers/page';
  */
 
 const controls = (page: Page): Locator => page.getByRole('complementary', { name: 'Tool controls' });
-const library = (page: Page): Locator => page.getByRole('complementary', { name: 'Library' });
 /** The button at the edge of a side's panel, which hides it or shows it again. */
 const edgeButton = (page: Page, side: 'left' | 'right'): Locator => page.getByRole('button', { name: `${side === 'left' ? 'Left' : 'Right'} panel` });
 /** How wide the page area is, in screen pixels. */

@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { Lesson, LessonObject } from '../../src/format';
 import { fakeDisk, readDiskFile } from './helpers/disk';
-import { counter, openLessonFile, prep, sheet, teach, undoButton } from './helpers/page';
+import { clickAt, counter, openLessonFile, pointOnScreen, prep, sheet, teach, undoButton } from './helpers/page';
 
 /**
  * Moving things while teaching. A text box or shape that is not locked can be
@@ -45,27 +45,16 @@ function atomLesson(): Lesson {
   };
 }
 
-/** A point on screen, from a place on the page in points. */
-async function onScreen(page: Page, x: number, y: number): Promise<[number, number]> {
-  const box = (await sheet(page).boundingBox())!;
-  const scale = box.width / 612;
-  return [box.x + x * scale, box.y + y * scale];
-}
-
-async function clickAt(page: Page, x: number, y: number): Promise<void> {
-  await page.mouse.click(...(await onScreen(page, x, y)));
-}
-
 /**
  * Presses at one place on the page, drags to another and lets go. Both are in points.
  *
  * @param release `false` leaves the button held down at the end
  */
 async function dragOnPage(page: Page, from: [number, number], to: [number, number], release = true): Promise<void> {
-  await page.mouse.move(...(await onScreen(page, ...from)));
+  await page.mouse.move(...(await pointOnScreen(page, ...from)));
   await page.mouse.down();
-  await page.mouse.move(...(await onScreen(page, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 3 });
-  await page.mouse.move(...(await onScreen(page, ...to)), { steps: 3 });
+  await page.mouse.move(...(await pointOnScreen(page, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 3 });
+  await page.mouse.move(...(await pointOnScreen(page, ...to)), { steps: 3 });
   if (release) await page.mouse.up();
 }
 
@@ -301,7 +290,7 @@ test.describe('a small button prepared near the page’s edge, in a group with i
     // The answer's words begin 8 points in, so the group has hardly anywhere to go to the left.
     const moved = (await savedMove(page, 'o1', 'Grouped')) as [number, number] | undefined;
     expect(moved?.[0] ?? 0).toBeGreaterThan(-60);
-    await page.mouse.click(...(await onScreen(page, 318 + (moved?.[0] ?? 0), 118)));
+    await page.mouse.click(...(await pointOnScreen(page, 318 + (moved?.[0] ?? 0), 118)));
     await expect(page.locator('[data-object-id="o2"]')).toBeVisible();
     // The middle of its words is on the page, as far in as it was prepared, which was less than thirty points.
     const box = (await sheet(page).boundingBox())!;
@@ -312,7 +301,7 @@ test.describe('a small button prepared near the page’s edge, in a group with i
 
   test('with its answer shown by a tap, is held by the answer, which can then be picked up', async ({ page }) => {
     await teachThese(page, [button(300), answer(40, true)]);
-    await page.mouse.click(...(await onScreen(page, 318, 118)));
+    await page.mouse.click(...(await pointOnScreen(page, 318, 118)));
     await expect(page.locator('[data-object-id="o2"]')).toBeVisible();
     await dragOnPage(page, [330, 130], [-900, 130]);
     const moved = (await savedMove(page, 'o1', 'Grouped')) as [number, number];
@@ -612,7 +601,7 @@ test.describe('Reset Lesson, in the File menu', () => {
   test('chosen while a text box is being typed in, keeps what was typed as a step of its own, before the reset', async ({ page }) => {
     await prep(page);
     await page.keyboard.press('t');
-    await page.mouse.click(...(await onScreen(page, 300, 500)));
+    await page.mouse.click(...(await pointOnScreen(page, 300, 500)));
     await page.keyboard.type('Hello');
 
     page.once('dialog', (dialog) => void dialog.accept());

@@ -5,6 +5,7 @@ import { CROP_HANDLES, LessonDocument, blankLesson, boundsOf, cropDragged, cropH
 import type { CropHandle, CropSides } from '../../../src/model';
 import { turnedAbout } from '../../../src/model/geometry';
 import { measureText, run } from '../../helpers/editing';
+import { numbersFrom } from '../../helpers/numbers';
 
 /** A picture 200 points by 150. Cropped, it is the box of what shows. */
 const picture: ImageObject = { id: 'o1', type: 'image', layer: 'middle', z: 0, x: 240, y: 260, width: 200, height: 150, asset: 'assets/0a1b2c.png' };
@@ -252,8 +253,7 @@ describe('a crop that is changed again', () => {
   });
 
   it('after it was resized moves what shows by no more than the rounding can, however many crops follow', () => {
-    let seed = 11;
-    const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const random = numbersFrom(11);
     const hundredths = (value: number): number => Math.round(value * 100) / 100;
     for (let turn = 0; turn < 4000; turn++) {
       const rotation = turn % 2 === 0 ? undefined : hundredths(random() * 359);
@@ -278,8 +278,7 @@ describe('a crop that is changed again', () => {
 
   it('does not drift: after hundreds of crops of pictures at all angles, each is back where it began', () => {
     // The same numbers every time, so that a failure can be looked at.
-    let seed = 7;
-    const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const random = numbersFrom(7);
     for (const rotation of [0, 30, 45, 90, 150, 187.53, 210, 300, 330, 359.99]) {
       for (const [width, height] of [[200, 150], [199.99, 33.33], [540, 360.01]] as const) {
         const start = with_({ x: 1500, y: 1500, width, height, rotation: rotation || undefined, ...(random() < 0.5 && { flipHorizontal: true }) });
