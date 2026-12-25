@@ -8,7 +8,7 @@ import { sampleLesson } from '../helpers/sample';
 import { diskCalls, fakeDisk, readDiskFile, storedCopies } from './helpers/disk';
 import { throughFakeGoogle } from './helpers/google';
 import type { StandIn } from './helpers/google';
-import { addText, lessonName } from './helpers/page';
+import { addText, lessonName, sheet } from './helpers/page';
 
 /**
  * Lessons kept in Google Drive by the Drive add-on, as a teacher opens and saves them, in the real app, against a
@@ -94,6 +94,14 @@ function questions(page: Page): { asked: string[]; answers: Array<boolean | stri
     else void dialog.accept(answer === true ? undefined : answer);
   });
   return { asked, answers };
+}
+
+/** Begins a text box at a point on the page and types into it, and leaves it being typed in: the words are not in the lesson yet. */
+async function typeAndLeaveOpen(page: Page, x: number, y: number, words: string): Promise<void> {
+  await page.keyboard.press('t');
+  await sheet(page).click({ position: { x, y } });
+  await page.keyboard.type(words);
+  await expect(page.locator('.op-text-editor')).toHaveCount(1);
 }
 
 /** The address Drive opens the app with, when the teacher chooses Open with > OpenPresent on a file. */
@@ -440,6 +448,17 @@ test.describe('Save on a lesson opened from Google Drive', () => {
     expect(Buffer.from((await readDiskFile(page, 'Cells.op'))!).equals(Buffer.from(versions(id)[1]!))).toBe(true);
   });
 
+  test('takes in the words still being typed in a text box, and sends them', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await typeAndLeaveOpen(page, 200, 300, 'Still typing');
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Still typing']);
+    expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'Still typing']);
+  });
+
   test('with nothing changed sends the bytes Drive held', async ({ page }) => {
     const id = inDrive('Cells.op');
     await openLinked(page, id);
@@ -767,6 +786,34 @@ test.describe('File > Save to Google Drive', () => {
     await expect(notice(page)).toHaveText('“Forces.op” is saved in Google Drive, in “Science”.');
     expect(google.named('Forces.op', science)).toHaveLength(1);
     expect(await diskCalls(page)).toEqual([]);
+  });
+
+  test('as Save does it, takes in the words still being typed in a text box, and they are in the file made', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    asked.answers.push('Forces');
+    // Signed in already, so that the page does not go to Google with the text box open.
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await typeAndLeaveOpen(page, 200, 300, 'Still typing');
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText('“Forces.op” is saved in Google Drive, in “Science”.');
+    expect(wordsIn(versions(google.named('Forces.op', science)[0]!.id)[0]!)).toEqual(['Still typing']);
+  });
+
+  test('with its name not given, takes in the words still being typed all the same, so the lesson is marked as changed', async ({ page }) => {
+    questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await typeAndLeaveOpen(page, 200, 300, 'Still typing');
+
+    await page.keyboard.press('Meta+s');
+    await expect(page.locator('.op-text-editor')).toHaveCount(0);
+    await expect(boxes(page)).toHaveText('Still typing');
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(google.count('start')).toBe(0);
   });
 
   test('gives the file a lesson’s name whatever is typed: one ending, and nothing a file name cannot hold', async ({ page }) => {

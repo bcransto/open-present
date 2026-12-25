@@ -217,6 +217,23 @@ test.describe('saving', () => {
     const saved = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!);
     expect(saved.lesson.pages[0]!.objects).toMatchObject([{ text: 'Still typing' }]);
   });
+
+  test('saving to the lesson’s own file while a text box is being typed in saves that box too', async ({ page }) => {
+    await addText(page, 200, 150, 'First');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+
+    // This save asks nothing, so nothing but the save itself takes in what is being typed.
+    await page.keyboard.press('t');
+    await sheet(page).click({ position: { x: 200, y: 400 } });
+    await page.keyboard.type('Still typing');
+    await page.keyboard.press('Meta+s');
+
+    await expect(boxes(page)).toHaveText(['First', 'Still typing']);
+    await expect(lessonState(page)).toHaveCount(0);
+    const saved = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!);
+    expect(saved.lesson.pages[0]!.objects).toMatchObject([{ text: 'First' }, { text: 'Still typing' }]);
+  });
 });
 
 test.describe('opening', () => {
