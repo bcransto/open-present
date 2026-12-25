@@ -703,38 +703,40 @@ has agreed. Clearing the browser's data by hand clears it all the same, so
 **Export** on the Settings screen is the way to keep a copy of the settings.
 
 **Add-ons.** An add-on is an extra for one setup or another, and the app is whole without it. Each
-is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may use
-the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to
+is a folder in `src/addons/`, and nothing outside that folder knows what is in it. An add-on may
+use the app as its own buttons do, keep a lesson somewhere of its own that Save then saves it to
 (`src/ui/elsewhere.ts`), offer to keep a lesson that is kept nowhere yet, which Save then uses in
-place of asking for a file on this Mac, put items in the File menu and take them out again, and add settings of its own to the
-Settings screen while it is on, and offer a place other than this Mac to keep the settings in too,
-which the Settings screen then offers the teacher to turn on, and that is all it is given. An
-add-on is off until it is turned on: in a browser where it could work, the File menu has an item
-for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Until then nothing of
-it is fetched or run, and in a browser where it could not work it is not offered. Google Drive's
-add-on is of another kind, asked for by the page's address: opening a lesson from Drive turns it
-on, which is remembered on this Mac, and until then the File menu has nothing for it. Once on, the
-menu has **Turn Off Google Drive**. Turned off, it keeps no lesson: a lesson from Drive that is in
-the window is then saved as a lesson kept nowhere is, its link is taken out of the address, and it
-is its Drive file's again when the add-on is next on. A lesson that an add-on keeps says for itself
-where it is kept, in what the browser stores of it, and only the add-on that wrote that reads it.
-A window opened for an add-on's lesson, as by a link, shows that lesson. If a window that has gone
-left that very lesson with changes, a window newly opened for it takes it up, changes and all: a
-teacher whose Mac restarted, and who opens the lesson from Drive again, finds their unsaved work
-in it, and is told what it is, that Drive's copy may be newer, and that Save will ask before
-replacing it. Only a window newly opened does so. A window that already had the lesson, and is
-only reloaded, takes up nothing: it shows the lesson as it was saved. Nor does a tab that already
-had the app open, and then has the lesson's link pasted into its address: it has been a window of
-the app's before, and shows the lesson as Drive has it. Any other lesson that another window left waits for a window
-opened plainly. Add-ons start once
-the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
-for good, delete its folder and its lines in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
-Epson projector, which is for one classroom's setup, and one for lessons kept in Google Drive.
+place of asking for a file on this Mac, put items in the File menu and take them out again, and
+add settings of its own to the Settings screen while it is on, and offer a place other than this
+Mac to keep the settings in too, which the Settings screen then offers the teacher to turn on, and
+that is all it is given. An add-on is off until it is turned on: in a browser where it could work,
+the File menu has an item for it, such as **Turn On Epson Pens**, and that is remembered on this
+Mac. Until then nothing of it is fetched or run, and in a browser where it could not work it is
+not offered. Google Drive's add-on is of another kind, asked for by the page's address: opening a
+lesson from Drive turns it on, which is remembered on this Mac, and until then the File menu has
+nothing for it. Once on, the menu has **Turn Off Google Drive**. Turned off, it keeps no lesson: a
+lesson from Drive that is in the window is then saved as a lesson kept nowhere is, its link is
+taken out of the address, and it is its Drive file's again when the add-on is next on. A lesson
+that an add-on keeps says for itself where it is kept, in what the browser stores of it, and only
+the add-on that wrote that reads it. A window opened for an add-on's lesson, as by a link, shows
+that lesson. If a window that has gone left that very lesson with changes, a window newly opened
+for it takes it up, changes and all: a teacher whose Mac restarted, and who opens the lesson from
+Drive again, finds their unsaved work in it, and is told what it is, that Drive's copy may be
+newer, and that Save will ask before replacing it. Only a window newly opened does so. A window
+that already had the lesson, and is only reloaded, takes up nothing: it shows the lesson as it was
+saved. Nor does a tab that already had the app open, and then has the lesson's link pasted into
+its address: it has been a window of the app's before, and shows the lesson as Drive has it. Any
+other lesson that another window left waits for a window opened plainly. Add-ons start once the
+window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To
+take one out for good, delete its folder and its lines in `src/addons/index.ts`. There are two
+add-ons so far: one for the pens of an Epson projector, which is for one classroom's setup, and
+one for lessons kept in Google Drive.
 
 **Lessons in Google Drive.** For a school that keeps its lessons in Google Drive. A lesson is
-opened straight from Drive in the browser and Save sends it back to the same Drive file. Nothing of
-it is kept on the Mac, and Google Drive for desktop is not needed. The add-on that does it is turned
-on the first time a lesson is opened from Drive in a browser, so anyone who never does never meets it.
+opened straight from Drive in the browser and Save sends it back to the same Drive file. Nothing
+of it is kept on the Mac, and Google Drive for desktop is not needed. The add-on that does it is
+turned on the first time a lesson is opened from Drive in a browser, so anyone who never does
+never meets it.
 
 - **Opening.** In Google Drive, right-click a lesson and choose **Open with > OpenPresent**. That
   needs the OpenPresent app installed from the Google Workspace Marketplace for the account. Drive
@@ -748,26 +750,36 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   its name, and then for a folder in Google's window, and makes the file in that folder. From then
   on Save sends the lesson to that file. Save pressed again while the file is still being made
   asks for no second name and makes no second file: it waits, and then saves into the file that
-  was made. **File > Save to Google Drive…** does the same for any lesson, as a new file. **Save As** keeps a lesson on this Mac, as ever. A lesson takes the name
-  typed only once it is saved under it, in Drive or on this Mac: a save that is refused or fails
-  leaves the lesson with the name it had, not saved, and kept where it was. The notice of a save
-  that failed says what happened, and what the teacher can do about it. If another lesson is in
-  the window by the time a slow save fails, only what happened is said, since the advice would be
-  about the wrong lesson. A save marks as saved
-  what it wrote and no more. Words typed while it is under way are still marked Edited when it is
-  done, and are in the next save. A new lesson put in the window meanwhile is left alone: it is
-  not called by the file's name, and the file is not made its own. A save is of the lesson that
-  was in the window when Save was pressed, and to the place it was pressed for. Two saves to one
-  file never overlap: Save pressed while a save is under way is made after it, once however many
-  times it is pressed, and takes in what was changed meanwhile. Words in a text box that is being
-  typed in are taken into the lesson when Save is pressed, and the box is closed then. A box begun
-  after that is not closed by a save that waited: its words are in the next save. If by then another lesson is in the
-  window, or the lesson has been saved somewhere else, the save that waited is dropped, and
-  nothing is written. A save to another place does not wait, so a lesson can be saved on this Mac
-  while a save to Drive is stuck. A file on this Mac is one place however it was reached: chosen
-  again with Save As, opened again, or chosen for a new lesson while the lesson before is still
-  being written to it, a save to it waits for the save to it that is under way, and the later
-  press is the later write.
+  was made. **File > Save to Google Drive…** does the same for any lesson, as a new file. **Save
+  As** keeps a lesson on this Mac, as ever.
+- **The rule of saving.** What is written where, and what the window then says, is one rule in one
+  place, `src/saving/rule.ts`, for files on this Mac and for an add-on's places alike. It reaches
+  no screen, no disk and no Drive: it is told what happened and answers with what is to be done,
+  and the session, the File menu and the add-on only carry that out. Its contract is written at
+  its head, and a test plays it through twenty thousand runs made at random and checks the
+  contract after every step (`tests/unit/saving`). The real session is played in the same way
+  (`tests/unit/ui/session-saving.test.ts`). What it comes to for a teacher: a save is of the
+  lesson that was in the window when it was pressed, and to the place it was pressed for. Writes
+  to one place never overlap, whichever lessons they are of: Save pressed while a save is under
+  way is made after it, once however many times it is pressed, and writes the lesson as it is by
+  then. A save to another place does not wait, so a lesson can be saved on this Mac while a save
+  to Drive is stuck. One place reached twice is one place: a file chosen again with Save As or
+  opened again, and a Drive file opened again. A lesson takes a new place and its name only once
+  the save there has worked, and it is kept where the teacher last chose: a Save As that finishes
+  late does not undo one pressed after it, and a plain Save that finishes late does not take the
+  lesson back. A save that fails leaves the lesson with the name it had, not saved, and kept where
+  it was. A save marks as saved what it wrote and no more: words typed while it is under way are
+  still marked Edited when it is done. Words in a text box that is being typed in are taken into
+  the lesson when Save is pressed, and the box is closed then; a box begun after that is not
+  closed by a save that waited. Save on a lesson that is kept nowhere, and is still being written
+  to the first place chosen for it, goes into that place and asks nothing more. If another lesson
+  is in the window by the time a save's turn comes, that save is dropped: the new lesson is never
+  written over the old one's file, nor called by its name. A Save that waits for the place the
+  lesson was kept in is dropped once a later Save As has worked; if that Save As fails or is
+  closed, the Save is made. The notice of a save that failed says what happened and what the
+  teacher can do. It goes when a save to that place works, when a save anywhere else that was
+  pressed after it works, and when that lesson leaves the window. If another lesson is in the
+  window by the time a slow save fails, only what happened is said.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for
@@ -807,10 +819,10 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   not saved without asking, and is asked about once. If the teacher keeps them, the address goes
   back to the lesson that is in the window, so a reload asks nothing again, and if that lesson is
   kept nowhere yet the teacher is told that Save will keep it as a new file. The lesson from Drive
-  waits, and **File > Open Linked Lesson** opens it when they are ready, as once the lesson in
-  the window is saved on this Mac. The item is in the menu only while a lesson waits. It goes once a lesson from Drive is
-  opened in the window, or the lesson in the window is itself saved to Drive, since the address
-  then names that file.
+  waits, and **File > Open Linked Lesson** opens it when they are ready, as once the lesson in the
+  window is saved on this Mac. The item is in the menu only while a lesson waits. It goes once a
+  lesson from Drive is opened in the window, or the lesson in the window is itself saved to Drive,
+  since the address then names that file.
 - **Reloading.** A reload opens the lesson from Drive again. One with changes that were not saved
   comes back with them, still the Drive file's. The lesson says which file it is the lesson of, and
   at which saving of it, in what the browser stores of the lesson itself. Nothing else is taken as
