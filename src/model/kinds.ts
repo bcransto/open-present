@@ -28,8 +28,15 @@ interface Kind<T extends KnownObject> {
   move(object: T, dx: number, dy: number): ObjectPatch;
   /** Whether one can be given a tap action, which shows or hides other objects. */
   canHaveTapAction: boolean;
-  /** Whether a drag while teaching picks one up, to move it for the class. */
-  movesInClass: boolean;
+  /**
+   * For a kind that a drag while teaching picks up, to move it for the class: the point one is taken hold of
+   * by, before it is turned. It is well inside what a press takes of it, so a press there takes it: the middle
+   * of what it is picked up by, for a kind that is drawn there. See `gripOf`. `null` for a kind that is not
+   * picked up while teaching.
+   *
+   * @param hold the part of its box it is picked up by, as `held` gives it
+   */
+  gripInClass: ((object: T, hold: Bounds) => Point) | null;
   /**
    * The fill and outline one is painted with, for a kind that has them, which
    * the Shape controls then set. `null` for a kind that is not painted so.
@@ -50,13 +57,6 @@ interface Kind<T extends KnownObject> {
    * the one measuring of a text box, which is laid out to be measured.
    */
   held(object: T, page: Page, measureText: TextMeasurer): Held;
-  /**
-   * A point of one that a press there is sure to take, before it is turned: the middle of what it is picked up
-   * by, for a kind that is drawn there. See `gripOf`.
-   *
-   * @param hold the part of its box it is picked up by, as `held` gives it
-   */
-  grip(object: T, hold: Bounds): Point;
   /**
    * How far one's box is turned, in degrees clockwise: its saved angle. 0 for
    * a kind that keeps none, because it is turned by moving its points, which
@@ -366,12 +366,11 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     position: (object) => [object.x, object.y],
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
-    movesInClass: true,
     // Its words have a colour of their own, set with its formatting.
     paint: () => null,
     box: (object, page, measureText) => textHeld(object, page, measureText).box,
     held: textHeld,
-    grip: (_object, hold) => middleOfBox(hold),
+    gripInClass: (_object, hold) => middleOfBox(hold),
     rotation: (object) => object.rotation ?? 0,
     // Its height is measured, not saved. About its corner, a box whose words change stays where it is.
     pivot: 'corner',
@@ -397,12 +396,11 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     position: (object) => [object.x, object.y],
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
-    movesInClass: true,
     paint: paintIn,
     // Where the shape is, without the half of its outline that lies outside that.
     box: (object) => shapeBounds(object),
     held: (object) => whole(shapeBounds(object)),
-    grip: (_object, hold) => middleOfBox(hold),
+    gripInClass: (_object, hold) => middleOfBox(hold),
     // Never on a line, which the format refuses.
     rotation: (object) => object.rotation ?? 0,
     pivot: 'corner',
@@ -445,13 +443,11 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     move: (object, dx, dy) => ({ points: object.points.map(([x, y, pressure]) => inkPoint(x + dx, y + dy, pressure)) }),
     canHaveTapAction: false,
     // A drag over ink while teaching goes to what is underneath it.
-    movesInClass: false,
+    gripInClass: null,
     // A stroke has the pen's colour and width, which are what it was drawn with.
     paint: () => null,
     box: (object) => inkBounds(object.points, object.width),
     held: (object) => whole(inkBounds(object.points, object.width)),
-    // A stroke need not pass through the middle of its box. It is never picked up by a press while teaching, which is all that asks.
-    grip: (_object, hold) => middleOfBox(hold),
     // Never on class ink, which the format refuses.
     rotation: (object) => object.rotation ?? 0,
     // A stroke has no corner of its own, and its box is known exactly from its points.
@@ -483,11 +479,10 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     position: (object) => [object.x, object.y],
     move: (object, dx, dy) => ({ x: toHundredths(object.x + dx), y: toHundredths(object.y + dy) }),
     canHaveTapAction: true,
-    movesInClass: true,
     paint: () => null,
     box: (object) => ({ left: object.x, top: object.y, width: object.width, height: object.height }),
     held: (object) => whole({ left: object.x, top: object.y, width: object.width, height: object.height }),
-    grip: (_object, hold) => middleOfBox(hold),
+    gripInClass: (_object, hold) => middleOfBox(hold),
     rotation: (object) => object.rotation ?? 0,
     pivot: 'corner',
     frame: (object) => ({ x: object.x, y: object.y, width: object.width, height: object.height }),
@@ -559,13 +554,12 @@ const KINDS: { [T in ObjectType]: Kind<Extract<KnownObject, { type: T }>> } = {
     },
     move: (object, dx, dy) => ({ points: object.points.map(([x, y]) => corner(x + dx, y + dy)) }),
     canHaveTapAction: true,
-    movesInClass: true,
     paint: paintIn,
     // Where the polygon is, without the half of its outline that lies outside that.
     box: (object) => polygonBounds(object.points),
     held: (object) => whole(polygonBounds(object.points)),
     // Only the drawn polygon takes a press, and the middle of its box can be in a hollow of it, or on its outline.
-    grip: (object) => insidePolygon(object.points),
+    gripInClass: (object) => insidePolygon(object.points),
     rotation: (object) => object.rotation ?? 0,
     // The box around its corners is known exactly from them, so about its middle a turn changes the angle and nothing else.
     pivot: 'middle',
@@ -637,7 +631,7 @@ export function canHaveTapAction(object: LessonObject): boolean {
 
 /** True if a drag while teaching picks up this kind of object. Not ink, and not a kind from a newer build. */
 export function movesInClass(object: LessonObject): boolean {
-  return isKnownObject(object) && kindOf(object).movesInClass;
+  return isKnownObject(object) && kindOf(object).gripInClass !== null;
 }
 
 /**
@@ -718,12 +712,12 @@ export function holdOf(object: LessonObject, page: Page, measureText: TextMeasur
  * words. So this is the middle of what it is picked up by, which its kind says, and for a polygon a point
  * well inside it. A press there takes the object, unless what it is picked up by has no size at all, as a
  * text box with no words has none. A drag while teaching keeps it on the page: see `limitMoveInClass`.
- * `null` for a kind of object from a newer build.
+ * `null` for a kind that is not picked up while teaching, and for a kind of object from a newer build.
  */
 export function gripOf(object: LessonObject, page: Page, measureText: TextMeasurer): Point | null {
   const held = holdOf(object, page, measureText);
-  if (!held || !isKnownObject(object)) return null;
-  const grip = kindOf(object).grip(object, held.box);
+  const grip = held && isKnownObject(object) ? (kindOf(object).gripInClass?.(object, held.box) ?? null) : null;
+  if (!held || !grip) return null;
   return held.rotation === 0 ? grip : turnedAbout(grip, held.about, held.rotation);
 }
 

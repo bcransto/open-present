@@ -255,9 +255,9 @@ describe('the point an object is taken hold of by', () => {
   const page: Page = { id: 'p1', size: [612, 792], background: null, objects: [] };
   const grip = (object: LessonObject) => gripOf(object, page, measureText);
 
-  it('is the middle of the box of a rectangle, an ellipse, a line, a picture and ink', async () => {
-    const { shape, line, ink } = await oneOfEach();
-    for (const object of [shape, { ...shape, shape: 'ellipse' } as LessonObject, line, ink, picture]) {
+  it('is the middle of the box of a rectangle, an ellipse, a line and a picture', async () => {
+    const { shape, line } = await oneOfEach();
+    for (const object of [shape, { ...shape, shape: 'ellipse' } as LessonObject, line, picture]) {
       const box = boundsOf(object, page, measureText)!;
       expect(grip(object), objectKind(object)).toEqual([box.left + box.width / 2, box.top + box.height / 2]);
     }
@@ -279,6 +279,11 @@ describe('the point an object is taken hold of by', () => {
   it('is a point well inside a polygon, where the middle of its box is on its edge or outside it', () => {
     // The middle of the triangle's box, (140, 135), is on its long side. This is 37.5 points from every side.
     expect(grip(triangle)).toEqual([102.5, 153.75]);
+  });
+
+  it('is nothing for ink, which is not picked up while teaching', async () => {
+    const { ink } = await oneOfEach();
+    expect(grip(ink)).toBeNull();
   });
 
   it('is nothing for a kind from a newer build', () => {
