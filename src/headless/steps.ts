@@ -29,13 +29,11 @@ import {
   fileForItem,
   frameOf,
   handlesOf,
-  hasAction,
   hugWidth,
   isBlank,
   eraserRefused,
   isClassInk,
   isLocked,
-  isShown,
   itemFileName,
   itemNameOf,
   keepsProportions,
@@ -53,6 +51,7 @@ import {
   tapTargets,
   textStyleOf,
   textStyleRefused,
+  whyNoTap,
 } from '../model';
 import type {
   Alignment,
@@ -65,6 +64,7 @@ import type {
   LessonDocument,
   Locks,
   NewCopyId,
+  NoTap,
   Orientation,
   Paint,
   PenStyle,
@@ -1221,19 +1221,25 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
   };
 }
 
+/** What is said of a tap that would do nothing, for each reason the model's rule gives. */
+const NO_TAP: Record<NoTap, (id: string) => string> = {
+  'no-action': (id) => `"${id}" is not a button: tapping it shows and hides nothing.`,
+  hidden: (id) => `"${id}" is hidden at that point, so it cannot be tapped.`,
+};
+
 /**
  * What is showing while teaching once these objects have been tapped, in
- * order, from how the lesson starts. Each has to be a button that could be
- * tapped at that moment: in the lesson, with something to show or hide, and
- * not itself hidden.
+ * order, from how the lesson starts. Each has to be in the lesson, and a tap
+ * on it has to do something at that moment, by the rule the app's own tap
+ * goes by: `whyNoTap`.
  */
 export function shownAfterTaps(lesson: Lesson, ids: readonly string[]): Shown {
   let shown: Shown = AS_CLASS_STARTS;
   for (const id of ids) {
     const tapped = lesson.pages.flatMap((page) => page.objects).find((object) => object.id === id);
     if (!tapped) throw new CommandError(`There is no object "${id}" in this lesson.`);
-    if (!hasAction(tapped)) throw new CommandError(`"${id}" is not a button: tapping it shows and hides nothing.`);
-    if (!isShown(shown, tapped)) throw new CommandError(`"${id}" is hidden at that point, so it cannot be tapped.`);
+    const why = whyNoTap(shown, tapped);
+    if (why !== null) throw new CommandError(NO_TAP[why](id));
     shown = afterTap(shown, lesson, tapped);
   }
   return shown;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateObject } from '../../../src/format';
 import type { Lesson, LessonObject } from '../../../src/format';
-import { afterTap, hasAction, isShown, tapTargets, withTapTarget } from '../../../src/model';
+import { afterTap, hasAction, isShown, tapTargets, whyNoTap, withTapTarget } from '../../../src/model';
 import type { Shown } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
 
@@ -35,6 +35,24 @@ describe('isShown', () => {
     expect(isShown(nothingTapped, button)).toBe(true);
     expect(isShown(new Map([['o1', true]]), text)).toBe(true);
     expect(isShown(new Map([['o2', false]]), button)).toBe(false);
+  });
+});
+
+describe('a tap while teaching', () => {
+  // The one rule, which the app's tap and the command line's `--tap` both go by.
+  it('does something only on an object that has something to show or hide, and is itself showing', () => {
+    const { text, button } = parts();
+    expect(whyNoTap(nothingTapped, button)).toBeNull();
+    expect(whyNoTap(nothingTapped, text)).toBe('no-action');
+    expect(whyNoTap(new Map([['o2', false]]), button)).toBe('hidden');
+    // What it lacks first is an action: a hidden object with none is not a button at all.
+    expect(whyNoTap(new Map([['o1', false]]), text)).toBe('no-action');
+  });
+
+  it('on a button that is hidden changes nothing, as on an object with no action', () => {
+    const { lesson, button } = parts();
+    const hidden: Shown = new Map([['o2', false]]);
+    expect(afterTap(hidden, lesson, button)).toBe(hidden);
   });
 });
 

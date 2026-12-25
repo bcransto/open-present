@@ -30,7 +30,6 @@ import {
   edit,
   findObject,
   groupedWith,
-  hasAction,
   hiddenOn,
   inkStyleOf,
   isSideCount,
@@ -43,6 +42,7 @@ import {
   toBeCentred,
   toBeGrouped,
   wholeGroups,
+  whyNoTap,
 } from '../model';
 import type {
   Alignment,
@@ -725,11 +725,13 @@ export class Session implements Workspace {
     return this.#mode === 'teach' ? hiddenOn(this.page, this.#shown) : new Set();
   }
 
+  /** True if a tap on this object on the page in view does something: only while teaching, and then as the model's rule says. */
   canTap(objectId: string): boolean {
     const object = findObject(this.page, objectId);
-    return this.#mode === 'teach' && object !== undefined && hasAction(object);
+    return this.#mode === 'teach' && object !== undefined && whyNoTap(this.#shown, object) === null;
   }
 
+  /** Taps an object on the page in view, while teaching. What that shows and hides is the model's to say. */
   tap(objectId: string): void {
     const object = findObject(this.page, objectId);
     if (this.#mode === 'teach' && object) this.#shown = afterTap(this.#shown, this.lesson, object);

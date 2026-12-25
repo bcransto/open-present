@@ -1,6 +1,6 @@
 import { isInkObject } from '../format';
 import type { InkObject, LayerName, Lesson, LessonObject, Page } from '../format';
-import { tapTargets } from './actions';
+import { hasAction, tapTargets } from './actions';
 import type { TextMeasurer } from './geometry';
 import { gripOf, movesInClass } from './kinds';
 import { isLocked } from './locks';
@@ -120,14 +120,29 @@ export function hiddenOn(page: Page, shown: Shown): Set<string> {
   return new Set(page.objects.filter((object) => !isShown(shown, object)).map((object) => object.id));
 }
 
+/** Why a tap on an object does nothing while teaching: it has nothing to show or hide, or it is itself hidden. */
+export type NoTap = 'no-action' | 'hidden';
+
+/**
+ * The rule of a tap while teaching: why a tap on this object does nothing, or
+ * `null` if it does something. Only a button can be tapped, which is an
+ * object with something to show or hide, and only while it is itself showing.
+ * The app's tap and the command line's go by this one rule, and `afterTap`
+ * keeps it, so neither can come to tap what the other would not.
+ */
+export function whyNoTap(shown: Shown, object: LessonObject): NoTap | null {
+  if (!hasAction(object)) return 'no-action';
+  return isShown(shown, object) ? null : 'hidden';
+}
+
 /**
  * What is showing after an object is tapped: each of its targets that was
  * hidden is shown, and each that was showing is hidden. Targets that no longer
- * exist are passed over.
+ * exist are passed over. Nothing changes if the tap does nothing: `whyNoTap`.
  */
 export function afterTap(shown: Shown, lesson: Lesson, tapped: LessonObject): Shown {
+  if (whyNoTap(shown, tapped) !== null) return shown;
   const wanted = new Set(tapTargets(tapped));
-  if (wanted.size === 0) return shown;
   const next = new Map(shown);
   for (const page of lesson.pages) {
     for (const object of page.objects) {
