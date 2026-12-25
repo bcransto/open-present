@@ -91,6 +91,16 @@ describe('a lesson kept in a Drive file', () => {
     expect(fileKept(all)).toEqual(FILE);
   });
 
+  it('offered for one file and then for another, signs in again for the one in hand, with one item in the menu', async () => {
+    const { all, lesson } = kept();
+    lesson.offerSignInAgain('file-9');
+    lesson.offerSignInAgain('file-1');
+    expect(all.items).toHaveLength(1);
+    all.session.isDirty = false;
+    await all.items[0]!.run();
+    expect(JSON.parse(new URL(all.tab.left[0]!).searchParams.get('state')!)).toEqual({ nonce: 'a-nonce', driveId: 'file-1' });
+  });
+
   it('that Drive fails to save for another reason is not offered it', async () => {
     const { all, save } = kept(answer(500, { error: { message: 'Backend Error' } }));
     await refused(save());

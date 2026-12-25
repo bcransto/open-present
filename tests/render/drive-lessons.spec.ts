@@ -752,6 +752,34 @@ test.describe('a lesson whose Drive file is not there for the account signed in,
   });
 });
 
+test.describe('Sign In to Google Again, offered first for one lesson and then for another', () => {
+  test('signs in again for the lesson in hand, and comes back to it', async ({ page }) => {
+    const plants = inDrive('Plants.op', { visible: false });
+    const cells = inDrive('Cells.op');
+    // A link to a lesson this account cannot see, which offers the item for that lesson.
+    await page.goto(link(plants));
+    await expect(notice(page)).toHaveText(NOT_FOUND);
+    // Then another lesson is opened and changed, and Drive has no such file when it is saved.
+    standIn.choose = () => cells;
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect(lessonName(page)).toHaveText('Cells');
+    await addText(page, 200, 300, 'Mitochondria');
+    await changesStored(page);
+    google.files.get(cells)!.visible = false;
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(NO_LONGER);
+
+    google.files.get(cells)!.visible = true;
+    const before = standIn.signIns.length;
+    await fileMenu(page, 'Sign In to Google Again');
+    await expect.poll(() => standIn.signIns.length).toBe(before + 1);
+    expect(JSON.parse(standIn.signIns.at(-1)!.searchParams.get('state')!)).toMatchObject({ driveId: cells });
+    await expect.poll(() => fileMenuHas(page, 'Save to Google Drive…')).toBe(true);
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mitochondria']);
+    expect(search(page)).toBe(`?drive_id=${cells}`);
+  });
+});
+
 test.describe('a lesson whose file is in the trash in Google Drive', () => {
   // By Drive's own account a file in the trash is still served and can still be saved over, and says it is trashed.
   // The stand-in does as that account says. It has not been seen on Drive itself.
