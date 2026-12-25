@@ -23,11 +23,14 @@ export class Autosaver {
    * Opens the store and, if this window has a lesson to bring back, opens it.
    * Nothing is stored before this has finished, so the blank lesson a window
    * starts with can never replace the one being restored.
+   *
+   * @param adopts whether a window with nothing stored of its own takes up what a window that has gone left
+   *   behind. Not for a window that was opened for a lesson of its own, which is then the lesson it shows.
    */
-  async start(): Promise<void> {
+  async start(adopts: boolean): Promise<void> {
     let autosave: Autosave;
     try {
-      autosave = await Autosave.start();
+      autosave = await Autosave.start(adopts);
     } catch (error) {
       // Without the browser's storage the app still works. It just cannot recover from a crash.
       console.warn('Autosave is off: the browser’s storage could not be used.', error);

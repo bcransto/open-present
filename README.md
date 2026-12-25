@@ -703,7 +703,9 @@ for it, such as **Turn On Epson Pens**, and that is remembered on this Mac. Unti
 it is fetched or run, and in a browser where it could not work it is not offered. Google Drive's
 add-on is of another kind, asked for by the page's address: opening a lesson from Drive turns it
 on, which is remembered on this Mac, and until then the File menu has nothing for it. Once on, the
-menu has **Turn Off Google Drive**. Add-ons start once
+menu has **Turn Off Google Drive**.
+A window opened for an add-on's lesson, as by a link, shows that lesson: it does not bring back a
+lesson that another window left unsaved, which waits for a window opened plainly. Add-ons start once
 the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
 for good, delete its folder and its line in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
 Epson projector, which is for one classroom's setup, and one for lessons kept in Google Drive.

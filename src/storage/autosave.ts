@@ -7,7 +7,9 @@ import type { AssetMap } from '../format';
  * Each window has its own slot. A window that is reloaded finds its own slot
  * again. A window that is opened fresh takes over the most recent slot whose
  * window has gone, which is how a lesson comes back after Chrome is restarted.
- * A slot that belongs to a window still open is never touched.
+ * A slot that belongs to a window still open is never touched. A window that
+ * was opened for a lesson of its own, as by a link, takes over no slot: what
+ * another window left is left for a window that is opened for nothing else.
  *
  * PDFs are stored once, by their content hash, apart from the slots, so
  * saving a change writes a few kilobytes, not the whole PDF.
@@ -117,13 +119,18 @@ export class Autosave {
     this.restored = restored;
   }
 
-  /** Opens the store and finds this window's lesson. Rejects if the browser's storage cannot be used. */
-  static async start(): Promise<Autosave> {
+  /**
+   * Opens the store and finds this window's lesson. Rejects if the browser's storage cannot be used.
+   *
+   * @param adopts whether a window with no lesson of its own stored takes up the latest one that a window which
+   *   has gone left behind. Not for a window that was opened for a lesson of its own.
+   */
+  static async start(adopts: boolean): Promise<Autosave> {
     const database = await openDatabase();
     const windowId = await claimWindowId();
 
     // One window at a time decides which abandoned slot it takes.
-    const snapshot = await navigator.locks.request(ADOPTION_LOCK, () => claimSlot(database, windowId));
+    const snapshot = await navigator.locks.request(ADOPTION_LOCK, () => claimSlot(database, windowId, adopts));
 
     const assets: AssetMap = new Map();
     if (snapshot) {
@@ -172,9 +179,10 @@ export class Autosave {
 
 /**
  * Finds the slot this window starts from, and tidies up the rest: its own slot
- * if it has one (a reload), otherwise the newest slot whose window is gone.
+ * if it has one (a reload), otherwise the newest slot whose window is gone, if
+ * this window adopts one.
  */
-async function claimSlot(database: IDBDatabase, windowId: string): Promise<Snapshot | null> {
+async function claimSlot(database: IDBDatabase, windowId: string, adopts: boolean): Promise<Snapshot | null> {
   const alive = new Set((await navigator.locks.query()).held?.map((lock) => lock.name));
 
   const transaction = database.transaction([SLOTS, ASSETS], 'readwrite');
@@ -196,11 +204,14 @@ async function claimSlot(database: IDBDatabase, windowId: string): Promise<Snaps
 
   if (!mine) {
     const newest = abandoned.shift();
-    if (newest) {
+    if (newest && adopts) {
       mine = newest.snapshot;
       slots.put(mine, windowId);
       slots.delete(newest.key);
       kept.add(windowId);
+    } else if (newest) {
+      // Left as it is, changes or none, for the next window that adopts one.
+      kept.add(newest.key);
     }
   }
 

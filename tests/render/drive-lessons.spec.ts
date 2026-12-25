@@ -941,6 +941,37 @@ test.describe('a lesson from Drive with changes that are not saved', () => {
   });
 });
 
+test.describe('a lesson is taken for a Drive file’s only if it is that file’s lesson', () => {
+  test('a lesson another window left unsaved is not brought into a window that is reloaded on a Drive lesson with no changes: the Drive lesson is opened, and the other is kept for a window of its own', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    // Another window, with a lesson that is never saved, is closed.
+    const other = await context.newPage();
+    await fakeDisk(other);
+    await other.goto('./');
+    await addText(other, 200, 300, 'Scratch, never saved');
+    await changesStored(other);
+    await other.close();
+
+    await page.reload();
+    await expect(lessonName(page)).toHaveText('Cells');
+    await expect(boxes(page)).toHaveText('Kinetic energy');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(asked.asked).toEqual([]);
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(versions(id).map(wordsIn)).not.toContainEqual(['Scratch, never saved']);
+
+    // The lesson that was left is still there for a window opened afresh.
+    const later = await context.newPage();
+    await fakeDisk(later);
+    await later.goto('./');
+    await expect(boxes(later)).toHaveText('Scratch, never saved');
+    await expect(lessonState(later)).toHaveText('Edited');
+  });
+});
+
 test.describe('a lesson from Drive that is then kept somewhere else', () => {
   test('saved with Save As is kept on this Mac from then on, and the address no longer names the Drive file', async ({ page }) => {
     const id = inDrive('Cells.op');

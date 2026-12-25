@@ -113,6 +113,14 @@ function openedForDrive(): boolean {
   }
 }
 
+/**
+ * True if this page was opened for an add-on to show a lesson of its own in, as by a link to one: `Listed.wanted`.
+ * Such a window is for that lesson. The app asks, so as not to bring into it a lesson that another window left behind.
+ */
+export function openedForAnAddon(): boolean {
+  return ADDONS.some((listed) => listed.possible() && listed.wanted?.() === true);
+}
+
 /** The app, as much as is needed to offer add-ons and to run them. */
 export interface AddonsIn extends Run.AddonsIn<AddonSession, AddonScreen> {
   storage: () => KeptOnThisMac;
