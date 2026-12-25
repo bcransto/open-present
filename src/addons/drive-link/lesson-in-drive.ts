@@ -141,20 +141,28 @@ export class LessonInDrive {
   }
 
   /**
-   * Sends the page to Google from the File menu, with the lesson stored in the browser, to do what was asked when it is back.
+   * Sends the page to Google to sign in, to come back for a file. A lesson with changes is stored in the
+   * browser first, so that it is in the window when the page is back.
    *
+   * @param driveId the file to come back for, or `''` for none
+   * @param then what the teacher asked for, to be done once the page is back
    * @returns false if the page stays, because the lesson's changes would be lost
    */
-  async signInThen(then: Then): Promise<boolean> {
+  async leaveToSignIn(driveId: string, then?: Then): Promise<boolean> {
     const { session, tab, keepLesson } = this.#given;
     if (session.isDirty && !(await keepLesson())) {
       session.showNotice(`You need to sign in to Google, and this browser cannot hold “${session.name}” while you do. ${SAVE_AS}`);
       return false;
     }
     forgetToken(tab);
-    // The lesson in the window, if it is Drive's, is Drive's still when the page is back: it says so itself.
-    signIn(tab, this.file?.id ?? '', false, then);
+    signIn(tab, driveId, false, then);
     return true;
+  }
+
+  /** Sends the page to Google from the File menu or the Settings screen, to do what was asked when it is back. */
+  signInThen(then: Then): Promise<boolean> {
+    // The lesson in the window, if it is Drive's, is Drive's still when the page is back: it says so itself.
+    return this.leaveToSignIn(this.file?.id ?? '', then);
   }
 
   /**

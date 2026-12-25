@@ -27,12 +27,11 @@ export class Opening {
     this.#lesson = lesson;
   }
 
-  /** Opens the file a link asks for, signing in first if need be. */
+  /** Opens the file a link asks for, signing in first if need be: the page then goes to Google, with a lesson that has changes stored first. */
   start(driveId: string): void {
-    const { tab } = this.#given;
-    const token = keptToken(tab);
+    const token = keptToken(this.#given.tab);
     if (token) void this.fromDrive(driveId, token, false);
-    else signIn(tab, driveId);
+    else void this.#lesson.leaveToSignIn(driveId);
   }
 
   /** File > Open from Google Drive: opens a lesson the teacher chooses in Drive. */
@@ -99,10 +98,13 @@ export class Opening {
     const found = await about(driveId, token, drive);
     if (stopped()) return;
     if (found.kind === 'signed-out') {
-      forgetToken(tab);
       // A token just had from Google that does not work will not work the next time either.
-      if (justSignedIn) session.showNotice('Google signed you in, but Drive would not take it. Try opening the lesson again.');
-      else signIn(tab, driveId);
+      if (justSignedIn) {
+        forgetToken(tab);
+        session.showNotice('Google signed you in, but Drive would not take it. Try opening the lesson again.');
+      } else {
+        await this.#lesson.leaveToSignIn(driveId);
+      }
       return;
     }
     if (found.kind === 'not-found') {

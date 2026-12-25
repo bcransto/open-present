@@ -87,6 +87,40 @@ describe('a token Drive will not take, as a lesson is opened', () => {
   });
 });
 
+describe('a page that must go to Google to open a lesson, with a lesson in the window that has changes', () => {
+  it('stores the lesson in the browser first, by a link with no sign-in', async () => {
+    const { all, opening } = signedIn();
+    all.tab.holds.clear();
+    all.session.isDirty = true;
+    opening.start('file-1');
+    await expect.poll(() => all.tab.left).toHaveLength(1);
+    expect(all.held).toBe(1);
+  });
+
+  it('stores it first when Drive turns the token down', async () => {
+    const { all, opening } = signedIn(answer(401));
+    all.session.isDirty = true;
+    await opening.fromDrive('file-1', 'a-token', false);
+    expect(all.held).toBe(1);
+    expect(all.tab.left).toHaveLength(1);
+    expect(keptToken(all.tab)).toBeNull();
+  });
+
+  it('stays, and says why, when the browser cannot hold the lesson', async () => {
+    const { all, opening } = signedIn(answer(401));
+    all.session.isDirty = true;
+    all.canHold = false;
+    await opening.fromDrive('file-1', 'a-token', false);
+    expect(all.tab.left).toEqual([]);
+    expect(all.session.notices.at(-1)).toBe('You need to sign in to Google, and this browser cannot hold “Cells” while you do. File > Save As keeps the lesson in this window on this Mac.');
+
+    all.tab.holds.clear();
+    opening.start('file-1');
+    await expect.poll(() => all.session.notices).toHaveLength(3);
+    expect(all.tab.left).toEqual([]);
+  });
+});
+
 describe('the add-on turned off while Drive is answering', () => {
   it('as Drive says what the file is, opens nothing and asks Drive no more', async () => {
     const { all, opening, asked, offAt } = signedIn(inDrive('rev-1'), itsBytes());

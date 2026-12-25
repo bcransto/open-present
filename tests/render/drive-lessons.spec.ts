@@ -1104,6 +1104,32 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     expect(versions(plants)).toHaveLength(1);
     expect(asked.asked).toHaveLength(1);
   });
+
+  test('a lesson from Drive with changes stays its file’s after a trip to Google for a linked lesson that the teacher then does not open', async ({ page }) => {
+    const cells = inDrive('Cells.op');
+    const plants = inDrive('Plants.op');
+    const asked = questions(page);
+    await openLinked(page, cells);
+    await addText(page, 200, 300, 'Mitochondria');
+    standIn.choose = () => plants;
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+
+    // The hour's sign-in has run out, as the tab knows it, so opening the linked lesson goes to Google first.
+    await page.evaluate(() => sessionStorage.removeItem('open-present:drive-link:token'));
+    await fileMenu(page, 'Open Linked Lesson');
+    await expect.poll(() => standIn.signIns.length).toBe(2);
+    await expect.poll(() => asked.asked.length).toBe(2);
+    await expect(notice(page)).toHaveText('“Plants.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mitochondria']);
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(wordsIn(versions(cells).at(-1)!)).toContain('Mitochondria');
+    expect(versions(plants)).toHaveLength(1);
+    // Never a name asked for, which is how a second file would begin.
+    expect(asked.asked.filter((question) => question.startsWith('Save to Google Drive as'))).toEqual([]);
+  });
 });
 
 test.describe('a lesson from Drive that is then kept somewhere else', () => {
