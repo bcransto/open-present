@@ -413,7 +413,7 @@ export class Session implements Workspace {
   /**
    * Records that a lesson has just been written to this file, which is where it is kept from now on.
    *
-   * @returns false, with nothing done, if another lesson is in the window by now: the file is not this one's
+   * @returns false, with nothing done, if another lesson is in the window by now, or, for a file the lesson was not kept in, if the teacher has since chosen another place for the lesson: the file is not this one's
    */
   markSaved(handle: FileSystemFileHandle, written: Written): boolean {
     if (written.lesson !== this.#doc) return false;
