@@ -548,6 +548,7 @@ test.describe("an Epson projector's pens", () => {
     await letGo(page, 1, 400, 300);
     await expectTool(page, 'Pen');
     // Long enough for a single click to have been taken, had one been.
+    // Fixed wait (nothing): past the app’s own clock for a single click, in real time. A click taken later than this is passed over.
     await page.waitForTimeout(600);
     await expect(preset(page, 'Black')).toHaveAttribute('aria-pressed', 'true');
     await penStroke(page, 1, [100, 100], [300, 100]);
@@ -713,6 +714,7 @@ test.describe("an Epson projector's pens", () => {
         new Promise<number>((resolve) => {
           let count = 0;
           window.addEventListener('dblclick', () => (count += 1), true);
+          // Fixed wait (nothing): for a double click to be heard, had one been going to be. One later than this is passed over.
           setTimeout(() => resolve(count), 400);
         }),
     );
@@ -905,6 +907,7 @@ test.describe("the button on an Epson pen's side, as the teacher sets it", () =>
     await penStroke(page, 1, [100, 200], [300, 200]);
     await click(page, 1);
     await pressButton(page, 1, 400, 300);
+    // Fixed wait (app clock): the button is held for longer than the app’s half second, in real time.
     await page.waitForTimeout(700);
     await letGo(page, 1, 400, 300);
     await expect(ink(page)).toHaveCount(1);
@@ -1024,10 +1027,12 @@ test.describe("an Epson projector's pens, as an add-on", () => {
     await pen(page, 1, 'down', box.x + 200, box.y + 100);
     await expect(page.locator('.op-ink-drawing')).toHaveCount(1);
     // Long enough since the pen was heard of for the real mouse to be let through to the menu.
+    // Fixed wait (app clock): the app lets the real mouse through only so long after a pen was heard of, in real time. Sooner than that, the click on the menu fails with the app not at fault.
     await page.waitForTimeout(200);
     await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
     // The stroke is given up, and nothing comes of it later: the clock that would have ended it for silence is stopped.
     await expect(page.locator('.op-ink-drawing')).toHaveCount(0);
+    // Fixed wait (nothing): past the app’s own clock that ends a stroke for silence, in real time. Ink that came later than this is passed over.
     await page.waitForTimeout(2300);
     await expect(ink(page)).toHaveCount(0);
     await expectTool(page, 'Pen');
@@ -1038,10 +1043,12 @@ test.describe("an Epson projector's pens, as an add-on", () => {
     await pressButton(page, 1, box.x + 200, box.y + 140);
     await pen(page, 1, 'held', box.x + 200, box.y + 200);
     await expectTool(page, 'Eraser');
+    // Fixed wait (app clock): the app lets the real mouse through only so long after a pen was heard of, in real time. Sooner than that, the click on the menu fails with the app not at fault.
     await page.waitForTimeout(200);
     await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
     // The tool that was in hand before the button made it the eraser is in hand again.
     await expectTool(page, 'Pen');
+    // Fixed wait (nothing): past the app’s own clock for a held button, in real time. A tool changed later than this is passed over.
     await page.waitForTimeout(700);
     await expectTool(page, 'Pen');
     expect(failed).toEqual([]);
@@ -1165,6 +1172,7 @@ test.describe("an Epson projector's pens, with more than one lesson open", () =>
     const strokeInBoth = async (y: number): Promise<void> => {
       await both('near', box.x + 100, box.y + y);
       // As long as a hand takes to bring a pen to the wall, for the two to hear of each other.
+      // Fixed wait (guess): for the two windows to hear from each other which has the pen. Later than this, the test fails with the app not at fault.
       await page.waitForTimeout(50);
       for (const x of [100, 200, 300]) await both('down', box.x + x, box.y + y);
       await both('gone', box.x + 300, box.y + y);
@@ -1233,14 +1241,17 @@ test.describe("an Epson projector's pens, with more than one lesson open", () =>
     await comesToFront(second);
     for (const one of [page, second]) await pen(one, 1, 'near', box.x + 100, box.y + 200);
     // Long enough for the two to have heard each other: the second has the pen.
+    // Fixed wait (guess): for the two windows to hear from each other which has the pen. Later than this, the test fails with the app not at fault.
     await page.waitForTimeout(50);
     await penStroke(page, 1, [100, 200], [300, 200]);
     await expect(ink(page)).toHaveCount(0);
 
     await pen(second, 1, 'near', box.x + 100, box.y + 300);
+    // Fixed wait (guess): for the two windows to hear from each other which has the pen. Later than this, the test fails with the app not at fault.
     await page.waitForTimeout(50);
     // It is hidden, and hears nothing more from the pen.
     await show(second, 'hidden');
+    // Fixed wait (guess): for the first window to hear that the second is hidden. Later than this, the test fails with the app not at fault.
     await page.waitForTimeout(50);
     await penStroke(page, 1, [100, 300], [300, 300]);
     await expect(ink(page)).toHaveCount(1);

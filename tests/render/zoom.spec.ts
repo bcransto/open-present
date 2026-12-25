@@ -471,6 +471,7 @@ test.describe('a zoomed page', () => {
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText('2 / 2');
     await page.mouse.wheel(40, 30);
+    // Fixed wait (nothing): for the page to scroll, had it been going to. A scroll later than this is passed over.
     await page.waitForTimeout(200);
     expect(await scrolled(page)).toEqual([0, 0]);
   });

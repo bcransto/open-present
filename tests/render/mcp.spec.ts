@@ -656,9 +656,11 @@ test.describe('in ordinary use', () => {
       const cut = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', 'content-length': 1000 } });
       cut.on('error', () => undefined);
       cut.write('{"jsonrpc": "2.0", ');
+      // Fixed wait (guess): for the server to have the part of the request that was sent. Cut before that, the request tries less than it is meant to, and the test could pass without it.
       await new Promise((done) => setTimeout(done, 20));
       cut.destroy();
     }
+    // Fixed wait (nothing): for the server to have logged a fault, had it been going to. One logged later than this is passed over.
     await new Promise((done) => setTimeout(done, 300));
     // Going away is not a fault: there is nobody to answer, and nothing to put right.
     expect(it.faults.slice(faultsBefore)).toEqual([]);
@@ -791,6 +793,7 @@ test('holds no more connections than it may, and lets no request take longer to 
       socket.on('close', () => answers.push(answer));
       socket.write(`POST ${url.pathname} HTTP/1.1\r\nHost: ${url.host}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"jsonrpc"`);
       sockets.push(socket);
+      // Fixed wait (guess): for the server to take each connection in the order they were opened. Later than this, the test fails with the server not at fault.
       await new Promise((done) => setTimeout(done, 50));
     }
     // Those past the most it holds are answered there and then, in plain words.
@@ -832,6 +835,7 @@ test('lets no more wait than may, and does not do what was asked by a caller who
     const given = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
     given.on('error', () => undefined);
     given.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'change_lesson', arguments: { lesson: id, revision, steps: [{ do: 'addBlankPage' }] } } }));
+    // Fixed wait (guess): for the request to take its place in the queue. Later than this, the test fails with the server not at fault.
     await new Promise((done) => setTimeout(done, 500));
     // As many wait as may, so one more is refused there and then.
     expectRefused(await call(other, 'describe_lesson', { lesson: id }), '1 request is waiting already, which is as many as may wait at once: ask again in a while.');
@@ -928,6 +932,7 @@ test.describe('told to stop', () => {
         late.on('error', failed);
       });
       late.write(body.slice(0, 20));
+      // Fixed wait (guess): for the first of the request to reach the server, which says nothing as it comes. Later than this, the test fails with the server not at fault.
       await new Promise((done) => setTimeout(done, 300));
       it.program.kill('SIGTERM');
       await expect.poll(() => it.said.printed).toContain('Stopping');
@@ -953,9 +958,11 @@ test.describe('told to stop', () => {
       const [chrome] = chromesStartedBy(it.program.pid!);
       process.kill(chrome!, 'SIGSTOP');
       const underWay = call(it.client, 'describe_lesson', { lesson: id });
+      // Fixed wait (guess): for the call to reach the server and be under way. Later than this, the test fails with the server not at fault.
       await new Promise((done) => setTimeout(done, 300));
       it.program.kill('SIGTERM');
       await expect.poll(() => it.said.printed).toContain('Stopping');
+      // Fixed wait (guess): for the server, which has said it is stopping, to be refusing what comes. This test passes whether a late call is refused by the server or finds it gone.
       await new Promise((done) => setTimeout(done, 1000));
       // Sent once stopping has begun: refused, on whatever connection it comes.
       const late = await call(it.client, 'create_lesson', { name: 'Late.op', steps: [] }).then(
@@ -981,8 +988,10 @@ test.describe('told to stop', () => {
       // One held up at a Chrome that has stopped answering, and two waiting behind it.
       process.kill(chrome!, 'SIGSTOP');
       const held = call(it.client, 'describe_lesson', { lesson: id });
+      // Fixed wait (guess): for the call to reach the server and be held. Later than this, the test fails with the server not at fault.
       await new Promise((done) => setTimeout(done, 300));
       const waiting = ['First.op', 'Second.op'].map((name) => call(it.client, 'create_lesson', { name, steps: [{ do: 'addText', at: [72, 60], words: name }] }));
+      // Fixed wait (guess): for the two calls to be waiting behind it. Later than this, the test fails with the server not at fault.
       await new Promise((done) => setTimeout(done, 300));
       it.program.kill('SIGTERM');
       expectRefused(await held, 'This took longer than 4 seconds, so it was stopped.');
@@ -1005,6 +1014,7 @@ test.describe('told to stop', () => {
       const [chrome] = chromesStartedBy(it.program.pid!);
       process.kill(chrome!, 'SIGSTOP');
       void call(it.client, 'describe_lesson', { lesson: id }).catch(() => undefined);
+      // Fixed wait (guess): for the call to reach the server before it is told to stop. If it came later the server would stop with nothing under way, and the test could pass without having tried what it is for.
       await new Promise((done) => setTimeout(done, 300));
       it.program.kill('SIGTERM');
       await expect.poll(() => it.said.printed).toContain('Stopping');

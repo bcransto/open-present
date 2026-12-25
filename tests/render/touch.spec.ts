@@ -28,6 +28,7 @@ async function fingerDrag(page: Page, from: [number, number], to: [number, numbe
     const x = from[0] + ((to[0] - from[0]) * step) / steps;
     const y = from[1] + ((to[1] - from[1]) * step) / steps;
     await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x, y) });
+    // Fixed wait (pace): a finger moves a frame at a time.
     await page.waitForTimeout(16);
   }
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

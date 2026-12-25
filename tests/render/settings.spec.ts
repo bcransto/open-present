@@ -195,6 +195,7 @@ test.describe('when the settings were last changed', () => {
     const at = (await changedAt(page))!;
     expect(at).toBeGreaterThanOrEqual(before);
     expect(at).toBeLessThanOrEqual(await now(page));
+    // Fixed wait (time itself): so that a time taken now would not be the time taken before.
     await page.waitForTimeout(5);
     await boxWidth(page).selectOption('A quarter of the page');
     expect(await changedAt(page)).toBe(at);

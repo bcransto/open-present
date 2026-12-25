@@ -680,6 +680,7 @@ test.describe('what the folder holds', () => {
     // The first look now finishes, with the one file it listed. It does not put the panel back.
     await releaseRead(page);
     await expect.poll(() => readIsHeld(page)).toBe(false);
+    // Fixed wait (nothing): for the look that finished late to put the panel back, had it been going to. Later than this, it is passed over.
     await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
     expect(await names(page)).toEqual(['Arrow', 'Button']);
   });
@@ -786,10 +787,12 @@ test.describe('placing an item with a finger', () => {
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(...from) });
     for (let step = 1; step <= 10; step++) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from[0] + ((to[0] - from[0]) * step) / 10, from[1] + ((to[1] - from[1]) * step) / 10) });
+      // Fixed wait (pace): a finger moves a frame at a time.
       await page.waitForTimeout(16);
     }
     for (let still = 0; still < 12; still++) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(...to) });
+      // Fixed wait (pace): a finger moves a frame at a time.
       await page.waitForTimeout(16);
     }
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

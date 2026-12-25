@@ -251,6 +251,7 @@ describe('reached through Cloudflare', () => {
     const { running, door } = await serveTunnel(tunnel, { limits: { requestBytes: 256 * 1024, listItems: 10_000, steps: 50, pages: 3, waiting: 20, megapixels: 16, callSeconds: 60, connections: 2, sendingSeconds: 30, lessonBytes: 32 * 1024 * 1024 } });
     const url = new URL(door);
     const held = await Promise.all([0, 1].map(() => new Promise<Socket>((done) => { const socket = connect(Number(url.port), '127.0.0.1', () => done(socket)); })));
+    // Fixed wait (guess): for the server to have counted both connections, which it does not say. Later than this, the test fails with the server not at fault.
     await new Promise((done) => setTimeout(done, 100));
     expect((await ask(door, 'tools/list', { host: HOST, 'cf-access-jwt-assertion': signedIn() })).status).toBe(503);
     expect((await ask(running, 'tools/list')).status).toBe(200);

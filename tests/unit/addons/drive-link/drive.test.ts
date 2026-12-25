@@ -160,6 +160,7 @@ describe('a request that Drive does not answer, or stops answering', () => {
       async start(controller) {
         init.signal!.addEventListener('abort', () => controller.error(new Error('aborted')));
         for (const [after, bytes] of pieces) {
+          // Fixed wait (moved clock): the test moves the clock (`withClock`), so no time is sat through.
           await new Promise((soon) => setTimeout(soon, after));
           if (init.signal!.aborted) return;
           controller.enqueue(bytes);
@@ -261,6 +262,7 @@ describe('a request that Drive does not answer, or stops answering', () => {
     withClock(async () => {
       // Drive takes twenty seconds to begin its answer, and twenty-five more to send the first of it: forty-five in all.
       const slow: Parameters<typeof about>[2] = async (url, init) => {
+        // Fixed wait (moved clock): the test moves the clock (`withClock`), so no time is sat through.
         await new Promise((soon) => setTimeout(soon, 20_000));
         return inPieces([[25_000, new TextEncoder().encode(JSON.stringify(CELLS))]], 'ends')(url, init);
       };

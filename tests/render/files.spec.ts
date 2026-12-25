@@ -265,6 +265,7 @@ test.describe('saving', () => {
     await setDisk(page, { saveAs: 'Weight.op' });
     await page.evaluate(() => {
       FileSystemFileHandle.prototype.createWritable = async () => {
+        // Fixed wait (stand-in): a disk that is slow on purpose, so that another lesson is in the window by the time it refuses.
         await new Promise((soon) => setTimeout(soon, 1000));
         throw new DOMException('The disk is full.', 'QuotaExceededError');
       };
@@ -362,6 +363,7 @@ test.describe('a save to this Mac that takes a while', () => {
           counts.__writesBegun += 1;
           counts.__writing = (counts.__writing ?? 0) + 1;
           counts.__mostAtOnce = Math.max(counts.__mostAtOnce ?? 0, counts.__writing);
+          // Fixed wait (stand-in): a disk that is slow on purpose, so that writes that did not take turns would overlap.
           await new Promise((done) => setTimeout(done, 1500));
           await close();
           counts.__writing -= 1;
@@ -632,6 +634,7 @@ test.describe('a save to this Mac that takes a while', () => {
       // The first save has not ended, so the lesson is kept nowhere yet. It is on its way to X.op all the same.
       await page.keyboard.press(again === 'Save' ? 'Meta+s' : 'Meta+Shift+s');
       // Long enough for a write that did not wait its turn to be finished.
+      // Fixed wait (nothing): for a write that did not wait its turn to show itself. One begun later than this is passed over.
       await page.waitForTimeout(300);
       expect(await diskCalls(page)).toHaveLength(again === 'Save' ? 1 : 2);
       await held.release();
@@ -659,6 +662,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await expect(lessonName(page)).toHaveText('Y');
     await setDisk(page, { saveAs: 'X.op' });
     await page.keyboard.press('Meta+Shift+s');
+    // Fixed wait (nothing): for a write that did not wait its turn to show itself. One begun later than this is passed over.
     await page.waitForTimeout(300);
     await held.release();
 
@@ -676,6 +680,7 @@ test.describe('a save to this Mac that takes a while', () => {
       await setDisk(page, { saveAs: name });
       await page.keyboard.press('Meta+Shift+s');
       await expect.poll(async () => (await diskCalls(page)).filter((call) => call.window === 'save').length).toBeGreaterThan(0);
+      // Fixed wait (nothing): for a write that did not wait its turn to show itself. One begun later than this is passed over.
       await page.waitForTimeout(150);
     }
     await held.release();
@@ -698,6 +703,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await expect(lessonName(page)).toHaveText('A');
     await held.release();
     await expect.poll(held.finished).toBe(2);
+    // Fixed wait (nothing): for a write that nobody asked for to show itself. One begun later than this is passed over.
     await page.waitForTimeout(200);
 
     await expect(lessonName(page)).toHaveText('A');
@@ -774,6 +780,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await page.keyboard.press('Meta+s');
     await expect.poll(async () => (await diskCalls(page)).length).toBe(2);
     // Long enough for a write that did not wait its turn to be finished.
+    // Fixed wait (nothing): for a write that did not wait its turn to show itself. One begun later than this is passed over.
     await page.waitForTimeout(300);
     await held.release();
     await expect.poll(held.finished).toBe(2);
@@ -799,6 +806,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await expect(boxes(page)).toHaveText(['One']);
     await addText(page, 200, 450, 'Three');
     await page.keyboard.press('Meta+s');
+    // Fixed wait (nothing): for a write that did not wait its turn to show itself. One begun later than this is passed over.
     await page.waitForTimeout(300);
     await held.release();
     await expect.poll(held.finished).toBe(2);
@@ -825,6 +833,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await setDisk(page, { saveAs: 'A.op' });
     await page.keyboard.press('Meta+s');
     await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
+    // Fixed wait (nothing): for a write that did not wait its turn to show itself. One begun later than this is passed over.
     await page.waitForTimeout(300);
     await held.release();
     await expect.poll(held.finished).toBe(2);
@@ -852,6 +861,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await addText(page, 200, 450, 'Three');
     await page.keyboard.press('Meta+s');
     // Long enough for a write that did not wait its turn to be finished.
+    // Fixed wait (nothing): for a write that did not wait its turn to show itself. One begun later than this is passed over.
     await page.waitForTimeout(300);
     await held.release();
     await expect.poll(held.finished).toBe(2);
@@ -876,6 +886,7 @@ test.describe('a save to this Mac that takes a while', () => {
       FileSystemFileHandle.prototype.isSameEntry = async function (other) {
         const slowly = first;
         first = false;
+        // Fixed wait (stand-in): a browser that is slow on purpose to say whether two handles are one file.
         if (slowly) await new Promise((soon) => setTimeout(soon, 200));
         return isSameEntry.call(this, other);
       };
@@ -916,6 +927,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await expect(lessonState(page)).toHaveCount(0);
     await held.release();
     await expect.poll(held.finished).toBe(2);
+    // Fixed wait (nothing): for a write that nobody asked for to show itself. One begun later than this is passed over.
     await page.waitForTimeout(300);
 
     // Two writes in all: the one that was held, and the one to B.op. The save to A.op that waited was dropped.
@@ -949,6 +961,7 @@ test.describe('a save to this Mac that takes a while', () => {
     await addText(page, 200, 150, 'Brand new');
     await page.evaluate(() => (window as unknown as { __saveWindow: { choose: () => void } }).__saveWindow.choose());
     await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
+    // Fixed wait (nothing): for a write that did not wait its turn to show itself. One begun later than this is passed over.
     await page.waitForTimeout(300);
 
     // The file was chosen for a lesson that is gone: nothing is written to it, and the new lesson is not called by its name.
@@ -1226,6 +1239,7 @@ test.describe('autosave', () => {
   });
 
   test('a blank lesson nobody has touched is not stored', async ({ page }) => {
+    // Fixed wait (nothing): past the app’s own wait before it stores a lesson, in real time. A copy stored later than this is passed over.
     await page.waitForTimeout(1500);
     expect(await storedCopies(page)).toEqual([]);
   });
@@ -1246,6 +1260,7 @@ test.describe('autosave', () => {
     await fakeDisk(second);
     await second.goto('./');
     await expect(sheet(second)).toBeVisible();
+    // Fixed wait (nothing): for the second window to take the first one’s lesson, had it been going to. Taken later than this, it is passed over.
     await second.waitForTimeout(500);
     await expect(boxes(second)).toHaveCount(0);
     await expect(lessonName(second)).toHaveText('Untitled Lesson');

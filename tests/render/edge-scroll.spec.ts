@@ -62,6 +62,7 @@ async function holdAt(page: Page, x: number, y: number): Promise<void> {
 
 /** Waits long enough for a page that was going to scroll to have done so. */
 async function expectNoScroll(page: Page, from = 0): Promise<void> {
+  // Fixed wait (nothing): for the page to scroll, had it been going to. A scroll later than this is passed over.
   await page.waitForTimeout(400);
   expect(await scrolledTo(page)).toBe(from);
 }

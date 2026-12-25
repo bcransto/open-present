@@ -68,6 +68,7 @@ test.describe('the settings kept in Google Drive', () => {
     await openSettings(page);
     await expect(section(page)).toContainText('These can be kept in Google Drive too, in “OpenPresent Settings.json”');
     await eraser(page).selectOption('Large');
+    // Fixed wait (nothing): past the app’s own wait before it matches settings with Drive, in real time. A request to Drive later than this is passed over.
     await page.waitForTimeout(6000);
     expect(google.asked).toEqual([]);
   });
@@ -208,6 +209,7 @@ test.describe('the settings kept in Google Drive', () => {
     await expect(section(page)).toContainText('They are no longer matched with Google Drive on this Mac. The file there is left as it is');
     await expect(section(page).getByRole('button', { name: 'Keep in Google Drive' })).toBeVisible();
     await eraser(page).selectOption('Large');
+    // Fixed wait (nothing): past the app’s own wait before it matches settings with Drive, in real time. A request to Drive later than this is passed over.
     await page.waitForTimeout(6000);
     expect(inDrive()).toEqual(before);
     expect(await page.evaluate(() => localStorage.getItem('openpresent.settingsPlace'))).toBeNull();

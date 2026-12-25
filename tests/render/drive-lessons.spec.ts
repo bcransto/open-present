@@ -891,6 +891,7 @@ test.describe('a window reloaded straight after a save to Drive', () => {
       await changesStored(page);
       await page.keyboard.press('Meta+s');
       await expect(lessonState(page)).toHaveCount(0);
+      // Fixed wait (time itself): the test is of a reload this long after a save, and of one with no wait at all.
       if (wait > 0) await page.waitForTimeout(wait);
       await page.reload();
 
@@ -1222,6 +1223,7 @@ test.describe('a save to Drive that takes a while', () => {
     expect(google.named('Second.op', science)).toHaveLength(0);
     // The new file is made about now, and the press that waited for it comes to its end.
     await expect.poll(() => google.named('Second.op', science).length, { timeout: 10_000 }).toBe(1);
+    // Fixed wait (guess): for the press that waited on the new file to come to its end, which shows nothing. If it had not, the save below would only be one more that waits, and the test tries less.
     await page.waitForTimeout(200);
     await addText(page, 200, 500, 'Three');
     await page.keyboard.press('Meta+s');
@@ -2477,6 +2479,7 @@ test.describe('the Google Drive add-on turned off while a save is under way', ()
         const stream = await createWritable.apply(this, options);
         const close = stream.close.bind(stream);
         stream.close = async () => {
+          // Fixed wait (stand-in): a disk that is slow on purpose, so that the add-on can be turned off while the file is written.
           await new Promise((done) => setTimeout(done, 1500));
           await close();
         };

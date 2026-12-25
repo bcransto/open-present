@@ -2813,20 +2813,21 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
 - **A test that fails once has failed.** No test is tried a second time, on GitHub or on a Mac
   (`retries: 0` in `playwright.config.ts`). A test waits for the thing it needs and not for a time:
   that the browser has stored the window's own lesson as the window shows it, that both of two
-  saves have come. Where the app itself goes by a clock, a test moves the page's clock on rather
-  than sit through it. Some waits of a fixed time are left, and not all of them are harmless.
-  Most wait for nothing to happen, which has no moment of its own to wait for, or are the slowness
-  of a stand-in that is slow on purpose. Three kinds wait for a thing the test has no way to
-  see, and guess at how long it takes. In `mcp.spec.ts`, 300 to 1000 milliseconds are given for a
-  request to reach a server running as a program of its own, which says nothing as a request
-  comes, and 500 for a request to take its place in the queue: on a very busy machine a request
-  can come later than that, and the test then fails when the server is not at fault. One of
-  them, the test of the server told twice to stop, could pass without having tried what it is for.
-  In `epson-pens.spec.ts`, 50 milliseconds are given for two windows to hear from each other
-  which has the pen: later than that, those tests fail without a fault. In `files.spec.ts`, 150
-  to 300 milliseconds are given for a write that did not wait its turn to show itself: on a slow
-  machine such a write could come later and the test pass over it. That writes to one file never
-  overlap is held without any clock by the random runs of saving
+  saves have come. Some waits of a fixed time are left, and not all of them are harmless. Each
+  says, on the line above it, which kind it is and why (`// Fixed wait (kind): why.`), and a
+  test finds every fixed wait in the tests and fails on one that does not
+  (`tests/unit/waits.test.ts`, which also says what each kind can cost). Searching the tests for
+  "Fixed wait" lists them all. Most wait for nothing to happen, which has no moment of its own
+  to wait for: a scroll, a write out of turn or a request that came later than the wait would be
+  passed over. Some of those sit through a clock of the app's own in real time, as do the few
+  that need the app to be past such a clock; other tests move the page's clock on instead
+  (`page.clock`). Some guess how long a thing the test cannot see will take, as a
+  request reaching the MCP server, which says nothing as one comes, or two windows hearing from
+  each other which has the pen: on a very busy machine such a test can fail with nothing at
+  fault, and a few of them could pass having tried less than they are for, which their lines
+  say. The rest are the slowness of a stand-in that is slow on purpose, the pace of a finger, a
+  clock the test itself moves, or time that the test is there to measure. That writes to one
+  file never overlap is held without any clock by the random runs of saving
   (`tests/unit/ui/window-saving.test.ts`), which play the app's own saving against files that
   record every write. A test's time limit is raised only where the test does slow work, as much
   as that work takes: a test that starts the command line tool is given time for each start

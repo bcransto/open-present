@@ -193,6 +193,7 @@ async function dragCost(
  * land in the middle of a measurement. An everyday run does not wait: its
  * times are not for reading.
  */
+// Fixed wait (time itself): a measurement must not have the storing of a copy land in the middle of it.
 const settle = (page: Page): Promise<void> => page.waitForTimeout(FULL ? 1300 : 0);
 /** Long enough for that copy to be stored, 0.8 seconds after a change, with time to spare. */
 const STORING = FULL ? 1500 : 1000;
@@ -263,11 +264,13 @@ for (const count of SIZES) {
       // What is stored about a second after any change: the whole lesson, in the browser.
       await settle(page);
       const idle = await busyFor(chrome);
+      // Fixed wait (time itself): what is measured is how busy Chrome is over this long.
       await page.waitForTimeout(STORING);
       const atRest = (await busyFor(chrome)) - idle;
       await page.keyboard.press('Meta+z');
       await drawn(page);
       const changed = await busyFor(chrome);
+      // Fixed wait (time itself): what is measured is how busy Chrome is over this long.
       await page.waitForTimeout(STORING);
       note('Prep', 'Store the copy, a second after a change', (await busyFor(chrome)) - changed - atRest);
       await page.keyboard.press('Shift+Meta+z');

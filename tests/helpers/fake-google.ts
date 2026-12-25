@@ -363,6 +363,7 @@ export class FakeGoogle {
 
     const misdeed = this.misdeeds.get(route)?.shift();
     if (misdeed && 'hang' in misdeed) return;
+    // Fixed wait (stand-in): a Google that is slow on purpose, by as long as the test says.
     if (misdeed && 'slow' in misdeed) await new Promise((done) => setTimeout(done, misdeed.slow));
     if (misdeed && 'held' in misdeed) await misdeed.held();
     if (misdeed && 'status' in misdeed) {
@@ -386,6 +387,7 @@ export class FakeGoogle {
     if (misdeed && 'cut' in misdeed) {
       response.writeHead(answered.status, { ...answered.headers, 'content-length': String(answered.body.byteLength) });
       response.write(answered.body.subarray(0, Math.floor(answered.body.byteLength / 2)));
+      // Fixed wait (stand-in): a Google that cuts its answer off part of the way through it.
       setTimeout(() => response.socket?.destroy(), 20);
       return;
     }

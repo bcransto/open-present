@@ -467,6 +467,7 @@ test.describe('dragging a handle', () => {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, area.y + area.height - 4, { steps: 4 });
+    // Fixed wait (nothing): for the page to scroll, had it been going to. A scroll later than this is passed over.
     await page.waitForTimeout(400);
     expect(await scrolledTo(page)).toBe(0);
     await page.mouse.up();
