@@ -1,4 +1,3 @@
-import { WORDS } from '../../../src/addons/drive-link/telling';
 import { Saving } from '../../../src/saving/rule';
 import type { ToDo } from '../../../src/saving/rule';
 
@@ -67,7 +66,7 @@ export type Step =
   | { a: 'reload'; lands: boolean };
 
 /**
- * What an add-on says of where the lesson is kept, in the Drive add-on's own words (`WORDS`): that it is kept
+ * What an add-on says of where the lesson is kept (`SAID` has words for each): that it is kept
  * in a place and all saved there; that it is kept in a place which holds it only as it was (so `until-saved`
  * there); that it is kept nowhere; that a file was made of it which it is not kept in.
  */
@@ -235,6 +234,17 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
     },
   };
 }
+
+/**
+ * Words for each thing that is said of where the lesson is kept. They are the world's own: the words an add-on
+ * has for these are held, with what they say, by that add-on's tests.
+ */
+export const SAID = {
+  saved: (place: string): string => `This lesson is saved in “${place}”.`,
+  savedAsSent: (place: string): string => `This lesson is saved in “${place}” as it was. What has changed since is not saved yet.`,
+  keptNowhere: (lesson: string): string => `“${lesson}” is kept nowhere. Save will ask where to keep it.`,
+  notKept: (place: string): string => `“${place}” was made of this lesson, which is not kept there.`,
+};
 
 const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? place : place.as}” could not be saved.`;
 const ADVICE = 'Use Save As to save a copy somewhere else.';
@@ -534,13 +544,13 @@ export async function play(
         each.how === 'plain'
           ? { text: PLAIN, failed: null }
           : each.how === 'saved-here' && allSaved
-            ? { text: WORDS.saved(nameOf(kept)), failed: null, says: { kept } }
+            ? { text: SAID.saved(nameOf(kept)), failed: null, says: { kept } }
             : each.how === 'until-saved' && kept !== null && !allSaved
-              ? { text: WORDS.savedAsSent(nameOf(kept)), failed: null, saveTo: kept }
+              ? { text: SAID.savedAsSent(nameOf(kept)), failed: null, saveTo: kept }
               : each.how === 'kept-nowhere' && kept === null
-                ? { text: WORDS.keptNoLonger(lesson.name), failed: null, says: { kept: null } }
+                ? { text: SAID.keptNowhere(lesson.name), failed: null, says: { kept: null } }
                 : each.how === 'not-kept' && kept !== other
-                  ? { text: WORDS.madeNotKept(other, 'Lessons'), failed: null, says: { notKept: other } }
+                  ? { text: SAID.notKept(other), failed: null, says: { notKept: other } }
                   : null;
       if (saying === null) return;
       said = saying;

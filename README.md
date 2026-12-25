@@ -773,8 +773,9 @@ never meets it.
   the session, the File menu, what reaches the disk and what decides when the lesson is stored in
   the browser and brings it back. What stands in is the browser's own windows and file handles,
   and the app's code that reads and writes the browser's storage (`src/storage/autosave.ts`),
-  which is played by a plain stand-in that holds one lesson. In one of its runs it has the Drive
-  add-on's own keeping of a lesson in a Drive file (`tests/unit/ui/window-saving.test.ts`). There
+  which is played by a plain stand-in that holds one lesson (`tests/unit/ui/window-saving.test.ts`).
+  The Drive add-on's tests play the same window with the add-on's own keeping of a lesson in a
+  Drive file (`tests/unit/addons/drive-link/window-saving.test.ts`). There
   a file is a new handle each time it is come by, and a Drive file a new thing each time it is
   opened, so only the app's own code makes either one place. What it comes to for a teacher: a
   save is of the lesson that was in the window when it was pressed, and to the place it was

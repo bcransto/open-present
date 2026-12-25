@@ -1,0 +1,88 @@
+import { describe, expect, it, vi } from 'vitest';
+import { contentHash } from '../../../../src/addons/drive-link/drive';
+import type { DriveFile, Fetch } from '../../../../src/addons/drive-link/drive';
+import { keepToken } from '../../../../src/addons/drive-link/kept';
+import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
+import { SAVE_AS, WORDS } from '../../../../src/addons/drive-link/telling';
+import { firstWrongOf, seeds } from '../../saving/runs';
+import { play } from '../../saving/world';
+import type { Place, Step } from '../../saving/world';
+import { app, beforeTheWindowIsPlayed, stepFor } from '../../ui/window-app';
+import type { AddonPlaces } from '../../ui/window-app';
+import { answer, fakeTab } from './stand-ins';
+import type { Answer } from './stand-ins';
+
+/**
+ * The app's own saving with the Drive add-on's own keeping of a lesson in a Drive file (`LessonInDrive`),
+ * played at random in the world the rule of saving is played in (`../../ui/window-app.ts`, which says what is
+ * real there and what stands in). Here a Drive of the test's own is behind the add-on. A file is a new thing
+ * each time it is opened, as a handle is, and what makes it one place is the add-on's code.
+ */
+
+vi.mock('../../../../src/storage/autosave', async () => ({ Autosave: (await import('../../ui/this-mac')).Autosave }));
+beforeTheWindowIsPlayed();
+
+/** @param written sends a write to the world, and ends as the world then says */
+function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): AddonPlaces {
+  // ---- Google Drive: its files, by ID, and what it answers the add-on ----
+  const driveFiles = new Map<string, { key: string; revision: number; sha256: string | null }>();
+  const idFor = (key: string): string => key.replace(/[^A-Za-z0-9]/g, '-');
+  const driveFile = (key: string): DriveFile => {
+    const id = idFor(key);
+    if (!driveFiles.has(id)) driveFiles.set(id, { key, revision: 1, sha256: null });
+    const { revision, sha256 } = driveFiles.get(id)!;
+    return { id, name: `${key}.op`, mimeType: 'application/octet-stream', revision: `rev-${revision}`, canEdit: true, trashed: false, sha256 };
+  };
+  const driveSays = (key: string): Answer => {
+    const { id, name, mimeType, revision, sha256 } = driveFile(key);
+    return answer(200, { id, name, mimeType, headRevisionId: revision, sha256Checksum: sha256 });
+  };
+  /** Drive takes a file when the world says the write has ended, and is not reached at all when the world says it failed. */
+  const drive: Fetch = async (url, init) => {
+    const { key } = driveFiles.get(/\/(Drive-[A-Za-z0-9-]+)(\?|$)/.exec(url)![1]!)!;
+    if (init?.method === undefined) return driveSays(key);
+    if (init.method === 'PATCH') return answer(200, {}, { Location: `https://upload.example/${idFor(key)}` });
+    const bytes = init.body as Uint8Array;
+    await written(key, bytes);
+    Object.assign(driveFiles.get(idFor(key))!, { revision: driveFiles.get(idFor(key))!.revision + 1, sha256: await contentHash(bytes) });
+    return driveSays(key);
+  };
+
+
+  /** The add-on's keeping of a lesson in a Drive file, for the page as it is loaded now. */
+  let lessonInDrive!: LessonInDrive;
+  return {
+    load: ({ session, keepLesson }) => {
+      // Signed in, and answering OK to whatever the add-on asks: what it asks, and when, is held by its own tests.
+      const tab = Object.assign(fakeTab(), { confirm: () => true });
+      keepToken(tab, 'a-token', 3600);
+      const choosing = { chooseLesson: async () => null, chooseFolder: async () => null };
+      lessonInDrive = new LessonInDrive({ session, keepLesson, addFileMenuItem: () => () => {}, tab, drive, choosing, stopped: () => false });
+    },
+    // Each time, the file as Drive now has it: that it is the one place is the add-on's to see to.
+    placeCalled: (key) => lessonInDrive.keptIn(driveFile(key)),
+    nameOfNew: (as) => `${as}.op`,
+    takeUp: () => lessonInDrive.takeUp(),
+    letGo: () => lessonInDrive.letGo(),
+    wordsOnLettingGo: (key) => WORDS.keptNoLonger(key),
+    wordsOfFailure: (key) => [`“${key}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS],
+  };
+}
+
+describe('the app’s own saving with the Drive add-on, played at random in the world the rule of saving is played in', () => {
+  const playedFrom = seeds();
+
+  it('keeps the contract through two thousand runs, with the Drive add-on’s own keeping of a lesson in a Drive file, which is a new thing each time it is opened', async () => {
+    expect(await firstWrongOf(playedFrom, 2000, (steps) => play(steps, app(true, inDrive)), stepFor(true, false))).toBeNull();
+  }, 120_000 * playedFrom.length);
+
+  it('keeps it through: a Drive file opened as a lesson while the lesson before is still being sent to it, and saved: the two saves follow one another', async () => {
+    const steps: Step[] = [{ a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'end', which: 0, worked: true }, { a: 'end', which: 0, worked: true }];
+    expect(await play(steps, app(true, inDrive))).toBeNull();
+  });
+
+  it('keeps it through: Save to Drive, and the add-on turned off while the lesson is sent: what is said of that is still said once the save has landed', async () => {
+    const steps: Step[] = [{ a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'let-go' }, { a: 'end', which: 0, worked: true }];
+    expect(await play(steps, app(true, inDrive))).toBeNull();
+  });
+});

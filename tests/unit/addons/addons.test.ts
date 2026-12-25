@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { runAddons } from '../../../src/addons/run';
 import type * as Run from '../../../src/addons/run';
@@ -429,5 +431,23 @@ describe('an add-on’s items in the File menu', () => {
     pens.hosts[0]!.addSettings([presses]);
     expect(window.menu()).toEqual(['Turn Off Pens']);
     expect(door.list()).toEqual(CORE_SETTINGS);
+  });
+});
+
+describe('the tests', () => {
+  /** Every file under a folder, by its path from the top of the project. */
+  const top = resolve(__dirname, '../../..');
+  const under = (folder: string): string[] =>
+    readdirSync(join(top, folder), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? under(join(folder, each.name)) : /\.(ts|svelte)$/.test(each.name) ? [relative(top, join(top, folder, each.name))] : []));
+
+  // An add-on can be taken out by deleting its folder (README, Add-ons). The app's own tests must then still run.
+  it('of the app itself need no add-on: only an add-on’s own tests, in its own folder, and the render tests named for it, take anything from its code', () => {
+    const needing = under('tests').flatMap((file) =>
+      [...readFileSync(join(top, file), 'utf8').matchAll(/src\/addons\/([a-z-]+)\//g)]
+        .map(([, addon]) => addon!)
+        .filter((addon) => !file.startsWith(`tests/unit/addons/${addon}/`) && !file.startsWith(`tests/render/${addon.split('-')[0]}-`))
+        .map((addon) => `${file} needs ${addon}`),
+    );
+    expect([...new Set(needing)]).toEqual([]);
   });
 });

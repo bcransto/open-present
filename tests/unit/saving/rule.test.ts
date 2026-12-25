@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Saving } from '../../../src/saving/rule';
 import { firstWrongOf, seeds } from './runs';
-import { WORDS } from '../../../src/addons/drive-link/telling';
-import { play, ruled } from './world';
+import { SAID, play, ruled } from './world';
 import type { Step } from './world';
 
 /**
@@ -181,8 +180,8 @@ describe('what the rule of saving says is to be done', () => {
 
   it('for words that the lesson is saved in a place: show them; take them away at the next change to the lesson; leave them when a save there works, of the lesson as it stands', () => {
     const rule = new Saving<string, string, number>('Cells', 'Drive:1');
-    const saved = { is: 'told', text: WORDS.saved('Cells'), kept: 'Drive:1' } as const;
-    expect(rule.on(saved)).toEqual([{ do: 'notice', text: '“Cells” is saved in Google Drive.' }]);
+    const saved = { is: 'told', text: SAID.saved('Drive:1'), kept: 'Drive:1' } as const;
+    expect(rule.on(saved)).toEqual([{ do: 'notice', text: 'This lesson is saved in “Drive:1”.' }]);
     expect(rule.on({ is: 'changed' })).toEqual([gone]);
     rule.on(saved);
     rule.on({ is: 'pressed', what: 'save', at: 1 });
@@ -195,7 +194,7 @@ describe('what the rule of saving says is to be done', () => {
   it('for words that the lesson is saved in a place: take them away when a Save As elsewhere works, though it was pressed before they were said; and when that place is written with the lesson as it no longer stands', () => {
     const rule = new Saving<string, string, number>('Cells', 'Drive:1');
     rule.on({ is: 'pressed', what: 'save-as', at: 1 });
-    rule.on({ is: 'told', text: WORDS.saved('Cells'), kept: 'Drive:1' });
+    rule.on({ is: 'told', text: SAID.saved('Drive:1'), kept: 'Drive:1' });
     rule.on({ is: 'chosen', press: 1, place: 'A.op', at: 1 });
     // The lesson is “A” now, kept on this Mac: that “Cells” is saved in Google Drive is not said of it.
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'store' }, gone]);
@@ -204,7 +203,7 @@ describe('what the rule of saving says is to be done', () => {
     const back = new Saving<string, string, number>('Cells', 'Drive:1');
     back.on({ is: 'pressed', what: 'save', at: 2 });
     back.on({ is: 'changed' });
-    back.on({ is: 'told', text: WORDS.saved('Cells'), kept: 'Drive:1' });
+    back.on({ is: 'told', text: SAID.saved('Drive:1'), kept: 'Drive:1' });
     expect(back.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'Drive:1', at: 2 }, { do: 'store' }, gone]);
   });
 
@@ -213,7 +212,7 @@ describe('what the rule of saving says is to be done', () => {
     rule.on({ is: 'pressed', what: 'save', at: 1 });
     rule.on({ is: 'pressed', what: 'save-as', at: 1 });
     rule.on({ is: 'let-go', place: 'Drive:1' });
-    rule.on({ is: 'told', text: WORDS.keptNoLonger('Cells'), kept: null });
+    rule.on({ is: 'told', text: SAID.keptNowhere('Cells'), kept: null });
     // The save to Drive lands. The lesson is still kept nowhere, and Save will still ask where.
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'store' }]);
     // The Save As, pressed before the teacher was told, lands. The lesson is kept in “A.op”, and Save will ask nothing: the words go.
@@ -225,10 +224,10 @@ describe('what the rule of saving says is to be done', () => {
   it('for words that the lesson is kept nowhere: take them away when an add-on takes the lesson up; and for words that it is not kept in a place: take them away when it comes to be kept there', () => {
     const rule = new Saving<string, string, number>('Cells', 'Drive:1');
     rule.on({ is: 'let-go', place: 'Drive:1' });
-    rule.on({ is: 'told', text: WORDS.keptNoLonger('Cells'), kept: null });
+    rule.on({ is: 'told', text: SAID.keptNowhere('Cells'), kept: null });
     expect(rule.on({ is: 'taken-up', place: 'Drive:1' })).toEqual([gone]);
 
-    rule.on({ is: 'told', text: WORDS.madeNotKept('Cells', 'Lessons'), notKept: 'Drive:2' });
+    rule.on({ is: 'told', text: SAID.notKept('Drive:2'), notKept: 'Drive:2' });
     expect(rule.on({ is: 'let-go', place: 'Drive:1' })).toEqual([{ do: 'unsaved' }, { do: 'store' }]);
     expect(rule.on({ is: 'taken-up', place: 'Drive:2' })).toEqual([gone]);
   });
