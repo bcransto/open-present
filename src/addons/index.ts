@@ -38,7 +38,7 @@ export type { MenuItem } from './run';
  * and no more. An add-on that reaches for anything else of the session does not compile. To give add-ons more,
  * name it here. Each is said where the session has it.
  */
-export type AddonSession = Pick<
+type AddonSession = Pick<
   Session,
   // Telling the teacher.
   | 'showNotice'
@@ -74,7 +74,7 @@ export type AddonSession = Pick<
 >;
 
 /** What is on the screen, as much as an add-on is given of it: `ui/screen.ts`. */
-export interface AddonScreen {
+interface AddonScreen {
   /** True for an element of the page area, where the lesson's page is shown and drawn on. */
   onPage(element: Element): boolean;
   /** Closes every open menu that a press on this element is outside of, as Chrome does for a real mouse and for nothing else. */

@@ -6,7 +6,7 @@ import { createObjectElement } from './object-element';
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Everything that decides how a polygon looks. */
-export interface PolygonLook extends Paint {
+interface PolygonLook extends Paint {
   points: readonly Corner[];
 }
 

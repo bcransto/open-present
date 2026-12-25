@@ -5,7 +5,7 @@ import { createObjectElement } from './object-element';
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** What decides how a stroke is drawn. */
-export interface InkLook {
+interface InkLook {
   color: string;
   width: number;
   points: InkPoint[];

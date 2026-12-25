@@ -353,10 +353,10 @@ export type Step =
   | { do: 'redo' };
 
 /** The two kinds of ink: drawn while preparing, or while teaching. */
-export type InkKind = 'permanent' | 'class';
+type InkKind = 'permanent' | 'class';
 
 /** A place the pen was, in points, and how hard it pressed there from 0 to 1 if that is known. */
-export type PenPlace = [x: number, y: number] | [x: number, y: number, pressure: number];
+type PenPlace = [x: number, y: number] | [x: number, y: number, pressure: number];
 
 /** What a step did. */
 export interface StepResult {

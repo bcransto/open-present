@@ -31,7 +31,7 @@ export interface TapAction {
   toggle: string[];
 }
 
-export interface ObjectBase {
+interface ObjectBase {
   /** Unique within the lesson. */
   id: string;
   type: string;
@@ -284,7 +284,7 @@ export type ObjectType = KnownObject['type'];
  * An object whose `type` this build does not know, written by a newer one.
  * It is kept and written back, and never drawn.
  */
-export type UnknownObject = ObjectBase;
+type UnknownObject = ObjectBase;
 
 /**
  * Anything a page can hold. Code that depends on the kind of object first

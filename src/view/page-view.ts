@@ -17,7 +17,7 @@ import { FITTED, limitZoom, placePage, scrollKeeping } from './zoom';
 import type { Placed } from './zoom';
 import './page-view.css';
 
-export interface PageViewState extends ObjectLayerState {
+interface PageViewState extends ObjectLayerState {
   /** The active tool's id, which sets the cursor over the page and what a touch does. */
   tool: string;
   /**

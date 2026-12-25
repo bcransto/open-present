@@ -21,7 +21,7 @@
 import type { PenNumber } from './epson';
 
 /** How often, in milliseconds, a window says again that a pen is over it. */
-export const SAY_AGAIN = 100;
+const SAY_AGAIN = 100;
 /** How long what a window said holds good. One that closes or crashes may never take it back. */
 export const HOLDS_GOOD = 2000;
 

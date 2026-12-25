@@ -93,7 +93,7 @@ export type PressNumber = number;
 export type WriteNumber = number;
 
 /** Something that happened. `at` is where the lesson in the window stands among its changes at that moment. */
-export type Happened<Lesson, Place, Point> =
+type Happened<Lesson, Place, Point> =
   /** Save was pressed, or Save As, or an add-on's way of saving to a new place of its own. */
   | { is: 'pressed'; what: 'save' | 'save-as' | 'save-new'; at: Point }
   /** The teacher chose where a press is to save. */

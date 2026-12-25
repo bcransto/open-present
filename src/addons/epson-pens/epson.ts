@@ -24,7 +24,7 @@ export const EPSON = 0x04b8;
 export type PenNumber = 1 | 2;
 
 /** Where a pen is, and what it is doing. */
-export interface PenReport {
+interface PenReport {
   pen: PenNumber;
   /** True while the tip is pressed against the screen. */
   tip: boolean;

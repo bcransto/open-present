@@ -30,7 +30,7 @@ export interface LessonFile {
   assets: AssetMap;
 }
 
-export interface OpenedLessonFile extends OpenedLesson {
+interface OpenedLessonFile extends OpenedLesson {
   assets: AssetMap;
 }
 

@@ -46,12 +46,12 @@ function describe(error: unknown): PdfError {
 }
 
 /** Closes a PDF from `openPdf` and frees its worker and memory. */
-export function closePdf(pdf: PDFDocumentProxy): Promise<void> {
+function closePdf(pdf: PDFDocumentProxy): Promise<void> {
   return pdf.loadingTask.destroy();
 }
 
 /** Opens a PDF from its bytes. The caller must pass it to `closePdf` when done. */
-export async function openPdf(bytes: Uint8Array): Promise<PDFDocumentProxy> {
+async function openPdf(bytes: Uint8Array): Promise<PDFDocumentProxy> {
   try {
     const pdfjs = await loadPdfJs();
     return await pdfjs.getDocument({
@@ -69,7 +69,7 @@ export async function openPdf(bytes: Uint8Array): Promise<PDFDocumentProxy> {
 }
 
 /** The width and height of each page of a PDF, in points, first page first. */
-export async function measurePdf(bytes: Uint8Array): Promise<Array<[width: number, height: number]>> {
+async function measurePdf(bytes: Uint8Array): Promise<Array<[width: number, height: number]>> {
   const pdf = await openPdf(bytes);
   try {
     const sizes: Array<[number, number]> = [];

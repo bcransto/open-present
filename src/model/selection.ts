@@ -72,7 +72,7 @@ export function rowsOn(page: Page): LessonObject[] {
 }
 
 /** What Shift and a click on a row selects. */
-export interface RowRange {
+interface RowRange {
   /** The row the range runs from, which the next Shift and a click runs from too. */
   from: string;
   /** The ids of every row from that one to the one clicked, both included, in the order the panel lists them. */

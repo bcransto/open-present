@@ -26,7 +26,7 @@ export function assetsOf(object: LessonObject): readonly string[] {
 }
 
 /** A file a lesson names, and what names it. */
-export interface NamedAsset {
+interface NamedAsset {
   path: string;
   usedAs: 'background' | 'picture';
 }

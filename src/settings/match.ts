@@ -60,7 +60,7 @@ export function matchingIn(remembered: unknown): Matching | null {
  */
 export type Why = 'changed' | 'later' | 'untimed' | 'none';
 
-export type Way =
+type Way =
   /** The two hold the same: nothing is to be done. */
   | { way: 'same' }
   /** What the place holds is the newer, and is to be this Mac's, changed when `at` says. */

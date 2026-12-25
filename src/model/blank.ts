@@ -10,7 +10,7 @@ export const LETTER: Readonly<Record<Orientation, readonly [number, number]>> = 
 };
 
 /** A page the shape of a classroom panel or a slide, 16 to 9: PowerPoint's own widescreen size, in points. */
-export const WIDESCREEN: readonly [number, number] = [960, 540];
+const WIDESCREEN: readonly [number, number] = [960, 540];
 
 /** The sizes a blank page is offered. It can also be given any other, by typing one. */
 export const PAGE_SIZES: ReadonlyArray<{ name: string; size: readonly [number, number] }> = [

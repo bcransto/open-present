@@ -24,7 +24,6 @@ export type {
   LayerName,
   Lesson,
   LessonObject,
-  ObjectBase,
   ObjectType,
   Page,
   PageBackground,
@@ -36,18 +35,16 @@ export type {
   TextAlign,
   TextObject,
   Turned,
-  UnknownObject,
 } from './types';
 export { describeIssue, validateLesson, validateObject, validatePage } from './validate';
 export type { Issue, Validation } from './validate';
 export { LessonFormatError } from './errors';
-export type { FormatErrorCode } from './errors';
 export { parseLesson, serializeLesson } from './lesson-json';
 export type { OpenedLesson } from './lesson-json';
 export { CLIP_FORMAT, CLIP_TYPE, CLIP_VERSION, clipAssets, clipObjects, clipOf, clipPage, parseClip, serializeClip } from './clip';
-export type { Clip, ClipRefusal, ReadClip } from './clip';
+export type { Clip } from './clip';
 export { assetsOf } from './assets';
 export { pictureMediaType, pictureTypeOf } from './picture-type';
 export type { PictureType } from './picture-type';
 export { addAsset, readLessonAlone, readLessonFile, writeLessonFile } from './lesson-file';
-export type { AssetMap, LessonFile, OpenedLessonFile } from './lesson-file';
+export type { AssetMap, LessonFile } from './lesson-file';

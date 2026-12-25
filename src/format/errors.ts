@@ -1,6 +1,6 @@
 import type { Issue } from './validate';
 
-export type FormatErrorCode =
+type FormatErrorCode =
   /** Not a zip, no lesson.json inside, or not an OpenPresent document. */
   | 'not-a-lesson'
   /** An OpenPresent lesson that breaks the format's rules. */

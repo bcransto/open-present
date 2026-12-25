@@ -6,7 +6,7 @@ import { createObjectElement } from './object-element';
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Everything that decides how a shape looks. */
-export interface ShapeLook extends ShapeBox, ShapeStyle {
+interface ShapeLook extends ShapeBox, ShapeStyle {
   label?: string;
 }
 

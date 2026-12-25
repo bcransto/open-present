@@ -20,7 +20,7 @@ export interface OpenedLesson {
   warnings: string[];
 }
 
-export interface ParseOptions {
+interface ParseOptions {
   /** For tests. Defaults to this build's FORMAT_VERSION. */
   currentVersion?: number;
   /** For tests. Defaults to this build's MIGRATIONS. */

@@ -1,7 +1,7 @@
 import type { AlignmentLine, Bounds } from '../model';
 
 /** Something an object is resized by, and where it is on the page, in points. */
-export interface ShownHandle {
+interface ShownHandle {
   /** Which one it is: a corner or a side of the object's box, or an end of a line. */
   handle: string;
   at: readonly [x: number, y: number];
@@ -35,7 +35,7 @@ export interface HeldPart {
 }
 
 /** What is shown of a polygon while it is drawn corner by corner, beside the polygon its corners make so far. */
-export interface PolygonGuide {
+interface PolygonGuide {
   /** The corners put down so far, on the page, in points. */
   corners: ReadonlyArray<readonly [x: number, y: number]>;
   /**

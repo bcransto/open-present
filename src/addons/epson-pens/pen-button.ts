@@ -31,7 +31,7 @@ export const DRAG = 30;
 export type ButtonDid = 'click' | 'long' | 'drag';
 
 /** A pen and its button, with the pen placed in the window. */
-export interface PenWithButton {
+interface PenWithButton {
   pen: PenNumber;
   barrel: boolean;
   inRange: boolean;

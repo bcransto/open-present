@@ -10,7 +10,7 @@ import type { Session } from './session.svelte';
  * How the library stands, which is what its panel shows. There is always
  * one of these to show: the panel is never just empty.
  */
-export type LibraryState =
+type LibraryState =
   /** Not looked at yet. */
   | { is: 'looking' }
   /** No folder has been chosen for it on this Mac. */

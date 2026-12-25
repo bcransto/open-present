@@ -1,7 +1,7 @@
 import type { LessonDescription, Step, StepResult } from './steps';
 
 /** What a run of steps did: what each step did, and the library files the steps wrote. */
-export interface RunResult {
+interface RunResult {
   results: StepResult[];
   /**
    * The files that steps saved to the library, by their file names, for

@@ -35,7 +35,7 @@ export interface AlignmentLine {
 }
 
 /** A drag pulled to where it lines up, and the lines that show what it lines up with there. */
-export interface Aligned {
+interface Aligned {
   by: [dx: number, dy: number];
   lines: AlignmentLine[];
 }

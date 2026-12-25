@@ -149,7 +149,7 @@ export type Resizing = { by: 'box' | 'corners' | 'width' | 'height'; smallest: n
  * can be less than nothing. `height` is `null` for a kind whose height
  * follows from something else, as a text box's does from its words.
  */
-export interface Frame {
+interface Frame {
   x: number;
   y: number;
   width: number;

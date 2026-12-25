@@ -27,7 +27,7 @@ export interface DisplayBox {
 }
 
 /** A point on the desktop, in the desktop's pixels: the top-left corner of the part of the window that shows the page. */
-export interface DesktopPoint {
+interface DesktopPoint {
   x: number;
   y: number;
 }

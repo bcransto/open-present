@@ -69,7 +69,7 @@ export function isHeldAction(action: ShortcutAction): action is HeldAction {
 export type ClipboardAction = 'clipboard.copy' | 'clipboard.cut' | 'clipboard.paste';
 
 /** An action that a key brings about: every one but copy, cut and paste. */
-export type KeyAction = Exclude<ShortcutAction, ClipboardAction>;
+type KeyAction = Exclude<ShortcutAction, ClipboardAction>;
 
 /** An action that is done when its key is pressed, and is then over. */
 export type PressAction = Exclude<KeyAction, HeldAction>;

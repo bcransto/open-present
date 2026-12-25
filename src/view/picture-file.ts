@@ -11,7 +11,7 @@ export class PictureError extends Error {
  * The longest a picture is kept, along its longer side, in pixels: the width
  * of a 4K classroom panel. A bigger one is made this size on its way in.
  */
-export const LONGEST_PICTURE_SIDE = 3840;
+const LONGEST_PICTURE_SIDE = 3840;
 
 /** How closely a picture that had to be made smaller is kept, from 0 to 1, as WebP counts it. */
 const SHRUNK_QUALITY = 0.9;

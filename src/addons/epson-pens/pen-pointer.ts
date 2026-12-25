@@ -65,13 +65,13 @@ export const STEADY = 6;
  */
 export const DOUBLE_TAP_TIME = 500;
 /** And this close together in place, in pixels. It is wider than a mouse's, for the same wobble. */
-export const DOUBLE_TAP_REACH = 24;
+const DOUBLE_TAP_REACH = 24;
 /**
  * How far, in pixels, a pen may go from where it was pressed and still have
  * tapped. Further than this it was dragged, and two quick drags are not a
  * double tap, though each ends in a click as a mouse's would.
  */
-export const TAP_REACH = 10;
+const TAP_REACH = 10;
 
 interface Press<T> {
   pen: PenNumber;

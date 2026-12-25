@@ -60,7 +60,7 @@ export const CLIP_VERSION = 1;
 export const CLIP_TYPE = 'application/x-openpresent-clip';
 
 /** Why some text could not be read as a clip. */
-export type ClipRefusal =
+type ClipRefusal =
   /** Not a clip at all: something else was on the clipboard. */
   | 'not-a-clip'
   /** A clip that breaks its own rules, or holds what no lesson may. */
@@ -68,7 +68,7 @@ export type ClipRefusal =
   /** A clip, or a lesson inside one, written by a newer build in a shape this one cannot trust. */
   | 'too-new';
 
-export type ReadClip = { ok: true; clip: Clip } | { ok: false; why: ClipRefusal };
+type ReadClip = { ok: true; clip: Clip } | { ok: false; why: ClipRefusal };
 
 /**
  * A clip of these objects, which are on this page, with the files they need.

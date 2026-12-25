@@ -14,7 +14,7 @@ export { alignMoves, backWithinReach, boundsOfAll, centreMoves, distributeMoves,
 export type { Alignment, Axis, Measured, Move } from './arrange';
 export { boxBetween, clampWithin, rectOf } from './geometry';
 export type { Bounds, Size, TextMeasurer, TextSize } from './geometry';
-export { TURN_STEP, turnDragged, turnHandleOf, turnPatch } from './turn';
+export { turnDragged, turnHandleOf, turnPatch } from './turn';
 export {
   angleOf,
   boundsOf,
@@ -36,7 +36,7 @@ export {
   holdOf,
   touchesBox,
 } from './kinds';
-export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
+export type { FrameChange, FrameField, ObjectKind } from './kinds';
 export { AS_CLASS_STARTS, CLASS_LAYER, afterTap, asPrepared, canMoveInClass, classInkOn, classOffset, gripInClass, hiddenOn, isClassInk, isMadeInClass, isShown, movedInClassOn, whyNoTap } from './in-class';
 export type { NoTap, Shown } from './in-class';
 export { PASTE_STEP, canBeCopied, coveredBy, landing } from './clipboard';
@@ -53,7 +53,7 @@ export { canBeGrouped, groupedWith, leftAlone, movedTogetherInClass, toBeGrouped
 export { COVERS_ALL, COVER_STRIP, coverEdgeWithin, coverPulled, furthestCoverEdge, heldAboveCover, pastCover, roomAboveCover, showingOf } from './revealer';
 export { restack, shiftInStack, stackOf } from './stack';
 export type { StackPatch, StackShift } from './stack';
-export { LARGEST_PAGE_SIDE, LETTER, PAGE_SIZES, SMALLEST_PAGE_SIDE, WIDESCREEN, blankLesson, blankPage } from './blank';
+export { LARGEST_PAGE_SIDE, LETTER, PAGE_SIZES, SMALLEST_PAGE_SIDE, blankLesson, blankPage } from './blank';
 export { pageInViewAfter } from './pages';
 export { copiesOf } from './references';
 export type { NewCopyId } from './references';

@@ -80,7 +80,7 @@ import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
 /** What a session has to be given, because it cannot work it out from the lesson. */
-export interface SessionOptions {
+interface SessionOptions {
   /** How big a text box is when drawn. Whatever draws the page supplies it. */
   measureText: TextMeasurer;
   /** Whether the revealer starts on, as it was left on this Mac. Left out, it starts off. */
@@ -95,7 +95,7 @@ export interface SessionOptions {
 type Place = FileOnThisMac | Elsewhere | NewPlace;
 
 /** What the session saves to files on this Mac with. It is given them, so that it reaches for no disk itself. */
-export interface FileHands {
+interface FileHands {
   /**
    * Asks the teacher for a file to save to. Resolves to `null` if none was chosen.
    *

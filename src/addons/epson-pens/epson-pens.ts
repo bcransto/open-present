@@ -127,7 +127,7 @@ const LETTING_GO: readonly string[] = ['pointerup', 'pointercancel', 'mouseup'];
 export type Connected = 'both' | 'one' | 'none' | 'no-displays' | 'which-display' | 'alike-displays';
 
 /** What the app does for the pens, and is told about them. */
-export interface PensNeed extends PensDo {
+interface PensNeed extends PensDo {
   /**
    * Told when the pens are there but cannot be placed, because Chrome has not
    * been allowed to say where the displays are. Only asking from a real click

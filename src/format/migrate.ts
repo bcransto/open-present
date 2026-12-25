@@ -4,7 +4,7 @@ import { LessonFormatError } from './errors';
 export type RawLesson = Record<string, unknown>;
 
 /** Upgrades a document by exactly one format version. It may change it in place. */
-export type Migration = (doc: RawLesson) => RawLesson;
+type Migration = (doc: RawLesson) => RawLesson;
 
 export type MigrationTable = Readonly<Record<number, Migration>>;
 

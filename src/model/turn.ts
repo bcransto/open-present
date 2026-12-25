@@ -13,7 +13,7 @@ import { angleOf, facePatchOf, middleOf, outlineOf, rotationOf, spineOf, turnPat
  */
 
 /** The step a turn locks to with Shift held, in degrees. */
-export const TURN_STEP = 15;
+const TURN_STEP = 15;
 
 /** An amount of turn as the shortest way round: more than -180 degrees, and up to 180. */
 function shortestWay(degrees: number): number {

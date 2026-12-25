@@ -14,10 +14,10 @@ const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt', 'CapsLock']);
  * comes with it: to put something on, for a copy or a cut, or to read, for a
  * paste.
  */
-export type ShortcutHandlers = Record<PressAction, () => void> & Record<HeldAction, (held: boolean) => void> & Record<ClipboardAction, (clipboard: DataTransfer) => void>;
+type ShortcutHandlers = Record<PressAction, () => void> & Record<HeldAction, (held: boolean) => void> & Record<ClipboardAction, (clipboard: DataTransfer) => void>;
 
 /** What the window is doing, as whoever owns the window can say it. Where the keyboard is, is found out here. */
-export type WindowContext = Omit<KeyContext, 'onControl'>;
+type WindowContext = Omit<KeyContext, 'onControl'>;
 
 /**
  * Keeps track of the controls the keyboard has been taken to by the
