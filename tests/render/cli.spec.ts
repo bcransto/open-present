@@ -876,6 +876,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
   const PDF = buildPdf([{ width: 612, height: 792, gray: 0.94, text: 'Forces' }]);
 
   test('the same file, the same boxes and the same pictures, with every kind of step used', async ({ page }, testInfo) => {
+    // Long by what it is: every kind of step done by hand in the app, then by the tool, and every page drawn by both. Twenty seconds on an idle Mac.
     test.slow();
     const text = page.getByRole('region', { name: 'Text' });
     const arrange = page.getByRole('region', { name: 'Arrange' });

@@ -210,6 +210,7 @@ const rows: Row[] = [];
 
 for (const count of SIZES) {
   test(`a page of ${count} strokes`, async ({ page }, testInfo) => {
+    // The slow thing is what is measured: a full run draws and times thousands of strokes, with the processor slowed, and waits for each stored copy.
     test.setTimeout(600_000);
 
     // ---- The lesson, built by the tool ----

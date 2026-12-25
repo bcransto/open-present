@@ -159,6 +159,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
   const HIGHLIGHTER = '#ffd60a80';
 
   test('the same file, the same boxes and the same pictures of every page, and saved again unchanged', async ({ page: window }, testInfo) => {
+    // Long by what it is: one of everything made by hand in the app, then by the tool, and every page drawn by both. Thirty seconds on an idle Mac.
     test.slow();
     const text = window.getByRole('region', { name: 'Text' });
     const shape = window.getByRole('region', { name: 'Shape' });

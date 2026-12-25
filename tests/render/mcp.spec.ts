@@ -685,6 +685,7 @@ test.describe('in ordinary use', () => {
 });
 
 test('a call that runs past its time is stopped, its engine replaced, and the next request answered', async () => {
+  // It sits through the four seconds a call may take, and two engines are started, each with a Chrome of its own: ten seconds on an idle Mac, and several times that on a busy one.
   test.setTimeout(90_000);
   const it = await serve({ callSeconds: 4 });
   try {
@@ -708,6 +709,7 @@ test('a call that runs past its time is stopped, its engine replaced, and the ne
 });
 
 test('a call whose Chrome stops answering part way through is stopped, its engine replaced, and the next request answered', async () => {
+  // As the test before: the four seconds a call may take, and two engines started.
   test.setTimeout(90_000);
   const before = chromesStartedBy(process.pid);
   let freezing = true;
@@ -773,6 +775,7 @@ test('saves no lesson larger than it may, in a change or a new one, and says so'
 });
 
 test('holds no more connections than it may, and lets no request take longer to come than it may', async () => {
+  // It waits for the server to let go of what was too long coming, which is given ten seconds of its own below, after an engine is started.
   test.setTimeout(60_000);
   const it = await serve({ connections: 4, sendingSeconds: 2 });
   const url = new URL(it.server.url);
@@ -808,6 +811,7 @@ test('holds no more connections than it may, and lets no request take longer to 
 });
 
 test('lets no more wait than may, and does not do what was asked by a caller who has gone before its turn came', async () => {
+  // It sits through the four seconds a call may take at an engine that hangs, and a second engine is started for the call after.
   test.setTimeout(90_000);
   const it = await serve({ callSeconds: 4, waiting: 1 });
   const other = await connect(it.server);
@@ -847,6 +851,7 @@ test('lets no more wait than may, and does not do what was asked by a caller who
 });
 
 test('starts from the command line as Node runs it, serves a client, and on being told to stop ends with nothing left running', async () => {
+  // The program's starting is given thirty seconds of its own below: it reads the steps with the TypeScript compiler and starts a Chrome.
   test.setTimeout(60_000);
   const place = makePlace();
   // As npm run mcp runs it: with its types stripped, which refuses what only a compiler could take.
@@ -903,6 +908,7 @@ async function startProgram(...options: string[]) {
 }
 
 test.describe('told to stop', () => {
+  // Each starts the program, which is given thirty seconds for it, and most then sit through the four seconds a call may take and the closing of a Chrome that hangs.
   test.setTimeout(90_000);
 
   test('refuses what is still being sent when it is told to stop, does nothing of it, and ends', async () => {

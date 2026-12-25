@@ -195,6 +195,7 @@ test('an engine listens nowhere but on this Mac, for its own page, and its Chrom
 });
 
 test('an engine whose Chrome has stopped answering is closed all the same, with nothing left running', async () => {
+  // The program it runs is given thirty seconds of its own below, most of which is the wait for a Chrome that will not close.
   test.setTimeout(60_000);
   // A Chrome that hangs answers nothing, not even being asked to close. Left so, the engine could never be
   // closed, and a program that keeps one and starts another in its place would gather hung copies of Chrome
