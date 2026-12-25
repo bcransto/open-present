@@ -23,7 +23,7 @@ import { cropPatch } from './crop';
 import type { CropSides } from './crop';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
-import { asPrepared, canMoveInClass, classOffset, gripInClass, isClassInk } from './in-class';
+import { CLASS_LAYER, asPrepared, canMoveInClass, classOffset, gripInClass, isClassInk, isMadeInClass } from './in-class';
 import { saved, savedRun, toHundredths } from './hundredths';
 import { inkRubbed, pieceOf } from './ink';
 import type { PenStyle } from './ink';
@@ -128,7 +128,7 @@ export function deletePage(page: Page): Command {
  */
 export function duplicatePage(lesson: Lesson, page: Page, newId: (prefix: 'p' | 'o' | 'g') => string): Command {
   const id = newId('p');
-  const prepared = page.objects.filter((object) => object.layer !== 'class');
+  const prepared = page.objects.filter((object) => !isMadeInClass(object));
   const objects = copiesOf(prepared, newId).map(asPrepared);
   const copy: Page = { ...page, id, objects };
   return addPage(copy, lesson.pages.indexOf(page) + 1, 'Duplicate Page');
@@ -285,7 +285,7 @@ export function setFitsWidth(page: Page, text: TextObject, fits: boolean, measur
  * one, which `roomToDraw` says: a box that runs on past that is cut off there.
  */
 export function addShape(page: Page, id: string, style: ShapeStyle, box: ShapeBox, inClass = false): Command {
-  const layer = inClass ? 'class' : 'middle';
+  const layer = inClass ? CLASS_LAYER : 'middle';
   const within = boxWithin(box, roomToDraw(page.size, page.size, inClass));
   // A drag is wherever the pointer was on the screen. What is saved is on the hundredths: its edges, or a line's two ends.
   const [x, width] = savedRun(within.x, within.width);
@@ -391,7 +391,7 @@ export function addPolygon(
 ): Command | null {
   const points = cornersFrom(places, roomToDraw(page.size, page.size, inClass));
   if (points.length < 3) return null;
-  const layer = inClass ? 'class' : 'middle';
+  const layer = inClass ? CLASS_LAYER : 'middle';
   const { fill, stroke, strokeWidth } = paint;
   const polygon: PolygonObject = { id, type: 'polygon', layer, z: nextZ(page, layer), fill, stroke, strokeWidth, points };
   return addObject(page.id, polygon, 'Add Polygon');
@@ -462,7 +462,7 @@ export function cropPicture(
  */
 export function drawStroke(page: Page, id: string, kind: 'permanent' | 'class', pen: PenStyle, points: InkPoint[]): Command {
   const { color, width } = pen;
-  const layer = kind === 'class' ? 'class' : 'upper';
+  const layer = kind === 'class' ? CLASS_LAYER : 'upper';
   const stroke: InkObject = { id, type: 'ink', layer, z: nextZ(page, layer), color, width, points };
   return addObject(page.id, stroke, 'Draw');
 }
@@ -562,9 +562,9 @@ export function wipeClassInk(page: Page): Command | null {
  */
 export function resetPage(page: Page): Command | null {
   const label = 'Reset Page';
-  const madeInClass = idsOf(page.objects.filter((object) => object.layer === 'class'));
+  const madeInClass = idsOf(page.objects.filter(isMadeInClass));
   const commands = page.objects
-    .filter((object) => object.movedInClass !== undefined && object.layer !== 'class')
+    .filter((object) => object.movedInClass !== undefined && !isMadeInClass(object))
     .map((object) => updateObject(page.id, object.id, { movedInClass: undefined }, label));
   if (madeInClass.length > 0) commands.push(removed(page, madeInClass, label));
   // Always a step of its own, so that even ink alone is undone as Reset Page.
@@ -671,7 +671,7 @@ export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: 
   const label = 'Move';
   const commands: Command[] = [];
   for (const { object } of moving) {
-    if (object.layer === 'class') {
+    if (isMadeInClass(object)) {
       const patch = byX === 0 && byY === 0 ? null : movePatch(object, byX, byY);
       if (patch) commands.push(updateObject(page.id, object.id, patch, label));
       continue;
@@ -879,13 +879,13 @@ export function restackObjects(
   index: number,
   locks: Locks = 'kept',
 ): Command | null {
-  if (layer === 'class') return null;
+  if (layer === CLASS_LAYER) return null;
   return stack(page, restack(page.objects, idsOf(unlockedOn(page, ids, locks)), layer, index), 'Reorder');
 }
 
 /** Moves objects to the top of another layer. `null` for the class layer. */
 export function sendToLayer(page: Page, ids: readonly string[], layer: LayerName, locks: Locks = 'kept'): Command | null {
-  if (layer === 'class') return null;
+  if (layer === CLASS_LAYER) return null;
   return stack(page, restack(page.objects, idsOf(unlockedOn(page, ids, locks)), layer, 0), 'Change Layer');
 }
 
@@ -1172,7 +1172,7 @@ function copiesOnto(
   const onTop = new Map<LayerName, number>();
   const copies = copiesOf(originals, newId).map((copy): LessonObject => {
     const { locked: _locked, ...free } = asPrepared(copy);
-    const layer = free.layer === 'class' ? 'middle' : free.layer;
+    const layer = isMadeInClass(free) ? 'middle' : free.layer;
     const z = onTop.get(layer) ?? nextZ(page, layer);
     onTop.set(layer, z + 1);
     return { ...free, layer, z };

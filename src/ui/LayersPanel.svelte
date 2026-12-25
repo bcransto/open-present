@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LAYERS } from '../format';
   import type { LessonObject, PreparedLayer } from '../format';
-  import { hasAction, isClassInk, movedInClassOn, objectKind, objectName, rowsOn, unlockedOn } from '../model';
+  import { CLASS_LAYER, hasAction, isClassInk, movedInClassOn, objectKind, objectName, rowsOn, unlockedOn } from '../model';
   import { followPointer } from '../tools/follow';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
@@ -26,7 +26,7 @@
   // A page can hold thousands of strokes of class ink, so they are one row,
   // dragged and cleared together. Everything else made in class has a row of its own.
   const classInk = $derived(session.page.objects.filter(isClassInk).map((stroke) => stroke.id));
-  const madeInClass = $derived(stacks.get('class') ?? []);
+  const madeInClass = $derived(stacks.get(CLASS_LAYER) ?? []);
   const background = $derived(session.page.background);
   // What was dragged while teaching. It is drawn here where it was prepared,
   // and somewhere else while teaching, so the panel says so: otherwise the
@@ -100,7 +100,7 @@
    * the top of Upper.
    */
   function dropTarget(clientY: number, ids: readonly string[]): Omit<Drop, 'ids'> {
-    const sections = [...panel.querySelectorAll<HTMLElement>('[data-layer]')].filter((section) => section.dataset.layer !== 'class');
+    const sections = [...panel.querySelectorAll<HTMLElement>('[data-layer]')].filter((section) => section.dataset.layer !== CLASS_LAYER);
     let nearest = sections[0]!;
     let nearestDistance = Infinity;
     for (const section of sections) {
@@ -228,7 +228,7 @@
 
   <!-- What was made while teaching. Its rows are dragged down to keep what
        they stand for, and nothing is dragged up into it. -->
-  <section data-layer="class" aria-label="Class layer">
+  <section data-layer={CLASS_LAYER} aria-label="Class layer">
     <h3>Class</h3>
     <ul>
       {#if classInk.length > 0}

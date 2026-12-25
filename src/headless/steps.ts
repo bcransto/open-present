@@ -5,6 +5,8 @@ import {
   DEFAULT_PAINT,
   DEFAULT_ERASER,
   INK_TOOLS,
+  AS_CLASS_STARTS,
+  CLASS_LAYER,
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
   NO_PRESSURE,
@@ -479,7 +481,7 @@ function objectsOn(page: Page, ids: readonly string[], classInk: 'refused' | 'al
  * it holds only what is made while teaching.
  */
 function preparedLayer(layer: unknown): PreparedLayer {
-  if (layer === 'class') throw new CommandError('Nothing is moved onto the class layer: it holds only what is made while teaching.');
+  if (layer === CLASS_LAYER) throw new CommandError('Nothing is moved onto the class layer: it holds only what is made while teaching.');
   return oneOf(layer, namesIn(PREPARED_LAYERS), 'layer');
 }
 
@@ -1226,7 +1228,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
  * not itself hidden.
  */
 export function shownAfterTaps(lesson: Lesson, ids: readonly string[]): Shown {
-  let shown: Shown = new Map();
+  let shown: Shown = AS_CLASS_STARTS;
   for (const id of ids) {
     const tapped = lesson.pages.flatMap((page) => page.objects).find((object) => object.id === id);
     if (!tapped) throw new CommandError(`There is no object "${id}" in this lesson.`);

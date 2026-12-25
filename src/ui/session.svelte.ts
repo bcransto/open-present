@@ -15,6 +15,7 @@ import {
   COVERS_ALL,
   CommandError,
   DEFAULT_INK_STYLES,
+  AS_CLASS_STARTS,
   DEFAULT_PAINT,
   HAND,
   DEFAULT_SHAPE_STYLE,
@@ -152,7 +153,7 @@ export class Session implements Workspace {
    * What taps have shown and hidden while teaching. It lasts for the teaching
    * session and is never saved: the lesson keeps only how each object starts.
    */
-  #shown = $state.raw<Shown>(new Map());
+  #shown = $state.raw<Shown>(AS_CLASS_STARTS);
   /** An object to point out on the page, such as a tap target hovered in the controls. */
   #highlightId = $state<string | null>(null);
   /**
@@ -241,7 +242,7 @@ export class Session implements Workspace {
     if (source.mode) this.setMode(source.mode);
     this.#stopListening();
     this.#doc = new LessonDocument(file, source);
-    this.#shown = new Map();
+    this.#shown = AS_CLASS_STARTS;
     this.#highlightId = null;
     this.#ignoringLocks = false;
     this.#file = source.handle ?? null;
@@ -650,7 +651,7 @@ export class Session implements Workspace {
     this.#highlightId = null;
     this.#ignoringLocks = false;
     // Each time teaching starts, everything is as the lesson says it starts.
-    this.#shown = new Map();
+    this.#shown = AS_CLASS_STARTS;
     // And the revealer, if it is on, covers the whole page.
     this.#coverEdge = COVERS_ALL;
     this.#mode = mode;

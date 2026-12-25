@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LessonObject } from '../../../src/format';
-import { asPrepared, movedInClassOn } from '../../../src/model';
+import { asPrepared, isMadeInClass, movedInClassOn } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
 
 /** The sample page's hidden text box, `o1`, frozen so that any attempt to alter it throws. */
@@ -21,6 +21,14 @@ describe('an object as it was prepared', () => {
   it('is the very same object when it was never moved', () => {
     const still = text();
     expect(asPrepared(still)).toBe(still);
+  });
+});
+
+describe('what was made in class', () => {
+  it('is whatever is on the class layer, of any kind, and nothing on a layer that is prepared', () => {
+    for (const layer of ['base', 'middle', 'upper'] as const) expect(isMadeInClass({ ...text(), layer })).toBe(false);
+    expect(isMadeInClass({ ...text(), layer: 'class' })).toBe(true);
+    expect(isMadeInClass({ id: 'k1', type: 'ink', layer: 'class', z: 0, color: '#000000', width: 2, points: [[0, 0, 0.5]] })).toBe(true);
   });
 });
 

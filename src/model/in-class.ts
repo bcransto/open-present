@@ -1,23 +1,43 @@
 import { isInkObject } from '../format';
-import type { InkObject, LessonObject, Page } from '../format';
+import type { InkObject, LayerName, Lesson, LessonObject, Page } from '../format';
+import { tapTargets } from './actions';
 import type { TextMeasurer } from './geometry';
 import { gripOf, movesInClass } from './kinds';
 import { isLocked } from './locks';
 import { drawOrder } from './order';
 
 /**
- * What happened to an object in class. A lesson holds each page as the
- * teacher prepared it, and beside that what happened while teaching it: what
- * was made on the class layer, and how far prepared objects were dragged. The
- * second part is cleared for the next class without touching the first.
+ * What happened in class. A lesson holds each page as the teacher prepared
+ * it, and beside that what happened while teaching it. This is the one home
+ * of the second part: what it is, and how it is read.
+ *
+ * - What was made in class is on the class layer: `isMadeInClass`.
+ * - How far a prepared object was dragged in class is kept on the object,
+ *   beside where it was prepared: `classOffset`.
+ * - What is showing, where a tap has changed that, is `Shown`. It is not in
+ *   the lesson at all. It belongs to the window that is teaching, and is
+ *   gone when teaching stops.
+ *
+ * The first two are in the lesson's file, and are cleared for the next class
+ * without touching what was prepared. Which kinds of object a drag moves in
+ * class is the table of kinds' to say (`movesInClass`), and how far a drag
+ * may go is `limitMoveInClass`.
  */
+
+/** The layer that holds what was made in class, and nothing that was prepared. */
+export const CLASS_LAYER = 'class' satisfies LayerName;
+
+/** True for an object that was made in class, whatever kind it is: it is on the class layer. */
+export function isMadeInClass(object: LessonObject): boolean {
+  return object.layer === CLASS_LAYER;
+}
 
 /**
  * True for class ink: a stroke on the class layer. A page can hold thousands,
  * so it is drawn, listed and picked up as a whole, never one stroke at a time.
  */
 export function isClassInk(object: LessonObject): object is InkObject {
-  return isInkObject(object) && object.layer === 'class';
+  return isInkObject(object) && isMadeInClass(object);
 }
 
 /** A page's class ink, in the order it is drawn, bottom first. */
@@ -76,4 +96,43 @@ export function gripInClass(object: LessonObject, page: Page, measureText: TextM
  */
 export function canMoveInClass(object: LessonObject): boolean {
   return movesInClass(object) && !isLocked(object, 'kept');
+}
+
+/**
+ * Which objects are showing right now, while teaching, where that differs
+ * from how they start: an object's id, and whether it is shown.
+ *
+ * This belongs to the teaching session, not to the lesson. The file only ever
+ * holds each object's starting state.
+ */
+export type Shown = ReadonlyMap<string, boolean>;
+
+/** What is showing as teaching starts: everything as the lesson says it starts. */
+export const AS_CLASS_STARTS: Shown = new Map();
+
+/** True if the object is showing: as it starts, unless a tap has changed that. */
+export function isShown(shown: Shown, object: LessonObject): boolean {
+  return shown.get(object.id) ?? object.hidden !== true;
+}
+
+/** The ids of the objects on a page that are not showing right now. */
+export function hiddenOn(page: Page, shown: Shown): Set<string> {
+  return new Set(page.objects.filter((object) => !isShown(shown, object)).map((object) => object.id));
+}
+
+/**
+ * What is showing after an object is tapped: each of its targets that was
+ * hidden is shown, and each that was showing is hidden. Targets that no longer
+ * exist are passed over.
+ */
+export function afterTap(shown: Shown, lesson: Lesson, tapped: LessonObject): Shown {
+  const wanted = new Set(tapTargets(tapped));
+  if (wanted.size === 0) return shown;
+  const next = new Map(shown);
+  for (const page of lesson.pages) {
+    for (const object of page.objects) {
+      if (wanted.has(object.id)) next.set(object.id, !isShown(shown, object));
+    }
+  }
+  return next;
 }
