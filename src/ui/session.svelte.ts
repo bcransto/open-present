@@ -75,6 +75,7 @@ import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
 import { NOT_OF_KEEPING, Saving } from '../saving/rule';
 import type { OfKeeping, PressNumber, ToDo, WriteNumber } from '../saving/rule';
 import type { FileOnThisMac } from '../storage/disk';
+import { ElsewhereError } from './elsewhere';
 import type { Elsewhere, KeepNew, KeptElsewhere, NewPlace, Saved } from './elsewhere';
 import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
@@ -414,9 +415,12 @@ export class Session implements Workspace {
     const answer = (place: FileOnThisMac | NewPlace | null, message?: string): void =>
       this.#carryOut(this.#saving.on(place ? { is: 'chosen', press, place, at: this.#doc.savePoint } : { is: 'not-chosen', press, message }));
     void asking.then(answer, (error: unknown) => {
-      // The File menu's hands fail with words for the teacher. An add-on's way of keeping a new lesson tells them itself.
-      if (keepNew) console.error(error);
-      answer(null, keepNew || !(error instanceof Error) ? undefined : error.message);
+      // The File menu's hands fail with words for the teacher, and so does an add-on's way of keeping a new lesson where it
+      // has words for it (`ElsewhereError`). They are told as a save that failed, of no place, so that a later save that works
+      // takes them away. Anything else an add-on fails with is for whoever mends it.
+      const worded = keepNew ? error instanceof ElsewhereError : error instanceof Error;
+      if (!worded) console.error(error);
+      answer(null, worded ? (error as Error).message : undefined);
     });
   }
 

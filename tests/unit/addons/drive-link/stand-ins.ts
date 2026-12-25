@@ -191,7 +191,8 @@ export function fakeLesson(): FakeLesson {
     },
     saveNew: () => {
       lesson.saving = (async () => {
-        const place = await lesson.keepNew?.();
+        // What an add-on's asking fails with, in words for the teacher, is told as a save that failed: as the session does.
+        const place = await lesson.keepNew?.().catch((error: unknown) => (failed(error), null));
         if (!place) return;
         try {
           const made = await place.make(LESSON_BYTES);

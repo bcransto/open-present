@@ -6,11 +6,12 @@ import { NOT_OF_KEEPING } from '../../saving/rule';
 import { fileNameFor, withoutLessonExtension } from '../../model';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { KeepNew } from '../../ui/elsewhere';
+import { PickerError } from './choosing';
 import { create } from './drive';
 import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
-import { SAVE_AS, WORDS, madeNotKept, say, saySaved, tell } from './telling';
+import { SAVE_AS, WORDS, madeNotKept, saySaved, tell } from './telling';
 
 /**
  * Gives what asks the teacher where a lesson is to be kept as a new file in Drive: what to call it, and in
@@ -63,8 +64,13 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
         },
       };
     } catch (error) {
-      say(session, error, 'The lesson could not be saved to Google Drive.');
-      return null;
+      // Turned off meanwhile, the add-on asks nothing and says nothing.
+      if (stopped()) return null;
+      // Told as a save that failed, so that a save that then works takes the words away: `Session`, which asked.
+      if (error instanceof ElsewhereError) throw error;
+      if (error instanceof PickerError) throw new ElsewhereError(error.message);
+      console.error(error);
+      throw new ElsewhereError('The lesson could not be saved to Google Drive.');
     }
   };
 }

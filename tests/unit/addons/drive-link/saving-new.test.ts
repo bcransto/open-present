@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PickerError } from '../../../../src/addons/drive-link/choosing';
 import { keepToken, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { newFileInDrive } from '../../../../src/addons/drive-link/saving-new';
@@ -48,6 +49,23 @@ function signedIn(...answers: (Answer | Error)[]): Window {
 }
 
 describe('a lesson saved as a new file in Drive', () => {
+  it('whose folder could not be asked for, as when Google’s window cannot be fetched, is told as a save that failed, and with the add-on turned off meanwhile nothing is said', async () => {
+    const { all, asked, save } = signedIn();
+    all.choosing.chooseFolder = async () => Promise.reject(new PickerError('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.'));
+    await save();
+    expect(asked).toEqual([]);
+    // As a save that failed, which a save that then works takes away: not as words of the add-on's own, which would stay.
+    expect(all.session.notices).toEqual(['Google’s window for choosing in Drive could not be fetched. Check the network, and try again.']);
+
+    all.tab.answers.push('Plants');
+    all.choosing.chooseFolder = async () => {
+      all.off = true;
+      throw new PickerError('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.');
+    };
+    await save();
+    expect(all.session.notices).toHaveLength(1);
+  });
+
   it('is made in the folder chosen, under the name typed, and is that file’s from then on', async () => {
     const { all, asked, save } = signedIn(...made());
     await save();

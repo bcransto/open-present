@@ -2234,6 +2234,23 @@ test.describe('File > Save to Google Drive', () => {
     await expect.poll(async () => (await storedCopies(page)).map((copy) => (JSON.parse(copy.lessonJson) as { title: string }).title)).toEqual(['Forces']);
   });
 
+  test('whose folder cannot be asked for, because Google’s window cannot be fetched, is told as a save that failed: a Save As to this Mac that works takes the words away', async ({ page }) => {
+    const asked = questions(page);
+    asked.answers.push('Forces');
+    await appWithDriveOn(page);
+    await addText(page, 200, 300, 'Friction');
+    standIn.windowFetched = false;
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.');
+    await expect(lessonState(page)).toHaveText('Edited');
+
+    await setDisk(page, { saveAs: 'OnMac.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect(lessonName(page)).toHaveText('OnMac');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
   test('as Save does it, takes in the words still being typed in a text box, and they are in the file made', async ({ page }) => {
     standIn.choose = () => science;
     const asked = questions(page);
