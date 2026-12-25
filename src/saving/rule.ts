@@ -2,7 +2,7 @@
  * The rule of saving: what is written where, and what the window then says, for every order in which a
  * teacher can press Save and the saves can end.
  *
- * It is one rule in one place, and it is pure. It reaches no screen, no disk and no Drive: it is told what
+ * It is one rule in one place, and it is pure. It reaches no screen, no disk and no add-on: it is told what
  * happened, as an event, and answers with what is to be done, as a list. Whatever carries those out (the
  * session, the File menu, an add-on) decides nothing about saving for itself. So the rule can be played, in
  * a test, through many thousands of orders of events that could never be arranged by hand.
