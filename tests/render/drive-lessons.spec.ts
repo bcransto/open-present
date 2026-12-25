@@ -871,6 +871,11 @@ test.describe('File > Save to Google Drive', () => {
     await expect(notice(page)).toHaveText('“Forces.op” is saved in Google Drive, in “Science”.');
     expect(google.named('Forces.op', science)).toHaveLength(1);
     expect(await diskCalls(page)).toEqual([]);
+    // The file carries the name as the lesson's title, and so does the lesson in the window from then on.
+    expect(readLessonFile(google.named('Forces.op', science)[0]!.revisions[0]!.bytes).lesson.title).toBe('Forces');
+    await expect(lessonName(page)).toHaveText('Forces');
+    await addText(page, 200, 500, 'Drag');
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => (JSON.parse(copy.lessonJson) as { title: string }).title)).toEqual(['Forces']);
   });
 
   test('as Save does it, takes in the words still being typed in a text box, and they are in the file made', async ({ page }) => {
@@ -1019,9 +1024,10 @@ test.describe('File > Save to Google Drive', () => {
     await expect(lessonState(page)).toHaveText('Edited');
     expect(search(page)).toBe('');
     expect(google.named('Weight.op', science)).toEqual([]);
-    // FOUND: the window calls the lesson by the name typed, though nothing was saved under it. The name is given
-    // to the lesson before Drive is asked, as it is before a file on this Mac is written.
-    await expect(lessonName(page)).toHaveText('Weight');
+    // Nothing was saved under the name typed, so the lesson is not called by it, here or in what the browser stores of it.
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await addText(page, 200, 500, 'Mass');
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => (JSON.parse(copy.lessonJson) as { title: string }).title)).toEqual(['Untitled Lesson']);
   });
 });
 

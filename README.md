@@ -721,7 +721,9 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
 - **Saving a new lesson.** Once the add-on is on, Save asks a lesson that is kept nowhere yet for
   its name, and then for a folder in Google's window, and makes the file in that folder. From then
   on Save sends the lesson to that file. **File > Save to Google Drive…** does the same for any
-  lesson, as a new file. **Save As** keeps a lesson on this Mac, as ever.
+  lesson, as a new file. **Save As** keeps a lesson on this Mac, as ever. A lesson takes the name
+  typed only once it is saved under it, in Drive or on this Mac: a save that is refused or fails
+  leaves the lesson with the name it had, not saved, and kept where it was.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for

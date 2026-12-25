@@ -273,27 +273,40 @@ export class Session implements Workspace {
   }
 
   /**
-   * The lesson, ready to be saved under a file name: whatever was being typed is taken in, and its title follows
-   * the name of its file. Every save is of this, wherever it goes: a file on this Mac, or a place an add-on keeps it.
+   * The lesson, ready to be saved under a file name: whatever was being typed is taken in, and what is written
+   * has the title the name of its file gives it. Every save is of this, wherever it goes: a file on this Mac, or
+   * a place an add-on keeps it.
+   *
+   * The lesson in the window does not take that title here. A save can be refused or fail, and the lesson is
+   * then as it was, name and all. It takes the title once the save has gone through: `markSaved` and
+   * `markSavedElsewhere`.
    *
    * @returns the lesson as it is written to a file, or `null` for one this version cannot save, which the teacher is then told
    */
   toSaveAs(fileName: string): Uint8Array | null {
     this.finishEditing();
     if (this.refusesSaving()) return null;
-    this.#doc.retitle(titleFromFileName(fileName));
-    return writeLessonFile({ lesson: this.lesson, assets: this.assets });
+    return writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(fileName) }, assets: this.assets });
   }
 
   /** Records that the lesson has just been written to this file, which is where it is kept from now on. */
   markSaved(handle: FileSystemFileHandle): void {
     this.#file = handle;
     this.#elsewhere = null;
-    this.#doc.markSaved();
+    this.#savedAs(handle.name);
   }
 
   /** Records that the lesson has just been saved where an add-on keeps it. */
   markSavedElsewhere(): void {
+    this.#savedAs(this.#elsewhere?.name ?? null);
+  }
+
+  /**
+   * The lesson is saved, under this file name. Its title follows the name, as the title in what was written
+   * does: see `toSaveAs`.
+   */
+  #savedAs(fileName: string | null): void {
+    if (fileName !== null) this.#doc.retitle(titleFromFileName(fileName));
     this.#doc.markSaved();
   }
 

@@ -206,6 +206,24 @@ test.describe('saving', () => {
     expect(await readDiskFile(page, 'Untitled Lesson.op')).toBeNull();
   });
 
+  test('a save that the Mac refuses leaves the lesson with the name it had, not the one chosen for the file', async ({ page }) => {
+    await addText(page, 200, 150, 'First');
+    // The file is chosen, and then cannot be written, as when the disk is full or the folder may not be changed.
+    await page.evaluate(() => {
+      FileSystemFileHandle.prototype.createWritable = async () => {
+        throw new DOMException('The disk is full.', 'QuotaExceededError');
+      };
+    });
+    await setDisk(page, { saveAs: 'Weight.op' });
+    await page.keyboard.press('Meta+s');
+
+    await expect(notice(page)).toBeVisible();
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await expect(lessonState(page)).toHaveText('Edited');
+    await addText(page, 200, 400, 'Second');
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => (JSON.parse(copy.lessonJson) as { title: string }).title)).toEqual(['Untitled Lesson']);
+  });
+
   test('saving while a text box is being typed in saves that box too', async ({ page }) => {
     await page.keyboard.press('t');
     await sheet(page).click({ position: { x: 200, y: 150 } });
