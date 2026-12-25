@@ -57,11 +57,11 @@ export default defineConfig({
   testDir: 'tests/render',
   fullyParallel: true,
   forbidOnly: isCI,
-  retries: isCI ? 1 : 0,
+  // A test that fails once has failed, on GitHub as on a Mac: one that passes the second time is hiding a fault.
+  retries: 0,
   reporter: isCI ? 'github' : 'list',
   use: {
     baseURL: `http://localhost:${port}/`,
-    trace: 'on-first-retry',
   },
   // Chrome is the only supported browser.
   projects: [
