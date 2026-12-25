@@ -174,10 +174,12 @@ export function fakeLesson(): FakeLesson {
       if (lesson.cannotSave) lesson.notices.push('This version cannot save it.');
       return lesson.cannotSave;
     },
-    pressSave: () => ({ lesson: lesson.inWindow, kept: lesson.file ?? lesson.elsewhere, order: 1 }),
+    pressSave: () => {
+      lesson.finishEditing();
+      return { lesson: lesson.inWindow, kept: lesson.file ?? lesson.elsewhere, order: 1 };
+    },
     toSaveAs: (fileName, pressed) => {
       if (pressed.lesson !== lesson.inWindow) return null;
-      lesson.finishEditing();
       if (lesson.refusesSaving()) return null;
       lesson.done.push(`ready ${fileName}`);
       return { bytes: LESSON_BYTES, written: { lesson: lesson.inWindow, at: null, order: 1 } };

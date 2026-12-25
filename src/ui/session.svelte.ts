@@ -344,18 +344,25 @@ export class Session implements Workspace {
    * the lesson that is in the window now, kept where it is kept now. A save is made of that lesson and of no
    * other, however long it waits and whatever is in the window by then. It also fixes the save's place among
    * the teacher's choices of where to keep the lesson: see `#isLatestChoice`.
+   *
+   * Words still being typed in a text box are taken into the lesson here, and the box is closed, as a
+   * picture being cropped is kept as it is: at the press, which is a time the teacher chose, and at no
+   * later time. A save that waits its turn does not close a box the teacher has begun since. It would close
+   * mid-word, and the letters typed next would go to the page as shortcuts.
    */
   pressSave(): Pressed {
+    this.finishEditing();
     this.#saves += 1;
     return { lesson: this.#doc, kept: this.#file ?? this.#elsewhere, order: this.#saves };
   }
 
   /**
-   * The lesson, ready to be saved under a file name: whatever was being typed is taken in, and what is written
-   * has the title the name of its file gives it. Every save is of this, wherever it goes: a file on this Mac, or
-   * a place an add-on keeps it.
+   * The lesson, ready to be saved under a file name: what is written has the title the name of its file gives
+   * it. Every save is of this, wherever it goes: a file on this Mac, or a place an add-on keeps it.
    *
-   * It is the lesson as it is now, so that what was typed while the save waited goes in. But it is only ever
+   * It is the lesson as it is now, so that what was changed while the save waited goes in. Words in a text box
+   * that is still being typed in are not in the lesson yet, and are not in this save: they are still to be
+   * saved once the box is closed (`pressSave` says why the box is not closed here). But it is only ever
    * the lesson that Save was pressed for. If another lesson is in the window by now, there is nothing to save,
    * and nothing is said: the teacher has moved on from that lesson.
    *
@@ -370,7 +377,6 @@ export class Session implements Workspace {
    */
   toSaveAs(fileName: string, pressed: Pressed): ToSave | null {
     if (pressed.lesson !== this.#doc) return null;
-    this.finishEditing();
     if (this.refusesSaving()) return null;
     const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(fileName) }, assets: this.assets });
     return { bytes, written: { lesson: this.#doc, at: this.#doc.savePoint, order: pressed.order } };

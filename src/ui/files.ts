@@ -106,7 +106,6 @@ export class Files {
     const session = this.#session;
     // The save is of the lesson that is in the window now, though choosing where to put it takes a while.
     const pressed = session.pressSave();
-    session.finishEditing();
     if (session.refusesSaving()) return;
     try {
       const chosen = await chooseWhereToSave(fileNameFor(session.name), session.file);

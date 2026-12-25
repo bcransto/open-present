@@ -389,6 +389,40 @@ test.describe('a save to this Mac that takes a while', () => {
     expect(await begun()).toBe(2);
   });
 
+  // A save that waited once closed the box as its turn came, mid-word, and what was typed next went to the page as shortcuts: a bare "c" clears the class ink.
+  test('that waited its turn does not close a text box begun since Save was pressed: the words typed go into the box, and are not in that save', async ({ page }) => {
+    await addText(page, 200, 150, 'One');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    const begun = await slowDisk(page);
+
+    await addText(page, 200, 300, 'Two');
+    await page.keyboard.press('Meta+s');
+    await expect.poll(begun).toBe(1);
+    // A box is being typed in when Save is pressed again: its words so far are taken in then, and the box is closed then.
+    await page.keyboard.press('t');
+    await sheet(page).click({ position: { x: 200, y: 450 } });
+    await page.keyboard.type('Thr');
+    await page.keyboard.press('Meta+s');
+    // Looked at once, and not waited for: the box is closed by the press, not by the save when its turn comes.
+    expect(await page.locator('.op-text-editor').count()).toBe(0);
+    // Another box is begun, and is still being typed in when the save that waited is made.
+    await page.keyboard.press('t');
+    await sheet(page).click({ position: { x: 200, y: 600 } });
+    await page.keyboard.type('Clas');
+    await expect.poll(begun, { timeout: 10_000 }).toBe(2);
+    await expect.poll(() => wordsOnDisk(page, 'Untitled Lesson.op'), { timeout: 10_000 }).toEqual(['One', 'Two', 'Thr']);
+
+    await expect(page.locator('.op-text-editor')).toHaveCount(1);
+    await page.keyboard.type('sic');
+    await page.keyboard.press('Escape');
+    await expect(boxes(page)).toHaveText(['One', 'Two', 'Thr', 'Classic']);
+    await expect(lessonState(page)).toHaveText('Edited');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
+    expect(await wordsOnDisk(page, 'Untitled Lesson.op')).toEqual(['One', 'Two', 'Thr', 'Classic']);
+  });
+
   // A save is of the lesson, and to the place, that Save was pressed for. One that waited its turn once wrote whatever was in the window by then.
   test('that waited its turn is not made of a new lesson put in the window meanwhile: the first lesson’s file is not written over', async ({ page }) => {
     await addText(page, 200, 150, 'Alpha');

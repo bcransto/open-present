@@ -753,7 +753,9 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   not called by the file's name, and the file is not made its own. A save is of the lesson that
   was in the window when Save was pressed, and to the place it was pressed for. Two saves to one
   file never overlap: Save pressed while a save is under way is made after it, once however many
-  times it is pressed, and takes in what was typed meanwhile. If by then another lesson is in the
+  times it is pressed, and takes in what was changed meanwhile. Words in a text box that is being
+  typed in are taken into the lesson when Save is pressed, and the box is closed then. A box begun
+  after that is not closed by a save that waited: its words are in the next save. If by then another lesson is in the
   window, or the lesson has been saved somewhere else, the save that waited is dropped, and
   nothing is written. A save to another place does not wait, so a lesson can be saved on this Mac
   while a save to Drive is stuck. A file on this Mac is one place however it was reached: chosen

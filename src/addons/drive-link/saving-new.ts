@@ -19,7 +19,6 @@ export async function saveAsNew(given: Given, lesson: LessonInDrive): Promise<vo
   const { session, tab, drive, choosing, stopped } = given;
   // The save is of the lesson that is in the window now, though naming it and choosing a folder take a while.
   const pressed = session.pressSave();
-  session.finishEditing();
   if (session.refusesSaving()) return;
   const token = keptToken(tab);
   if (!token) return void (await lesson.signInThen('save'));

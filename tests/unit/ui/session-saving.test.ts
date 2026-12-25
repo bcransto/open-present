@@ -287,6 +287,24 @@ describe('a save, which is of the lesson and to the place that Save was pressed 
     expect(pages).toBe(2);
   });
 
+  it('takes in the words being typed when Save is pressed, and closes that box then: made ready later, it leaves a box begun since as it is', () => {
+    const window = session();
+    const typing = (): { commits: number } => {
+      const box = { commits: 0 };
+      window.beginEditing({ commit: () => ((box.commits += 1), window.endEditing()), restyle: () => {} }, null, window.textStyle);
+      return box;
+    };
+    const first = typing();
+    const pressed = window.pressSave();
+    expect(first.commits).toBe(1);
+    expect(window.isEditing).toBe(false);
+
+    const second = typing();
+    expect(window.toSaveAs('Cells.op', pressed)).not.toBeNull();
+    expect(second.commits).toBe(0);
+    expect(window.isEditing).toBe(true);
+  });
+
   it('that waited its turn is dropped if another lesson is in the window when its turn comes', async () => {
     const window = session();
     const there = file('First.op');
