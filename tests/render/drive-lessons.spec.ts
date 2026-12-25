@@ -1459,6 +1459,7 @@ test.describe('the Google Drive add-on turned off while Drive is answering', () 
     google.misbehave('about', { slow: 1500 });
     await fileMenu(page, 'Open from Google Drive…');
     await expect(notice(page)).toHaveText('Opening the lesson from Google Drive…');
+    await expect.poll(() => google.count('about')).toBe(2);
     const answered = standIn.answered;
     await fileMenu(page, 'Turn Off Google Drive');
     // Drive's slow answer has come, and whatever the page did with it is done.
@@ -1480,6 +1481,8 @@ test.describe('the Google Drive add-on turned off while Drive is answering', () 
     google.misbehave('upload', { slow: 1500 });
     await page.keyboard.press('Meta+s');
     await expect(notice(page)).toHaveText('Saving “Forces.op” to Google Drive…');
+    // The file itself is on its way, which Drive is slow to answer: every answer before that one has come.
+    await expect.poll(() => google.count('upload')).toBe(1);
     const answered = standIn.answered;
     await fileMenu(page, 'Turn Off Google Drive');
     // Drive's slow answer has come, and whatever the page did with it is done.
@@ -1502,7 +1505,7 @@ test.describe('the Google Drive add-on turned off as a page comes back from Goog
     await fileMenu(page, 'Open from Google Drive…');
     await expect.poll(() => standIn.signIns.length).toBe(2);
     await expect(notice(page)).toHaveText('Opening the lesson from Google Drive…');
-
+    await expect.poll(() => google.count('about')).toBe(2);
     const answered = standIn.answered;
     await fileMenu(page, 'Turn Off Google Drive');
     await expect.poll(() => standIn.answered).toBe(answered + 1);
