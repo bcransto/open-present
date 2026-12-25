@@ -144,9 +144,15 @@ async function appWithDriveOn(page: Page): Promise<void> {
   await expect.poll(() => fileMenuHas(page, 'Open from Google Drive…')).toBe(true);
 }
 
-/** Waits until the browser holds the window's lesson with its changes, as it must before a reload can bring them back. */
+/**
+ * Waits until the browser holds this window's lesson with its changes, as it must before a reload can bring
+ * them back, or before another window can take them up. It is this window's lesson as the window now shows it
+ * that is waited for, by the words on its page: a copy that another window stored, or that this one stored
+ * before its latest change, is not it.
+ */
 async function changesStored(page: Page): Promise<void> {
-  await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.dirty)).toBe(true);
+  const words = (await boxes(page).allTextContents()).map((each) => JSON.stringify(each).slice(1, -1));
+  await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.dirty && words.every((each) => copy.lessonJson.includes(each)))).toBe(true);
 }
 
 const search = (page: Page): string => new URL(page.url()).search;
