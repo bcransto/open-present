@@ -192,6 +192,28 @@ describe('Save pressed again while a lesson is being made a new file in Drive', 
     expect(all.session.turnsTaken).toEqual([]);
   });
 
+  // It once joined the saves of whatever Drive lesson was in the window by then.
+  it('does nothing once its file is made if another lesson is in the window by then, though that lesson is a Drive file’s too', async () => {
+    const drive = driveSaying(...made());
+    const all = given((url, init) => {
+      // As the file is sent, another lesson from Drive is opened, and the first lesson discarded.
+      if (init.method === 'PUT') {
+        all.session.inWindow = {};
+        all.session.elsewhere = lesson.keptIn({ id: 'file-9', name: 'Cells.op', mimeType: 'application/octet-stream', revision: 'rev-1', canEdit: true, trashed: false, sha256: null });
+      }
+      return drive.fetch(url, init);
+    });
+    keepToken(all.tab, 'a-token', 3600);
+    all.tab.answers.push('Plants');
+    all.choosing.chooseFolder = async () => ({ id: 'folder-1', name: 'Science' });
+    const lesson = new LessonInDrive(all);
+    const { save } = new SavingNew(all, lesson);
+    await Promise.all([save(), save()]);
+    // Nothing more is asked of Drive, and the press takes no turn among the saves to the other lesson's file.
+    expect(drive.asked.map((each) => each.method)).toEqual(['POST', 'PUT']);
+    expect(all.session.turnsTaken).toEqual([]);
+  });
+
   it('for another lesson that is in the window by then, is that lesson’s own new file, asked for by name', async () => {
     const { all, save, choose } = held(...made());
     const first = save();

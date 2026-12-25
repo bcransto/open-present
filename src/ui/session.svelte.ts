@@ -408,18 +408,22 @@ export class Session implements Workspace {
    * @param save makes the save: it readies the lesson with `toSaveAs` when its turn comes, and records it when it is done
    */
   saveInTurn(place: object, pressed: Pressed, save: () => Promise<void>): Promise<void> {
+    // A press for a lesson that has left the window is dropped here, before it has any part in the turns of the place:
+    // it may come late, to a place that is by now another lesson's, and must change nothing of that lesson's saves.
+    if (!this.holds(pressed)) return Promise.resolve();
     const turns = this.#turns.get(place) ?? { underWay: Promise.resolve(), waiting: null };
     this.#turns.set(place, turns);
     if (turns.waiting?.lesson === pressed.lesson) return turns.waiting.save;
     const begin = (): Promise<void> => {
-      turns.waiting = null;
+      if (turns.waiting?.save === waiting) turns.waiting = null;
       const moved = pressed.kept === place && (this.#file ?? this.#elsewhere) !== place;
-      turns.underWay = pressed.lesson !== this.#doc || moved ? Promise.resolve() : save();
+      // A save that is dropped is no save under way: what is under way stays as it is, for the next to wait for.
+      if (!this.holds(pressed) || moved) return Promise.resolve();
+      turns.underWay = save();
       return turns.underWay;
     };
-    // After the save under way, whether it worked or not. A save that waits already is of another lesson, one that has left
-    // the window for good: it is dropped as its turn comes, a moment before this one's, and so is nothing to wait for.
-    const waiting = turns.underWay.then(begin, begin);
+    // After the save that waits, if there is one, and else the save under way, whether it worked or not.
+    const waiting = (turns.waiting?.save ?? turns.underWay).then(begin, begin);
     turns.waiting = { save: waiting, lesson: pressed.lesson };
     return waiting;
   }

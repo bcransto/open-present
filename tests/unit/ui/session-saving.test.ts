@@ -439,6 +439,48 @@ describe('a save, which is of the lesson and to the place that Save was pressed 
     expect(order).toEqual(['first lesson begun', 'first lesson over', 'second lesson begun', 'second lesson over', 'second lesson again begun', 'second lesson again over']);
   });
 
+  // A press for a lesson that has left the window can still come to a place, late: as when it waited on something else first.
+  it('of a lesson that has left the window, come late to a place another lesson is being saved to, is dropped and changes no turn there: the saves of the lesson in the window still follow one another', async () => {
+    const window = session();
+    const there = {};
+    const gone = window.pressSave();
+    replace(window);
+    const first = slow();
+    const order: string[] = [];
+    let atOnce = 0;
+    const saving = (name: string, until: Promise<void>) => async (): Promise<void> => {
+      order.push(`${name} begun`);
+      atOnce += 1;
+      expect(atOnce).toBe(1);
+      await until;
+      atOnce -= 1;
+    };
+    const one = window.saveInTurn(there, window.pressSave(), saving('first', first.done));
+    await new Promise((soon) => setTimeout(soon, 0));
+    const two = window.saveInTurn(there, window.pressSave(), saving('second', Promise.resolve()));
+    // The late press, between a save that waits and the next one asked for.
+    await window.saveInTurn(there, gone, async () => void order.push('the lesson that left'));
+    await new Promise((soon) => setTimeout(soon, 0));
+    expect(window.saveInTurn(there, window.pressSave(), saving('second again', Promise.resolve()))).toBe(two);
+    const late = window.saveInTurn(there, gone, async () => void order.push('the lesson that left'));
+    await new Promise((soon) => setTimeout(soon, 0));
+    expect(order).toEqual(['first begun']);
+    first.finish();
+    await Promise.all([one, two, late]);
+    expect(order).toEqual(['first begun', 'second begun']);
+    // And one more, pressed with none waiting, still waits for one under way.
+    const third = slow();
+    const three = window.saveInTurn(there, window.pressSave(), saving('third', third.done));
+    await new Promise((soon) => setTimeout(soon, 0));
+    await window.saveInTurn(there, gone, async () => void order.push('the lesson that left'));
+    const four = window.saveInTurn(there, window.pressSave(), saving('fourth', Promise.resolve()));
+    await new Promise((soon) => setTimeout(soon, 0));
+    expect(order).toEqual(['first begun', 'second begun', 'third begun']);
+    third.finish();
+    await Promise.all([three, four]);
+    expect(order).toEqual(['first begun', 'second begun', 'third begun', 'fourth begun']);
+  });
+
   it('takes its place among the choices of where to keep the lesson when it is pressed, not when it is made', () => {
     const window = session();
     window.duplicatePage();

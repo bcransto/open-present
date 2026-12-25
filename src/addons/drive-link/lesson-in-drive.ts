@@ -220,7 +220,8 @@ export class LessonInDrive {
    */
   #saveFor(pressed: Pressed, how: { mayLeave: boolean; says: boolean }): Promise<void> {
     const { session, stopped } = this.#given;
-    const open = this.#open();
+    // The file is that of the lesson in the window, so the press must be for that lesson: a press for one that has left has no file here.
+    const open = session.holds(pressed) ? this.#open() : null;
     if (!open) return Promise.resolve();
     // In its turn among the saves to the file, as a save the teacher presses for is.
     return session.saveInTurn(open.elsewhere, pressed, async () => {

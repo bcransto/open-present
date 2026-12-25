@@ -1124,6 +1124,52 @@ test.describe('a save to Drive that takes a while', () => {
     await expect(notice(page)).toHaveCount(0);
   });
 
+  // The second press once joined the saves of whatever Drive lesson was in the window when the file was made, and let two of that lesson's saves go at once.
+  test('as a new file, with Save pressed again, and then another Drive lesson opened before the file is made: that press does nothing to the other lesson, whose saves still follow one another', async ({ page }) => {
+    const plants = inDrive('Plants.op');
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'One');
+    standIn.choose = () => science;
+    asked.answers.push('Second');
+    // Drive is slow to make the new file, and slow to take each save of the other lesson.
+    google.misbehave('upload', { slow: 3000 });
+    google.misbehave('upload', { slow: 7000 });
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    await page.keyboard.press('Meta+s');
+
+    standIn.choose = () => plants;
+    asked.answers.push(true);
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect(lessonName(page)).toHaveText('Plants');
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(2);
+    // One more save of the other lesson waits its turn, and all of that before the new file is made.
+    await addText(page, 200, 400, 'Two');
+    await page.keyboard.press('Meta+s');
+    expect(google.named('Second.op', science)).toHaveLength(0);
+    // The new file is made about now, and the press that waited for it comes to its end.
+    await expect.poll(() => google.named('Second.op', science).length, { timeout: 10_000 }).toBe(1);
+    await page.waitForTimeout(200);
+    await addText(page, 200, 500, 'Three');
+    await page.keyboard.press('Meta+s');
+    // All of that while the other lesson's first save is still on its way.
+    expect(versions(plants)).toHaveLength(1);
+
+    await expect(lessonState(page)).toHaveCount(0, { timeout: 20_000 });
+    await settled(page);
+    // Drive has the other lesson's saves one after the other, the latest last: the save under way, and one more for all that was pressed
+    // meanwhile. The new file has only its own lesson.
+    expect(versions(plants).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy'], ['Kinetic energy', 'Two', 'Three']]);
+    expect(versions(google.named('Second.op', science)[0]!.id).map(wordsIn)).toEqual([['One']]);
+    // Three files were sent in all: the new file, the save that was under way, and the one that followed it. Two saves let go at once would make four.
+    expect(google.count('upload')).toBe(3);
+    await expect(lessonName(page)).toHaveText('Plants');
+  });
+
   test('as a new file does nothing to another lesson that is in the window by the time Drive answers: it is not called by the file’s name, nor saved over it', async ({ page }) => {
     standIn.choose = () => science;
     const asked = questions(page);
