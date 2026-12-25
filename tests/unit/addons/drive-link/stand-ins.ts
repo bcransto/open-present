@@ -1,5 +1,6 @@
 import type { Fetch } from '../../../../src/addons/drive-link/drive';
 import type { Given, WindowLesson } from '../../../../src/addons/drive-link/given';
+import type { MenuItem } from '../../../../src/addons/run';
 import type { Tab } from '../../../../src/addons/drive-link/tab';
 import type { Elsewhere, KeepNew } from '../../../../src/ui/elsewhere';
 
@@ -99,9 +100,11 @@ export interface FakeLesson extends WindowLesson {
   keepNew: KeepNew | null;
   /** Whether it is one this version cannot save. */
   cannotSave: boolean;
+  /** Whether words are being typed into it that are not in the lesson yet: finishing the edit takes them in, which is a change. */
+  typing: boolean;
   /** Every notice shown, in order. */
   readonly notices: string[];
-  /** What was done to it, in order: `saved` when it was marked as saved, and `ready Cells.op` when it was made ready to save under a name. */
+  /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when it was marked as saved, and `ready Cells.op` when it was made ready to save under a name. */
   readonly done: string[];
 }
 
@@ -116,6 +119,7 @@ export function fakeLesson(): FakeLesson {
     elsewhere: null,
     keepNew: null,
     cannotSave: false,
+    typing: false,
     notices: [],
     done: [],
     showNotice: (message) => void lesson.notices.push(message),
@@ -130,12 +134,18 @@ export function fakeLesson(): FakeLesson {
       lesson.elsewhere = elsewhere;
     },
     offerToKeepNew: (keep) => void (lesson.keepNew = keep),
-    finishEditing: () => {},
+    finishEditing: () => {
+      if (!lesson.typing) return;
+      lesson.typing = false;
+      lesson.isDirty = true;
+      lesson.done.push('typed');
+    },
     refusesSaving: () => {
       if (lesson.cannotSave) lesson.notices.push('This version cannot save it.');
       return lesson.cannotSave;
     },
     toSaveAs: (fileName) => {
+      lesson.finishEditing();
       if (lesson.refusesSaving()) return null;
       lesson.done.push(`ready ${fileName}`);
       return LESSON_BYTES;
@@ -157,6 +167,8 @@ export interface FakeGiven extends Given {
   held: number;
   /** Set true to turn the add-on off. */
   off: boolean;
+  /** The items put in the File menu, in order. */
+  readonly items: MenuItem[];
 }
 
 /** What a piece is given, with this Drive. Nothing is chosen in Google's window. */
@@ -172,7 +184,8 @@ export function given(drive: Fetch): FakeGiven {
       all.held += 1;
       return all.canHold;
     },
-    addFileMenuItem: () => {},
+    items: [],
+    addFileMenuItem: (item) => void all.items.push(item),
     choosing: { chooseLesson: async () => null, chooseFolder: async () => null },
     stopped: () => all.off,
   };

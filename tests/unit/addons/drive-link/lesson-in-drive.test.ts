@@ -84,6 +84,42 @@ describe('a lesson kept in a Drive file', () => {
   });
 });
 
+describe('a lesson put somewhere else while it is sent to its Drive file', () => {
+  it('is not kept by the tab as that file’s again when Drive has taken it', async () => {
+    const drive = driveSaying(inDrive('rev-1'), ...taken('rev-2'));
+    let lesson!: LessonInDrive;
+    // As the file itself is sent, the teacher saves the lesson to a file on this Mac.
+    const all = given((url, init) => {
+      if (init.method === 'PUT') {
+        all.session.elsewhere = null;
+        lesson.movedOn();
+      }
+      return drive.fetch(url, init);
+    });
+    keepToken(all.tab, 'a-token', 3600);
+    lesson = new LessonInDrive(all);
+    const elsewhere = lesson.keptIn(FILE);
+    all.session.keepElsewhere(elsewhere);
+    all.tab.at.search = '?drive_id=file-1';
+
+    await elsewhere.save(LESSON_BYTES);
+    expect(drive.asked).toHaveLength(3);
+    expect(keptOpen(all.tab)).toBeNull();
+    expect(all.tab.at.search).toBe('');
+  });
+
+  it('is the file’s still, by what the tab keeps and the address, if the add-on is turned off before it is told', () => {
+    // Turned off, the add-on does nothing more to the window or the tab. Turned on again, it finds the lesson as it left it.
+    const { all, lesson } = kept();
+    all.tab.at.search = '?drive_id=file-1';
+    all.session.elsewhere = null;
+    all.off = true;
+    lesson.movedOn();
+    expect(keptOpen(all.tab)).toEqual({ file: FILE });
+    expect(all.tab.at.search).toBe('?drive_id=file-1');
+  });
+});
+
 describe('a sign-in that has run out as a lesson is saved to its Drive file', () => {
   it('sends the page to Google for that file, once the browser holds the lesson, and keeps that it is to be saved when the page is back', async () => {
     const { all, save } = kept(answer(401));
