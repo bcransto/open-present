@@ -50,6 +50,13 @@ describe('a lesson saved as a new file in Drive', () => {
     expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', '“Plants.op” is saved in Google Drive, in “Science”.']);
   });
 
+  it('changed while it was sent, is said to be saved as it was when Save was pressed, and not as it is', async () => {
+    const { all, save } = signedIn(...made());
+    all.session.changedSince = true;
+    await save();
+    expect(all.session.notices.at(-1)).toBe('“Plants.op” is saved in Google Drive, in “Science”, as it was when you pressed Save. What has changed since is not saved yet.');
+  });
+
   it('takes in words still being typed before anything is asked, so that they are in the lesson whatever is answered', async () => {
     const { all, asked, save } = signedIn();
     all.session.typing = true;

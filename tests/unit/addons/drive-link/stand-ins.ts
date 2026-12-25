@@ -104,6 +104,8 @@ export interface FakeLesson extends WindowLesson {
   inWindow: object;
   /** Whether it is one this version cannot save. */
   cannotSave: boolean;
+  /** Whether it was changed after it was last made ready to save: it then still has changes when that save is recorded. */
+  changedSince: boolean;
   /** Whether words are being typed into it that are not in the lesson yet: finishing the edit takes them in, which is a change. */
   typing: boolean;
   /** Every notice shown, in order. */
@@ -128,6 +130,7 @@ export function fakeLesson(): FakeLesson {
     keepNew: null,
     inWindow: {},
     cannotSave: false,
+    changedSince: false,
     typing: false,
     notices: [],
     done: [],
@@ -169,14 +172,14 @@ export function fakeLesson(): FakeLesson {
     saveInTurn: (_place, save) => save(),
     markSavedElsewhere: (written, elsewhere) => {
       if (written.lesson !== lesson.inWindow || lesson.elsewhere !== elsewhere) return false;
-      lesson.isDirty = false;
+      lesson.isDirty = lesson.changedSince;
       lesson.done.push('saved');
       return true;
     },
     keepSavedElsewhere: (written, elsewhere) => {
       if (written.lesson !== lesson.inWindow) return false;
       lesson.keepElsewhere(elsewhere);
-      lesson.isDirty = false;
+      lesson.isDirty = lesson.changedSince;
       lesson.done.push('saved');
       return true;
     },

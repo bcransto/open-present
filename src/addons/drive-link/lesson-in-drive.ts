@@ -21,7 +21,7 @@ import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
 import { fileSaid, saying } from './said';
-import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, notSavedYet } from './telling';
+import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, notSavedYet, saySaved } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** A Drive file, as Drive last said it is, and the place the session keeps the file's lesson in. */
@@ -199,7 +199,7 @@ export class LessonInDrive {
         await this.#save(open, saving.bytes, false);
         // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file.
         if (stopped() || !session.markSavedElsewhere(saving.written, open.elsewhere)) return;
-        session.showNotice(`“${open.file.name}” is saved in Google Drive.`);
+        saySaved(session, open.file.name);
       } catch (error) {
         if (!(error instanceof ElsewhereError)) console.error(error);
         session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`);

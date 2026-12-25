@@ -315,6 +315,13 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     expect(asked).toHaveLength(3);
   });
 
+  it('changed since Save was pressed, is said to be saved as it was then, and not as it is', async () => {
+    const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
+    all.session.changedSince = true;
+    await lesson.saveAfterSigningIn();
+    expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive as it was when you pressed Save. What has changed since is not saved yet.']);
+  });
+
   it('is not saved, and the page does not go to Google again, when Drive will not take the new sign-in either: the teacher is told to save again', async () => {
     const { all, lesson } = kept(answer(401));
     await lesson.saveAfterSigningIn();

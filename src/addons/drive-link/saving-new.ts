@@ -8,7 +8,7 @@ import { create } from './drive';
 import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
-import { SAVE_AS, say } from './telling';
+import { SAVE_AS, say, saySaved } from './telling';
 import { showInAddress } from './trip';
 
 /**
@@ -41,7 +41,7 @@ export async function saveAsNew(given: Given, lesson: LessonInDrive): Promise<vo
     // The file is the lesson's that was written. Another lesson that is in the window by now is not given it, nor told of it.
     if (!session.keepSavedElsewhere(saving.written, lesson.keptIn(made.file))) return;
     showInAddress(tab, made.file.id);
-    session.showNotice(`“${made.file.name}” is saved in Google Drive, in “${folder.name}”.`);
+    saySaved(session, made.file.name, folder.name);
   } catch (error) {
     say(session, error, 'The lesson could not be saved to Google Drive.');
   }
