@@ -44,9 +44,10 @@
  *     has worked meanwhile, whenever that choice was pressed: whatever the Save would have written that the
  *     new place lacks still shows as not saved. It is so when the place the Save was on its way to could not
  *     be had, which the teacher was told. And it is so when the add-on that kept the lesson in that place was
- *     turned off, and keeps it no longer: the lesson is then kept nowhere and marked as not saved, the
- *     teacher is told so, and the next Save asks where. If a choice of another place fails or is closed, the
- *     lesson is still kept where it was, and the Save that waits there is made.
+ *     turned off, and keeps it no longer: the lesson is then kept nowhere and marked as not saved, and the
+ *     next Save asks where. Telling the teacher so is the add-on's to do, as it is the add-on that knows why:
+ *     this rule says nothing of it. If a choice of another place fails or is closed, the lesson is still
+ *     kept where it was, and the Save that waits there is made.
  *
  * P5. A lesson is put somewhere otherwise than by a save when it is opened, in the place it is opened from or
  *     in none; when the add-on that kept it is turned off, which leaves it kept nowhere; and when an add-on
