@@ -6,10 +6,8 @@
  */
 
 import type { LessonFile } from '../../format';
-import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere, KeepNew } from '../../ui/elsewhere';
 import type { MenuItem } from '../run';
-import { PickerError } from './choosing';
 import type { Choosing } from './choosing';
 import type { Fetch } from './drive';
 import type { Tab } from './tab';
@@ -45,13 +43,4 @@ export interface Given {
   choosing: Choosing;
   /** True once the add-on has been turned off. Whatever was under way then does nothing more to the window. */
   stopped(): boolean;
-}
-
-export const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
-
-/** Tells the teacher of something that went wrong with Google's window, or with what followed it. */
-export function say(session: WindowLesson, error: unknown, otherwise: string): void {
-  const known = error instanceof PickerError || error instanceof ElsewhereError;
-  if (!known) console.error(error);
-  session.showNotice(known ? (error as Error).message : otherwise);
 }

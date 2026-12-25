@@ -10,10 +10,10 @@ import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere } from '../../ui/elsewhere';
 import { about, replace } from './drive';
 import type { DriveFile, Refusal } from './drive';
-import { SAVE_AS } from './given';
 import type { Given } from './given';
 import { forgetToken, keepOpen, keptToken } from './kept';
 import type { Then } from './kept';
+import { SAVE_AS } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** A Drive file, and what the session saves the lesson to it with. */

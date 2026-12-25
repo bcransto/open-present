@@ -6,10 +6,10 @@
 import { LessonFormatError, readLessonFile } from '../../format';
 import { isLessonFileName } from '../../model';
 import { about, contents } from './drive';
-import { say } from './given';
 import type { Given } from './given';
 import { forgetAccount, forgetToken, keptOpen, keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
+import { say } from './telling';
 import { showInAddress, signIn } from './trip';
 
 const NOT_FOUND =

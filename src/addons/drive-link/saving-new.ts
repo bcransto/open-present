@@ -5,10 +5,10 @@
 import { fileNameFor, withoutLessonExtension } from '../../model';
 import { ElsewhereError } from '../../ui/elsewhere';
 import { create } from './drive';
-import { SAVE_AS, say } from './given';
 import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
+import { SAVE_AS, say } from './telling';
 import { showInAddress } from './trip';
 
 /**
