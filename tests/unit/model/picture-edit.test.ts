@@ -142,7 +142,9 @@ describe('a turned picture resting as far from the page as a drag takes it', () 
       run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
       expect(byId(page(), 'o1'), `${JSON.stringify(rested)} ${way}`).toEqual(rested);
     }
-  });
+    // Eight thousand changes, each checked through undo and redo: over half a second of sums on a quiet machine, and
+    // several times the five seconds a test has when the machine is running other tests on every core. Nothing waits.
+  }, 60_000);
 });
 
 describe('an object stays within reach of the page, however many small changes are made at the limit', () => {

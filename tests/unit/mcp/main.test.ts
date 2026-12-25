@@ -35,11 +35,13 @@ function run(...args: string[]): Promise<{ code: number; out: string; err: strin
 
 /**
  * How long a test is given for each time it starts the command. A start is
- * a second or so on GitHub's machines, more than it is on a Mac, so a
- * test's limit follows from how many starts it makes, and not from the five
- * seconds every test has: five starts were past that there.
+ * Node reading all of the server's code, and waits on nothing: two thirds of
+ * a second on a quiet Mac, a second or so on GitHub's machines, and past
+ * five on a Mac that is running other tests on every core. So a test's
+ * limit follows from how many starts it makes, and not from the five seconds
+ * every test has.
  */
-const A_START = 5_000;
+const A_START = 20_000;
 
 /**
  * A test that starts the command so many times. The number is checked, so

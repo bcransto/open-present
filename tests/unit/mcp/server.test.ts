@@ -4,7 +4,7 @@ import { connect } from 'node:net';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Engine } from '../../../cli/engine.ts';
 import { AccessCheck } from '../../../mcp/access.ts';
 import { ChangeLog } from '../../../mcp/change-log.ts';
@@ -25,6 +25,11 @@ const idle: Engine = {
   run: () => Promise.reject(new Error('Not run in these tests.')),
   close: () => Promise.resolve(),
 };
+
+// Each start of the server reads the kinds of step out of the app's own source, with TypeScript's own compiler: a
+// fifth of a second of work on a quiet machine, and many times that on one running other tests on every core. A test
+// here starts one or two, so five seconds is short of what a busy machine needs, and no start waits on anything.
+vi.setConfig({ testTimeout: 30_000 });
 
 let place: string;
 let server: RunningServer | null;
@@ -116,6 +121,8 @@ describe('reached through Cloudflare', () => {
     const { running, door } = await serveTunnel();
     expect(new URL(door).hostname).toBe('127.0.0.1');
     expect(new URL(door).port).not.toBe(new URL(running.url).port);
+    // The one that was started is closed before another is: only the last started is closed when a test is over.
+    await running.close();
     expect((await serve()).tunnelUrl).toBeUndefined();
   });
 
