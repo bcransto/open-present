@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { Saving } from '../../../src/saving/rule';
+import { firstWrong } from './runs';
+import { play } from './world';
+import type { Step } from './world';
+
+/**
+ * The rule of saving, held to its contract (`src/saving/rule.ts`) in every order of events.
+ *
+ * Many thousands of runs are made at random: a teacher who presses Save, Save As and an add-on's Save to a
+ * new place, chooses places or closes the question, types and undoes, puts other lessons in the window, and
+ * reloads it; and writes that end, fail and are lost, in any order between. After every step the contract is
+ * checked, against what the stand-in places were sent and what the teacher pressed (`world.ts`), not against
+ * anything the rule holds.
+ *
+ * A run that fails is cut down to the fewest steps that still fail, and those are what is printed.
+ */
+
+describe('the rule of saving', () => {
+  it('keeps its contract through twenty thousand runs of whatever a teacher and the places can do, in any order', async () => {
+    expect(await firstWrong(20_000, 20261225)).toBeNull();
+  });
+
+  // Each is a run that once went wrong in the app, played here against the rule. They are also found by the random runs.
+  const save: Step = { a: 'save' };
+  const edit: Step = { a: 'edit' };
+  const saveAs = (place: number): Step[] => [{ a: 'save-as' }, { a: 'choose', which: 0, place }];
+  const ends: Step = { a: 'end', which: 0, worked: true };
+  for (const [what, steps] of [
+    ['Save, Save again while it is written, and then a new lesson: the save that waited is not made of the new lesson', [{ a: 'open', kept: 0, saved: true }, edit, save, edit, save, { a: 'open', kept: null, saved: false }, edit, ends]],
+    ['Save As to a file while the lesson before is still being written to it: the new lesson is the later write', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'open', kept: null, saved: false }, edit, ...saveAs(0), ends, ends]],
+    ['Save, Save, Save As elsewhere, Save As back: the lesson ends where the teacher last chose', [{ a: 'open', kept: 0, saved: true }, edit, save, edit, save, ...saveAs(1), ...saveAs(0), ends, ends, ends]],
+    ['kept nowhere, Save As X, Save As X, Save As Y, Save As X: the lesson ends at X', [edit, ...saveAs(0), ...saveAs(0), ...saveAs(1), ...saveAs(0), ends, ends, ends]],
+    ['Save As elsewhere that fails leaves the lesson where it was, and the Save that waited there is made', [{ a: 'open', kept: 0, saved: true }, edit, save, edit, save, ...saveAs(1), { a: 'end', which: 1, worked: false }, ends, ends]],
+    ['Save twice on a new lesson that an add-on is keeping: one new place, and the second save goes into it', [edit, { a: 'save-new' }, { a: 'choose', which: 0, place: 'new' }, edit, save, save, ends, ends]],
+  ] as Array<[string, Step[]]>) {
+    it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
+  }
+});
+
+describe('what the rule of saving says is to be done', () => {
+  // Said exactly, for a few events, so that what each is answered with is read here and not only checked by the world.
+  it('for Save on a lesson kept in a place: write it there, and when that has worked, the lesson is saved there as it stood', () => {
+    const rule = new Saving<string, string, number>('Cells', 'A.op');
+    expect(rule.on({ is: 'pressed', what: 'save', at: 4 })).toEqual([{ do: 'write', write: 1, place: 'A.op', lesson: 'Cells' }]);
+    expect(rule.busy).toBe(true);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 5 })).toEqual([{ do: 'saved', place: 'A.op', at: 4, moved: false }, { do: 'store' }]);
+    expect(rule.busy).toBe(false);
+  });
+
+  it('for Save on a lesson kept nowhere: ask where; for the place chosen: write it there, and when that has worked, the lesson is kept there', () => {
+    const rule = new Saving<string, string, number>('Cells', null);
+    expect(rule.on({ is: 'pressed', what: 'save', at: 0 })).toEqual([{ do: 'ask', press: 1, how: 'anywhere' }]);
+    // A press that is still choosing holds nothing up.
+    expect(rule.busy).toBe(false);
+    expect(rule.on({ is: 'chosen', press: 1, place: 'A.op', at: 0 })).toEqual([{ do: 'write', write: 1, place: 'A.op', lesson: 'Cells' }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0, moved: true }, { do: 'store' }]);
+    expect(rule.kept).toBe('A.op');
+  });
+
+  it('for a write that failed: say what happened and what can be done; and for a write to a new place that worked after a later choice did: that the lesson is not kept there', () => {
+    const rule = new Saving<string, string, number>('Cells', null);
+    rule.on({ is: 'pressed', what: 'save-new', at: 0 });
+    rule.on({ is: 'chosen', press: 1, place: 'new', at: 0 });
+    rule.on({ is: 'pressed', what: 'save-as', at: 0 });
+    rule.on({ is: 'chosen', press: 2, place: 'A.op', at: 0 });
+    rule.on({ is: 'pressed', what: 'save-as', at: 0 });
+    rule.on({ is: 'chosen', press: 3, place: 'B.op', at: 0 });
+    expect(rule.on({ is: 'ended', write: 3, how: { worked: false, message: '“B.op” could not be saved.', advice: 'Use Save As.' }, at: 0 })).toEqual([{ do: 'notice', text: '“B.op” could not be saved. Use Save As.' }]);
+    expect(rule.on({ is: 'ended', write: 2, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0, moved: true }, { do: 'store' }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([{ do: 'not-kept', place: 'Drive:7', inWindow: true }, { do: 'store' }]);
+    expect(rule.notice).toBe('“B.op” could not be saved. Use Save As.');
+  });
+
+  it('for a lesson opened from a place this window once wrote another lesson to, then let go and taken up there: nothing, since the lesson is as it was opened', () => {
+    const rule = new Saving<string, string, number>('Cells', 'Drive:1');
+    rule.on({ is: 'pressed', what: 'save', at: 0 });
+    rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 });
+    rule.on({ is: 'opened', lesson: 'Cells, opened again', kept: 'Drive:1' });
+    rule.on({ is: 'let-go', place: 'Drive:1' });
+    expect(rule.on({ is: 'taken-up', place: 'Drive:1' })).toEqual([]);
+  });
+
+  it('for a new place made for a lesson that has since left the window: that the lesson in the window is not kept there, and nothing else of that lesson', () => {
+    const rule = new Saving<string, string, number>('Cells', null);
+    rule.on({ is: 'pressed', what: 'save-new', at: 0 });
+    rule.on({ is: 'chosen', press: 1, place: 'new', at: 0 });
+    rule.on({ is: 'opened', lesson: 'Plants', kept: null });
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([{ do: 'not-kept', place: 'Drive:7', inWindow: false }]);
+    expect(rule.kept).toBeNull();
+  });
+
+  it('for what changes nothing: nothing. A notice dismissed when none shows, a place chosen twice for one press, a write ended twice', () => {
+    const rule = new Saving<string, string, number>('Cells', null);
+    expect(rule.on({ is: 'dismissed' })).toEqual([]);
+    rule.on({ is: 'pressed', what: 'save-as', at: 0 });
+    expect(rule.on({ is: 'chosen', press: 1, place: 'A.op', at: 0 })).toHaveLength(1);
+    expect(rule.on({ is: 'chosen', press: 1, place: 'B.op', at: 0 })).toEqual([]);
+    expect(rule.on({ is: 'not-chosen', press: 1 })).toEqual([]);
+    // And for a press that waits its turn at the place chosen for it.
+    rule.on({ is: 'pressed', what: 'save-as', at: 0 });
+    expect(rule.on({ is: 'chosen', press: 2, place: 'A.op', at: 0 })).toEqual([]);
+    expect(rule.on({ is: 'chosen', press: 2, place: 'B.op', at: 0 })).toEqual([]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0, moved: true }, { do: 'store' }, { do: 'write', write: 2, place: 'A.op', lesson: 'Cells' }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([]);
+    expect(rule.kept).toBe('A.op');
+  });
+});

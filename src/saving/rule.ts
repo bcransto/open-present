@@ -1,0 +1,327 @@
+/**
+ * The rule of saving: what is written where, and what the window then says, for every order in which a
+ * teacher can press Save and the saves can end.
+ *
+ * It is one rule in one place, and it is pure. It reaches no screen, no disk and no Drive: it is told what
+ * happened, as an event, and answers with what is to be done, as a list. Whatever carries those out (the
+ * session, the File menu, an add-on) decides nothing about saving for itself. So the rule can be played, in
+ * a test, through many thousands of orders of events that could never be arranged by hand.
+ *
+ * A lesson and a place are whatever the caller says they are: they are only ever compared. A place is a file
+ * on this Mac, or somewhere an add-on keeps lessons. The caller must give one place one key however it was
+ * reached (P7). A point is where a lesson stands among its changes.
+ *
+ * THE CONTRACT. These hold after every event, in every order of events.
+ *
+ * P1. No place ever ends holding a lesson other than one that Save was pressed for on it.
+ *
+ * P2. Writes to one place never overlap, whichever lessons they are of. Each write is of the lesson as it
+ *     stands when the write begins, so of two writes to one place the later holds the later lesson. A press
+ *     is only ever in a write that begins after the press, and after its place was chosen.
+ *
+ * P3. Nothing is written unasked. Every write is made because Save, Save As or Save to a new place was
+ *     pressed for that lesson and that place, after the write before it to that place was begun.
+ *
+ * P4. A press is never without effect and without a word. It is made; or it is joined to a write to the same
+ *     place that begins after it, which carries everything it would have; or the teacher is told it was not
+ *     made. Three things are not such a press. One for a lesson that the teacher has since put out of the
+ *     window: that lesson was let go. One whose choosing of a place the teacher closed without choosing. And
+ *     a Save of the lesson where it was kept, or into a place it was on its way to, that is still waiting
+ *     when the lesson is by then kept somewhere else: a later Save As has worked, or the place it was on its
+ *     way to could not be had, which the teacher was told. If a Save As pressed later fails or is closed,
+ *     the lesson is still kept where it was, and the Save that waits there is made.
+ *
+ * P5. Where the lesson is kept is the place of the latest pressed choice of a place whose save has worked. A
+ *     choice whose save is still under way has not moved the lesson yet. One that finishes late never undoes
+ *     a choice pressed after it. A save that fails leaves the lesson kept where it was. The lesson is marked
+ *     as saved only when, as far as this window knows, the last write that worked to the place it is kept in
+ *     was of this lesson at the point it is at now.
+ *
+ * P6. A notice that a save failed is so when it is shown. It is taken away when a save of that lesson to that
+ *     place works, when a save of that lesson to any other place, pressed after the notice was shown, works,
+ *     and when that lesson leaves the window.
+ *
+ * P7. One place reached twice is one place. That is the caller's to make so, by the key it gives: a file on
+ *     this Mac by asking the browser whether two handles are one file, a Drive file by its ID.
+ *
+ * P8. Nothing waits for ever, GIVEN the rule's one assumption: every write it asks for is reported as ended,
+ *     worked or failed. Whatever makes the writes must see to that, with a time limit on anything that could
+ *     hang. A press whose place is still being chosen holds nothing up.
+ */
+
+/** Which press of Save this was, among all those in this window: a later press has a greater number. */
+export type PressNumber = number;
+/** Which write this was, among all those this window has asked for. */
+export type WriteNumber = number;
+
+/** Something that happened. `at` is where the lesson in the window stands among its changes at that moment. */
+export type Happened<Lesson, Place, Point> =
+  /** Save was pressed, or Save As, or an add-on's way of saving to a new place of its own. */
+  | { is: 'pressed'; what: 'save' | 'save-as' | 'save-new'; at: Point }
+  /** The teacher chose where a press is to save. */
+  | { is: 'chosen'; press: PressNumber; place: Place; at: Point }
+  /** A press is not to be made after all: its choosing was closed, or could not be done, which the teacher was then told. */
+  | { is: 'not-chosen'; press: PressNumber }
+  /**
+   * A write has ended. It worked, or it failed with words for the teacher: what happened, and what they can
+   * do about it with the lesson. A place that did not exist until the write made it is then known by `as`.
+   */
+  | { is: 'ended'; write: WriteNumber; how: { worked: true; as?: Place } | { worked: false; message: string; advice?: string }; at: Point }
+  /** Another lesson is in the window, kept in this place or nowhere. */
+  | { is: 'opened'; lesson: Lesson; kept: Place | null }
+  /** An add-on that kept the lesson in a place keeps it no longer, or takes up a lesson that says it is kept there. */
+  | { is: 'let-go'; place: Place }
+  | { is: 'taken-up'; place: Place }
+  /** The teacher was told something. `saveTo` is for words that are so only until the next save to that place works. */
+  | { is: 'told'; text: string; saveTo?: Place }
+  | { is: 'dismissed' };
+
+/** What is to be done about something that happened. */
+export type ToDo<Lesson, Place, Point> =
+  /**
+   * Ask the teacher where a press is to save, and answer with `chosen` or `not-chosen`. For Save on a lesson
+   * that is kept nowhere it is `anywhere`: the app's Save window, or an add-on that keeps new lessons.
+   */
+  | { do: 'ask'; press: PressNumber; how: 'anywhere' | 'save-as' | 'save-new' }
+  /** Write the lesson that is in the window now to a place, and answer with `ended`. */
+  | { do: 'write'; write: WriteNumber; place: Place; lesson: Lesson }
+  /** The lesson in the window is kept in this place, under its name there, and is saved as it stood at this point. `moved` if it was kept elsewhere until now. */
+  | { do: 'saved'; place: Place; at: Point; moved: boolean }
+  /** A write that was to move the lesson to a place worked, and the lesson is not kept there: a later choice stands, or the lesson has left the window. */
+  | { do: 'not-kept'; place: Place; inWindow: boolean }
+  /** The place the lesson is kept in holds something else now, so the lesson is not saved. */
+  | { do: 'unsaved' }
+  /** Show these words, or with `null` none. */
+  | { do: 'notice'; text: string | null }
+  /** Store the window's lesson in the browser now: what is stored of where it is kept, or whether it is saved, has changed. */
+  | { do: 'store' };
+
+interface Press<Lesson, Place> {
+  readonly number: PressNumber;
+  readonly lesson: Lesson;
+  /** Whether it chose where the lesson is to be kept, or was a Save of the lesson where it was. */
+  readonly chooses: boolean;
+  /** Where it saves to, once that is known. */
+  place: Place | null;
+  /** The number of the latest press that was joined to it, which is its own if none was: its write is that press's too. */
+  joinedBy: PressNumber;
+  /** True once its write has begun, or it has been dropped. */
+  over: boolean;
+}
+
+interface Write<Lesson, Place, Point> {
+  readonly number: WriteNumber;
+  readonly place: Place;
+  readonly lesson: Lesson;
+  readonly at: Point;
+  readonly presses: readonly Press<Lesson, Place>[];
+}
+
+/** The saves to one place: the write under way, and the presses that wait for it to end. */
+interface Turns<Lesson, Place, Point> {
+  writing: Write<Lesson, Place, Point> | null;
+  waiting: Press<Lesson, Place>[];
+}
+
+export class Saving<Lesson, Place, Point> {
+  #lesson: Lesson;
+  #kept: Place | null;
+  /**
+   * The number of the press whose save put the lesson where it is kept, or of the last press before an add-on
+   * took it up or let it go. Only a choice pressed after it may move the lesson. A lesson newly in the window
+   * needs no such mark: every press before it was for another lesson.
+   */
+  #keptSince: PressNumber = 0;
+  #presses: PressNumber = 0;
+  #writes: WriteNumber = 0;
+  readonly #turns = new Map<Place, Turns<Lesson, Place, Point>>();
+  /** What each place holds, as far as this window knows: the last write to it that worked. */
+  readonly #holds = new Map<Place, { lesson: Lesson; at: Point }>();
+  /** The presses that chose, or are choosing, a place, and whose write has not begun. */
+  #choosing: Press<Lesson, Place>[] = [];
+  #notice: { text: string; failed: { lesson: Lesson; place: Place; shownAfter: PressNumber } | null; saveTo: Place | null } | null = null;
+
+  /** @param lesson the lesson in the window, kept in this place or nowhere */
+  constructor(lesson: Lesson, kept: Place | null) {
+    this.#lesson = lesson;
+    this.#kept = kept;
+  }
+
+  /** Where the lesson in the window is kept. */
+  get kept(): Place | null {
+    return this.#kept;
+  }
+
+  /** What the teacher is told now. */
+  get notice(): string | null {
+    return this.#notice?.text ?? null;
+  }
+
+  /** Whether any write is under way, or any press waits for one. A press that is still choosing its place is not counted. */
+  get busy(): boolean {
+    return this.#turns.size > 0;
+  }
+
+  /** Takes in something that happened, and says what is to be done about it, in order. */
+  on(happened: Happened<Lesson, Place, Point>): ToDo<Lesson, Place, Point>[] {
+    switch (happened.is) {
+      case 'pressed':
+        return this.#pressed(happened.what, happened.at);
+      case 'chosen': {
+        const press = this.#taken(happened.press);
+        if (!press) return [];
+        // A press for a lesson that has left the window takes its turn like any other, and is dropped as its turn comes.
+        this.#choosing.push(press);
+        return this.#queue(happened.place, press, happened.at);
+      }
+      case 'not-chosen':
+        this.#taken(happened.press);
+        return [];
+      case 'ended':
+        return this.#ended(happened.write, happened.how, happened.at);
+      case 'opened':
+        this.#lesson = happened.lesson;
+        this.#kept = happened.kept;
+        // The lesson is as the place held it when it was opened, whatever this window last wrote there.
+        if (happened.kept !== null) this.#holds.delete(happened.kept);
+        // Whatever was said was said of the lesson that has left.
+        return this.#say(null);
+      case 'let-go':
+        if (this.#kept !== happened.place) return [];
+        this.#kept = null;
+        this.#keptSince = this.#presses;
+        return [];
+      case 'taken-up': {
+        this.#kept = happened.place;
+        this.#keptSince = this.#presses;
+        // A write that ended while the lesson was not kept here was not marked then. What the place holds is what the lesson is saved as.
+        const held = this.#holds.get(happened.place);
+        if (!held) return [];
+        return held.lesson === this.#lesson ? [{ do: 'saved', place: happened.place, at: held.at, moved: true }, { do: 'store' }] : [{ do: 'unsaved' }, { do: 'store' }];
+      }
+      case 'told':
+        this.#notice = { text: happened.text, failed: null, saveTo: happened.saveTo ?? null };
+        return [{ do: 'notice', text: happened.text }];
+      case 'dismissed':
+        return this.#say(null);
+    }
+  }
+
+  #pressed(what: 'save' | 'save-as' | 'save-new', at: Point): ToDo<Lesson, Place, Point>[] {
+    this.#presses += 1;
+    const press: Press<Lesson, Place> = { number: this.#presses, lesson: this.#lesson, chooses: what !== 'save' || this.#kept === null, place: null, joinedBy: this.#presses, over: false };
+    if (what !== 'save') return this.#ask(press, what);
+    if (this.#kept !== null) return this.#queue(this.#kept, press, at);
+    // Kept nowhere yet. If the lesson is already on its way to a place the teacher chose, that is where this
+    // Save goes too: it is not asked for a second place. The latest such choice is the one that will stand.
+    const onItsWay = [...this.#choosing.filter((earlier) => earlier.lesson === this.#lesson), ...this.#movingTo()].sort((a, b) => a.number - b.number).at(-1);
+    if (!onItsWay) return this.#ask(press, 'anywhere');
+    // A choice whose write has not begun will write the lesson as it is when it does: this press is in that write.
+    if (!onItsWay.over) {
+      onItsWay.joinedBy = press.number;
+      return [];
+    }
+    return this.#queue(onItsWay.place!, { ...press, chooses: false }, at);
+  }
+
+  /** The choices of a place, for the lesson in the window, whose writes are under way. */
+  #movingTo(): Press<Lesson, Place>[] {
+    return [...this.#turns.values()].flatMap(({ writing }) => (writing?.lesson === this.#lesson ? writing.presses.filter((press) => press.chooses) : []));
+  }
+
+  #ask(press: Press<Lesson, Place>, how: 'anywhere' | 'save-as' | 'save-new'): ToDo<Lesson, Place, Point>[] {
+    this.#choosing.push(press);
+    return [{ do: 'ask', press: press.number, how }];
+  }
+
+  /** Takes a press out of those that are choosing, and gives it, or `null` if there is none of that number. */
+  #taken(number: PressNumber): Press<Lesson, Place> | null {
+    const press = this.#choosing.find((each) => each.number === number && each.place === null) ?? null;
+    this.#choosing = this.#choosing.filter((each) => each !== press);
+    return press;
+  }
+
+  /** Has a press saved to a place: now, if no write is under way there, and else when that write has ended. */
+  #queue(place: Place, press: Press<Lesson, Place>, at: Point): ToDo<Lesson, Place, Point>[] {
+    press.place = place;
+    const turns = this.#turns.get(place) ?? { writing: null, waiting: [] };
+    this.#turns.set(place, turns);
+    turns.waiting.push(press);
+    return turns.writing ? [] : this.#next(place, at);
+  }
+
+  /**
+   * Begins the one write that all the presses waiting at a place are for, if any of them is still wanted. A
+   * press is wanted while its lesson is the one in the window, and, for a Save of the lesson where it was
+   * kept, while the lesson is kept there.
+   */
+  #next(place: Place, at: Point): ToDo<Lesson, Place, Point>[] {
+    const turns = this.#turns.get(place)!;
+    const waited = turns.waiting;
+    turns.waiting = [];
+    for (const press of waited) press.over = true;
+    this.#choosing = this.#choosing.filter((press) => !press.over);
+    const ofLesson = waited.filter((press) => press.lesson === this.#lesson);
+    if (!ofLesson.some((press) => press.chooses || this.#kept === place)) {
+      this.#turns.delete(place);
+      return [];
+    }
+    // One write is made for them all. It is of the lesson as it is now, so it is the write of every press for this lesson that waited here.
+    this.#writes += 1;
+    turns.writing = { number: this.#writes, place, lesson: this.#lesson, at, presses: ofLesson };
+    return [{ do: 'write', write: this.#writes, place, lesson: this.#lesson }];
+  }
+
+  #ended(number: WriteNumber, how: { worked: true; as?: Place } | { worked: false; message: string; advice?: string }, at: Point): ToDo<Lesson, Place, Point>[] {
+    const turns = [...this.#turns.values()].find((each) => each.writing?.number === number);
+    const write = turns?.writing;
+    if (!turns || !write) return [];
+    turns.writing = null;
+    let place = write.place;
+    if (how.worked && how.as !== undefined && how.as !== place) {
+      // The place did not exist until this write made it. It is known by its own key from now on, and so are the presses that wait for it.
+      this.#turns.delete(place);
+      place = how.as;
+      this.#turns.set(place, turns);
+    }
+    const todo = how.worked ? this.#worked(write, place) : this.#failed(write, how.message, how.advice);
+    return [...todo, ...this.#next(place, at)];
+  }
+
+  #worked(write: Write<Lesson, Place, Point>, place: Place): ToDo<Lesson, Place, Point>[] {
+    this.#holds.set(place, { lesson: write.lesson, at: write.at });
+    const chose = Math.max(0, ...write.presses.filter((press) => press.chooses).map((press) => press.number));
+    if (write.lesson !== this.#lesson) {
+      const todo: ToDo<Lesson, Place, Point>[] = chose > 0 ? [{ do: 'not-kept', place, inWindow: false }] : [];
+      // The place the window's lesson is kept in has just been written with another lesson.
+      return this.#kept === place ? [...todo, { do: 'unsaved' }, { do: 'store' }] : todo;
+    }
+    const todo: ToDo<Lesson, Place, Point>[] = [];
+    const was = this.#kept;
+    // The latest pressed choice that has worked is where the lesson is kept.
+    if (chose > this.#keptSince) {
+      this.#kept = place;
+      this.#keptSince = chose;
+    }
+    if (this.#kept === place) todo.push({ do: 'saved', place, at: write.at, moved: was !== place });
+    else if (chose > 0) todo.push({ do: 'not-kept', place, inWindow: true });
+    const said = this.#notice;
+    const pressedLast = Math.max(...write.presses.map((press) => press.joinedBy));
+    const untrue = said?.saveTo === place || (said?.failed?.lesson === write.lesson && (said.failed.place === place || pressedLast > said.failed.shownAfter));
+    if (untrue) todo.push(...this.#say(null));
+    return [...todo, { do: 'store' }];
+  }
+
+  #failed(write: Write<Lesson, Place, Point>, message: string, advice: string | undefined): ToDo<Lesson, Place, Point>[] {
+    // What the teacher can do about it is said only while that lesson is still the one in the window.
+    if (write.lesson !== this.#lesson) return this.#say(message);
+    this.#notice = { text: advice ? `${message} ${advice}` : message, failed: { lesson: write.lesson, place: write.place, shownAfter: this.#presses }, saveTo: null };
+    return [{ do: 'notice', text: this.#notice.text }];
+  }
+
+  #say(text: string | null): ToDo<Lesson, Place, Point>[] {
+    if (text === null && this.#notice === null) return [];
+    this.#notice = text === null ? null : { text, failed: null, saveTo: null };
+    return [{ do: 'notice', text }];
+  }
+}

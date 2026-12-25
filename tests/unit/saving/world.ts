@@ -1,0 +1,391 @@
+import { Saving } from '../../../src/saving/rule';
+import type { ToDo } from '../../../src/saving/rule';
+
+/**
+ * A world for the rule of saving to be played in: a window with a lesson in it, a teacher who presses things,
+ * and places that write down every write they are sent. Nothing here is the rule's: the places keep their own
+ * record, the teacher's presses are written down as they are made, and what the contract promises is worked
+ * out from those records and from the contract's words (`check`), never from what the rule holds.
+ */
+
+/** A lesson: a new one each time one is put in the window, as in the app. */
+export type Lesson = { readonly name: string };
+/**
+ * A place. One that is there already is known by a name. One that an add-on is to make is known, until it is
+ * made, only as itself, and from then on by the name it was made under: `called`.
+ */
+export type Place = string | { made: string | null; readonly as: string };
+
+/** The key a place is known by once it exists. */
+export const called = (place: Place): Place => (typeof place === 'string' ? place : (place.made ?? place));
+
+/** One thing the teacher does, or that happens. Each says which thing it is of by a number, taken round the things there are, so that a run with steps left out is still a run. */
+export type Step =
+  | { a: 'save' }
+  | { a: 'save-as' }
+  | { a: 'save-new' }
+  /** Answers one of the questions of where to save: with a place there is already, with a new place of an add-on's, or by closing it. */
+  | { a: 'choose'; which: number; place: number | 'new' | 'closed' }
+  | { a: 'end'; which: number; worked: boolean }
+  | { a: 'edit' }
+  | { a: 'undo' }
+  | { a: 'open'; kept: number | null; saved: boolean }
+  | { a: 'let-go' }
+  | { a: 'take-up' }
+  | { a: 'dismiss' }
+  /** The window is reloaded. Whatever was being written lands or is lost, and no one is told. */
+  | { a: 'reload'; lands: boolean };
+
+/** The places there are to begin with. */
+export const PLACES = ['A.op', 'B.op', 'Drive:1'] as const;
+
+interface PressMade {
+  readonly n: number;
+  readonly what: 'save' | 'save-as' | 'save-new';
+  readonly lesson: Lesson;
+  readonly pressedAt: number;
+  /** True for a press that chooses where the lesson is kept: Save As, Save to a new place, and Save on a lesson kept nowhere and on its way nowhere. */
+  chooses: boolean;
+  /** For a Save that went where an earlier choice was going: that choice. */
+  follows: PressMade | null;
+  place: Place | null;
+  /** When its place was known. */
+  knownAt: number | null;
+  /** Its choosing was closed, or the window was reloaded before it was made. */
+  letGo: boolean;
+}
+
+interface WriteMade {
+  readonly token: number;
+  readonly place: Place;
+  readonly lesson: Lesson;
+  /** Where the lesson stood when the write began: what the place holds if the write works. */
+  readonly point: number;
+  readonly begunAt: number;
+  endedAt: number | null;
+  worked: boolean | null;
+  /** False for one that ended as the window was reloaded: the window never knew how it ended. */
+  reported: boolean;
+  /** The lesson in the window, and where the contract says it was kept, just after this write ended. */
+  after: { lesson: Lesson; kept: Place | null } | null;
+}
+
+/** What is carrying out the rule, as the world sees it: the session, in the app. */
+export interface Window {
+  press(what: 'save' | 'save-as' | 'save-new', at: number): void;
+  choose(ask: number, place: Place | null, at: number): void;
+  end(write: number, how: { worked: true; as?: Place } | { worked: false; message: string; advice: string }, at: number): void;
+  open(lesson: Lesson, kept: Place | null, saved: boolean, at: number): void;
+  letGo(place: Place): void;
+  takeUp(place: Place): void;
+  dismiss(): void;
+  reload(at: number): void;
+  /** The lesson was changed, or a change undone: for a window that keeps the lesson's history itself. */
+  changed?(what: 'edit' | 'undo'): void;
+  /** Resolves once the window has done all it will do about what it was last told: for one that does things in turns of its own. */
+  settled?(): Promise<void>;
+  readonly kept: Place | null;
+  /** Whether the lesson is marked as saved, at the point it is at. */
+  saved(at: number): boolean;
+  readonly notice: string | null;
+}
+
+/** What a window asks of the world. */
+export interface Asked {
+  ask(token: number, how: 'anywhere' | 'save-as' | 'save-new'): void;
+  write(token: number, place: Place, lesson: Lesson): void;
+}
+
+/** A window that does what the rule says, and nothing else. */
+export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked: Asked): Window {
+  let rule = new Saving<Lesson, Place, number>(lesson, kept);
+  let inWindow = lesson;
+  /** Where the window shows the lesson as kept, which is only ever what it was told to show. */
+  let shown = kept;
+  let savedAt: { lesson: Lesson; at: number } | null = saved ? { lesson, at: 0 } : null;
+  let notice: string | null = null;
+  const carryOut = (todo: ToDo<Lesson, Place, number>[]): void => {
+    for (const each of todo) {
+      if (each.do === 'ask') asked.ask(each.press, each.how);
+      else if (each.do === 'write') asked.write(each.write, each.place, each.lesson);
+      else if (each.do === 'saved') {
+        savedAt = { lesson: inWindow, at: each.at };
+        shown = each.place;
+      }
+      else if (each.do === 'unsaved') savedAt = null;
+      else if (each.do === 'notice') notice = each.text;
+    }
+  };
+  return {
+    press: (what, at) => carryOut(rule.on({ is: 'pressed', what, at })),
+    choose: (ask, place, at) => carryOut(rule.on(place === null ? { is: 'not-chosen', press: ask } : { is: 'chosen', press: ask, place, at })),
+    end: (write, how, at) => carryOut(rule.on({ is: 'ended', write, how, at })),
+    open: (opened, where, isSaved, at) => {
+      inWindow = opened;
+      shown = where;
+      savedAt = isSaved ? { lesson: opened, at } : null;
+      carryOut(rule.on({ is: 'opened', lesson: opened, kept: where }));
+    },
+    letGo: (place) => {
+      // As the session does: it lets go only of the place the lesson is kept in.
+      if (shown === place) shown = null;
+      carryOut(rule.on({ is: 'let-go', place }));
+    },
+    takeUp: (place) => {
+      shown = place;
+      carryOut(rule.on({ is: 'taken-up', place }));
+    },
+    dismiss: () => carryOut(rule.on({ is: 'dismissed' })),
+    reload: () => {
+      // The lesson comes back as it was stored, kept where it was, with nothing under way and nothing said.
+      rule = new Saving<Lesson, Place, number>(inWindow, shown);
+      notice = null;
+    },
+    get kept() {
+      return shown;
+    },
+    saved: (at) => savedAt?.lesson === inWindow && savedAt.at === at,
+    get notice() {
+      return notice;
+    },
+  };
+}
+
+const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? place : place.as}” could not be saved.`;
+const ADVICE = 'Use Save As to save a copy somewhere else.';
+
+/**
+ * Plays steps in a world, checking the contract after each, and gives the first thing found wrong, or `null`.
+ *
+ * @param make makes the window to be played, given what it may ask of the world
+ */
+export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: Place | null, saved: boolean, asked: Asked) => Window = ruled): Promise<string | null> {
+  let clock = 0;
+  let lessons = 0;
+  let news = 0;
+  const newLesson = (): Lesson => ({ name: `lesson ${(lessons += 1)}` });
+
+  // ---- What the world itself holds, and writes down ----
+  let lesson = newLesson();
+  let point = 0;
+  const presses: PressMade[] = [];
+  const writes: WriteMade[] = [];
+  const asks: Array<{ token: number; how: 'anywhere' | 'save-as' | 'save-new'; press: PressMade }> = [];
+  /** Where the lesson was kept when it was last put somewhere otherwise than by a save, and when that was: only a choice pressed since can have moved it. */
+  let put: { kept: Place | null; at: number } = { kept: null, at: 0 };
+  let openedAt = 0;
+  let openedSaved: number | null = null;
+  let letGoOf: Place | null = null;
+  /** The notice the contract says is showing, and, for one that a save failed, what it is of. */
+  let said: { text: string; failed: { lesson: Lesson; place: Place; at: number } | null } | null = null;
+  let wrong: string | null = null;
+  const fail = (what: string): void => void (wrong ??= what);
+
+  const window = make(lesson, null, false, {
+    ask: (token, how) => {
+      const press = presses.at(-1)!;
+      asks.push({ token, how, press });
+    },
+    write: (token, place, of) => {
+      clock += 1;
+      // P2: writes to one place never overlap.
+      if (writes.some((write) => write.place === place && write.endedAt === null)) fail(`P2: a write to ${show(place)} was begun while another was under way there`);
+      if (of !== lesson) fail(`P1: a write to ${show(place)} was begun of a lesson that is not in the window`);
+      const before = writes.filter((write) => called(write.place) === called(place)).at(-1)?.begunAt ?? -1;
+      // P1 and P3: it is of a lesson that Save was pressed for on this place, since the write before it there was begun.
+      const askedFor = presses.some((press) => press.lesson === of && !press.letGo && press.place !== null && called(press.place) === called(place) && press.knownAt! > before);
+      if (!askedFor) fail(`P3: a write of ${of.name} to ${show(place)} was begun that no press since the last write there asked for`);
+      writes.push({ token, place, lesson: of, point, begunAt: clock, endedAt: null, worked: null, reported: true, after: null });
+    },
+  });
+
+  const show = (place: Place | null): string => (place === null ? 'nowhere' : typeof called(place) === 'string' ? (called(place) as string) : `a new place (${(place as { as: string }).as})`);
+
+  /** The write a press is in, if it has been begun: the first of its lesson to its place that began once its place was known. */
+  const writeOf = (press: PressMade): WriteMade | null =>
+    press.place === null ? null : (writes.find((write) => write.lesson === press.lesson && called(write.place) === called(press.place!) && write.begunAt >= press.knownAt!) ?? null);
+
+  /** P5: where the contract says the lesson is kept: the place of the latest pressed choice, since it was last put somewhere, whose save has worked. */
+  const keptByContract = (): Place | null => {
+    const worked = presses.filter((press) => press.chooses && press.lesson === lesson && press.pressedAt > put.at && !press.letGo && writeOfThatWorked(press));
+    const latest = worked.sort((a, b) => a.n - b.n).at(-1);
+    return latest ? called(latest.place!) : put.kept;
+  };
+  /** Whether a press's own save has worked, as far as the window knows: the write it is in, and not one made later to the same place. */
+  const writeOfThatWorked = (press: PressMade): boolean => {
+    const write = writeOf(press);
+    return write !== null && write.worked === true && write.reported;
+  };
+
+  /** A press is made, and written down with where the contract says it goes. */
+  const pressed = (what: 'save' | 'save-as' | 'save-new'): void => {
+    clock += 1;
+    const press: PressMade = { n: presses.length + 1, what, lesson, pressedAt: clock, chooses: what !== 'save', follows: null, place: null, knownAt: null, letGo: false };
+    if (what === 'save') {
+      const kept = keptByContract();
+      if (kept !== null) {
+        press.place = kept;
+        press.knownAt = clock;
+      } else {
+        // Kept nowhere. If the lesson is on its way to a place the teacher chose, that is where this Save goes: the latest such choice.
+        const onItsWay = presses.filter((earlier) => earlier.chooses && earlier.lesson === lesson && !earlier.letGo && (writeOf(earlier)?.endedAt ?? null) === null).at(-1) ?? null;
+        if (!onItsWay) press.chooses = true;
+        else {
+          press.follows = onItsWay;
+          const under = writeOf(onItsWay);
+          // Its write is under way: this Save is one more write there, after it. Not begun: this Save is in that write.
+          press.place = onItsWay.place;
+          press.knownAt = under ? clock : onItsWay.knownAt;
+        }
+      }
+    }
+    presses.push(press);
+    const asking = asks.length;
+    window.press(what, point);
+    if (press.chooses && asks.length !== asking + 1) fail(`P4: ${what} was pressed for a lesson that must be asked where to save, and nothing was asked`);
+    if (!press.chooses && asks.length !== asking) fail(`P3: Save was pressed for a lesson that has a place to go, and the teacher was asked where`);
+  };
+
+  /** Ends a write, as the place itself: it holds what was sent if it worked. */
+  const end = (write: WriteMade, worked: boolean): void => {
+    clock += 1;
+    write.endedAt = clock;
+    write.worked = worked;
+    const place = write.place;
+    if (worked && typeof place !== 'string' && place.made === null) place.made = place.as;
+    const inWindow = write.lesson === lesson;
+    // P6, worked out before the window is told: what a save that worked takes away, and what one that failed says.
+    if (worked && said?.failed && said.failed.lesson === write.lesson && inWindow) {
+      const sameplace = called(said.failed.place) === called(place);
+      const pressedSince = presses.some((press) => press.pressedAt > said!.failed!.at && writeOf(press) === write);
+      if (sameplace || pressedSince) said = null;
+    }
+    if (!worked) said = inWindow ? { text: `${MESSAGE(place)} ${ADVICE}`, failed: { lesson: write.lesson, place, at: clock } } : { text: MESSAGE(place), failed: null };
+    window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message: MESSAGE(place), advice: ADVICE }, point);
+    write.after = { lesson, kept: keptByContract() };
+  };
+
+  const put_ = (kept: Place | null): void => {
+    clock += 1;
+    put = { kept, at: clock };
+  };
+
+  /** Checks, after every step, what the contract promises at every moment. */
+  const check = (): void => {
+    const kept = keptByContract();
+    // P5: where the lesson is kept.
+    if (window.kept !== kept) return fail(`P5: the lesson is kept in ${show(window.kept)}, and the contract says ${show(kept)}`);
+    // P5: marked as saved only when the last write that worked to the place it is kept in was of this lesson as it now is.
+    if (window.saved(point) && kept !== null) {
+      const last = writes.filter((write) => called(write.place) === kept && write.worked === true && write.reported && write.endedAt! > openedAt).at(-1);
+      const holds = last ? last.lesson === lesson && last.point === point : openedSaved === point;
+      if (!holds) return fail(`P5: the lesson is marked as saved, and ${show(kept)} does not hold it as it now is`);
+    }
+    // P4 and P6: a save that failed is told, with what can be done only while its lesson is in the window, and is told until something makes it untrue.
+    if ((said?.text ?? null) !== window.notice) return fail(`P6: the teacher is told “${window.notice}”, and the contract says “${said?.text ?? null}”`);
+  };
+
+  const step = (each: Step): void => {
+    if (each.a === 'save' || each.a === 'save-as' || each.a === 'save-new') pressed(each.a);
+    else if (each.a === 'choose') {
+      if (asks.length === 0) return;
+      const [asked] = asks.splice(each.which % asks.length, 1);
+      const { press, how } = asked!;
+      clock += 1;
+      // The Save window offers files, and an add-on's way of saving a new lesson makes a new place.
+      const place: Place | null =
+        each.place === 'closed' ? null : how === 'save-new' || (how === 'anywhere' && each.place === 'new') ? { made: null, as: `Drive:new ${(news += 1)}` } : PLACES[each.place === 'new' ? 0 : each.place % 2]!;
+      if (place === null) press.letGo = true;
+      else if (press.lesson === lesson) {
+        press.place = place;
+        press.knownAt = clock;
+      } else press.letGo = true;
+      // Whatever follows this choice goes where it goes.
+      for (const follower of presses) if (follower.follows === press && follower.place === null) Object.assign(follower, { place: press.place, knownAt: press.knownAt, letGo: press.letGo });
+      window.choose(asked!.token, place, point);
+    } else if (each.a === 'end') {
+      const under = writes.filter((write) => write.endedAt === null);
+      if (under.length > 0) end(under[each.which % under.length]!, each.worked);
+    } else if (each.a === 'edit') {
+      point += 1;
+      window.changed?.('edit');
+    } else if (each.a === 'undo') {
+      if (point === 0) return;
+      point -= 1;
+      window.changed?.('undo');
+    } else if (each.a === 'open') {
+      lesson = newLesson();
+      point = 0;
+      const kept = each.kept === null ? null : PLACES[each.kept % PLACES.length]!;
+      put_(kept);
+      openedAt = clock;
+      openedSaved = each.saved && kept !== null ? 0 : null;
+      letGoOf = null;
+      said = null;
+      window.open(lesson, kept, openedSaved !== null, point);
+    } else if (each.a === 'let-go') {
+      // An add-on that is turned off lets go of its place, whether or not the lesson is kept there by now.
+      const kept = keptByContract();
+      if (kept !== PLACES[2]) return window.letGo(PLACES[2]);
+      letGoOf = kept;
+      put_(null);
+      window.letGo(kept);
+    } else if (each.a === 'take-up') {
+      if (letGoOf === null || keptByContract() !== null) return;
+      put_(letGoOf);
+      window.takeUp(letGoOf);
+      letGoOf = null;
+    } else if (each.a === 'dismiss') {
+      said = null;
+      window.dismiss();
+    } else {
+      // Reloaded: what was being written lands or is lost, unknown to the window, and every press not yet made is gone with the page.
+      clock += 1;
+      const kept = keptByContract();
+      for (const write of writes) {
+        if (write.endedAt !== null) continue;
+        Object.assign(write, { endedAt: clock, worked: each.lands, reported: false });
+        if (each.lands && typeof write.place !== 'string' && write.place.made === null) write.place.made = write.place.as;
+      }
+      for (const press of presses) if (writeOf(press) === null) press.letGo = true;
+      asks.length = 0;
+      put = { kept, at: clock };
+      // What is marked as saved comes back as it was stored: it is so of what the window knew, and a write that landed unknown to it is not counted.
+      said = null;
+      window.reload(point);
+    }
+  };
+
+  for (const each of steps) {
+    step(each);
+    await window.settled?.();
+    check();
+    if (wrong) return wrong;
+  }
+
+  // P8: with every write ended, and every question of where to save closed, nothing is left under way.
+  for (let turn = 0; turn < 1000 && writes.some((write) => write.endedAt === null); turn++) {
+    end(writes.find((write) => write.endedAt === null)!, true);
+    await window.settled?.();
+    check();
+    if (wrong) return wrong;
+  }
+  if (writes.some((write) => write.endedAt === null)) return 'P8: writes were still being begun after a thousand had ended';
+  for (const asked of asks) asked.press.letGo = true;
+  for (const follower of presses) if (follower.follows?.letGo && follower.place === null) follower.letGo = true;
+
+  // P4: no press is without effect and without a word.
+  for (const press of presses) {
+    if (press.letGo || writeOf(press)) continue;
+    if (press.place === null) return `P4: press ${press.n} (${press.what}) was never asked where to save, nor closed`;
+    // The write that was under way at its place when it was pressed, which it waited for.
+    const waitedFor = writes.filter((write) => called(write.place) === called(press.place!) && write.begunAt < press.knownAt! && (write.endedAt ?? Infinity) > press.knownAt!).at(-1);
+    if (!waitedFor) return `P4: press ${press.n} (${press.what} of ${press.lesson.name} to ${show(press.place)}) was not made, though nothing was being written there`;
+    // Not made: only because its lesson had left the window, or, for a Save of a lesson where it was kept or was going, because the lesson was by then kept elsewhere.
+    const then = waitedFor.after;
+    if (!waitedFor.reported || !then) continue;
+    const excused = then.lesson !== press.lesson || (!press.chooses && then.kept !== called(press.place));
+    if (!excused) return `P4: press ${press.n} (${press.what} of ${press.lesson.name} to ${show(press.place)}) was dropped, though the lesson was in the window${press.chooses ? '' : ' and kept there'}`;
+  }
+  return null;
+}
