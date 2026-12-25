@@ -275,7 +275,7 @@ describe('a picture, carried by the editing actions', () => {
 
   it('is dragged while teaching, which keeps where it was prepared, and goes back when the page is reset', () => {
     const { doc, page } = open();
-    run(doc, edit.moveInClass(page(), ['o1'], 30, -10, measureText, new Set()));
+    run(doc, edit.moveInClass(page(), ['o1'], 30, -10, measureText));
     expect(byId(page(), 'o1')).toMatchObject({ x: 40, y: 60, movedInClass: [30, -10] });
     run(doc, edit.resetPage(page()));
     expect(byId(page(), 'o1')).toEqual(picture);

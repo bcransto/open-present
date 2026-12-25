@@ -168,7 +168,7 @@ describe('pages', () => {
 
   it('duplicates a page as it was prepared, with nothing on the copy moved in class', async () => {
     const { doc, page } = await open();
-    doc.execute(edit.moveInClass(page(), ['o5', 'o2'], 10, 20, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o5', 'o2'], 10, 20, measureText)!);
     run(doc, edit.duplicatePage(doc.lesson, page(), (prefix) => doc.newId(prefix)));
     const copy = doc.lesson.pages[1]!;
     expect(copy.objects.some((object) => 'movedInClass' in object)).toBe(false);
@@ -688,7 +688,7 @@ describe('shapes drawn in class', () => {
 
   it('are moved by a drag while teaching, as they were never prepared anywhere', async () => {
     const { doc, page } = await open();
-    run(doc, edit.moveInClass(page(), ['o19', 'o5'], 10.004, -20, measureText, new Set()));
+    run(doc, edit.moveInClass(page(), ['o19', 'o5'], 10.004, -20, measureText));
     // The shape drawn in class really moves. The prepared button keeps its place, and is moved in class.
     expect(byId<ShapeObject>(page(), 'o19')).toMatchObject({ x: 460, y: 630 });
     expect(byId(page(), 'o19')).not.toHaveProperty('movedInClass');
@@ -699,10 +699,10 @@ describe('shapes drawn in class', () => {
   it('are cut short near the page’s edge as any drag in class is, with their middle thirty points in from it', async () => {
     const { doc, page } = await open();
     // It is 80 wide, so its middle is 40 from its left side.
-    doc.execute(edit.moveInClass(page(), ['o19'], 1000, 0, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o19'], 1000, 0, measureText)!);
     expect(byId<ShapeObject>(page(), 'o19').x).toBe(612 - 30 - 40);
     // And it goes as far off the left edge as it does off the right.
-    doc.execute(edit.moveInClass(page(), ['o19'], -5000, 0, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o19'], -5000, 0, measureText)!);
     expect(byId<ShapeObject>(page(), 'o19').x).toBe(30 - 40);
   });
 });
@@ -1302,11 +1302,11 @@ describe('one stroke of class ink', () => {
 describe('moving in class', () => {
   /** Moves objects on the first page in class, as dragging them while teaching does. */
   const moveInClass = (doc: LessonDocument, ids: string[], dx: number, dy: number): void =>
-    doc.execute(edit.moveInClass(doc.lesson.pages[0]!, ids, dx, dy, measureText, new Set())!);
+    doc.execute(edit.moveInClass(doc.lesson.pages[0]!, ids, dx, dy, measureText)!);
 
   it('adds up how far an object has been moved, to a hundredth of a point, and leaves its own place alone', async () => {
     const { doc, page } = await open();
-    run(doc, edit.moveInClass(page(), ['o5', 'o2'], 10.004, -5.006, measureText, new Set()));
+    run(doc, edit.moveInClass(page(), ['o5', 'o2'], 10.004, -5.006, measureText));
     expect(byId(page(), 'o5').movedInClass).toEqual([10, -5.01]);
     expect(byId(page(), 'o2').movedInClass).toEqual([10, -5.01]);
     expect(doc.undoLabel).toBe('Move');
@@ -1322,7 +1322,7 @@ describe('moving in class', () => {
     const { doc, page } = await open();
     const before = JSON.stringify(doc.lesson);
     moveInClass(doc, ['o5'], 10, -5);
-    run(doc, edit.moveInClass(page(), ['o5'], -10, 5, measureText, new Set()));
+    run(doc, edit.moveInClass(page(), ['o5'], -10, 5, measureText));
     expect(byId(page(), 'o5')).not.toHaveProperty('movedInClass');
     // A lesson with nothing moved in class is saved as it was before anything was.
     expect(JSON.stringify(doc.lesson)).toBe(before);
@@ -1331,38 +1331,38 @@ describe('moving in class', () => {
   it('passes over a locked object, whether or not locks are being ignored in Prep', async () => {
     const { doc, page } = await open();
     doc.execute(edit.setLocked(page(), ['o5'], true)!);
-    run(doc, edit.moveInClass(page(), ['o5', 'o7'], 10, 0, measureText, new Set()));
+    run(doc, edit.moveInClass(page(), ['o5', 'o7'], 10, 0, measureText));
     expect(byId(page(), 'o5')).not.toHaveProperty('movedInClass');
     expect(byId(page(), 'o7').movedInClass).toEqual([10, 0]);
-    expect(edit.moveInClass(page(), ['o5'], 10, 0, measureText, new Set())).toBeNull();
+    expect(edit.moveInClass(page(), ['o5'], 10, 0, measureText)).toBeNull();
   });
 
   it('passes over ink of either kind, which a drag while teaching does not pick up', async () => {
     const { doc, page } = await open();
-    expect(edit.moveInClass(page(), ['o10'], 10, 0, measureText, new Set())).toBeNull();
-    expect(edit.moveInClass(page(), ['k1'], 10, 0, measureText, new Set())).toBeNull();
+    expect(edit.moveInClass(page(), ['o10'], 10, 0, measureText)).toBeNull();
+    expect(edit.moveInClass(page(), ['k1'], 10, 0, measureText)).toBeNull();
 
     const ink = JSON.stringify([byId(page(), 'o10'), byId(page(), 'k1')]);
-    run(doc, edit.moveInClass(page(), ['o10', 'k1', 'o5'], 10, 0, measureText, new Set()));
+    run(doc, edit.moveInClass(page(), ['o10', 'k1', 'o5'], 10, 0, measureText));
     expect(byId(page(), 'o5').movedInClass).toEqual([10, 0]);
     expect(JSON.stringify([byId(page(), 'o10'), byId(page(), 'k1')])).toBe(ink);
   });
 
   it('has nothing to move when none of the objects is on the page, or there is no amount', async () => {
     const { page } = await open();
-    expect(edit.moveInClass(page(), ['o13'], 5, 5, measureText, new Set())).toBeNull();
-    expect(edit.moveInClass(page(), [], 5, 5, measureText, new Set())).toBeNull();
-    expect(edit.moveInClass(page(), ['o5'], 0, 0, measureText, new Set())).toBeNull();
+    expect(edit.moveInClass(page(), ['o13'], 5, 5, measureText)).toBeNull();
+    expect(edit.moveInClass(page(), [], 5, 5, measureText)).toBeNull();
+    expect(edit.moveInClass(page(), ['o5'], 0, 0, measureText)).toBeNull();
   });
 
   it('keeps the middle of each object thirty points in from the page’s edge, on every side, counted from where it is drawn while teaching', async () => {
     const { doc, page } = await open();
     // o12 is 60 across and 60 down, prepared at (430, 610) on a page 612 by 792, so its middle is at (460, 640). It is drawn while teaching 100 to the right of that.
     moveInClass(doc, ['o12'], 100, 0);
-    run(doc, edit.moveInClass(page(), ['o12'], 200, 0, measureText, new Set()));
+    run(doc, edit.moveInClass(page(), ['o12'], 200, 0, measureText));
     expect(byId(page(), 'o12').movedInClass).toEqual([122, 0]);
     // Already as far as it can go.
-    expect(edit.moveInClass(page(), ['o12'], 50, 0, measureText, new Set())).toBeNull();
+    expect(edit.moveInClass(page(), ['o12'], 50, 0, measureText)).toBeNull();
     // To the left it goes as far: its middle is thirty points in from that edge.
     moveInClass(doc, ['o12'], -1000, 0);
     expect(byId(page(), 'o12').movedInClass).toEqual([-430, 0]);
@@ -1377,7 +1377,7 @@ describe('moving in class', () => {
     const { doc, page } = await open();
     // As a lesson saved before this rule could have it: only ten points of o12 on the page at the right, and its middle off it.
     doc.execute(updateObject('p1', 'o12', { movedInClass: [172, 0] }));
-    expect(edit.moveInClass(page(), ['o12'], 5, 0, measureText, new Set())).toBeNull();
+    expect(edit.moveInClass(page(), ['o12'], 5, 0, measureText)).toBeNull();
     moveInClass(doc, ['o12'], 0, 10);
     expect(byId(page(), 'o12').movedInClass).toEqual([172, 10]);
     moveInClass(doc, ['o12'], -100, 0);
@@ -1388,8 +1388,8 @@ describe('moving in class', () => {
 describe('resetting a page', () => {
   it('takes every object back to where it was prepared and empties the class layer, as one step', async () => {
     const { doc, page } = await open();
-    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20, measureText, new Set())!);
-    doc.execute(edit.moveInClass(page(), ['o7'], -30, 5, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20, measureText)!);
+    doc.execute(edit.moveInClass(page(), ['o7'], -30, 5, measureText)!);
     // A locked object can have been moved before it was locked. It goes back too.
     doc.execute(edit.setLocked(page(), ['o7'], true)!);
     run(doc, edit.resetPage(page()));
@@ -1433,7 +1433,7 @@ describe('resetting a page', () => {
     run(doc, edit.resetPage(page()));
     expect(doc.undoLabel).toBe('Reset Page');
 
-    doc.execute(edit.moveInClass(second(), ['o14'], 10, 20, measureText, new Set())!);
+    doc.execute(edit.moveInClass(second(), ['o14'], 10, 20, measureText)!);
     run(doc, edit.resetPage(second()));
     expect(doc.undoLabel).toBe('Reset Page');
   });
@@ -1445,7 +1445,7 @@ describe('resetting a page', () => {
 
   it('is not what wiping the class ink does: that leaves moved objects where they are', async () => {
     const { doc, page } = await open();
-    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20, measureText)!);
     run(doc, edit.wipeClassInk(page()));
     expect(byId(page(), 'o5').movedInClass).toEqual([10, 20]);
   });
@@ -1454,8 +1454,8 @@ describe('resetting a page', () => {
 describe('resetting a lesson', () => {
   it('does to every page what resetting a page does to one, as one step called Reset Lesson', async () => {
     const { doc, page, second } = await open();
-    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20, measureText, new Set())!);
-    doc.execute(edit.moveInClass(second(), ['o14'], -30, 5, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o5'], 10, 20, measureText)!);
+    doc.execute(edit.moveInClass(second(), ['o14'], -30, 5, measureText)!);
     doc.execute(edit.drawStroke(second(), 'k9', 'class', { color: '#c0392b', width: 3 }, [[10, 10, 0.5], [40, 40, 0.5]])!);
     // What was kept from the class layer is left alone, as Reset Page leaves it.
     doc.execute(edit.restackObjects(page(), ['k1'], 'middle', 0)!);
@@ -1635,7 +1635,7 @@ describe('pasting objects', () => {
 
   it('keeps whether a copy starts hidden, and not that it was locked or how far it was moved in class', async () => {
     const { doc, page, second } = await open();
-    doc.execute(edit.moveInClass(page(), ['o6'], 30, 40, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o6'], 30, 40, measureText)!);
     doc.execute(edit.setLocked(page(), ['o6'], true)!);
     expect(byId(page(), 'o6')).toMatchObject({ hidden: true, locked: true, movedInClass: [30, 40] });
 
@@ -1736,7 +1736,7 @@ describe('duplicating objects', () => {
 
   it('makes of a locked object a copy that is not locked, and of one moved in class a copy that is not', async () => {
     const { doc, page } = await open();
-    doc.execute(edit.moveInClass(page(), ['o7'], 5, 5, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o7'], 5, 5, measureText)!);
     doc.execute(edit.setLocked(page(), ['o7'], true)!);
     run(doc, edit.duplicateObjects(page(), ['o7'], () => doc.newId('o'), measureText));
     expect(byId(page(), 'o20')).not.toHaveProperty('locked');
@@ -1866,7 +1866,7 @@ describe('dragging copies', () => {
 
   it('copies a locked object too, as duplicating does, and the copy is not locked or moved in class', async () => {
     const { doc, page } = await open();
-    doc.execute(edit.moveInClass(page(), ['o7'], 5, 5, measureText, new Set())!);
+    doc.execute(edit.moveInClass(page(), ['o7'], 5, 5, measureText)!);
     doc.execute(edit.setLocked(page(), ['o7'], true)!);
     run(doc, edit.dragCopies(page(), ['o7', 'o5'], 30, 30, newIds(doc), measureText));
     expect(byId(page(), 'o21')).not.toHaveProperty('locked');

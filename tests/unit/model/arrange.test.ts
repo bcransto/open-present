@@ -235,8 +235,8 @@ describe('limitMove', () => {
 
 describe('limitMoveInClass', () => {
   const page = [612, 792] as const;
-  /** An object that is showing, taken hold of at this point. */
-  const at = (x: number, y: number) => ({ grip: [x, y] as const, shown: true });
+  /** The point an object is taken hold of by. */
+  const at = (x: number, y: number) => [x, y] as const;
 
   it('leaves a move that keeps every grip thirty points in from the page’s edges', () => {
     expect(limitMoveInClass([at(150, 130), at(350, 430)], [50, -20], page)).toEqual([50, -20]);
@@ -291,12 +291,11 @@ describe('limitMoveInClass', () => {
   });
 });
 
-describe('a drag while teaching, of a group', () => {
+describe('a move while teaching with no press, as a step of the command line tool makes, of a group', () => {
   const page = [612, 792] as const;
-  const at = (x: number, y: number) => ({ grip: [x, y] as const, shown: true });
-  const hidden = (x: number, y: number) => ({ grip: [x, y] as const, shown: false });
+  const at = (x: number, y: number) => [x, y] as const;
 
-  it('is held by every member that is showing with its grip on the page, however near the edge it was prepared', () => {
+  it('is held by every member with its grip on the page, however near the edge it was prepared', () => {
     // A small button whose middle is 26 points from the left edge, and its answer well onto the page.
     const group = [at(26, 118), at(320, 110)];
     expect(limitMoveInClass(group, [-5000, 0], page)).toEqual([0, 0]);
@@ -340,24 +339,45 @@ describe('a drag while teaching, of a group', () => {
     // The nearest comes onto the page and on to its far side, unless the other would be out of reach first.
     expect(limitMoveInClass(group, [5000, 0], page)).toEqual([474, 0]);
   });
+});
 
-  it('is never held by a member that is hidden, which no press can take, while one is showing', () => {
-    // The hidden answer is nearer the edge than the button that was pressed.
-    expect(limitMoveInClass([hidden(26, 118), at(318, 118)], [-5000, 0], page)).toEqual([-288, 0]);
-    // The button is at the edge already, and its hidden answer has room: the button holds.
-    expect(limitMoveInClass([at(26, 118), hidden(318, 118)], [-5000, 0], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([at(318, 118), hidden(26, 118)], [5000, 0], page)).toEqual([264, 0]);
+describe('a drag while teaching, which a press began', () => {
+  const page = [612, 792] as const;
+  const at = (x: number, y: number) => [x, y] as const;
+
+  it('is held by the spot that was pressed, which stays thirty points in from every edge', () => {
+    // A line most of which is off the page: its grip is off it, and the press is on the end that shows.
+    const line = [at(-140, 400)];
+    expect(limitMoveInClass(line, [0, -5000], page, [50, 305])).toEqual([0, -275]);
+    expect(limitMoveInClass(line, [0, 5000], page, [50, 305])).toEqual([0, 457]);
+    expect(limitMoveInClass(line, [-5000, 0], page, [50, 305])).toEqual([-20, 0]);
+    expect(limitMoveInClass(line, [5000, 0], page, [50, 305])).toEqual([532, 0]);
+    // With no press, the grip holds, being the nearest there is, and the end that shows could be slid off the page.
+    expect(limitMoveInClass(line, [0, -5000], page)).toEqual([0, -370]);
   });
 
-  it('with the one that is showing off the page, is held by it and not by a hidden one on the page', () => {
-    const group = [at(-100, 130), hidden(150, 130)];
-    expect(limitMoveInClass(group, [-50, 0], page)).toEqual([0, 0]);
-    expect(limitMoveInClass(group, [5000, 0], page)).toEqual([682, 0]);
+  it('takes a spot pressed nearer an edge than thirty points no nearer, and lets it come back', () => {
+    expect(limitMoveInClass([at(-140, 50)], [-5000, -5000], page, [20, 10])).toEqual([0, 0]);
+    expect(limitMoveInClass([at(-140, 50)], [40, 40], page, [20, 10])).toEqual([40, 40]);
   });
 
-  it('with none showing, as a step of the command line tool can move, is held by those on the page as if they showed', () => {
-    expect(limitMoveInClass([hidden(300, 400)], [-5000, 0], page)).toEqual([-270, 0]);
-    expect(limitMoveInClass([hidden(300, 400), hidden(26, 100)], [-5000, 0], page)).toEqual([0, 0]);
+  it('is held by the spot in a group too, whichever member’s grip is nearest the page', () => {
+    // A panel most of which is off the page, pressed where it shows, and a small square whose grip is nearer the page.
+    const group = [at(-160, 50), at(-25, 265)];
+    expect(limitMoveInClass(group, [0, -5000], page, [20, 50])).toEqual([0, -20]);
+    // With no press the square holds them, and the panel's showing part could be taken off the page.
+    expect(limitMoveInClass(group, [0, -5000], page)).toEqual([0, -235]);
+  });
+
+  it('is held by the spot and by every grip on the page together', () => {
+    expect(limitMoveInClass([at(300, 400)], [-5000, -5000], page, [310, 390])).toEqual([-270, -360]);
+    expect(limitMoveInClass([at(300, 400), at(60, 500)], [-5000, 5000], page, [310, 390])).toEqual([-30, 262]);
+  });
+
+  it('carries a member whose grip is off the page, and which was not the one pressed, no further than an object may be from its page', () => {
+    const group = [at(800, 100), at(100, 100)];
+    expect(limitMoveInClass(group, [-5000, 0], page, [100, 100])).toEqual([-70, 0]);
+    expect(limitMoveInClass(group, [5000, 0], page, [100, 100])).toEqual([424, 0]);
   });
 });
 

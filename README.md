@@ -96,22 +96,28 @@ shape, once started, can be drawn out past the edge as far as an object may be. 
 corners of a freeform polygon stay on the page.
 
 In Teach nothing beyond the page's edge is seen or pressed: an object that hangs over the edge is
-cut off there, and one that is wholly off the page is not there at all. A drag in Teach lets an
-object hang off any edge of the page, the same on all four, until its middle is thirty points in
-from that edge. So about half of an object can be off the page, at a side or at a corner, and its
-middle is always there to press and bring it back, with room for a finger. An object less than
-sixty points across does not reach the edge at all. The middle is of what a press takes of the
-object, since that is what it is picked up by: for a text box the middle of its words, wherever
-in the box they are set. For a polygon it is a point well inside it, which is its middle for a
-plain one and is not for one with a hollow, such as an L, or with a wide head and a thin stem:
-more than half of such a polygon can be off the page one way, and less the other. An object whose middle is nearer the edge than that already, prepared so or saved so by
-an older version, is shown where it is, is never moved by the app of itself, goes no nearer the
-edge, and can be dragged back. A group is dragged as one, and is held by every member that a
-press could take: one that is showing, with its middle on the page. So a small button prepared at
-the margin, in a group with its answer, is not carried off the page. A member that is hidden, or
-whose middle is off the page, does not hold the rest: it goes where they go, and no further than
-an object may be from its page. With no member that holds, the one nearest the page does, of
-those that are showing: it can come back and goes no further out. The pictures the command line
+cut off there, and one that is wholly off the page is not there at all. A drag in Teach goes by one rule:
+the spot that is held never leaves the page, and everything in what is dragged that starts with
+its middle on the page keeps its middle on the page. The spot that is held is the point of the
+page under the press as the drag begins. It is a point of the object that was pressed, so
+wherever the drag leaves it, the object can be picked up again by that same spot. The spot, and
+each middle that is on the page, is taken no nearer an edge than thirty points, the same on all
+four sides, which is room for a finger. One that begins nearer an edge than that, as an object
+prepared at the margin does, is taken no nearer than it began, and can come back. So about half
+of an object can hang off the page, at a side or at a corner, and an object less than sixty
+points across does not reach the edge at all.
+
+The middle of an object is the middle of what a press takes of it: for a text box the middle of
+its words, wherever in the box they are set, and for a polygon a point well inside it, which is
+its middle for a plain one and is not for one with a hollow, such as an L, or with a wide head
+and a thin stem. An object that is hidden, such as an answer in a group with its button, keeps
+its middle on the page too, so it is on the page when a tap shows it.
+
+What the rule does not promise: an object whose middle is off the page, prepared so, has only
+the spot it is held by kept on the page, and in a group, if it is not the one pressed, it goes
+where the rest go and can be carried right off the page, though no further than an object may be
+from its page. It is brought back by dragging the group back. Nothing is moved by the app of
+itself. The pictures the command line
 tool and the MCP server draw of a page are of the page alone, cut at its edge, in Prep as in Teach.
 
 **Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge

@@ -129,30 +129,31 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('a drag while teaching, taken far past the page’s edge', () => {
   // The atom is 60 across and 60 down, prepared at (60, 60) on a page 612 by 792, so its middle is at (90, 90). Its middle stays thirty points in from the page's edge.
+  // It is pressed a little to the far side of its middle each time, so that it is its middle that reaches thirty points first, and not the spot that is pressed.
   test('to the left leaves the atom hanging off the left edge, with its middle thirty points in', async ({ page }) => {
-    await dragOnPage(page, [90, 90], [-600, 90]);
+    await dragOnPage(page, [95, 90], [-600, 90]);
     expect(await savedMove(page, 'o1')).toEqual([-60, 0]);
     await expectAt(page, 'o1', [0, 60]);
   });
 
   test('upward leaves it hanging off the top edge as far', async ({ page }) => {
-    await dragOnPage(page, [90, 90], [90, -600]);
+    await dragOnPage(page, [90, 95], [90, -600]);
     expect(await savedMove(page, 'o1')).toEqual([0, -60]);
   });
 
   test('to the right leaves it hanging off the right edge as far', async ({ page }) => {
-    await dragOnPage(page, [90, 90], [1400, 90]);
+    await dragOnPage(page, [85, 90], [1400, 90]);
     expect(await savedMove(page, 'o1')).toEqual([492, 0]);
     await expectAt(page, 'o1', [552, 60]);
   });
 
   test('downward leaves it hanging off the bottom edge as far', async ({ page }) => {
-    await dragOnPage(page, [90, 90], [90, 1700]);
+    await dragOnPage(page, [90, 85], [90, 1700]);
     expect(await savedMove(page, 'o1')).toEqual([0, 672]);
   });
 
   test('is shown stopping where it is then saved, and can be taken hold of there and brought back', async ({ page }) => {
-    await dragOnPage(page, [90, 90], [-600, 90], false);
+    await dragOnPage(page, [95, 90], [-600, 90], false);
     await expect(page.locator('[data-object-id="o1"]')).toHaveJSProperty('style.translate', '-60px');
     await page.mouse.up();
     // Its middle is now thirty points in from the left edge.
@@ -294,15 +295,22 @@ test.describe('a small button prepared near the page’s edge, in a group with i
     });
   }
 
-  test('is held by its own middle when its hidden answer is nearer the edge: what cannot be picked up does not hold what can', async ({ page }) => {
+  test('is held by its hidden answer too, when the answer is the nearer the edge: shown by a tap after the drag, the answer is on the page', async ({ page }) => {
     await teachThese(page, [button(300), answer(8, true)]);
     await dragOnPage(page, [318, 118], [-900, 118]);
-    // The button's middle, at 318, stops thirty points in.
-    expect(await savedMove(page, 'o1', 'Grouped')).toEqual([-288, 0]);
-    await expectAt(page, 'o1', [12, 100]);
+    // The answer's words begin 8 points in, so the group has hardly anywhere to go to the left.
+    const moved = (await savedMove(page, 'o1', 'Grouped')) as [number, number] | undefined;
+    expect(moved?.[0] ?? 0).toBeGreaterThan(-60);
+    await page.mouse.click(...(await onScreen(page, 318 + (moved?.[0] ?? 0), 118)));
+    await expect(page.locator('[data-object-id="o2"]')).toBeVisible();
+    // The middle of its words is on the page, as far in as it was prepared, which was less than thirty points.
+    const box = (await sheet(page).boundingBox())!;
+    const words = (await page.locator('[data-object-id="o2"] .op-text-hold').boundingBox())!;
+    const middle = (words.x + words.width / 2 - box.x) / (box.width / 612);
+    expect(middle).toBeGreaterThanOrEqual(29);
   });
 
-  test('with its answer shown by a tap, is held by the answer too, which can then be picked up', async ({ page }) => {
+  test('with its answer shown by a tap, is held by the answer, which can then be picked up', async ({ page }) => {
     await teachThese(page, [button(300), answer(40, true)]);
     await page.mouse.click(...(await onScreen(page, 318, 118)));
     await expect(page.locator('[data-object-id="o2"]')).toBeVisible();
@@ -311,6 +319,77 @@ test.describe('a small button prepared near the page’s edge, in a group with i
     // The answer's words begin at 40, so their middle is less than 288 points from where it stops: it stops the group first.
     expect(moved[0]).toBeGreaterThan(-288);
     expect(moved[0]).toBeLessThan(-10);
+  });
+});
+
+test.describe('the spot that is pressed, in a drag while teaching', () => {
+  const look = { layer: 'middle', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
+
+  async function teachThese(page: Page, objects: LessonObject[]): Promise<void> {
+    const lesson = atomLesson();
+    lesson.pages[0]!.objects = objects;
+    await prep(page);
+    await openLessonFile(page, 'Pressed', writeLessonFile({ lesson, assets: new Map() }));
+    await teach(page);
+  }
+
+  /**
+   * Presses an object at a spot and drags it far, then presses where that spot of it now is, which must be on
+   * the page, and drags it 50 points across: it must come.
+   */
+  async function dragFarThenTakeAgain(page: Page, at: [number, number], far: [number, number], back: [number, number]): Promise<void> {
+    await dragOnPage(page, at, far);
+    const [dx, dy] = ((await savedMove(page, 'o1', 'Pressed')) as [number, number] | undefined) ?? [0, 0];
+    const now: [number, number] = [at[0] + dx, at[1] + dy];
+    // The spot is on the page still, no nearer its edge than thirty points, or than it was pressed at.
+    expect(now[0]).toBeGreaterThanOrEqual(Math.min(at[0], 30) - 1);
+    expect(now[1]).toBeGreaterThanOrEqual(Math.min(at[1], 30) - 1);
+    expect(now[0]).toBeLessThanOrEqual(Math.max(at[0], 582) + 1);
+    expect(now[1]).toBeLessThanOrEqual(Math.max(at[1], 762) + 1);
+    await dragOnPage(page, now, [now[0] + back[0], now[1] + back[1]]);
+    const [x, y] = (await savedMove(page, 'o1', 'Pressed')) as [number, number];
+    expect(Math.abs(x - dx - back[0]) + Math.abs(y - dy - back[1])).toBeLessThan(2);
+  }
+
+  // Each of these has its middle off the page, and was once slid along the edge until nothing of it took a press.
+  test('never leaves the page, for a line most of which is off the page, slid up along the edge', async ({ page }) => {
+    await teachThese(page, [{ id: 'o1', type: 'shape', shape: 'line', ...look, strokeWidth: 6, z: 0, x: 60, y: 300, width: -400, height: 200 }]);
+    await dragFarThenTakeAgain(page, [50, 305], [50, -2000], [50, 0]);
+  });
+
+  test('never leaves the page, for a panel most of which is off the page, slid up along the edge', async ({ page }) => {
+    await teachThese(page, [{ id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x: -360, y: 200, width: 400, height: 60 }]);
+    await dragFarThenTakeAgain(page, [20, 230], [20, -3000], [50, 0]);
+  });
+
+  test('is what the drag is shown stopped by, as it goes, and not only what is saved', async ({ page }) => {
+    await teachThese(page, [{ id: 'o1', type: 'shape', shape: 'line', ...look, strokeWidth: 6, z: 0, x: 60, y: 300, width: -400, height: 200 }]);
+    await dragOnPage(page, [50, 305], [50, -2000], false);
+    // Pressed 305 points down, the spot stops thirty points down: 275 up, to within the pixel a press lands on.
+    const shown = await page.locator('[data-object-id="o1"]').evaluate((element: HTMLElement) => element.style.translate);
+    const up = Number(/^0px (-[\d.]+)px$/.exec(shown)?.[1]);
+    expect(Math.abs(up + 275)).toBeLessThan(1);
+    await page.mouse.up();
+    expect(((await savedMove(page, 'o1', 'Pressed')) as [number, number])[1]).toBeCloseTo(up, 2);
+  });
+
+  test('is what the saved move is held by too: a group goes as far as the spot lets it, though a member’s middle would have stopped it sooner', async ({ page }) => {
+    await teachThese(page, [
+      { id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x: -360, y: 20, width: 400, height: 60, group: 'g1' },
+      { id: 'o2', type: 'shape', shape: 'rect', ...look, z: 1, x: -40, y: 250, width: 30, height: 30, group: 'g1' },
+    ]);
+    await dragOnPage(page, [20, 50], [20, 3000]);
+    // Pressed 50 points down, the spot goes to thirty points from the bottom: 712 down. The square's middle, 265 down, would have stopped at 497.
+    const [, down] = (await savedMove(page, 'o1', 'Pressed')) as [number, number];
+    expect(Math.abs(down - 712)).toBeLessThan(1);
+  });
+
+  test('never leaves the page, for a panel in a group with a small square whose middle is nearer the page than the panel’s', async ({ page }) => {
+    await teachThese(page, [
+      { id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x: -360, y: 20, width: 400, height: 60, group: 'g1' },
+      { id: 'o2', type: 'shape', shape: 'rect', ...look, z: 1, x: -40, y: 250, width: 30, height: 30, group: 'g1' },
+    ]);
+    await dragFarThenTakeAgain(page, [20, 50], [20, -2000], [50, 0]);
   });
 });
 

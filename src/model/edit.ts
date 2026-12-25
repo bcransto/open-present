@@ -23,7 +23,7 @@ import { cropPatch } from './crop';
 import type { CropSides } from './crop';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
-import { asPrepared, canMoveInClass, classOffset, heldInClass, isClassInk } from './in-class';
+import { asPrepared, canMoveInClass, classOffset, gripInClass, isClassInk } from './in-class';
 import { saved, savedRun, toHundredths } from './hundredths';
 import { inkRubbed, pieceOf } from './ink';
 import type { PenStyle } from './ink';
@@ -651,21 +651,21 @@ export function moveObjects(
  *
  * Only what a drag while teaching picks up is moved. Ink is passed over, and
  * so is a locked object: locks always hold while teaching. The move is cut
- * short as a drag while teaching is, so that each object can still be taken
- * hold of on the page, where it is drawn while teaching: see
- * `limitMoveInClass`. `null` if nothing moves.
+ * short as a drag while teaching is, so that what is moved can still be taken
+ * hold of on the page: see `limitMoveInClass`. `null` if nothing moves.
  *
- * @param hidden the ids of the objects on the page that are not showing now, which a press cannot take: `hiddenOn`
+ * @param pressed where on the page the press landed that began the drag, for a move that a press began
  */
-export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number, measureText: TextMeasurer, hidden: ReadonlySet<string>): Command | null {
+export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number, measureText: TextMeasurer, pressed?: readonly [number, number]): Command | null {
   const moving = objectsOn(page, ids).filter(canMoveInClass).flatMap((object) => {
-    const held = heldInClass(object, page, hidden, measureText);
-    return held ? [{ object, held }] : [];
+    const grip = gripInClass(object, page, measureText);
+    return grip ? [{ object, grip }] : [];
   });
   const [byX, byY] = limitMoveInClass(
-    moving.map(({ held }) => held),
+    moving.map(({ grip }) => grip),
     [dx, dy],
     page.size,
+    pressed,
   );
 
   const label = 'Move';

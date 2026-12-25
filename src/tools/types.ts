@@ -110,8 +110,6 @@ export interface Workspace {
   /** Leaves the cover's edge at a place on the page in view, when a drag of it ends. */
   pullCover(to: number): void;
 
-  /** The ids of the objects on the page in view that are not showing right now, while teaching: they are not drawn, and no press takes them. */
-  readonly hiddenNow: ReadonlySet<string>;
   /** True if tapping this object while teaching would show or hide something. */
   canTap(objectId: string): boolean;
   /** Fires an object's tap action: shows its hidden targets and hides its shown ones. */

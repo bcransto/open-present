@@ -1,6 +1,5 @@
 import type { LessonObject } from '../format';
-import type { HeldInClass } from '../model';
-import { canMoveInClass, edit, findObject, heldInClass, limitMoveInClass, movedTogetherInClass } from '../model';
+import { canMoveInClass, edit, findObject, gripInClass, limitMoveInClass, movedTogetherInClass } from '../model';
 import type { PageView } from '../view/page-view';
 import type { Gesture, PagePointer, Tool, Workspace } from './types';
 
@@ -47,9 +46,7 @@ export class TapTool implements Tool {
     const object = under
       .map((id) => findObject(page, id))
       .find((each): each is LessonObject => each !== undefined && canMoveInClass(each));
-    // What is hidden as the drag begins: nothing is shown or hidden while a drag goes on.
-    const hidden = workspace.hiddenNow;
-    const picked = object && this.#pickUp(object, hidden);
+    const picked = object && this.#pickUp(object);
     if (button === undefined && !picked) return;
 
     let dragging = false;
@@ -72,7 +69,8 @@ export class TapTool implements Tool {
         // How far the pointer has gone on the page, which is further than it
         // has gone on screen once the page has scrolled under it.
         const [x, y] = view.pagePoint(event.clientX, event.clientY);
-        by = limitMoveInClass(picked.held, [x - pointer.point[0], y - pointer.point[1]], page.size);
+        // Held by the spot that was pressed, which is a point of what was picked up: it never leaves the page.
+        by = limitMoveInClass(picked.grips, [x - pointer.point[0], y - pointer.point[1]], page.size, pointer.point);
         // Shown on top of where each is drawn while teaching, without touching the lesson. It is saved on release.
         for (const element of picked.elements) element.style.translate = `${by[0]}px ${by[1]}px`;
       },
@@ -80,7 +78,7 @@ export class TapTool implements Tool {
       up(event) {
         if (dragging && picked) {
           showInPlace();
-          const command = edit.moveInClass(page, picked.ids, by[0], by[1], view.measureText, hidden);
+          const command = edit.moveInClass(page, picked.ids, by[0], by[1], view.measureText, pointer.point);
           if (command) workspace.run(command);
           return;
         }
@@ -94,32 +92,30 @@ export class TapTool implements Tool {
 
   /**
    * What a drag that starts on this object picks up: the object, and the
-   * rest of its group that is moved in class. For each, what the rule for
-   * the drag needs of it, which is what the editing function goes by too,
-   * so that what is shown stops where saving it will. And each one's
-   * element, to show it moved: a member that is not showing has none, and
-   * is moved all the same, to be where its group is when it is shown.
+   * rest of its group that is moved in class. For each, the point it is
+   * taken hold of by, which is what the editing function goes by too, so
+   * that what is shown stops where saving it will. And each one's element,
+   * to show it moved: a member that is not showing has none, and is moved
+   * all the same, to be where its group is when it is shown.
    *
    * `null` if the object itself is not drawn, or has no place to move from.
-   *
-   * @param hidden the ids of the objects on the page that are not showing now
    */
-  #pickUp(object: LessonObject, hidden: ReadonlySet<string>): { ids: string[]; held: HeldInClass[]; elements: HTMLElement[] } | null {
+  #pickUp(object: LessonObject): { ids: string[]; grips: Array<[x: number, y: number]>; elements: HTMLElement[] } | null {
     const view = this.#view;
     const page = this.#workspace.page;
-    if (!view.objects.elementFor(object.id) || !heldInClass(object, page, hidden, view.measureText)) return null;
+    if (!view.objects.elementFor(object.id) || !gripInClass(object, page, view.measureText)) return null;
 
     const ids: string[] = [];
-    const held: HeldInClass[] = [];
+    const grips: Array<[x: number, y: number]> = [];
     const elements: HTMLElement[] = [];
     for (const each of movedTogetherInClass(page, object)) {
-      const its = heldInClass(each, page, hidden, view.measureText);
-      if (!its) continue;
+      const grip = gripInClass(each, page, view.measureText);
+      if (!grip) continue;
       ids.push(each.id);
-      held.push(its);
+      grips.push(grip);
       const element = view.objects.elementFor(each.id);
       if (element) elements.push(element);
     }
-    return { ids, held, elements };
+    return { ids, grips, elements };
   }
 }
