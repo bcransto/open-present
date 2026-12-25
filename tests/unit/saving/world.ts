@@ -5,7 +5,26 @@ import type { ToDo } from '../../../src/saving/rule';
  * A world for the rule of saving to be played in: a window with a lesson in it, a teacher who presses things,
  * and places that write down every write they are sent. Nothing here is the rule's: the places keep their own
  * record, the teacher's presses are written down as they are made, and what the contract promises is worked
- * out from those records and from the contract's words (`check`), never from what the rule holds.
+ * out from those records and from the contract's words (`check`), never from what the rule holds. Where a
+ * press saves to is among those words (`src/saving/rule.ts`, WHERE A PRESS SAVES TO), and is worked out here
+ * from them.
+ *
+ * WHAT IS NOT PLAYED HERE, and what holds it instead.
+ *
+ * A write that lands late. Here a write that has ended has ended: one that failed is not in its place
+ * afterwards, and no write is in its place before it has ended. The contract assumes that of a place (P2), and
+ * no rule could keep P5 without it. A file on this Mac does one thing at a time, and a write to one is given no
+ * time limit, so that none is ever given up. A request to Drive that ran out of time is the one write that can
+ * land after it was reported as failed. The Drive add-on's own tests hold what it does about that: it breaks
+ * the request off, so that the browser sends no more of it, and before the next write it asks Drive what the
+ * file holds, and takes for its own a file that holds just what this window last sent. That Drive never takes
+ * a request it was sent after one sent later cannot be held by any test here.
+ *
+ * What an add-on asks the teacher before it writes, as whether to replace a file that was changed in Drive.
+ * The add-on's own tests hold that.
+ *
+ * A window that is reloaded with a change to the lesson not yet stored: the app stores a change after a short
+ * wait, and what is lost of the last moments' typing is not a matter of saving.
  */
 
 /** A lesson: a new one each time one is put in the window, as in the app. */
@@ -87,6 +106,8 @@ export interface Window {
   slow?(write: number, message: string, advice: string): void;
   /** Long enough passes for a write to be taking long: for a window that keeps the time itself. */
   timePasses?(): void;
+  /** What a write to a place that fails is told as, and what can then be done: for a window whose places have words of their own. Otherwise the world's. */
+  wordsOfFailure?(place: Place): [message: string, advice: string] | null;
   reload(at: number): void;
   /** The lesson was changed, or a change undone: for a window that keeps the lesson's history itself. */
   changed?(what: 'edit' | 'undo'): void;
@@ -221,7 +242,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       // P2: each write is of the lesson as it stands when the write begins.
       if (at !== undefined && at !== point) fail(`P2: a write to ${show(place)} was of the lesson as it stood at ${at}, and it stands at ${point}`);
       // P2: writes to one place never overlap.
-      if (writes.some((write) => write.place === place && write.endedAt === null)) fail(`P2: a write to ${show(place)} was begun while another was under way there`);
+      if (writes.some((write) => called(write.place) === called(place) && write.endedAt === null)) fail(`P2: a write to ${show(place)} was begun while another was under way there`);
       if (of !== lesson) fail(`P1: a write to ${show(place)} was begun of a lesson that is not in the window`);
       const before = writes.filter((write) => called(write.place) === called(place)).at(-1)?.begunAt ?? -1;
       // P1 and P3: it is of a lesson that Save was pressed for on this place, since the write before it there was begun.
@@ -285,6 +306,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     const place = write.place;
     if (worked && typeof place !== 'string' && place.made === null) place.made = place.as;
     const inWindow = write.lesson === lesson;
+    const [message, advice] = window.wordsOfFailure?.(place) ?? [MESSAGE(place), ADVICE];
     // P8: a write that was said to be taking long is said so no longer.
     if (said?.slow === write) said = null;
     // P6, worked out before the window is told: what a save that worked takes away, and what one that failed says.
@@ -293,8 +315,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       const pressedSince = presses.some((press) => press.pressedAt > said!.failed!.at && writeOf(press) === write);
       if (sameplace || pressedSince) said = null;
     }
-    if (!worked) said = inWindow ? { text: `${MESSAGE(place)} ${ADVICE}`, failed: { lesson: write.lesson, place, at: clock } } : { text: MESSAGE(place), failed: null };
-    window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message: MESSAGE(place), advice: ADVICE }, point);
+    if (!worked) said = inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock } } : { text: message, failed: null };
+    window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message, advice }, point);
     write.after = { lesson, kept: keptByContract() };
   };
 
@@ -360,9 +382,9 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       said = null;
       window.open(lesson, kept, openedSaved !== null, point);
     } else if (each.a === 'let-go') {
-      // An add-on that is turned off lets go of its place, whether or not the lesson is kept there by now.
+      // An add-on that is turned off lets go of the lesson if it keeps it, in whichever of its places. If it does not, nothing comes of it.
       const kept = keptByContract();
-      if (kept !== PLACES[2]) return window.letGo(PLACES[2]);
+      if (kept === null || onThisMac(kept)) return window.letGo(PLACES[2]);
       letGoOf = kept;
       put_(null);
       window.letGo(kept);

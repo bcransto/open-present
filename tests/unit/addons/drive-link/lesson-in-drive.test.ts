@@ -3,6 +3,7 @@ import { keepAccount, keepToken, keptAccount, keptToken, takeThen } from '../../
 import { contentHash } from '../../../../src/addons/drive-link/drive';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { fileSaid, sentSaid } from '../../../../src/addons/drive-link/said';
+import { blankLesson } from '../../../../src/model';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, FakeGiven } from './stand-ins';
@@ -123,6 +124,17 @@ describe('a lesson kept in a Drive file', () => {
     await save();
     expect(all.tab.questions).toEqual([]);
     expect(asked).toHaveLength(6);
+    expect(fileKept(all)).toMatchObject({ revision: 'rev-3' });
+  });
+
+  it('that seemed to fail is still known for this window’s own when the file is opened here again before Drive is seen to have taken it', async () => {
+    const hash = await contentHash(LESSON_BYTES);
+    const { all, lesson, save } = kept(inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), new Error('The connection was lost.'), inDrive('rev-2', { sha256Checksum: hash }), ...taken('rev-3'));
+    await refused(save());
+    // Opened again, as Drive then had it: the file as it was before what was sent landed.
+    all.session.open(blankLesson(), { elsewhere: lesson.keptIn(FILE), readOnly: false });
+    await save();
+    expect(all.tab.questions).toEqual([]);
     expect(fileKept(all)).toMatchObject({ revision: 'rev-3' });
   });
 

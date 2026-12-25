@@ -760,7 +760,10 @@ never meets it.
   contract after every step (`tests/unit/saving`). The app's own code is played in the same way,
   against the same contract: the session, the File menu, what reaches the disk and what stores
   the lesson in the browser, with stand-ins only for the browser's own windows, file handles and
-  storage (`tests/unit/ui/window-saving.test.ts`). What it comes to for a teacher: a save is of the
+  storage, and in one of its runs the Drive add-on's own keeping of a lesson in a Drive file
+  (`tests/unit/ui/window-saving.test.ts`). There a file is a new handle each time it is come by,
+  and a Drive file a new thing each time it is opened, so only the app's own code makes either
+  one place. What it comes to for a teacher: a save is of the
   lesson that was in the window when it was pressed, and to the place it was pressed for. Writes
   to one place never overlap, whichever lessons they are of: Save pressed while a save is under
   way is made after it, once however many times it is pressed, and writes the lesson as it is by

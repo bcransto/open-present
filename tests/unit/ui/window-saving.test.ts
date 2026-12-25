@@ -2,6 +2,11 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readLessonFile, writeLessonFile } from '../../../src/format';
 import type { LessonFile } from '../../../src/format';
 import { CORE_SETTINGS } from '../../../src/settings/core';
+import { contentHash } from '../../../src/addons/drive-link/drive';
+import type { DriveFile, Fetch } from '../../../src/addons/drive-link/drive';
+import { keepToken } from '../../../src/addons/drive-link/kept';
+import { LessonInDrive } from '../../../src/addons/drive-link/lesson-in-drive';
+import { SAVE_AS } from '../../../src/addons/drive-link/telling';
 import { FilesOnThisMac, SLOW_AFTER } from '../../../src/storage/disk';
 import { Autosaver } from '../../../src/ui/autosaver';
 import type { Elsewhere, NewPlace } from '../../../src/ui/elsewhere';
@@ -9,6 +14,8 @@ import { Files } from '../../../src/ui/files';
 import { Session } from '../../../src/ui/session.svelte';
 import { Settings } from '../../../src/ui/settings.svelte';
 import { measureText } from '../../helpers/editing';
+import { answer, fakeTab } from '../addons/drive-link/stand-ins';
+import type { Answer } from '../addons/drive-link/stand-ins';
 import { aStep, firstWrong } from '../saving/runs';
 import { play } from '../saving/world';
 import type { Asked, Lesson, Place, Step, Window } from '../saving/world';
@@ -31,6 +38,9 @@ import type { Disk, MacFile } from './this-mac';
  * A window is reloaded with no warning, so it comes back with what was last stored. A change to the lesson is
  * taken to have been stored, as it is after the app's short wait. What a save changes is stored only if the
  * session has it stored at once, as the rule says: so a save whose record was not stored is found out.
+ *
+ * In one of the runs the add-on's places are Drive files, kept by the Drive add-on's own code. There a file is
+ * a new thing each time it is opened, as a handle is, and what makes it one place is that code.
  */
 
 vi.mock('../../../src/storage/autosave', async () => ({ Autosave: (await import('./this-mac')).Autosave }));
@@ -41,12 +51,32 @@ beforeAll(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }
 /** An error written for the teacher, as an add-on's are. */
 const forTeacher = (message: string, advice: string): Error => Object.assign(new Error(message), { advice });
 
+/** How many of the browser's own hashings are under way. A hashing ends in a turn of its own, which a test must wait for. */
+let hashing = 0;
+beforeAll(() => {
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (...asked) => {
+    hashing += 1;
+    try {
+      return await digest(...asked);
+    } finally {
+      hashing -= 1;
+    }
+  });
+});
+
+/** A place of the add-on's, as the world calls it, for the name its lesson has there. */
+const keyOf = (elsewhere: Elsewhere): string => elsewhere.name.replace(/\.op$/, '');
+
 /**
  * The app's window, as the world plays one.
  *
  * @param keepsNew whether an add-on that keeps new lessons is on: Save on a lesson kept nowhere then goes to it
+ * @param inDrive whether the add-on's places are Drive files, kept by the Drive add-on's own code for a lesson
+ *   in Drive (`LessonInDrive`), with a Drive of the test's own behind it. A file is then a new thing each time
+ *   it is opened, and only that code makes it one place. Otherwise each place is a plain stand-in.
  */
-function app(keepsNew: boolean) {
+function app(keepsNew: boolean, inDrive = false) {
   return (first: Lesson, _kept: Place | null, _saved: boolean, asked: Asked): Window => {
     browser.stored = null;
     /** Each lesson the world has put in the window, by a mark the session writes into every file of it, and how many changes it was opened with. */
@@ -89,15 +119,43 @@ function app(keepsNew: boolean) {
       showSaveFilePicker: async () => (await asking('save-as', (to) => handleTo(macFile(to as string), disk))) ?? Promise.reject(new DOMException('', 'AbortError')),
     });
 
+    // ---- Google Drive: its files, by ID, and what it answers the add-on ----
+    const driveFiles = new Map<string, { key: string; revision: number; sha256: string | null }>();
+    const idFor = (key: string): string => key.replace(/[^A-Za-z0-9]/g, '-');
+    const driveFile = (key: string): DriveFile => {
+      const id = idFor(key);
+      if (!driveFiles.has(id)) driveFiles.set(id, { key, revision: 1, sha256: null });
+      const { revision, sha256 } = driveFiles.get(id)!;
+      return { id, name: `${key}.op`, mimeType: 'application/octet-stream', revision: `rev-${revision}`, canEdit: true, trashed: false, sha256 };
+    };
+    const driveSays = (key: string): Answer => {
+      const { id, name, mimeType, revision, sha256 } = driveFile(key);
+      return answer(200, { id, name, mimeType, headRevisionId: revision, sha256Checksum: sha256 });
+    };
+    /** Drive takes a file when the world says the write has ended, and is not reached at all when the world says it failed. */
+    const drive: Fetch = async (url, init) => {
+      const { key } = driveFiles.get(/\/(Drive-[A-Za-z0-9-]+)(\?|$)/.exec(url)![1]!)!;
+      if (init?.method === undefined) return driveSays(key);
+      if (init.method === 'PATCH') return answer(200, {}, { Location: `https://upload.example/${idFor(key)}` });
+      const bytes = init.body as Uint8Array;
+      await written(key, bytes);
+      Object.assign(driveFiles.get(idFor(key))!, { revision: driveFiles.get(idFor(key))!.revision + 1, sha256: await contentHash(bytes) });
+      return driveSays(key);
+    };
+
     // ---- An add-on's places ----
+    /** The Drive add-on's own keeping of a lesson in a Drive file, for the page as it is loaded now. */
+    let lessonInDrive!: LessonInDrive;
     const places = new Map<string, Elsewhere>();
     const placeCalled = (key: string): Elsewhere => {
+      // Each time, the file as Drive now has it: that it is the one place is the add-on's to see to.
+      if (inDrive) return lessonInDrive.keptIn(driveFile(key));
       if (!places.has(key)) places.set(key, { name: key, kept: { by: 'an-add-on', where: key }, save: (bytes) => written(key, bytes) });
       return places.get(key)!;
     };
     const newPlace = (to: Place): NewPlace => {
       const { as } = to as { as: string };
-      return { name: as, make: async (bytes) => (await written(to, bytes), { place: placeCalled(as) }) };
+      return { name: inDrive ? `${as}.op` : as, make: async (bytes) => (await written(to, bytes), { place: placeCalled(as) }) };
     };
 
     // ---- The window ----
@@ -114,6 +172,13 @@ function app(keepsNew: boolean) {
       autosaver = new Autosaver(session, onThisMac);
       session.whenSaved(() => void autosaver.flush());
       if (keepsNew) session.offerToKeepNew(() => asking('save-new', newPlace));
+      if (inDrive) {
+        // Signed in, and answering OK to whatever the add-on asks: what it asks, and when, is held by its own tests.
+        const tab = Object.assign(fakeTab(), { confirm: () => true });
+        keepToken(tab, 'a-token', 3600);
+        const choosing = { chooseLesson: async () => null, chooseFolder: async () => null };
+        lessonInDrive = new LessonInDrive({ session, keepLesson: () => autosaver.keep(), addFileMenuItem: () => () => {}, tab, drive, choosing, stopped: () => false });
+      }
       // The lesson is stored when the test says, and not by the app's short wait. The page that was here before, and whatever it was waiting on, is gone.
       return autosaver.start(() => false).then(() => void vi.clearAllTimers());
     };
@@ -144,8 +209,13 @@ function app(keepsNew: boolean) {
       await load();
       if (browser.stored === null) {
         // Nothing is stored of a lesson that is saved and in no file on this Mac. Whatever keeps it opens it again, as it is kept.
-        session.open(was.lessonFile, was.elsewhere ? { elsewhere: was.elsewhere, readOnly: false } : { keptElsewhere: was.said });
-      } else if (was.elsewhere && session.keptElsewhere && !session.file) session.keepElsewhere(placeCalled(session.keptElsewhere.where as string));
+        session.open(was.lessonFile, was.elsewhere ? { elsewhere: placeCalled(keyOf(was.elsewhere)), readOnly: false } : { keptElsewhere: was.said });
+      } else if (was.elsewhere) takeUp();
+    };
+    /** The add-on takes up the lesson in the window, if the lesson says it is the add-on's and nothing keeps it. */
+    const takeUp = (): void => {
+      if (inDrive) return lessonInDrive.takeUp();
+      if (session.keptElsewhere && !session.file && !session.elsewhere) session.keepElsewhere(placeCalled(session.keptElsewhere.where as string));
     };
     /** True once something has been done that the app stores after its short wait, which is taken to be over before the next thing happens. */
     let toStore = false;
@@ -161,21 +231,24 @@ function app(keepsNew: boolean) {
       choose: (token, to) => asks.get(token)!(to),
       end: (token, how) => ends.get(token)!(how),
       open: storing(opened),
-      letGo: storing((from) => session.leaveElsewhere(placeCalled(from as string))),
-      takeUp: storing((to) => session.keepElsewhere(placeCalled(to as string))),
+      letGo: storing((from) => (inDrive ? lessonInDrive.letGo() : session.leaveElsewhere(placeCalled(from as string)))),
+      takeUp: storing(takeUp),
+      wordsOfFailure: (place) => (inDrive && typeof place === 'string' && place.startsWith('Drive') ? [`“${place}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS] : null),
       dismiss: () => session.dismissNotice(),
       timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),
       reload: () => void (doing = reload()),
       changed: storing((what) => (what === 'edit' ? session.duplicatePage() : session.undo())),
       settled: async () => {
         await doing;
+        do await new Promise((turn) => setImmediate(turn));
+        while (hashing > 0);
         await new Promise((turn) => setImmediate(turn));
         // What a save changes is stored only as the rule of saving says to store it: `Session.whenSaved`.
         if (toStore) await autosaver.flush();
         toStore = false;
       },
       get kept() {
-        return session.file ? fileOf(session.file).name : (session.elsewhere?.name ?? null);
+        return session.file ? fileOf(session.file).name : session.elsewhere ? keyOf(session.elsewhere) : null;
       },
       saved: () => !session.isDirty,
       get notice() {
@@ -186,10 +259,12 @@ function app(keepsNew: boolean) {
 }
 
 describe('the app’s own saving, played at random in the world the rule of saving is played in', () => {
-  const stepFor = (keepsNew: boolean) => (random: () => number): Step => {
+  /** @param waits whether time passes. It does not where the places are Drive's: Drive's own limits on silence are not the world's to play. */
+  const stepFor = (keepsNew: boolean, waits = true) => (random: () => number): Step => {
     for (;;) {
       const step = aStep(random);
       if (!keepsNew && (step.a === 'save-new' || (step.a === 'choose' && step.place === 'new'))) continue;
+      if (!waits && step.a === 'wait') continue;
       return step;
     }
   };
@@ -201,6 +276,15 @@ describe('the app’s own saving, played at random in the world the rule of savi
   it('keeps the contract through three thousand runs, with no add-on, so that Save on a lesson kept nowhere asks for a file', async () => {
     expect(await firstWrong(3000, 20261226, (steps) => play(steps, app(false)), stepFor(false))).toBeNull();
   }, 120_000);
+
+  it('keeps the contract through two thousand runs, with the Drive add-on’s own keeping of a lesson in a Drive file, which is a new thing each time it is opened', async () => {
+    expect(await firstWrong(2000, 20261227, (steps) => play(steps, app(true, true)), stepFor(true, false))).toBeNull();
+  }, 120_000);
+
+  it('keeps it through: a Drive file opened as a lesson while the lesson before is still being sent to it, and saved: the two saves follow one another', async () => {
+    const steps: Step[] = [{ a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'open', kept: 2, saved: true }, { a: 'edit' }, { a: 'save' }, { a: 'end', which: 0, worked: true }, { a: 'end', which: 0, worked: true }];
+    expect(await play(steps, app(true, true))).toBeNull();
+  });
 
   it('keeps it through: a lesson that came back with its file as the window was reloaded, saved with Save As to that same file, and with Save while that is still being written', async () => {
     const steps: Step[] = [{ a: 'open', kept: 0, saved: true }, { a: 'edit' }, { a: 'reload', lands: false }, { a: 'save-as' }, { a: 'choose', which: 0, place: 0 }, { a: 'edit' }, { a: 'save' }, { a: 'end', which: 0, worked: true }, { a: 'end', which: 0, worked: true }];
