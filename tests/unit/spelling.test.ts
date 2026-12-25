@@ -9,19 +9,25 @@ import { readStepKinds } from '../../mcp/step-shapes.ts';
  * code, and what a lesson's file holds, keep the spelling they have, and so do the notes in the code that
  * nobody but its reader sees.
  *
- * What is seen is taken to be three things. Any words written out in the app's own code, the command-line
- * tool or the MCP server: in quotes, or between the tags of a screen. The words of a screen that stand on
- * lines of their own, between its tags. And the note above each kind of step, which `list_steps` gives Claude.
+ * What is seen is taken to be four things. Any words written out in the app's own code, the command-line
+ * tool or the MCP server: in quotes, or between the tags of a screen. Words written out over several lines,
+ * as the command-line tool's help and what the MCP server tells Claude it is for. The words of a screen that
+ * stand on lines of their own, between its tags. And the note above each kind of step, which `list_steps`
+ * gives Claude.
+ *
+ * WHAT IS NOT LOOKED AT. Words put together from pieces in the code, where no piece is a British word by
+ * itself. Words that come from outside the code as it runs: a file's name, what Google answers. A British
+ * word that is not in the list below. The README, which is not seen in the app.
  *
  * A name in the code that is in quotes is not seen. Each such name that a British hand spelled is listed
  * here (`NAMES_KEPT`), so that a label of one small word, as 'centre' would be, is not passed over as a name.
  */
 
 const BRITISH =
-  /\b(?:centre[sd]?|centring|colour(?:s|ed|ing|less)?|grey(?:s|ed|ish)?|labell(?:ed|ing)|cancell(?:ed|ing)|metres?|behaviour|favour\w*|neighbour\w*|honour\w*|organis\w+|recognis\w+|realis\w+|analys(?:e|ed|ing)|licence|programme|dialogue|catalogue|whilst|amongst|learnt|spelt|(?:the|its|a) bin|tick(?:s|ed|ing)?|untick\w*|rub(?:s|bed|bing)?|rubbers?|anticlockwise|maths|full stops?)\b/i;
+  /\b(?:centre[sd]?|centring|\w*colour\w*|grey\w*|labell(?:ed|ing)|cancell(?:ed|ing)|metres?|behaviour\w*|favour\w*|neighbour\w*|honour\w*|organis\w+|recognis\w+|realis\w+|analys(?:e|ed|ing)|licence|programme|dialogue|catalogue|whilst|amongst|learnt|spelt|(?<![/\w.-])bins?(?![/\w-]|\.\w)|tick(?:s|ed|ing)?|untick\w*|rub(?:s|bed|bing)?|rubbers?|anticlockwise|maths|full stops?)\b/i;
 const WRITTEN_OUT = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`|>[^<>{}\n]+</g;
 /** Names in the code that keep a British spelling: files, and the ids and classes of a screen's own parts. */
-const NAMES_KEPT = new Set(['./colour', 'colour', 'tick', 'text-colour-label', 'arrange-centre-label']);
+const NAMES_KEPT = new Set(['./colour', 'colour', 'tick', 'text-colour-label', 'arrange-centre-label', 'nextColour', './ColourPicker.svelte']);
 
 function filesUnder(folder: URL): URL[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -47,6 +53,25 @@ function writtenOutIn(code: string): Seen[] {
     .filter(({ words }) => !NAMES_KEPT.has(words));
 }
 
+/**
+ * The words written out over several lines, between backticks, each line with the line it is on. Notes are
+ * put out first, since a note names code between backticks too.
+ */
+function writtenOverLines(code: string): Seen[] {
+  const blank = (text: string): string => text.replace(/[^\n]/g, ' ');
+  const withoutNotes = code
+    .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, blank)
+    .split('\n')
+    .map((text) => (/^\s*\/\//.test(text) ? '' : text.split(' // ')[0]!))
+    .join('\n');
+  return [...withoutNotes.matchAll(/`(?:[^`\\]|\\.)*`/g)]
+    .filter((match) => match[0].includes('\n'))
+    .flatMap((match) => {
+      const first = withoutNotes.slice(0, match.index).split('\n').length;
+      return match[0].split('\n').map((words, index) => ({ line: first + index, words: words.replace(/\$\{[^}]*\}/g, '…') }));
+    });
+}
+
 /** The words of a screen that stand on lines of their own: what is left of its markup with the tags, the code in braces and the notes taken out. */
 function onLinesOfTheirOwn(screen: string): Seen[] {
   // Each is put out with its line breaks kept, so that what is left is on the line it was on.
@@ -64,7 +89,7 @@ function onLinesOfTheirOwn(screen: string): Seen[] {
 /** What is seen in a file. */
 function seenIn(file: URL): Seen[] {
   const code = readFileSync(file, 'utf8');
-  return [...writtenOutIn(code), ...(file.pathname.endsWith('.svelte') ? onLinesOfTheirOwn(code) : [])];
+  return [...writtenOutIn(code), ...writtenOverLines(code), ...(file.pathname.endsWith('.svelte') ? onLinesOfTheirOwn(code) : [])];
 }
 
 /** A step's note as Claude reads it, without the names of the code it gives, which are in backticks. */
@@ -91,7 +116,7 @@ describe('the words a teacher sees, and the words Claude is given', () => {
   });
 
   it('are looked for where they are: in quotes, between tags, on a line of a screen, and in a label of one small word; and not in a name the code keeps, or a note', () => {
-    const found = (code: string, screen = false): boolean => [...writtenOutIn(code), ...(screen ? onLinesOfTheirOwn(code) : [])].some(({ words }) => BRITISH.test(words));
+    const found = (code: string, screen = false): boolean => [...writtenOutIn(code), ...writtenOverLines(code), ...(screen ? onLinesOfTheirOwn(code) : [])].some(({ words }) => BRITISH.test(words));
     expect(found("{ name: 'Align centre' }")).toBe(true);
     expect(found("{ name: 'Grey' }")).toBe(true);
     expect(found("{ label: 'centre' }")).toBe(true);
@@ -103,6 +128,13 @@ describe('the words a teacher sees, and the words Claude is given', () => {
     expect(found('<span class="label" id="text-colour-label">Color</span>')).toBe(false);
     expect(found('  // The grey around the page is the colour of the bin.')).toBe(false);
     expect(found("PATH: '/usr/bin:/bin'")).toBe(false);
+    // Words that run over several lines, as the command-line tool's help does, and what the server tells Claude.
+    expect(found('const USAGE = `Usage:\n  op draw <lesson.op>\n      Draws the page in the colours it has.\n`;')).toBe(true);
+    expect(found('const INSTRUCTIONS = `This server keeps lessons.\nFind one, and put what is not wanted in the bin.`;')).toBe(true);
+    expect(found('/**\n * A note that names `code`, and the\n * colour of `more code`.\n */\nconst a = 1;')).toBe(false);
+    // Other forms of a word, and a word that follows something other than "the".
+    for (const words of ['A colourful page', 'Greyscale', 'Multicoloured', 'Restore it from Drive’s bin.', 'Empty the bins', 'Unticked', 'The behaviours of a button']) expect(found(`'${words}'`), words).toBe(true);
+    for (const words of ['A colorful page', 'Grayscale', 'tsc --bin', 'a binary file', 'the cabin', 'a sticker']) expect(found(`'${words}'`), words).toBe(false);
     expect(withoutCodeNames('Puts objects at the center of the page: `centreOnPage`.')).not.toMatch(BRITISH);
   });
 });
