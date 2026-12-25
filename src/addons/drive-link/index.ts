@@ -51,7 +51,7 @@ import { Opening } from './opening';
 import { chooseFolder, chooseLesson } from './picker';
 import { saveAsNew } from './saving-new';
 import { settingsPlace } from './settings-place';
-import { notSavedYet } from './telling';
+import { SAVE_TO_DRIVE, notSavedYet } from './telling';
 import { thisTab as tab } from './this-tab';
 import { showInAddress, started } from './trip';
 
@@ -72,7 +72,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   const settingsKept = addSettingsPlace(settingsPlace(tab, drive, () => lesson.signInThen('settings')));
 
   addFileMenuItem({ label: 'Open from Google Drive…', run: () => opening.chosen() });
-  addFileMenuItem({ label: 'Save to Google Drive…', run: keepNew });
+  addFileMenuItem({ label: SAVE_TO_DRIVE, run: keepNew });
   // Save gives a lesson that is kept nowhere yet to Drive. Save As keeps one on this Mac, as ever.
   session.offerToKeepNew(keepNew);
 

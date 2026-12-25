@@ -109,14 +109,14 @@ describe('a lesson kept in a Drive file', () => {
 
   it('is not sent to a file that is in Drive’s trash, which Drive would take it into: the teacher is told where the file is', async () => {
     const { all, asked, save } = kept(inDrive('rev-1', { trashed: true }));
-    expect(await refused(save())).toBe('“Cells.op” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or choose File > Save to Google Drive to keep this lesson as a new file.');
+    expect(await refused(save())).toBe('“Cells.op” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or choose File > Save to Google Drive… to keep this lesson as a new file.');
     expect(asked).toHaveLength(1);
     expect(fileKept(all)).toEqual(FILE);
   });
 
   it('sent to a file that was put in the trash meanwhile is not called saved, and is known as Drive now has it, so the next saving asks nothing about it', async () => {
     const { all, asked, save } = kept(inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), inDrive('rev-2', { trashed: true }), inDrive('rev-2', { trashed: true }));
-    expect(await refused(save())).toBe('“Cells.op” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash. Restore it in Drive, or choose File > Save to Google Drive to keep this lesson as a new file.');
+    expect(await refused(save())).toBe('“Cells.op” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash. Restore it in Drive, or choose File > Save to Google Drive… to keep this lesson as a new file.');
     expect(fileKept(all)).toMatchObject({ revision: 'rev-2' });
     expect(await refused(save())).toContain('is in the trash in Google Drive, so it was not saved.');
     expect(all.tab.questions).toEqual([]);

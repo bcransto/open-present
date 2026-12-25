@@ -783,7 +783,7 @@ test.describe('Sign In to Google Again, offered first for one lesson and then fo
 test.describe('a lesson whose file is in the trash in Google Drive', () => {
   // By Drive's own account a file in the trash is still served and can still be saved over, and says it is trashed.
   // The stand-in does as that account says. It has not been seen on Drive itself.
-  const IN_TRASH = '“Cells.op” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or choose File > Save to Google Drive to keep this lesson as a new file.';
+  const IN_TRASH = '“Cells.op” is in the trash in Google Drive, so it was not saved. Restore it in Drive and save again, or choose File > Save to Google Drive… to keep this lesson as a new file.';
 
   test('is not saved into it: Save says where the file is and what to do, and the lesson is still Edited and still stored', async ({ page }) => {
     const id = inDrive('Cells.op');
@@ -814,7 +814,7 @@ test.describe('a lesson whose file is in the trash in Google Drive', () => {
     google.misbehave('start', { before: () => void (google.files.get(id)!.trashed = true) });
 
     await page.keyboard.press('Meta+s');
-    await expect(notice(page)).toHaveText('“Cells.op” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash. Restore it in Drive, or choose File > Save to Google Drive to keep this lesson as a new file.');
+    await expect(notice(page)).toHaveText('“Cells.op” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash. Restore it in Drive, or choose File > Save to Google Drive… to keep this lesson as a new file.');
     await expect(lessonState(page)).toHaveText('Edited');
     // And the next Save is refused, without asking whether to replace what this window itself sent.
     const asked = questions(page);
