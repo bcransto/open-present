@@ -169,8 +169,12 @@ export class LessonInDrive {
   letGo(): void {
     const open = this.#open();
     if (!open) return;
-    this.#given.session.leaveElsewhere(open.elsewhere);
+    const { session } = this.#given;
+    const { name } = session;
+    session.leaveElsewhere(open.elsewhere);
     this.#show(null);
+    // The lesson is marked Edited from here, though nothing in it changed. The teacher is told why, and that nothing is lost.
+    session.showNotice(`“${name}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.`, { passing: true });
   }
 
   /**

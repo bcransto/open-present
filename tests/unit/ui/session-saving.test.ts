@@ -360,6 +360,19 @@ describe('what the teacher is told, which the rule of saving keeps', () => {
     expect(window.notice).toBeNull();
   });
 
+  it('on how things stand, as that the lesson is saved, is taken away by the next change to the lesson, and other words are not', () => {
+    const window = session();
+    window.showNotice('“Cells.op” is saved in Google Drive.', { passing: true });
+    window.duplicatePage();
+    expect(window.notice).toBeNull();
+    window.showNotice('“Cells.op” is saved in Google Drive.', { passing: true });
+    window.undo();
+    expect(window.notice).toBeNull();
+    window.showNotice('What is on the clipboard cannot be pasted.');
+    window.duplicatePage();
+    expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
+  });
+
   it('is nothing once another lesson is in the window', () => {
     const window = session();
     window.showNotice('“Cells.op” could not be saved.');

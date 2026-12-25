@@ -53,7 +53,7 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
             // If another lesson is in the window by now, or the teacher has since saved this one somewhere else, the lesson
             // is not the file's, and the teacher is told that the file was made.
             after: (kept) => {
-              if (!kept) return session.showNotice(notKept);
+              if (!kept) return session.showNotice(notKept, { passing: true });
               lesson.showOwnInAddress();
               saySaved(session, place, folder.name);
             },

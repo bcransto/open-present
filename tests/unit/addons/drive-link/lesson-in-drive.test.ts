@@ -424,6 +424,8 @@ describe('the add-on turned off with a Drive file’s lesson in the window', () 
     expect(lesson.file).toBeNull();
     expect(all.tab.at.search).toBe('');
     expect(fileKept(all)).toEqual(FILE);
+    // The lesson is marked Edited from then on, with nothing in it changed: the teacher is told why, and that nothing is lost.
+    expect(all.session.notices).toEqual(['“Cells” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.']);
 
     // Turned on again, it takes the lesson up.
     const again = new LessonInDrive(all);
@@ -437,6 +439,7 @@ describe('the add-on turned off with a Drive file’s lesson in the window', () 
     all.tab.at.search = '?other=1';
     lesson.letGo();
     expect(all.tab.at.search).toBe('?other=1');
+    expect(all.session.notices).toEqual([]);
   });
 });
 
@@ -577,7 +580,8 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     lesson.letGo();
     await saving;
     expect(all.session.done).toEqual([]);
-    expect(all.session.notices).toEqual([]);
+    // Only what was said as the add-on was turned off.
+    expect(all.session.notices).toEqual(['“Cells” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.']);
   });
 });
 

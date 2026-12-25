@@ -111,6 +111,8 @@ export interface Window {
   slow?(write: number, message: string, advice: string): void;
   /** Long enough passes for a write to be taking long: for a window that keeps the time itself. */
   timePasses?(): void;
+  /** What the teacher is told as an add-on lets go of the lesson it kept in a place, if anything: for a window whose add-on says something. */
+  wordsOnLettingGo?(place: Place): string | null;
   /** What a write to a place that fails is told as, and what can then be done: for a window whose places have words of their own. Otherwise the world's. */
   wordsOfFailure?(place: Place): [message: string, advice: string] | null;
   reload(at: number): void;
@@ -234,7 +236,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   let openedSaved: number | null = null;
   let letGoOf: Place | null = null;
   /** The notice the contract says is showing, and, for one that a save failed, what it is of. */
-  let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade } | null = null;
+  let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade; passing?: boolean } | null = null;
   /** The write that has ended in the step now being played, if one has. */
   let ending: WriteMade | null = null;
   let wrong: string | null = null;
@@ -331,6 +333,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     const [message, advice] = window.wordsOfFailure?.(place) ?? [MESSAGE(place), ADVICE];
     // P8: a write that was said to be taking long is said so no longer.
     if (said?.slow === write) said = null;
+    // Words on how things stood tell nothing new once a save of the lesson has worked.
+    if (worked && inWindow && said?.passing) said = null;
     // P6, worked out before the window is told: what a save that worked takes away, and what one that failed says.
     if (worked && said?.failed && said.failed.lesson === write.lesson && inWindow) {
       const sameplace = said.failed.place !== null && called(said.failed.place) === called(place);
@@ -392,10 +396,12 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       if (under.length > 0) end(under[each.which % under.length]!, each.worked);
     } else if (each.a === 'edit') {
       point += 1;
+      if (said?.passing) said = null;
       window.changed?.('edit');
     } else if (each.a === 'undo') {
       if (point === floor) return;
       point -= 1;
+      if (said?.passing) said = null;
       window.changed?.('undo');
     } else if (each.a === 'open') {
       lesson = newLesson();
@@ -414,6 +420,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       if (kept === null || onThisMac(kept)) return window.letGo(PLACES[2]);
       letGoOf = kept;
       put_(null);
+      const told = window.wordsOnLettingGo?.(kept) ?? null;
+      if (told !== null) said = { text: told, failed: null, passing: true };
       window.letGo(kept);
     } else if (each.a === 'take-up') {
       if (letGoOf === null || keptByContract() !== null) return;

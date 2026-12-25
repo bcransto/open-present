@@ -1418,12 +1418,14 @@ export class Session implements Workspace {
   }
 
   /**
-   * @param about for words that are so only until the next save to a place works, as that only some of the
-   *   lesson is saved there: the place. That save then takes the notice away. A notice that a save failed is
-   *   the rule of saving's own to show and to take away.
+   * @param about `saveTo`, for words that are so only until the next save to a place works, as that only some
+   *   of the lesson is saved there: the place. That save then takes the notice away. `passing`, for words on
+   *   how things stand, as that the lesson is saved: the next change to the lesson, or the next save of it
+   *   that works, takes them away, since they tell nothing new by then. A notice that a save failed is the
+   *   rule of saving's own to show and to take away.
    */
-  showNotice(message: string, about?: { saveTo: object }): void {
-    this.#tell(message, about?.saveTo as Place | undefined);
+  showNotice(message: string, about?: { saveTo?: object; passing?: boolean }): void {
+    this.#carryOut(this.#saving.on({ is: 'told', text: message, saveTo: about?.saveTo as Place | undefined, passing: about?.passing }));
   }
 
   dismissNotice(): void {
@@ -1431,13 +1433,17 @@ export class Session implements Workspace {
   }
 
   /** What the teacher is told is the rule of saving's to keep, since it is that rule that knows when a save has made it untrue. */
-  #tell(message: string | null, saveTo?: Place): void {
-    this.#carryOut(this.#saving.on(message === null ? { is: 'dismissed' } : { is: 'told', text: message, saveTo }));
+  #tell(message: string | null): void {
+    this.#carryOut(this.#saving.on(message === null ? { is: 'dismissed' } : { is: 'told', text: message }));
   }
 
   #listen(): () => void {
     const doc = this.#doc;
+    let point = doc.savePoint;
     return doc.subscribe(() => {
+      // The rule of saving is told of a change to the lesson, since some of what the teacher is told is said only until one.
+      if (doc.savePoint !== point) this.#carryOut(this.#saving.on({ is: 'changed' }));
+      point = doc.savePoint;
       // A change, or the undoing of one, can add a page, take away the page in
       // view, or move it. Which page is then shown is the model's to say.
       const pageIds = doc.lesson.pages.map((page) => page.id);

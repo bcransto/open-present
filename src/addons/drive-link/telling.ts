@@ -35,7 +35,8 @@ export const OUT_OF_TRASH = `choose File > ${SAVE_TO_DRIVE} to keep this lesson 
  */
 export function saySaved(session: WindowLesson, place: Elsewhere, folder?: string): void {
   const saved = folder === undefined ? `“${place.name}” is saved in Google Drive` : `“${place.name}” is saved in Google Drive, in “${folder}”,`;
-  if (!session.isDirty) return session.showNotice(`${saved.replace(/,$/, '')}.`);
+  // That it is saved tells the teacher nothing new once the lesson is changed or saved again.
+  if (!session.isDirty) return session.showNotice(`${saved.replace(/,$/, '')}.`, { passing: true });
   // That some of it is not saved yet is so until the next save to the file.
   session.showNotice(`${saved} as it was when you pressed Save. What has changed since is not saved yet.`, { saveTo: place });
 }

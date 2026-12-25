@@ -241,6 +241,7 @@ function app(keepsNew: boolean, inDrive = false) {
       open: storing(opened),
       letGo: storing((from) => (inDrive ? lessonInDrive.letGo() : session.leaveElsewhere(placeCalled(from as string)))),
       takeUp: storing(takeUp),
+      wordsOnLettingGo: (place) => (inDrive ? `“${place as string}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.` : null),
       wordsOfFailure: (place) => (inDrive && typeof place === 'string' && place.startsWith('Drive') ? [`“${place}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS] : null),
       dismiss: () => session.dismissNotice(),
       timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),

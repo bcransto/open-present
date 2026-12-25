@@ -1917,6 +1917,8 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await expect.poll(() => search(page)).toBe('');
     // The lesson is kept nowhere now, so it is not saved, and New Lesson asks before it is put aside.
     await expect(lessonState(page)).toHaveText('Edited');
+    // Nothing in it changed, so the teacher is told why it is marked so, and that nothing is lost.
+    await expect(notice(page)).toContainText('“Cells” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.');
     asked.answers.push(true);
     await fileMenu(page, 'New Lesson');
     await addText(page, 200, 300, 'Another lesson altogether');
@@ -2141,6 +2143,9 @@ test.describe('File > Save to Google Drive', () => {
     await page.keyboard.press('Meta+Shift+s');
     await expect.poll(() => readDiskFile(page, 'Cells.op')).not.toBeNull();
     expect(Buffer.from((await readDiskFile(page, 'Cells.op'))!).equals(Buffer.from(file.revisions[1]!.bytes))).toBe(true);
+    // That it is saved tells the teacher nothing new once the lesson is changed.
+    await addText(page, 200, 500, 'Ribosomes');
+    await expect(notice(page)).toHaveCount(0);
   });
 
   test('is what Save does with a lesson that is kept nowhere yet', async ({ page }) => {

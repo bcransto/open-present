@@ -115,6 +115,19 @@ describe('what the rule of saving says is to be done', () => {
     expect(rule.on({ is: 'slow', write: 1, message: 'It is taking long.' })).toEqual([]);
   });
 
+  it('for words on how things stand, as that a lesson is saved: show them, and take them away at the next change to the lesson, or the next save of it that works', () => {
+    const rule = new Saving<string, string, number>('Cells', 'A.op');
+    const saved = { is: 'told', text: '“Cells.op” is saved.', passing: true } as const;
+    expect(rule.on(saved)).toEqual([{ do: 'notice', text: '“Cells.op” is saved.' }]);
+    expect(rule.on({ is: 'changed' })).toEqual([{ do: 'notice', text: null }]);
+    rule.on(saved);
+    rule.on({ is: 'pressed', what: 'save', at: 1 });
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'notice', text: null }, { do: 'store' }]);
+    // Other words are left by a change.
+    rule.on({ is: 'told', text: 'What is on the clipboard cannot be pasted.' });
+    expect(rule.on({ is: 'changed' })).toEqual([]);
+  });
+
   it('for a lesson let go by the add-on that kept it: it is not saved; and taken up again in a place where nothing this window wrote was of this lesson: nothing more', () => {
     const rule = new Saving<string, string, number>('Cells', 'Drive:1');
     rule.on({ is: 'pressed', what: 'save', at: 0 });
