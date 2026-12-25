@@ -8,7 +8,7 @@ export { History } from './history';
 export type { SavePoint } from './history';
 export { LessonDocument } from './document';
 export type { DocumentOptions, IdPrefix } from './document';
-export { allIds, findObject, groupIds, idsOnPage, requirePage } from './lookup';
+export { allIds, findObject, groupIds, idsOnPage, pageNumbered, requirePage } from './lookup';
 export { hasAction, tapTargets, withTapTarget } from './actions';
 export { alignMoves, backWithinReach, boundsOfAll, centreMoves, distributeMoves, limitMove, limitMoveInClass, measure, reachOf, roomToDraw, toBeCentred, wholeOnPage } from './arrange';
 export type { Alignment, Axis, Measured, Move } from './arrange';

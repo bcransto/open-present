@@ -8,6 +8,18 @@ export function requirePage(lesson: Lesson, pageId: string): Page {
   return page;
 }
 
+/**
+ * The page a number names, counting from 1 as a person does. Throws a
+ * CommandError if the lesson has no such page, which says how many it has.
+ * Whatever is asked for a page by its number asks here: the page in view, a
+ * step for the command line, and a picture of a page.
+ */
+export function pageNumbered(lesson: Lesson, number: number): Page {
+  const page = lesson.pages[number - 1];
+  if (!page) throw new CommandError(`There is no page ${number}. The lesson has ${lesson.pages.length}.`);
+  return page;
+}
+
 /** The object with this id on a page, if there is one. */
 export function findObject(page: Page, id: string | null): LessonObject | undefined {
   return id === null ? undefined : page.objects.find((object) => object.id === id);

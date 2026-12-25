@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageInViewAfter } from '../../../src/model';
+import { CommandError, blankLesson, pageInViewAfter, pageNumbered } from '../../../src/model';
 
 /**
  * Which page is in view after the lesson's pages change. Each row is the
@@ -30,4 +30,15 @@ describe('pageInViewAfter', () => {
       expect(pageInViewAfter(before, after, inView)).toBe(now);
     });
   }
+});
+
+describe('the page a number names, counting from 1', () => {
+  // The one rule for a page that is asked for by its number: the app's own page in view, a step, and a picture of a page all ask here.
+  it('is that page, and for a number no page has, a refusal that says how many pages there are', () => {
+    const lesson = blankLesson().lesson;
+    expect(pageNumbered(lesson, 1)).toBe(lesson.pages[0]);
+    for (const number of [0, 2, -1, 1.5, Number.NaN]) {
+      expect(() => pageNumbered(lesson, number), String(number)).toThrow(new CommandError(`There is no page ${number}. The lesson has 1.`));
+    }
+  });
 });

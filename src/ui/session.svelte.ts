@@ -35,6 +35,7 @@ import {
   isSideCount,
   libraryItemOf,
   pageInViewAfter,
+  pageNumbered,
   paintOf,
   rowRange,
   selectableOn,
@@ -561,11 +562,9 @@ export class Session implements Workspace {
     );
   }
 
-  /** The page in view. */
+  /** The page in view. A lesson always has one. */
   get page(): Page {
-    const page = this.lesson.pages[this.pageIndex];
-    if (!page) throw new Error(`There is no page at position ${this.pageIndex}.`);
-    return page;
+    return pageNumbered(this.lesson, this.pageIndex + 1);
   }
 
   get hasPrevious(): boolean {

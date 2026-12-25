@@ -41,6 +41,7 @@ import {
   libraryItemOf,
   mirroredAcross,
   objectName,
+  pageNumbered,
   paintRefused,
   penRefused,
   polygonFromDrag,
@@ -439,9 +440,7 @@ void everyStepToldOfLocksTakesThem;
 
 /** The page a step is about: the one it names, counting from 1, or the first. */
 function pageFor(doc: LessonDocument, number = 1): Page {
-  const page = doc.lesson.pages[number - 1];
-  if (!page) throw new CommandError(`There is no page ${number}. The lesson has ${doc.lesson.pages.length}.`);
-  return page;
+  return pageNumbered(doc.lesson, number);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { LessonFormatError, readLessonFile, writeLessonFile } from '../format';
-import { COVER_STRIP, CommandError, LessonDocument, blankLesson, furthestCoverEdge, hiddenOn, itemFileName, takenAs, titleFromFileName } from '../model';
+import { COVER_STRIP, CommandError, LessonDocument, blankLesson, furthestCoverEdge, hiddenOn, itemFileName, pageNumbered, takenAs, titleFromFileName } from '../model';
 import type { StoredPicture } from '../model';
 import { PAGE_GUTTER, fitPage } from '../view/fit';
 import { PageView } from '../view/page-view';
@@ -94,8 +94,7 @@ const headless: Headless = {
   },
 
   async show({ page: number, mode, width, area, tapped = [], cover = null }) {
-    const page = doc.lesson.pages[number - 1];
-    if (!page) throw new Error(`There is no page ${number}. The lesson has ${doc.lesson.pages.length}.`);
+    const page = pageNumbered(doc.lesson, number);
     const teaching = mode === 'teach';
     if (!teaching && tapped.length > 0) throw new CommandError('A button can only be tapped while teaching.');
     if (!teaching && cover !== null) throw new CommandError('The revealer covers a page only while teaching.');
