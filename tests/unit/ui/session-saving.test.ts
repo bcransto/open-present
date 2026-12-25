@@ -377,11 +377,18 @@ describe('what the teacher is told, which the rule of saving keeps', () => {
     // A notice of something else, which replaced it, is left.
     expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
     window.showNotice('Only some of “Cells.op” is saved.', { saveTo: disk.choose });
+    // A save to another file that works leaves them: that file is not the one they are of.
+    const kept = disk.choose;
     window.save();
+    disk.choose = file('Copy.op');
+    window.saveAs();
     await soon();
+    disk.writes[3]!.works();
+    await soon();
+    expect([window.notice, window.file]).toEqual(['Only some of “Cells.op” is saved.', disk.choose]);
     disk.writes[2]!.works();
     await soon();
-    expect(window.notice).toBeNull();
+    expect([window.notice, window.file, disk.writes[2]!.to]).toEqual([null, disk.choose, kept]);
   });
 
   it('on how things stand, as that the lesson is saved, is taken away by the next change to the lesson, and other words are not', () => {
@@ -443,9 +450,10 @@ describe('what a lesson says of where an add-on keeps it', () => {
     // The lesson is not marked as saved: nothing keeps it there now.
     expect(window.isDirty).toBe(true);
     expect(window.keptElsewhere).toEqual({ by: 'an-add-on', where: { version: 2 } });
-    // Taken up there again, it is saved as that save left it.
+    // Taken up there again, it is saved as that save left it, and that it is saved is stored.
     window.keepElsewhere(drive);
     expect(window.isDirty).toBe(false);
+    expect(stored).toBe(3);
   });
 
   it('taken up again in a place that says something newer, is what that place says, and not what was said when it was let go', () => {

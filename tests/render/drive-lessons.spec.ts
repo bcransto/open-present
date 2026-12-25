@@ -1102,6 +1102,8 @@ test.describe('a save to Drive that takes a while', () => {
     // The file made in Drive is there, as it was sent. The lesson is not its.
     expect(versions(google.named('Second.op', science)[0]!.id).map(wordsIn)).toEqual([['One']]);
     await addText(page, 200, 500, 'Three');
+    // That the file was made and is not the lesson's tells the teacher nothing new once the lesson is changed.
+    await expect(notice(page)).toHaveCount(0);
     await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.fileName, copy.elsewhere])).toEqual([['OnMac.op', null]]);
   });
 
@@ -2134,8 +2136,12 @@ test.describe('File > Save to Google Drive', () => {
     await expect(lessonState(page)).toHaveCount(0);
     expect(search(page)).toBe(`?drive_id=${file.id}`);
 
-    // From then on Save sends it to that file, and what Drive holds is what Save As then writes to this Mac.
+    // That it is saved is still said, and tells the teacher nothing new once the lesson is changed.
+    await expect(notice(page)).toHaveText('“Cells.op” is saved in Google Drive, in “Science”.');
     await addText(page, 200, 400, 'Nucleus');
+    await expect(notice(page)).toHaveCount(0);
+
+    // From then on Save sends it to that file, and what Drive holds is what Save As then writes to this Mac.
     await page.keyboard.press('Meta+s');
     await expect(lessonState(page)).toHaveCount(0);
     expect(file.revisions).toHaveLength(2);
@@ -2143,9 +2149,6 @@ test.describe('File > Save to Google Drive', () => {
     await page.keyboard.press('Meta+Shift+s');
     await expect.poll(() => readDiskFile(page, 'Cells.op')).not.toBeNull();
     expect(Buffer.from((await readDiskFile(page, 'Cells.op'))!).equals(Buffer.from(file.revisions[1]!.bytes))).toBe(true);
-    // That it is saved tells the teacher nothing new once the lesson is changed.
-    await addText(page, 200, 500, 'Ribosomes');
-    await expect(notice(page)).toHaveCount(0);
   });
 
   test('is what Save does with a lesson that is kept nowhere yet', async ({ page }) => {

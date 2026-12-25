@@ -246,7 +246,8 @@ function app(keepsNew: boolean, inDrive = false) {
       wordsOnLettingGo: (place) => (inDrive ? `“${place as string}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.` : null),
       wordsOfFailure: (place) => (inDrive && typeof place === 'string' && place.startsWith('Drive') ? [`“${place}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS] : null),
       dismiss: () => session.dismissNotice(),
-      say: (text, about) => session.showNotice(text, about),
+      // The place a notice is of is the session's own name for where the lesson is kept.
+      say: (text, about) => session.showNotice(text, { passing: about?.passing, saveTo: about?.saveTo === undefined ? undefined : (session.file ?? session.elsewhere ?? undefined) }),
       // Ten seconds, after which a write to this Mac is said to be taking long.
       timePasses: () => vi.advanceTimersByTime(10_000),
       reload: () => void (doing = doing.then(reload)),

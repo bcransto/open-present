@@ -21,7 +21,7 @@ export function aStep(random: () => number): Step {
   if (pick < 46) return { a: 'choose', which, place: random() < 0.12 ? 'closed' : random() < 0.05 ? 'cannot' : random() < 0.25 ? 'new' : Math.floor(random() * 2) };
   if (pick < 48) return { a: 'choose-again', which, place: Math.floor(random() * 2) };
   if (pick < 69) return { a: 'end', which, worked: random() < 0.8 };
-  if (pick < 71) return { a: 'say', how: random() < 0.6 ? 'passing' : 'plain' };
+  if (pick < 71) return { a: 'say', how: random() < 0.4 ? 'passing' : random() < 0.6 ? 'until-saved' : 'plain' };
   if (pick < 82) return { a: 'edit' };
   if (pick < 85) return { a: 'undo' };
   if (pick < 91) return { a: 'open', kept: random() < 0.3 ? null : Math.floor(random() * 3), saved: random() < 0.7 };

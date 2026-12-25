@@ -63,6 +63,8 @@ describe('the rule of saving', () => {
     ['a write that was taking long while a notice that a save failed was showing is said to be, once that notice is dismissed, and until it ends', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, { a: 'dismiss' }, edit, ends]],
     ['and is said once a save pressed after the notice has worked; and not at all if it has ended by then', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, ...saveAs(1), { a: 'end', which: 1, worked: true }, ends, save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, ends, { a: 'dismiss' }]],
     ['and is said, without what could be done with its lesson, once another lesson is in the window', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, { a: 'open', kept: null, saved: false }, ends]],
+    // Faults that a review planted, which nothing found.
+    ['words that are so until the next save to the place the lesson is kept in are left by a save to another place that works, and taken away by one to that place', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'say', how: 'until-saved' }, ...saveAs(1), { a: 'end', which: 1, worked: true }, ends]],
     // Found by a review, in the app: the add-on's word that it keeps the lesson no longer went as a save pressed before it landed.
     ['words on how things stand are left by a save pressed before they were said, and taken away by one pressed after', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'say', how: 'passing' }, ends, save, ends]],
   ] as Array<[string, Step[]]>) {
@@ -175,6 +177,24 @@ describe('what the rule of saving says is to be done', () => {
     rule.on({ is: 'opened', lesson: 'Cells, opened again', kept: 'Drive:1' });
     expect(rule.on({ is: 'let-go', place: 'Drive:1' })).toEqual([{ do: 'unsaved' }, { do: 'store' }]);
     expect(rule.on({ is: 'taken-up', place: 'Drive:1' })).toEqual([]);
+  });
+
+  it('for a lesson taken up again in a place whose last write from this window was of this lesson: it is saved as that write left it, and that is stored', () => {
+    const rule = new Saving<string, string, number>('Cells', 'Drive:1');
+    rule.on({ is: 'pressed', what: 'save', at: 3 });
+    rule.on({ is: 'let-go', place: 'Drive:1' });
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 3 })).toEqual([{ do: 'store' }]);
+    expect(rule.on({ is: 'taken-up', place: 'Drive:1' })).toEqual([{ do: 'saved', place: 'Drive:1', at: 3 }, { do: 'store' }]);
+  });
+
+  it('for words that are so until the next save to a place: show them; a save to another place that works leaves them, and one to that place takes them away', () => {
+    const rule = new Saving<string, string, number>('Cells', 'A.op');
+    expect(rule.on({ is: 'told', text: 'Only some of “A.op” is saved.', saveTo: 'A.op' })).toEqual([{ do: 'notice', text: 'Only some of “A.op” is saved.' }]);
+    rule.on({ is: 'pressed', what: 'save', at: 1 });
+    rule.on({ is: 'pressed', what: 'save-as', at: 1 });
+    rule.on({ is: 'chosen', press: 2, place: 'B.op', at: 1 });
+    expect(rule.on({ is: 'ended', write: 2, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'B.op', at: 1 }, { do: 'store' }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'notice', text: null }, { do: 'store' }]);
   });
 
   it('for a new place made for a lesson that has since left the window: nothing', () => {
