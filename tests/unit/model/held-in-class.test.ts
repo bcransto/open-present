@@ -104,7 +104,8 @@ function taking(object: LessonObject, page: Page): (at: Point) => boolean {
 function whereTaken(object: LessonObject, page: Page, margin: number): Point | null {
   const takes = taking(object, page);
   const [dx, dy] = object.movedInClass ?? [0, 0];
-  const onPage = ([x, y]: Point): boolean => x >= margin && x <= SIZE[0] - margin && y >= margin && y <= SIZE[1] - margin;
+  // A hair is given for the sums: a place and how far it was moved, each on the hundredths, need not add up to a number that is.
+  const onPage = ([x, y]: Point): boolean => x >= margin - 1e-9 && x <= SIZE[0] - margin + 1e-9 && y >= margin - 1e-9 && y <= SIZE[1] - margin + 1e-9;
   if (object.type === 'shape' && (object as ShapeObject).shape === 'line') {
     const line = object as ShapeObject;
     for (let step = 0; step <= 400; step++) {
@@ -224,8 +225,7 @@ describe('whatever a drag while teaching could pick up on the page', () => {
         expect(edit.moveInClass(page(), dragged, push[0], push[1], measureText, hidden), `pushed a second time: ${told}`).toBeNull();
 
         for (const id of held) expect(whereTaken(byId(id), page(), 0), `${id} of ${told}`).not.toBeNull();
-        // Less the half a hundredth that putting a move on the hundredths can take a middle past its limit.
-        for (const id of deep) expect(whereTaken(byId(id), page(), MARGIN - 0.005 - 1e-9), `${id}, thirty points in, of ${told}`).not.toBeNull();
+        for (const id of deep) expect(whereTaken(byId(id), page(), MARGIN), `${id}, thirty points in, of ${told}`).not.toBeNull();
         // What is dragged together keeps its shape: each has gone as far as the rest.
         const gone = places().map(([x, y], index) => [Math.round((x - before[index]![0]) * 100), Math.round((y - before[index]![1]) * 100)].join());
         expect(new Set(gone).size, `how far each went, ${gone.join(' | ')}: ${told}`).toBe(1);

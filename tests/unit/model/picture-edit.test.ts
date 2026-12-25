@@ -107,12 +107,20 @@ describe('a field that is taken off an object and put back', () => {
 });
 
 describe('a turned picture resting as far from the page as a drag takes it', () => {
-  it('is exactly back after two flips, though a drag left it a hair past where a drag stops', () => {
+  it('is left by the drag on the hundredth just inside where it is cut short, not the nearest, which is a hair past', () => {
     const { doc, page } = open();
     run(doc, updateObject(page().id, 'o1', { x: 382.83, y: 439.62, width: 11.97, height: 26.31, rotation: 222.87 }));
     run(doc, edit.moveObjects(page(), ['o1'], 5000, 5000, measureText));
+    // Down the page the cut is nearer 1611.43, and that is past it.
+    expect(byId(page(), 'o1')).toMatchObject({ x: 1232.77, y: 1611.42 });
+    expect(edit.moveObjects(page(), ['o1'], 5000, 5000, measureText)).toBeNull();
+  });
+
+  it('is exactly back after two flips, though a drag of an earlier version left it a hair past where a drag stops', () => {
+    const { doc, page } = open();
+    // Where a drag put it when a move that was cut short went to the nearest hundredth.
+    run(doc, updateObject(page().id, 'o1', { x: 1232.77, y: 1611.43, width: 11.97, height: 26.31, rotation: 222.87 }));
     const rested = byId(page(), 'o1');
-    expect(rested).toMatchObject({ x: 1232.77, y: 1611.43 });
     for (const way of ['vertical', 'horizontal'] as const) {
       run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));
       run(doc, edit.flipObject(page(), byId(page(), 'o1'), way, measureText));

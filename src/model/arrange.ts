@@ -220,9 +220,9 @@ export function wholeOnPage(wanted: number, extent: number, most: number): numbe
  * line does, moves nothing.
  *
  * There is an allowance for rounding, and for nothing else. An object can rest a hair past the
- * limit: a drag is put on the hundredths after it is cut short, which can leave it half a
- * hundredth of a point past. A change that puts its own place on the hundredths can cost half a
- * hundredth more. So one that was within half a hundredth of the limit, or inside it, and is left
+ * limit: a drag saved by a version that put a move on the nearest hundredth after cutting it short
+ * could leave it half a hundredth of a point past. A change that puts its own place on the
+ * hundredths can cost half a hundredth more. So one that was within half a hundredth of the limit, or inside it, and is left
  * no more than half a hundredth further past than it was, is left alone: at most a hundredth past
  * in all. Without that, a flip of a picture resting at the limit, which moves its rectangle by
  * thousandths, would be brought back by a whole hundredth that the flip back could not take off.
@@ -250,13 +250,19 @@ export function keptInReach(object: LessonObject, patch: ObjectPatch, page: Page
   return dx === 0 && dy === 0 ? patch : { ...patch, ...movePatch(changed, dx, dy) };
 }
 
-/** A move along one way of the page, kept between the least and the most it may be, and put on the hundredths. */
+/**
+ * A move along one way of the page, kept between the least and the most it may be, and put on the hundredths.
+ *
+ * A move that is cut short is put on the hundredth just inside its limit, not the nearest one. The nearest can
+ * be half a hundredth past the limit, and the object would then be past it by that much: enough for the next
+ * drag to find it a hair short or a hair over, and to move it a hundredth when it should move nothing.
+ */
 function cutShort(wanted: number, least: number, most: number): number {
-  // What is already past a limit is not taken further out, and can come back. What is within half a
-  // hundredth of a limit is at it: the rest of the way would round to a whole hundredth, and take
-  // it as far past the limit as it was short of it, once, on a drag that should move nothing.
-  const room = (limit: number): number => (Math.abs(limit) <= ROUNDED_BY ? 0 : limit);
-  return saved(Math.min(Math.max(wanted, Math.min(room(least), 0)), Math.max(room(most), 0)));
+  // What is already past a limit is not taken further out, and can come back.
+  const [low, high] = [Math.min(least, 0), Math.max(most, 0)];
+  // A hair is given for the sums, so that a limit which is on the hundredths but for them is not put a whole hundredth short.
+  const justInside = (limit: number): number => saved(Math.trunc(limit * 100 + Math.sign(limit) * 1e-6) / 100);
+  return Math.min(Math.max(saved(wanted), justInside(low)), justInside(high));
 }
 
 /**
@@ -265,11 +271,11 @@ function cutShort(wanted: number, least: number, most: number): number {
  * then put on the hundredths. They all move by the same amount, so they keep their places among
  * themselves.
  *
- * The move is put on the hundredths after it is cut short, so it can end as much as half a
- * hundredth of a point past where it was cut, whenever the cut itself is not on the hundredths.
- * That is whenever the rectangle it is cut by, or the page's size, is not: a turned object; a text
- * box, whose size is measured; an object from a file older than the hundredths; any object on a
- * page from a PDF, whose size is kept as it was measured. `keptInReach` allows for it.
+ * A move that is cut short is put on the hundredth just inside where it was cut, so a drag never
+ * leaves an object past its limit, however little: see `cutShort`. Where the cut is itself on the
+ * hundredths, that is the cut. It is not whenever the rectangle it is cut by, or the page's size,
+ * is not: a turned object; a text box, whose size is measured; an object from a file older than
+ * the hundredths; any object on a page from a PDF, whose size is kept as it was measured.
  *
  * A drag moves by whole hundredths of a point because that is all that is saved of one: every
  * place is saved to a hundredth. So this is also where it is decided that a drag has gone no
