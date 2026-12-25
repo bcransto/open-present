@@ -801,7 +801,11 @@ never meets it.
   the new file lacks still shows as not saved. If that Save As fails or is closed, the Save is
   made. The notice of a save that failed says what
   happened and what the teacher can do. It goes when a save to that place works, when a save
-  anywhere else that was pressed after it works, and when that lesson leaves the window. If
+  anywhere else that was pressed after it works, and when that lesson leaves the window. A Save
+  window that could not be shown is told in the same way, in words that say which save was not
+  made. A notice of how things stand, as that a lesson is saved in Drive or is kept there no
+  longer, goes at the next change to the lesson, and when a save pressed after it works: a save
+  pressed before it, landing late, leaves it. If
   another lesson is in the window by the time a slow save fails, only what happened is said.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
@@ -1369,6 +1373,16 @@ box, draw a stroke, line objects up, delete, and the rest. Each gives back one c
 run and undone. The tools and panels call these and hold no editing rules of their own, so
 anything else that edits a lesson makes exactly the same changes.
 
+What happened in class has one home, `src/model/in-class.ts`: what was made in class, which is
+whatever is on the class layer (`isMadeInClass`); how far a prepared object was dragged in class
+(`classOffset`); and what is showing where a tap has changed that (`Shown`), which is the teaching
+window's and is in no lesson's file. What a tap does while teaching is one rule there, `whyNoTap`,
+which `afterTap` keeps: only an object that has something to show or hide, and is itself showing,
+can be tapped. The app's tap (`Session.canTap`, asked by `src/tools/tap.ts`) and the command line
+tool's `--tap` (`shownAfterTaps` in `src/headless/steps.ts`) both ask it, so neither can come to
+tap what the other would not. A page asked for by its number is likewise found in one place,
+`pageNumbered` in `src/model/lookup.ts`, counting from 1.
+
 A press on the page that carries on until the pointer lifts is a gesture: a drag of a shape, a
 stroke of the pen, a shape being drawn. A tool only says what its gesture does. One function,
 `followPointer` in `src/tools/follow.ts`, follows every one of them, and the Layers panel's row
@@ -1807,6 +1821,15 @@ engine and closes it itself when it is told to end starts it with `endsOnSignal:
 in the engine ends the program, as Playwright and Vite each would by themselves. Vite works in a server
 the engine starts for it, rather than one of its own, for that reason.
 
+The engine has Vite bundle none of the libraries the app uses, and serve them as they are
+(`BUNDLES_NOTHING` in `cli/engine.ts`). Left to itself Vite bundles them into one folder for the
+whole project, `node_modules/.vite/deps`, and throws that folder away when it was made under
+another `NODE_ENV`, or when the Svelte plugin reads its own record of it while another copy is
+writing it. Several engines starting at once, as when the tests run many copies of the tool, then
+threw away what each other's pages were loading from, and a page was slow to start or never did.
+With nothing bundled, no engine touches anything another reads. A run of the tool takes as long as
+it did: a second and a half.
+
 ```bash
 npm run op -- check lesson.op
 ```
@@ -2040,6 +2063,17 @@ lesson files on this Mac or in Google Drive (see
 [The lessons in Google Drive](#the-lessons-in-google-drive)), and runs on this Mac, from the
 Terminal or as a service that claude.ai reaches through Cloudflare (see
 [As a service, reached from claude.ai](#as-a-service-reached-from-claudeai)).
+
+**It runs on the project's development tools.** It is not built into anything of its own, and is
+no part of the site that `npm run build` makes. Node runs `mcp/` and `cli/` straight from their
+TypeScript, the engine serves the app's code from `src/` through Vite as it is on disk, the kinds
+of step are read from `src/headless/steps.ts` with TypeScript's own compiler as the server starts,
+and Chrome is Playwright's. Vite, Playwright, Svelte, TypeScript and the MCP library are all among
+the `devDependencies` in `package.json`. So the server needs this folder with `npm install` done
+in full, and Playwright's Chrome installed: an install that leaves the development tools out
+cannot run it. It also means that the server shows the code as it is in this folder at that
+moment. A page is served from `src/` each time one is opened, so a change to `src/` reaches a
+server that is running, finished or not.
 
 **It has no sign-in of its own.** Anyone who can reach it can read and change every lesson in its
 folder. It listens on `127.0.0.1` only, and turns away a request that names another host or comes
@@ -2732,6 +2766,15 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
 
 - **Unit tests** cover the format's validator, saving and reopening, every command's do and undo,
   and the geometry for fitting, aligning, stacking and ink.
+- **A test that fails once has failed.** No test is tried a second time, on GitHub or on a Mac
+  (`retries: 0` in `playwright.config.ts`). A test waits for the thing it needs and not for a time:
+  that the browser has stored the window's own lesson as the window shows it, that both of two
+  saves have come. Where the app itself goes by a clock, a test moves the page's clock on rather
+  than sit through it. The waits of a fixed time that are left wait for nothing to happen, which
+  has no moment of its own to wait for, or are the slowness of a stand-in that is slow on purpose.
+  A test's time limit is raised only where the test does nothing but slow work, and it says why
+  where it is raised. What several test files need is in `tests/helpers/` and
+  `tests/render/helpers/`, once.
 - **Render tests** drive the built app in Chromium: with a mouse, and in `touch.spec.ts` with
   emulated finger touches. Chrome's Open and Save windows cannot be driven from a test, so they
   are replaced with stand-ins that pick a file in the browser's private file system. Reading and
