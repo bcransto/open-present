@@ -98,18 +98,19 @@ export class LessonInDrive {
     const file = fileSaid(session.keptElsewhere);
     if (!file) return;
     session.keepElsewhere(this.keptIn(file, sentSaid(session.keptElsewhere)));
-    this.#showInAddress();
+    this.#show(this.#open());
     // Work that another window left is not what the teacher did here, and Drive may have moved on since: they are told what it is.
     if (session.leftByAnotherWindow) {
       session.showNotice(`This is “${file.name}” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.`);
     }
   }
 
-  /** Puts the link of the window's Drive file in the address, when a lesson becomes the file's. */
-  #showInAddress(): void {
-    const open = this.#open();
-    if (!open) return;
-    showInAddress(this.#given.tab, open.file.id);
+  /**
+   * Has the address name a Drive file's lesson, or none, and notes whose link the address then holds. Nothing
+   * else here writes the address, so what is noted is always so.
+   */
+  #show(open: Open | null): void {
+    showInAddress(this.#given.tab, open?.file.id ?? null);
     this.#inAddress = open;
   }
 
@@ -119,9 +120,7 @@ export class LessonInDrive {
    * window's own lesson's again, and a reload asks for nothing else.
    */
   showOwnInAddress(): void {
-    const open = this.#open();
-    showInAddress(this.#given.tab, open?.file.id ?? null);
-    this.#inAddress = open;
+    this.#show(this.#open());
   }
 
   /**
@@ -129,12 +128,10 @@ export class LessonInDrive {
    * the lesson is in the window, and no longer once a new lesson, or one opened or saved some other way, is.
    */
   movedOn(): void {
-    const { tab, stopped } = this.#given;
-    if (stopped()) return;
+    if (this.#given.stopped()) return;
     const open = this.#open();
-    if (open) return this.#showInAddress();
-    if (this.#inAddress) showInAddress(tab, null);
-    this.#inAddress = null;
+    // A link in the address that was never this window's lesson's, as one that waits to be opened, is left there.
+    if (open || this.#inAddress) this.#show(open);
   }
 
   /**
@@ -142,12 +139,10 @@ export class LessonInDrive {
    * the file. The lesson still says which file it is, so the add-on takes it up when it is next on.
    */
   letGo(): void {
-    const { session, tab } = this.#given;
     const open = this.#open();
     if (!open) return;
-    session.leaveElsewhere(open.elsewhere);
-    showInAddress(tab, null);
-    this.#inAddress = null;
+    this.#given.session.leaveElsewhere(open.elsewhere);
+    this.#show(null);
   }
 
   /**
