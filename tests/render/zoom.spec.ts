@@ -141,13 +141,18 @@ async function pullTo(page: Page, from: Locator, x: number, y: number): Promise<
   await page.mouse.up();
 }
 
-test.beforeEach(async ({ page }) => {
-  await fakeDisk(page);
+/** Opens the app on the lesson. */
+async function openTheLesson(page: Page): Promise<void> {
   await page.goto('./');
   const assets: AssetMap = new Map();
   const png = await addAsset(assets, quartersPng(), 'png');
   await openLessonFile(page, 'Zoom', writeLessonFile({ lesson: lesson(png), assets }));
   await picturesDrawn(page, 1);
+}
+
+test.beforeEach(async ({ page }) => {
+  await fakeDisk(page);
+  await openTheLesson(page);
 });
 
 test.describe('the zoom control', () => {
@@ -320,6 +325,8 @@ test.describe('a pinch on the trackpad', () => {
     // A narrower window fits the page afresh, and moves it under the pointer, which stays where it was.
     await page.setViewportSize({ width: 1080, height: 720 });
     await expect.poll(async () => (await middleOfArea(page))[0]).toBeLessThan(x - 50);
+    // The page is told of the new size a moment later, and is laid out in it then: its ground, which was as wide as the area was, is as wide as the area is.
+    await expect.poll(() => viewport(page).evaluate((area) => area.scrollWidth - area.clientWidth)).toBe(0);
     expect(await scrolled(page)).toEqual([0, 0]);
     const before = await pagePointAt(page, ...at);
     await pinch(page, at, -22.5, 8);
@@ -347,6 +354,52 @@ test.describe('a pinch on the trackpad', () => {
     const under = await pagePointAt(page, ...at);
     expect(Math.abs(under[0] - before[0]) * scale).toBeLessThan(1.01);
     expect(Math.abs(under[1] - before[1]) * scale).toBeLessThan(1.01);
+  });
+
+  test('made before the page has been laid out in a window that has just changed size, is about what is under the pointer on screen', async ({ page }) => {
+    // The page is told of its area's new size a moment after the size changes. Here that moment is held until let go.
+    await page.addInitScript(() => {
+      const held: Array<() => void> = [];
+      const hold = {
+        on: false,
+        letGo: () => {
+          hold.on = false;
+          held.splice(0).forEach((tell) => tell());
+        },
+      };
+      (window as unknown as { __resizes: typeof hold }).__resizes = hold;
+      window.ResizeObserver = class extends ResizeObserver {
+        constructor(told: ResizeObserverCallback) {
+          super((entries, observer) => (hold.on ? void held.push(() => told(entries, observer)) : told(entries, observer)));
+        }
+      };
+    });
+    await openTheLesson(page);
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await zoomTo(page, 33);
+    const [x, y] = await middleOfArea(page);
+    const at: [number, number] = [Math.round(x), Math.round(y)];
+    await pinch(page, at, 22.5, 2);
+    await expect(percent(page)).toHaveText('25%');
+
+    await page.evaluate(() => ((window as unknown as { __resizes: { on: boolean } }).__resizes.on = true));
+    // A little narrower: the middle of the area moves by less than the first turn of the pinch has ground to scroll over.
+    await page.setViewportSize({ width: 1220, height: 720 });
+    await expect.poll(async () => (await middleOfArea(page))[0]).toBeLessThan(x - 20);
+    // Not laid out afresh yet: the ground is still as wide as the area was.
+    expect(await viewport(page).evaluate((area) => area.scrollWidth - area.clientWidth)).toBeGreaterThan(50);
+    const before = await pagePointAt(page, ...at);
+    await pinch(page, at, -22.5, 3);
+    await expect(percent(page)).toHaveText('49%');
+    const scale = await scaleNow(page);
+    const under = await pagePointAt(page, ...at);
+    // Across, where every turn has ground to scroll over. Down the first has none, and what was there is let go by.
+    expect(Math.abs(under[0] - before[0]) * scale).toBeLessThan(1.01);
+    // And being told of the new size afterwards moves nothing: the page was laid out in it by the pinch.
+    await page.evaluate(() => (window as unknown as { __resizes: { on: boolean; letGo(): void } }).__resizes.letGo());
+    const told = await pagePointAt(page, ...at);
+    expect(Math.abs(told[0] - before[0]) * scale).toBeLessThan(1.01);
   });
 
   test('about a pointer off the page keeps the grey under it where it is', async ({ page }) => {
