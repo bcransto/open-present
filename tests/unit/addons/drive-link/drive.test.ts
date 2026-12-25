@@ -55,7 +55,8 @@ describe('fetching what is in a Drive file', () => {
 });
 
 describe('saving over a Drive file', () => {
-  const file = { id: 'file-1', mimeType: 'application/octet-stream' };
+  // Not the kind a lesson is made as, so that what is sent is seen to be the file's own kind and not that one.
+  const file = { id: 'file-1', mimeType: 'application/zip' };
 
   it('asks Drive where to send it, sends it there, and gives the file as it is now', async () => {
     const drive = driveSaying(answer(200, {}, { Location: 'https://upload.example/session-1' }), answer(200, { ...CELLS, headRevisionId: 'rev-2' }));
@@ -67,14 +68,17 @@ describe('saving over a Drive file', () => {
     expect(start!.headers['X-Upload-Content-Length']).toBe('4');
     expect(start!.body).toBeUndefined();
     expect(sent).toMatchObject({ url: 'https://upload.example/session-1', method: 'PUT', body: BYTES });
-    expect(sent!.headers['Content-Type']).toBe('application/octet-stream');
+    // As the kind Drive took the file for, said at both steps, so that the file stays what it was.
+    expect(start!.headers['X-Upload-Content-Type']).toBe('application/zip');
+    expect(sent!.headers['Content-Type']).toBe('application/zip');
   });
 
-  it('sends it in one asking when Drive gives nowhere to send it', async () => {
+  it('sends it in one asking when Drive gives nowhere to send it, as the kind Drive took the file for', async () => {
     const drive = driveSaying(answer(200), answer(200, CELLS));
     expect(await replace(file, BYTES, 'token', drive.fetch)).toMatchObject({ kind: 'saved' });
     expect(drive.asked[1]).toMatchObject({ method: 'PATCH', body: BYTES });
     expect(drive.asked[1]!.url).toContain('uploadType=media');
+    expect(drive.asked[1]!.headers['Content-Type']).toBe('application/zip');
   });
 
   it('says when Drive would not take it, at either step', async () => {
