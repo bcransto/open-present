@@ -989,6 +989,45 @@ test.describe('File > Save to Google Drive', () => {
   });
 });
 
+test.describe('the Google Drive add-on turned off while Drive is answering', () => {
+  test('as a lesson is opened, does not open it when the answer comes', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await fileMenu(page, 'New Lesson');
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+
+    standIn.choose = () => id;
+    google.misbehave('about', { slow: 1500 });
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect(notice(page)).toHaveText('Opening the lesson from Google Drive…');
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect.poll(() => google.count('about')).toBe(2);
+    await page.waitForTimeout(1800);
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    expect(google.count('media')).toBe(1);
+    expect(search(page)).toBe('');
+  });
+
+  test('as a lesson is made in Drive, does not take the window’s lesson for that file when the answer comes', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    asked.answers.push('Forces');
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'Friction');
+
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText('Saving “Forces.op” to Google Drive…');
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect.poll(() => google.named('Forces.op', science).length, { timeout: 5000 }).toBe(1);
+    await page.waitForTimeout(300);
+    // The file is in Drive, and the window's lesson is not said to be saved, nor to be that file's.
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(search(page)).toBe('');
+  });
+});
+
 test.describe('the Google Drive add-on turned off', () => {
   test('takes its items out of the File menu, and Save asks for a file on this Mac again', async ({ page }) => {
     await appWithDriveOn(page);
