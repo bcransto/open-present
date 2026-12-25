@@ -2,7 +2,6 @@
  * Keeping the window's lesson as a new file in Drive.
  */
 
-import { NOT_OF_KEEPING } from '../../saving/rule';
 import { fileNameFor, withoutLessonExtension } from '../../model';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { KeepNew } from '../../ui/elsewhere';
@@ -11,7 +10,7 @@ import { create } from './drive';
 import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
-import { SAVE_AS, WORDS, madeNotKept, saySaved, tell } from './telling';
+import { SAVE_AS, WORDS, madeNotKept, sayOfDrive, saySaved, tell } from './telling';
 
 /**
  * Gives what asks the teacher where a lesson is to be kept as a new file in Drive: what to call it, and in
@@ -38,7 +37,7 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
       return {
         name,
         make: async (bytes) => {
-          session.showNotice(`Saving “${name}” to Google Drive…`, NOT_OF_KEEPING);
+          sayOfDrive(session, `Saving “${name}” to Google Drive…`);
           const made = await create(name, folder.id, bytes, token, drive);
           // The page goes to Google, and the save is made anew when it is back. If it cannot go, the save has failed.
           if (made.kind === 'signed-out' && !stopped() && (await lesson.signInThen('save'))) return new Promise<never>(() => {});

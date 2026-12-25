@@ -13,7 +13,6 @@
  * asked before someone else's saving is replaced.
  */
 
-import { NOT_OF_KEEPING } from '../../saving/rule';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere, KeptElsewhere, Saved } from '../../ui/elsewhere';
 import { about, contentHash, replace } from './drive';
@@ -22,7 +21,7 @@ import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
 import { fileSaid, saying, sentSaid } from './said';
-import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, WORDS, saySaved, tell } from './telling';
+import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, WORDS, sayOfDrive, saySaved, tell } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** How long, in milliseconds, the browser is given to store the lesson, whatever is waiting for it to be stored: `#stored`. */
@@ -186,9 +185,12 @@ export class LessonInDrive {
    * @returns false if the page stays, because the lesson's changes would be lost
    */
   async leaveToSignIn(driveId: string, then?: Then): Promise<boolean> {
-    const { session, tab } = this.#given;
-    if (session.isDirty && !(await this.#stored())) {
-      session.showNotice(`You need to sign in to Google, and this browser cannot hold “${session.name}” while you do. ${SAVE_AS}`, NOT_OF_KEEPING);
+    const { session, tab, stopped } = this.#given;
+    const held = !session.isDirty || (await this.#stored());
+    // Turned off while the lesson was being stored, the add-on sends the page nowhere and says nothing.
+    if (stopped()) return false;
+    if (!held) {
+      sayOfDrive(session, `You need to sign in to Google, and this browser cannot hold “${session.name}” while you do. ${SAVE_AS}`);
       return false;
     }
     forgetToken(tab);

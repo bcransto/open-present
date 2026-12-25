@@ -110,6 +110,10 @@ export interface FakeLesson extends WindowLesson {
   readonly notices: string[];
   /** For each notice shown, in order, what it was said to say of where the lesson is kept or of what Save will do. `null` if it was said to say nothing of that. */
   readonly noticesAbout: Array<OfKeeping<object> | null>;
+  /** For each notice shown, in order, whom it was said to be so only while there, or `null`. */
+  readonly noticesBy: Array<object | null>;
+  /** Each that said it was there no longer, in order. */
+  readonly gone: object[];
   /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when the lesson in it was marked as saved, `kept` when it was kept in a new place. */
   readonly done: string[];
   /** Resolves when the save last asked for with `save` or `saveNew` has ended, and been taken in. */
@@ -147,11 +151,17 @@ export function fakeLesson(): FakeLesson {
     typing: false,
     notices: [],
     noticesAbout: [],
+    noticesBy: [],
+    gone: [],
     done: [],
     saving: Promise.resolve(),
-    showNotice: (message, of) => {
+    showNotice: (message, of, by) => {
       lesson.notices.push(message);
       lesson.noticesAbout.push(of === NOT_OF_KEEPING ? null : of);
+      lesson.noticesBy.push(by ?? null);
+    },
+    noLongerThere: (who) => {
+      lesson.gone.push(who);
     },
     dismissNotice: () => {},
     open: (_file, source) => {

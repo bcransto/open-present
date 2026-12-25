@@ -1221,6 +1221,25 @@ test.describe("an Epson projector's pens, with more than one lesson open", () =>
     await expect(ink(page)).toHaveCount(1);
   });
 
+  test('say what to choose in the File menu only while that is in the menu: turned off, the words go', async ({ page }) => {
+    await page.evaluate(() => {
+      localStorage.setItem('projector.unnamed', '1');
+      sessionStorage.setItem('projector.onOwnDisplay', '1');
+    });
+    await page.reload();
+    await expect(sheet(page)).toBeVisible();
+    await ready(page);
+    await page.keyboard.press('b');
+    await penStroke(page, 1, [100, 200], [300, 200]);
+    await expect(page.getByText(/None of the displays says it is the projector/)).toBeVisible();
+    // A real mouse is let through to the menu only a moment after a pen was heard of.
+    // Fixed wait (app clock): the app lets the real mouse through only so long after a pen was heard of, in real time. Sooner than that, the click on the menu fails with the app not at fault.
+    await page.waitForTimeout(200);
+    await page.getByRole('button', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
+    await expect(page.getByText(/None of the displays says it is the projector/)).toHaveCount(0);
+  });
+
   test('say so when the projector cannot be told from another display just like it', async ({ page }) => {
     await page.evaluate(() => {
       localStorage.setItem('projector.unnamed', '1');

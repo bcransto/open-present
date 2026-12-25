@@ -55,11 +55,14 @@ export type Step =
   | { a: 'take-up' }
   | { a: 'dismiss' }
   /**
-   * The teacher is told something that is no word of a save that failed: plain words, or one of the things an
-   * add-on says of where the lesson is kept (`Said`). Each of those is said only when it is so, as an add-on
+   * The teacher is told something that is no word of a save that failed: plain words, words that are so only
+   * while whoever says them is there (`while-there`), or one of the things an add-on says of where the lesson
+   * is kept (`Said`). Each of those is said only when it is so, as an add-on
    * says it: at any other time the step is nothing.
    */
-  | { a: 'say'; how: 'plain' | Said }
+  | { a: 'say'; how: 'plain' | 'while-there' | Said }
+  /** Whoever said words that are so only while it is there, as an add-on, is there no longer. */
+  | { a: 'sayer-gone' }
   /** Time passes: every write to a file on this Mac that is under way has by now been long enough to be said to be slow. */
   | { a: 'wait' }
   /** The window is reloaded. Whatever was being written lands or is lost, and no one is told. */
@@ -146,7 +149,9 @@ export interface Window {
   takeUp(place: Place): void;
   dismiss(): void;
   /** The teacher is told something, as an add-on tells it, with what it is said to be of. */
-  say(text: string, of: OfKeeping<Place> | typeof NOT_OF_KEEPING): void;
+  say(text: string, of: OfKeeping<Place> | typeof NOT_OF_KEEPING, whileThere?: boolean): void;
+  /** Whoever said words that are so only while it is there is there no longer. */
+  sayerGone(): void;
   /** A write is taking long: for a window that is told so. */
   slow?(write: number, message: string, advice: string): void;
   /** Long enough passes for a write to be taking long: for a window that keeps the time itself. */
@@ -172,6 +177,9 @@ export interface Asked {
   /** @param at for a window that writes real files: the point the lesson that was written stands at, read from what was written */
   write(token: number, place: Place, lesson: Lesson, at?: number): void;
 }
+
+/** Whoever says words that are so only while it is there, as the rule is told of it. */
+const SAYER = { an: 'add-on' };
 
 /** A window that does what the rule says, and nothing else. */
 export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked: Asked): Window {
@@ -224,7 +232,8 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
       carryOut(rule.on({ is: 'taken-up', place }));
     },
     dismiss: () => carryOut(rule.on({ is: 'dismissed' })),
-    say: (text, of) => carryOut(rule.on({ is: 'told', text, of })),
+    say: (text, of, whileThere) => carryOut(rule.on({ is: 'told', text, of, by: whileThere ? SAYER : undefined })),
+    sayerGone: () => carryOut(rule.on({ is: 'sayer-gone', by: SAYER })),
     changed: () => carryOut(rule.on({ is: 'changed' })),
     slow: (write, message, advice) => carryOut(rule.on({ is: 'slow', write, message, advice })),
     reload: () => {
@@ -263,6 +272,7 @@ const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? plac
 const ADVICE = 'Use Save As to save a copy somewhere else.';
 const CANNOT_ASK = 'The Save window could not be shown, so that save was not made.';
 const PLAIN = 'What is on the clipboard cannot be pasted.';
+const WHILE_THERE = 'The add-on is opening a lesson.';
 /** What a place is called in words for the teacher. */
 function nameOf(place: Place): string {
   return typeof place === 'string' ? place : place.as;
@@ -310,6 +320,8 @@ export async function play(
     text: string;
     failed: { lesson: Lesson; place: Place | null; at: number } | null;
     slow?: WriteMade;
+    /** True for words that are so only while whoever said them is there. */
+    whileThere?: boolean;
     says?: { kept: Place | null } | { notKept: Place } | { notSavedIn: Place; since: number };
     saveTo?: Place;
   } | null = null;
@@ -590,10 +602,18 @@ export async function play(
         said = { text: PLAIN, failed: null };
         return window.say(PLAIN, NOT_OF_KEEPING);
       }
+      if (each.how === 'while-there') {
+        said = { text: WHILE_THERE, failed: null, whileThere: true };
+        return window.say(WHILE_THERE, NOT_OF_KEEPING, true);
+      }
       if (saying === null) return;
       const told = words[each.how](lesson.name, saying.of);
       said = { text: told.text, failed: null, says: saying.says, saveTo: saying.saveTo };
       window.say(told.text, told.of);
+    } else if (each.a === 'sayer-gone') {
+      // P6: words that were so only while whoever said them was there go with it, and nothing else does.
+      if (said?.whileThere) unsay();
+      window.sayerGone();
     } else if (each.a === 'wait') {
       // P8: each is said to be taking long, the one begun last being what is then showing, with what can be done only while its lesson is in the window.
       const long = writes.filter((write) => write.endedAt === null && !write.slow && onThisMac(write.place));

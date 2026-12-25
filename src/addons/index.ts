@@ -43,6 +43,7 @@ type AddonSession = Pick<
   // Telling the teacher.
   | 'showNotice'
   | 'dismissNotice'
+  | 'noLongerThere'
   // The lesson, and where it is kept: for an add-on that keeps lessons somewhere of its own.
   | 'name'
   | 'isDirty'

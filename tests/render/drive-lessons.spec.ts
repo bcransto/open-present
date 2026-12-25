@@ -362,6 +362,23 @@ test.describe('opening a lesson from Google Drive', () => {
     await expect(lessonName(page)).toHaveText('Untitled Lesson');
   });
 
+  test('that Drive is slow to answer is said to be opening only while it is: with the add-on turned off, the words go, and nothing is opened when Drive answers', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    let answer = (): void => {};
+    google.misbehave('about', { held: () => new Promise<void>((letGo) => (answer = letGo)) });
+    await page.goto(link(id));
+    await expect(notice(page)).toHaveText('Opening the lesson from Google Drive…');
+    await expect.poll(() => google.count('about')).toBe(1);
+
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect(notice(page)).toHaveCount(0);
+    answer();
+    await expect.poll(() => google.count('about')).toBe(1);
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await expect(notice(page)).toHaveCount(0);
+    expect(google.count('media')).toBe(0);
+  });
+
   test('when Drive fails, refuses or cannot be reached says which, in Drive’s words, and leaves the window as it was', async ({ page }) => {
     const id = inDrive('Cells.op');
     google.misbehave('about', { status: 500 });
@@ -424,6 +441,29 @@ test.describe('opening a lesson from Google Drive', () => {
     await expect(lessonState(page)).toHaveCount(0);
     // Kept in a file on this Mac, the lesson is not said to be kept nowhere, nor Save to be going to make a new file of it.
     await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('not opened says how to open it only while it can be opened so: with the add-on turned off, the item is out of the File menu and the words go', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    questions(page);
+    for (const keptOnThisMac of [false, true]) {
+      await page.goto('./');
+      await addText(page, 200, 300, 'Not saved yet');
+      if (keptOnThisMac) {
+        await page.keyboard.press('Meta+Shift+s');
+        await expect(lessonState(page)).toHaveCount(0);
+        await addText(page, 200, 400, 'Nor this');
+      }
+      await changesStored(page);
+      await page.goto(link(id));
+      await expect(notice(page)).toContainText('To open it, choose File > Open Linked Lesson, or open its link again.');
+
+      await fileMenu(page, 'Turn Off Google Drive');
+      await expect(notice(page)).toHaveCount(0);
+      await page.getByRole('button', { name: 'File' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Open Linked Lesson' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+    }
   });
 
   test('left waiting, is still offered once the lesson in the window is saved on this Mac, and is then opened with no question', async ({ page }) => {

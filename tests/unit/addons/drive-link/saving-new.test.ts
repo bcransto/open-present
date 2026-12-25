@@ -56,6 +56,7 @@ describe('a lesson saved as a new file in Drive', () => {
     expect(asked).toEqual([]);
     // As a save that failed, which a save that then works takes away: not as words of the add-on's own, which would stay.
     expect(all.session.notices).toEqual(['Google’s window for choosing in Drive could not be fetched. Check the network, and try again.']);
+    expect(all.session.noticesBy).toEqual([]);
 
     all.tab.answers.push('Plants');
     all.choosing.chooseFolder = async () => {

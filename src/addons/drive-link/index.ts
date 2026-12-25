@@ -41,7 +41,6 @@
  * does what the page was started for.
  */
 
-import { NOT_OF_KEEPING } from '../../saving/rule';
 import type { Addon } from '..';
 import type { Fetch } from './drive';
 import type { Given } from './given';
@@ -52,7 +51,7 @@ import { Opening } from './opening';
 import { chooseFolder, chooseLesson } from './picker';
 import { newFileInDrive } from './saving-new';
 import { settingsPlace } from './settings-place';
-import { SAVE_TO_DRIVE, WORDS, tell } from './telling';
+import { SAVE_TO_DRIVE, WHILE_ON, WORDS, sayOfDrive, tell } from './telling';
 import { thisTab as tab } from './this-tab';
 import { showInAddress, started } from './trip';
 
@@ -96,7 +95,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
       // Signed in, the settings are matched, if this Mac keeps them in Drive; said as a notice when the teacher asked.
       const matched = await settingsKept.signedIn(then === 'settings');
       if (stopped) return;
-      if (then === 'settings' && matched) session.showNotice(matched, NOT_OF_KEEPING);
+      if (then === 'settings' && matched) sayOfDrive(session, matched);
       if (then === 'open') await opening.chosen();
       else if (then === 'save') session.saveNew();
     })();
@@ -104,7 +103,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     if (returned.driveId) lesson.offerSignInAgain(returned.driveId);
     // The lesson is the Drive file's still, with its changes, so Save can be pressed again: that is so only while it is.
     if (then === 'save-over' && has(returned.driveId) && session.elsewhere) tell(session, WORDS.notSignedInSoNotSaved(session.elsewhere, returned.error));
-    else session.showNotice(`You were not signed in to Google (${returned.error}), so Google Drive cannot be used.`, NOT_OF_KEEPING);
+    else sayOfDrive(session, `You were not signed in to Google (${returned.error}), so Google Drive cannot be used.`);
   } else if (asked) {
     if (asked.kind === 'file') {
       // Drive says who chose the file, so that Google signs in that account where there are several.
@@ -112,13 +111,13 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
       showInAddress(tab, asked.id);
       if (!has(asked.id)) opening.start(asked.id);
     } else if (asked.kind === 'not-an-id') {
-      session.showNotice(`This link’s drive_id, “${asked.given}”, is not a Google Drive file’s ID.`, NOT_OF_KEEPING);
+      sayOfDrive(session, `This link’s drive_id, “${asked.given}”, is not a Google Drive file’s ID.`);
     } else if (asked.kind === 'new') {
       showInAddress(tab, null);
-      session.showNotice('A new lesson cannot be started from Google Drive yet. Make it here, save it on this Mac, and put the file in Google Drive.', NOT_OF_KEEPING);
+      sayOfDrive(session, 'A new lesson cannot be started from Google Drive yet. Make it here, save it on this Mac, and put the file in Google Drive.');
     } else if (asked.kind === 'not-understood') {
       showInAddress(tab, null);
-      session.showNotice('Google Drive opened OpenPresent without saying which lesson to open.', NOT_OF_KEEPING);
+      sayOfDrive(session, 'Google Drive opened OpenPresent without saying which lesson to open.');
     }
   }
 
@@ -126,6 +125,8 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     // Turned off, the add-on keeps no lesson, and leaves nothing that names one's Drive file.
     lesson.letGo();
     stopped = true;
+    // What it said that was so only while it was on goes: what it was doing is given up, and its items are out of the menu.
+    session.noLongerThere(WHILE_ON);
     if (session.keepNew === keepNew) session.offerToKeepNew(null);
     stopWatching();
   };

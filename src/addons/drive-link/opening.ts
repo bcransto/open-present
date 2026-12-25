@@ -3,14 +3,13 @@
  * window, with the items the File menu is given when a lesson could not be opened at once.
  */
 
-import { NOT_OF_KEEPING } from '../../saving/rule';
 import { LessonFormatError, readLessonFile } from '../../format';
 import { isLessonFileName } from '../../model';
 import { about, contents } from './drive';
 import type { Given } from './given';
 import { forgetToken, keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
-import { SIGN_IN_AGAIN, TO_OPEN, WORDS, say, tell } from './telling';
+import { SIGN_IN_AGAIN, TO_OPEN, WORDS, say, sayOfDrive, tell } from './telling';
 import { showInAddress } from './trip';
 
 const NOT_FOUND = `Google Drive has no file for this link that you can open. It may not be shared with you. ${SIGN_IN_AGAIN}`;
@@ -42,7 +41,8 @@ export class Opening {
       const chosen = await choosing.chooseLesson(token);
       if (chosen && !stopped()) await this.fromDrive(chosen.id, token, false);
     } catch (error) {
-      say(session, error, 'The lesson could not be opened from Google Drive.');
+      // Turned off meanwhile, the add-on says nothing more.
+      if (!stopped()) say(session, error, 'The lesson could not be opened from Google Drive.');
     }
   }
 
@@ -77,14 +77,14 @@ export class Opening {
    */
   async fromDrive(driveId: string, token: string, justSignedIn: boolean, chosen = false): Promise<void> {
     const { session, tab, drive, choosing, stopped } = this.#given;
-    session.showNotice('Opening the lesson from Google Drive…', NOT_OF_KEEPING);
+    sayOfDrive(session, 'Opening the lesson from Google Drive…');
     const found = await about(driveId, token, drive);
     if (stopped()) return;
     if (found.kind === 'signed-out') {
       // A token just had from Google that does not work will not work the next time either.
       if (justSignedIn) {
         forgetToken(tab);
-        session.showNotice('Google signed you in, but Drive would not take it. Try opening the lesson again.', NOT_OF_KEEPING);
+        sayOfDrive(session, 'Google signed you in, but Drive would not take it. Try opening the lesson again.');
       } else {
         await this.#lesson.leaveToSignIn(driveId);
       }
@@ -93,7 +93,7 @@ export class Opening {
     if (found.kind === 'not-found') {
       // The app may open only what the teacher has opened with it. Choosing the lesson in Google's window is such an opening.
       if (!chosen) {
-        session.showNotice('To open this lesson, choose it in the window from Google Drive.', NOT_OF_KEEPING);
+        sayOfDrive(session, 'To open this lesson, choose it in the window from Google Drive.');
         const picked = await choosing.chooseLesson(token, driveId).catch((error: unknown) => {
           console.warn('Google’s window for choosing in Drive could not be shown.', error);
           return null;
@@ -102,20 +102,20 @@ export class Opening {
         if (picked) return this.fromDrive(picked.id, token, justSignedIn, true);
       }
       this.#lesson.offerSignInAgain(driveId);
-      session.showNotice(NOT_FOUND, NOT_OF_KEEPING);
+      sayOfDrive(session, NOT_FOUND);
       return;
     }
     if (found.kind === 'failed') {
-      session.showNotice(`The lesson could not be opened from Google Drive: ${found.message}`, NOT_OF_KEEPING);
+      sayOfDrive(session, `The lesson could not be opened from Google Drive: ${found.message}`);
       return;
     }
     const { file } = found;
     if (file.trashed) {
-      session.showNotice(`“${file.name}” is in the trash in Google Drive. Restore it in Drive to open it here.`, NOT_OF_KEEPING);
+      sayOfDrive(session, `“${file.name}” is in the trash in Google Drive. Restore it in Drive to open it here.`);
       return;
     }
     if (!isLessonFileName(file.name)) {
-      session.showNotice(`“${file.name}” is not an OpenPresent lesson.`, NOT_OF_KEEPING);
+      sayOfDrive(session, `“${file.name}” is not an OpenPresent lesson.`);
       return;
     }
 
@@ -128,7 +128,7 @@ export class Opening {
     const got = await contents(driveId, token, drive);
     if (stopped()) return;
     if (got.kind !== 'bytes') {
-      session.showNotice(got.kind === 'failed' ? `“${file.name}” could not be opened from Google Drive: ${got.message}` : NOT_FOUND, NOT_OF_KEEPING);
+      sayOfDrive(session, got.kind === 'failed' ? `“${file.name}” could not be opened from Google Drive: ${got.message}` : NOT_FOUND);
       return;
     }
     try {
@@ -141,15 +141,15 @@ export class Opening {
         // A lesson kept nowhere is not the one that was asked for, whatever the teacher expected: what Save will do with it is said.
         const keptNowhere = !session.file && !session.elsewhere;
         if (keptNowhere) tell(session, WORDS.notOpenedOverKeptNowhere(file.name));
-        else session.showNotice(`“${file.name}” was not opened. ${TO_OPEN}`, NOT_OF_KEEPING);
+        else sayOfDrive(session, `“${file.name}” was not opened. ${TO_OPEN}`);
         return;
       }
       session.open(opened, { elsewhere: this.#lesson.keptIn(file), readOnly: opened.readOnly });
       showInAddress(tab, driveId);
-      if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '), NOT_OF_KEEPING);
+      if (opened.warnings.length > 0) sayOfDrive(session, opened.warnings.join(' '));
     } catch (error) {
       if (!(error instanceof LessonFormatError)) console.error(error);
-      session.showNotice(error instanceof LessonFormatError ? `${file.name}: ${error.message}` : `“${file.name}” could not be opened.`, NOT_OF_KEEPING);
+      sayOfDrive(session, error instanceof LessonFormatError ? `${file.name}: ${error.message}` : `“${file.name}” could not be opened.`);
     }
   }
 }

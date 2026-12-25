@@ -1431,9 +1431,16 @@ export class Session implements Workspace {
    * @param of what the words say of where the lesson is kept, or of what Save will do with it, with the place
    *   they say it of as the session has it (`file`, `elsewhere`, or an add-on's place); or `NOT_OF_KEEPING`.
    *   Words that say something of it are taken away when that is so no longer.
+   * @param by for words that are so only while whoever says them is there, as an add-on's that name its own
+   *   menu: that one, which says `noLongerThere` of itself when it goes
    */
-  showNotice(message: string, of: OfKeeping<object> | typeof NOT_OF_KEEPING): void {
-    this.#carryOut(this.#saving.on({ is: 'told', text: message, of: of as OfKeeping<Place> | typeof NOT_OF_KEEPING }));
+  showNotice(message: string, of: OfKeeping<object> | typeof NOT_OF_KEEPING, by?: object): void {
+    this.#carryOut(this.#saving.on({ is: 'told', text: message, of: of as OfKeeping<Place> | typeof NOT_OF_KEEPING, by }));
+  }
+
+  /** Takes away what is showing if it was said to be so only while this one is there: for an add-on as it is turned off. */
+  noLongerThere(who: object): void {
+    this.#carryOut(this.#saving.on({ is: 'sayer-gone', by: who }));
   }
 
   dismissNotice(): void {

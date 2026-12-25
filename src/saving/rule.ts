@@ -82,6 +82,9 @@
  *     in it: one pressed before the words were said takes them away if it makes them not so, and one pressed
  *     after leaves them if it does not. Words of the first three kinds are also taken away, so or not, when
  *     the lesson is changed, since by then the teacher has read them and gone on.
+ *     Words can also be said to be so only while whoever said them is there, as an add-on's that name its
+ *     own menu, or say that it is doing something. They are taken away when that one says it is there no
+ *     longer, whatever else they say.
  *
  * P7. One place reached twice is one place. That is the caller's to make so, by the key it gives: a file on
  *     this Mac by asking the browser whether two handles are one file, an add-on's place by whatever names it
@@ -147,8 +150,13 @@ type Happened<Lesson, Place, Point> =
   /** An add-on that kept the lesson in a place keeps it no longer, or takes up a lesson that says it is kept there. */
   | { is: 'let-go'; place: Place }
   | { is: 'taken-up'; place: Place }
-  /** The teacher was told something, which is said to be of where the lesson is kept, or not (P6). */
-  | { is: 'told'; text: string; of: OfKeeping<Place> | typeof NOT_OF_KEEPING }
+  /**
+   * The teacher was told something, which is said to be of where the lesson is kept, or not (P6). `by` is for
+   * words that are so only while whoever said them is there: that one, as it will be named when it goes.
+   */
+  | { is: 'told'; text: string; of: OfKeeping<Place> | typeof NOT_OF_KEEPING; by?: unknown }
+  /** Whoever said words that are so only while it is there is there no longer, as an add-on that was turned off. */
+  | { is: 'sayer-gone'; by: unknown }
   /** The lesson in the window was changed, or a change to it was undone. */
   | { is: 'changed' }
   | { is: 'dismissed' };
@@ -223,10 +231,11 @@ export class Saving<Lesson, Place, Point> {
   /**
    * What the teacher is told, and what takes it away: a save that works, of the kinds `failed` and `saveTo` say;
    * the end of the write that `slow` says is taking long; or for words that say where the lesson is kept
-   * (`says`), whatever makes that not so, and any change to the lesson. `after` is the number of the latest
+   * (`says`), whatever makes that not so, and any change to the lesson. Words that are so only while whoever
+   * said them is there (`by`) are taken away when that one goes. `after` is the number of the latest
    * press made when the words were said: a press of a greater number was made after them.
    */
-  #notice: { text: string; after: PressNumber; failed?: { place: Place | null }; saveTo?: Place; slow?: WriteNumber; says?: { kept: Place | null } | { notKept: Place } | { notSavedIn: Place } } | null = null;
+  #notice: { text: string; after: PressNumber; failed?: { place: Place | null }; saveTo?: Place; slow?: WriteNumber; by?: unknown; says?: { kept: Place | null } | { notKept: Place } | { notSavedIn: Place } } | null = null;
 
   /** @param lesson the lesson in the window, kept in this place or nowhere */
   constructor(lesson: Lesson, kept: Place | null) {
@@ -286,9 +295,11 @@ export class Saving<Lesson, Place, Point> {
       }
       case 'told': {
         const { of } = happened;
-        this.#notice = { text: happened.text, after: this.#presses, ...(of === NOT_OF_KEEPING ? {} : 'saveTo' in of ? { saveTo: of.saveTo } : { says: of }) };
+        this.#notice = { text: happened.text, after: this.#presses, by: happened.by, ...(of === NOT_OF_KEEPING ? {} : 'saveTo' in of ? { saveTo: of.saveTo } : { says: of }) };
         return [{ do: 'notice', text: happened.text }];
       }
+      case 'sayer-gone':
+        return this.#notice?.by !== undefined && this.#notice.by === happened.by ? this.#say(null) : [];
       case 'changed': {
         const says = this.#notice?.says;
         // That the lesson has not been saved in a place is no less so for a change, and is what the teacher needs to know until it is saved.

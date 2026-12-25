@@ -55,6 +55,9 @@ const WHICH_DISPLAY =
 const UNPLACED =
   'The Epson pens are there, but Chrome has not been allowed to see where the displays are, so the pens cannot be placed. Choose File > Connect Epson Pens, and allow it.';
 
+/** Whom the add-on's words are said by: they are so only while it is on, and go as it is turned off. */
+const WHILE_ON = { addon: 'epson-pens' };
+
 const epsonPens: Addon = ({ session, screen, addFileMenuItem, addSettings, settingValue }) => {
   // What the button does is the teacher's to choose, on the Settings screen, for as long as the pens are on.
   addSettings(PEN_SETTINGS_LISTED);
@@ -154,15 +157,15 @@ const epsonPens: Addon = ({ session, screen, addFileMenuItem, addSettings, setti
       clickedIn = mode;
       waitForClick();
     },
-    unplaced: () => session.showNotice(UNPLACED, NOT_OF_KEEPING),
-    whichDisplay: () => session.showNotice(WHICH_DISPLAY, NOT_OF_KEEPING),
+    unplaced: () => session.showNotice(UNPLACED, NOT_OF_KEEPING, WHILE_ON),
+    whichDisplay: () => session.showNotice(WHICH_DISPLAY, NOT_OF_KEEPING, WHILE_ON),
     onPage: screen.onPage,
     closeMenusOutside: screen.closeMenusOutside,
   });
 
   addFileMenuItem({
     label: 'Connect Epson Pens…',
-    run: async () => session.showNotice(CONNECTED[await pens.connect()], NOT_OF_KEEPING),
+    run: async () => session.showNotice(CONNECTED[await pens.connect()], NOT_OF_KEEPING, WHILE_ON),
   });
 
   // A press of the real mouse, trackpad or a finger is the hand's, and draws
@@ -177,6 +180,8 @@ const epsonPens: Addon = ({ session, screen, addFileMenuItem, addSettings, setti
   void pens.start();
 
   return () => {
+    // What was said of the pens names this add-on's item in the File menu, which goes with it.
+    session.noLongerThere(WHILE_ON);
     pens.stop();
     clicks.lose();
     waitForClick();

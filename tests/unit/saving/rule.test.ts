@@ -267,6 +267,23 @@ describe('what the rule of saving says is to be done', () => {
     expect(other.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'unsaved' }, { do: 'store' }]);
   });
 
+  it('for words that are so only while whoever said them is there: take them away when that one goes, whatever else they say; leave them when another goes; and leave other words', () => {
+    const rule = new Saving<string, string, number>('Cells', null);
+    const addon = { an: 'add-on' };
+    rule.on({ is: 'told', text: 'Opening the lesson…', of: NOT_OF_KEEPING, by: addon });
+    expect(rule.on({ is: 'sayer-gone', by: { another: 'add-on' } })).toEqual([]);
+    expect(rule.on({ is: 'sayer-gone', by: addon })).toEqual([gone]);
+    // Words on where the lesson is kept that also name the add-on's menu go with it, though the lesson is kept nowhere still.
+    rule.on({ ...told('kept-nowhere', 'Drive:1'), by: addon });
+    expect(rule.on({ is: 'sayer-gone', by: addon })).toEqual([gone]);
+    rule.on({ is: 'told', text: 'What is on the clipboard cannot be pasted.', of: NOT_OF_KEEPING });
+    expect(rule.on({ is: 'sayer-gone', by: addon })).toEqual([]);
+    // A notice that a save failed is not the add-on's to take away.
+    rule.on({ is: 'pressed', what: 'save-as', at: 0 });
+    rule.on({ is: 'not-chosen', press: 1, message: 'The Save window could not be shown.' });
+    expect(rule.on({ is: 'sayer-gone', by: addon })).toEqual([]);
+  });
+
   it('for a lesson let go by the add-on that kept it: it is not saved; and taken up again in a place where nothing this window wrote was of this lesson: nothing more', () => {
     const rule = new Saving<string, string, number>('Cells', 'Drive:1');
     rule.on({ is: 'pressed', what: 'save', at: 0 });

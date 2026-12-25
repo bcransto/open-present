@@ -30,10 +30,19 @@ export const SAVE_TO_DRIVE = 'Save to Google Drive…';
 /** What a teacher can do with a lesson whose Drive file is in the trash: it ends each notice that says so of a save. */
 export const OUT_OF_TRASH = `choose File > ${SAVE_TO_DRIVE} to keep this lesson as a new file.`;
 
+/**
+ * Whom the add-on's words are said by, where they are so only while it is on: words that name its items in
+ * the File menu, or say that it is doing something. As it is turned off it says it is there no longer, and
+ * such words go (`Session.noLongerThere`).
+ */
+export const WHILE_ON = { addon: 'drive-link' };
+
 /** Words for the teacher, with what they say of where the lesson is kept or of what Save will do with it. */
 export interface Told {
   readonly text: string;
   readonly of: OfKeeping<object>;
+  /** True for words that are also so only while the add-on is on. */
+  readonly whileOn?: true;
 }
 
 /** A file was made of the lesson, and the lesson is not kept in it. */
@@ -70,6 +79,8 @@ export const WORDS = {
   notOpenedOverKeptNowhere: (asked: string): Told => ({
     text: `“${asked}” was not opened. The lesson in this window is kept nowhere yet: Save will keep it as a new file. ${TO_OPEN}`,
     of: { kept: null },
+    // They name the add-on's item in the File menu.
+    whileOn: true,
   }),
   /** The lesson is its Drive file's, with work another window left that was never saved there. */
   leftByAnotherWindow: (place: Elsewhere): Told => ({
@@ -85,7 +96,16 @@ export const WORDS = {
 
 /** Tells the teacher something of where the lesson is kept, or of what Save will do with it. */
 export function tell(session: WindowLesson, told: Told): void {
-  session.showNotice(told.text, told.of);
+  session.showNotice(told.text, told.of, told.whileOn ? WHILE_ON : undefined);
+}
+
+/**
+ * Tells the teacher something of Drive, of a lesson that was asked for, or of what the add-on is doing: words
+ * that say nothing of where the lesson in the window is kept. They go when the add-on is turned off, since by
+ * then whatever they speak of is over, and what they tell the teacher to choose is not in the menu.
+ */
+export function sayOfDrive(session: WindowLesson, text: string): void {
+  session.showNotice(text, NOT_OF_KEEPING, WHILE_ON);
 }
 
 /**
@@ -104,5 +124,5 @@ export function saySaved(session: WindowLesson, place: Elsewhere, folder?: strin
 export function say(session: WindowLesson, error: unknown, otherwise: string): void {
   const known = error instanceof PickerError || error instanceof ElsewhereError;
   if (!known) console.error(error);
-  session.showNotice(known ? (error as Error).message : otherwise, NOT_OF_KEEPING);
+  sayOfDrive(session, known ? (error as Error).message : otherwise);
 }

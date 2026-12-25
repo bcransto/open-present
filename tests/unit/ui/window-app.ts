@@ -82,6 +82,9 @@ export interface AddonPlaces {
   wordsOfFailure(key: string): [message: string, advice: string];
 }
 
+/** Whoever says words that are so only while it is there, as the session is told of it. */
+const SAYER = { an: 'add-on' };
+
 /** A place of the add-on's, as the world calls it, for the name its lesson has there. */
 const keyOf = (elsewhere: Elsewhere): string => elsewhere.name.replace(/\.op$/, '');
 
@@ -225,12 +228,13 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       wordsOnLettingGo: (place) => own?.wordsOnLettingGo(place as string) ?? null,
       wordsOfFailure: (place) => (own && typeof place === 'string' && place.startsWith('Drive') ? own.wordsOfFailure(place) : null),
       dismiss: () => session.dismissNotice(),
-      say: (text, of) => {
+      sayerGone: () => session.noLongerThere(SAYER),
+      say: (text, of, whileThere) => {
         // A place a notice is of is the session's own name for it: where the lesson is kept, or an add-on's place.
         const here = (session.file ?? session.elsewhere)!;
         const mine =
           of === NOT_OF_KEEPING ? of : 'kept' in of ? { kept: of.kept === null ? null : here } : 'notKept' in of ? { notKept: placeCalled(of.notKept as string) } : 'notSavedIn' in of ? { notSavedIn: here } : { saveTo: here };
-        session.showNotice(text, mine);
+        session.showNotice(text, mine, whileThere ? SAYER : undefined);
       },
       // Long enough for a write to this Mac to be said to be taking long.
       timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),

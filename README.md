@@ -830,7 +830,9 @@ never meets it.
   of keeping does say nothing, the compiler cannot know. A test reads the app's code for that
   (`tests/unit/notices.test.ts`), and it is a net with holes, which its head lists: it knows a
   sentence of keeping only by a list of words, and it does not see words that come from an
-  error's message or are worked out as the app runs. Two notices are known to stay while untrue and
+  error's message or are worked out as the app runs. What an add-on says that is so only while
+  it is on, as words that name its items in the File menu or say that it is opening a lesson,
+  goes when the add-on is turned off. Two notices are known to stay while untrue and
   await a decision: "What has changed since is not saved yet" once everything is saved, and
   "Save will ask where to keep this lesson" while a save that will keep it is being written, as
   with "Save will keep it as a new file" of a linked lesson that was not opened
