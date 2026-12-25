@@ -372,10 +372,46 @@ test.describe('opening a lesson from Google Drive', () => {
     await expect(boxes(page)).toHaveText('Kinetic energy');
     expect(asked.asked).toHaveLength(2);
 
-    // FOUND: the README says the item is in the menu only while a lesson waits. It stays once it has been shown,
-    // and chosen with none waiting it says so.
+    // The item is in the menu only while a lesson waits.
+    expect(await fileMenuHas(page, 'Open Linked Lesson')).toBe(false);
+  });
+
+  test('left waiting, is still offered once the lesson in the window is saved on this Mac, and is then opened with no question', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await page.goto('./');
+    await addText(page, 200, 300, 'Not saved yet');
+    await changesStored(page);
+    await page.goto(link(id));
+    await expect(notice(page)).toHaveText('“Cells.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+
+    // Saving is how a teacher gets ready.
+    await page.keyboard.press('Meta+Shift+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(await fileMenuHas(page, 'Open Linked Lesson')).toBe(true);
     await fileMenu(page, 'Open Linked Lesson');
-    await expect(notice(page)).toHaveText('There is no linked lesson waiting to be opened in this window.');
+    await expect(lessonName(page)).toHaveText('Cells');
+    expect(asked.asked).toHaveLength(1);
+    expect(await fileMenuHas(page, 'Open Linked Lesson')).toBe(false);
+  });
+
+  test('left waiting, is no longer offered once the lesson in the window is itself saved to Drive, whose link the address then shows', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'Not saved yet');
+    await changesStored(page);
+    await page.goto(link(id));
+    await expect(notice(page)).toHaveText('“Cells.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    expect(await fileMenuHas(page, 'Open Linked Lesson')).toBe(true);
+
+    standIn.choose = () => science;
+    asked.answers.push('Forces');
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText('“Forces.op” is saved in Google Drive, in “Science”.');
+    expect(search(page)).toBe(`?drive_id=${google.named('Forces.op', science)[0]!.id}`);
+    await expect.poll(() => fileMenuHas(page, 'Open Linked Lesson')).toBe(false);
   });
 });
 

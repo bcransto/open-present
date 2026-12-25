@@ -18,9 +18,8 @@ const NOT_FOUND =
 export class Opening {
   readonly #given: Given;
   readonly #lesson: LessonInDrive;
-  /** The file a link asked for that has not been opened, for the File menu to open. */
-  #waiting: string | null = null;
-  #offeredOpen = false;
+  /** What takes Open Linked Lesson out of the File menu, while a lesson a link asked for waits to be opened: see `#leaveWaiting`. */
+  #waiting: (() => void) | null = null;
   #offeredSignIn = false;
 
   constructor(given: Given, lesson: LessonInDrive) {
@@ -92,19 +91,27 @@ export class Opening {
     });
   }
 
-  /** Leaves the lesson for the teacher to open from the File menu. */
+  /**
+   * Leaves the lesson for the teacher to open from the File menu, when they are ready: Open Linked Lesson. The
+   * item is in the menu only while the lesson waits, which is until `stopWaiting`.
+   */
   #leaveWaiting(driveId: string): void {
-    const { session, addFileMenuItem } = this.#given;
-    this.#waiting = driveId;
-    if (this.#offeredOpen) return;
-    this.#offeredOpen = true;
-    addFileMenuItem({
-      label: 'Open Linked Lesson',
-      run: () => {
-        if (!this.#waiting) session.showNotice('There is no linked lesson waiting to be opened in this window.');
-        else this.start(this.#waiting);
-      },
-    });
+    this.stopWaiting();
+    this.#waiting = this.#given.addFileMenuItem({ label: 'Open Linked Lesson', run: () => this.start(driveId) });
+  }
+
+  /**
+   * The lesson a link asked for waits no longer, and Open Linked Lesson goes from the File menu. The add-on
+   * calls it whenever the lesson in the window comes to be a Drive file's (`index.ts`): the one that waited is
+   * opened, or another is, or the window's own lesson is saved to Drive. The address then names that file, and
+   * no longer the one that waited.
+   *
+   * Saving the window's lesson on this Mac does not end the waiting. That is how a teacher gets ready to open
+   * the one that waits.
+   */
+  stopWaiting(): void {
+    this.#waiting?.();
+    this.#waiting = null;
   }
 
   /**
@@ -176,7 +183,6 @@ export class Opening {
       }
       session.open(opened, { elsewhere: this.#lesson.keptIn(file), readOnly: opened.readOnly });
       showInAddress(tab, driveId);
-      this.#waiting = null;
       if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
     } catch (error) {
       if (!(error instanceof LessonFormatError)) console.error(error);

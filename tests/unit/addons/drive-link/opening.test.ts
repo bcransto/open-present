@@ -241,15 +241,38 @@ describe('a lesson opened over one with changes that are not saved', () => {
     expect(all.tab.questions).toEqual(['“Cells” has changes that are not saved.\n\nDiscard them, and open “Cells.op”?']);
   });
 
+  const labels = (all: FakeGiven): string[] => all.items.map((item) => item.label);
+
   it('left waiting on Cancel, is opened from the File menu when the teacher is ready', async () => {
     const { all, opening } = signedIn(inDrive('rev-1'), itsBytes(), inDrive('rev-1'), itsBytes());
     all.session.isDirty = true;
     await opening.fromDrive('file-1', 'a-token', false);
-    expect(all.items.map((item) => item.label)).toEqual(['Open Linked Lesson']);
+    expect(labels(all)).toEqual(['Open Linked Lesson']);
 
     all.tab.answers.push(true);
     await all.items[0]!.run();
     await expect.poll(() => all.session.done).toEqual(['opened']);
+  });
+
+  it('left waiting, and kept waiting when asked again, has one item in the File menu and no more', async () => {
+    const { all, opening } = signedIn(inDrive('rev-1'), itsBytes(), inDrive('rev-1'), itsBytes());
+    all.session.isDirty = true;
+    await opening.fromDrive('file-1', 'a-token', false);
+    await all.items[0]!.run();
+    await expect.poll(() => all.tab.questions).toHaveLength(2);
+    await expect.poll(() => labels(all)).toEqual(['Open Linked Lesson']);
+  });
+
+  it('waits no longer once the add-on is told the window’s lesson is a Drive file’s: the item goes, and can come again', async () => {
+    const { all, opening } = signedIn(inDrive('rev-1'), itsBytes(), inDrive('rev-1'), itsBytes());
+    all.session.isDirty = true;
+    await opening.fromDrive('file-1', 'a-token', false);
+    opening.stopWaiting();
+    expect(labels(all)).toEqual([]);
+    opening.stopWaiting();
+
+    await opening.fromDrive('file-1', 'a-token', false);
+    expect(labels(all)).toEqual(['Open Linked Lesson']);
   });
 });
 

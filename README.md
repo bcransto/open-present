@@ -740,7 +740,10 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   As** puts the lesson in a file on this Mac, and from then on it is kept there and not in Drive.
 - **A lesson with changes in the window.** A lesson from Drive is not opened over changes that are
   not saved without asking. If the teacher keeps them, the lesson from Drive waits, and **File >
-  Open Linked Lesson** opens it when they are ready. The item is in the menu only then.
+  Open Linked Lesson** opens it when they are ready, as once the lesson in the window is saved on
+  this Mac. The item is in the menu only while a lesson waits. It goes once a lesson from Drive is
+  opened in the window, or the lesson in the window is itself saved to Drive, since the address
+  then names that file.
 - **Reloading.** A reload opens the lesson from Drive again. One with changes that were not saved
   comes back with them, still the Drive file's. The tab keeps which file it is, so Drive is not
   asked, and the page does not go to Google, until the lesson is saved: however slow Drive is,
