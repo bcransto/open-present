@@ -22,6 +22,6 @@
     "allowImportingTsExtensions": true
   },
   "include": ["vite.config.ts", "playwright.config.ts", "cli/**/*.ts", "mcp/**/*.ts", "tests/**/*.ts"],
-  // The last plays the session with an add-on, so it is checked with the session's tests: tests/unit/ui/tsconfig.json.
-  "exclude": ["tests/render", "tests/unit/ui", "tests/unit/addons/drive-link/window-saving.test.ts"]
+  // An add-on's test that plays the session's window is named window-*.test.ts, and is checked with the session's tests: tests/unit/ui/tsconfig.json.
+  "exclude": ["tests/render", "tests/unit/ui", "tests/unit/addons/*/window-*.test.ts"]
 }

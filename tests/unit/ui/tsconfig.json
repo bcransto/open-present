@@ -7,8 +7,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"]
   },
-  // The last is an add-on's own test of the session with that add-on in it, which lives with the add-on's tests.
-  "include": ["./**/*.ts", "../addons/drive-link/window-saving.test.ts"],
+  // The last is any add-on's own test of the session's window with that add-on in it, which lives with the add-on's tests.
+  "include": ["./**/*.ts", "../addons/*/window-*.test.ts"],
   // The parent config excludes this folder. Do not inherit that.
   "exclude": []
 }
