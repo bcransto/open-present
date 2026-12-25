@@ -722,8 +722,10 @@ A window opened for an add-on's lesson, as by a link, shows that lesson. If a wi
 left that very lesson with changes, a window newly opened for it takes it up, changes and all: a
 teacher whose Mac restarted, and who opens the lesson from Drive again, finds their unsaved work
 in it, and is told what it is, that Drive's copy may be newer, and that Save will ask before
-replacing it. A window that already had the lesson, and is only reloaded, takes up nothing: it
-shows the lesson as it was saved. Any other lesson that another window left waits for a window
+replacing it. Only a window newly opened does so. A window that already had the lesson, and is
+only reloaded, takes up nothing: it shows the lesson as it was saved. Nor does a tab that already
+had the app open, and then has the lesson's link pasted into its address: it has been a window of
+the app's before, and shows the lesson as Drive has it. Any other lesson that another window left waits for a window
 opened plainly. Add-ons start once
 the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
 for good, delete its folder and its lines in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an

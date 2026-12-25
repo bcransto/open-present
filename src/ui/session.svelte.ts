@@ -114,11 +114,13 @@ export class Session implements Workspace {
   #file = $state.raw<FileSystemFileHandle | null>(null);
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
   #elsewhere = $state.raw<Elsewhere | null>(null);
+  /** What is done each time a save of the lesson is recorded: see `whenSaved`. */
   #whenSaved: (() => void) | null = null;
+  /** Whether the lesson in the window is one that another window left, taken up as this window opened: see `leftByAnotherWindow`. */
   #leftByAnotherWindow = false;
-  /** How many times a save has been asked for in this window: each takes the next number, so a later press has a later one. */
+  /** How many times a save has been pressed for in this window. Each press takes the next number as it is made, so a later press has a later one: `pressSave`. */
   #saves = 0;
-  /** The number of the save that last put the lesson where it is kept, or one more than the last save readied before it was put there some other way: see `#isLatestChoice`. */
+  /** The number of the press whose save last put the lesson where it is kept, or one more than the last press before it was put there some other way: see `#isLatestChoice`. */
   #keptSince = 0;
   /** The saves under way and waiting, by the place each saves to: see `saveInTurn`. */
   readonly #turns = new WeakMap<object, Turns>();
