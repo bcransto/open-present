@@ -193,7 +193,7 @@ async function dragCost(
  * land in the middle of a measurement. An everyday run does not wait: its
  * times are not for reading.
  */
-// Fixed wait (time itself): a measurement must not have the storing of a copy land in the middle of it.
+// Fixed wait (app clock): past the app’s 0.8 seconds before it stores a copy, in real time, in a full run. An everyday run waits no time.
 const settle = (page: Page): Promise<void> => page.waitForTimeout(FULL ? 1300 : 0);
 /** Long enough for that copy to be stored, 0.8 seconds after a change, with time to spare. */
 const STORING = FULL ? 1500 : 1000;
@@ -245,6 +245,7 @@ for (const count of SIZES) {
       // Preparing, on a page of permanent ink.
       await prep(page);
       await page.keyboard.press('v');
+      // Fixed wait (app clock): `settle` sits through the app’s wait before it stores a copy, in a full run, so that the storing does not land in what is measured next.
       await settle(page);
       note('Prep', 'Move the pointer over the ink, each move', (await dragCost(bench, [80, 300], [300, 200], { press: false })).move);
       const box = await dragCost(bench, [460, 57], [-150, 0], { thereAndBack: true });
@@ -262,6 +263,7 @@ for (const count of SIZES) {
       await expect(counter(page)).toHaveText('1 / 4');
 
       // What is stored about a second after any change: the whole lesson, in the browser.
+      // Fixed wait (app clock): `settle` sits through the app’s wait before it stores a copy, in a full run, so that the storing does not land in what is measured next.
       await settle(page);
       const idle = await busyFor(chrome);
       // Fixed wait (time itself): what is measured is how busy Chrome is over this long.
@@ -280,6 +282,7 @@ for (const count of SIZES) {
       await page.keyboard.press('ArrowRight');
       await expect(counter(page)).toHaveText('3 / 4');
       await teach(page);
+      // Fixed wait (app clock): `settle` sits through the app’s wait before it stores a copy, in a full run, so that the storing does not land in what is measured next.
       await settle(page);
       note('Teach', 'Move the pointer over the ink, each move', (await dragCost(bench, [80, 300], [300, 200], { press: false })).move);
       await page.keyboard.press('b');

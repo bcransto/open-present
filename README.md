@@ -2814,10 +2814,14 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   (`retries: 0` in `playwright.config.ts`). A test waits for the thing it needs and not for a time:
   that the browser has stored the window's own lesson as the window shows it, that both of two
   saves have come. Some waits of a fixed time are left, and not all of them are harmless. Each
-  says, on the line above it, which kind it is and why (`// Fixed wait (kind): why.`), and a
-  test finds every fixed wait in the tests and fails on one that does not
-  (`tests/unit/waits.test.ts`, which also says what each kind can cost). Searching the tests for
-  "Fixed wait" lists them all. Most wait for nothing to happen, which has no moment of its own
+  that the tests' own check finds says, on the line above it, which kind it is and why
+  (`// Fixed wait (kind): why.`), and that check fails on one it finds that does not
+  (`tests/unit/waits.test.ts`). It reads the test files as the TypeScript compiler does and
+  finds a call of Playwright's fixed wait or of a timer however it is laid out, and each use
+  of a named helper that waits. It does not find a wait made through an object's method, by a
+  function handed about under another name, or by any other way of passing time; its head says
+  exactly what it finds and what it does not, and what each kind can cost. Searching the tests
+  for "Fixed wait" lists those it found. Most wait for nothing to happen, which has no moment of its own
   to wait for: a scroll, a write out of turn or a request that came later than the wait would be
   passed over. Some of those sit through a clock of the app's own in real time, as do the few
   that need the app to be past such a clock; other tests move the page's clock on instead

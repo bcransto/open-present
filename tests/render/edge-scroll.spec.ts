@@ -113,6 +113,7 @@ test.describe('while preparing, an object dragged to the edge of the page area',
     expect(now.left).toBeCloseTo(100, 0);
     await expect(undoButton(page)).toHaveAttribute('title', /^Undo Move/);
     // Letting go leaves the page where it was scrolled to.
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page, scrolled);
   });
 
@@ -135,6 +136,7 @@ test.describe('while preparing, an object dragged to the edge of the page area',
 
     await holdAt(page, x, bottom - 200);
     const rested = await scrolledTo(page);
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page, rested);
     await page.mouse.up();
   });
@@ -147,12 +149,14 @@ test.describe('while preparing, an object dragged to the edge of the page area',
 
     const [x, pressedY] = await pressAt(page, 160, 725);
     expect(bottom - pressedY).toBeLessThan(30);
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page, top);
     await page.mouse.up();
     await expect.poll(() => selectedIds(page)).toEqual(['o4']);
 
     await pressAt(page, 160, 725);
     await holdAt(page, x, pressedY - 12);
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page, top);
     await page.mouse.up();
     await expect(undoButton(page)).toHaveAttribute('title', /^Undo Move/);
@@ -167,6 +171,7 @@ test.describe('while preparing, an object dragged to the edge of the page area',
     await page.keyboard.press('Escape');
     const rested = await scrolledTo(page);
     expect((await drawnBoxes(page)).o1!.top).toBeCloseTo(100, 0);
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page, rested);
     await page.mouse.up();
     await expect(undoButton(page)).toBeDisabled();
@@ -193,6 +198,7 @@ test.describe('the page does not scroll under', () => {
     const { bottom } = await pageArea(page);
     const [x] = await pressAt(page, 250, 300);
     await holdAt(page, x, bottom - 6);
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page);
     await page.mouse.up();
     await expect(page.locator('.op-ink')).toHaveCount(1);
@@ -203,6 +209,7 @@ test.describe('the page does not scroll under', () => {
     const { bottom } = await pageArea(page);
     const [x] = await pressAt(page, 250, 300);
     await holdAt(page, x + 80, bottom - 6);
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page);
     await page.mouse.up();
   });
@@ -212,6 +219,7 @@ test.describe('the page does not scroll under', () => {
     const { bottom } = await pageArea(page);
     const [x] = await pressAt(page, 250, 300);
     await holdAt(page, x, bottom - 6);
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page);
     await page.mouse.up();
   });
@@ -248,6 +256,7 @@ test.describe('while teaching', () => {
 
     const [, pressedY] = await pressAt(page, 410, 725);
     expect(bottom - pressedY).toBeLessThan(30);
+    // Fixed wait (nothing): `expectNoScroll` waits for the page to scroll, had it been going to. A scroll later than that is passed over.
     await expectNoScroll(page, top);
     await expect(page.locator('[data-object-id="o3"]')).toBeHidden();
     await page.mouse.up();

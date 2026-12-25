@@ -1178,11 +1178,13 @@ test.describe("an Epson projector's pens, with more than one lesson open", () =>
       await both('gone', box.x + 300, box.y + y);
     };
     await comesToFront(second);
+    // Fixed wait (guess): `strokeInBoth` waits for the two windows to hear from each other which has the pen. Later than that, the test fails with the app not at fault.
     await strokeInBoth(200);
     await expect(ink(second)).toHaveCount(1);
     await expect(ink(page)).toHaveCount(0);
 
     await comesToFront(page);
+    // Fixed wait (guess): `strokeInBoth` waits for the two windows to hear from each other which has the pen. Later than that, the test fails with the app not at fault.
     await strokeInBoth(300);
     await expect(ink(page)).toHaveCount(1);
     await expect(ink(second)).toHaveCount(1);
