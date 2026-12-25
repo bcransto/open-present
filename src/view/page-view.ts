@@ -127,16 +127,22 @@ export class PageView {
   /** The zoom about a point that the page is to be shown with next, if one was asked for: see `zoomAbout`. */
   #about: About | null = null;
   /**
-   * The zoom about a point that the page was last shown with, and how far
-   * the page area was left scrolled. A pinch is many zooms about one point,
+   * The zoom about a point that the page was last shown with, how far the
+   * page area was left scrolled, and whether the part of the page is where
+   * it was to be, across and down. A pinch is many zooms about one point,
    * and each is about the same part of the page for as long as the pointer
-   * and the scrolling are where the last left them, and the page area
-   * the size it was. To ask the screen afresh each time what is under the
+   * and the scrolling are where the last left them and the page area the
+   * size it was. To ask the screen afresh each time what is under the
    * pointer would be to ask what the last scroll left there, and a scroll
    * lands on a whole pixel, up to half of one from what was asked: the page
    * would creep under the pointer as it is pinched.
+   *
+   * The one thing asked afresh is what could not be kept: across or down,
+   * where there was not the ground to scroll it there over, as round a
+   * page pinched small. The next zoom is then about what is under the
+   * pointer that way, and not what was under it before.
    */
-  #pinned: (About & { scrolled: readonly [left: number, top: number] }) | null = null;
+  #pinned: (About & { scrolled: readonly [left: number, top: number]; isThere: readonly [across: boolean, down: boolean] }) | null = null;
   /**
    * Where the page was last put, and how big the page area was then. What
    * was in the middle of the area is worked out from these and from how far
@@ -223,7 +229,7 @@ export class PageView {
     this.viewport.dataset.mode = state.teaching ? 'teach' : 'prep';
     this.#layout(keep);
     // Only if that is what the page was laid out to keep: a zoom about a point that changed no zoom kept nothing.
-    this.#pinned = about && keep === about.kept ? { ...about, scrolled: [this.viewport.scrollLeft, this.viewport.scrollTop] } : null;
+    this.#pinned = about && keep === about.kept ? { ...about, scrolled: [this.viewport.scrollLeft, this.viewport.scrollTop], isThere: this.#isAt(keep) } : null;
     this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
     // Drawing the page again draws each stroke whole. What the eraser has taken so far stays taken.
@@ -246,8 +252,9 @@ export class PageView {
     const pinned = this.#pinned;
     const area = this.viewport.getBoundingClientRect();
     const still = pinned && pinned.point[0] === clientX && pinned.point[1] === clientY && pinned.scrolled[0] === this.viewport.scrollLeft && pinned.scrolled[1] === this.viewport.scrollTop;
-    const kept = still ? pinned.kept : this.#keptAt([clientX - area.left - this.viewport.clientLeft, clientY - area.top - this.viewport.clientTop]);
-    this.#about = kept && { point: [clientX, clientY], kept };
+    const under = this.#keptAt([clientX - area.left - this.viewport.clientLeft, clientY - area.top - this.viewport.clientTop]);
+    const share = (axis: 0 | 1): number => (still && pinned.isThere[axis] ? pinned.kept.share[axis] : under!.share[axis]);
+    this.#about = under && { point: [clientX, clientY], kept: { share: [share(0), share(1)], at: under.at } };
   }
 
   /**
@@ -553,6 +560,18 @@ export class PageView {
     this.#background.destroy();
     this.objects.destroy();
     this.viewport.remove();
+  }
+
+  /**
+   * Whether a part of the page is where it was to be left, across and
+   * down, to the pixel a scroll lands on. It is not where there was not
+   * the ground to scroll it there over.
+   */
+  #isAt(kept: Kept): [across: boolean, down: boolean] {
+    const placed = this.#placed;
+    const there = kept.at === 'middle' ? null : this.#keptAt(kept.at);
+    const along = (axis: 0 | 1): boolean => !!placed && !!there && Math.abs(there.share[axis] - kept.share[axis]) * placed.sheet[axis] <= 1;
+    return [along(0), along(1)];
   }
 
   /**

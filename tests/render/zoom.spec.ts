@@ -310,9 +310,11 @@ test.describe('a pinch on the trackpad', () => {
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText('2 / 2');
     // Pinched small about the middle of the page area, a landscape page has nothing to scroll over, before or after.
+    // The middle is of the area a zoomed page has, which is less where its scrollbars take up room.
+    await zoomTo(page, 33);
     const [x, y] = await middleOfArea(page);
     const at: [number, number] = [Math.round(x), Math.round(y)];
-    await pinch(page, at, 22.5, 8);
+    await pinch(page, at, 22.5, 2);
     await expect(percent(page)).toHaveText('25%');
     expect(await scrolled(page)).toEqual([0, 0]);
     // A narrower window fits the page afresh, and moves it under the pointer, which stays where it was.
@@ -321,6 +323,26 @@ test.describe('a pinch on the trackpad', () => {
     expect(await scrolled(page)).toEqual([0, 0]);
     const before = await pagePointAt(page, ...at);
     await pinch(page, at, -22.5, 8);
+    const scale = await scaleNow(page);
+    const under = await pagePointAt(page, ...at);
+    expect(Math.abs(under[0] - before[0]) * scale).toBeLessThan(1.01);
+    expect(Math.abs(under[1] - before[1]) * scale).toBeLessThan(1.01);
+  });
+
+  test('after one that ran out of ground to scroll over, is about what is under the pointer by then', async ({ page }) => {
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    // Pinched small, a landscape page has nothing to scroll over: what was under the pointer, off to one side, cannot be kept there.
+    const [x, y] = await middleOfArea(page);
+    const at: [number, number] = [Math.round(x) + 150, Math.round(y) + 60];
+    const began = await pagePointAt(page, ...at);
+    await pinch(page, at, 22.5, 8);
+    await expect(percent(page)).toHaveText('25%');
+    expect(await scrolled(page)).toEqual([0, 0]);
+    const before = await pagePointAt(page, ...at);
+    expect(Math.abs(before[0] - began[0])).toBeGreaterThan(100);
+    await pinch(page, at, -22.5, 3);
+    await expect(percent(page)).toHaveText('49%');
     const scale = await scaleNow(page);
     const under = await pagePointAt(page, ...at);
     expect(Math.abs(under[0] - before[0]) * scale).toBeLessThan(1.01);
