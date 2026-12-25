@@ -98,6 +98,17 @@ export class LessonInDrive {
   }
 
   /**
+   * Has the address say what the lesson in the window is: its Drive file's link, or none if it is no Drive
+   * file's. For when a link asked for another lesson and that lesson was not opened: the address is then the
+   * window's own lesson's again, and a reload asks for nothing else.
+   */
+  showOwnInAddress(): void {
+    const open = this.#open();
+    showInAddress(this.#given.tab, open?.file.id ?? null);
+    this.#inAddress = open;
+  }
+
+  /**
    * Called whenever the window's lesson is kept somewhere else. The address names a lesson's Drive file while
    * the lesson is in the window, and no longer once a new lesson, or one opened or saved some other way, is.
    */

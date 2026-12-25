@@ -762,9 +762,11 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   restore the file in Drive and save again, or keep the lesson as a new file with **File > Save
   to Google Drive…**. A link to a file in the trash says so and opens nothing.
 - **A lesson with changes in the window.** A lesson from Drive is not opened over changes that are
-  not saved without asking. If the teacher keeps them, the lesson from Drive waits, and **File >
-  Open Linked Lesson** opens it when they are ready, as once the lesson in the window is saved on
-  this Mac. The item is in the menu only while a lesson waits. It goes once a lesson from Drive is
+  not saved without asking, and is asked about once. If the teacher keeps them, the address goes
+  back to the lesson that is in the window, so a reload asks nothing again, and if that lesson is
+  kept nowhere yet the teacher is told that Save will keep it as a new file. The lesson from Drive
+  waits, and **File > Open Linked Lesson** opens it when they are ready, as once the lesson in
+  the window is saved on this Mac. The item is in the menu only while a lesson waits. It goes once a lesson from Drive is
   opened in the window, or the lesson in the window is itself saved to Drive, since the address
   then names that file.
 - **Reloading.** A reload opens the lesson from Drive again. One with changes that were not saved

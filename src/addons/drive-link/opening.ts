@@ -135,7 +135,13 @@ export class Opening {
       session.finishEditing();
       if (session.isDirty && !tab.confirm(`“${session.name}” has changes that are not saved.\n\nDiscard them, and open “${file.name}”?`)) {
         this.#leaveWaiting(driveId);
-        session.showNotice(`“${file.name}” was not opened. Choose File > Open Linked Lesson when you are ready.`);
+        // The address goes back to the lesson that is in the window, so that a reload brings that lesson back and asks nothing again.
+        this.#lesson.showOwnInAddress();
+        // A lesson kept nowhere is not the one that was asked for, whatever the teacher expected: what Save will do with it is said.
+        const keptNowhere = !session.file && !session.elsewhere;
+        session.showNotice(
+          `“${file.name}” was not opened. ${keptNowhere ? 'The lesson in this window is kept nowhere yet: Save will keep it as a new file. ' : ''}Choose File > Open Linked Lesson when you are ready.`,
+        );
         return;
       }
       session.open(opened, { elsewhere: this.#lesson.keptIn(file), readOnly: opened.readOnly });

@@ -205,6 +205,8 @@ describe('a window that has a Drive file’s lesson, with changes Drive has not'
     expect(all.tab.questions).toEqual(['“Cells” has changes that are not saved.\n\nDiscard them, and open “Cells.op”?']);
     expect(fileKept(all)).toEqual(FILE);
     expect(all.session.notices.at(-1)).toBe('“Cells.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
+    // The address is the link of the lesson that is in the window.
+    expect(all.tab.at.search).toBe('?drive_id=file-1');
   });
 
   it('with no changes is opened afresh from Drive, as Drive has it now', async () => {
@@ -227,6 +229,9 @@ describe('a lesson with changes that is no Drive file’s, when a Drive file is 
     expect(all.tab.questions).toHaveLength(1);
     expect(all.session.elsewhere).toBeNull();
     expect(fileKept(all)).toBeNull();
+    // The teacher is told what Save will do with it, and the address asks for the other lesson no longer, so a reload does not ask again.
+    expect(all.session.notices.at(-1)).toBe('“Cells.op” was not opened. The lesson in this window is kept nowhere yet: Save will keep it as a new file. Choose File > Open Linked Lesson when you are ready.');
+    expect(all.tab.at.search).toBe('');
   });
 
   it('kept in a file on this Mac, is asked about, and on Cancel is still kept there', async () => {
@@ -238,6 +243,7 @@ describe('a lesson with changes that is no Drive file’s, when a Drive file is 
     expect(all.tab.questions).toHaveLength(1);
     expect(all.session.file).toBe(onThisMac);
     expect(all.session.elsewhere).toBeNull();
+    expect(all.session.notices.at(-1)).toBe('“Cells.op” was not opened. Choose File > Open Linked Lesson when you are ready.');
   });
 });
 
