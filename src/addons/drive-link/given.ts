@@ -7,7 +7,6 @@
 
 import type { LessonFile } from '../../format';
 import type { Elsewhere, KeepNew, KeptElsewhere } from '../../ui/elsewhere';
-import type { Pressed, ToSave, Written } from '../../ui/written';
 import type { MenuItem } from '../run';
 import type { Choosing } from './choosing';
 import type { Fetch } from './drive';
@@ -26,20 +25,16 @@ export interface WindowLesson {
   readonly leftByAnotherWindow: boolean;
   readonly keepNew: KeepNew | null;
   showNotice(message: string, about?: { saveTo: object }): void;
-  tellSaveFailed(pressed: Pressed, failure: { message: string; advice?: string }, saveTo?: object): void;
   dismissNotice(): void;
   open(file: LessonFile, source: { elsewhere: Elsewhere; readOnly: boolean }): void;
   keepElsewhere(elsewhere: Elsewhere): void;
   leaveElsewhere(elsewhere: Elsewhere): void;
   offerToKeepNew(keep: KeepNew | null): void;
   finishEditing(): void;
-  refusesSaving(): boolean;
-  pressSave(): Pressed;
-  holds(pressed: Pressed): boolean;
-  toSaveAs(fileName: string, pressed: Pressed): ToSave | null;
-  saveInTurn(place: object, pressed: Pressed, save: () => Promise<void>): Promise<void>;
-  markSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;
-  keepSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;
+  /** Save, as the teacher presses it: the rule of saving says what is then written, and when. */
+  save(): void;
+  /** Saves the lesson as new in a place this add-on makes: it is then asked where, by what it offered with `offerToKeepNew`. */
+  saveNew(): void;
 }
 
 export interface Given {

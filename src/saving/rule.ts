@@ -16,8 +16,13 @@
  * P1. No place ever ends holding a lesson other than one that Save was pressed for on it.
  *
  * P2. Writes to one place never overlap, whichever lessons they are of. Each write is of the lesson as it
- *     stands when the write begins, so of two writes to one place the later holds the later lesson. A press
- *     is only ever in a write that begins after the press, and after its place was chosen.
+ *     stands when the write begins, and a press is only ever in a write that begins after the press, and
+ *     after its place was chosen. Of two writes to one place, the one begun later is the one the place ends
+ *     holding. That last is so of a place that does one thing at a time, as a file on this Mac does. It is
+ *     ASSUMED of any other: a write that is reported as ended does not land later, after the next has begun.
+ *     Whatever makes the writes must see to that as far as it can, and where it cannot be certain, as of a
+ *     request to Drive that was broken off, must find out before the next write whether the place holds
+ *     something this window did not last send.
  *
  * P3. Nothing is written unasked. Every write is made because Save, Save As or Save to a new place was
  *     pressed for that lesson and that place, after the write before it to that place was begun.
@@ -87,8 +92,6 @@ export type ToDo<Lesson, Place, Point> =
   | { do: 'write'; write: WriteNumber; place: Place; lesson: Lesson }
   /** The lesson in the window is kept in this place, under its name there, and is saved as it stood at this point. `moved` if it was kept elsewhere until now. */
   | { do: 'saved'; place: Place; at: Point; moved: boolean }
-  /** A write that was to move the lesson to a place worked, and the lesson is not kept there: a later choice stands, or the lesson has left the window. */
-  | { do: 'not-kept'; place: Place; inWindow: boolean }
   /** The place the lesson is kept in holds something else now, so the lesson is not saved. */
   | { do: 'unsaved' }
   /** Show these words, or with `null` none. */
@@ -291,11 +294,8 @@ export class Saving<Lesson, Place, Point> {
   #worked(write: Write<Lesson, Place, Point>, place: Place): ToDo<Lesson, Place, Point>[] {
     this.#holds.set(place, { lesson: write.lesson, at: write.at });
     const chose = Math.max(0, ...write.presses.filter((press) => press.chooses).map((press) => press.number));
-    if (write.lesson !== this.#lesson) {
-      const todo: ToDo<Lesson, Place, Point>[] = chose > 0 ? [{ do: 'not-kept', place, inWindow: false }] : [];
-      // The place the window's lesson is kept in has just been written with another lesson.
-      return this.#kept === place ? [...todo, { do: 'unsaved' }, { do: 'store' }] : todo;
-    }
+    // The place the window's lesson is kept in has just been written with another lesson.
+    if (write.lesson !== this.#lesson) return this.#kept === place ? [{ do: 'unsaved' }, { do: 'store' }] : [];
     const todo: ToDo<Lesson, Place, Point>[] = [];
     const was = this.#kept;
     // The latest pressed choice that has worked is where the lesson is kept.
@@ -304,7 +304,6 @@ export class Saving<Lesson, Place, Point> {
       this.#keptSince = chose;
     }
     if (this.#kept === place) todo.push({ do: 'saved', place, at: write.at, moved: was !== place });
-    else if (chose > 0) todo.push({ do: 'not-kept', place, inWindow: true });
     const said = this.#notice;
     const pressedLast = Math.max(...write.presses.map((press) => press.joinedBy));
     const untrue = said?.saveTo === place || (said?.failed?.lesson === write.lesson && (said.failed.place === place || pressedLast > said.failed.shownAfter));

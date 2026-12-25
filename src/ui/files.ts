@@ -2,10 +2,7 @@ import { LessonFormatError, readLessonFile } from '../format';
 import { blankLesson, fileNameFor } from '../model';
 import { DiskError, chooseFileToOpen, chooseWhereToSave, readFile, writeFile } from '../storage/disk';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
-import { ElsewhereError } from './elsewhere';
-import type { Elsewhere } from './elsewhere';
 import type { Session } from './session.svelte';
-import type { Pressed } from './written';
 
 /**
  * The File menu's actions: new, open, save. Each one tells the teacher, in a
@@ -19,12 +16,13 @@ export class Files {
 
   constructor(session: Session) {
     this.#session = session;
+    session.saveFilesWith({ where: () => this.#where(), write: writeFile });
   }
 
   /**
    * The one handle this window knows a file by. The browser gives a new handle each time a file is chosen, and
-   * the session tells places apart by which handle they are: where a lesson is kept, whose turn it is to save
-   * (`Session.saveInTurn`), and which save a notice is of. So every handle the browser gives is first changed
+   * the rule of saving tells places apart by which handle they are: where a lesson is kept, whose turn it is
+   * to save, and which save a notice is of (`src/saving/rule.ts`, P7). So every handle the browser gives is first changed
    * here for the one the file is already known by, if it is. So is the handle of a lesson that came back with
    * its file as the window was reloaded, before it is saved to. A file is then one place, however it was
    * reached and whichever lesson is saved to it, and no two writes to it are ever under way at once.
@@ -88,72 +86,33 @@ export class Files {
     }
   }
 
-  /** Saves to the lesson's own file, or to where an add-on keeps it. A lesson with neither yet is given to an add-on that keeps new ones, or else is asked a file for. */
-  async save(): Promise<void> {
-    const session = this.#session;
-    const { file, elsewhere } = session;
-    if (file) {
-      // The press is taken first: the save is of the lesson in the window now.
-      const pressed = session.pressSave();
-      await this.#saveTo(await this.#known(file), pressed);
-    } else if (elsewhere) await this.#saveElsewhere(elsewhere, session.pressSave());
-    else if (session.keepNew) await session.keepNew();
-    else await this.saveAs();
+  /**
+   * Save. What it does is the rule of saving's to say (`Session.save`): to the lesson's own file, or to where
+   * an add-on keeps it, and for a lesson with neither yet, to an add-on that keeps new ones, or else to a file
+   * that is asked for.
+   */
+  save(): void {
+    const { file } = this.#session;
+    // The file a lesson came back with as the window was reloaded did not come by `#known`. It is known from here.
+    if (file && !this.#files.includes(file)) this.#files.push(file);
+    this.#session.save();
   }
 
-  /** Asks where to save, then saves there. From then on that is the lesson's file. */
-  async saveAs(): Promise<void> {
+  /** Save As: asks where to save, then saves there. From then on that is the lesson's file. */
+  saveAs(): void {
+    this.#session.saveAs();
+  }
+
+  /** Shows the Save window, and gives the file chosen by the one handle this window knows it by. */
+  async #where(): Promise<FileSystemFileHandle | null> {
     const session = this.#session;
-    // The save is of the lesson that is in the window now, though choosing where to put it takes a while.
-    const pressed = session.pressSave();
-    if (session.refusesSaving()) return;
     try {
       const chosen = await chooseWhereToSave(fileNameFor(session.name), session.file);
-      if (!chosen) return;
-      // A file that a save is under way to, chosen again, is that same file: this save takes its turn after that one.
-      await this.#saveTo(await this.#known(chosen), pressed);
+      return chosen && (await this.#known(chosen));
     } catch (error) {
       this.#report(error, DiskError, 'This lesson could not be saved.');
+      return null;
     }
-  }
-
-  /** Writes the lesson to a file, in its turn among the saves to that file: `Session.saveInTurn`. */
-  #saveTo(handle: FileSystemFileHandle, pressed: Pressed): Promise<void> {
-    const session = this.#session;
-    return session.saveInTurn(handle, pressed, async () => {
-      try {
-        const saving = session.toSaveAs(handle.name, pressed);
-        if (!saving) return;
-        await writeFile(handle, saving.bytes);
-        // Marked as saved as it was written. Another lesson that is in the window by now is left alone.
-        session.markSaved(handle, saving.written);
-      } catch (error) {
-        this.#saveFailed(error, pressed, handle);
-      }
-    });
-  }
-
-  /** Saves the lesson where an add-on keeps it, in its turn among the saves there. */
-  #saveElsewhere(elsewhere: Elsewhere, pressed: Pressed): Promise<void> {
-    const session = this.#session;
-    return session.saveInTurn(elsewhere, pressed, async () => {
-      try {
-        const saving = session.toSaveAs(elsewhere.name, pressed);
-        if (!saving) return;
-        await elsewhere.save(saving.bytes);
-        // Marked as saved as it was written. Saved as a file on this Mac in the meantime, the lesson is kept there now, and another lesson is left alone.
-        session.markSavedElsewhere(saving.written, elsewhere);
-      } catch (error) {
-        this.#saveFailed(error, pressed, elsewhere);
-      }
-    });
-  }
-
-  /** Tells the teacher that a save to a place failed, in the error's own words if it is one written for the teacher. */
-  #saveFailed(error: unknown, pressed: Pressed, place: object): void {
-    const known = error instanceof DiskError || error instanceof ElsewhereError;
-    if (!known) console.error(error);
-    this.#session.tellSaveFailed(pressed, known ? error : { message: 'This lesson could not be saved.' }, place);
   }
 
   /** Shows an error's own message if it is one written for the teacher, else a plain one. */

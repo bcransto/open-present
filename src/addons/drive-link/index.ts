@@ -49,7 +49,7 @@ import { LessonInDrive } from './lesson-in-drive';
 import { whenKeptElsewhere } from './lesson-watch.svelte';
 import { Opening } from './opening';
 import { chooseFolder, chooseLesson } from './picker';
-import { SavingNew } from './saving-new';
+import { newFileInDrive } from './saving-new';
 import { settingsPlace } from './settings-place';
 import { SAVE_TO_DRIVE, TRY_AGAIN } from './telling';
 import { thisTab as tab } from './this-tab';
@@ -63,8 +63,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   const given: Given = { session, keepLesson, addFileMenuItem, tab, drive, choosing: { chooseLesson, chooseFolder }, stopped: () => stopped };
   const lesson = new LessonInDrive(given);
   const opening = new Opening(given, lesson);
-  const savingNew = new SavingNew(given, lesson);
-  const keepNew = savingNew.save;
+  const keepNew = newFileInDrive(given, lesson);
 
   const stopWatching = whenKeptElsewhere(session, () => {
     lesson.movedOn();
@@ -74,7 +73,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   const settingsKept = addSettingsPlace(settingsPlace(tab, drive, () => lesson.signInThen('settings')));
 
   addFileMenuItem({ label: 'Open from Google Drive…', run: () => opening.chosen() });
-  addFileMenuItem({ label: SAVE_TO_DRIVE, run: savingNew.asNew });
+  addFileMenuItem({ label: SAVE_TO_DRIVE, run: () => session.saveNew() });
   // Save gives a lesson that is kept nowhere yet to Drive. Save As keeps one on this Mac, as ever.
   session.offerToKeepNew(keepNew);
 
@@ -90,7 +89,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     const { driveId, token } = returned;
     void (async () => {
       // Save sent the page to Google, and the page is back from that trip: the lesson is saved now, and at no other time.
-      if (then === 'save-over' && has(driveId)) await lesson.saveAfterSigningIn();
+      if (then === 'save-over' && has(driveId)) lesson.saveAfterSigningIn();
       else if (driveId && !has(driveId)) await opening.fromDrive(driveId, token, true);
       if (stopped) return;
       // Signed in, the settings are matched, if this Mac keeps them in Drive; said as a notice when the teacher asked.
@@ -98,7 +97,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
       if (stopped) return;
       if (then === 'settings' && matched) session.showNotice(matched);
       if (then === 'open') await opening.chosen();
-      else if (then === 'save') await keepNew();
+      else if (then === 'save') session.saveNew();
     })();
   } else if (returned.kind === 'refused') {
     if (returned.driveId) lesson.offerSignInAgain(returned.driveId);

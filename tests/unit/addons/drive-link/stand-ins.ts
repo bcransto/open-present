@@ -2,6 +2,7 @@ import type { Fetch } from '../../../../src/addons/drive-link/drive';
 import type { Given, WindowLesson } from '../../../../src/addons/drive-link/given';
 import type { MenuItem } from '../../../../src/addons/run';
 import type { Tab } from '../../../../src/addons/drive-link/tab';
+import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import type { Elsewhere, KeepNew, KeptElsewhere } from '../../../../src/ui/elsewhere';
 
 /**
@@ -97,28 +98,37 @@ export interface FakeLesson extends WindowLesson {
   said: KeptElsewhere | null;
   keepNew: KeepNew | null;
   leftByAnotherWindow: boolean;
-  /** Which lesson is in the window: a test puts another object here for another lesson put there, as by New Lesson. */
-  inWindow: object;
-  /** Whether it is one this version cannot save. */
-  cannotSave: boolean;
-  /** Whether it was changed after it was last made ready to save: it then still has changes when that save is recorded. */
+  /** Whether it was changed while it was being saved: it then still has changes when that save has been taken in. */
   changedSince: boolean;
   /** Whether words are being typed into it that are not in the lesson yet: finishing the edit takes them in, which is a change. */
   typing: boolean;
-  /** Each place a save took its turn for, in order. */
-  readonly turnsTaken: object[];
+  /** Set true to have another lesson be in the window by the time a save has ended, or the lesson be kept elsewhere by then: the save is then not this window's lesson's. */
+  movedOn: boolean;
   /** Every notice shown, in order. */
   readonly notices: string[];
   /** For each notice shown, in order, the place it says a save to went wrong in, or `null` if it says so of none. */
   readonly noticesOfSaveTo: Array<object | null>;
-  /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when the lesson in it was marked as saved, and `ready Cells.op` when it was made ready to save under a name. */
+  /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when the lesson in it was marked as saved, `kept` when it was kept in a new place. */
   readonly done: string[];
+  /** Resolves when the save last asked for with `save` or `saveNew` has ended, and been taken in. */
+  saving: Promise<void>;
 }
 
 /** The bytes a fake lesson gives to be saved. */
 export const LESSON_BYTES = new Uint8Array([80, 75, 3, 4]);
 
+/**
+ * A lesson in a window that saves as the session does, as far as an add-on sees it: Save writes the lesson to
+ * the place it is kept in, saving as new asks the add-on for a place and has it made, a save that fails is
+ * told in the error's own words with what can be done, and whoever saved is told afterwards whether the
+ * lesson is kept there. It knows nothing of turns: those are the rule of saving's, and are tested there.
+ */
 export function fakeLesson(): FakeLesson {
+  const failed = (error: unknown): void => {
+    if (!(error instanceof ElsewhereError)) throw error;
+    lesson.notices.push(error.advice && !lesson.movedOn ? `${error.message} ${error.advice}` : error.message);
+    lesson.noticesOfSaveTo.push(null);
+  };
   const lesson: FakeLesson = {
     name: 'Cells',
     isDirty: true,
@@ -130,21 +140,16 @@ export function fakeLesson(): FakeLesson {
     },
     keepNew: null,
     leftByAnotherWindow: false,
-    inWindow: {},
-    cannotSave: false,
     changedSince: false,
+    movedOn: false,
     typing: false,
-    turnsTaken: [],
     notices: [],
     noticesOfSaveTo: [],
     done: [],
+    saving: Promise.resolve(),
     showNotice: (message, about) => {
       lesson.notices.push(message);
       lesson.noticesOfSaveTo.push(about?.saveTo ?? null);
-    },
-    tellSaveFailed: (pressed, failure, saveTo) => {
-      const inWindow = pressed.lesson === lesson.inWindow;
-      lesson.showNotice(inWindow && failure.advice ? `${failure.message} ${failure.advice}` : failure.message, inWindow && saveTo ? { saveTo } : undefined);
     },
     dismissNotice: () => {},
     open: (_file, source) => {
@@ -170,37 +175,34 @@ export function fakeLesson(): FakeLesson {
       lesson.isDirty = true;
       lesson.done.push('typed');
     },
-    refusesSaving: () => {
-      if (lesson.cannotSave) lesson.notices.push('This version cannot save it.');
-      return lesson.cannotSave;
+    save: () => {
+      const place = lesson.elsewhere;
+      if (!place) return;
+      lesson.saving = place.save(LESSON_BYTES).then((after) => {
+        const kept = !lesson.movedOn && lesson.elsewhere === place;
+        if (kept) {
+          lesson.isDirty = lesson.changedSince;
+          lesson.done.push('saved');
+        }
+        after?.(kept);
+      }, failed);
     },
-    pressSave: () => {
-      lesson.finishEditing();
-      return { lesson: lesson.inWindow, kept: lesson.file ?? lesson.elsewhere, order: 1 };
-    },
-    holds: (pressed) => pressed.lesson === lesson.inWindow,
-    toSaveAs: (fileName, pressed) => {
-      if (pressed.lesson !== lesson.inWindow) return null;
-      if (lesson.refusesSaving()) return null;
-      lesson.done.push(`ready ${fileName}`);
-      return { bytes: LESSON_BYTES, written: { lesson: lesson.inWindow, at: null, order: 1 } };
-    },
-    saveInTurn: (place, _pressed, save) => {
-      lesson.turnsTaken.push(place);
-      return save();
-    },
-    markSavedElsewhere: (written, elsewhere) => {
-      if (written.lesson !== lesson.inWindow || lesson.elsewhere !== elsewhere) return false;
-      lesson.isDirty = lesson.changedSince;
-      lesson.done.push('saved');
-      return true;
-    },
-    keepSavedElsewhere: (written, elsewhere) => {
-      if (written.lesson !== lesson.inWindow) return false;
-      lesson.keepElsewhere(elsewhere);
-      lesson.isDirty = lesson.changedSince;
-      lesson.done.push('saved');
-      return true;
+    saveNew: () => {
+      lesson.saving = (async () => {
+        const place = await lesson.keepNew?.();
+        if (!place) return;
+        try {
+          const made = await place.make(LESSON_BYTES);
+          if (!lesson.movedOn) {
+            lesson.keepElsewhere(made.place);
+            lesson.isDirty = lesson.changedSince;
+            lesson.done.push('kept');
+          }
+          made.after?.(!lesson.movedOn);
+        } catch (error) {
+          failed(error);
+        }
+      })();
     },
   };
   return lesson;

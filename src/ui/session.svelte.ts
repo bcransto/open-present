@@ -62,6 +62,7 @@ import type {
   Shown,
   StackShift,
   StoredPicture,
+  SavePoint,
   TextMeasurer,
   TextStyle,
 } from '../model';
@@ -69,8 +70,9 @@ import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
 import { FITTED, limitZoom, zoomStepped } from '../view/zoom';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
-import type { Elsewhere, KeepNew, KeptElsewhere } from './elsewhere';
-import type { Pressed, ToSave, Written } from './written';
+import { Saving } from '../saving/rule';
+import type { PressNumber, ToDo, WriteNumber } from '../saving/rule';
+import type { Elsewhere, KeepNew, KeptElsewhere, NewPlace, Saved } from './elsewhere';
 import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
@@ -86,10 +88,15 @@ export interface SessionOptions {
   settings: Settings;
 }
 
-/** The saves to one place: the one under way, or the last there was, and the one that waits for it, if any, with the lesson it is a save of. */
-interface Turns {
-  underWay: Promise<void>;
-  waiting: { save: Promise<void>; lesson: object } | null;
+/** Anywhere a lesson can be saved: a file on this Mac, a place an add-on keeps lessons in, or one it is yet to make. */
+type Place = FileSystemFileHandle | Elsewhere | NewPlace;
+
+/** What the session saves to files on this Mac with. It is given them, so that it reaches for no disk itself. */
+export interface FileHands {
+  /** Asks the teacher for a file to save to. Resolves to `null` if none was chosen, or the asking failed, which the teacher was then told. */
+  where(): Promise<FileSystemFileHandle | null>;
+  /** Replaces what is in a file. It must come to an end, one way or the other. */
+  write(file: FileSystemFileHandle, bytes: Uint8Array): Promise<void>;
 }
 
 /**
@@ -108,8 +115,6 @@ export class Session implements Workspace {
   /** The ids of the lesson's pages, in order, when last looked at. What a change did to them says which page to show. */
   #pageIds: readonly string[] = ['p1'];
   #notice = $state<string | null>(null);
-  /** The place the notice says a save to went wrong in, or is on its way to, if it says so of one: see `showNotice`. */
-  #noticeOfSaveTo: object | null = null;
   /** The file on disk the lesson is saved as, once it has been saved or opened. */
   #file = $state.raw<FileSystemFileHandle | null>(null);
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
@@ -118,12 +123,10 @@ export class Session implements Workspace {
   #whenSaved: (() => void) | null = null;
   /** Whether the lesson in the window is one that another window left, taken up as this window opened: see `leftByAnotherWindow`. */
   #leftByAnotherWindow = false;
-  /** How many times a save has been pressed for in this window. Each press takes the next number as it is made, so a later press has a later one: `pressSave`. */
-  #saves = 0;
-  /** The number of the press whose save last put the lesson where it is kept, or one more than the last press before it was put there some other way: see `#isLatestChoice`. */
-  #keptSince = 0;
-  /** The saves under way and waiting, by the place each saves to: see `saveInTurn`. */
-  readonly #turns = new WeakMap<object, Turns>();
+  /** The rule of saving, which is told everything that happens to do with saving, and says what is to be done: see `#carryOut`. */
+  readonly #saving = new Saving<LessonDocument, Place, SavePoint>(this.#doc, null);
+  /** What the session saves to files on this Mac with, once the File menu has given it: `saveFilesWith`. */
+  #hands: FileHands | null = null;
   /**
    * What a lesson that no add-on keeps now says of where it is kept: see `keptElsewhere`. Given as something
    * to ask, since a place an add-on has let go of can still learn more of where the lesson is, as when a save
@@ -241,7 +244,8 @@ export class Session implements Workspace {
     this.#pageId = this.#pageIds[Math.min(Math.max(0, source.pageIndex ?? 0), this.#pageIds.length - 1)]!;
     this.#selection = [];
     this.#coverEdge = COVERS_ALL;
-    this.#tell(null);
+    // Whatever was said was said of the lesson that has left, and whatever was to be saved of it is let go.
+    this.#carryOut(this.#saving.on({ is: 'opened', lesson: this.#doc, kept: this.#file ?? this.#elsewhere }));
     // Every lesson opens with its page fitted. The zoom is no part of a lesson, and is kept nowhere.
     this.#zoom = FITTED;
     this.#revision++;
@@ -285,7 +289,7 @@ export class Session implements Workspace {
   keepElsewhere(elsewhere: Elsewhere): void {
     this.#file = null;
     this.#elsewhere = elsewhere;
-    this.#keptSince = this.#saves + 1;
+    this.#carryOut(this.#saving.on({ is: 'taken-up', place: elsewhere }));
   }
 
   /**
@@ -297,7 +301,7 @@ export class Session implements Workspace {
     if (this.#elsewhere !== elsewhere) return;
     this.#saidKeptElsewhere = () => elsewhere.kept;
     this.#elsewhere = null;
-    this.#keptSince = this.#saves + 1;
+    this.#carryOut(this.#saving.on({ is: 'let-go', place: elsewhere }));
   }
 
   /** What Save does with a lesson that is kept nowhere yet, in place of asking for a file on this Mac, or `null`. */
@@ -341,165 +345,118 @@ export class Session implements Workspace {
     return true;
   }
 
+  // ---- Saving ----
+  //
+  // What is saved where, and what the window then says, is decided by the rule of saving, which is pure and is
+  // held to its contract by a test of its own: `src/saving/rule.ts`. Everything here only tells that rule what
+  // happened and carries out what it answers. Nothing here decides anything about saving.
+
+  /** Gives the session the hands it saves to files on this Mac with: the File menu's. */
+  saveFilesWith(hands: FileHands): void {
+    this.#hands = hands;
+  }
+
+  /** Save: to where the lesson is kept, or for one kept nowhere, to wherever the teacher then says. */
+  save(): void {
+    this.#press('save');
+  }
+
+  /** Save As: to a file on this Mac that the teacher chooses. */
+  saveAs(): void {
+    this.#press('save-as');
+  }
+
+  /** Saves the lesson as new in a place of an add-on's, if one keeps new lessons: `offerToKeepNew`. */
+  saveNew(): void {
+    this.#press('save-new');
+  }
+
   /**
-   * Save was pressed, or something else that saves was asked for. What comes back fixes what that save is of:
-   * the lesson that is in the window now, kept where it is kept now. A save is made of that lesson and of no
-   * other, however long it waits and whatever is in the window by then. It also fixes the save's place among
-   * the teacher's choices of where to keep the lesson: see `#isLatestChoice`.
-   *
-   * Words still being typed in a text box are taken into the lesson here, and the box is closed, as a
-   * picture being cropped is kept as it is: at the press, which is a time the teacher chose, and at no
-   * later time. A save that waits its turn does not close a box the teacher has begun since. It would close
-   * mid-word, and the letters typed next would go to the page as shortcuts.
+   * Words still being typed in a text box are taken into the lesson here, and the box is closed, as a picture
+   * being cropped is kept as it is: at the press, which is a time the teacher chose, and at no later time. A
+   * save that waits its turn does not close a box the teacher has begun since. It would close mid-word, and
+   * the letters typed next would go to the page as shortcuts.
    */
-  pressSave(): Pressed {
+  #press(what: 'save' | 'save-as' | 'save-new'): void {
     this.finishEditing();
-    this.#saves += 1;
-    return { lesson: this.#doc, kept: this.#file ?? this.#elsewhere, order: this.#saves };
+    if (this.refusesSaving()) return;
+    this.#carryOut(this.#saving.on({ is: 'pressed', what, at: this.#doc.savePoint }));
   }
 
-  /** True while the lesson a press of Save was for is still the one in the window. */
-  holds(pressed: Pressed): boolean {
-    return pressed.lesson === this.#doc;
+  /** Does what the rule of saving says is to be done. */
+  #carryOut(todo: ToDo<LessonDocument, Place, SavePoint>[]): void {
+    for (const each of todo) {
+      if (each.do === 'ask') this.#ask(each.press, each.how);
+      else if (each.do === 'write') void this.#write(each.write, each.place);
+      else if (each.do === 'saved') this.#savedIn(each.place as FileSystemFileHandle | Elsewhere, each.at);
+      // No point the lesson can be at is this one, so it is not saved wherever it stands.
+      else if (each.do === 'unsaved') this.#doc.markSaved({});
+      else if (each.do === 'notice') this.#notice = each.text;
+      else this.#whenSaved?.();
+    }
   }
 
-  /**
-   * The lesson, ready to be saved under a file name: what is written has the title the name of its file gives
-   * it. Every save is of this, wherever it goes: a file on this Mac, or a place an add-on keeps it.
-   *
-   * It is the lesson as it is now, so that what was changed while the save waited goes in. Words in a text box
-   * that is still being typed in are not in the lesson yet, and are not in this save: they are still to be
-   * saved once the box is closed (`pressSave` says why the box is not closed here). But it is only ever
-   * the lesson that Save was pressed for. If another lesson is in the window by now, there is nothing to save,
-   * and nothing is said: the teacher has moved on from that lesson.
-   *
-   * Nothing of the lesson in the window is changed here. A save can be refused or fail, and the lesson is then
-   * as it was, name and all. It can also take a while, and the lesson be changed, or another be in the window,
-   * by the time it is done. So what comes back says which lesson was written and how it stood, and whatever
-   * records the save hands that back: `markSaved`, `markSavedElsewhere` and `keepSavedElsewhere`.
-   *
-   * @param pressed the press this save is for: `pressSave`
-   * @returns the lesson as it is written to a file, with what that is a writing of. `null` if the window no
-   *   longer holds the lesson that was pressed for, and for a lesson this version cannot save, which the teacher is then told
-   */
-  toSaveAs(fileName: string, pressed: Pressed): ToSave | null {
-    if (!this.holds(pressed)) return null;
-    if (this.refusesSaving()) return null;
-    const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(fileName) }, assets: this.assets });
-    return { bytes, written: { lesson: this.#doc, at: this.#doc.savePoint, order: pressed.order } };
+  /** Asks the teacher where a press is to save, and tells the rule what they chose. */
+  #ask(press: PressNumber, how: 'anywhere' | 'save-as' | 'save-new'): void {
+    // Save As is always a file on this Mac. A lesson kept nowhere is an add-on's to keep, if one keeps new lessons.
+    const keepNew = how === 'save-as' ? null : this.#keepNew;
+    const asking: Promise<FileSystemFileHandle | NewPlace | null> = keepNew ? keepNew() : how === 'save-new' || !this.#hands ? Promise.resolve(null) : this.#hands.where();
+    const answer = (place: FileSystemFileHandle | NewPlace | null): void =>
+      this.#carryOut(this.#saving.on(place ? { is: 'chosen', press, place, at: this.#doc.savePoint } : { is: 'not-chosen', press }));
+    void asking.then(answer, (error: unknown) => {
+      console.error(error);
+      answer(null);
+    });
   }
 
   /**
-   * Makes a save of the lesson to a place in its turn, so that two saves to one place never overlap. A save
-   * asked for while another to that place is under way is made after it. Asked for again before its turn has
-   * come, it is that same save: one save follows, not one for each time it was asked.
-   *
-   * A save that has waited is still the save that was pressed for. When its turn comes it is made only if the
-   * window still holds that lesson, and, for a save to where the lesson was kept, only if the lesson is still
-   * kept there. Otherwise it is dropped, and nothing is said: the teacher has since put another lesson in the
-   * window, or chosen another place for this one.
-   *
-   * Two saves under way at once to one file would each ask what the file is before the other had changed it,
-   * and the slower would leave the file holding the older lesson. Saves to different places do not wait for
-   * each other, so that a lesson can still be saved on this Mac while a save somewhere slow is stuck.
-   *
-   * @param place where the lesson is saved: the file, or the place an add-on keeps it in
-   * @param pressed the press this save is for: `pressSave`
-   * @param save makes the save: it readies the lesson with `toSaveAs` when its turn comes, and records it when it is done
+   * Writes the lesson that is in the window now to a place, and tells the rule how that ended. What is written
+   * has the title the name of its file gives it. Nothing of the lesson in the window is changed here: a save
+   * can fail, and the lesson is then as it was, name and all.
    */
-  saveInTurn(place: object, pressed: Pressed, save: () => Promise<void>): Promise<void> {
-    // A press for a lesson that has left the window is dropped here, before it has any part in the turns of the place:
-    // it may come late, to a place that is by now another lesson's, and must change nothing of that lesson's saves.
-    if (!this.holds(pressed)) return Promise.resolve();
-    const turns = this.#turns.get(place) ?? { underWay: Promise.resolve(), waiting: null };
-    this.#turns.set(place, turns);
-    if (turns.waiting?.lesson === pressed.lesson) return turns.waiting.save;
-    const begin = (): Promise<void> => {
-      if (turns.waiting?.save === waiting) turns.waiting = null;
-      const moved = pressed.kept === place && (this.#file ?? this.#elsewhere) !== place;
-      // A save that is dropped is no save under way: what is under way stays as it is, for the next to wait for.
-      if (!this.holds(pressed) || moved) return Promise.resolve();
-      turns.underWay = save();
-      return turns.underWay;
-    };
-    // After the save that waits, if there is one, and else the save under way, whether it worked or not.
-    const waiting = (turns.waiting?.save ?? turns.underWay).then(begin, begin);
-    turns.waiting = { save: waiting, lesson: pressed.lesson };
-    return waiting;
+  async #write(write: WriteNumber, place: Place): Promise<void> {
+    const lesson = this.#doc;
+    let how: { worked: true; as?: Elsewhere } | { worked: false; message: string; advice?: string };
+    let after: Saved | undefined;
+    try {
+      const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(place.name) }, assets: this.assets });
+      if ('make' in place) {
+        const made = await place.make(bytes);
+        how = { worked: true, as: made.place };
+        after = made.after;
+      } else if ('save' in place) {
+        after = (await place.save(bytes)) ?? undefined;
+        how = { worked: true };
+      } else {
+        await this.#hands!.write(place, bytes);
+        how = { worked: true };
+      }
+    } catch (error) {
+      // An error written for the teacher says what happened, and what they can do about it: `DiskError`, `ElsewhereError`.
+      const advice = error instanceof Error ? (error as { advice?: unknown }).advice : undefined;
+      if (typeof advice !== 'string') console.error(error);
+      how = typeof advice === 'string' ? { worked: false, message: (error as Error).message, advice } : { worked: false, message: `“${place.name}” could not be saved.` };
+    }
+    this.#carryOut(this.#saving.on({ is: 'ended', write, how, at: this.#doc.savePoint }));
+    const into = how.worked ? (how.as ?? place) : null;
+    after?.(this.#doc === lesson && into !== null && (this.#file ?? this.#elsewhere) === into);
   }
 
   /**
-   * Records that a lesson has just been written to this file, which is where it is kept from now on.
-   *
-   * @returns false, with nothing done, if another lesson is in the window by now, or, for a file the lesson was not kept in, if the teacher has since chosen another place for the lesson: the file is not this one's
+   * The lesson in the window is kept in this place, and was saved there as it stood at this point. Its title
+   * follows its file's name there, as the title in what was written does. Changed since, it is still not saved.
    */
-  markSaved(handle: FileSystemFileHandle, written: Written): boolean {
-    if (written.lesson !== this.#doc) return false;
-    if (this.#file !== handle) {
-      if (!this.#isLatestChoice(written)) return false;
-      this.#file = handle;
+  #savedIn(place: FileSystemFileHandle | Elsewhere, at: SavePoint): void {
+    if ('save' in place) {
+      this.#file = null;
+      this.#elsewhere = place;
+    } else {
+      this.#file = place;
       this.#elsewhere = null;
       this.#saidKeptElsewhere = null;
     }
-    this.#savedAs(handle, handle.name, written);
-    return true;
-  }
-
-  /**
-   * Records that a lesson has just been saved in the place an add-on keeps it.
-   *
-   * @returns false, with nothing done, if the lesson in the window is another by now, or is no longer kept there
-   */
-  markSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean {
-    if (written.lesson !== this.#doc) return false;
-    if (this.#elsewhere !== elsewhere) {
-      // The lesson is not marked as saved. But if the add-on let go of it while this save was under way, what the
-      // lesson says of where it is kept has changed with the save, and what is stored of the lesson must say so too.
-      this.#whenSaved?.();
-      return false;
-    }
-    this.#savedAs(elsewhere, elsewhere.name, written);
-    return true;
-  }
-
-  /**
-   * Records that a lesson has just been saved in a place of an add-on's where it was not kept before, which is
-   * where it is kept from now on.
-   *
-   * @returns false, with nothing done, if another lesson is in the window by now, or the teacher has since chosen another place for this one: the place is not this lesson's
-   */
-  keepSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean {
-    if (written.lesson !== this.#doc || !this.#isLatestChoice(written)) return false;
-    this.#file = null;
-    this.#elsewhere = elsewhere;
-    this.#savedAs(elsewhere, elsewhere.name, written);
-    return true;
-  }
-
-  /**
-   * True if a save that would move the lesson to a new place may still do so, and notes that it has. Where a
-   * lesson is kept is the teacher's latest choice. A save that was begun before another, and finishes after
-   * that one has put the lesson somewhere, does not take the lesson back: what it wrote is in its place, and
-   * the lesson stays where the later choice put it. So does one begun before the lesson was put somewhere by
-   * other means than a save, as when an add-on takes it up or lets it go.
-   */
-  #isLatestChoice(written: Written): boolean {
-    if (written.order < this.#keptSince) return false;
-    this.#keptSince = written.order;
-    return true;
-  }
-
-  /**
-   * The lesson in the window was saved in this place, under this file name, as it stood when it was written.
-   * Its title follows the name, as the title in what was written does: see `toSaveAs`. Changed since, it is
-   * still not saved.
-   */
-  #savedAs(place: object, fileName: string, written: Written): void {
-    this.#doc.retitle(titleFromFileName(fileName));
-    this.#doc.markSaved(written.at);
-    // What was said of an earlier save to this place is no longer so. What was said of a save to another place still is.
-    if (this.#noticeOfSaveTo === place) this.#tell(null);
-    this.#whenSaved?.();
+    this.#doc.retitle(titleFromFileName(place.name));
+    this.#doc.markSaved(at);
   }
 
   /**
@@ -1452,37 +1409,21 @@ export class Session implements Workspace {
   }
 
   /**
-   * @param about for a notice that says a save to a place failed, or saved only some of the lesson: the place,
-   *   which is the file or the place of an add-on's. The next save to that place that is recorded makes such a
-   *   notice untrue, and takes it away: a lesson that is saved there is not left beside a notice that it was
-   *   not. A save recorded in any other place leaves it, since it is still so of the place it names.
+   * @param about for words that are so only until the next save to a place works, as that only some of the
+   *   lesson is saved there: the place. That save then takes the notice away. A notice that a save failed is
+   *   the rule of saving's own to show and to take away.
    */
   showNotice(message: string, about?: { saveTo: object }): void {
-    this.#tell(message, about?.saveTo);
-  }
-
-  /**
-   * Tells the teacher that a save failed. What happened is always told. What they can do about it is told only
-   * while the lesson the save was of is still the one in the window: by the time a slow save fails, the teacher
-   * may have put another lesson there, and advice about "the lesson in this window" would then be about the
-   * wrong lesson.
-   *
-   * @param pressed the press the save was for: `pressSave`
-   * @param failure what happened, and what the teacher can do about it with the lesson, if anything
-   * @param saveTo the place the save was to, if it got as far as having one: see `showNotice`
-   */
-  tellSaveFailed(pressed: Pressed, failure: { message: string; advice?: string }, saveTo?: object): void {
-    if (!this.holds(pressed)) return this.#tell(failure.message);
-    this.#tell(failure.advice ? `${failure.message} ${failure.advice}` : failure.message, saveTo);
+    this.#tell(message, about?.saveTo as Place | undefined);
   }
 
   dismissNotice(): void {
     this.#tell(null);
   }
 
-  #tell(message: string | null, ofSaveTo: object | null = null): void {
-    this.#notice = message;
-    this.#noticeOfSaveTo = message === null ? null : ofSaveTo;
+  /** What the teacher is told is the rule of saving's to keep, since it is that rule that knows when a save has made it untrue. */
+  #tell(message: string | null, saveTo?: Place): void {
+    this.#carryOut(this.#saving.on(message === null ? { is: 'dismissed' } : { is: 'told', text: message, saveTo }));
   }
 
   #listen(): () => void {

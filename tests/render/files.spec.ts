@@ -572,25 +572,27 @@ test.describe('a save to this Mac that takes a while', () => {
   }
 
   // Turns were once kept for each handle the browser gave, and the browser gives a new one each time a file is chosen.
-  test('to a file chosen twice over with Save As, for a lesson kept nowhere, is made after the save to that file that is under way, so the file ends with the later one', async ({ page }) => {
-    await addText(page, 200, 150, 'One');
-    await setDisk(page, { saveAs: 'X.op' });
-    const held = await holdNextWrite(page);
-    await page.keyboard.press('Meta+s');
-    await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
-    await addText(page, 200, 300, 'Two');
-    // The first save has not been recorded, so the lesson is kept nowhere yet, and Save asks where again.
-    await page.keyboard.press('Meta+s');
-    await expect.poll(async () => (await diskCalls(page)).length).toBe(2);
-    // Long enough for a write that did not wait its turn to be finished.
-    await page.waitForTimeout(300);
-    await held.release();
-    await expect.poll(held.finished).toBe(2);
+  for (const again of ['Save', 'Save As'] as const) {
+    test(`to a new file, with ${again} pressed while it is still being written: ${again === 'Save' ? 'the lesson is on its way to that file, so nothing more is asked, and one more save follows into it' : 'the same file chosen again is the same file, and its save follows the one under way'}`, async ({ page }) => {
+      await addText(page, 200, 150, 'One');
+      await setDisk(page, { saveAs: 'X.op' });
+      const held = await holdNextWrite(page);
+      await page.keyboard.press('Meta+s');
+      await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
+      await addText(page, 200, 300, 'Two');
+      // The first save has not ended, so the lesson is kept nowhere yet. It is on its way to X.op all the same.
+      await page.keyboard.press(again === 'Save' ? 'Meta+s' : 'Meta+Shift+s');
+      // Long enough for a write that did not wait its turn to be finished.
+      await page.waitForTimeout(300);
+      expect(await diskCalls(page)).toHaveLength(again === 'Save' ? 1 : 2);
+      await held.release();
+      await expect.poll(held.finished).toBe(2);
 
-    expect(await wordsOnDisk(page, 'X.op')).toEqual(['One', 'Two']);
-    await expect(lessonName(page)).toHaveText('X');
-    await expect(lessonState(page)).toHaveCount(0);
-  });
+      expect(await wordsOnDisk(page, 'X.op')).toEqual(['One', 'Two']);
+      await expect(lessonName(page)).toHaveText('X');
+      await expect(lessonState(page)).toHaveCount(0);
+    });
+  }
 
   test('of a new lesson, to a file that the lesson before it is still being written to, is made after that write, so the file ends with the new lesson', async ({ page }) => {
     await addText(page, 200, 150, 'Alpha');

@@ -33,6 +33,14 @@ describe('the rule of saving', () => {
     ['kept nowhere, Save As X, Save As X, Save As Y, Save As X: the lesson ends at X', [edit, ...saveAs(0), ...saveAs(0), ...saveAs(1), ...saveAs(0), ends, ends, ends]],
     ['Save As elsewhere that fails leaves the lesson where it was, and the Save that waited there is made', [{ a: 'open', kept: 0, saved: true }, edit, save, edit, save, ...saveAs(1), { a: 'end', which: 1, worked: false }, ends, ends]],
     ['Save twice on a new lesson that an add-on is keeping: one new place, and the second save goes into it', [edit, { a: 'save-new' }, { a: 'choose', which: 0, place: 'new' }, edit, save, save, ends, ends]],
+    // Found by the random runs, in the rules as they were before this one. The first two could be reached by hand with a slow disk.
+    ['a plain Save that ends after a Save As worked does not take the lesson back', [{ a: 'open', kept: 1, saved: true }, { a: 'save-as' }, { a: 'choose', which: 0, place: 0 }, save, ends, ends]],
+    ['Save As back to the file the lesson was kept in, chosen once the first Save As has worked, is made', [{ a: 'open', kept: 1, saved: true }, ...saveAs(0), { a: 'save-as' }, ends, { a: 'choose', which: 0, place: 1 }, ends]],
+    ['a file opened as a lesson while the lesson before is still being written to it is not marked as saved once that write lands', [...saveAs(1), { a: 'open', kept: 1, saved: true }, ends]],
+    ['a notice that a save failed goes once a Save As pressed after it has worked', [{ a: 'open', kept: 1, saved: true }, edit, save, { a: 'end', which: 0, worked: false }, ...saveAs(0), ends]],
+    ['Save on a lesson that is kept nowhere and on its way to a file goes into that file, and asks nothing', [edit, ...saveAs(0), edit, save, ends, ends]],
+    // Found by the random runs, and so in the app until now.
+    ['a save to an add-on’s place that lands while the add-on is off: taken up there again, the lesson is saved as that save left it, not as it was before', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'undo' }, { a: 'let-go' }, ends, { a: 'take-up' }]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
   }
@@ -58,7 +66,7 @@ describe('what the rule of saving says is to be done', () => {
     expect(rule.kept).toBe('A.op');
   });
 
-  it('for a write that failed: say what happened and what can be done; and for a write to a new place that worked after a later choice did: that the lesson is not kept there', () => {
+  it('for a write that failed: say what happened and what can be done; and for a write to a new place that worked after a later choice did: nothing but to store the lesson', () => {
     const rule = new Saving<string, string, number>('Cells', null);
     rule.on({ is: 'pressed', what: 'save-new', at: 0 });
     rule.on({ is: 'chosen', press: 1, place: 'new', at: 0 });
@@ -68,7 +76,9 @@ describe('what the rule of saving says is to be done', () => {
     rule.on({ is: 'chosen', press: 3, place: 'B.op', at: 0 });
     expect(rule.on({ is: 'ended', write: 3, how: { worked: false, message: '“B.op” could not be saved.', advice: 'Use Save As.' }, at: 0 })).toEqual([{ do: 'notice', text: '“B.op” could not be saved. Use Save As.' }]);
     expect(rule.on({ is: 'ended', write: 2, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0, moved: true }, { do: 'store' }]);
-    expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([{ do: 'not-kept', place: 'Drive:7', inWindow: true }, { do: 'store' }]);
+    // Made, and the lesson is not kept there: the later choice stands.
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([{ do: 'store' }]);
+    expect(rule.kept).toBe('A.op');
     expect(rule.notice).toBe('“B.op” could not be saved. Use Save As.');
   });
 
@@ -81,12 +91,12 @@ describe('what the rule of saving says is to be done', () => {
     expect(rule.on({ is: 'taken-up', place: 'Drive:1' })).toEqual([]);
   });
 
-  it('for a new place made for a lesson that has since left the window: that the lesson in the window is not kept there, and nothing else of that lesson', () => {
+  it('for a new place made for a lesson that has since left the window: nothing', () => {
     const rule = new Saving<string, string, number>('Cells', null);
     rule.on({ is: 'pressed', what: 'save-new', at: 0 });
     rule.on({ is: 'chosen', press: 1, place: 'new', at: 0 });
     rule.on({ is: 'opened', lesson: 'Plants', kept: null });
-    expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([{ do: 'not-kept', place: 'Drive:7', inWindow: false }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([]);
     expect(rule.kept).toBeNull();
   });
 

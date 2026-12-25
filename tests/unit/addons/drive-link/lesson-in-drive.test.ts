@@ -22,11 +22,11 @@ function kept(...answers: (Answer | Error)[]): { all: FakeGiven; lesson: LessonI
   const lesson = new LessonInDrive(all);
   const elsewhere = lesson.keptIn(FILE);
   all.session.keepElsewhere(elsewhere);
-  return { all, lesson, asked: drive.asked, save: () => elsewhere.save(LESSON_BYTES) };
+  return { all, lesson, asked: drive.asked, save: async () => void (await elsewhere.save(LESSON_BYTES)) };
 }
 
 /** What a saving was refused with: its words, if they are words for the teacher. */
-async function refused(saving: Promise<void>): Promise<string> {
+async function refused(saving: Promise<unknown>): Promise<string> {
   const error: unknown = await saving.then(() => null, (thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(ElsewhereError);
   const { message, advice } = error as ElsewhereError;
@@ -40,6 +40,38 @@ describe('a lesson kept in a Drive file', () => {
     expect(fileKept(all)).toEqual(FILE);
   });
 
+  // The rule of saving has saves to one place take turns, whichever lessons they are of. So one Drive file must be one place.
+  it('is kept in the one place there is for its file, however often the file is opened, and that place is as Drive last said the file is', () => {
+    const { all, lesson } = kept();
+    const place = all.session.elsewhere!;
+    expect(lesson.keptIn({ ...FILE, name: 'Cells, renamed.op', revision: 'rev-5' })).toBe(place);
+    expect(place.name).toBe('Cells, renamed.op');
+    expect(fileKept(all)).toMatchObject({ id: 'file-1', revision: 'rev-5' });
+    expect(lesson.keptIn({ ...FILE, id: 'file-2' })).not.toBe(place);
+  });
+
+  it('is sent to Drive though the browser never finishes storing it first: the storing is given five seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      const { all, asked, save } = kept(inDrive('rev-1'), ...taken('rev-2'));
+      let storing = false;
+      all.keepLesson = () => {
+        storing = true;
+        return new Promise(() => {});
+      };
+      const saving = save();
+      await vi.waitFor(() => expect(storing).toBe(true));
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(asked.map((each) => each.method ?? 'GET')).toEqual(['GET']);
+      await vi.advanceTimersByTimeAsync(1500);
+      await saving;
+      expect(asked.map((each) => each.method ?? 'GET')).toEqual(['GET', 'PATCH', 'PUT']);
+      expect(fileKept(all)).toMatchObject({ revision: 'rev-2' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is saved over the file once Drive says the file is as it was opened, and the next saving is told from that one', async () => {
     const { all, asked, save } = kept(inDrive('rev-1'), ...taken('rev-2'), inDrive('rev-2'), ...taken('rev-3'));
     await save();
@@ -49,6 +81,14 @@ describe('a lesson kept in a Drive file', () => {
     await save();
     expect(all.tab.questions).toEqual([]);
     expect(fileKept(all)).toMatchObject({ revision: 'rev-3' });
+  });
+
+  it('says nothing when Save has saved it: only the save made on coming back from Google is told', async () => {
+    const { all } = kept(inDrive('rev-1'), ...taken('rev-2'));
+    all.session.save();
+    await all.session.saving;
+    expect(all.session.done).toEqual(['saved']);
+    expect(all.session.notices).toEqual([]);
   });
 
   it('changed in Drive since it was opened is saved over only if the teacher says so', async () => {
@@ -428,25 +468,20 @@ describe('a sign-in that has run out as a lesson is saved to its Drive file', ()
 describe('the lesson that was on its way to Drive when the page went to Google', () => {
   it('is saved under its file’s name when the page is back, marked as saved, and the teacher is told', async () => {
     const { all, lesson, asked } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    await lesson.saveAfterSigningIn();
-    expect(all.session.done).toEqual(['ready Cells.op', 'saved']);
+    lesson.saveAfterSigningIn();
+    await all.session.saving;
+    expect(all.session.done).toEqual(['saved']);
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive.']);
     // That it is saved stays so, whatever is saved next.
     expect(all.session.noticesOfSaveTo).toEqual([null]);
     expect(asked).toHaveLength(3);
   });
 
-  it('takes its turn among the saves to the file, as a save the teacher presses for does', async () => {
-    const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    const place = all.session.elsewhere;
-    await lesson.saveAfterSigningIn();
-    expect(all.session.turnsTaken).toEqual([place]);
-  });
-
   it('changed since Save was pressed, is said to be saved as it was then, and not as it is', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
     all.session.changedSince = true;
-    await lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn();
+    await all.session.saving;
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive as it was when you pressed Save. What has changed since is not saved yet.']);
     // The next save to the file makes that untrue, and no save to anywhere else does.
     expect(all.session.noticesOfSaveTo).toEqual([all.session.elsewhere]);
@@ -454,17 +489,17 @@ describe('the lesson that was on its way to Drive when the page went to Google',
 
   it('is not saved, and the page does not go to Google again, when Drive will not take the new sign-in either: the teacher is told to save again', async () => {
     const { all, lesson } = kept(answer(401));
-    await lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn();
+    await all.session.saving;
     expect(all.session.notices).toEqual([`Google signed you in, but Drive would not take it, so “Cells.op” was not saved. Choose File > Save to try again. ${SAVE_AS}`]);
-    // A save to the file that works makes that untrue, and no save to anywhere else does.
-    expect(all.session.noticesOfSaveTo).toEqual([all.session.elsewhere]);
     expect(all.tab.left).toEqual([]);
-    expect(all.session.done).toEqual(['ready Cells.op']);
+    expect(all.session.done).toEqual([]);
   });
 
   it('that Drive would not take the new sign-in for is the Drive file’s still, and the next Save goes to Google for another sign-in', async () => {
     const { all, lesson, save } = kept(answer(401));
-    await lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn();
+    await all.session.saving;
     expect(all.session.elsewhere!.name).toBe('Cells.op');
     expect(fileKept(all)).toEqual(FILE);
     // The token Drive turned down is dropped, so Save does not try it again.
@@ -475,39 +510,35 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     expect(takeThen(all.tab)).toBe('save-over');
   });
 
-  it('is refused, as every other save of it is, if it is one this version cannot save, and nothing is asked of Drive', async () => {
-    const { all, lesson, asked } = kept();
-    all.session.cannotSave = true;
-    await lesson.saveAfterSigningIn();
-    expect(all.session.notices).toEqual(['This version cannot save it.']);
-    expect(all.session.done).toEqual([]);
-    expect(asked).toEqual([]);
-  });
-
   it('is not marked as saved, nor said to be, if another lesson is in the window by the time Drive has taken it', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    const saving = lesson.saveAfterSigningIn();
-    all.session.inWindow = {};
+    lesson.saveAfterSigningIn();
+    const saving = all.session.saving;
+    all.session.movedOn = true;
     await saving;
-    expect(all.session.done).toEqual(['ready Cells.op']);
+    expect(all.session.done).toEqual([]);
     expect(all.session.notices).toEqual([]);
   });
 
   it('is not marked as saved, nor said to be, if it was put somewhere else while it was sent', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    const saving = lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn();
+    const saving = all.session.saving;
     all.session.elsewhere = null;
     await saving;
-    expect(all.session.done).toEqual(['ready Cells.op']);
+    expect(all.session.done).toEqual([]);
     expect(all.session.notices).toEqual([]);
   });
 
   it('is not marked as saved, nor said to be, if the add-on was turned off while it was sent', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
-    const saving = lesson.saveAfterSigningIn();
+    lesson.saveAfterSigningIn();
+    const saving = all.session.saving;
+    // Turned off, the add-on lets the lesson go.
     all.off = true;
+    lesson.letGo();
     await saving;
-    expect(all.session.done).toEqual(['ready Cells.op']);
+    expect(all.session.done).toEqual([]);
     expect(all.session.notices).toEqual([]);
   });
 });

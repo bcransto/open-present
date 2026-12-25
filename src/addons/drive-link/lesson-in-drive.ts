@@ -14,16 +14,18 @@
  */
 
 import { ElsewhereError } from '../../ui/elsewhere';
-import type { Elsewhere, KeptElsewhere } from '../../ui/elsewhere';
+import type { Elsewhere, KeptElsewhere, Saved } from '../../ui/elsewhere';
 import { about, contentHash, replace } from './drive';
 import type { DriveFile, Refusal } from './drive';
-import type { Pressed } from '../../ui/written';
 import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
 import { fileSaid, saying, sentSaid } from './said';
 import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, saySaved } from './telling';
 import { showInAddress, signIn } from './trip';
+
+/** How long, in milliseconds, the browser is given to store the lesson before it is sent to Drive. */
+const STORED_WITHIN = 5000;
 
 /** A Drive file, as Drive last said it is, and the place the session keeps the file's lesson in. */
 interface Open {
@@ -42,8 +44,12 @@ export class LessonInDrive {
   readonly #given: Given;
   /** Each place made for a Drive file. The window's lesson is a Drive file's while the session keeps it in one of them. */
   readonly #places = new WeakMap<Elsewhere, Open>();
+  /** The place made for each Drive file, by the file's ID: one file is one place, however often it is opened. */
+  readonly #byId = new Map<string, Open>();
   /** The Drive file's link is in the address for a lesson of this file. */
   #inAddress: Open | null = null;
+  /** True while the save that the page came back from Google for is being asked for: see `saveAfterSigningIn`. */
+  #backFromGoogle = false;
   /** The file Sign In to Google Again comes back for, once the item has been offered. */
   #signInAgainFor: string | null = null;
 
@@ -68,19 +74,30 @@ export class LessonInDrive {
    * @param sent what the lesson says was last sent to the file and not answered, for a lesson that came back saying so
    */
   keptIn(file: DriveFile, sent: string | null = null): Elsewhere {
+    // The same file again is the same place, so that the saves to it take turns whichever lesson they are of
+    // (`src/saving/rule.ts`, P7). It is as Drive now says it is.
+    const known = this.#byId.get(file.id);
+    if (known) {
+      known.file = file;
+      known.sent = sent ?? known.sent;
+      return known.elsewhere;
+    }
     const open: Open = {
       file,
       sent,
       elsewhere: {
-        name: file.name,
+        get name(): string {
+          return open.file.name;
+        },
         // The file as Drive last said it is, which a saving brings up to date, and what was sent to it and not answered.
         get kept(): KeptElsewhere {
           return saying(open.file, open.sent);
         },
-        save: (bytes) => this.#save(open, bytes, true),
+        save: (bytes) => this.#saveOver(open, bytes),
       },
     };
     this.#places.set(open.elsewhere, open);
+    this.#byId.set(file.id, open);
     return open.elsewhere;
   }
 
@@ -196,47 +213,23 @@ export class LessonInDrive {
 
   /**
    * Saves the lesson that was on its way to Drive when the page went to Google. The page is back from that trip
-   * and no other: `Then`.
+   * and no other: `Then`. It is Save pressed again, for the lesson that came back with the page, which whoever
+   * calls this has seen is this file's. This once the teacher is told when it is saved, and the page does not
+   * go to Google a second time.
    */
-  saveAfterSigningIn(): Promise<void> {
-    // The page is back from the trip that Save sent it on: the save is of the lesson that came back with it.
-    return this.#saveFor(this.#given.session.pressSave(), { mayLeave: false, says: true });
+  saveAfterSigningIn(): void {
+    this.#backFromGoogle = true;
+    this.#given.session.save();
+    this.#backFromGoogle = false;
   }
 
-  /**
-   * Saves the lesson into its Drive file for a press of Save that came while that file was still being made,
-   * when the lesson was kept nowhere: `SavingNew`. It says nothing when it has saved, as Save on a lesson kept
-   * in Drive says nothing. A lesson that is no Drive file's after all is left alone.
-   */
-  saveOnceMade(pressed: Pressed): Promise<void> {
-    return this.#saveFor(pressed, { mayLeave: true, says: false });
-  }
-
-  /**
-   * Saves the window's lesson over its Drive file for a press of Save, where the app's own Save does not make
-   * the save itself.
-   *
-   * @param how whether the page may go to Google for a new token, and whether the teacher is told when it is saved
-   */
-  #saveFor(pressed: Pressed, how: { mayLeave: boolean; says: boolean }): Promise<void> {
-    const { session, stopped } = this.#given;
-    // The file is that of the lesson in the window, so the press must be for that lesson: a press for one that has left has no file here.
-    const open = session.holds(pressed) ? this.#open() : null;
-    if (!open) return Promise.resolve();
-    // In its turn among the saves to the file, as a save the teacher presses for is.
-    return session.saveInTurn(open.elsewhere, pressed, async () => {
-      try {
-        const saving = session.toSaveAs(open.file.name, pressed);
-        if (!saving) return;
-        await this.#save(open, saving.bytes, how.mayLeave);
-        // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file.
-        if (stopped() || !session.markSavedElsewhere(saving.written, open.elsewhere) || !how.says) return;
-        saySaved(session, open.elsewhere);
-      } catch (error) {
-        if (!(error instanceof ElsewhereError)) console.error(error);
-        session.tellSaveFailed(pressed, error instanceof ElsewhereError ? error : { message: `“${open.file.name}” could not be saved to Google Drive.` }, open.elsewhere);
-      }
-    });
+  /** Saves a lesson over its Drive file, as the place the session keeps it in is asked to: `Elsewhere.save`. */
+  async #saveOver(open: Open, bytes: Uint8Array): Promise<Saved | void> {
+    // Read before anything is waited for: it is so only of the save that `saveAfterSigningIn` has just asked for.
+    const back = this.#backFromGoogle;
+    await this.#save(open, bytes, !back);
+    // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file, as when the add-on was turned off meanwhile.
+    if (back) return (kept) => void (kept && saySaved(this.#given.session, open.elsewhere));
   }
 
   /**
@@ -278,7 +271,8 @@ export class LessonInDrive {
     // What is about to be sent is stored with the lesson first. If the window goes while the file is on its way,
     // the lesson that comes back says what it sent. A browser that cannot store it sends all the same.
     open.sent = await contentHash(bytes);
-    await keepLesson();
+    // The storing is given a few seconds and no more, so that a browser whose storage never answers does not hold the save for ever.
+    await Promise.race([keepLesson(), new Promise((given) => setTimeout(given, STORED_WITHIN))]);
     const saved = await replace(open.file, bytes, token, drive);
     if (saved.kind === 'signed-out') return signedOut();
     // Answered, the save is known for what it was. Not answered, or not reached, Drive may yet have the file as it was sent.

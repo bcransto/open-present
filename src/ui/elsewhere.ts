@@ -12,12 +12,38 @@ export interface Elsewhere {
   /** What is stored with the lesson to say where it is kept, as it stands now: see `KeptElsewhere`. */
   readonly kept: KeptElsewhere;
   /**
-   * Saves the lesson there.
+   * Saves the lesson there. It must come to an end, one way or the other, unless the page itself goes: the
+   * rule of saving holds everything else that is to be saved there until it has (`src/saving/rule.ts`, P8).
    *
    * @param bytes the lesson, as it would be written to a file
+   * @returns nothing, or something to be done once the session has taken the save in: see `Saved`
    * @throws ElsewhereError if it could not be saved, for a reason worth telling the teacher
    */
-  save(bytes: Uint8Array): Promise<void>;
+  save(bytes: Uint8Array): Promise<Saved | void>;
+}
+
+/**
+ * What whoever saved a lesson elsewhere wants done once the session has taken that save in, as telling the
+ * teacher. It is told whether the lesson in the window is kept in that place, and marked as saved there, by
+ * that save: it is not if another lesson is in the window by then, or the teacher has since chosen another
+ * place.
+ */
+export type Saved = (kept: boolean) => void;
+
+/**
+ * A place of an add-on's that does not exist yet: where a lesson is to be kept as new, once the teacher has
+ * said what to call it and where to put it.
+ */
+export interface NewPlace {
+  /** The lesson's file name there. */
+  readonly name: string;
+  /**
+   * Makes the place, with the lesson in it. Like `Elsewhere.save`, it must come to an end.
+   *
+   * @returns the place that was made, and what is to be done once the session has taken that in
+   * @throws ElsewhereError if it could not be made, or was made and is not to be the lesson's
+   */
+  make(bytes: Uint8Array): Promise<{ place: Elsewhere; after?: Saved }>;
 }
 
 /**
@@ -37,10 +63,11 @@ export interface KeptElsewhere {
 }
 
 /**
- * An add-on's way of keeping a lesson that is kept nowhere yet, which Save then uses in place of asking
- * for a file on this Mac. It asks the teacher whatever it must, and tells them itself if it could not.
+ * An add-on's way of choosing where a lesson is to be kept as new, which Save uses for a lesson kept nowhere
+ * yet in place of asking for a file on this Mac. It asks the teacher whatever it must, and tells them itself
+ * if it could not. It resolves to the place to make, or to `null` if there is to be none.
  */
-export type KeepNew = () => Promise<void>;
+export type KeepNew = () => Promise<NewPlace | null>;
 
 /**
  * Saving elsewhere failed for a reason worth telling the teacher. `message` is fit to show: it says what
