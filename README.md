@@ -819,13 +819,18 @@ never meets it.
   putting the lesson somewhere other than the notice says, whenever that save was pressed; for
   "is saved", its file being written with anything but the lesson as it stands; and for "not
   saved there", a save of the lesson there that works. A save that leaves it true leaves it. The
-  first three also go at the next change to the lesson. No notice can be shown without saying
-  whether it is of this kind, and which (`Session.showNotice`). The words of these notices are in
-  one place (`WORDS` in `src/addons/drive-link/telling.ts`), each with what it says, and a test
-  reads every notice in the code for words of this kind said anywhere else
-  (`tests/unit/notices.test.ts`). The add-on's tests play those very words in the world the rule
-  is tested in, which judges each by what was pressed and written
-  (`tests/unit/addons/drive-link/words.test.ts`). Two notices are known to stay while untrue and
+  first three also go at the next change to the lesson. What the app or an add-on says to the
+  teacher is said through one door, `Session.showNotice`, which does not compile without what
+  the words say of keeping, or that they say nothing of it; the only other words shown are the
+  rule's own, of a save that failed or is taking long. The sentences said with a claim are made
+  in one place (`WORDS` in `src/addons/drive-link/telling.ts`), each with its claim, and the
+  add-on's tests play each of them in the world the rule is tested in, which judges it by what
+  was pressed and written: only that playing can find a claim that is wrong for its sentence
+  (`tests/unit/addons/drive-link/words.test.ts`). Whether a sentence that is said to say nothing
+  of keeping does say nothing, the compiler cannot know. A test reads the app's code for that
+  (`tests/unit/notices.test.ts`), and it is a net with holes, which its head lists: it knows a
+  sentence of keeping only by a list of words, and it does not see words that come from an
+  error's message or are worked out as the app runs. Two notices are known to stay while untrue and
   await a decision: "What has changed since is not saved yet" once everything is saved, and
   "Save will ask where to keep this lesson" while a save that will keep it is being written, as
   with "Save will keep it as a new file" of a linked lesson that was not opened

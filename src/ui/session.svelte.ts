@@ -346,14 +346,14 @@ export class Session implements Workspace {
   /** True for a lesson that cannot be changed, which the teacher is then told: one saved by a newer version of the app. */
   refusesChange(): boolean {
     if (!this.#doc.readOnly) return false;
-    this.#tell('This lesson was saved by a newer version of OpenPresent. It is open read-only.');
+    this.showNotice('This lesson was saved by a newer version of OpenPresent. It is open read-only.', NOT_OF_KEEPING);
     return true;
   }
 
   /** True for a lesson this version cannot save, which the teacher is then told. Asked before the teacher is asked where to save it. */
   refusesSaving(): boolean {
     if (!this.#doc.readOnly) return false;
-    this.#tell('This lesson was saved by a newer version of OpenPresent, and this version cannot save it.');
+    this.showNotice('This lesson was saved by a newer version of OpenPresent, and this version cannot save it.', NOT_OF_KEEPING);
     return true;
   }
 
@@ -512,7 +512,7 @@ export class Session implements Workspace {
       // The lesson refused the change and is as it was, for example a page
       // typed a size no page can be. Say why, and carry on.
       if (!(error instanceof CommandError)) throw error;
-      this.#tell(error.message);
+      this.showNotice(error.message, NOT_OF_KEEPING);
       return false;
     }
   }
@@ -928,7 +928,7 @@ export class Session implements Workspace {
     const read = parseClip(text);
     if (!read.ok) {
       if (read.why === 'too-new') {
-        this.#tell('What is on the clipboard was copied in a newer version of OpenPresent. This version cannot paste it.');
+        this.showNotice('What is on the clipboard was copied in a newer version of OpenPresent. This version cannot paste it.', NOT_OF_KEEPING);
       }
       return;
     }
@@ -1424,23 +1424,20 @@ export class Session implements Workspace {
   }
 
   /**
+   * Shows words to the teacher. Everything the app or an add-on says to the teacher of its own accord is said
+   * here. The other words that reach the teacher are the rule of saving's own, of a save that failed or is
+   * taking long, and all of them are that rule's to keep and to take away (`src/saving/rule.ts`, P6).
+   *
    * @param of what the words say of where the lesson is kept, or of what Save will do with it, with the place
    *   they say it of as the session has it (`file`, `elsewhere`, or an add-on's place); or `NOT_OF_KEEPING`.
-   *   Words that say something of it are taken away when that is so no longer (`src/saving/rule.ts`, P6), so
-   *   it must be said of every notice which it is. A notice that a save failed is the rule of saving's own to
-   *   show and to take away.
+   *   Words that say something of it are taken away when that is so no longer.
    */
   showNotice(message: string, of: OfKeeping<object> | typeof NOT_OF_KEEPING): void {
     this.#carryOut(this.#saving.on({ is: 'told', text: message, of: of as OfKeeping<Place> | typeof NOT_OF_KEEPING }));
   }
 
   dismissNotice(): void {
-    this.#tell(null);
-  }
-
-  /** What the teacher is told is the rule of saving's to keep, since it is that rule that knows when a save has made it untrue. */
-  #tell(message: string | null): void {
-    this.#carryOut(this.#saving.on(message === null ? { is: 'dismissed' } : { is: 'told', text: message, of: NOT_OF_KEEPING }));
+    this.#carryOut(this.#saving.on({ is: 'dismissed' }));
   }
 
   #listen(): () => void {

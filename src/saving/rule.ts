@@ -68,8 +68,12 @@
  *     Words on where the lesson is kept, or on what Save will do with it, say one of four things: that it
  *     is kept in a place and saved there as it stands; that it is kept nowhere; that it is not kept in a
  *     place; or that it is kept in a place and has not been saved there since they were said, so that Save
- *     will write it there. Whoever says them says which (`OfKeeping`), and says them only when they are so:
- *     nothing can be said to the teacher without saying whether it is such words, and which. They are never
+ *     will write it there. Whoever says them says which (`OfKeeping`), and says them only when they are so.
+ *     Words reach the teacher only through this rule, and it is told them in four ways, each with what
+ *     takes them away: as words said (`told`), which must come with what they say of where the lesson is
+ *     kept, or that they say nothing of it; as a write that failed; as a place that could not be asked for;
+ *     and as a write that is taking long. Whether words that are said to say nothing of it do say nothing
+ *     is not this rule's to know. They are never
  *     left showing once they are not so, and no save that leaves them so takes them away. What makes them
  *     not so is the lesson coming to be kept otherwise than they say, by a save that works, whenever it was
  *     pressed, or by an add-on that lets the lesson go or takes it up; of words that it is saved in a place,

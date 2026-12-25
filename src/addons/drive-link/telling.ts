@@ -43,8 +43,8 @@ export const madeNotKept = (name: string, folder: string): string => `“${name}
  * Everything the add-on tells the teacher of where a lesson is kept, or of what Save will do with it. Each is
  * made here with what it says of that, so that the rule of saving takes it away when it is so no longer
  * (`src/saving/rule.ts`, P6), and so that the add-on's tests judge the words the teacher reads against what
- * was pressed and written. Nothing else in the add-on says such words: a test holds that
- * (`tests/unit/notices.test.ts`).
+ * was pressed and written (`tests/unit/addons/drive-link/words.test.ts`). A test of the code refuses words
+ * said with such a claim that are not made here (`tests/unit/notices.test.ts`, which says what it can see).
  *
  * A place is the one the session keeps the lesson in: what `LessonInDrive.keptIn` gave.
  */

@@ -442,10 +442,11 @@ describe('the tests', () => {
 
   // An add-on can be taken out by deleting its folder (README, Add-ons). The app's own tests must then still run.
   it('of the app itself need no add-on: only an add-on’s own tests, in its own folder, and the render tests named for it, take anything from its code', () => {
+    const addons = readdirSync(join(top, 'src/addons'), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? [each.name] : []));
     const needing = under('tests').flatMap((file) =>
       [...readFileSync(join(top, file), 'utf8').matchAll(/src\/addons\/([a-z-]+)\//g)]
         .map(([, addon]) => addon!)
-        .filter((addon) => !file.startsWith(`tests/unit/addons/${addon}/`) && !file.startsWith(`tests/render/${addon.split('-')[0]}-`))
+        .filter((addon) => addons.includes(addon) && !file.startsWith(`tests/unit/addons/${addon}/`) && !file.startsWith(`tests/render/${addon.split('-')[0]}-`))
         .map((addon) => `${file} needs ${addon}`),
     );
     expect([...new Set(needing)]).toEqual([]);
