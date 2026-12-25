@@ -1018,15 +1018,17 @@ test.describe('a polygon being drawn corner by corner under the revealer', () =>
     await kindButton(page, 'Freeform').click();
     await clickAt(page, [100, 40], [300, 40]);
     await expect(guide(page).locator('circle')).toHaveCount(2);
-    // A press on the cover takes hold of the cover, and puts down no corner.
-    await dragOnPage(page, [[300, 220], [300, 320]]);
-    await expect.poll(edge).toBeCloseTo(280, 0);
+    // A press on the cover takes hold of the cover, and puts down no corner. The drag ends well short of the
+    // bottom of the page area: held within 48 pixels of it, the page scrolls under the cover for as long as it
+    // is held there, which on a busy machine is longer, and the cover is then left further down the page.
+    await dragOnPage(page, [[300, 220], [300, 260]]);
+    await expect.poll(edge).toBeCloseTo(220, 0);
     await expect(guide(page).locator('circle')).toHaveCount(2);
     // Esc while the cover is held is for the cover, and leaves the drawing.
     await dragOnPage(page, [[300, 300], [300, 200]], { release: false });
     await page.keyboard.press('Escape');
     await page.mouse.up();
-    await expect.poll(edge).toBeCloseTo(280, 0);
+    await expect.poll(edge).toBeCloseTo(220, 0);
     await expect(guide(page).locator('circle')).toHaveCount(2);
 
     await clickAt(page, [200, 150]);
