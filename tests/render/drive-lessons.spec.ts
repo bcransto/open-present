@@ -215,6 +215,26 @@ test.describe('opening a lesson from Google Drive', () => {
     expect(standIn.signIns[1]!.searchParams.get('login_hint')).toBeNull();
   });
 
+  test('with Open with as an account that cannot see it, then signed in again, no longer names that account to Google', async ({ page }) => {
+    const id = inDrive('Cells.op', { visible: false });
+    await page.goto(openWith(id));
+    await expect(notice(page)).toHaveText(NOT_FOUND);
+    expect(standIn.signIns[0]!.searchParams.get('login_hint')).toBe('108');
+
+    standIn.choose = () => id;
+    await fileMenu(page, 'Sign In to Google Again');
+    await expect(lessonName(page)).toHaveText('Cells');
+    expect(standIn.signIns[1]!.searchParams.get('prompt')).toBe('select_account');
+
+    // The next time the page goes to Google by itself, it is not for the account that could not see the file.
+    google.expireAccessTokens();
+    await page.reload();
+    await expect.poll(() => standIn.signIns.length).toBe(3);
+    await expect(lessonName(page)).toHaveText('Cells');
+    expect(standIn.signIns[2]!.searchParams.get('login_hint')).toBeNull();
+    expect(standIn.signIns[2]!.searchParams.get('prompt')).toBeNull();
+  });
+
   test('where Google’s window cannot be fetched for a lesson the app may not see, says Drive has none', async ({ page }) => {
     const id = inDrive('Cells.op', { visible: false });
     standIn.windowFetched = false;
