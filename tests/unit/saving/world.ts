@@ -43,8 +43,8 @@ export type Step =
   | { a: 'save' }
   | { a: 'save-as' }
   | { a: 'save-new' }
-  /** Answers one of the questions of where to save: with a place there is already, with a new place of an add-on's, or by closing it. */
-  | { a: 'choose'; which: number; place: number | 'new' | 'closed' }
+  /** Answers one of the questions of where to save: with a place there is already, with a new place of an add-on's, by closing it, or by its not being able to be asked at all, which the teacher is told. */
+  | { a: 'choose'; which: number; place: number | 'new' | 'closed' | 'cannot' }
   /** A question of where to save that was answered already is answered a second time, as a window that calls back twice would. */
   | { a: 'choose-again'; which: number; place: number }
   | { a: 'end'; which: number; worked: boolean }
@@ -98,7 +98,10 @@ interface WriteMade {
 /** What is carrying out the rule, as the world sees it: the session, in the app. */
 export interface Window {
   press(what: 'save' | 'save-as' | 'save-new', at: number): void;
-  choose(ask: number, place: Place | null, at: number): void;
+  /** @param cannot for a question that could not be asked: what the teacher is told */
+  choose(ask: number, place: Place | null, at: number, cannot?: string): void;
+  /** Whether a question of this kind can fail to be asked, with the teacher told: for a window in which only some can. Otherwise any can. */
+  cannotBeAsked?(how: 'anywhere' | 'save-as' | 'save-new'): boolean;
   end(write: number, how: { worked: true; as?: Place } | { worked: false; message: string; advice: string }, at: number): void;
   open(lesson: Lesson, kept: Place | null, saved: boolean, at: number): void;
   letGo(place: Place): void;
@@ -157,7 +160,7 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
   };
   return {
     press: (what, at) => carryOut(rule.on({ is: 'pressed', what, at })),
-    choose: (ask, place, at) => carryOut(rule.on(place === null ? { is: 'not-chosen', press: ask } : { is: 'chosen', press: ask, place, at })),
+    choose: (ask, place, at, cannot) => carryOut(rule.on(place === null ? { is: 'not-chosen', press: ask, message: cannot } : { is: 'chosen', press: ask, place, at })),
     end: (write, how, at) => carryOut(rule.on({ is: 'ended', write, how, at })),
     open: (opened, where, isSaved, at) => {
       inWindow = opened;
@@ -198,6 +201,7 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
 
 const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? place : place.as}” could not be saved.`;
 const ADVICE = 'Use Save As to save a copy somewhere else.';
+const CANNOT_ASK = 'This lesson could not be saved.';
 const SLOW = (place: Place): string => `“${place as string}” is taking a long time to save.`;
 const SLOW_ADVICE = 'Save As saves the lesson somewhere else meanwhile.';
 /** Whether a place is a file on this Mac. Only a write to one is ever said to be slow: an add-on's place has time limits of its own. */
@@ -230,7 +234,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   let openedSaved: number | null = null;
   let letGoOf: Place | null = null;
   /** The notice the contract says is showing, and, for one that a save failed, what it is of. */
-  let said: { text: string; failed: { lesson: Lesson; place: Place; at: number } | null; slow?: WriteMade } | null = null;
+  let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade } | null = null;
   /** The write that has ended in the step now being played, if one has. */
   let ending: WriteMade | null = null;
   let wrong: string | null = null;
@@ -329,7 +333,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     if (said?.slow === write) said = null;
     // P6, worked out before the window is told: what a save that worked takes away, and what one that failed says.
     if (worked && said?.failed && said.failed.lesson === write.lesson && inWindow) {
-      const sameplace = called(said.failed.place) === called(place);
+      const sameplace = said.failed.place !== null && called(said.failed.place) === called(place);
       const pressedSince = presses.some((press) => press.pressedAt > said!.failed!.at && writeOf(press) === write);
       if (sameplace || pressedSince) said = null;
     }
@@ -368,15 +372,18 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       const { press, how } = asked!;
       clock += 1;
       // The Save window offers files, and an add-on's way of saving a new lesson makes a new place.
+      // P6: a save that could not even be asked for is told as one that failed, of no place, until a save pressed after it works.
+      const cannot = each.place === 'cannot' && (window.cannotBeAsked?.(how) ?? true);
+      if (cannot) said = { text: CANNOT_ASK, failed: press.lesson === lesson ? { lesson, place: null, at: clock } : null };
       const place: Place | null =
-        each.place === 'closed' ? null : how === 'save-new' || (how === 'anywhere' && each.place === 'new') ? { made: null, as: `Drive:new ${(news += 1)}` } : PLACES[each.place === 'new' ? 0 : each.place % 2]!;
+        each.place === 'closed' || each.place === 'cannot' ? null : how === 'save-new' || (how === 'anywhere' && each.place === 'new') ? { made: null, as: `Drive:new ${(news += 1)}` } : PLACES[each.place === 'new' ? 0 : each.place % 2]!;
       if (place === null) press.letGo = true;
       else if (press.lesson === lesson) {
         press.place = place;
         press.knownAt = clock;
       } else press.letGo = true;
       answered.push(asked!.token);
-      window.choose(asked!.token, place, point);
+      window.choose(asked!.token, place, point, cannot ? CANNOT_ASK : undefined);
     } else if (each.a === 'choose-again') {
       // Nothing is written down: the question was answered once, and that answer stands. A write made for this one is a write nobody asked for.
       if (answered.length > 0) window.choose(answered[each.which % answered.length]!, PLACES[each.place % 2]!, point);

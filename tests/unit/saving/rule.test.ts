@@ -57,6 +57,8 @@ describe('the rule of saving', () => {
     ['Save to an add-on’s place, the add-on turned off, the save lands, and the change is undone: the lesson is kept nowhere, and is not marked as saved', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'let-go' }, ends, { a: 'undo' }]],
     ['the same, and then the window reloaded and the add-on on again: the lesson is not marked as saved as it was before the save that landed', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'let-go' }, ends, { a: 'undo' }, { a: 'reload', lands: true }, { a: 'take-up' }]],
     ['a save that failed, the add-on turned off, a Save As pressed before that then answered, and Save: the Save is made into the file, and the notice goes', [{ a: 'open', kept: 2, saved: true }, { a: 'save-as' }, save, { a: 'end', which: 0, worked: false }, { a: 'let-go' }, { a: 'choose', which: 0, place: 0 }, save, ends, ends]],
+    // Found by a review, in the app.
+    ['a Save window that could not be shown is said, and that is said no longer once a Save pressed after it has worked', [edit, save, { a: 'choose', which: 0, place: 'cannot' }, save, { a: 'choose', which: 0, place: 0 }, ends]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
   }

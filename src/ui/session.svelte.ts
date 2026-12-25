@@ -94,7 +94,11 @@ type Place = FileOnThisMac | Elsewhere | NewPlace;
 
 /** What the session saves to files on this Mac with. It is given them, so that it reaches for no disk itself. */
 export interface FileHands {
-  /** Asks the teacher for a file to save to. Resolves to `null` if none was chosen, or the asking failed, which the teacher was then told. */
+  /**
+   * Asks the teacher for a file to save to. Resolves to `null` if none was chosen.
+   *
+   * @throws an error whose message is fit to tell the teacher, if they could not be asked
+   */
   where(): Promise<FileOnThisMac | null>;
   /**
    * Replaces what is in a file. It is given no time limit, since a write that was given up could still land.
@@ -405,11 +409,12 @@ export class Session implements Workspace {
     // Save As is always a file on this Mac. A lesson kept nowhere is an add-on's to keep, if one keeps new lessons.
     const keepNew = how === 'save-as' ? null : this.#keepNew;
     const asking: Promise<FileOnThisMac | NewPlace | null> = keepNew ? keepNew() : how === 'save-new' || !this.#hands ? Promise.resolve(null) : this.#hands.where();
-    const answer = (place: FileOnThisMac | NewPlace | null): void =>
-      this.#carryOut(this.#saving.on(place ? { is: 'chosen', press, place, at: this.#doc.savePoint } : { is: 'not-chosen', press }));
+    const answer = (place: FileOnThisMac | NewPlace | null, message?: string): void =>
+      this.#carryOut(this.#saving.on(place ? { is: 'chosen', press, place, at: this.#doc.savePoint } : { is: 'not-chosen', press, message }));
     void asking.then(answer, (error: unknown) => {
-      console.error(error);
-      answer(null);
+      // The File menu's hands fail with words for the teacher. An add-on's way of keeping a new lesson tells them itself.
+      if (keepNew) console.error(error);
+      answer(null, keepNew || !(error instanceof Error) ? undefined : error.message);
     });
   }
 

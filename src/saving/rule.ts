@@ -60,7 +60,8 @@
  *
  * P6. A notice that a save failed is so when it is shown. It is taken away when a save of that lesson to that
  *     place works, when a save of that lesson to any other place, pressed after the notice was shown, works,
- *     and when that lesson leaves the window.
+ *     and when that lesson leaves the window. A save that could not even be asked for, as when the Save
+ *     window cannot be shown, is told in the same way, as a save that failed of no place.
  *
  * P7. One place reached twice is one place. That is the caller's to make so, by the key it gives: a file on
  *     this Mac by asking the browser whether two handles are one file, an add-on's place by whatever names it
@@ -86,8 +87,11 @@ export type Happened<Lesson, Place, Point> =
   | { is: 'pressed'; what: 'save' | 'save-as' | 'save-new'; at: Point }
   /** The teacher chose where a press is to save. */
   | { is: 'chosen'; press: PressNumber; place: Place; at: Point }
-  /** A press is not to be made after all: its choosing was closed, or could not be done, which the teacher was then told. */
-  | { is: 'not-chosen'; press: PressNumber }
+  /**
+   * A press is not to be made after all. Its choosing was closed; or it could not be done, and `message` says
+   * so to the teacher, as of a save that failed.
+   */
+  | { is: 'not-chosen'; press: PressNumber; message?: string }
   /**
    * A write has ended. It worked, or it failed with words for the teacher: what happened, and what they can
    * do about it with the lesson. A place that did not exist until the write made it is then known by `as`.
@@ -170,7 +174,7 @@ export class Saving<Lesson, Place, Point> {
   /** The presses whose place the teacher has been asked for, and has not yet said. */
   #asked: Press<Lesson, Place>[] = [];
   /** What the teacher is told, and what makes it untrue: a save that works, of the kinds `failed` and `saveTo` say, or the end of the write that `slow` says is taking long. */
-  #notice: { text: string; failed: { lesson: Lesson; place: Place; shownAfter: PressNumber } | null; saveTo: Place | null; slow: WriteNumber | null } | null = null;
+  #notice: { text: string; failed: { lesson: Lesson; place: Place | null; shownAfter: PressNumber } | null; saveTo: Place | null; slow: WriteNumber | null } | null = null;
 
   /** @param lesson the lesson in the window, kept in this place or nowhere */
   constructor(lesson: Lesson, kept: Place | null) {
@@ -188,9 +192,14 @@ export class Saving<Lesson, Place, Point> {
         // A press for a lesson that has left the window takes its turn like any other, and is dropped as its turn comes.
         return press ? this.#queue(happened.place, press, happened.at) : [];
       }
-      case 'not-chosen':
-        this.#taken(happened.press);
-        return [];
+      case 'not-chosen': {
+        const press = this.#taken(happened.press);
+        if (!press || happened.message === undefined) return [];
+        // It is a save that failed, of no place yet: so until a save of that lesson, pressed after this, works.
+        if (press.lesson !== this.#lesson) return this.#say(happened.message);
+        this.#notice = { text: happened.message, failed: { lesson: press.lesson, place: null, shownAfter: this.#presses }, saveTo: null, slow: null };
+        return [{ do: 'notice', text: happened.message }];
+      }
       case 'ended':
         return this.#ended(happened.write, happened.how, happened.at);
       case 'slow': {

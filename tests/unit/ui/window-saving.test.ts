@@ -45,6 +45,9 @@ import type { Disk, MacFile } from './this-mac';
 
 vi.mock('../../../src/storage/autosave', async () => ({ Autosave: (await import('./this-mac')).Autosave }));
 
+// What the app writes down for whoever mends it, of a window that could not be shown, is not this test's.
+beforeAll(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
+
 // Time passes only when the test says: the short wait before a lesson is stored, and the long one before a write is said to be slow.
 beforeAll(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
 
@@ -88,7 +91,7 @@ function app(keepsNew: boolean, inDrive = false) {
     };
     let tokens = 0;
     const ends = new Map<number, (how: { worked: true } | { worked: false; message: string; advice: string }) => void>();
-    const asks = new Map<number, (place: Place | null) => void>();
+    const asks = new Map<number, (place: Place | null, cannot?: string) => void>();
     /** Sends a write to the world, saying which lesson was written and where it stood, as read from what was written. It ends as the world then says. */
     const written = (to: Place, bytes: Uint8Array): Promise<void> =>
       new Promise((works, fails) => {
@@ -100,9 +103,10 @@ function app(keepsNew: boolean, inDrive = false) {
         asked.write(token, to, lesson, pages.length - 1 - changedBefore);
       });
     const asking = <T>(how: 'save-as' | 'save-new', given: (place: Place) => T): Promise<T | null> =>
-      new Promise((answer) => {
+      new Promise((answer, fails) => {
         const token = (tokens += 1);
-        asks.set(token, (place) => answer(place === null ? null : given(place)));
+        // A window that cannot be shown fails in a way of its own, which is not the way of one that was closed.
+        asks.set(token, (place, cannot) => (cannot ? fails(new TypeError('The window could not be shown.')) : answer(place === null ? null : given(place))));
         asked.ask(token, how);
       });
 
@@ -230,7 +234,9 @@ function app(keepsNew: boolean, inDrive = false) {
     opened(first, null, false);
     return {
       press: (what) => (what === 'save' ? files.save() : what === 'save-as' ? files.saveAs() : session.saveNew()),
-      choose: (token, to) => asks.get(token)!(to),
+      choose: (token, to, _at, cannot) => asks.get(token)!(to, cannot),
+      // Only Chrome's Save window: an add-on that cannot ask tells the teacher itself.
+      cannotBeAsked: (how) => how === 'save-as',
       end: (token, how) => ends.get(token)!(how),
       open: storing(opened),
       letGo: storing((from) => (inDrive ? lessonInDrive.letGo() : session.leaveElsewhere(placeCalled(from as string)))),

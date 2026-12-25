@@ -82,14 +82,18 @@ export class Files {
     this.#session.saveAs();
   }
 
-  /** Shows the Save window, and gives the file chosen. */
+  /**
+   * Shows the Save window, and gives the file chosen. If the window could not be shown, it fails with words
+   * for the teacher, which the rule of saving tells as a save that failed: so they go once a save has worked.
+   */
   async #where(): Promise<FileOnThisMac | null> {
     const session = this.#session;
     try {
       return await this.#disk.chooseWhereToSave(fileNameFor(session.name), session.file);
     } catch (error) {
-      this.#report(error, DiskError, 'This lesson could not be saved.');
-      return null;
+      if (error instanceof DiskError) throw error;
+      console.error(error);
+      throw new DiskError('This lesson could not be saved.', { cause: error });
     }
   }
 
