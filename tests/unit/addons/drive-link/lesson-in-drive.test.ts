@@ -251,6 +251,17 @@ describe('a lesson in the window that says it is a Drive file’s, as one brough
     expect(all.session.elsewhere).toBe(place);
   });
 
+  // A safety rule: where it is not known which saving of the file the lesson came from, any saving of it may be someone else's.
+  it('that says no version of its file is asked about at Save, whatever version Drive has', async () => {
+    const { all, lesson, asked } = broughtBack({ by: 'drive-link', where: { file: { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stream' } } }, inDrive('rev-1'));
+    keepToken(all.tab, 'a-token', 3600);
+    lesson.takeUp();
+    expect(lesson.file).toMatchObject({ revision: null });
+    expect(await refused(all.session.elsewhere!.save(LESSON_BYTES))).toBe(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(all.tab.questions).toHaveLength(1);
+    expect(asked).toHaveLength(1);
+  });
+
   // Whatever the page's address names, and whatever else is in the tab: only what the lesson itself says counts.
   it('is not taken up when the lesson says nothing, or says another add-on keeps it, or what it says is no file', () => {
     for (const said of [null, { by: 'another-add-on', where: { file: FILE } }, { by: 'drive-link', where: { file: { name: 'Cells.op' } } }]) {
@@ -346,6 +357,13 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     expect(all.session.done).toEqual(['ready Cells.op', 'saved']);
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive.']);
     expect(asked).toHaveLength(3);
+  });
+
+  it('takes its turn among the saves to the file, as a save the teacher presses for does', async () => {
+    const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
+    const place = all.session.elsewhere;
+    await lesson.saveAfterSigningIn();
+    expect(all.session.turnsTaken).toEqual([place]);
   });
 
   it('changed since Save was pressed, is said to be saved as it was then, and not as it is', async () => {
