@@ -1651,6 +1651,34 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await expect.poll(() => asking.asked).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
   });
 
+  // Chrome's Duplicate gives the new tab a copy of what the first tab keeps, its name for itself among it. The first tab still has that name, so the copy takes another, and is a new window.
+  test('a tab duplicated from a window that is still open is a window opened afresh: opened for a Drive lesson, it takes up the unsaved copy another window left', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    const other = await context.newPage();
+    await fakeDisk(other);
+    await other.goto('./');
+    await addText(other, 200, 300, 'In the other window');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Left behind');
+    await changesStored(page);
+    await page.close();
+
+    const name = await other.evaluate(() => sessionStorage.getItem('openpresent.window'));
+    expect(name).not.toBeNull();
+    const duplicate = await context.newPage();
+    await fakeDisk(duplicate);
+    await duplicate.addInitScript((copied) => {
+      if (sessionStorage.getItem('openpresent.window') === null) sessionStorage.setItem('openpresent.window', copied!);
+    }, name);
+    await duplicate.goto(link(id));
+    await expect(boxes(duplicate)).toHaveText(['Kinetic energy', 'Left behind']);
+    await expect(notice(duplicate)).toHaveText('This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.');
+    // It has a name of its own, and the window it was copied from has its own lesson still.
+    expect(await duplicate.evaluate(() => sessionStorage.getItem('openpresent.window'))).not.toBe(name);
+    await other.reload();
+    await expect(boxes(other)).toHaveText(['In the other window']);
+  });
+
   test('a window opened for one Drive lesson does not take up the unsaved copy of another Drive lesson, which a window opened plainly then has, and is told what it is', async ({ page, context }) => {
     const cells = inDrive('Cells.op');
     const plants = inDrive('Plants.op');

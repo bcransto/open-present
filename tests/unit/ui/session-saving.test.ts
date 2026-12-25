@@ -59,6 +59,26 @@ describe('a save recorded in the session', () => {
     expect(window.lesson.title).toBe('Cells');
   });
 
+  it('has what is stored of the lesson brought up to date, each time, as part of recording it', () => {
+    const window = session();
+    let stored = 0;
+    window.whenSaved(() => (stored += 1));
+    const [there, drive] = [file('Cells.op'), place('Cells.op')];
+    window.markSaved(there, window.toSaveAs('Cells.op', window.pressSave())!.written);
+    expect(stored).toBe(1);
+    window.keepSavedElsewhere(window.toSaveAs('Cells.op', window.pressSave())!.written, drive);
+    expect(stored).toBe(2);
+    window.markSavedElsewhere(window.toSaveAs('Cells.op', window.pressSave())!.written, drive);
+    expect(stored).toBe(3);
+  });
+
+  it('is not made ready of a lesson this version cannot save, and the teacher is told why', () => {
+    const window = session();
+    window.open({ lesson: window.lesson, assets: new Map() }, { readOnly: true });
+    expect(window.toSaveAs('Cells.op', window.pressSave())).toBeNull();
+    expect(window.notice).toBe('This lesson was saved by a newer version of OpenPresent, and this version cannot save it.');
+  });
+
   it('leaves a lesson that was changed since it was written still to be saved', () => {
     const window = session();
     window.duplicatePage();
@@ -85,6 +105,18 @@ describe('a save recorded in the session', () => {
       expect(window.file).toBeNull();
       expect(window.elsewhere).toBeNull();
     }
+  });
+
+  // Nothing stops an add-on from keeping the next lesson in the place it kept the last one in: the place alone does not say which lesson was saved.
+  it('in the place an add-on keeps the lesson is not recorded for another lesson that has since been opened in that same place', () => {
+    const window = session();
+    const there = place('Cells.op');
+    window.keepElsewhere(there);
+    const saving = window.toSaveAs('Cells.op', window.pressSave())!;
+    window.open({ lesson: { ...window.lesson, title: 'Another' }, assets: new Map() }, { elsewhere: there, readOnly: false });
+    window.duplicatePage();
+    expect(window.markSavedElsewhere(saving.written, there)).toBe(false);
+    expect(window.isDirty).toBe(true);
   });
 
   it('in the place an add-on keeps the lesson is not recorded if the lesson is no longer kept there', () => {
