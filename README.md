@@ -121,7 +121,8 @@ something that began nearer an edge than thirty points, once it has been dragged
 comes back only to thirty points. A text box drawn in class that hugs its words and is turned is
 laid out again where it is dropped, so the spot it was held by need not be a spot of it after.
 A step of the command line tool has no press, so nothing but the middles on the page holds what
-it moves: it can take an object prepared with its middle off the page out of sight. Nothing is
+it moves: it can take an object prepared with its middle off the page out of sight. With no middle
+on the page, the one nearest the page holds, and goes no further off. Nothing is
 moved by the app of itself. The pictures the command line
 tool and the MCP server draw of a page are of the page alone, cut at its edge, in Prep as in Teach.
 
@@ -130,8 +131,9 @@ is at the click, and its first line is level with it. The box is half as wide as
 wide as **Width of a new text box** in Settings says, and
 what is typed in it wraps at that width, so a sentence runs down the page and not off the side of
 it. A click too near the page's right edge for a box that wide gives one that stops at the edge.
-The box is outlined while it is typed in, at the width it will have. A click outside it, `Esc` or
-choosing another tool finishes it and leaves it selected with the Select tool. A box left empty is
+The box is outlined while it is typed in, at the width it will have. A click outside it or `Esc`
+finishes it and leaves it selected with the Select tool. Choosing another tool finishes it too,
+with that tool in hand and nothing selected. A box left empty is
 discarded. A click on a text box that is already there types in that box, and so does a
 double-click with the Select tool.
 
@@ -176,8 +178,8 @@ new text box too, now that it starts with a width. Only a box that hugs its word
 at the new edge. Either way the box stays where it is, unless that is further off the new page than
 an object may be, when it is brought back as far as that: see Off the page.
 
-**Pictures.** In Prep there are three ways to put a picture on the page. The Add Picture button,
-under the tools, opens the file chooser. A picture file dragged in from Finder and dropped on the
+**Pictures.** In Prep there are three ways to put a picture on the page. The picture button
+under the tools, which is named Add picture, opens the file chooser. A picture file dragged in from Finder and dropped on the
 page lands with its middle where it was dropped. And `⌘V` pastes a picture that was copied in
 another app, or a screenshot. Each is one step to undo, and leaves the picture selected, ready to
 be dragged. One file is taken at a time: of several dropped together, the first.
@@ -189,7 +191,8 @@ once, however many times the picture is placed or copied. The one exception is a
 kept as WebP. An SVG is never made smaller.
 
 A new picture is its own size, a pixel of its file to a point of the page. If that would not fit
-on the page with half an inch clear all round, it is brought down in proportion until it does. It
+on the page with half an inch clear all round, it is brought down in proportion until it does (on
+a page less than five inches on its shorter side, a tenth of that side is kept clear instead). It
 is never made bigger. From the button or a paste it goes in the middle of the page, and steps ten
 points down and to the right of a picture that is exactly there already, as a paste does. Dropped,
 it goes where it was dropped, and is then moved by as little as keeps the whole of it on the page.
@@ -233,7 +236,8 @@ away.
   the handles does nothing, on what shows or on what is dimmed: it does not move the picture.
 - **What else keeps a crop.** Anything else that is done: a press on a button or in a panel, turning
   the page, choosing a tool, going to Teach, saving, opening another lesson, moving the keyboard on
-  with `Tab`, and any shortcut. The crop is kept first, and then that does what it does to the
+  with `Tab`, and any shortcut but Space held to move the page, which leaves the crop open, as a
+pinch to zoom does. The crop is kept first, and then that does what it does to the
   picture as cropped. So `⌘Z` takes back the crop that was being made, the whole of it, and `⇧⌘Z`
   brings it again; `Delete` deletes the picture, and Undo gives it back cropped; an arrow key nudges
   it; and a copy of it is cropped. A handle still held then goes back to where that drag began. The
@@ -282,7 +286,8 @@ and the line, in Prep and in Teach.
   drawn keeps the look it was begun in.
 
 Either way a polygon is saved as its corners and nothing else, so the two sorts are the same kind
-of object afterwards, and its corners are kept on the page. It is one step to undo. In Prep it is
+of object afterwards. The corners of one drawn corner by corner are kept on the page; one drawn
+by a drag in Prep can run past the edge, as any shape can. It is one step to undo. In Prep it is
 left selected with the Select tool, as a new shape is. In Teach it goes on the class layer and the
 Shape tool stays in hand.
 
@@ -337,7 +342,7 @@ with nothing changed and then does what it does.
 a round handle off the middle of its top edge. Dragging it turns the object about its middle, to
 any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. The handle goes round
 with the object and stays where it is left. If it would be off the page it is on the other side of
-the object instead. An angle can also be typed in the Arrange controls, in degrees clockwise: any
+the object instead, unless that side is off the page too. An angle can also be typed in the Arrange controls, in degrees clockwise: any
 number is taken, so -30 is 330. An object that is off the page, and would be turned
 or flipped further off than an object may be, is brought back as far as that: until the rectangle
 it covers is a page's width or height clear of the page and no more, which is where a drag stops.
@@ -483,7 +488,7 @@ is yours: no items come with the app. It is used while preparing, and is not off
 - **The folder.** Press **Library** in the top bar, then **Choose Folder…**, once. Chrome asks to be
   allowed to change what is in the folder. It is remembered on this Mac, for every window, and
   **Change…** at the foot of the panel chooses another. After Chrome has been restarted it has to be
-  allowed again, as it does for a lesson's file: the panel says so, with an **Allow** button, and
+  allowed again, as it does for a lesson's file: the panel says so, with a button that reads Allow and the folder's name, and
   Chrome's question has an answer that allows it every time. If the folder has been moved or
   deleted the panel says that, and another can be chosen. While the folder is first being read
   the panel says it is looking. So the panel is never just empty.
@@ -606,9 +611,9 @@ saved, so a reload in the middle of a lesson loses nothing. A prepared object th
 its own place: it is shown where it was dragged to while teaching, and where it was prepared while
 preparing. A shape drawn in class was never prepared anywhere, so dragging it just moves it.
 **Reset Page** puts a page back for the next class, as one step that can be undone: everything
-dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is the Reset button in the tool strip while teaching, and in the Page menu while
+dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is the Reset button in the tool strip while teaching, and **Reset Page for the Next Class** in the Page menu while
 preparing. Clear, which is beside it while the eraser is in hand, takes the class ink alone and puts nothing back.
-**Reset Lesson for the Next Class**, in the File menu while preparing and while teaching, does the same to every page of the lesson at once.
+**Reset Lesson for the Next Class…**, in the File menu while preparing and while teaching, does the same to every page of the lesson at once.
 It asks first, since it changes pages that are not in view, finishes a text box that is being typed in, keeping what was typed as a step of its own, and all of it is one step: one Undo brings everything back on every page.
 It cannot be chosen when no page has anything moved in class or anything on its class layer, as Reset Page cannot on such a page, so it never
 makes a lesson Edited by changing nothing. A copy of a page is of the page as it was prepared. While preparing, what was moved in class is drawn where it was prepared, so a page that carries
@@ -677,7 +682,7 @@ None is saved in a lesson. Each is a list to choose from, and takes effect at on
 Default** beside it puts it back. They are kept on this Mac, and a change made in one window is
 made in every other window of the app at once, which also keeps the changes the others made.
 **Export** saves them as `OpenPresent Settings.json`, where Chrome saves what it downloads, and
-**Import** reads such a file, so that the work Mac and the home Mac can match. An import makes this
+**Import…** reads such a file, so that the work Mac and the home Mac can match. An import makes this
 Mac's settings those in the file: a setting the file leaves out, or gives a value it cannot have,
 goes back to its default, and the screen names any it gave a value it cannot have. What the file
 holds for settings this Mac has nothing for now, such as an add-on's that is off, is kept as it is.
@@ -748,13 +753,13 @@ never meets it.
   a bookmark. A lesson in a shared drive, or one shared with the teacher, opens the same way.
 - **Opening from inside the app.** Once the add-on is on, **File > Open from Google Drive…** shows
   Google's own window for choosing in Drive, with My Drive and the shared drives, and opens the
-  lesson chosen there. **File > Open** opens a file on this Mac, as ever.
+  lesson chosen there. **File > Open…** opens a file on this Mac, as ever.
 - **Saving a new lesson.** Once the add-on is on, Save asks a lesson that is kept nowhere yet for
   its name, and then for a folder in Google's window, and makes the file in that folder. From then
   on Save sends the lesson to that file. Save pressed again while the file is still being made
   asks for no second name and makes no second file: it waits, and then saves into the file that
   was made. **File > Save to Google Drive…** does the same for any lesson, as a new file. **Save
-  As** keeps a lesson on this Mac, as ever.
+  As…** keeps a lesson on this Mac, as ever.
 - **The rule of saving.** What is written where, and what the window then says, is one rule in one
   place, `src/saving/rule.ts`, for files on this Mac and for an add-on's places alike. It reaches
   no screen, no disk and no Drive: it is told what happened and answers with what is to be done,
@@ -820,7 +825,8 @@ never meets it.
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for
   the hour it lasts. If Drive has no such file for the account signed in, when a lesson is opened
   or when one is saved, **File > Sign In to Google Again** lets the teacher choose another
-  account. A lesson with changes comes back with them, still its file's.
+  account. A lesson with changes comes back with them, still its file's. If the browser cannot
+  store the lesson first, the teacher is asked whether to lose the changes before the page goes.
 - **Saving.** Save sends the lesson to its Drive file, leaving its name, its folder and who it is
   shared with as they are. If the file was changed in Drive after it was opened here, by a
   colleague or in another window, the teacher is asked before it is replaced. If the hour's
@@ -909,13 +915,13 @@ never meets it.
     setting can no longer have, as from an older version, is that setting's default to it, and is
     compared and put in Drive as that, so such a Mac writes once and not at every matching. What a
     Mac keeps for an add-on that is off there goes to Drive untouched. The screen says when they were last matched and which way it went,
-    with when each side was changed, and every other window of the Mac says the same. What Drive
+    with when the set that won was changed, and every other window of the Mac says the same. What Drive
     held before a Mac's set replaced it is in the file's version history in Drive.
   - **Clocks.** The times are each Mac's own clock. While a Mac's clock is more than five minutes
-    off Google's, and both sides have changed and say when, nothing is taken or written, and the
+    off Google's, and both sides have changed and say when, or Drive has no settings file yet, nothing is taken or written, and the
     screen says by how much and to set the time in System Settings. A Mac's own counts as changed no
     later than now, and what Drive holds no later than Drive says the file was last saved, so a Mac
-    whose clock ran fast cannot make its set win for ever. A Mac whose clock is off, or cannot be
+    whose clock ran fast cannot make its set win for ever. A Mac whose clock is off when it alone has changed, or cannot be
     checked against Google's, puts its settings in Drive saying nothing of when they were changed,
     so that no other Mac compares with that time. Where both sides change, a few minutes apart, on
     Macs whose clocks are off by less than five minutes, the set changed first may win.
@@ -927,10 +933,10 @@ never meets it.
     and the other Mac takes it the next time it matches, as only Drive's has changed since, and says
     so. Two files made at the same moment by two Macs are both left in Drive: every Mac uses the one
     made first, which Drive is asked to give first, and the screen says there is another to put in
-    the bin. When Drive says it could not look everywhere, nothing is matched that time.
+    the trash. When Drive says it could not look everywhere, nothing is matched that time.
   - **When it cannot be done.** The screen says so, and the app goes on with the Mac's settings as
     they were: the sign-in run out (**Sign In and Match Now** then matches), Drive not reached or
-    saying no, in its words, the file in Drive's bin, deleted, moved to a shared drive or given to
+    saying no, in its words, the file in Drive's trash, deleted, moved to a shared drive or given to
     another (a change does not make a new one; **Match Now** does), a file that is damaged or of a
     newer version (it is left as it is, and nothing is taken from it), the Mac's clock off, or
     another Mac saving each time. Where the Mac's storage will not keep the settings, what Drive
@@ -948,7 +954,8 @@ that client is in the same project as the Drive app's own settings. Google's win
 needs the Google Picker API turned on in that project, and an API key, also in `google.ts`, that
 is restricted to the Picker API and to the websites `https://bcransto.github.io/*` and
 `https://docs.google.com/*`. Google's window is fetched from Google when it is first shown. To take the add-on out, delete
-`src/addons/drive-link/` and its line in `src/addons/index.ts`.
+`src/addons/drive-link/`, and in `src/addons/index.ts` its entry in `ADDONS` and the line that
+imports `./drive-link/listed`.
 
 What follows is about the Epson setup only.
 
@@ -1106,7 +1113,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `←` `→` `↑` `↓`      | Nudge what is selected by a point                          |
 | `⇧←` `⇧→` `⇧↑` `⇧↓`  | Nudge what is selected by ten points                       |
 | `Delete` `Backspace` | Delete what is selected                                    |
-| `⌘A`                 | Select everything on the page                              |
+| `⌘A`                 | Select everything on the page (Prep only)                  |
 | `⌘C`                 | Copy what is selected (Prep only)                          |
 | `⌘X`                 | Cut what is selected (Prep only)                           |
 | `⌘V`                 | Paste what was copied or cut, or a picture (Prep only)     |
@@ -1341,7 +1348,7 @@ npm run dev
 | `npm run check`       | Type-check the app, the tests and the config files           |
 | `npm test`            | Unit tests (Vitest)                                          |
 | `npm run test:render` | Render tests against the built site (Playwright, Chromium)   |
-| `npm run test:all`    | All of the above                                             |
+| `npm run test:all`    | The check and both sets of tests                             |
 | `npm run test:linux`  | The render tests on Linux, in a container: see below         |
 | `npm run speed`       | Measure how long the app is busy on pages full of ink        |
 
@@ -1362,6 +1369,7 @@ src/
 ├── addons/      extras for one setup or another, each in a folder of its own, which the app is whole without
 │   ├── epson-pens/  an Epson projector's pens, read through Chrome and sent to the page as a mouse would be
 │   └── drive-link/  a lesson opened from Google Drive and saved back there, and the settings kept there too
+├── saving/      the rule of saving: what is written where, and what the window then says
 ├── settings/    what a setting is, the rule its kept value is read by, the app's own settings, the settings file, and matching it with a second place
 ├── storage/     files on disk, the library's folder, the autosaved copy in the browser, and what is remembered on this Mac
 ├── ui/          the top bar, the panels and the tool strip (Svelte)
@@ -1379,7 +1387,8 @@ tests/
 ```
 
 `format/` and `model/` use no browser code, so they can be reused outside the browser. The unit
-tests are type-checked without browser types to keep it that way.
+tests are type-checked without browser types to keep it that way, all but those of the session
+and the File menu in `tests/unit/ui/`, which hold things of the browser's.
 
 Everything a person can do to a lesson is a plain function in `src/model/edit.ts`: add a text
 box, draw a stroke, line objects up, delete, and the rest. Each gives back one command that can be
@@ -1610,7 +1619,8 @@ The browser is asked to keep all the app keeps, local storage and its databases 
 `keepStorage` in `src/storage/persist.ts`, which `App.svelte` calls once as the app opens and does
 not wait on; its answer is given to the Settings screen to say. One answer covers everything a page keeps, so this is the one place it is asked. It asks
 with `navigator.storage.persist()` only when `persisted()` says the browser has not agreed already,
-and a browser without them, or one that fails to answer, is taken as one that has not agreed: nothing
+and a browser that fails to answer is taken as one that has not agreed, and one without
+`persist` as one that cannot be asked, which the Settings screen says in words of its own: nothing
 it does can throw.
 
 A polygon's corners are worked out in `src/model/polygon.ts` with no screen: those of one with
@@ -1740,8 +1750,9 @@ both find their object through the page itself, by what element is under the poi
 always have: a shape is pressed where it is drawn. So the page is told the rule and does not keep
 one of its own: a text box's element takes no press, and inside it `drawTextObject` in
 `src/view/text-box.ts` lays an empty element, its hold, exactly where `holdOf` says. A box dragged
-to select asks the same function, through `touchesBox`. Nothing else asks it: an object's size,
-its handles and what is kept on the page go by its box.
+to select asks the same function, through `touchesBox`. So do two more: the spot an object is held by while teaching (`gripOf`), and
+the page for the part of a narrow text box that is pressed before its handles. An object's size
+and its handles go by its box.
 
 What is grouped with what is worked out in `src/model/groups.ts`, from the page alone, since a
 group is only an id its members share. `wholeGroups` in `src/model/selection.ts` gives what a
@@ -2187,7 +2198,7 @@ so it is another whenever the file is another by a byte. `change_lesson` is to b
 revision of what the steps were written for, from the tool that showed it, and it is refused, with
 nothing saved, unless the file is that revision when the steps are run and still is when it is
 saved. That covers three cases: the lesson changed since, as in the app; the lesson renamed and
-another saved under its old name, which has the same id, as an id is its file's name; and a change
+another saved under its old name, which has the same id, as an id is made from its file's name alone; and a change
 sent again, as a client that gave up waiting for the answer to it would send it, which would run
 the same steps twice. What it does not cover is the moment between the last look and the move into
 place, which a folder gives no way to close: a change saved in that moment is lost. A lesson
@@ -2400,7 +2411,8 @@ with `rateLimitExceeded` or `userRateLimitExceeded`, and 429) or failed of itsel
 504), and a network that is down, are asked again after a wait that doubles from half a second,
 with a part left to chance: each request is made five times at most. An answer that stops part
 way is asked for again, five times at most, each of them so made, so that one list, look or page
-of versions is up to 25 tries. Sending a lesson is up to seven tries, each sending what has not
+of versions is up to 25 tries. The look at a lesson just saved is asked again for as long as Drive
+gives no MD5 for it, within `--drive-seconds`. Sending a lesson is up to seven tries, each sending what has not
 come or asking how it went. A try that Drive turns down for its token is made once more with a new
 token, so that each try is up to two requests, besides those for the tokens: up to 50 for a list,
 look or page of versions, and up to 14 to the address a lesson is sent to. All of it is within
@@ -2480,7 +2492,8 @@ if it is not there; one that is there is left as it is. What is checked, each ti
 read, is the file's own: it refuses one that others could read or change, or that is not its
 owner's, and does not follow a link to one. Neither the sign-in, the secret nor a
 token is logged, put in the change log or given to a caller; what is logged of what Google said is
-its status and its word for why. Anyone who can read that file can reach every lesson in the
+its status, its word for why and, from Drive, its message; a save that Drive forbids is told to the
+caller in Drive's own words. Anyone who can read that file can reach every lesson in the
 folder as the server does, and any other file the app was given, so it is never to be copied off
 this Mac or committed. Signing in again leaves the sign-in before it standing at Google. The
 one way to take a sign-in back is to remove OpenPresent's access at myaccount.google.com, which
@@ -2920,7 +2933,7 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   refuses, paths, links and names that would reach outside the folder, a lesson changed in the
   folder between its read and its save, two requests at once, a Chrome killed, and one stopped so
   that it hangs, a fault, the limits, and requests from another site or host. One test starts it
-  from the command line as Node runs it, connects, and stops it as Control-C would. The folder of
+  from the command line as Node runs it, connects, and stops it with the signal to end (SIGTERM), which the server takes as it takes Control-C; Control-C itself is not tried by a test. The folder of
   lessons itself, and the steps read from `Step`, have unit tests in `tests/unit/mcp/`. A link put
   in a lesson's place in the moment between the folder being listed and the file opened cannot be
   made to happen in a test: that the file is opened so as not to follow one is not tested.
