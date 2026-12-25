@@ -245,6 +245,18 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   let letGoOf: Place | null = null;
   /** The notice the contract says is showing, and, for one that a save failed, what it is of. Words on how things stand are `passing`, with when they were said. */
   let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade; passing?: { at: number } } | null = null;
+  /** P8: the writes said to be taking long while a notice that a save failed was showing, which the teacher has not been told of yet. */
+  let unsaid: WriteMade[] = [];
+  const takingLong = (write: WriteMade): NonNullable<typeof said> => ({ text: write.lesson === lesson ? `${SLOW(write.place)} ${SLOW_ADVICE}` : SLOW(write.place), failed: null, slow: write });
+  /**
+   * Nothing is being said any longer. P8: a write that is still taking long, and was not said to be because a
+   * save had failed, is said to be now: the one begun last, if there are several.
+   */
+  const unsay = (): void => {
+    const still = unsaid.filter((write) => write.endedAt === null).at(-1);
+    unsaid = [];
+    said = still ? takingLong(still) : null;
+  };
   /** The write that has ended in the step now being played, if one has. */
   let ending: WriteMade | null = null;
   let wrong: string | null = null;
@@ -340,15 +352,15 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     const inWindow = write.lesson === lesson;
     const [message, advice] = window.wordsOfFailure?.(place) ?? [MESSAGE(place), ADVICE];
     // P8: a write that was said to be taking long is said so no longer.
-    if (said?.slow === write) said = null;
+    if (said?.slow === write) unsay();
     /** Whether this write is that of a press made after some moment. */
     const pressedSince = (at: number): boolean => presses.some((press) => press.pressedAt > at && writeOf(press) === write);
     // P6: words on how things stood tell nothing new once a save of the lesson has worked, if it was pressed after they were said.
-    if (worked && inWindow && said?.passing && pressedSince(said.passing.at)) said = null;
+    if (worked && inWindow && said?.passing && pressedSince(said.passing.at)) unsay();
     // P6, worked out before the window is told: what a save that worked takes away, and what one that failed says.
     if (worked && said?.failed && said.failed.lesson === write.lesson && inWindow) {
       const sameplace = said.failed.place !== null && called(said.failed.place) === called(place);
-      if (sameplace || pressedSince(said.failed.at)) said = null;
+      if (sameplace || pressedSince(said.failed.at)) unsay();
     }
     if (!worked) said = inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock } } : { text: message, failed: null };
     window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message, advice }, point);
@@ -405,12 +417,12 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       if (under.length > 0) end(under[each.which % under.length]!, each.worked);
     } else if (each.a === 'edit') {
       point += 1;
-      if (said?.passing) said = null;
+      if (said?.passing) unsay();
       window.changed?.('edit');
     } else if (each.a === 'undo') {
       if (point === floor) return;
       point -= 1;
-      if (said?.passing) said = null;
+      if (said?.passing) unsay();
       window.changed?.('undo');
     } else if (each.a === 'open') {
       lesson = newLesson();
@@ -421,7 +433,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       openedAt = clock;
       openedSaved = each.saved && kept !== null ? 0 : null;
       letGoOf = null;
-      said = null;
+      // Whatever was said was said of the lesson that has left.
+      unsay();
       window.open(lesson, kept, openedSaved !== null, point);
     } else if (each.a === 'let-go') {
       // An add-on that is turned off lets go of the lesson if it keeps it, in whichever of its places. If it does not, nothing comes of it.
@@ -438,7 +451,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       window.takeUp(letGoOf);
       letGoOf = null;
     } else if (each.a === 'dismiss') {
-      said = null;
+      unsay();
       window.dismiss();
     } else if (each.a === 'say') {
       clock += 1;
@@ -450,8 +463,9 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       for (const write of long) {
         write.slow = true;
         window.slow?.(write.token, SLOW(write.place), SLOW_ADVICE);
-        // P6: a notice that a save failed is so until something makes it untrue, and time passing does not.
-        if (!said?.failed) said = { text: write.lesson === lesson ? `${SLOW(write.place)} ${SLOW_ADVICE}` : SLOW(write.place), failed: null, slow: write };
+        // P6: a notice that a save failed is so until something makes it untrue, and time passing does not. P8: this is said once that notice has gone.
+        if (said?.failed) unsaid.push(write);
+        else said = takingLong(write);
       }
       window.timePasses?.();
     } else {
@@ -471,6 +485,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       floor = point;
       // What is marked as saved comes back as it was stored: it is so of what the window knew, and a write that landed unknown to it is not counted.
       said = null;
+      unsaid = [];
       window.reload(point);
     }
   };

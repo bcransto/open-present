@@ -159,6 +159,30 @@ describe('a save, as the session carries it out', () => {
     expect([window.notice, window.isDirty]).toEqual([null, false]);
   });
 
+  it('that is taking long while a notice that another save failed is showing is said to be once that notice has gone', async () => {
+    const window = session();
+    const disk = hands(window);
+    disk.choose = file('Cells.op');
+    window.save();
+    await soon();
+    disk.writes[0]!.works();
+    await soon();
+    window.duplicatePage();
+    window.save();
+    disk.choose = file('Copy.op');
+    window.saveAs();
+    await soon();
+    disk.writes[2]!.fails(forTeacher('“Copy.op” could not be saved.', 'Use Save As to save a copy somewhere else.'));
+    await soon();
+    disk.writes[1]!.slow('“Cells.op” is taking a long time to save.', 'Save As saves the lesson somewhere else meanwhile.');
+    expect(window.notice).toBe('“Copy.op” could not be saved. Use Save As to save a copy somewhere else.');
+    window.dismissNotice();
+    expect(window.notice).toBe('“Cells.op” is taking a long time to save. Save As saves the lesson somewhere else meanwhile.');
+    disk.writes[1]!.works();
+    await soon();
+    expect([window.notice, window.isDirty]).toEqual([null, false]);
+  });
+
   it('is not made, nor asked a place for, of a lesson this version cannot save, and the teacher is told why', async () => {
     const window = session();
     const disk = hands(window);

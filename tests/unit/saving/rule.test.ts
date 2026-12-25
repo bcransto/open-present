@@ -60,6 +60,9 @@ describe('the rule of saving', () => {
     // Found by a review, in the app.
     ['a Save window that could not be shown is said, and that is said no longer once a Save pressed after it has worked', [edit, save, { a: 'choose', which: 0, place: 'cannot' }, save, { a: 'choose', which: 0, place: 0 }, ends]],
     ['a write that is taking long does not take away a notice that a save to another file failed, and that notice is still there when the slow write ends', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, ends]],
+    ['a write that was taking long while a notice that a save failed was showing is said to be, once that notice is dismissed, and until it ends', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, { a: 'dismiss' }, edit, ends]],
+    ['and is said once a save pressed after the notice has worked; and not at all if it has ended by then', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, ...saveAs(1), { a: 'end', which: 1, worked: true }, ends, save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, ends, { a: 'dismiss' }]],
+    ['and is said, without what could be done with its lesson, once another lesson is in the window', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, { a: 'open', kept: null, saved: false }, ends]],
     // Found by a review, in the app: the add-on's word that it keeps the lesson no longer went as a save pressed before it landed.
     ['words on how things stand are left by a save pressed before they were said, and taken away by one pressed after', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'say', how: 'passing' }, ends, save, ends]],
   ] as Array<[string, Step[]]>) {
@@ -115,6 +118,26 @@ describe('what the rule of saving says is to be done', () => {
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'notice', text: null }, { do: 'saved', place: 'A.op', at: 0 }, { do: 'store' }]);
     // Of a write that is not under way, nothing.
     expect(rule.on({ is: 'slow', write: 1, message: 'It is taking long.' })).toEqual([]);
+  });
+
+  it('for a write that is taking long while a notice that a save failed is showing: nothing; and once that notice has gone, if the write has not ended: say so then', () => {
+    const rule = new Saving<string, string, number>('Cells', 'A.op');
+    rule.on({ is: 'pressed', what: 'save', at: 0 });
+    rule.on({ is: 'pressed', what: 'save-as', at: 0 });
+    rule.on({ is: 'chosen', press: 2, place: 'B.op', at: 0 });
+    rule.on({ is: 'ended', write: 2, how: { worked: false, message: '“B.op” could not be saved.' }, at: 0 });
+    expect(rule.on({ is: 'slow', write: 1, message: 'It is taking long.', advice: 'Use Save As.' })).toEqual([]);
+    expect(rule.on({ is: 'dismissed' })).toEqual([{ do: 'notice', text: 'It is taking long. Use Save As.' }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'notice', text: null }, { do: 'saved', place: 'A.op', at: 0 }, { do: 'store' }]);
+
+    // A write that has ended by the time the notice goes is not said to be taking long.
+    rule.on({ is: 'pressed', what: 'save', at: 0 });
+    rule.on({ is: 'pressed', what: 'save-as', at: 0 });
+    rule.on({ is: 'chosen', press: 4, place: 'B.op', at: 0 });
+    rule.on({ is: 'ended', write: 4, how: { worked: false, message: '“B.op” could not be saved.' }, at: 0 });
+    rule.on({ is: 'slow', write: 3, message: 'It is taking long.' });
+    rule.on({ is: 'ended', write: 3, how: { worked: true }, at: 0 });
+    expect(rule.on({ is: 'dismissed' })).toEqual([{ do: 'notice', text: null }]);
   });
 
   it('for words on how things stand, as that a lesson is saved: show them, and take them away at the next change to the lesson, or the next save of it that works', () => {

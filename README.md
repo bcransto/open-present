@@ -793,7 +793,8 @@ never meets it.
   holds no later Save up. A write to a file on this Mac is given no time limit, since one that was
   given up could still land. If it has not ended after ten seconds the teacher is told it is
   taking long, and that Save As saves the lesson somewhere else meanwhile; that notice goes when
-  the write ends. If another lesson is in the window by the time a save's turn comes, that save is
+  the write ends. A notice that a save failed is not taken away to say so: it stays, and the write
+  is said to be taking long once that notice has gone, if it has still not ended. If another lesson is in the window by the time a save's turn comes, that save is
   dropped: the new lesson is never written over the old one's file, nor called by its name. A Save
   that waits for the place the lesson was kept in is dropped once a later Save As has worked; if
   that Save As fails or is closed, the Save is made. The notice of a save that failed says what

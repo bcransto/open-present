@@ -78,7 +78,9 @@
  *     hang. A write to a file on this Mac is the one thing given no limit, since one that was given up could
  *     still land. Instead, whatever makes a write may say that it is taking long (`slow`). The teacher is
  *     then told so, with what they can do meanwhile, until that write ends. Its turn is held all the while.
- *     A notice that a save failed is not given up for this one: it stays, and this is not said. A press
+ *     A notice that a save failed is not given up for this one: it stays. The teacher is told that the write
+ *     is taking long once that notice, and any that took its place, has gone, if the write has still not
+ *     ended: of several such writes, the one begun last. A press
  *     whose place is still being chosen holds nothing up, and no other press waits on its answer: a question
  *     of where to save that is never answered loses that one press, which the teacher can see is still being
  *     asked, and no other.
@@ -194,6 +196,11 @@ export class Saving<Lesson, Place, Point> {
    * lesson, and a save of it that works and was pressed after they were said. `after` is the number of the
    * latest press made when the words were said: a press of a greater number was made after them.
    */
+  /**
+   * The writes under way that were said to be taking long while a notice that a save failed was showing, with
+   * the words there are for the teacher. They are told once nothing else is being said (P8).
+   */
+  readonly #unsaid = new Map<WriteNumber, { write: Write<Lesson, Place, Point>; message: string; advice?: string }>();
   #notice: { text: string; after: PressNumber; failed?: { lesson: Lesson; place: Place | null }; saveTo?: Place; slow?: WriteNumber; passing?: boolean } | null = null;
 
   /** @param lesson the lesson in the window, kept in this place or nowhere */
@@ -224,12 +231,13 @@ export class Saving<Lesson, Place, Point> {
         return this.#ended(happened.write, happened.how, happened.at);
       case 'slow': {
         const write = this.#underWay(happened.write)?.writing;
-        // A notice that a save failed is so until a save makes it untrue (P6). It is not given up for this.
-        if (!write || this.#notice?.failed) return [];
-        // What the teacher can do meanwhile is said only while that lesson is still the one in the window.
-        const text = happened.advice && write.lesson === this.#lesson ? `${happened.message} ${happened.advice}` : happened.message;
-        this.#notice = { text, after: this.#presses, slow: write.number };
-        return [{ do: 'notice', text }];
+        if (!write) return [];
+        // A notice that a save failed is so until a save makes it untrue (P6). It is not given up for this, which is said once it has gone.
+        if (this.#notice?.failed) {
+          this.#unsaid.set(write.number, { write, message: happened.message, advice: happened.advice });
+          return [];
+        }
+        return this.#sayLong(write, happened.message, happened.advice);
       }
       case 'opened':
         this.#lesson = happened.lesson;
@@ -330,6 +338,7 @@ export class Saving<Lesson, Place, Point> {
     if (!turns || !write) return [];
     turns.writing = null;
     // It is taking long no longer.
+    this.#unsaid.delete(number);
     const told = this.#notice?.slow === number ? this.#say(null) : [];
     let place = write.place;
     if (how.worked && how.as !== undefined && how.as !== place) {
@@ -375,7 +384,21 @@ export class Saving<Lesson, Place, Point> {
     return [{ do: 'notice', text: this.#notice.text }];
   }
 
+  /** Says that a write is taking long, with what the teacher can do meanwhile only while its lesson is still the one in the window. */
+  #sayLong(write: Write<Lesson, Place, Point>, message: string, advice: string | undefined): ToDo<Lesson, Place, Point>[] {
+    const text = advice && write.lesson === this.#lesson ? `${message} ${advice}` : message;
+    this.#notice = { text, after: this.#presses, slow: write.number };
+    return [{ do: 'notice', text }];
+  }
+
+  /** Shows these words, or with `null` takes away what is showing: a write still taking long that has not been said to be is then said (P8). */
   #say(text: string | null): ToDo<Lesson, Place, Point>[] {
+    if (text === null && this.#unsaid.size > 0) {
+      // The write begun last has the greatest number.
+      const long = this.#unsaid.get(Math.max(...this.#unsaid.keys()))!;
+      this.#unsaid.clear();
+      return this.#sayLong(long.write, long.message, long.advice);
+    }
     if (text === null && this.#notice === null) return [];
     this.#notice = text === null ? null : { text, after: this.#presses };
     return [{ do: 'notice', text }];
