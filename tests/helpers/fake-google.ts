@@ -130,6 +130,8 @@ interface Session {
   done: FakeFile | null;
   /** What a new file is made as, and what its maker sets on it for itself. */
   mimeType: string;
+  /** What the sending said its bytes are, or `null` if it did not say. */
+  declaredType: string | null;
   appProperties?: Record<string, string>;
 }
 
@@ -405,6 +407,9 @@ export class FakeGoogle {
     if (session.fileId) {
       const file = this.files.get(session.fileId)!;
       file.revisions.push(version(session.received));
+      // Drive takes a file's kind from what a new version of it is sent as, where the sending says nothing else of it.
+      // That is by Drive's own account of `mimeType`, and has not been shown here against Drive itself.
+      if (session.declaredType !== null) file.mimeType = session.declaredType;
       session.done = file;
     } else {
       const first = version(session.received);
@@ -531,7 +536,7 @@ export class FakeGoogle {
         const fields = (url.searchParams.get('fields') ?? 'id,name,mimeType').split(',');
         const declared = request.headers['x-upload-content-length'] === undefined ? null : Number(request.headers['x-upload-content-length']);
         const declaredType = request.headers['x-upload-content-type'];
-        const session: Session = { fileId: null, newId: null, name: null, parents: [], declared, fields, received: new Uint8Array(), done: null, mimeType: typeof declaredType === 'string' ? declaredType : 'application/octet-stream' };
+        const session: Session = { fileId: null, newId: null, name: null, parents: [], declared, fields, received: new Uint8Array(), done: null, mimeType: typeof declaredType === 'string' ? declaredType : 'application/octet-stream', declaredType: typeof declaredType === 'string' ? declaredType : null };
         if (method === 'PATCH') {
           const file = seen(fileIdIn());
           if (!file) return failed(404, 'notFound');

@@ -68,9 +68,14 @@ function lessonBytes(title: string): Uint8Array {
 }
 
 /** Puts a lesson in the fake Drive, one the teacher has opened with the app before unless said. */
-function inDrive(name: string, options: { visible?: boolean; driveId?: string; bytes?: Uint8Array } = {}): string {
+function inDrive(name: string, options: { visible?: boolean; driveId?: string; bytes?: Uint8Array; mimeType?: string } = {}): string {
   const title = name.replace(/\.op$/, '');
-  return google.file(name, options.bytes ?? lessonBytes(title), { parent: science, visible: options.visible ?? true, ...(options.driveId ? { driveId: options.driveId } : {}) });
+  return google.file(name, options.bytes ?? lessonBytes(title), {
+    parent: science,
+    visible: options.visible ?? true,
+    ...(options.driveId ? { driveId: options.driveId } : {}),
+    ...(options.mimeType ? { mimeType: options.mimeType } : {}),
+  });
 }
 
 /** Every version of a file the fake Drive holds, oldest first. */
@@ -526,6 +531,17 @@ test.describe('Save on a lesson opened from Google Drive', () => {
     await expect(lessonState(page)).toHaveCount(0);
     await expect(boxes(page)).toHaveText(['Kinetic energy', 'Still typing']);
     expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'Still typing']);
+  });
+
+  test('leaves the file the kind Drive took it for, whatever that is', async ({ page }) => {
+    // A lesson put in Drive by hand can be taken for a zip file, which it is.
+    const id = inDrive('Cells.op', { mimeType: 'application/zip' });
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mitochondria');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(versions(id)).toHaveLength(2);
+    expect(google.files.get(id)!.mimeType).toBe('application/zip');
   });
 
   test('with nothing changed sends the bytes Drive held', async ({ page }) => {
