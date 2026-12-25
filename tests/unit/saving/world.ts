@@ -1,3 +1,4 @@
+import { WORDS } from '../../../src/addons/drive-link/telling';
 import { Saving } from '../../../src/saving/rule';
 import type { ToDo } from '../../../src/saving/rule';
 
@@ -55,15 +56,39 @@ export type Step =
   | { a: 'take-up' }
   | { a: 'dismiss' }
   /**
-   * The teacher is told something that is no word of a save that failed: plain words; words on how things
-   * stand, which are `passing`; or words that are so `until-saved`, which is until the next save to the place
-   * the lesson is kept in works. Of a lesson kept nowhere, nothing of that last kind is said.
+   * The teacher is told something that is no word of a save that failed: plain words, or one of the things an
+   * add-on says of where the lesson is kept (`Said`). Each of those is said only when it is so, as an add-on
+   * says it: at any other time the step is nothing.
    */
-  | { a: 'say'; how: 'plain' | 'passing' | 'until-saved' }
+  | { a: 'say'; how: 'plain' | Said }
   /** Time passes: every write to a file on this Mac that is under way has by now been long enough to be said to be slow. */
   | { a: 'wait' }
   /** The window is reloaded. Whatever was being written lands or is lost, and no one is told. */
   | { a: 'reload'; lands: boolean };
+
+/**
+ * What an add-on says of where the lesson is kept, in the Drive add-on's own words (`WORDS`): that it is kept
+ * in a place and all saved there; that it is kept in a place which holds it only as it was (so `until-saved`
+ * there); that it is kept nowhere; that a file was made of it which it is not kept in.
+ */
+export type Said = 'saved-here' | 'until-saved' | 'kept-nowhere' | 'not-kept';
+
+/**
+ * A notice that says what is not so, by what the world knows (`check`).
+ *
+ * `not-all-saved`: “What has changed since is not saved yet”, when nothing has changed since: all of the
+ * lesson is saved where it is kept. `save-will-not-ask`: “Save will ask where to keep this lesson”, when the
+ * lesson is on its way to a place and Save would go there, and ask nothing.
+ */
+export type Untrue = 'kept-elsewhere' | 'kept-there' | 'not-saved-there' | 'not-all-saved' | 'save-will-not-ask';
+
+/**
+ * KNOWN FALSE NOTICES, AWAITING THE OWNER. The app shows each of these while it is untrue, the checker finds
+ * it so, and it is let pass here and nowhere else, until the owner says what is to be shown instead. Each is
+ * held by a test of its own in `rule.test.ts`, which plays it with nothing let pass and sees it found. Nothing
+ * is to be added here to make a test pass.
+ */
+export const AWAITING_THE_OWNER: readonly Untrue[] = ['not-all-saved', 'save-will-not-ask'];
 
 /** The places there are to begin with. */
 export const PLACES = ['A.op', 'B.op', 'Drive:1'] as const;
@@ -114,7 +139,7 @@ export interface Window {
   takeUp(place: Place): void;
   dismiss(): void;
   /** The teacher is told something, as an add-on tells it. */
-  say(text: string, about?: { passing?: boolean; saveTo?: Place }): void;
+  say(text: string, about?: { kept?: Place | null; notKept?: Place; saveTo?: Place }): void;
   /** A write is taking long: for a window that is told so. */
   slow?(write: number, message: string, advice: string): void;
   /** Long enough passes for a write to be taking long: for a window that keeps the time itself. */
@@ -215,8 +240,8 @@ const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? plac
 const ADVICE = 'Use Save As to save a copy somewhere else.';
 const CANNOT_ASK = 'The Save window could not be shown, so that save was not made.';
 const PLAIN = 'What is on the clipboard cannot be pasted.';
-const PASSING = 'This is how things stand with the lesson.';
-const UNTIL_SAVED = 'Only some of the lesson is saved where it is kept.';
+/** What a place is called in words for the teacher. */
+const nameOf = (place: Place): string => (typeof place === 'string' ? place : place.as);
 const SLOW = (place: Place): string => `“${place as string}” is taking a long time to save.`;
 const SLOW_ADVICE = 'Save As saves the lesson somewhere else meanwhile.';
 /** Whether a place is a file on this Mac. Only a write to one is ever said to be slow: an add-on's place has time limits of its own. */
@@ -226,8 +251,13 @@ const onThisMac = (place: Place): boolean => typeof place === 'string' && !place
  * Plays steps in a world, checking the contract after each, and gives the first thing found wrong, or `null`.
  *
  * @param make makes the window to be played, given what it may ask of the world
+ * @param letPass the notices that may show while they are untrue: none but those that await the owner
  */
-export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: Place | null, saved: boolean, asked: Asked) => Window = ruled): Promise<string | null> {
+export async function play(
+  steps: readonly Step[],
+  make: (lesson: Lesson, kept: Place | null, saved: boolean, asked: Asked) => Window = ruled,
+  letPass: readonly Untrue[] = AWAITING_THE_OWNER,
+): Promise<string | null> {
   let clock = 0;
   let lessons = 0;
   let news = 0;
@@ -248,8 +278,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   let openedAt = 0;
   let openedSaved: number | null = null;
   let letGoOf: Place | null = null;
-  /** The notice the contract says is showing, and, for one that a save failed, what it is of. Words on how things stand are `passing`, with when they were said. */
-  let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade; passing?: { at: number }; saveTo?: Place } | null = null;
+  /** The notice the contract says is showing, and, for one that a save failed, what it is of. Words on where the lesson is kept are with what they say of it: `says`. */
+  let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade; says?: { kept: Place | null } | { notKept: Place }; saveTo?: Place } | null = null;
   /** P8: the writes said to be taking long while a notice that a save failed was showing, which the teacher has not been told of yet. */
   let unsaid: WriteMade[] = [];
   const takingLong = (write: WriteMade): NonNullable<typeof said> => ({ text: write.lesson === lesson ? `${SLOW(write.place)} ${SLOW_ADVICE}` : SLOW(write.place), failed: null, slow: write });
@@ -318,6 +348,43 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     return write !== null && write.worked === true && write.reported;
   };
 
+  /** The choice of a place that the lesson is on its way to, if it is: the latest pressed for this lesson whose place is known and whose save has not ended. */
+  const goingTo = (): PressMade | null =>
+    presses.filter((earlier) => earlier.chooses && earlier.lesson === lesson && !earlier.letGo && earlier.place !== null && (writeOf(earlier)?.endedAt ?? null) === null).at(-1) ?? null;
+
+  /** P5: whether the place the lesson is kept in holds it as it now is, as far as the window knows: the last write there that worked was of this lesson at this point. */
+  const heldAsItIs = (kept: Place): boolean => {
+    const last = writes.filter((write) => called(write.place) === kept && write.worked === true && write.reported && write.endedAt! > openedAt).at(-1);
+    return last ? last.lesson === lesson && last.point === point : openedSaved === point;
+  };
+
+  /**
+   * P6: what the notice the contract says is showing says of where the lesson is kept that is not so, if
+   * anything. It is judged from what the teacher pressed and what the places were sent, and from the words.
+   */
+  const untrue = (): Untrue | null => {
+    const kept = keptByContract();
+    // “What has changed since is not saved yet.”
+    if (said?.saveTo !== undefined && kept !== null && heldAsItIs(kept)) return 'not-all-saved';
+    const says = said?.says;
+    if (!says) return null;
+    // “The lesson in this window is not kept there.”
+    if ('notKept' in says) return kept === called(says.notKept) ? 'kept-there' : null;
+    if (kept !== (says.kept === null ? null : called(says.kept))) return 'kept-elsewhere';
+    // “…is saved in Google Drive.”
+    if (kept !== null) return heldAsItIs(kept) ? null : 'not-saved-there';
+    // “Save will ask where to keep this lesson.”
+    return goingTo() ? 'save-will-not-ask' : null;
+  };
+  /**
+   * P6: words on where the lesson is kept are taken away when they are so no longer. Those that await the owner
+   * are left, as the app leaves them.
+   */
+  const unsayIfUntrue = (): void => {
+    const why = untrue();
+    if (why !== null && !AWAITING_THE_OWNER.includes(why)) unsay();
+  };
+
   /** A press is made, and written down with where the contract says it goes. */
   const pressed = (what: 'save' | 'save-as' | 'save-new'): void => {
     clock += 1;
@@ -330,7 +397,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       } else {
         // Kept nowhere. The contract says where this Save goes: to the place of the latest pressed choice for this
         // lesson whose place is known and whose save has not ended, and with none such, where the teacher then says.
-        const onItsWay = presses.filter((earlier) => earlier.chooses && earlier.lesson === lesson && !earlier.letGo && earlier.place !== null && (writeOf(earlier)?.endedAt ?? null) === null).at(-1) ?? null;
+        const onItsWay = goingTo();
         if (!onItsWay) press.chooses = true;
         else {
           // That choice's write is under way: this Save is one more write there, after it. Not begun: this Save is in that write.
@@ -360,8 +427,6 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     if (said?.slow === write) unsay();
     /** Whether this write is that of a press made after some moment. */
     const pressedSince = (at: number): boolean => presses.some((press) => press.pressedAt > at && writeOf(press) === write);
-    // P6: words on how things stood tell nothing new once a save of the lesson has worked, if it was pressed after they were said.
-    if (worked && inWindow && said?.passing && pressedSince(said.passing.at)) unsay();
     // Words that were so until the next save to a place are so no longer once a save of the lesson there has worked, and are left by a save anywhere else.
     if (worked && inWindow && said?.saveTo !== undefined && called(said.saveTo) === called(place)) unsay();
     // P6, worked out before the window is told: what a save that worked takes away, and what one that failed says.
@@ -387,13 +452,12 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     // P5: a lesson that is kept nowhere is not marked as saved. No lesson here is new and untouched, which is the one that may be.
     if (window.saved(point) && kept === null) return fail('P5: the lesson is marked as saved, and it is kept nowhere');
     // P5: marked as saved only when the last write that worked to the place it is kept in was of this lesson as it now is.
-    if (window.saved(point) && kept !== null) {
-      const last = writes.filter((write) => called(write.place) === kept && write.worked === true && write.reported && write.endedAt! > openedAt).at(-1);
-      const holds = last ? last.lesson === lesson && last.point === point : openedSaved === point;
-      if (!holds) return fail(`P5: the lesson is marked as saved, and ${show(kept)} does not hold it as it now is`);
-    }
+    if (window.saved(point) && kept !== null && !heldAsItIs(kept)) return fail(`P5: the lesson is marked as saved, and ${show(kept)} does not hold it as it now is`);
     // P4 and P6: a save that failed is told, with what can be done only while its lesson is in the window, and is told until something makes it untrue.
     if ((said?.text ?? null) !== window.notice) return fail(`P6: the teacher is told “${window.notice}”, and the contract says “${said?.text ?? null}”`);
+    // P6: nothing is said of where the lesson is kept that is not so.
+    const why = untrue();
+    if (why !== null && !letPass.includes(why)) return fail(`P6: the teacher is told “${window.notice}”, which is not so (${why}): the lesson is kept in ${show(kept)}${kept !== null && heldAsItIs(kept) ? ', all saved' : ''}`);
   };
 
   const step = (each: Step): void => {
@@ -424,12 +488,13 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       if (under.length > 0) end(under[each.which % under.length]!, each.worked);
     } else if (each.a === 'edit') {
       point += 1;
-      if (said?.passing) unsay();
+      // P6: words on where the lesson is kept go as the lesson is changed, so or not.
+      if (said?.says) unsay();
       window.changed?.('edit');
     } else if (each.a === 'undo') {
       if (point === floor) return;
       point -= 1;
-      if (said?.passing) unsay();
+      if (said?.says) unsay();
       window.changed?.('undo');
     } else if (each.a === 'open') {
       lesson = newLesson();
@@ -450,7 +515,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       letGoOf = kept;
       put_(null);
       const told = window.wordsOnLettingGo?.(kept) ?? null;
-      if (told !== null) said = { text: told, failed: null, passing: { at: clock } };
+      if (told !== null) said = { text: told, failed: null, says: { kept: null } };
       window.letGo(kept);
     } else if (each.a === 'take-up') {
       if (letGoOf === null || keptByContract() !== null) return;
@@ -462,10 +527,24 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       window.dismiss();
     } else if (each.a === 'say') {
       const kept = keptByContract();
-      if (each.how === 'until-saved' && kept === null) return;
-      clock += 1;
-      said = each.how === 'passing' ? { text: PASSING, failed: null, passing: { at: clock } } : each.how === 'plain' ? { text: PLAIN, failed: null } : { text: UNTIL_SAVED, failed: null, saveTo: kept! };
-      window.say(said.text, { passing: each.how === 'passing', saveTo: said.saveTo });
+      const allSaved = kept !== null && window.saved(point);
+      // A file that an add-on made of the lesson, which the lesson is not kept in.
+      const other = PLACES[2];
+      const saying: typeof said =
+        each.how === 'plain'
+          ? { text: PLAIN, failed: null }
+          : each.how === 'saved-here' && allSaved
+            ? { text: WORDS.saved(nameOf(kept)), failed: null, says: { kept } }
+            : each.how === 'until-saved' && kept !== null && !allSaved
+              ? { text: WORDS.savedAsSent(nameOf(kept)), failed: null, saveTo: kept }
+              : each.how === 'kept-nowhere' && kept === null
+                ? { text: WORDS.keptNoLonger(lesson.name), failed: null, says: { kept: null } }
+                : each.how === 'not-kept' && kept !== other
+                  ? { text: WORDS.madeNotKept(other, 'Lessons'), failed: null, says: { notKept: other } }
+                  : null;
+      if (saying === null) return;
+      said = saying;
+      window.say(said.text, { ...said.says, saveTo: said.saveTo });
     } else if (each.a === 'wait') {
       // P8: each is said to be taking long, the one begun last being what is then showing, with what can be done only while its lesson is in the window.
       const long = writes.filter((write) => write.endedAt === null && !write.slow && onThisMac(write.place));
@@ -502,6 +581,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   for (const each of steps) {
     ending = null;
     step(each);
+    unsayIfUntrue();
     await window.settled?.();
     check();
     if (wrong) return wrong;
@@ -510,6 +590,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   // P8: with every write ended, and every question of where to save closed, nothing is left under way.
   for (let turn = 0; turn < 1000 && writes.some((write) => write.endedAt === null); turn++) {
     end(writes.find((write) => write.endedAt === null)!, true);
+    unsayIfUntrue();
     await window.settled?.();
     check();
     if (wrong) return wrong;

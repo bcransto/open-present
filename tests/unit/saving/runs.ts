@@ -16,9 +16,10 @@ export function aStep(random: () => number): Step {
   if (pick < 46) return { a: 'choose', which, place: random() < 0.12 ? 'closed' : random() < 0.05 ? 'cannot' : random() < 0.25 ? 'new' : Math.floor(random() * 2) };
   if (pick < 48) return { a: 'choose-again', which, place: Math.floor(random() * 2) };
   if (pick < 69) return { a: 'end', which, worked: random() < 0.8 };
-  if (pick < 71) return { a: 'say', how: random() < 0.4 ? 'passing' : random() < 0.6 ? 'until-saved' : 'plain' };
-  if (pick < 82) return { a: 'edit' };
-  if (pick < 85) return { a: 'undo' };
+  // What is said of where the lesson is kept is said only when it is so, so many of these come to nothing: there are more of them for that.
+  if (pick < 74) return { a: 'say', how: (['plain', 'saved-here', 'until-saved', 'kept-nowhere', 'not-kept'] as const)[Math.floor(random() * 5)]! };
+  if (pick < 83) return { a: 'edit' };
+  if (pick < 86) return { a: 'undo' };
   if (pick < 91) return { a: 'open', kept: random() < 0.3 ? null : Math.floor(random() * 3), saved: random() < 0.7 };
   if (pick < 94) return { a: 'let-go' };
   if (pick < 96) return { a: 'take-up' };

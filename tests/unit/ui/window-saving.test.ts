@@ -6,7 +6,7 @@ import { contentHash } from '../../../src/addons/drive-link/drive';
 import type { DriveFile, Fetch } from '../../../src/addons/drive-link/drive';
 import { keepToken } from '../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../src/addons/drive-link/lesson-in-drive';
-import { SAVE_AS } from '../../../src/addons/drive-link/telling';
+import { SAVE_AS, WORDS } from '../../../src/addons/drive-link/telling';
 import { FilesOnThisMac, SLOW_AFTER } from '../../../src/storage/disk';
 import { Autosaver } from '../../../src/ui/autosaver';
 import type { Elsewhere, NewPlace } from '../../../src/ui/elsewhere';
@@ -240,11 +240,14 @@ function app(keepsNew: boolean, inDrive = false) {
       open: storing(opened),
       letGo: storing((from) => (inDrive ? lessonInDrive.letGo() : session.leaveElsewhere(placeCalled(from as string)))),
       takeUp: storing(takeUp),
-      wordsOnLettingGo: (place) => (inDrive ? `“${place as string}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.` : null),
+      wordsOnLettingGo: (place) => (inDrive ? WORDS.keptNoLonger(place as string) : null),
       wordsOfFailure: (place) => (inDrive && typeof place === 'string' && place.startsWith('Drive') ? [`“${place}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS] : null),
       dismiss: () => session.dismissNotice(),
-      // The place a notice is of is the session's own name for where the lesson is kept.
-      say: (text, about) => session.showNotice(text, { passing: about?.passing, saveTo: about?.saveTo === undefined ? undefined : (session.file ?? session.elsewhere ?? undefined) }),
+      say: (text, about) => {
+        // A place a notice is of is the session's own name for it: where the lesson is kept, or an add-on's place.
+        const here = session.file ?? session.elsewhere ?? undefined;
+        session.showNotice(text, { saveTo: about?.saveTo === undefined ? undefined : here, kept: about?.kept == null ? about?.kept : here, notKept: about?.notKept === undefined ? undefined : placeCalled(about.notKept as string) });
+      },
       // Long enough for a write to this Mac to be said to be taking long.
       timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),
       reload: () => void (doing = doing.then(reload)),

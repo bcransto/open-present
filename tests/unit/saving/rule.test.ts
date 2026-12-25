@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Saving } from '../../../src/saving/rule';
 import { firstWrongOf, seeds } from './runs';
-import { play } from './world';
+import { WORDS } from '../../../src/addons/drive-link/telling';
+import { play, ruled } from './world';
 import type { Step } from './world';
 
 /**
@@ -65,10 +66,29 @@ describe('the rule of saving', () => {
     ['and is said, without what could be done with its lesson, once another lesson is in the window', [{ a: 'open', kept: 0, saved: true }, edit, ...saveAs(1), save, { a: 'end', which: 0, worked: false }, { a: 'wait' }, { a: 'open', kept: null, saved: false }, ends]],
     // Faults that a review planted, which nothing found.
     ['words that are so until the next save to the place the lesson is kept in are left by a save to another place that works, and taken away by one to that place', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'say', how: 'until-saved' }, ...saveAs(1), { a: 'end', which: 1, worked: true }, ends]],
-    // Found by a review, in the app: the add-on's word that it keeps the lesson no longer went as a save pressed before it landed.
-    ['words on how things stand are left by a save pressed before they were said, and taken away by one pressed after', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'say', how: 'passing' }, ends, save, ends]],
+    // Found by reviews, in the app. Words on where the lesson is kept go when a save makes them not so, and not before, whenever that save was pressed.
+    ['the add-on turned off while its save is under way: that it keeps the lesson no longer is still said once that save has landed, since the lesson is kept nowhere still', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'let-go' }, { a: 'say', how: 'kept-nowhere' }, ends]],
+    ['the add-on turned off while a Save As is being asked: that Save will ask where is said no longer once that Save As has worked, since Save then asks nothing', [{ a: 'open', kept: 2, saved: true }, { a: 'save-as' }, { a: 'let-go' }, { a: 'say', how: 'kept-nowhere' }, { a: 'choose', which: 0, place: 0 }, ends, save]],
+    ['the add-on turned off and on again: that it keeps the lesson no longer is said no longer', [{ a: 'open', kept: 2, saved: true }, { a: 'let-go' }, { a: 'say', how: 'kept-nowhere' }, { a: 'take-up' }]],
+    ['that the lesson is saved where it is kept is left by a Save there that works, and taken away by a Save As elsewhere that works, though it was pressed before', [{ a: 'open', kept: 2, saved: true }, { a: 'save-as' }, { a: 'say', how: 'saved-here' }, save, ends, { a: 'choose', which: 0, place: 0 }, ends]],
+    ['that the lesson is saved where it is kept is taken away as that place is written with the lesson as it was before a change that has since been undone', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'undo' }, { a: 'say', how: 'saved-here' }, ends]],
+    ['that the lesson is not kept in a file an add-on made of it is taken away once the add-on takes the lesson up in that file', [{ a: 'open', kept: 2, saved: true }, { a: 'let-go' }, { a: 'say', how: 'not-kept' }, { a: 'take-up' }]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
+  }
+
+  // KNOWN FALSE NOTICES, AWAITING THE OWNER (`AWAITING_THE_OWNER` in `world.ts`). The app shows each of these,
+  // and the checker finds it untrue when nothing is let pass. When the owner has said what is to be shown
+  // instead, the notice is mended, its name is taken off that list, and its test here is turned about.
+  for (const [what, found, steps] of [
+    ['“What has changed since is not saved yet” stays after a Save As elsewhere has saved all of the lesson', 'not-all-saved', [{ a: 'open', kept: 2, saved: true }, edit, { a: 'say', how: 'until-saved' }, ...saveAs(0), ends]],
+    ['“What has changed since is not saved yet” stays after the change has been undone', 'not-all-saved', [{ a: 'open', kept: 2, saved: true }, edit, { a: 'say', how: 'until-saved' }, { a: 'undo' }]],
+    ['“Save will ask where to keep this lesson” is said while a Save As is being written, when Save would go into that file and ask nothing', 'save-will-not-ask', [{ a: 'open', kept: 2, saved: true }, ...saveAs(0), { a: 'let-go' }, { a: 'say', how: 'kept-nowhere' }]],
+  ] as Array<[string, string, Step[]]>) {
+    it(`finds a known false notice, which awaits the owner: ${what}`, async () => {
+      expect(await play(steps, ruled, [])).toContain(`which is not so (${found})`);
+      expect(await play(steps)).toBeNull();
+    });
   }
 });
 
@@ -157,32 +177,60 @@ describe('what the rule of saving says is to be done', () => {
     expect(rule.on({ is: 'dismissed' })).toEqual([{ do: 'notice', text: null }]);
   });
 
-  it('for words on how things stand, as that a lesson is saved: show them, and take them away at the next change to the lesson, or the next save of it that works', () => {
-    const rule = new Saving<string, string, number>('Cells', 'A.op');
-    const saved = { is: 'told', text: '“Cells.op” is saved.', passing: true } as const;
-    expect(rule.on(saved)).toEqual([{ do: 'notice', text: '“Cells.op” is saved.' }]);
-    expect(rule.on({ is: 'changed' })).toEqual([{ do: 'notice', text: null }]);
+  const gone = { do: 'notice', text: null };
+
+  it('for words that the lesson is saved in a place: show them; take them away at the next change to the lesson; leave them when a save there works, of the lesson as it stands', () => {
+    const rule = new Saving<string, string, number>('Cells', 'Drive:1');
+    const saved = { is: 'told', text: WORDS.saved('Cells'), kept: 'Drive:1' } as const;
+    expect(rule.on(saved)).toEqual([{ do: 'notice', text: '“Cells” is saved in Google Drive.' }]);
+    expect(rule.on({ is: 'changed' })).toEqual([gone]);
     rule.on(saved);
     rule.on({ is: 'pressed', what: 'save', at: 1 });
-    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'notice', text: null }, { do: 'store' }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'Drive:1', at: 1 }, { do: 'store' }]);
     // Other words are left by a change.
     rule.on({ is: 'told', text: 'What is on the clipboard cannot be pasted.' });
     expect(rule.on({ is: 'changed' })).toEqual([]);
   });
 
-  it('for a save that works, pressed before words on how things stand were said: those words are left; and for one pressed after them: they are taken away', () => {
+  it('for words that the lesson is saved in a place: take them away when a Save As elsewhere works, though it was pressed before they were said; and when that place is written with the lesson as it no longer stands', () => {
+    const rule = new Saving<string, string, number>('Cells', 'Drive:1');
+    rule.on({ is: 'pressed', what: 'save-as', at: 1 });
+    rule.on({ is: 'told', text: WORDS.saved('Cells'), kept: 'Drive:1' });
+    rule.on({ is: 'chosen', press: 1, place: 'A.op', at: 1 });
+    // The lesson is “A” now, kept on this Mac: that “Cells” is saved in Google Drive is not said of it.
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'store' }, gone]);
+
+    // A save begun at one point lands when the lesson has been taken back to another, which it was saved at before.
+    const back = new Saving<string, string, number>('Cells', 'Drive:1');
+    back.on({ is: 'pressed', what: 'save', at: 2 });
+    back.on({ is: 'changed' });
+    back.on({ is: 'told', text: WORDS.saved('Cells'), kept: 'Drive:1' });
+    expect(back.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'Drive:1', at: 2 }, { do: 'store' }, gone]);
+  });
+
+  it('for words that the lesson is kept nowhere: leave them when a save pressed before lands in the place that kept it, for it is kept nowhere still; take them away when a save puts it somewhere, whenever that was pressed', () => {
     const rule = new Saving<string, string, number>('Cells', 'Drive:1');
     rule.on({ is: 'pressed', what: 'save', at: 1 });
     rule.on({ is: 'pressed', what: 'save-as', at: 1 });
     rule.on({ is: 'let-go', place: 'Drive:1' });
-    rule.on({ is: 'told', text: '“Cells” is no longer kept in Google Drive.', passing: true });
-    // The save to Drive lands. It was pressed before the teacher was told, so it is no news of what they were told.
+    rule.on({ is: 'told', text: WORDS.keptNoLonger('Cells'), kept: null });
+    // The save to Drive lands. The lesson is still kept nowhere, and Save will still ask where.
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'store' }]);
-    // Nor is a Save As pressed before, though its place is chosen after.
+    // The Save As, pressed before the teacher was told, lands. The lesson is kept in “A.op”, and Save will ask nothing: the words go.
     rule.on({ is: 'chosen', press: 2, place: 'A.op', at: 1 });
-    expect(rule.on({ is: 'ended', write: 2, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'store' }]);
-    rule.on({ is: 'pressed', what: 'save', at: 1 });
-    expect(rule.on({ is: 'ended', write: 3, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'notice', text: null }, { do: 'store' }]);
+    expect(rule.on({ is: 'ended', write: 2, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 1 }, { do: 'store' }, gone]);
+    expect(rule.on({ is: 'pressed', what: 'save', at: 1 })).toEqual([{ do: 'write', write: 3, place: 'A.op', lesson: 'Cells' }]);
+  });
+
+  it('for words that the lesson is kept nowhere: take them away when an add-on takes the lesson up; and for words that it is not kept in a place: take them away when it comes to be kept there', () => {
+    const rule = new Saving<string, string, number>('Cells', 'Drive:1');
+    rule.on({ is: 'let-go', place: 'Drive:1' });
+    rule.on({ is: 'told', text: WORDS.keptNoLonger('Cells'), kept: null });
+    expect(rule.on({ is: 'taken-up', place: 'Drive:1' })).toEqual([gone]);
+
+    rule.on({ is: 'told', text: WORDS.madeNotKept('Cells', 'Lessons'), notKept: 'Drive:2' });
+    expect(rule.on({ is: 'let-go', place: 'Drive:1' })).toEqual([{ do: 'unsaved' }, { do: 'store' }]);
+    expect(rule.on({ is: 'taken-up', place: 'Drive:2' })).toEqual([gone]);
   });
 
   it('for a lesson let go by the add-on that kept it: it is not saved; and taken up again in a place where nothing this window wrote was of this lesson: nothing more', () => {

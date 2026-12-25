@@ -9,7 +9,7 @@ import { create } from './drive';
 import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
-import { SAVE_AS, say, saySaved } from './telling';
+import { SAVE_AS, WORDS, say, saySaved } from './telling';
 
 /**
  * Gives what asks the teacher where a lesson is to be kept as a new file in Drive: what to call it, and in
@@ -44,7 +44,7 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
             const why = made.kind === 'failed' ? made.message : made.kind === 'signed-out' ? 'Drive would not take the sign-in.' : 'Drive has no such folder for you now.';
             throw new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why}`, SAVE_AS);
           }
-          const notKept = `“${made.file.name}” is in Google Drive, in “${folder.name}”, as it was when it was sent. The lesson in this window is not kept there.`;
+          const notKept = WORDS.madeNotKept(made.file.name, folder.name);
           // Turned off meanwhile, the add-on keeps no lesson. It still says how the save ended, since it said one was under way.
           if (stopped()) throw new ElsewhereError(notKept);
           const place = lesson.keptIn(made.file);
@@ -53,7 +53,7 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
             // If another lesson is in the window by now, or the teacher has since saved this one somewhere else, the lesson
             // is not the file's, and the teacher is told that the file was made.
             after: (kept) => {
-              if (!kept) return session.showNotice(notKept, { passing: true });
+              if (!kept) return session.showNotice(notKept, { notKept: place });
               lesson.showOwnInAddress();
               saySaved(session, place, folder.name);
             },

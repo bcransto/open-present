@@ -5,6 +5,7 @@ import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
 import { FakeGoogle } from '../helpers/fake-google.ts';
 import { buildPdf } from '../helpers/minimal-pdf';
+import { WORDS } from '../../src/addons/drive-link/telling';
 import { sampleLesson } from '../helpers/sample';
 import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
 import { settled, throughFakeGoogle } from './helpers/google';
@@ -2429,9 +2430,16 @@ test.describe('the Google Drive add-on turned off while a save is under way', ()
     await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
     await fileMenu(page, 'Turn Off Google Drive');
     await expect(lessonState(page)).toHaveText('Edited');
+    await expect(notice(page)).toContainText(WORDS.keptNoLonger('Cells'));
 
     await expect(lessonName(page)).toHaveText('OnMac', { timeout: 10_000 });
     await expect(lessonState(page)).toHaveCount(0);
+    // Kept in a file now, the lesson is not said to be kept nowhere, nor Save to be going to ask where: it asks nothing.
+    await expect(notice(page)).toHaveCount(0);
+    await addText(page, 200, 400, 'Two');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect((await diskCalls(page)).length).toBe(1);
     expect(versions(id)).toHaveLength(1);
   });
 

@@ -21,7 +21,7 @@ import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
 import { fileSaid, saying, sentSaid } from './said';
-import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, saySaved } from './telling';
+import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, WORDS, saySaved } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** How long, in milliseconds, the browser is given to store the lesson, whatever is waiting for it to be stored: `#stored`. */
@@ -174,7 +174,7 @@ export class LessonInDrive {
     session.leaveElsewhere(open.elsewhere);
     this.#show(null);
     // The lesson is marked Edited from here, though nothing in it changed. The teacher is told why, and that nothing is lost.
-    session.showNotice(`“${name}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.`, { passing: true });
+    session.showNotice(WORDS.keptNoLonger(name), { kept: null });
   }
 
   /**

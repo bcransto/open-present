@@ -26,6 +26,23 @@ export const SAVE_TO_DRIVE = 'Save to Google Drive…';
 export const OUT_OF_TRASH = `choose File > ${SAVE_TO_DRIVE} to keep this lesson as a new file.`;
 
 /**
+ * What the teacher is told of where a lesson is kept. Each is said with what it says of that, so that the rule
+ * of saving takes it away when it is so no longer (`src/saving/rule.ts`, P6). They are written here, once, so
+ * that the tests of that rule judge the words the teacher reads.
+ */
+export const WORDS = {
+  /** The lesson is kept in its Drive file, and all of it is saved there. */
+  saved: (name: string, folder?: string): string => (folder === undefined ? `“${name}” is saved in Google Drive.` : `“${name}” is saved in Google Drive, in “${folder}”.`),
+  /** The lesson is kept in its Drive file, which holds it as it was before it was last changed. */
+  savedAsSent: (name: string, folder?: string): string =>
+    `${folder === undefined ? `“${name}” is saved in Google Drive` : `“${name}” is saved in Google Drive, in “${folder}”,`} as it was when it was sent. What has changed since is not saved yet.`,
+  /** The add-on was turned off, and the lesson is kept nowhere. */
+  keptNoLonger: (name: string): string => `“${name}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.`,
+  /** A file was made of the lesson, and the lesson is not kept in it. */
+  madeNotKept: (name: string, folder: string): string => `“${name}” is in Google Drive, in “${folder}”, as it was when it was sent. The lesson in this window is not kept there.`,
+};
+
+/**
  * Tells the teacher that a lesson is saved in Drive, with what is true of the lesson now. A save takes a
  * while, and the lesson can be changed meanwhile: what was saved is then the lesson as it was, and the window
  * still shows it as changed.
@@ -34,11 +51,9 @@ export const OUT_OF_TRASH = `choose File > ${SAVE_TO_DRIVE} to keep this lesson 
  * @param folder the folder it was made in, for a file that is new
  */
 export function saySaved(session: WindowLesson, place: Elsewhere, folder?: string): void {
-  const saved = folder === undefined ? `“${place.name}” is saved in Google Drive` : `“${place.name}” is saved in Google Drive, in “${folder}”,`;
-  // That it is saved tells the teacher nothing new once the lesson is changed or saved again.
-  if (!session.isDirty) return session.showNotice(`${saved.replace(/,$/, '')}.`, { passing: true });
+  if (!session.isDirty) return session.showNotice(WORDS.saved(place.name, folder), { kept: place });
   // That some of it is not saved yet is so until the next save to the file.
-  session.showNotice(`${saved} as it was when it was sent. What has changed since is not saved yet.`, { saveTo: place });
+  session.showNotice(WORDS.savedAsSent(place.name, folder), { saveTo: place });
 }
 
 /** Tells the teacher of something that went wrong with Google's window, or with what followed it. */

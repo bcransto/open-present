@@ -426,6 +426,8 @@ describe('the add-on turned off with a Drive file’s lesson in the window', () 
     expect(fileKept(all)).toEqual(FILE);
     // The lesson is marked Edited from then on, with nothing in it changed: the teacher is told why, and that nothing is lost.
     expect(all.session.notices).toEqual(['“Cells” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.']);
+    // Which is so while the lesson is kept nowhere.
+    expect(all.session.noticesAbout).toEqual([{ kept: null }]);
 
     // Turned on again, it takes the lesson up.
     const again = new LessonInDrive(all);
@@ -503,7 +505,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     expect(all.session.done).toEqual(['saved']);
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive.']);
     // That it is saved stays so, whatever is saved next.
-    expect(all.session.noticesOfSaveTo).toEqual([null]);
+    expect(all.session.noticesAbout).toEqual([{ kept: all.session.elsewhere }]);
     expect(asked).toHaveLength(3);
   });
 
@@ -525,7 +527,7 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     await all.session.saving;
     expect(all.session.notices).toEqual(['“Cells.op” is saved in Google Drive as it was when it was sent. What has changed since is not saved yet.']);
     // The next save to the file makes that untrue, and no save to anywhere else does.
-    expect(all.session.noticesOfSaveTo).toEqual([all.session.elsewhere]);
+    expect(all.session.noticesAbout).toEqual([{ saveTo: all.session.elsewhere }]);
   });
 
   it('is not saved, and the page does not go to Google again, when Drive will not take the new sign-in either: the teacher is told to save again', async () => {

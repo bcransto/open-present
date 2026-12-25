@@ -1421,13 +1421,15 @@ export class Session implements Workspace {
 
   /**
    * @param about `saveTo`, for words that are so only until the next save to a place works, as that only some
-   *   of the lesson is saved there: the place. That save then takes the notice away. `passing`, for words on
-   *   how things stand, as that the lesson is saved: the next change to the lesson, or a save of it that is
-   *   pressed after this and works, takes them away, since they tell nothing new by then. A notice that a save failed is the
-   *   rule of saving's own to show and to take away.
+   *   of the lesson is saved there: the place. That save then takes the notice away. `kept` and `notKept`, for
+   *   words on where the lesson is kept: that it is kept in this place and saved there as it stands, or with
+   *   `null` that it is kept nowhere; or that it is not kept in this place. They are taken away when that is so
+   *   no longer, and at the next change to the lesson (`src/saving/rule.ts`, P6). A notice that a save failed
+   *   is the rule of saving's own to show and to take away.
    */
-  showNotice(message: string, about?: { saveTo?: object; passing?: boolean }): void {
-    this.#carryOut(this.#saving.on({ is: 'told', text: message, saveTo: about?.saveTo as Place | undefined, passing: about?.passing }));
+  showNotice(message: string, about?: { saveTo?: object; kept?: object | null; notKept?: object }): void {
+    const { saveTo, kept, notKept } = (about ?? {}) as { saveTo?: Place; kept?: Place | null; notKept?: Place };
+    this.#carryOut(this.#saving.on({ is: 'told', text: message, saveTo, kept, notKept }));
   }
 
   dismissNotice(): void {

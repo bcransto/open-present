@@ -803,9 +803,17 @@ never meets it.
   happened and what the teacher can do. It goes when a save to that place works, when a save
   anywhere else that was pressed after it works, and when that lesson leaves the window. A Save
   window that could not be shown is told in the same way, in words that say which save was not
-  made. A notice of how things stand, as that a lesson is saved in Drive or is kept there no
-  longer, goes at the next change to the lesson, and when a save pressed after it works: a save
-  pressed before it, landing late, leaves it. If
+  made. A notice of where the lesson is kept, as that it is saved in Drive, is kept there no
+  longer, or is not kept in a file that was made of it, goes when what it says stops being so,
+  and not before: when a save that works, or the add-on, puts the lesson somewhere other than the
+  notice says, whenever that save was pressed, and for "is saved" when its file is written with
+  anything but the lesson as it stands. A save that leaves it true leaves it. It also goes at the
+  next change to the lesson. The words of these notices are in one place
+  (`WORDS` in `src/addons/drive-link/telling.ts`), and the tests of the rule judge those very
+  words against what was pressed and written. Two notices are known to stay while untrue and
+  await a decision: "What has changed since is not saved yet" once everything is saved, and
+  "Save will ask where to keep this lesson" while a Save As is being written
+  (`AWAITING_THE_OWNER` in `tests/unit/saving/world.ts`). If
   another lesson is in the window by the time a slow save fails, only what happened is said.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and

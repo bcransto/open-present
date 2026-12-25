@@ -60,6 +60,8 @@ describe('a lesson saved as a new file in Drive', () => {
     expect(fileKept(all)).toMatchObject({ id: 'file-7', revision: 'rev-1' });
     expect(all.tab.at.search).toBe('?drive_id=file-7');
     expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', '“Plants.op” is saved in Google Drive, in “Science”.']);
+    // That it is saved there is so while the lesson is kept in the new file, and saved in it.
+    expect(all.session.noticesAbout).toEqual([null, { kept: all.session.elsewhere }]);
   });
 
   it('changed while it was sent, is said to be saved as it was when Save was pressed, and not as it is', async () => {
@@ -68,7 +70,7 @@ describe('a lesson saved as a new file in Drive', () => {
     await save();
     expect(all.session.notices.at(-1)).toBe('“Plants.op” is saved in Google Drive, in “Science”, as it was when it was sent. What has changed since is not saved yet.');
     // The next save to the new file makes that untrue. That the save is on its way is replaced by how it ended, and is no save's to take away.
-    expect(all.session.noticesOfSaveTo).toEqual([null, all.session.elsewhere]);
+    expect(all.session.noticesAbout).toEqual([null, { saveTo: all.session.elsewhere }]);
   });
 
   it('is not made if the teacher closes the question of what to call it, or chooses no folder', async () => {
@@ -152,6 +154,8 @@ describe('a new file made in Drive for a lesson that is not then kept in it', ()
     expect(all.tab.at.search).toBe('');
     // The teacher is told that the file was made, and is not left with a notice that it is still being saved.
     expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', NOT_KEPT]);
+    // Which is so while the lesson is not kept in the file that was made.
+    expect(all.session.noticesAbout).toMatchObject([null, { notKept: { name: 'Plants.op' } }]);
   });
 });
 

@@ -389,12 +389,12 @@ describe('what the teacher is told, which the rule of saving keeps', () => {
     expect([window.notice, window.file, disk.writes[2]!.to]).toEqual([null, disk.choose, kept]);
   });
 
-  it('on how things stand, as that the lesson is saved, is taken away by the next change to the lesson, and other words are not', () => {
+  it('on where the lesson is kept, as that it is kept nowhere, is taken away by the next change to the lesson, and other words are not', () => {
     const window = session();
-    window.showNotice('“Cells.op” is saved in Google Drive.', { passing: true });
+    window.showNotice('“Cells” in this window is no longer kept in Google Drive.', { kept: null });
     window.duplicatePage();
     expect(window.notice).toBeNull();
-    window.showNotice('“Cells.op” is saved in Google Drive.', { passing: true });
+    window.showNotice('“Cells” in this window is no longer kept in Google Drive.', { kept: null });
     window.undo();
     expect(window.notice).toBeNull();
     window.showNotice('What is on the clipboard cannot be pasted.');

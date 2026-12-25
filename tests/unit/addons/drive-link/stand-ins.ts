@@ -106,8 +106,8 @@ export interface FakeLesson extends WindowLesson {
   movedOn: boolean;
   /** Every notice shown, in order. */
   readonly notices: string[];
-  /** For each notice shown, in order, the place it says a save to went wrong in, or `null` if it says so of none. */
-  readonly noticesOfSaveTo: Array<object | null>;
+  /** For each notice shown, in order, what it was said to be of: the place a save to makes it untrue, or what it says of where the lesson is kept. `null` if nothing. */
+  readonly noticesAbout: Array<{ saveTo?: object; kept?: object | null; notKept?: object } | null>;
   /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when the lesson in it was marked as saved, `kept` when it was kept in a new place. */
   readonly done: string[];
   /** Resolves when the save last asked for with `save` or `saveNew` has ended, and been taken in. */
@@ -127,7 +127,7 @@ export function fakeLesson(): FakeLesson {
   const failed = (error: unknown): void => {
     if (!(error instanceof ElsewhereError)) throw error;
     lesson.notices.push(error.advice && !lesson.movedOn ? `${error.message} ${error.advice}` : error.message);
-    lesson.noticesOfSaveTo.push(null);
+    lesson.noticesAbout.push(null);
   };
   const lesson: FakeLesson = {
     name: 'Cells',
@@ -144,12 +144,12 @@ export function fakeLesson(): FakeLesson {
     movedOn: false,
     typing: false,
     notices: [],
-    noticesOfSaveTo: [],
+    noticesAbout: [],
     done: [],
     saving: Promise.resolve(),
     showNotice: (message, about) => {
       lesson.notices.push(message);
-      lesson.noticesOfSaveTo.push(about?.saveTo ?? null);
+      lesson.noticesAbout.push(about ?? null);
     },
     dismissNotice: () => {},
     open: (_file, source) => {
