@@ -292,56 +292,58 @@ export function limitMove(covers: readonly Bounds[], delta: readonly [number, nu
   ];
 }
 
+/** An object that is dragged while teaching, as much as the rule for the drag needs of it. See `heldInClass`. */
+export interface HeldInClass {
+  /** The point it is taken hold of by, where it is drawn while teaching, before the drag: `gripOf`. */
+  grip: readonly [x: number, y: number];
+  /** Whether it is showing. One that is hidden is not drawn, and no press takes it. */
+  shown: boolean;
+}
+
 /**
  * How far a drag moves what is dragged while teaching: as `limitMove` has it, but cut short near
  * the page. Nothing off the page is seen or pressed while teaching, so whatever a drag leaves
  * there must be something that can be taken hold of and brought back. Each object has a point it
- * is surely picked up by, its grip, which `gripOf` says: the middle of what a press takes of it.
- * That point stays on the page, thirty points in from every edge, the same on all four. So up to
- * half of an object can hang off the page, any side or corner of it, and its middle is always
- * there to press, with room for a finger.
+ * is picked up by, its grip, which `gripOf` says: the middle of what a press takes of it. A drag
+ * takes that point no nearer the page's edge than thirty points, the same on all four sides. So
+ * up to half of an object can hang off the page, any side or corner of it, and its middle is
+ * always there to press, with room for a finger.
  *
  * It is a point and not a share of the rectangle the object covers, because that rectangle is not
  * what a press takes: a corner of it holds nothing of an ellipse or of a turned shape, and the
  * empty end of a text box holds none of its words.
  *
- * That is so of every object whose grip is that far in to begin with, each way of the page by
- * itself. One that is further off already does not hold the rest: a member of a group left hanging
- * over the edge while the lesson was prepared, or anything a lesson was saved with further off
- * than this. It goes where they go, and its grip no further than an object may be from its page,
- * which `reachOf` says. So a group is held by the members that are within the rule, and all of it
- * keeps its shape.
+ * An object whose grip is nearer an edge than that already, prepared so, is taken no nearer, and
+ * can come back. Thirty points is how near a drag goes, not how near an object may be.
  *
- * If none of them is within the rule that way, the one nearest to being holds them all, as an
- * object by itself always has: it can come back, as far as the rule's other side, and goes no
- * further out. Without that there would be nothing left on the page to take hold of them by.
+ * A group is dragged as one and keeps its shape, so some of it must hold the rest. A member
+ * holds if a press could take it now: it is showing, and its grip is on the page. Every one that
+ * holds is kept as an object by itself is. One that does not hold goes where the others go: a
+ * member that is hidden, such as an answer waiting to be shown, or one whose grip is off the
+ * page, left there while the lesson was prepared. Its grip goes no further than an object may be
+ * from its page, which `reachOf` says. So a drag cannot carry off the page anything that could be
+ * picked up before it.
  *
- * A move is put on the hundredths after it is cut short, so it can leave a grip half a hundredth
- * past its limit, as `limitMove` says. Such an object is within the rule still, and holds the
- * rest.
- *
- * @param grips the point each object is taken hold of by, where it is drawn while teaching, before the drag: see `gripInClass`
+ * If no member holds, the one nearest the page does, of those that are showing if any is: it can
+ * come back, and goes no further out. That is all an object by itself whose grip is off the page
+ * can do.
  */
-export function limitMoveInClass(
-  grips: ReadonlyArray<readonly [number, number]>,
-  delta: readonly [number, number],
-  pageSize: readonly [number, number],
-): [dx: number, dy: number] {
-  if (grips.length === 0) return [saved(delta[0]), saved(delta[1])];
+export function limitMoveInClass(held: readonly HeldInClass[], delta: readonly [number, number], pageSize: readonly [number, number]): [dx: number, dy: number] {
+  if (held.length === 0) return [saved(delta[0]), saved(delta[1])];
+  /** How far off the page a grip is: nothing for one that is on it. */
+  const off = ({ grip }: HeldInClass): number => Math.hypot(Math.max(-grip[0], grip[0] - pageSize[0], 0), Math.max(-grip[1], grip[1] - pageSize[1], 0));
+  const pressed = held.some((each) => each.shown) ? held.filter((each) => each.shown) : held;
+  const nearest = pressed.reduce((best, each) => (off(each) < off(best) ? each : best));
+  const holding = new Set(off(nearest) === 0 ? pressed.filter((each) => off(each) === 0) : [nearest]);
+
   const reach = reachOf(pageSize);
   const limit = (axis: 0 | 1): number => {
-    const along = grips.map((grip) => grip[axis]);
     const [first, last] = [GRIP_INSIDE_PAGE, pageSize[axis] - GRIP_INSIDE_PAGE];
-    /** How far a grip is outside the part of the page it is kept in. */
-    const off = (at: number): number => Math.max(first - at, at - last, 0);
-    const nearest = Math.min(...along.map(off));
-    const leading = along.findIndex((at) => off(at) === nearest);
-    const holds = (at: number, index: number): boolean => (nearest <= ROUNDED_BY ? off(at) <= ROUNDED_BY : index === leading);
     const [near, far] = axis === 0 ? [reach.left, right(reach)] : [reach.top, bottom(reach)];
     return cutShort(
       delta[axis],
-      Math.max(...along.map((at, index) => (holds(at, index) ? first : near) - at)),
-      Math.min(...along.map((at, index) => (holds(at, index) ? last : far) - at)),
+      Math.max(...held.map((each) => (holding.has(each) ? first : near) - each.grip[axis])),
+      Math.min(...held.map((each) => (holding.has(each) ? last : far) - each.grip[axis])),
     );
   };
   return [limit(0), limit(1)];

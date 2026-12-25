@@ -11,7 +11,7 @@ export { allIds, findObject, groupIds, idsOnPage, requirePage } from './lookup';
 export { afterTap, hasAction, hiddenOn, isShown, tapTargets, withTapTarget } from './actions';
 export type { Shown } from './actions';
 export { alignMoves, backWithinReach, boundsOfAll, centreMoves, distributeMoves, limitMove, limitMoveInClass, measure, reachOf, roomToDraw, toBeCentred, wholeOnPage } from './arrange';
-export type { Alignment, Axis, Measured, Move } from './arrange';
+export type { Alignment, Axis, HeldInClass, Measured, Move } from './arrange';
 export { boxBetween, clampWithin, rectOf } from './geometry';
 export type { Bounds, Size, TextMeasurer, TextSize } from './geometry';
 export { TURN_STEP, turnDragged, turnHandleOf, turnPatch } from './turn';
@@ -37,7 +37,7 @@ export {
   touchesBox,
 } from './kinds';
 export type { Frame, FrameChange, FrameField, ObjectKind } from './kinds';
-export { asPrepared, canMoveInClass, classInkOn, classOffset, gripInClass, isClassInk, movedInClassOn } from './in-class';
+export { asPrepared, canMoveInClass, classInkOn, classOffset, heldInClass, isClassInk, movedInClassOn } from './in-class';
 export { PASTE_STEP, canBeCopied, coveredBy, landing } from './clipboard';
 export { handlesOf, keepsProportions, resizePatch } from './resize';
 export { CROP_HANDLES, cropDragged, cropHandleAt, cropPatch, pointInPicture, wholePictureOf } from './crop';

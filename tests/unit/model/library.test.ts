@@ -72,7 +72,7 @@ describe('saving objects as a library item', () => {
     const file = await allObjectsLessonFile();
     const doc = new LessonDocument(file);
     doc.execute(edit.setLocked(doc.lesson.pages[0]!, ['o5'], true)!);
-    doc.execute(edit.moveInClass(doc.lesson.pages[0]!, ['o6'], 5, 5, measureText)!);
+    doc.execute(edit.moveInClass(doc.lesson.pages[0]!, ['o6'], 5, 5, measureText, new Set())!);
     const [button, answer] = only(saved({ lesson: doc.lesson, assets: file.assets }, 1, 'Reveal', 'o5', 'o6')).objects;
     expect(button!.onTap).toEqual({ toggle: ['o2'] });
     expect(button).not.toHaveProperty('locked');

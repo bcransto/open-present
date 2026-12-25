@@ -1,23 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import type { Corner, ImageObject, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
-import { LessonDocument, edit, holdOf, regularPolygon } from '../../../src/model';
+import type { Shown } from '../../../src/model';
+import { LessonDocument, edit, heldInClass, hiddenOn, holdOf, movedTogetherInClass, regularPolygon } from '../../../src/model';
 import { boundsOf } from '../../../src/model/kinds';
 import { measureText } from '../../helpers/editing';
 
 /**
- * What a drag while teaching is for: whatever it leaves on the page can be picked up there again. Many
- * objects of every kind that is dragged in class, alone and several together, are dragged about at random,
- * far past every edge, and after each drag every one of them must have a place on the page, thirty points in
- * from its edges, where a press takes it.
+ * What a drag while teaching is for: whatever could be picked up on the page before it can be picked up there
+ * after it. Many lessons are made at random: objects of every kind that is dragged in class, prepared anywhere
+ * on the page, over its edges or off it, some hidden, some in groups. Each is dragged about as a teacher
+ * drags, by pressing something that shows, mostly far past an edge. After each drag, every object that was
+ * dragged, was showing and had its middle on the page must still have a place on the page where a press takes
+ * it, and one whose middle was thirty points in must have one thirty points in.
  *
  * Where a press takes an object is worked out here, apart from the rule that is tested, as the page gives
  * it: inside a rectangle or a picture, inside an ellipse and not in the corners of its box, on a line, inside
  * a polygon and not in the hollows of the box around it, and for a text box where its words are. The place
- * is looked for on a grid of points two apart, with no help from the rule.
+ * is looked for point by point over the part of the page the object covers, with no help from the rule.
  */
 
 const SIZE: [number, number] = [612, 792];
-/** How far in from the page's edge a press must be able to land. */
+/** How far in from the page's edge a drag takes an object's middle, and no nearer. */
 const MARGIN = 30;
 const look = { layer: 'middle', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
 
@@ -44,61 +47,87 @@ function turnsRound([x, y]: Point, corners: readonly Corner[]): number {
   return turns;
 }
 
-/** True if a press at a point on the page takes the object, where it is drawn while teaching. */
-function pressTakes(object: LessonObject, page: Page, at: Point): boolean {
+/** Says whether a press at a point on the page takes the object, where it is drawn while teaching. What is measured of the object is measured once. */
+function taking(object: LessonObject, page: Page): (at: Point) => boolean {
   const [dx, dy] = object.movedInClass ?? [0, 0];
-  const prepared: Point = [at[0] - dx, at[1] - dy];
   const degrees = ('rotation' in object ? (object.rotation as number | undefined) : undefined) ?? 0;
+  /** The point as it is asked of the object where it was prepared, upright. */
+  const upright = (at: Point, about: Point): Point => turnedBack([at[0] - dx, at[1] - dy], about, degrees);
   switch (object.type) {
     case 'shape': {
       const shape = object as ShapeObject;
-      const point = turnedBack(prepared, [shape.x, shape.y], degrees);
+      const about: Point = [shape.x, shape.y];
       if (shape.shape === 'line') {
-        // On the line itself: within a point and a half of it, which is as near as the grid comes.
+        // On the line itself: within a point and a half of it.
         const [ex, ey] = [shape.width, shape.height];
-        const along = Math.min(1, Math.max(0, ((point[0] - shape.x) * ex + (point[1] - shape.y) * ey) / (ex * ex + ey * ey || 1)));
-        return Math.hypot(point[0] - (shape.x + along * ex), point[1] - (shape.y + along * ey)) <= 1.5;
+        return (at) => {
+          const point = upright(at, about);
+          const along = Math.min(1, Math.max(0, ((point[0] - shape.x) * ex + (point[1] - shape.y) * ey) / (ex * ex + ey * ey || 1)));
+          return Math.hypot(point[0] - (shape.x + along * ex), point[1] - (shape.y + along * ey)) <= 1.5;
+        };
       }
       const [left, top] = [Math.min(shape.x, shape.x + shape.width), Math.min(shape.y, shape.y + shape.height)];
       const [width, height] = [Math.abs(shape.width), Math.abs(shape.height)];
-      if (shape.shape === 'rect') return within(point, left, top, width, height);
-      return ((point[0] - (left + width / 2)) / (width / 2)) ** 2 + ((point[1] - (top + height / 2)) / (height / 2)) ** 2 <= 1;
+      if (shape.shape === 'rect') return (at) => within(upright(at, about), left, top, width, height);
+      return (at) => {
+        const point = upright(at, about);
+        return ((point[0] - (left + width / 2)) / (width / 2)) ** 2 + ((point[1] - (top + height / 2)) / (height / 2)) ** 2 <= 1;
+      };
     }
     case 'image': {
       const image = object as ImageObject;
-      return within(turnedBack(prepared, [image.x, image.y], degrees), image.x, image.y, image.width, image.height);
+      return (at) => within(upright(at, [image.x, image.y]), image.x, image.y, image.width, image.height);
     }
     case 'polygon': {
       const { points } = object as PolygonObject;
       const xs = points.map(([x]) => x);
       const ys = points.map(([, y]) => y);
       const middle: Point = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-      return turnsRound(turnedBack(prepared, middle, degrees), points) !== 0;
+      return (at) => turnsRound(upright(at, middle), points) !== 0;
     }
     case 'text': {
       // Where its words are, which is the model's to say and is tested by itself: `textHold`.
       const text = object as TextObject;
       const { box } = holdOf(text, page, measureText)!;
-      return within(turnedBack(prepared, [text.x, text.y], degrees), box.left, box.top, box.width, box.height);
+      return (at) => within(upright(at, [text.x, text.y]), box.left, box.top, box.width, box.height);
     }
     default:
-      return false;
+      return () => false;
   }
 }
 
-/** A place on the page, thirty points in from its edges, where a press takes the object, or `null` if there is none. */
-function whereTaken(object: LessonObject, page: Page): Point | null {
-  const cover = boundsOf(object, page, measureText)!;
+/**
+ * A place on the page, so far in from its edges, where a press takes the object, or `null` if there is none.
+ * A line is looked for along itself, since a point picked from a grid seldom lands on one. Anything else is
+ * looked for over the part of the page it covers, on a grid fine enough to find the narrowest thing made here.
+ */
+function whereTaken(object: LessonObject, page: Page, margin: number): Point | null {
+  const takes = taking(object, page);
   const [dx, dy] = object.movedInClass ?? [0, 0];
-  // Over the rectangle it covers and two points round it, since a level line covers a rectangle of no height.
-  const from: Point = [Math.max(MARGIN, cover.left + dx - 2), Math.max(MARGIN, cover.top + dy - 2)];
-  const to: Point = [Math.min(SIZE[0] - MARGIN, cover.left + dx + cover.width + 2), Math.min(SIZE[1] - MARGIN, cover.top + dy + cover.height + 2)];
-  for (let x = Math.ceil(from[0] / 2) * 2; x <= to[0]; x += 2) {
-    for (let y = Math.ceil(from[1] / 2) * 2; y <= to[1]; y += 2) {
-      if (pressTakes(object, page, [x, y])) return [x, y];
+  const onPage = ([x, y]: Point): boolean => x >= margin && x <= SIZE[0] - margin && y >= margin && y <= SIZE[1] - margin;
+  if (object.type === 'shape' && (object as ShapeObject).shape === 'line') {
+    const line = object as ShapeObject;
+    for (let step = 0; step <= 400; step++) {
+      const at: Point = [line.x + dx + (line.width * step) / 400, line.y + dy + (line.height * step) / 400];
+      if (onPage(at)) return at;
+    }
+    return null;
+  }
+  const cover = boundsOf(object, page, measureText)!;
+  const from: Point = [Math.max(margin, cover.left + dx), Math.max(margin, cover.top + dy)];
+  const to: Point = [Math.min(SIZE[0] - margin, cover.left + dx + cover.width), Math.min(SIZE[1] - margin, cover.top + dy + cover.height)];
+  if (to[0] < from[0] || to[1] < from[1]) return null;
+  // No more than three thousand points or so, and never more than four points apart: the narrowest things here are eight across.
+  const apart = Math.min(4, Math.max(1, Math.sqrt(((to[0] - from[0]) * (to[1] - from[1])) / 3000)));
+  for (let x = from[0]; x <= to[0]; x += apart) {
+    for (let y = from[1]; y <= to[1]; y += apart) {
+      if (takes([x, y])) return [x, y];
     }
   }
-  return null;
+  // The far edges themselves, which a step can stop short of.
+  for (let x = from[0]; x <= to[0]; x += apart) if (takes([x, to[1]])) return [x, to[1]];
+  for (let y = from[1]; y <= to[1]; y += apart) if (takes([to[0], y])) return [to[0], y];
+  return takes(to) ? to : null;
 }
 
 /** Numbers that are the same every time the tests run. */
@@ -107,8 +136,11 @@ function randomFrom(seed: number): () => number {
   return () => (state = (state * 16807) % 2147483647) / 2147483647;
 }
 
-/** One object of some kind that is dragged in class, of some size, turned or not, put on the page clear of its edges. `null` if it came out too big for that. */
-function anObject(id: string, z: number, random: () => number): LessonObject | null {
+/**
+ * One object of some kind that is dragged in class, of some size, turned or not, prepared anywhere: mostly on
+ * the page, often over an edge of it or near one, sometimes off it altogether.
+ */
+function anObject(id: string, z: number, random: () => number): LessonObject {
   const between = (least: number, most: number): number => Math.round((least + random() * (most - least)) * 100) / 100;
   const rotation = random() < 0.5 ? {} : { rotation: between(1, 359) };
   const kind = Math.floor(random() * 9);
@@ -129,11 +161,11 @@ function anObject(id: string, z: number, random: () => number): LessonObject | n
     const corners: Array<[number, number]> = kind === 7 ? [[0, 0], [a, 0], [a, h - b], [w, h - b], [w, h], [0, h]] : [[0, 0], [w, 0], [w, b], [a, b], [a, h - b], [w, h - b], [w, h], [0, h]];
     made = { id, type: 'polygon', ...look, z, points: corners.map(([x, y]): Corner => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]), ...rotation };
   }
-  // Moved to somewhere wholly on the page and thirty points in from its edges, by the rectangle it covers: so it can be picked up there to begin with.
+  // Put by the rectangle it covers: wholly on the page half the time, and otherwise anywhere from just off one side of it to just off the other.
   const page: Page = { id: 'p1', size: SIZE, background: null, objects: [made] };
   const cover = boundsOf(made, page, measureText)!;
-  if (cover.width > SIZE[0] - 2 * MARGIN || cover.height > SIZE[1] - 2 * MARGIN) return null;
-  const to: Point = [between(MARGIN, SIZE[0] - MARGIN - cover.width) - cover.left, between(MARGIN, SIZE[1] - MARGIN - cover.height) - cover.top];
+  const place = (extent: number, side: number): number => (random() < 0.5 && extent < side ? between(0, side - extent) : between(-extent - 20, side + 20));
+  const to: Point = [place(cover.width, SIZE[0]) - cover.left, place(cover.height, SIZE[1]) - cover.top];
   if (made.type === 'polygon') return { ...made, points: (made as PolygonObject).points.map(([x, y]): Corner => [Math.round((x + to[0]) * 100) / 100, Math.round((y + to[1]) * 100) / 100]) } as LessonObject;
   return { ...made, x: Math.round(to[0] * 100) / 100, y: Math.round(to[1] * 100) / 100 } as LessonObject;
 }
@@ -144,37 +176,73 @@ function aDrag(random: () => number): Point {
   return random() < 0.2 ? [(random() - 0.5) * 120, (random() - 0.5) * 120] : [far(), far()];
 }
 
-describe('whatever a drag while teaching leaves on the page', () => {
-  it('can be picked up there, thirty points in from the page’s edges: every kind, turned or not, alone or together, dragged far past any edge', () => {
+describe('whatever a drag while teaching could pick up on the page', () => {
+  it('can be picked up there after it: every kind, turned or not, prepared anywhere, hidden or showing, alone or in a group, dragged far past any edge', () => {
     const random = randomFrom(20261224);
-    let checked = 0;
+    const counted = { drags: 0, held: 0, deep: 0, groups: 0, withHidden: 0, nearEdge: 0 };
     for (let lesson = 0; lesson < 400; lesson++) {
-      const objects = Array.from({ length: 1 + Math.floor(random() * 3) }, (_, index) => anObject(`o${index + 1}`, index, random)).filter((each): each is LessonObject => each !== null);
-      if (objects.length === 0) continue;
+      const objects = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, index) => {
+        const made = anObject(`o${index + 1}`, index, random);
+        // In the lesson's one group or by itself, and hidden to begin with or not.
+        return { ...made, ...(random() < 0.6 ? { group: 'g1' } : {}), ...(random() < 0.25 ? { hidden: true } : {}) } as LessonObject;
+      });
       const doc = new LessonDocument({ lesson: { format: 'openpresent', formatVersion: 2, title: 'Held', pages: [{ id: 'p1', size: SIZE, background: null, objects }] }, assets: new Map() });
       const page = (): Page => doc.lesson.pages[0]!;
-      const ids = objects.map((object) => object.id);
-      // Each of them is on the page and clear of its edges to begin with, so each can be picked up before anything is dragged.
-      for (const object of page().objects) expect(whereTaken(object, page()), `${JSON.stringify(object)} as prepared`).not.toBeNull();
+      const byId = (id: string): LessonObject => page().objects.find((object) => object.id === id)!;
+      let shown: Shown = new Map();
 
       for (let drag = 0; drag < 4; drag++) {
-        const [dx, dy] = aDrag(random);
-        // All of them together, or one of them by itself.
-        const dragged = random() < 0.5 ? ids : [ids[Math.floor(random() * ids.length)]!];
-        const command = edit.moveInClass(page(), dragged, dx, dy, measureText);
-        if (command) doc.execute(command);
-        for (const object of page().objects) {
-          expect(whereTaken(object, page()), `${JSON.stringify(object)} after ${dragged.join(', ')} was dragged by ${dx}, ${dy}`).not.toBeNull();
-          checked += 1;
+        // As a tap might have done: one object is shown or hidden.
+        if (random() < 0.3) {
+          const flipped = objects[Math.floor(random() * objects.length)]!;
+          shown = new Map(shown).set(flipped.id, hiddenOn(page(), shown).has(flipped.id));
         }
-        // Pushed as far as it will go that way, it is still picked up, and pushed again it goes no further.
+        const hidden = hiddenOn(page(), shown);
+        // A drag begins with a press on something that shows and has some part on the page.
+        const pressed = byId(objects[Math.floor(random() * objects.length)]!.id);
+        if (hidden.has(pressed.id) || !whereTaken(pressed, page(), 0)) continue;
+        const dragged = movedTogetherInClass(page(), pressed).map((object) => object.id);
+
+        // Of what is dragged, what the rule answers for: it is showing, and its middle is on the page. Thirty points in, it stays so.
+        const middles = dragged.map((id) => ({ id, ...heldInClass(byId(id), page(), hidden, measureText)! }));
+        const on = (at: readonly [number, number], margin: number): boolean => at[0] >= margin && at[0] <= SIZE[0] - margin && at[1] >= margin && at[1] <= SIZE[1] - margin;
+        const held = middles.filter((each) => each.shown && on(each.grip, 0)).map((each) => each.id);
+        const deep = middles.filter((each) => each.shown && on(each.grip, MARGIN)).map((each) => each.id);
+        // An object's middle is a point of it, so one whose middle is on the page can be picked up there to begin with.
+        for (const id of held) expect(whereTaken(byId(id), page(), 0), `${JSON.stringify(byId(id))} before it is dragged`).not.toBeNull();
+
+        const [dx, dy] = aDrag(random);
+        const told = `${dragged.join(', ')} dragged by ${dx}, ${dy} with ${[...hidden].join(', ') || 'nothing'} hidden, in ${JSON.stringify(page().objects)}`;
+        const places = (): Array<[number, number]> => dragged.map((id) => byId(id).movedInClass ?? [0, 0]);
+        const before = places();
+        const command = edit.moveInClass(page(), dragged, dx, dy, measureText, hidden);
+        if (command) doc.execute(command);
+        // Pushed as far as it will go the same way, and then again: the second push moves nothing.
         const push: Point = [Math.sign(dx) * 5000, Math.sign(dy) * 5000];
-        const pushed = edit.moveInClass(page(), dragged, push[0], push[1], measureText);
+        const pushed = edit.moveInClass(page(), dragged, push[0], push[1], measureText, hidden);
         if (pushed) doc.execute(pushed);
-        for (const object of page().objects) expect(whereTaken(object, page()), `${JSON.stringify(object)} after ${dragged.join(', ')} was pushed by ${push.join(', ')}`).not.toBeNull();
-        expect(edit.moveInClass(page(), dragged, push[0], push[1], measureText), `${dragged.join(', ')} pushed by ${push.join(', ')} a second time`).toBeNull();
+        expect(edit.moveInClass(page(), dragged, push[0], push[1], measureText, hidden), `pushed a second time: ${told}`).toBeNull();
+
+        for (const id of held) expect(whereTaken(byId(id), page(), 0), `${id} of ${told}`).not.toBeNull();
+        // Less the half a hundredth that putting a move on the hundredths can take a middle past its limit.
+        for (const id of deep) expect(whereTaken(byId(id), page(), MARGIN - 0.005 - 1e-9), `${id}, thirty points in, of ${told}`).not.toBeNull();
+        // What is dragged together keeps its shape: each has gone as far as the rest.
+        const gone = places().map(([x, y], index) => [Math.round((x - before[index]![0]) * 100), Math.round((y - before[index]![1]) * 100)].join());
+        expect(new Set(gone).size, `how far each went, ${gone.join(' | ')}: ${told}`).toBe(1);
+
+        counted.drags += 1;
+        counted.held += held.length;
+        counted.deep += deep.length;
+        if (dragged.length > 1) counted.groups += 1;
+        if (dragged.some((id) => hidden.has(id))) counted.withHidden += 1;
+        if (held.length > deep.length) counted.nearEdge += 1;
       }
     }
-    expect(checked).toBeGreaterThan(2500);
+    // Enough of each case was met for the test to mean what it says.
+    expect(counted.drags).toBeGreaterThan(600);
+    expect(counted.held).toBeGreaterThan(800);
+    expect(counted.groups).toBeGreaterThan(200);
+    expect(counted.withHidden).toBeGreaterThan(60);
+    expect(counted.nearEdge).toBeGreaterThan(60);
   });
 });

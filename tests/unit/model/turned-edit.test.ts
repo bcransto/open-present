@@ -4,7 +4,7 @@ import { LessonDocument, angleOf, edit, inkMiddle, landing, limitMove, measure, 
 import { boundsOf } from '../../../src/model/kinds';
 import { turnedAbout } from '../../../src/model/geometry';
 import { facePatch } from '../../../src/model/turn';
-import { gripInClass } from '../../../src/model/in-class';
+import { heldInClass } from '../../../src/model/in-class';
 import { measureText, run } from '../../helpers/editing';
 
 /** No files: none of the objects these tests copy needs one. */
@@ -36,6 +36,7 @@ const byId = <T extends LessonObject = LessonObject>(page: Page, id: string): T 
 
 describe('the point an object is taken hold of by where it is drawn while teaching', () => {
   const { page } = open();
+  const gripInClass = (object: LessonObject, on: Page, measure: typeof measureText) => heldInClass(object, on, new Set(), measure)?.grip ?? null;
   const rounded = (point: readonly [number, number] | null) => point?.map((each) => Math.round(each * 1e6) / 1e6);
 
   it('is the middle of one that is not turned', () => {
@@ -54,6 +55,11 @@ describe('the point an object is taken hold of by where it is drawn while teachi
 
   it('is nothing for a kind of object from a newer build', () => {
     expect(gripInClass({ id: 'o9', type: 'star', layer: 'middle', z: 0 }, page(), measureText)).toBeNull();
+  });
+
+  it('comes with whether the object is showing, by the ids that are hidden now', () => {
+    expect(heldInClass(upright, page(), new Set(), measureText)).toEqual({ grip: [400, 650], shown: true });
+    expect(heldInClass(upright, page(), new Set(['o2']), measureText)).toEqual({ grip: [400, 650], shown: false });
   });
 });
 
@@ -99,37 +105,37 @@ describe('moving a turned object', () => {
 describe('dragging a turned object while teaching, and resetting the page', () => {
   it('keeps where it was prepared and its angle, and saves how far it went', () => {
     const { doc, page } = open();
-    run(doc, edit.moveInClass(page(), ['o1'], 25, 30, measureText));
+    run(doc, edit.moveInClass(page(), ['o1'], 25, 30, measureText, new Set()));
     expect(byId(page(), 'o1')).toEqual({ ...quarter, movedInClass: [25, 30] });
   });
 
   it('is cut short by its middle where it is drawn in class, the same on all four sides', () => {
     const { doc, page } = open();
     // Turned a quarter, it covers 100 across and 200 down, from (200, 300), whatever its own width and height say: its middle is at (250, 400).
-    run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText));
-    run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText));
+    run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText, new Set()));
+    run(doc, edit.moveInClass(page(), ['o1'], -150, 0, measureText, new Set()));
     // 220 to the left is as far as it goes: its middle is then thirty points in from the edge.
     expect(byId(page(), 'o1').movedInClass).toEqual([-220, 0]);
-    run(doc, edit.moveInClass(page(), ['o1'], 5000, 0, measureText));
+    run(doc, edit.moveInClass(page(), ['o1'], 5000, 0, measureText, new Set()));
     expect(byId(page(), 'o1').movedInClass).toEqual([332, 0]);
-    run(doc, edit.moveInClass(page(), ['o1'], 0, -5000, measureText));
+    run(doc, edit.moveInClass(page(), ['o1'], 0, -5000, measureText, new Set()));
     expect(byId(page(), 'o1').movedInClass).toEqual([332, -370]);
-    run(doc, edit.moveInClass(page(), ['o1'], 0, 5000, measureText));
+    run(doc, edit.moveInClass(page(), ['o1'], 0, 5000, measureText, new Set()));
     expect(byId(page(), 'o1').movedInClass).toEqual([332, 362]);
   });
 
   it('holds a turned text box by the middle of its words where they are drawn, not by its own corner', () => {
     // Upside down, the ten letters cover 100 across and 25 down, from (300, 175): their middle is at (350, 187.5), and the box's own corner at (400, 200).
     const { doc, page } = open();
-    run(doc, edit.moveInClass(page(), ['o3'], -5000, -5000, measureText));
+    run(doc, edit.moveInClass(page(), ['o3'], -5000, -5000, measureText, new Set()));
     expect(byId(page(), 'o3').movedInClass).toEqual([-320, -157.5]);
-    run(doc, edit.moveInClass(page(), ['o3'], 5000, 5000, measureText));
+    run(doc, edit.moveInClass(page(), ['o3'], 5000, 5000, measureText, new Set()));
     expect(byId(page(), 'o3').movedInClass).toEqual([232, 574.5]);
   });
 
   it('goes back to where it was prepared, still turned, when the page is reset', () => {
     const { doc, page } = open();
-    doc.execute(edit.moveInClass(page(), ['o1', 'o4'], 25, 30, measureText)!);
+    doc.execute(edit.moveInClass(page(), ['o1', 'o4'], 25, 30, measureText, new Set())!);
     run(doc, edit.resetPage(page()));
     expect(byId(page(), 'o1')).toEqual(quarter);
     expect(byId(page(), 'o4')).toEqual(button);

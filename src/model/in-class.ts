@@ -1,5 +1,6 @@
 import { isInkObject } from '../format';
 import type { InkObject, LessonObject, Page } from '../format';
+import type { HeldInClass } from './arrange';
 import type { TextMeasurer } from './geometry';
 import { gripOf, movesInClass } from './kinds';
 import { isLocked } from './locks';
@@ -56,17 +57,18 @@ export function asPrepared<T extends LessonObject>(object: T): T {
 }
 
 /**
- * The point an object is taken hold of by, where it is drawn while teaching:
- * the one `gripOf` gives, as far from there as the object has been dragged
- * in class. A drag while teaching keeps it on the page: see
- * `limitMoveInClass`. `null` for a kind of object from a newer build, which
- * has no place this one knows.
+ * What the rule for a drag while teaching needs of an object: the point it is taken hold of by, where it is
+ * drawn while teaching, which is the one `gripOf` gives as far from there as the object has been dragged in
+ * class, and whether it is showing. See `limitMoveInClass`. `null` for a kind of object from a newer build,
+ * which has no place this one knows.
+ *
+ * @param hidden the ids of the objects on the page that are not showing now: `hiddenOn`
  */
-export function gripInClass(object: LessonObject, page: Page, measureText: TextMeasurer): [x: number, y: number] | null {
+export function heldInClass(object: LessonObject, page: Page, hidden: ReadonlySet<string>, measureText: TextMeasurer): HeldInClass | null {
   const grip = gripOf(object, page, measureText);
   if (!grip) return null;
   const [dx, dy] = classOffset(object);
-  return [grip[0] + dx, grip[1] + dy];
+  return { grip: [grip[0] + dx, grip[1] + dy], shown: !hidden.has(object.id) };
 }
 
 /**

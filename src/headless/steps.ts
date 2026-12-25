@@ -33,6 +33,7 @@ import {
   eraserRefused,
   isClassInk,
   isLocked,
+  hiddenOn,
   isShown,
   itemFileName,
   itemNameOf,
@@ -842,8 +843,8 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // While teaching, a drag picks up only some kinds of object, and never ink.
     const left = objects.find((object) => !canMoveInClass(object));
     if (left) throw new CommandError(`"${left.id}" is ${left.type}, which is not moved while teaching.`);
-    // Cut short as a drag is, which the editing function does itself.
-    return { did: carryOut(doc, edit.moveInClass(page, step.ids, step.by[0], step.by[1], measureText)) };
+    // Cut short as a drag is, which the editing function does itself. Steps tap nothing, so what is hidden is what starts hidden.
+    return { did: carryOut(doc, edit.moveInClass(page, step.ids, step.by[0], step.by[1], measureText, hiddenOn(page, new Map()))) };
   },
 
   alignObjects({ doc, measureText }, step) {

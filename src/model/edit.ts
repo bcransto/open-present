@@ -23,7 +23,7 @@ import { cropPatch } from './crop';
 import type { CropSides } from './crop';
 import { turnedAbout } from './geometry';
 import type { TextMeasurer } from './geometry';
-import { asPrepared, canMoveInClass, classOffset, gripInClass, isClassInk } from './in-class';
+import { asPrepared, canMoveInClass, classOffset, heldInClass, isClassInk } from './in-class';
 import { saved, savedRun, toHundredths } from './hundredths';
 import { inkRubbed, pieceOf } from './ink';
 import type { PenStyle } from './ink';
@@ -654,14 +654,16 @@ export function moveObjects(
  * short as a drag while teaching is, so that each object can still be taken
  * hold of on the page, where it is drawn while teaching: see
  * `limitMoveInClass`. `null` if nothing moves.
+ *
+ * @param hidden the ids of the objects on the page that are not showing now, which a press cannot take: `hiddenOn`
  */
-export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number, measureText: TextMeasurer): Command | null {
+export function moveInClass(page: Page, ids: readonly string[], dx: number, dy: number, measureText: TextMeasurer, hidden: ReadonlySet<string>): Command | null {
   const moving = objectsOn(page, ids).filter(canMoveInClass).flatMap((object) => {
-    const grip = gripInClass(object, page, measureText);
-    return grip ? [{ object, grip }] : [];
+    const held = heldInClass(object, page, hidden, measureText);
+    return held ? [{ object, held }] : [];
   });
   const [byX, byY] = limitMoveInClass(
-    moving.map(({ grip }) => grip),
+    moving.map(({ held }) => held),
     [dx, dy],
     page.size,
   );

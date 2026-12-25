@@ -265,6 +265,55 @@ test.describe('an object dragged as far off the page as a drag while teaching ta
   });
 });
 
+test.describe('a small button prepared near the page’s edge, in a group with its answer', () => {
+  const look = { layer: 'middle', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: 1.5 } as const;
+  const words = { fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530' } as const;
+  /** 36 points across, so its middle is 26 points from the left edge when it is prepared at 8: nearer than a drag would take it. */
+  const button = (x: number): LessonObject => ({ id: 'o1', type: 'shape', shape: 'rect', ...look, z: 0, x, y: 100, width: 36, height: 36, label: 'Q1', onTap: { toggle: ['o2'] }, group: 'g1' });
+  const answer = (x: number, hidden: boolean): LessonObject => ({ id: 'o2', type: 'text', layer: 'middle', z: 1, x, y: 100, width: 200, autoWidth: true, text: 'The answer', ...words, group: 'g1', ...(hidden ? { hidden: true } : {}) });
+
+  async function teachThese(page: Page, objects: LessonObject[]): Promise<void> {
+    const lesson = atomLesson();
+    lesson.pages[0]!.objects = objects;
+    await prep(page);
+    await openLessonFile(page, 'Grouped', writeLessonFile({ lesson, assets: new Map() }));
+    await teach(page);
+  }
+
+  for (const hidden of [true, false]) {
+    test(`is not carried off the page by a drag, with the answer ${hidden ? 'hidden' : 'showing'}, and can still be dragged back onto it`, async ({ page }) => {
+      await teachThese(page, [button(8), answer(300, hidden)]);
+      await dragOnPage(page, [26, 118], [-600, 118]);
+      // It is as near the edge as it may be already, so it goes no nearer, and nothing was moved.
+      await expectAt(page, 'o1', [8, 100]);
+      await expect(undoButton(page)).toBeDisabled();
+
+      await dragOnPage(page, [26, 118], [126, 118]);
+      expect(await savedMove(page, 'o1', 'Grouped')).toEqual([100, 0]);
+      expect(await savedMove(page, 'o2', 'Grouped')).toEqual([100, 0]);
+    });
+  }
+
+  test('is held by its own middle when its hidden answer is nearer the edge: what cannot be picked up does not hold what can', async ({ page }) => {
+    await teachThese(page, [button(300), answer(8, true)]);
+    await dragOnPage(page, [318, 118], [-900, 118]);
+    // The button's middle, at 318, stops thirty points in.
+    expect(await savedMove(page, 'o1', 'Grouped')).toEqual([-288, 0]);
+    await expectAt(page, 'o1', [12, 100]);
+  });
+
+  test('with its answer shown by a tap, is held by the answer too, which can then be picked up', async ({ page }) => {
+    await teachThese(page, [button(300), answer(40, true)]);
+    await page.mouse.click(...(await onScreen(page, 318, 118)));
+    await expect(page.locator('[data-object-id="o2"]')).toBeVisible();
+    await dragOnPage(page, [330, 130], [-900, 130]);
+    const moved = (await savedMove(page, 'o1', 'Grouped')) as [number, number];
+    // The answer's words begin at 40, so their middle is less than 288 points from where it stops: it stops the group first.
+    expect(moved[0]).toBeGreaterThan(-288);
+    expect(moved[0]).toBeLessThan(-10);
+  });
+});
+
 test.describe('while teaching', () => {
   test('a shape that is not locked is dragged, as one step, and stays there over a page turn', async ({ page }) => {
     await dragOnPage(page, [90, 90], [390, 140]);

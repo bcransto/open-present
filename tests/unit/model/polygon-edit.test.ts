@@ -137,7 +137,7 @@ describe('a polygon, carried by the editing actions', () => {
 
   it('is dragged while teaching, which keeps where it was prepared, and goes back when the page is reset', () => {
     const { doc, page } = open();
-    run(doc, edit.moveInClass(page(), ['o1'], 30, -10, measureText));
+    run(doc, edit.moveInClass(page(), ['o1'], 30, -10, measureText, new Set()));
     expect(byId(page(), 'o1')).toMatchObject({ points: triangle.points, movedInClass: [30, -10] });
     run(doc, edit.resetPage(page()));
     expect(byId(page(), 'o1')).toEqual(triangle);
@@ -333,7 +333,7 @@ describe('adding a polygon', () => {
     run(doc, edit.addPolygon(page(), 'o3', paint, [[300, 100], [400, 100], [350, 180]], true));
     expect(byId(page(), 'o3')).toMatchObject({ layer: 'class', z: 0 });
     // Drawn in class it was never prepared anywhere, so a drag while teaching simply moves it.
-    run(doc, edit.moveInClass(page(), ['o3'], 10, 20, measureText));
+    run(doc, edit.moveInClass(page(), ['o3'], 10, 20, measureText, new Set()));
     expect(byId(page(), 'o3').points).toEqual([[310, 120], [410, 120], [360, 200]]);
     expect(byId(page(), 'o3')).not.toHaveProperty('movedInClass');
     run(doc, edit.resetPage(page()));

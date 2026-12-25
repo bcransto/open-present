@@ -235,14 +235,16 @@ describe('limitMove', () => {
 
 describe('limitMoveInClass', () => {
   const page = [612, 792] as const;
+  /** An object that is showing, taken hold of at this point. */
+  const at = (x: number, y: number) => ({ grip: [x, y] as const, shown: true });
 
   it('leaves a move that keeps every grip thirty points in from the page’s edges', () => {
-    expect(limitMoveInClass([[150, 130], [350, 430]], [50, -20], page)).toEqual([50, -20]);
+    expect(limitMoveInClass([at(150, 130), at(350, 430)], [50, -20], page)).toEqual([50, -20]);
     expect(limitMoveInClass([], [5000, -5000], page)).toEqual([5000, -5000]);
   });
 
   it('stops a grip thirty points in from the edge, the same on all four sides', () => {
-    const one = [[300, 400]] as const;
+    const one = [at(300, 400)];
     expect(limitMoveInClass(one, [-5000, 0], page)).toEqual([-270, 0]);
     expect(limitMoveInClass(one, [0, -5000], page)).toEqual([0, -370]);
     expect(limitMoveInClass(one, [5000, 0], page)).toEqual([282, 0]);
@@ -250,79 +252,112 @@ describe('limitMoveInClass', () => {
   });
 
   it('stops it both ways at once, so a grip is never out past a corner', () => {
-    expect(limitMoveInClass([[300, 400]], [-5000, -5000], page)).toEqual([-270, -370]);
-    expect(limitMoveInClass([[300, 400]], [5000, 5000], page)).toEqual([282, 362]);
-    expect(limitMoveInClass([[300, 400]], [5000, -5000], page)).toEqual([282, -370]);
+    expect(limitMoveInClass([at(300, 400)], [-5000, -5000], page)).toEqual([-270, -370]);
+    expect(limitMoveInClass([at(300, 400)], [5000, 5000], page)).toEqual([282, 362]);
+    expect(limitMoveInClass([at(300, 400)], [5000, -5000], page)).toEqual([282, -370]);
   });
 
   it('puts the move on the hundredths, as a lesson is saved', () => {
-    expect(limitMoveInClass([[150, 130]], [12.3449, -0.0051], page)).toEqual([12.34, -0.01]);
-    expect(limitMoveInClass([[150, 130]], [0.004, 5.684e-14], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(150, 130)], [12.3449, -0.0051], page)).toEqual([12.34, -0.01]);
+    expect(limitMoveInClass([at(150, 130)], [0.004, 5.684e-14], page)).toEqual([0, 0]);
   });
 
-  it('takes a grip that is further off already no further, and lets it come back, as far as the rule’s other side', () => {
-    expect(limitMoveInClass([[10, 100]], [-10, 0], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([[10, 100]], [60, 0], page)).toEqual([60, 0]);
-    expect(limitMoveInClass([[10, 100]], [5000, 0], page)).toEqual([572, 0]);
-    expect(limitMoveInClass([[600, 100]], [5, 0], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([[600, 100]], [-50, 0], page)).toEqual([-50, 0]);
-    expect(limitMoveInClass([[100, -5]], [0, -10], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([[100, -5]], [0, 40], page)).toEqual([0, 40]);
-    expect(limitMoveInClass([[100, 800]], [0, 10], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([[100, 800]], [0, -500], page)).toEqual([0, -500]);
+  it('takes a grip that was prepared nearer the edge than that no nearer, and lets it come back, as far as the other side', () => {
+    expect(limitMoveInClass([at(10, 100)], [-10, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(10, 100)], [60, 0], page)).toEqual([60, 0]);
+    expect(limitMoveInClass([at(10, 100)], [5000, 0], page)).toEqual([572, 0]);
+    expect(limitMoveInClass([at(600, 100)], [5, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(600, 100)], [-50, 0], page)).toEqual([-50, 0]);
+    expect(limitMoveInClass([at(100, 5)], [0, -10], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(100, 5)], [0, 40], page)).toEqual([0, 40]);
+    expect(limitMoveInClass([at(100, 790)], [0, 10], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(100, 790)], [0, -500], page)).toEqual([0, -500]);
+  });
+
+  it('takes a grip that is off the page no further off, and lets it come back', () => {
+    expect(limitMoveInClass([at(-50, 100)], [-10, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(-50, 100)], [60, 0], page)).toEqual([60, 0]);
+    expect(limitMoveInClass([at(-50, 100)], [5000, 0], page)).toEqual([632, 0]);
+    expect(limitMoveInClass([at(100, 800)], [0, 10], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(100, 800)], [0, -500], page)).toEqual([0, -500]);
   });
 
   it('takes a grip that is within half a hundredth of its limit to be at it, and does not move it the last hundredth', () => {
     // The rest of the way is half a hundredth, which a move on the hundredths would make a whole one.
     // A hair more than half, as the sums leave it: a turned object's grip is not on the hundredths.
-    expect(limitMoveInClass([[30.0050000001, 100]], [-50, 0], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([[100, 761.9949999999]], [0, 50], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([[30.02, 100]], [-50, 0], page)).toEqual([-0.02, 0]);
+    expect(limitMoveInClass([at(30.0050000001, 100)], [-50, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(100, 761.9949999999)], [0, 50], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(30.02, 100)], [-50, 0], page)).toEqual([-0.02, 0]);
   });
 });
 
-describe('a drag while teaching, of a group with a member whose grip is further off the page than a drag would leave it', () => {
+describe('a drag while teaching, of a group', () => {
   const page = [612, 792] as const;
+  const at = (x: number, y: number) => ({ grip: [x, y] as const, shown: true });
+  const hidden = (x: number, y: number) => ({ grip: [x, y] as const, shown: false });
 
-  it('is held by the members that are within the rule, and not stopped by one that is not', () => {
-    // One member's grip is 100 points off the left edge. The other's is on the page.
-    const group = [[-100, 130], [150, 130]] as const;
+  it('is held by every member that is showing with its grip on the page, however near the edge it was prepared', () => {
+    // A small button whose middle is 26 points from the left edge, and its answer well onto the page.
+    const group = [at(26, 118), at(320, 110)];
+    expect(limitMoveInClass(group, [-5000, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass(group, [100, 0], page)).toEqual([100, 0]);
+    // To the right the answer stops them, thirty points in.
+    expect(limitMoveInClass(group, [5000, 0], page)).toEqual([262, 0]);
+    // A grip on the very edge of the page is on it.
+    expect(limitMoveInClass([at(0, 118), at(320, 110)], [-5000, 0], page)).toEqual([0, 0]);
+  });
+
+  it('is not held by a member whose grip is off the page, which goes where the others go', () => {
+    const group = [at(-100, 130), at(150, 130)];
     expect(limitMoveInClass(group, [-20, 0], page)).toEqual([-20, 0]);
     expect(limitMoveInClass(group, [-300, 0], page)).toEqual([-120, 0]);
     expect(limitMoveInClass(group, [900, 0], page)).toEqual([432, 0]);
   });
 
-  it('moves across with members off both sides, as far as the ones within the rule may go', () => {
-    const group = [[-100, 130], [350, 130], [750, 130]] as const;
+  it('moves across with members off both sides, as far as the ones on the page may go', () => {
+    const group = [at(-100, 130), at(350, 130), at(750, 130)];
     expect(limitMoveInClass(group, [-1000, 0], page)).toEqual([-320, 0]);
     expect(limitMoveInClass(group, [1000, 0], page)).toEqual([232, 0]);
   });
 
   it('takes the grip of a member that is off the page no further than an object may be from its page', () => {
     // The one on the page could go 520 to the left. The one off it is 62 short of a page's width away.
-    expect(limitMoveInClass([[-550, 130], [550, 130]], [-1000, 0], page)).toEqual([-62, 0]);
-    expect(limitMoveInClass([[1150, 130], [150, 130]], [1000, 0], page)).toEqual([74, 0]);
-    expect(limitMoveInClass([[150, 1550], [150, 130]], [0, 1000], page)).toEqual([0, 34]);
+    expect(limitMoveInClass([at(-550, 130), at(550, 130)], [-1000, 0], page)).toEqual([-62, 0]);
+    expect(limitMoveInClass([at(1150, 130), at(150, 130)], [1000, 0], page)).toEqual([74, 0]);
+    expect(limitMoveInClass([at(150, 1550), at(150, 130)], [0, 1000], page)).toEqual([0, 34]);
   });
 
-  it('with no member within the rule, is held by the one nearest to being, which can come back and goes no further out', () => {
-    // Both are off: one 130 further than it may be at the left, one 168 further at the right.
-    const group = [[-100, 130], [750, 130]] as const;
+  it('takes a grip to be on the page only if it is so both across and down, since a press must land on it', () => {
+    // Above the page, though within it across: it is not there to press, so it holds neither way.
+    expect(limitMoveInClass([at(150, -50), at(350, 230)], [-500, -500], page)).toEqual([-320, -200]);
+  });
+
+  it('with no member on the page, is held by the one nearest to it, which can come back and goes no further out', () => {
+    // One is 100 points off the left, one 138 off the right.
+    const group = [at(-100, 130), at(750, 130)];
     expect(limitMoveInClass(group, [-30, 0], page)).toEqual([0, 0]);
     expect(limitMoveInClass(group, [30, 0], page)).toEqual([30, 0]);
     // The nearest comes onto the page and on to its far side, unless the other would be out of reach first.
     expect(limitMoveInClass(group, [5000, 0], page)).toEqual([474, 0]);
   });
 
-  it('goes by each way of the page by itself', () => {
-    // Too far off the top, and within the rule across: across it holds as any object does.
-    expect(limitMoveInClass([[150, -50], [350, 230]], [-500, -500], page)).toEqual([-120, -200]);
+  it('is never held by a member that is hidden, which no press can take, while one is showing', () => {
+    // The hidden answer is nearer the edge than the button that was pressed.
+    expect(limitMoveInClass([hidden(26, 118), at(318, 118)], [-5000, 0], page)).toEqual([-288, 0]);
+    // The button is at the edge already, and its hidden answer has room: the button holds.
+    expect(limitMoveInClass([at(26, 118), hidden(318, 118)], [-5000, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass([at(318, 118), hidden(26, 118)], [5000, 0], page)).toEqual([264, 0]);
   });
 
-  it('is still held by a member that a move left half a hundredth past its limit, which putting a move on the hundredths can do', () => {
-    // Were that member taken for one already too far off, the other would hold alone, and the first would be dragged on out.
-    expect(limitMoveInClass([[582.004, 130], [150, 130]], [50, 0], page)).toEqual([0, 0]);
-    expect(limitMoveInClass([[150, 130], [29.996, 330]], [-50, 0], page)).toEqual([0, 0]);
+  it('with the one that is showing off the page, is held by it and not by a hidden one on the page', () => {
+    const group = [at(-100, 130), hidden(150, 130)];
+    expect(limitMoveInClass(group, [-50, 0], page)).toEqual([0, 0]);
+    expect(limitMoveInClass(group, [5000, 0], page)).toEqual([682, 0]);
+  });
+
+  it('with none showing, as a step of the command line tool can move, is held by those on the page as if they showed', () => {
+    expect(limitMoveInClass([hidden(300, 400)], [-5000, 0], page)).toEqual([-270, 0]);
+    expect(limitMoveInClass([hidden(300, 400), hidden(26, 100)], [-5000, 0], page)).toEqual([0, 0]);
   });
 });
 

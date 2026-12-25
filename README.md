@@ -103,12 +103,14 @@ middle is always there to press and bring it back, with room for a finger. An ob
 sixty points across does not reach the edge at all. The middle is of what a press takes of the
 object, since that is what it is picked up by: for a text box the middle of its words, wherever
 in the box they are set, and for a polygon with a hollow in it, such as an L, a point that is
-inside it. An object that is further
-off already, prepared so or saved so by an older version, is shown where it is, is never moved by
-the app of itself, goes no further out, and can be dragged back. A group with such a member is
-held by its members that are within the rule: that one goes where they go, and no further than an
-object may be from its page. With none of them within it, the one nearest to being can come back
-and goes no further out. The pictures the command line
+inside it. An object whose middle is nearer the edge than that already, prepared so or saved so by
+an older version, is shown where it is, is never moved by the app of itself, goes no nearer the
+edge, and can be dragged back. A group is dragged as one, and is held by every member that a
+press could take: one that is showing, with its middle on the page. So a small button prepared at
+the margin, in a group with its answer, is not carried off the page. A member that is hidden, or
+whose middle is off the page, does not hold the rest: it goes where they go, and no further than
+an object may be from its page. With no member that holds, the one nearest the page does, of
+those that are showing: it can come back and goes no further out. The pictures the command line
 tool and the MCP server draw of a page are of the page alone, cut at its edge, in Prep as in Teach.
 
 **Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge
