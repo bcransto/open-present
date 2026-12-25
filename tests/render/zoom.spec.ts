@@ -539,6 +539,47 @@ test.describe('a zoomed page', () => {
     await expect(viewport(page)).not.toHaveClass(/is-page-held/);
   });
 
+  test('takes Space from a control the keyboard was taken to once the pointer has pressed it: it is then a button that was clicked', async ({ page }) => {
+    await zoomButton(page, 'Zoom out').focus();
+    await page.keyboard.press('Tab');
+    await expect(zoomButton(page, 'Zoom in')).toBeFocused();
+    // Pressed with the pointer, it still has the keyboard, and is no longer where the keyboard was taken.
+    await zoomButton(page, 'Zoom in').click();
+    await expect(percent(page)).toHaveText('125%');
+    await expect(zoomButton(page, 'Zoom in')).toBeFocused();
+    await page.mouse.move(...(await middleOfArea(page)));
+    await page.keyboard.down('Space');
+    await expect(viewport(page)).toHaveClass(/is-page-held/);
+    await page.keyboard.up('Space');
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
+    await expect(percent(page)).toHaveText('125%');
+  });
+
+  test('held Space does nothing else, however often it repeats, and coming up does not press the button a click left the keyboard with', async ({ page }) => {
+    await zoomTo(page, 150);
+    // The keyboard is left with the Pen's button by a click, and the tool is then changed by a key: Space pressing that button would bring the pen back.
+    await toolButton(page, 'Pen').click();
+    await page.keyboard.press('v');
+    await expectTool(page, 'Select');
+    await expect(toolButton(page, 'Pen')).toBeFocused();
+    await page.evaluate(() => {
+      const heard: string[] = [];
+      (window as unknown as { __space: string[] }).__space = heard;
+      // Heard after the app has, so that what the app did about each is seen.
+      for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, (event) => event.key === ' ' && heard.push(`${type}${event.repeat ? ' again' : ''}: ${event.defaultPrevented ? 'taken' : 'left to the browser'}`));
+    });
+    const before = await scrolled(page);
+    await page.mouse.move(...(await middleOfArea(page)));
+    // A key that is already down goes down again as it repeats.
+    for (let times = 0; times < 4; times++) await page.keyboard.down('Space');
+    await expect(viewport(page)).toHaveClass(/is-page-held/);
+    await page.keyboard.up('Space');
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
+    expect(await page.evaluate(() => (window as unknown as { __space: string[] }).__space)).toEqual(['keydown: taken', 'keydown again: taken', 'keydown again: taken', 'keydown again: taken', 'keyup: taken']);
+    expect(await scrolled(page)).toEqual(before);
+    await expectTool(page, 'Select');
+  });
+
   /** Holds Space with the pointer in the middle of the page area and drags; says how far the page moved, in screen pixels. */
   async function spaceDrag(page: Page): Promise<[number, number]> {
     const before = await scrolled(page);
