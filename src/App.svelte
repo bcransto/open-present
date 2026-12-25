@@ -207,7 +207,6 @@
     void session.revision;
     void session.pageIndex;
     void session.file;
-    void session.elsewhere;
     void session.isDirty;
     void session.mode;
     autosaver.schedule();
