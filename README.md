@@ -790,9 +790,11 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   in the browser. Where the lesson did not reach Drive in its time, the notice says the
   connection may be too slow for it, and names Save As to this Mac, since Save again would go the
   same way. A lesson that Drive does not answer for as it is opened is told as not opened. A save
-  that seemed to fail may have reached Drive all the same. The next Save finds the file changed,
-  and if the file holds exactly what this window sent, it asks nothing about it: only a change
-  that is someone else's is asked about.
+  that seemed to fail may have reached Drive all the same, and so may one that was on its way as
+  the window was reloaded. The next Save finds the file changed, and if the file holds exactly
+  what this window sent, it asks nothing about it: only a change that is someone else's is asked
+  about. What was sent is stored in the browser with the lesson before it goes, so the window
+  that comes back after a reload still knows its own save.
 - **A file in Drive's trash.** Drive still serves a file that is in its trash, and still takes a
   save over it. So the add-on asks Drive whether the file is there, each time it opens a lesson
   and before each save. A lesson whose file is in the trash is not saved into it: the teacher is

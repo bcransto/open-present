@@ -14,9 +14,25 @@ import { isDriveId } from './link';
 /** The name this add-on is listed under, which is what it signs a lesson it keeps with. It is said here and nowhere else. */
 export const NAME = 'drive-link';
 
-/** What a lesson kept in this Drive file says of where it is kept, to be stored with it. */
-export function saying(file: DriveFile): KeptElsewhere {
-  return { by: NAME, where: { file } };
+/**
+ * What a lesson kept in this Drive file says of where it is kept, to be stored with it.
+ *
+ * @param sent what tells the bytes last sent to the file in a save that has not been answered, if there is one: `sentSaid`
+ */
+export function saying(file: DriveFile, sent: string | null): KeptElsewhere {
+  return { by: NAME, where: sent === null ? { file } : { file, sent } };
+}
+
+/**
+ * What a lesson says was last sent to its Drive file in a save that was not answered: the SHA-256 of those
+ * bytes, as Drive gives it for a file, or `null` if it says none. Such a save may have reached Drive all the
+ * same, as when the window was reloaded while it was on its way. It is stored with the lesson so that the
+ * window that comes back knows its own save for its own.
+ */
+export function sentSaid(kept: KeptElsewhere | null): string | null {
+  if (kept?.by !== NAME) return null;
+  const sent = (kept.where as { sent?: unknown } | null)?.sent;
+  return typeof sent === 'string' && /^[0-9a-f]{64}$/.test(sent) ? sent : null;
 }
 
 /**

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { keepAccount, keepToken, keptAccount, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { contentHash } from '../../../../src/addons/drive-link/drive';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
-import { fileSaid } from '../../../../src/addons/drive-link/said';
+import { fileSaid, sentSaid } from '../../../../src/addons/drive-link/said';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, FakeGiven } from './stand-ins';
@@ -96,6 +96,48 @@ describe('a lesson kept in a Drive file', () => {
     expect(all.tab.questions).toHaveLength(2);
   });
 
+  /** What the lesson says was last sent to its file and not answered, as it is stored with the lesson. */
+  const sentKept = (all: FakeGiven): unknown => (all.session.keptElsewhere!.where as { sent?: unknown }).sent;
+
+  // A window reloaded while a save is on its way knows nothing of that save, unless the lesson that comes back says so.
+  it('is stored with the lesson, saying what is about to be sent, before the file is sent, and says so no longer once Drive has answered', async () => {
+    const hash = await contentHash(LESSON_BYTES);
+    const drive = driveSaying(inDrive('rev-1'), ...taken('rev-2'));
+    const sending: unknown[] = [];
+    const all = given((url, init) => {
+      if (init.method === 'PUT') sending.push('sent');
+      return drive.fetch(url, init);
+    });
+    all.keepLesson = async () => {
+      sending.push(['stored, saying it sent', sentKept(all)]);
+      return true;
+    };
+    keepToken(all.tab, 'a-token', 3600);
+    const elsewhere = new LessonInDrive(all).keptIn(FILE);
+    all.session.keepElsewhere(elsewhere);
+    expect(sentKept(all)).toBeUndefined();
+    await elsewhere.save(LESSON_BYTES);
+    expect(sending).toEqual([['stored, saying it sent', hash], 'sent']);
+    expect(sentKept(all)).toBeUndefined();
+    expect(fileKept(all)).toMatchObject({ revision: 'rev-2' });
+  });
+
+  it('is sent all the same where the browser cannot store the lesson first', async () => {
+    const { all, save } = kept(inDrive('rev-1'), ...taken('rev-2'));
+    all.canHold = false;
+    await save();
+    expect(fileKept(all)).toMatchObject({ revision: 'rev-2' });
+  });
+
+  it('that Drive answered with a refusal is known not to have been taken, and is not then taken for this window’s own', async () => {
+    const hash = await contentHash(LESSON_BYTES);
+    const { all, save } = kept(inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), answer(404), inDrive('rev-2', { sha256Checksum: hash }));
+    await refused(save());
+    expect(sentKept(all)).toBeUndefined();
+    expect(await refused(save())).toBe(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(all.tab.questions).toHaveLength(1);
+  });
+
   it('that worked is forgotten as one that might have landed: a file that later holds those same bytes by someone else’s saving is asked about', async () => {
     const hash = await contentHash(LESSON_BYTES);
     const { all, save } = kept(inDrive('rev-1'), ...taken('rev-2'), inDrive('rev-9', { sha256Checksum: hash }));
@@ -114,8 +156,9 @@ describe('a lesson kept in a Drive file', () => {
 
     // Chosen, it stores the lesson, drops the token and the account, and has Google ask which account, to come back for the file.
     keepAccount(all.tab, '108');
+    const held = all.held;
     await all.items[0]!.run();
-    expect(all.held).toBe(1);
+    expect(all.held).toBe(held + 1);
     expect(keptToken(all.tab)).toBeNull();
     expect(keptAccount(all.tab)).toBeUndefined();
     const sent = new URL(all.tab.left[0]!).searchParams;
@@ -232,6 +275,28 @@ describe('a lesson in the window that says it is a Drive file’s, as one brough
     return { all, lesson: new LessonInDrive(all), asked: drive.asked };
   }
   const SAID = { by: 'drive-link', where: { file: FILE } };
+
+  it('and says what it last sent to the file, in a save that was not answered, is not asked about a file that holds just that, and is asked about one that holds anything else', async () => {
+    const hash = await contentHash(LESSON_BYTES);
+    for (const [holds, questions] of [[hash, 0], ['0'.repeat(64), 1]] as const) {
+      const { all, lesson } = broughtBack({ by: 'drive-link', where: { file: FILE, sent: hash } }, inDrive('rev-2', { sha256Checksum: holds }), ...taken('rev-3'));
+      keepToken(all.tab, 'a-token', 3600);
+      lesson.takeUp();
+      // It says so still, for the next window that comes back with it.
+      expect(all.session.keptElsewhere).toEqual({ by: 'drive-link', where: { file: FILE, sent: hash } });
+      await all.session.elsewhere!.save(LESSON_BYTES).catch(() => {});
+      expect(all.tab.questions).toHaveLength(questions);
+    }
+  });
+
+  it('says what it sent only in a SHA-256 as Drive writes one, and only as this add-on’s: anything else stored there is taken for nothing', () => {
+    const sent = 'ab'.repeat(32);
+    expect(sentSaid({ by: 'drive-link', where: { file: FILE, sent } })).toBe(sent);
+    for (const stored of [undefined, null, 7, '', 'ab', sent.toUpperCase(), `${sent}0`, { sent }]) expect(sentSaid({ by: 'drive-link', where: { file: FILE, sent: stored } })).toBeNull();
+    expect(sentSaid({ by: 'another-add-on', where: { file: FILE, sent } })).toBeNull();
+    expect(sentSaid({ by: 'drive-link', where: null })).toBeNull();
+    expect(sentSaid(null)).toBeNull();
+  });
 
   it('is taken up as that file’s, with nothing asked of Drive and no sign-in needed, and its link is put in the address', () => {
     const { all, lesson, asked } = broughtBack(SAID);

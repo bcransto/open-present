@@ -21,7 +21,7 @@ import type { Pressed } from '../../ui/written';
 import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
-import { fileSaid, saying } from './said';
+import { fileSaid, saying, sentSaid } from './said';
 import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, saySaved } from './telling';
 import { showInAddress, signIn } from './trip';
 
@@ -30,11 +30,12 @@ interface Open {
   file: DriveFile;
   elsewhere: Elsewhere;
   /**
-   * What was last sent to the file in a save that Drive did not answer, or that failed on the way. Drive may
-   * have taken it all the same. If the file is next found changed, and holds just this, the change is this
-   * window's own.
+   * What tells the bytes last sent to the file in a save that has not been answered: one on its way, one Drive
+   * did not answer, or one that failed on the way. Drive may have taken it all the same. If the file is next
+   * found changed, and holds just this, the change is this window's own. It is stored with the lesson
+   * (`sentSaid`), so that it is still known after a reload.
    */
-  unanswered: Uint8Array | null;
+  sent: string | null;
 }
 
 export class LessonInDrive {
@@ -63,16 +64,18 @@ export class LessonInDrive {
   /**
    * Makes the place the session is to keep a Drive file's lesson in. The lesson is the file's once the session
    * is given it, and for as long as the session keeps the lesson there.
+   *
+   * @param sent what the lesson says was last sent to the file and not answered, for a lesson that came back saying so
    */
-  keptIn(file: DriveFile): Elsewhere {
+  keptIn(file: DriveFile, sent: string | null = null): Elsewhere {
     const open: Open = {
       file,
-      unanswered: null,
+      sent,
       elsewhere: {
         name: file.name,
-        // The file as Drive last said it is, which a saving brings up to date.
+        // The file as Drive last said it is, which a saving brings up to date, and what was sent to it and not answered.
         get kept(): KeptElsewhere {
-          return saying(open.file);
+          return saying(open.file, open.sent);
         },
         save: (bytes) => this.#save(open, bytes, true),
       },
@@ -94,7 +97,7 @@ export class LessonInDrive {
     if (session.file || session.elsewhere) return;
     const file = fileSaid(session.keptElsewhere);
     if (!file) return;
-    session.keepElsewhere(this.keptIn(file));
+    session.keepElsewhere(this.keptIn(file, sentSaid(session.keptElsewhere)));
     this.#showInAddress();
     // Work that another window left is not what the teacher did here, and Drive may have moved on since: they are told what it is.
     if (session.leftByAnotherWindow) {
@@ -247,7 +250,7 @@ export class LessonInDrive {
    * @param mayLeave whether the page may go to Google for a new token. It may not when it has just been.
    */
   async #save(open: Open, bytes: Uint8Array, mayLeave: boolean): Promise<void> {
-    const { tab, drive } = this.#given;
+    const { tab, drive, keepLesson } = this.#given;
     // The session drops a save to a place the lesson has since been taken from. This is for anything else that asks the place to save.
     if (this.#open() !== open) throw new ElsewhereError('This lesson is no longer kept in Google Drive.', SAVE_AS);
     const { name } = open.file;
@@ -268,18 +271,22 @@ export class LessonInDrive {
     if (now.file.trashed) {
       throw new ElsewhereError(`“${name}” is in the trash in Google Drive, so it was not saved.`, `Restore it in Drive and save again, or ${OUT_OF_TRASH}`);
     }
-    // A save of this window's that seemed to fail may have reached Drive all the same. The file is then changed,
+    // A save of this window's that was not answered may have reached Drive all the same. The file is then changed,
     // and holds exactly what this window sent: that is no one else's saving, and nothing is asked about it.
-    if (open.unanswered && now.file.sha256 !== null && now.file.sha256 === (await contentHash(open.unanswered))) open.file = now.file;
+    if (open.sent !== null && now.file.sha256 === open.sent) open.file = now.file;
     const changed = now.file.revision !== open.file.revision;
     if (changed && !tab.confirm(`“${name}” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?`)) {
       throw new ElsewhereError(`“${name}” was not saved.`, SAVE_AS);
     }
 
+    // What is about to be sent is stored with the lesson first. If the window goes while the file is on its way,
+    // the lesson that comes back says what it sent. A browser that cannot store it sends all the same.
+    open.sent = await contentHash(bytes);
+    await keepLesson();
     const saved = await replace(open.file, bytes, token, drive);
     if (saved.kind === 'signed-out') return signedOut();
-    // Drive did not answer, or could not be reached: it may yet have the file as it was sent.
-    open.unanswered = saved.kind === 'failed' ? bytes : null;
+    // Answered, the save is known for what it was. Not answered, or not reached, Drive may yet have the file as it was sent.
+    if (saved.kind !== 'failed') open.sent = null;
     if (saved.kind !== 'saved') throw this.#notSaved(open, saved);
     // The file as Drive has it now, which is what the lesson is next saved over, and what is stored of it says.
     open.file = saved.file;

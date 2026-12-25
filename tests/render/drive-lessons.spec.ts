@@ -1200,6 +1200,47 @@ test.describe('a save to Drive that Drive never answers', () => {
     expect(versions(id)).toHaveLength(1);
   });
 
+  // What the window had sent was once remembered only in the window, and a reload forgot it.
+  test('made as the window is reloaded, which Drive took: the next Save, in the window that came back, asks nothing about a change in Drive', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    await changesStored(page);
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    // The window goes while the file is on its way. Drive takes it all the same.
+    await reloadWithChanges(page);
+    await expect.poll(() => versions(id).length, { timeout: 10_000 }).toBe(2);
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'One']);
+    await expect(lessonState(page)).toHaveText('Edited');
+
+    await addText(page, 200, 400, 'Two');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(asked.asked).toEqual([]);
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'One'], ['Kinetic energy', 'One', 'Two']]);
+  });
+
+  test('made as the window is reloaded, and which someone else then saved over: the next Save still asks before replacing theirs', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    await changesStored(page);
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    await reloadWithChanges(page);
+    await expect.poll(() => versions(id).length, { timeout: 10_000 }).toBe(2);
+    google.saveElsewhere(id, lessonBytes('Theirs'));
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(`“Cells.op” was not saved. ${SAVE_AS}`);
+    expect(asked.asked).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
+  });
+
   test('but which Drive did take: the next Save asks nothing about a change in Drive, since what Drive holds is what this window sent', async ({ page }) => {
     const id = inDrive('Cells.op');
     const asked = questions(page);
