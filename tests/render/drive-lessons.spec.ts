@@ -1915,6 +1915,9 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await fileMenu(page, 'Turn Off Google Drive');
     // Turned off, the add-on leaves nothing that names the Drive file.
     await expect.poll(() => search(page)).toBe('');
+    // The lesson is kept nowhere now, so it is not saved, and New Lesson asks before it is put aside.
+    await expect(lessonState(page)).toHaveText('Edited');
+    asked.answers.push(true);
     await fileMenu(page, 'New Lesson');
     await addText(page, 200, 300, 'Another lesson altogether');
     await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Another lesson altogether'))).toBe(true);
@@ -1926,7 +1929,7 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     // It is kept nowhere, and the add-on is off: Save asks for a file on this Mac.
     await expect.poll(() => diskCalls(page)).toEqual([{ window: 'save', suggestedName: 'Untitled Lesson.op' }]);
     expect(versions(id)).toHaveLength(1);
-    expect(asked.asked).toEqual([]);
+    expect(asked.asked).toEqual(['“Cells” has changes that are not saved.\n\nDiscard them?']);
   });
 
   test('a new lesson made after the add-on is turned off says nothing of the Drive lesson before it, when a link turns the add-on on again', async ({ page }) => {
@@ -2388,6 +2391,54 @@ test.describe('the Google Drive add-on turned off while a lesson is saved to its
     await expect(lessonState(page)).toHaveCount(0);
     expect(asked.asked).toEqual([]);
     expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'One', 'Two']);
+  });
+});
+
+// Each of these once came out otherwise. Turning the add-on off is no choice of the teacher's about where the lesson is kept, and undoes none.
+test.describe('the Google Drive add-on turned off while a save is under way', () => {
+  test('to a file on this Mac, chosen with Save As: the lesson is kept in that file once it is written, by its name, and is saved', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    await page.evaluate(() => {
+      const createWritable = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function (...options) {
+        const stream = await createWritable.apply(this, options);
+        const close = stream.close.bind(stream);
+        stream.close = async () => {
+          await new Promise((done) => setTimeout(done, 1500));
+          await close();
+        };
+        return stream;
+      };
+    });
+    await setDisk(page, { saveAs: 'OnMac.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect(lessonState(page)).toHaveText('Edited');
+
+    await expect(lessonName(page)).toHaveText('OnMac', { timeout: 10_000 });
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(versions(id)).toHaveLength(1);
+  });
+
+  test('to the lesson’s Drive file, and the change then undone: the lesson is kept nowhere and is marked Edited, since Drive holds the word that was undone', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    const answered = standIn.answered;
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect.poll(() => standIn.answered, { timeout: 10_000 }).toBe(answered + 1);
+    await settled(page);
+    expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'One']);
+
+    await page.keyboard.press('Meta+z');
+    await expect(boxes(page)).toHaveText(['Kinetic energy']);
+    await expect(lessonState(page)).toHaveText('Edited');
   });
 });
 

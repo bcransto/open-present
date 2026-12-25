@@ -51,6 +51,11 @@ describe('the rule of saving', () => {
     // The owner's decision: a write to a file on this Mac has no time limit. The teacher is not left in silence by one that does not end.
     ['Save, Save, Save As elsewhere that works, Save As back, with the first write never ending: it is said to be taking long, the turn is held, and the word goes when it ends', [{ a: 'open', kept: 0, saved: true }, edit, save, edit, save, ...saveAs(1), { a: 'end', which: 1, worked: true }, ...saveAs(0), { a: 'wait' }, { a: 'wait' }, ends, ends]],
     ['a write said to be taking long, of a lesson that has since left the window, is said without what could be done with that lesson, and a notice that replaced it is left when the write ends', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'open', kept: 1, saved: true }, { a: 'wait' }, edit, save, { a: 'end', which: 1, worked: false }, ends]],
+    // Found when the random runs were played from other seeds, and by a review in the app. Turning an add-on off is no choice of the teacher's, and undoes none.
+    ['Save As to a file, and the add-on that kept the lesson turned off while the file is written: the lesson is kept in the file', [{ a: 'open', kept: 2, saved: true }, edit, ...saveAs(0), { a: 'let-go' }, ends]],
+    ['Save to an add-on’s place, the add-on turned off, the save lands, and the change is undone: the lesson is kept nowhere, and is not marked as saved', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'let-go' }, ends, { a: 'undo' }]],
+    ['the same, and then the window reloaded and the add-on on again: the lesson is not marked as saved as it was before the save that landed', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'let-go' }, ends, { a: 'undo' }, { a: 'reload', lands: true }, { a: 'take-up' }]],
+    ['a save that failed, the add-on turned off, a Save As pressed before that then answered, and Save: the Save is made into the file, and the notice goes', [{ a: 'open', kept: 2, saved: true }, { a: 'save-as' }, save, { a: 'end', which: 0, worked: false }, { a: 'let-go' }, { a: 'choose', which: 0, place: 0 }, save, ends, ends]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
   }
@@ -106,12 +111,12 @@ describe('what the rule of saving says is to be done', () => {
     expect(rule.on({ is: 'slow', write: 1, message: 'It is taking long.' })).toEqual([]);
   });
 
-  it('for a lesson opened from a place this window once wrote another lesson to, then let go and taken up there: nothing, since the lesson is as it was opened', () => {
+  it('for a lesson let go by the add-on that kept it: it is not saved; and taken up again in a place where nothing this window wrote was of this lesson: nothing more', () => {
     const rule = new Saving<string, string, number>('Cells', 'Drive:1');
     rule.on({ is: 'pressed', what: 'save', at: 0 });
     rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 });
     rule.on({ is: 'opened', lesson: 'Cells, opened again', kept: 'Drive:1' });
-    rule.on({ is: 'let-go', place: 'Drive:1' });
+    expect(rule.on({ is: 'let-go', place: 'Drive:1' })).toEqual([{ do: 'unsaved' }, { do: 'store' }]);
     expect(rule.on({ is: 'taken-up', place: 'Drive:1' })).toEqual([]);
   });
 

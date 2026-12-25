@@ -46,12 +46,17 @@
  *     shows its changes as not saved, and the next Save asks where. If a Save As pressed later fails or is
  *     closed, the lesson is still kept where it was, and the Save that waits there is made.
  *
- * P5. Where the lesson is kept is the place of the latest pressed choice of a place whose save has worked. A
- *     choice whose save is still under way has not moved the lesson yet. One that finishes late never undoes
- *     a choice pressed after it. A save that fails leaves the lesson kept where it was. The lesson is called
- *     by its name in the place it is kept in, from when it is kept there and not before. The lesson is marked
- *     as saved only when, as far as this window knows, the last write that worked to the place it is kept in
- *     was of this lesson at the point it is at now.
+ * P5. A lesson is put somewhere otherwise than by a save when it is opened, in the place it is opened from or
+ *     in none; when the add-on that kept it is turned off, which leaves it kept nowhere; and when an add-on
+ *     takes it up. None of these is a choice of the teacher's, and none undoes one. Where the lesson is kept
+ *     is the place of the latest pressed choice whose save has worked since the lesson was last so put,
+ *     whenever that choice was pressed; with no such choice, it is where it was put. A choice whose save is
+ *     still under way has not moved the lesson yet. One that finishes late never undoes a choice pressed
+ *     after it. A save that fails leaves the lesson kept where it was. The lesson is called by its name in
+ *     the place it is kept in, from when it is kept there and not before. The lesson is marked as saved only
+ *     when, as far as this window knows, the last write that worked to the place it is kept in was of this
+ *     lesson at the point it is at now. So a lesson that is kept nowhere is not marked as saved, whatever
+ *     the place it was in holds. The one exception is a new lesson that nothing has been done to.
  *
  * P6. A notice that a save failed is so when it is shown. It is taken away when a save of that lesson to that
  *     place works, when a save of that lesson to any other place, pressed after the notice was shown, works,
@@ -151,9 +156,10 @@ export class Saving<Lesson, Place, Point> {
   #lesson: Lesson;
   #kept: Place | null;
   /**
-   * The number of the press whose save put the lesson where it is kept, or of the last press before an add-on
-   * took it up or let it go. Only a choice pressed after it may move the lesson. A lesson newly in the window
-   * needs no such mark: every press before it was for another lesson.
+   * The number of the press whose save put the lesson where it is kept, or 0 if no save did: it was opened
+   * there, or an add-on let it go or took it up. A choice that works moves the lesson only if it was pressed
+   * after this one. Being let go or taken up is no choice of the teacher's, so any choice that works after it
+   * moves the lesson, whenever it was pressed.
    */
   #keptSince: PressNumber = 0;
   #presses: PressNumber = 0;
@@ -198,22 +204,21 @@ export class Saving<Lesson, Place, Point> {
       case 'opened':
         this.#lesson = happened.lesson;
         this.#kept = happened.kept;
-        // The lesson is as the place held it when it was opened, whatever this window last wrote there.
-        if (happened.kept !== null) this.#holds.delete(happened.kept);
         // Whatever was said was said of the lesson that has left.
         return this.#say(null);
       case 'let-go':
         if (this.#kept !== happened.place) return [];
         this.#kept = null;
-        this.#keptSince = this.#presses;
-        return [];
+        this.#keptSince = 0;
+        // Kept nowhere, it is not saved, whatever the place it was in holds.
+        return [{ do: 'unsaved' }, { do: 'store' }];
       case 'taken-up': {
         this.#kept = happened.place;
-        this.#keptSince = this.#presses;
-        // A write that ended while the lesson was not kept here was not marked then. What the place holds is what the lesson is saved as.
+        this.#keptSince = 0;
+        // Let go, the lesson was marked as not saved. If the last write this window made to the place was of this
+        // lesson, whether before it was let go or since, what the place holds is what the lesson is saved as.
         const held = this.#holds.get(happened.place);
-        if (!held) return [];
-        return held.lesson === this.#lesson ? [{ do: 'saved', place: happened.place, at: held.at }, { do: 'store' }] : [{ do: 'unsaved' }, { do: 'store' }];
+        return held?.lesson === this.#lesson ? [{ do: 'saved', place: happened.place, at: held.at }, { do: 'store' }] : [];
       }
       case 'told':
         this.#notice = { text: happened.text, failed: null, saveTo: happened.saveTo ?? null, slow: null };

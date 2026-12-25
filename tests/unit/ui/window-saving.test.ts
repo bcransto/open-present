@@ -205,11 +205,12 @@ function app(keepsNew: boolean, inDrive = false) {
      * had. An add-on that is on takes the lesson up again, as it starts, if the lesson says it is that add-on's.
      */
     const reload = async (): Promise<void> => {
-      const was = { lessonFile: { lesson: session.lesson, assets: session.assets }, elsewhere: session.elsewhere, said: session.keptElsewhere };
+      const was = { lessonFile: { lesson: session.lesson, assets: session.assets }, elsewhere: session.elsewhere };
       await load();
       if (browser.stored === null) {
-        // Nothing is stored of a lesson that is saved and in no file on this Mac. Whatever keeps it opens it again, as it is kept.
-        session.open(was.lessonFile, was.elsewhere ? { elsewhere: placeCalled(keyOf(was.elsewhere)), readOnly: false } : { keptElsewhere: was.said });
+        // Nothing is stored of a lesson that is saved and in no file on this Mac: one an add-on keeps, which opens it again, as it is kept.
+        if (!was.elsewhere) throw new Error('A lesson that nothing keeps was not stored, and is lost.');
+        session.open(was.lessonFile, { elsewhere: placeCalled(keyOf(was.elsewhere)), readOnly: false });
       } else if (was.elsewhere) takeUp();
     };
     /** The add-on takes up the lesson in the window, if the lesson says it is the add-on's and nothing keeps it. */
@@ -224,7 +225,8 @@ function app(keepsNew: boolean, inDrive = false) {
       does(...args);
     };
 
-    doing = load();
+    // The first lesson is stored once the page has loaded, as after the app's short wait.
+    doing = load().then(() => autosaver.flush());
     opened(first, null, false);
     return {
       press: (what) => (what === 'save' ? files.save() : what === 'save-as' ? files.saveAs() : session.saveNew()),
@@ -236,7 +238,7 @@ function app(keepsNew: boolean, inDrive = false) {
       wordsOfFailure: (place) => (inDrive && typeof place === 'string' && place.startsWith('Drive') ? [`“${place}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS] : null),
       dismiss: () => session.dismissNotice(),
       timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),
-      reload: () => void (doing = reload()),
+      reload: () => void (doing = doing.then(reload)),
       changed: storing((what) => (what === 'edit' ? session.duplicatePage() : session.undo())),
       settled: async () => {
         await doing;

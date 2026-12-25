@@ -396,11 +396,13 @@ describe('what a lesson says of where an add-on keeps it', () => {
     window.save();
     await soon();
     window.leaveElsewhere(drive);
+    // Let go, the lesson is kept nowhere, which is stored at once.
+    expect(stored).toBe(1);
     drive.where = { version: 2 };
     drive.saves[0]!.works();
     await soon();
 
-    expect(stored).toBe(1);
+    expect(stored).toBe(2);
     // The lesson is not marked as saved: nothing keeps it there now.
     expect(window.isDirty).toBe(true);
     expect(window.keptElsewhere).toEqual({ by: 'an-add-on', where: { version: 2 } });
@@ -421,6 +423,18 @@ describe('what a lesson says of where an add-on keeps it', () => {
     // And let go once more, it says the newer.
     window.leaveElsewhere(taken);
     expect(window.keptElsewhere).toEqual({ by: 'an-add-on', where: { version: 2 } });
+  });
+
+  it('let go by the add-on that kept it is kept nowhere, so it is not saved, whatever that place holds: it is marked Edited, and stored as such', async () => {
+    const window = session();
+    hands(window);
+    let stored = 0;
+    window.whenSaved(() => void (stored += 1));
+    const drive = place('Cells.op');
+    window.open({ lesson: window.lesson, assets: new Map() }, { elsewhere: drive, readOnly: false });
+    expect(window.isDirty).toBe(false);
+    window.leaveElsewhere(drive);
+    expect([window.isDirty, window.elsewhere, stored]).toEqual([true, null, 1]);
   });
 
   it('is let go only by the place it is kept in', () => {

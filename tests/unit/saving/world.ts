@@ -87,6 +87,8 @@ interface WriteMade {
   worked: boolean | null;
   /** False for one that ended as the window was reloaded: the window never knew how it ended. */
   reported: boolean;
+  /** The write to this place whose ending this one was begun at, in the same moment: the turn passed from that one to this. */
+  readonly follows: WriteMade | null;
   /** True once it has been under way long enough to be said to be slow. */
   slow: boolean;
   /** The lesson in the window, and where the contract says it was kept, just after this write ended. */
@@ -222,13 +224,15 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   const asks: Array<{ token: number; how: 'anywhere' | 'save-as' | 'save-new'; press: PressMade }> = [];
   /** The questions of where to save that have been answered, by what the window called them. */
   const answered: number[] = [];
-  /** Where the lesson was kept when it was last put somewhere otherwise than by a save, and when that was: only a choice pressed since can have moved it. */
+  /** Where the lesson was kept when it was last put somewhere otherwise than by a save, and when that was: only a choice whose save has worked since can have moved it. */
   let put: { kept: Place | null; at: number } = { kept: null, at: 0 };
   let openedAt = 0;
   let openedSaved: number | null = null;
   let letGoOf: Place | null = null;
   /** The notice the contract says is showing, and, for one that a save failed, what it is of. */
   let said: { text: string; failed: { lesson: Lesson; place: Place; at: number } | null; slow?: WriteMade } | null = null;
+  /** The write that has ended in the step now being played, if one has. */
+  let ending: WriteMade | null = null;
   let wrong: string | null = null;
   const fail = (what: string): void => void (wrong ??= what);
 
@@ -248,19 +252,32 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       // P1 and P3: it is of a lesson that Save was pressed for on this place, since the write before it there was begun.
       const askedFor = presses.some((press) => press.lesson === of && !press.letGo && press.place !== null && called(press.place) === called(place) && press.knownAt! > before);
       if (!askedFor) fail(`P3: a write of ${of.name} to ${show(place)} was begun that no press since the last write there asked for`);
-      writes.push({ token, place, lesson: of, point, begunAt: clock, endedAt: null, worked: null, reported: true, slow: false, after: null });
+      writes.push({ token, place, lesson: of, point, begunAt: clock, endedAt: null, worked: null, reported: true, follows: ending && called(ending.place) === called(place) ? ending : null, slow: false, after: null });
     },
   });
 
   const show = (place: Place | null): string => (place === null ? 'nowhere' : typeof called(place) === 'string' ? (called(place) as string) : `a new place (${(place as { as: string }).as})`);
 
-  /** The write a press is in, if it has been begun: the first of its lesson to its place that began once its place was known. */
-  const writeOf = (press: PressMade): WriteMade | null =>
-    press.place === null ? null : (writes.find((write) => write.lesson === press.lesson && called(write.place) === called(press.place!) && write.begunAt >= press.knownAt!) ?? null);
+  /**
+   * The write a press is in, if it has been begun. With nothing being written to its place when that was known,
+   * it is the write of its lesson that began there then. With a write under way there, the press waited for it,
+   * and its write is the one of its lesson that began as that one ended, which is the one write for all that
+   * waited. If none began then, the press was dropped, and no write made later is its: P4 says when it may be.
+   */
+  const writeOf = (press: PressMade): WriteMade | null => {
+    if (press.place === null) return null;
+    const there = writes.filter((write) => called(write.place) === called(press.place!));
+    const waitedFor = there.find((write) => write.begunAt < press.knownAt! && (write.endedAt ?? Infinity) > press.knownAt!);
+    if (waitedFor) return there.find((write) => write.follows === waitedFor && write.lesson === press.lesson) ?? null;
+    return there.find((write) => write.lesson === press.lesson && write.begunAt >= press.knownAt!) ?? null;
+  };
 
-  /** P5: where the contract says the lesson is kept: the place of the latest pressed choice, since it was last put somewhere, whose save has worked. */
+  /**
+   * P5: where the contract says the lesson is kept: the place of the latest pressed choice whose save has worked
+   * since the lesson was last put somewhere otherwise, whenever that choice was pressed. With none, where it was put.
+   */
   const keptByContract = (): Place | null => {
-    const worked = presses.filter((press) => press.chooses && press.lesson === lesson && press.pressedAt > put.at && !press.letGo && writeOfThatWorked(press));
+    const worked = presses.filter((press) => press.chooses && press.lesson === lesson && !press.letGo && writeOfThatWorked(press) && writeOf(press)!.endedAt! > put.at);
     const latest = worked.sort((a, b) => a.n - b.n).at(-1);
     return latest ? called(latest.place!) : put.kept;
   };
@@ -301,6 +318,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   /** Ends a write, as the place itself: it holds what was sent if it worked. */
   const end = (write: WriteMade, worked: boolean): void => {
     clock += 1;
+    ending = write;
     write.endedAt = clock;
     write.worked = worked;
     const place = write.place;
@@ -330,6 +348,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     const kept = keptByContract();
     // P5: where the lesson is kept.
     if (window.kept !== kept) return fail(`P5: the lesson is kept in ${show(window.kept)}, and the contract says ${show(kept)}`);
+    // P5: a lesson that is kept nowhere is not marked as saved. No lesson here is new and untouched, which is the one that may be.
+    if (window.saved(point) && kept === null) return fail('P5: the lesson is marked as saved, and it is kept nowhere');
     // P5: marked as saved only when the last write that worked to the place it is kept in was of this lesson as it now is.
     if (window.saved(point) && kept !== null) {
       const last = writes.filter((write) => called(write.place) === kept && write.worked === true && write.reported && write.endedAt! > openedAt).at(-1);
@@ -427,6 +447,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   };
 
   for (const each of steps) {
+    ending = null;
     step(each);
     await window.settled?.();
     check();
