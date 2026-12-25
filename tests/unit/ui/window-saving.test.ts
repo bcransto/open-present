@@ -7,7 +7,7 @@ import type { DriveFile, Fetch } from '../../../src/addons/drive-link/drive';
 import { keepToken } from '../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../src/addons/drive-link/lesson-in-drive';
 import { SAVE_AS } from '../../../src/addons/drive-link/telling';
-import { FilesOnThisMac } from '../../../src/storage/disk';
+import { FilesOnThisMac, SLOW_AFTER } from '../../../src/storage/disk';
 import { Autosaver } from '../../../src/ui/autosaver';
 import type { Elsewhere, NewPlace } from '../../../src/ui/elsewhere';
 import { Files } from '../../../src/ui/files';
@@ -248,8 +248,8 @@ function app(keepsNew: boolean, inDrive = false) {
       dismiss: () => session.dismissNotice(),
       // The place a notice is of is the session's own name for where the lesson is kept.
       say: (text, about) => session.showNotice(text, { passing: about?.passing, saveTo: about?.saveTo === undefined ? undefined : (session.file ?? session.elsewhere ?? undefined) }),
-      // Ten seconds, after which a write to this Mac is said to be taking long.
-      timePasses: () => vi.advanceTimersByTime(10_000),
+      // Long enough for a write to this Mac to be said to be taking long.
+      timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),
       reload: () => void (doing = doing.then(reload)),
       changed: storing((what) => (what === 'edit' ? session.duplicatePage() : session.undo())),
       settled: async () => {

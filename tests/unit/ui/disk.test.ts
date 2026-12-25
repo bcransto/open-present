@@ -1,14 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeFile } from '../../../src/storage/disk';
+import { SLOW_AFTER, writeFile } from '../../../src/storage/disk';
 import type { FileOnThisMac } from '../../../src/storage/disk';
 
 /**
  * Writing a file on this Mac (`src/storage/disk.ts`), for what cannot be seen in the app without a disk that
  * does not answer: when a write is said to be taking long.
  */
-
-/** How long a write may take before it is said to be taking long: ten seconds. */
-const SLOW_AFTER = 10_000;
 
 /** A file whose write ends when the test says, and which Chrome asks about first if it is said to. */
 function slowFile(asks = false) {
@@ -33,7 +30,7 @@ describe('a write to a file on this Mac', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  it('that has not ended after ten seconds is said to be taking long, once, with what the teacher can do meanwhile, and still ends when the disk answers', async () => {
+  it('that has not ended after the time it is given is said to be taking long, once, with what the teacher can do meanwhile, and still ends when the disk answers', async () => {
     const file = slowFile();
     const said: string[][] = [];
     const written = writeFile(file.handle, new Uint8Array(), (...words) => void said.push(words));
