@@ -119,8 +119,12 @@ export class Session implements Workspace {
   #keptSince = 0;
   /** The saves under way and waiting, by the place each saves to: see `saveInTurn`. */
   readonly #turns = new WeakMap<object, Turns>();
-  /** What a lesson that no add-on has taken up says of where it is kept: see `keptElsewhere`. */
-  #saidKeptElsewhere: KeptElsewhere | null = null;
+  /**
+   * What a lesson that no add-on keeps now says of where it is kept: see `keptElsewhere`. Given as something
+   * to ask, since a place an add-on has let go of can still learn more of where the lesson is, as when a save
+   * that was under way then comes to its end.
+   */
+  #saidKeptElsewhere: (() => KeptElsewhere) | null = null;
   /** An add-on's way of keeping a lesson that is kept nowhere yet, if one has offered it. */
   #keepNew: KeepNew | null = null;
   #stopListening: () => void;
@@ -224,7 +228,8 @@ export class Session implements Workspace {
     this.#ignoringLocks = false;
     this.#file = source.handle ?? null;
     this.#elsewhere = source.handle ? null : (source.elsewhere ?? null);
-    this.#saidKeptElsewhere = source.handle || this.#elsewhere ? null : (source.keptElsewhere ?? null);
+    const said = source.handle || this.#elsewhere ? null : (source.keptElsewhere ?? null);
+    this.#saidKeptElsewhere = said && (() => said);
     this.#pageIds = file.lesson.pages.map((page) => page.id);
     this.#pageId = this.#pageIds[Math.min(Math.max(0, source.pageIndex ?? 0), this.#pageIds.length - 1)]!;
     this.#selection = [];
@@ -254,7 +259,7 @@ export class Session implements Workspace {
    * file on this Mac, or nowhere.
    */
   get keptElsewhere(): KeptElsewhere | null {
-    return this.#elsewhere?.kept ?? this.#saidKeptElsewhere;
+    return this.#elsewhere?.kept ?? this.#saidKeptElsewhere?.() ?? null;
   }
 
   /**
@@ -274,7 +279,7 @@ export class Session implements Workspace {
    */
   leaveElsewhere(elsewhere: Elsewhere): void {
     if (this.#elsewhere !== elsewhere) return;
-    this.#saidKeptElsewhere = elsewhere.kept;
+    this.#saidKeptElsewhere = () => elsewhere.kept;
     this.#elsewhere = null;
     this.#keptSince = this.#saves + 1;
   }

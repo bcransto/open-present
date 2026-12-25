@@ -176,7 +176,7 @@ describe('where a lesson is kept, when two saves that would each put it somewher
 });
 
 describe('what a lesson says of where an add-on keeps it', () => {
-  it('is what its place says now, and once an add-on lets it go, what the place said then', () => {
+  it('is what its place says now, and still what that place says once an add-on has let it go', () => {
     const window = session();
     const drive = place('Cells.op', { version: 1 });
     window.keepElsewhere(drive);
@@ -187,6 +187,9 @@ describe('what a lesson says of where an add-on keeps it', () => {
     window.leaveElsewhere(drive);
     expect(window.elsewhere).toBeNull();
     expect(window.keptElsewhere).toEqual({ by: 'an-add-on', where: { version: 2 } });
+    // A save that was under way when the add-on let go finishes, and the place says the newer version: so does the lesson.
+    drive.where = { version: 3 };
+    expect(window.keptElsewhere).toEqual({ by: 'an-add-on', where: { version: 3 } });
   });
 
   it('taken up again in a place that says something newer, is what that place says, and not what was said when it was let go', () => {
