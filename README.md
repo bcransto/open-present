@@ -136,7 +136,7 @@ discarded. A click on a text box that is already there types in that box, and so
 double-click with the Select tool.
 
 To make a box wider or narrower, drag the handle at either side or type a width: see Resizing. For
-a label that should be only as wide as its words, tick **Fit Width to Text** in the Arrange
+a label that should be only as wide as its words, tick **Fit width to text** in the Arrange
 controls. The box then hugs its words: it grows and shrinks as they are changed, and wraps only at
 a line break or the page's right edge. One parked on the grey to the right of the page, with no
 edge ahead of it, wraps at the page's own width, so it is out there as it would be at the page's
@@ -1156,8 +1156,13 @@ keyboard that has a backslash key of its own, as a US or a British one has. On a
 a backslash only with Option or Shift held, such as a German or a French one, the shortcut cannot
 be pressed, and the buttons at the panels' edges are the way to hide and show them.
 
-Every shortcut is defined in [`src/keymap.ts`](src/keymap.ts) and nowhere else. Tooltips and
-menus read their key names from it, and a test checks that the table above matches it.
+Every shortcut in the table above is defined in [`src/keymap.ts`](src/keymap.ts) and nowhere
+else. Tooltips and menus read their key names from it, and a test checks that the table matches
+it. A few keys are not shortcuts of the window, and are read where they are used: Enter in a
+number or name field, which applies what was typed (`src/ui/fields.ts`); Esc in a name field of
+the library panel, which gives the name up (`src/ui/LibraryPanel.svelte`); and Esc, Enter and
+Shift while something is being dragged or drawn, which belong to that gesture
+(`src/tools/follow.ts`). A menu or a screen that is open is closed with Esc by the browser itself.
 
 ## The lesson file
 
@@ -1189,7 +1194,7 @@ the same way: the side that was typed, and not the other.
 
 A text box that hugs its words carries `autoWidth: true`: it is as wide as its longest line, and
 its `width` is the width that was last measured for it. A text box that wraps at its `width` has no
-such field, however it came to wrap: by a typed width, a dragged handle, or Fit Width to Text
+such field, however it came to wrap: by a typed width, a dragged handle, or Fit width to text
 unticked. A file from before that was settled can hold `autoWidth: false`, which a typed width and
 a dragged handle used to write. It is read and means the same as no field. It is saved back as it
 is while the box is left alone, moved, restyled or typed in, and is taken off when the box is next
@@ -1916,7 +1921,7 @@ A text box that a step types is the box a click would have made with its corner 
 corner given off the page is brought onto it, ten points inside its right and bottom edges, as a
 click is: as wide
 as a new box is in the app with its setting at the default, half its page or as far as the page's right edge, and wrapping. A
-`setFitsWidth` step makes it hug its words, as ticking Fit Width to Text does.
+`setFitsWidth` step makes it hug its words, as ticking Fit width to text does.
 
 Objects are numbered as they are made: `o1`, `o2` and so on, and strokes of class ink `k1`, `k2`. A step is about the first page unless
 it says otherwise, with `"page": 2`. A step that deletes, copies, moves or sizes a page has to say
@@ -1976,9 +1981,12 @@ of steps is in, and taken into the lesson as the app takes one in: a file that i
 stops the run, and one that is too big is made smaller.
 
 What each one takes is set out in `Step` in `src/headless/steps.ts`. The table of steps there is
-typed from `edit.ts`, so an editing function added without a step does not compile. `placeObjects`
-is the one editing function with no step of its own name. A person pastes at a point only by
-dragging an item out of the library, so it is reached through `placeFromLibrary` with `"at"`.
+typed from `edit.ts`, so an editing function added without a step does not compile. Five editing
+functions have no step of their own name, and each is named in that file with its reason. Four
+are what steps are built from and not things a person does: `asOne`, `moveEach`, `rubbedBy`, and
+`placeObjects`, which is a paste told where to land. A person pastes at a point only by dragging
+an item out of the library, so it is reached through `placeFromLibrary` with `"at"`. The fifth,
+`cropPicture`, is a thing a person does that the tool has no step for: a crop is judged by eye.
 
 A step refuses what the app gives no way to do, and says why: an object that is not on the page, a
 height for a text box, a handle an object does not have, a tap on a button that is hidden, a move,
@@ -2036,7 +2044,7 @@ the library by hand and by the tool, and the two item files must be the same to 
 call starts from an empty lesson with nothing an earlier one made or copied, a call that fails
 leaves the engine good for the next, and what the caller got wrong can be told from a fault.
 
-The same file holds the tool's picture of a page under the revealer to the app's: wholly covered,
+`tests/render/cli.spec.ts` also holds the tool's picture of a page under the revealer to the app's: wholly covered,
 and with the cover where a drag left it and a button tapped on the part that shows. It checks too
 that a cover three points further down is not taken for the same picture.
 
@@ -2053,12 +2061,12 @@ its page area, so where its sheet falls on the screen's pixels depends on how de
 is, which a width does not say. Given a width alone, the tool's sheet is a fraction of a pixel
 up or down from the app's in most windows, and every edge is smoothed a shade differently: a
 plain page differed in 9,322 pixels. So `draw` can be told the size of the app's page area
-instead, with `--area`, and then has the sheet where the app has it. The same file holds that
+instead, with `--area`, and then has the sheet where the app has it. `cli.spec.ts` holds that
 on a landscape page whose every edge is slanted, in windows of five sizes, while preparing
 and while teaching. The fixtures' own landscape pages are still not compared: their saved
 pictures are held only to the app.
 
-The same file draws the polygons and the turned objects in windows of three other widths, to keep
+`cli.spec.ts` draws the polygons and the turned objects in windows of three other widths, to keep
 such sizes covered on every system, and checks that an object turned one degree further still
 fails.
 
@@ -2443,7 +2451,7 @@ Sending the same change again with the same revision is safe, as one that was sa
 not that revision; a lesson that holds the bytes it was read with again is that revision, and the
 change, a whole lesson made from those bytes, is saved onto them, so its steps are never put over
 themselves. Making the same lesson again is safe too, as one that was made is refused as a name that is taken, as long as
-Drive's list of the folder has it (see the known limits below). One that has left the folder may
+Drive's list of the folder has it (see the known limits above). One that has left the folder may
 be made again, as the caller was told. `tests/unit/mcp/save-outcomes.test.ts` holds every way this
 can come out as a row, each against what Drive then holds, and what two stores told at once are.
 
