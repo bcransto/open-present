@@ -140,7 +140,7 @@ export type Step =
    * in the app does: half its page, or as far as the page's right edge.
    * `setFitsWidth` makes it hug its words. Its `style`, here and in the two
    * steps below, is what the text controls give and no more: a size that is a
-   * whole number from 4 to 400, and a colour as `#` and six hex digits in
+   * whole number from 4 to 400, and a color as `#` and six hex digits in
    * small letters. `textStyleRefused` in the model says so.
    */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
@@ -161,7 +161,7 @@ export type Step =
    * past that is cut off there, and one with no width or no height left
    * there is refused. Its `style`, and that of a polygon and of
    * `restyleShapes`, is what the shape controls give and no more: a fill and
-   * an outline that are each `null` or a colour as `#` and six hex digits in
+   * an outline that are each `null` or a color as `#` and six hex digits in
    * small letters, and an outline from 0 to 40 points wide in halves of a
    * point. `paintRefused` in the model says so.
    */
@@ -201,18 +201,18 @@ export type Step =
    * Draws a stroke with the pen, or with the highlighter if `tool` says so, through these places in order. `permanent`
    * ink goes on Upper, as drawn while preparing. `class` ink goes on the class
    * layer, as drawn while teaching. A place given no pressure gets a mouse's.
-   * Its `pen` is one of the tool's own colours and one of its widths, and no
+   * Its `pen` is one of the tool's own colors and one of its widths, and no
    * other: `penRefused` in the model says which they are. Left out, it is
    * what the tool starts with in every lesson.
    */
   | { do: 'drawStroke'; page?: number; ink?: InkKind; tool?: InkTool; pen?: Partial<PenStyle>; points: PenPlace[] }
   /**
-   * Rubs ink out with the eraser, along a `path` of places in order, as one
-   * rub from its press to its lift: only what the eraser touches goes, and a
-   * stroke rubbed through the middle is left as two. One place is an eraser
+   * Erases ink with the eraser, along a `path` of places in order, as one
+   * pass from its press to its lift: only what the eraser touches goes, and a
+   * stroke erased through the middle is left as two. One place is an eraser
    * pressed and lifted. Its `size` is how far it reaches, in points, and is
    * one of the eraser's own: `eraserRefused` in the model says which they
-   * are. It rubs out of both kinds of ink, as the eraser does while
+   * are. It erases from both kinds of ink, as the eraser does while
    * preparing, or with `inClass` only of class ink, as it does while
    * teaching. The strokes it makes, of what is left either side, are its `ids`.
    */
@@ -239,7 +239,7 @@ export type Step =
    * goes no further off, and that is all that is held.
    */
   | { do: 'moveInClass'; page?: number; ids: string[]; by: [dx: number, dy: number] }
-  /** Lines objects up with each other by an edge or by their centres. */
+  /** Lines objects up with each other by an edge or by their centers. */
   | { do: 'alignObjects'; page?: number; ids: string[]; how: Alignment; locks?: Locks }
   /** Puts objects, as one block, in the middle of the page: across it (`horizontal`) or down it (`vertical`). */
   | { do: 'centreOnPage'; page?: number; ids: string[]; axis: Axis; locks?: Locks }
@@ -461,7 +461,7 @@ function objectOn(page: Page, id: string, classInk: 'refused' | 'allowed' = 'ref
   const object = page.objects.find((each) => each.id === id);
   if (!object) throw new CommandError(`There is no object "${id}" on this page.`);
   if (classInk === 'refused' && isClassInk(object)) {
-    throw new CommandError(`"${id}" is class ink, which is only rubbed out, cleared or kept.`);
+    throw new CommandError(`"${id}" is class ink, which is only erased, cleared or kept.`);
   }
   return object;
 }
@@ -812,7 +812,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const rubbedWith = (held: Locks): Rubbed =>
       step.path.reduce<Rubbed>((rubbed, to, index) => edit.rubbedBy(page, rubbed, step.path[index - 1] ?? to, to, step.size ?? DEFAULT_ERASER, step.inClass !== true, held), new Map());
     // The eraser passes over a locked stroke. A path that crossed one would otherwise leave it there, and say nothing.
-    if (locks === 'kept') refuseLocked(objectsOn(page, [...rubbedWith('ignored').keys()], 'allowed'), 'rubbed out', locks);
+    if (locks === 'kept') refuseLocked(objectsOn(page, [...rubbedWith('ignored').keys()], 'allowed'), 'erased', locks);
     const ids: string[] = [];
     const newId = (prefix: 'o' | 'k'): string => ids[ids.push(doc.newId(prefix)) - 1]!;
     return { did: carryOut(doc, edit.rubOut(page, rubbedWith(locks), newId, locks)), ids };

@@ -103,7 +103,7 @@ describe('a folder in Google Drive', () => {
     // And nothing is listed from it as if it were empty.
     expect(await refusal(on(unseen).list())).toBeInstanceOf(UsageError);
     expect(((await refusal(on(drive.energy).checkFolder())) as Error).message).toContain('which is a file and not a folder');
-    expect(((await refusal(on(drive.google.folder('Old', { trashed: true })).checkFolder())) as Error).message).toContain('is in the bin');
+    expect(((await refusal(on(drive.google.folder('Old', { trashed: true })).checkFolder())) as Error).message).toContain('is in the trash');
     expect(() => on("x' or '1' = '1")).toThrow('is not the id of a folder in Google Drive');
   });
 
@@ -616,8 +616,8 @@ describe('a folder in Google Drive', () => {
   it('lists nothing from its folder once the folder is in the bin or can no longer be seen, and makes nothing there', async () => {
     await drive.store.list();
     drive.google.files.get(drive.lessons)!.trashed = true;
-    expect(((await refusal(drive.store.list())) as Error).message).toContain('is in the bin');
-    expect(((await refusal(drive.store.create('Momentum.op', bytes('momentum')))) as Error).message).toContain('is in the bin');
+    expect(((await refusal(drive.store.list())) as Error).message).toContain('is in the trash');
+    expect(((await refusal(drive.store.create('Momentum.op', bytes('momentum')))) as Error).message).toContain('is in the trash');
     drive.google.files.get(drive.lessons)!.trashed = false;
     drive.google.files.get(drive.lessons)!.visible = false;
     expect(((await refusal(drive.store.list())) as Error).message).toContain('The server cannot see the Google Drive folder');

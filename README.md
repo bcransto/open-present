@@ -2339,7 +2339,7 @@ not listed until it is opened once with OpenPresent from Drive. The folder is na
 looked for by its name, so that no other folder of that name can be taken for it. When the server
 starts, when it is signed in with `--drive-folder`, and each time a lesson is listed or made, it
 asks Drive for the folder: if Drive says there is none it can see, or it is not a folder, or it is
-in the bin, it says what to do, and at starting does not start; a folder put in the bin or no
+in the trash, it says what to do, and at starting does not start; a folder put in the trash or no
 longer shared later is said to be so, and is never listed as if it were empty. A lesson read or
 saved is looked at by its own file, which must be in the folder. Only a folder in My Drive is
 taken: one in a shared drive is refused in plain words, at starting and at signing in, as its files
@@ -2350,7 +2350,7 @@ the bin, whose name ends in `.op` and does not start with a dot, and that is not
 shortcut, a Google Doc or another of Google's own kinds. A lesson's id is its file's id in Drive,
 which stays the same when it is renamed. An id sent by a caller is put in a request only if it is
 made of what Drive's ids are made of, and no file of it is read or saved over until Drive has said
-it is a lesson in the folder: a file of the id anywhere else, or in the bin, is no lesson. A new
+it is a lesson in the folder: a file of the id anywhere else, or in the trash, is no lesson. A new
 lesson is made only in the folder.
 
 **Revisions.** A lesson's revision is the MD5 of its bytes, which Drive keeps for each file, so it
@@ -2417,7 +2417,7 @@ else: what was sent may have been saved.
   - whether another came could not be found out, as the versions could not be read, or lack the
     one looked at or the one sent;
   - what Drive held afterwards could not be looked at;
-  - the lesson has been put in the bin or moved out of the folder since;
+  - the lesson has been put in the trash or moved out of the folder since;
   - for a new lesson, that another of the name was made at the same moment, or that Drive did not
     say its id;
   - and the server needs signing in again, if that is why.
@@ -2719,7 +2719,7 @@ the server with no Access in front of it.
     ```
     It is not to warn of set-up mode. Its log is to have no `was only given the list of tools` and
     no `was refused` since step 9.
-    The change log has a line for each of the two changes. Put `Connector Test.op` in the bin in
+    The change log has a line for each of the two changes. Put `Connector Test.op` in the trash in
     Drive afterwards: no tool deletes a lesson.
 14. Check from outside, signed in to nothing: both must answer `401`, which only Cloudflare
     answers. The server itself answers such a request `403`, never `401`: a `403` here means the request reached it
@@ -2841,7 +2841,7 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   the top of My Drive, taken by a second Mac, given back a few seconds after a change, matched as a
   signed-in window is reloaded, said in every window, and turned off with the file left as it is;
   and the screen say what happened when the sign-in has run out, Drive cannot be reached, the file
-  is in the bin, damaged or of a newer version, there are two, or the clock is off. The rules are
+  is in the trash, damaged or of a newer version, there are two, or the clock is off. The rules are
   held by unit tests in `tests/unit/settings/`, and the Drive requests by
   `tests/unit/addons/drive-link/settings-file.test.ts` against the same fake.
 - **Storage kept tests**, in `storage-kept.spec.ts`, open the app in a browser that agrees to keep

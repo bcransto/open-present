@@ -198,7 +198,7 @@ export class DriveStore implements LessonStore {
       );
     }
     if (found.mimeType !== FOLDER) throw new UsageError(`${this.folder} in Google Drive is ${JSON.stringify(found.name)}, which is a file and not a folder.`);
-    if (found.trashed) throw new UsageError(`The Google Drive folder ${JSON.stringify(found.name)} is in the bin. Take it out of the bin, or name another.`);
+    if (found.trashed) throw new UsageError(`The Google Drive folder ${JSON.stringify(found.name)} is in the trash. Take it out of the trash, or name another.`);
     if (found.driveId) {
       throw new UsageError(`The Google Drive folder ${JSON.stringify(found.name)} is in a shared drive, and the server keeps lessons only in a folder in My Drive. Name a folder in My Drive.`);
     }

@@ -142,7 +142,7 @@ test.describe('the settings kept in Google Drive', () => {
     settingsFiles()[0]!.trashed = true;
     await openSettings(page);
     await eraser(page).selectOption('Large');
-    await expect(matched(page)).toContainText('the settings file in Google Drive is in its bin. Take it out of the bin, or Match Now makes a new one.', { timeout: 10_000 });
+    await expect(matched(page)).toContainText('the settings file in Google Drive is in its trash. Take it out of the trash, or Match Now makes a new one.', { timeout: 10_000 });
     expect(settingsFiles()).toHaveLength(0);
     await section(page).getByRole('button', { name: 'Match Now' }).click();
     await expect(matched(page)).toContainText('Google Drive had none, so this Mac’s are there now.');
@@ -193,7 +193,7 @@ test.describe('the settings kept in Google Drive', () => {
     const second = file(4);
     page = await mac(page.context());
     await turnOn(page);
-    await expect(notice(page)).toContainText('Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the bin.');
+    await expect(notice(page)).toContainText('Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the trash.');
     await openSettings(page);
     await expect(eraser(page).locator('option:checked')).toHaveText('Large');
     expect(google.files.get(second)!.revisions).toHaveLength(1);

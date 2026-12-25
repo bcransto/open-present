@@ -289,7 +289,7 @@ export class GoogleAccess {
         const got = (await response.json().catch(() => null)) as { access_token?: unknown; expires_in?: unknown; scope?: unknown } | null;
         if (typeof got?.access_token !== 'string') throw new Error('Google gave no access token for the sign-in.');
         if (typeof got.scope === 'string' && !got.scope.split(' ').includes(SCOPE)) {
-          throw new SignedOut(`The server's sign-in to Google does not let it reach the lessons in Drive. ${signingIn(this.file, false)}, and leave Drive ticked when Google asks.`, `the sign-in's scope is ${got.scope}`);
+          throw new SignedOut(`The server's sign-in to Google does not let it reach the lessons in Drive. ${signingIn(this.file, false)}, and leave Drive checked when Google asks.`, `the sign-in's scope is ${got.scope}`);
         }
         const seconds = typeof got.expires_in === 'number' && got.expires_in > 0 ? got.expires_in : 3600;
         this.token = { value: got.access_token, until: Date.now() + seconds * 1000 };

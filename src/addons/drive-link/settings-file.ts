@@ -93,11 +93,11 @@ async function look(id: string, token: string, fetch: Fetch): Promise<{ file: Fo
  * @param more whether Drive has more than it gave
  */
 function othersSaid(others: number, more: boolean): string | null {
-  if (more) return `Google Drive has at least ${others + 1} more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.`;
+  if (more) return `Google Drive has at least ${others + 1} more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the trash.`;
   if (others <= 0) return null;
   return others === 1
-    ? 'Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the bin.'
-    : `Google Drive has ${others} more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.`;
+    ? 'Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the trash.'
+    : `Google Drive has ${others} more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the trash.`;
 }
 
 /** What the app is told for what Drive refused with. */

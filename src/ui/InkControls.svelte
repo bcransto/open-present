@@ -30,7 +30,7 @@
     <button type="button" class="clear" disabled={!hasClassInk} onclick={() => session.clearClassInk()}>
       Clear class ink on this page
     </button>
-    <p>Drag over ink to rub out what the eraser touches. The {keyFor('ink.clear')} key clears the class ink from any tool.</p>
+    <p>Drag over ink to erase what the eraser touches. The {keyFor('ink.clear')} key clears the class ink from any tool.</p>
   </section>
 {/if}
 

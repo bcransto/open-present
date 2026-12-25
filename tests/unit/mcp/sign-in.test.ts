@@ -120,7 +120,7 @@ describe('signing the server in', () => {
 
     google.granted = 'openid';
     const unticked = await refusal(signingIn((address) => comeBack(google.consent(address))));
-    expect((unticked as Error).message).toContain('leave Drive ticked when Google asks');
+    expect((unticked as Error).message).toContain('leave Drive checked when Google asks');
 
     const never = await refusal(signingIn(async () => undefined, { waitSeconds: 1 }));
     expect((never as Error).message).toBe('No answer came from Google within 1 seconds, so nothing was kept. Sign in again.');

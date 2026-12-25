@@ -153,7 +153,7 @@
         {:else if elsewhere.turnedOff}
           <p class="matched" aria-live="polite">
             They are no longer matched with {label} on this Mac. The file there is left as it is, for any other Mac that matches with
-            it: put it in the bin there if none does.
+            it: put it in the trash there if none does.
           </p>
         {/if}
         <div class="end">

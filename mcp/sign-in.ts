@@ -211,7 +211,7 @@ async function kept(client: { clientId: string; clientSecret: string }, code: st
   }
   const got = (await response.json().catch(() => null)) as { refresh_token?: unknown; scope?: unknown } | null;
   if (typeof got?.scope === 'string' && !got.scope.split(' ').includes(SCOPE)) {
-    throw new UsageError('The sign-in does not let the server reach Google Drive, so it was not kept. Sign in again, and leave Drive ticked when Google asks.');
+    throw new UsageError('The sign-in does not let the server reach Google Drive, so it was not kept. Sign in again, and leave Drive checked when Google asks.');
   }
   if (typeof got?.refresh_token !== 'string') throw new UsageError('Google gave no standing permission with the sign-in, so nothing was kept. Sign in again.');
   await writeSignIn(options.signInFile, { clientId: client.clientId, clientSecret: client.clientSecret, refreshToken: got.refresh_token });

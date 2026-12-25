@@ -81,7 +81,7 @@ describe('the settings in Google Drive, read', () => {
     expect(await readSettings(null, token, drive)).toMatchObject({
       kind: 'found',
       where: first,
-      note: 'Google Drive has 2 more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.',
+      note: 'Google Drive has 2 more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the trash.',
     });
   });
 
@@ -101,7 +101,7 @@ describe('the settings in Google Drive, read', () => {
     expect(await readSettings(null, token, drive)).toMatchObject({
       kind: 'found',
       where: first,
-      note: 'Google Drive has at least 2 more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the bin.',
+      note: 'Google Drive has at least 2 more settings files of OpenPresent’s. The one made first is used, and the others are left as they are: put them in the trash.',
     });
   });
 
@@ -167,7 +167,7 @@ describe('the settings in Google Drive, written', () => {
     expect(await writeSettings(text({ 'eraser.size': 24 }), null, token, drive)).toMatchObject({ kind: 'moved-on' });
     expect((await readSettings(null, token, drive)) as { where: string }).toMatchObject({
       where: other,
-      note: 'Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the bin.',
+      note: 'Google Drive has another settings file of OpenPresent’s. The one made first is used, and the other is left as it is: put it in the trash.',
     });
   });
 

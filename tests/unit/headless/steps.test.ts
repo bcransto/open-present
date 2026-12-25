@@ -414,7 +414,7 @@ describe('a step for each thing a person can do in the app', () => {
       { do: 'setTapTarget', button: 'o2', target: 'k1' },
     ];
     for (const step of refused) {
-      expect(() => runSteps(context, [step]), step.do).toThrow('"k1" is class ink, which is only rubbed out, cleared or kept.');
+      expect(() => runSteps(context, [step]), step.do).toThrow('"k1" is class ink, which is only erased, cleared or kept.');
     }
     expect(JSON.stringify(context.doc.lesson)).toBe(before);
   });
@@ -672,7 +672,7 @@ describe('a step for each thing a person can do in the app', () => {
     context.doc.execute(addObject('p1', { id: 'o9', type: 'star', layer: 'middle', z: 9 }));
     const refusals: Array<[Step, string]> = [
       [{ do: 'groupObjects', ids: ['o1', 'o7'] }, 'There is no object "o7" on this page.'],
-      [{ do: 'groupObjects', ids: ['o1', 'k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'groupObjects', ids: ['o1', 'k1'] }, '"k1" is class ink, which is only erased, cleared or kept.'],
       [{ do: 'groupObjects', ids: ['o1', 'o9'] }, '"o9" is star, a kind of object this version cannot group.'],
       [{ do: 'ungroupObjects', ids: ['o7'] }, 'There is no object "o7" on this page.'],
     ];
@@ -707,10 +707,10 @@ describe('a step for each thing a person can do in the app', () => {
     ]);
     context.doc.execute(addObject('p1', { id: 'o30', type: 'sticker', layer: 'middle', z: 9 }));
     const refusals: Array<[Step, string]> = [
-      [{ do: 'copyObjects', ids: ['o1', 'k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
-      [{ do: 'cutObjects', ids: ['k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
-      [{ do: 'duplicateObjects', ids: ['k1'] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
-      [{ do: 'dragCopies', ids: ['k1'], by: [5, 5] }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'copyObjects', ids: ['o1', 'k1'] }, '"k1" is class ink, which is only erased, cleared or kept.'],
+      [{ do: 'cutObjects', ids: ['k1'] }, '"k1" is class ink, which is only erased, cleared or kept.'],
+      [{ do: 'duplicateObjects', ids: ['k1'] }, '"k1" is class ink, which is only erased, cleared or kept.'],
+      [{ do: 'dragCopies', ids: ['k1'], by: [5, 5] }, '"k1" is class ink, which is only erased, cleared or kept.'],
       [{ do: 'copyObjects', ids: ['o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
       [{ do: 'cutObjects', ids: ['o1', 'o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
       [{ do: 'duplicateObjects', ids: ['o30'] }, '"o30" is sticker, a kind of object this version cannot copy.'],
@@ -760,7 +760,7 @@ describe('a step for each thing a person can do in the app', () => {
       [{ do: 'shiftObjects', ids: ['o1', 'o2'], shift: 'front' }, '"o2" is locked, so it cannot be reordered.'],
       [{ do: 'restackObjects', ids: ['o1', 'o2'], layer: 'base', index: 0 }, '"o2" is locked, so it cannot be reordered.'],
       [{ do: 'deleteObjects', ids: ['o2'] }, '"o2" is locked, so it cannot be deleted.'],
-      [{ do: 'rubOut', path: [[15, 0], [15, 30]] }, '"o4" is locked, so it cannot be rubbed out.'],
+      [{ do: 'rubOut', path: [[15, 0], [15, 30]] }, '"o4" is locked, so it cannot be erased.'],
     ];
     const before = JSON.stringify(context.doc.lesson);
     for (const [step, message] of refusals) expect(() => runSteps(context, [step]), step.do).toThrow(message);
@@ -1136,7 +1136,7 @@ describe('turning and flipping from steps', () => {
       [{ do: 'turnObject', id: 'o2', by: 30 }, '"o2" is locked, so it cannot be turned.'],
       [{ do: 'setAngle', id: 'o2', angle: 30 }, '"o2" is locked, so it cannot be turned.'],
       [{ do: 'flipObject', id: 'o2', across: 'horizontal' }, '"o2" is locked, so it cannot be flipped.'],
-      [{ do: 'turnObject', id: 'k1', by: 30 }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'turnObject', id: 'k1', by: 30 }, '"k1" is class ink, which is only erased, cleared or kept.'],
       [{ do: 'turnObject', id: 'o9', by: 30 }, 'There is no object "o9" on this page.'],
       [{ do: 'turnObject', id: 'o1', by: Number.NaN }, 'by must be a number of degrees.'],
       [{ do: 'setAngle', id: 'o1', angle: '30' as unknown as number }, 'angle must be a number of degrees.'],
@@ -1521,7 +1521,7 @@ describe('the library, from steps', () => {
       [{ do: 'saveToLibrary', ids: ['o2'], name: '  ' }, 'An item needs a name, as "name".'],
       [{ do: 'saveToLibrary', ids: ['o2'] }, 'An item needs a name, as "name".'],
       [{ do: 'saveToLibrary', ids: ['o9'], name: 'Nine' }, 'There is no object "o9" on this page.'],
-      [{ do: 'saveToLibrary', ids: ['k1'], name: 'Ink' }, '"k1" is class ink, which is only rubbed out, cleared or kept.'],
+      [{ do: 'saveToLibrary', ids: ['k1'], name: 'Ink' }, '"k1" is class ink, which is only erased, cleared or kept.'],
       [{ do: 'placeFromLibrary', name: 'Arrow' }, 'There is no item called "Arrow" in the library.'],
       [{ do: 'placeFromLibrary' }, 'Say which item, with "name".'],
       [{ do: 'placeFromLibrary', name: 'Broken' }, '"Broken" is in the library and is not an item. This file is not an OpenPresent lesson (it is not a zip archive).'],

@@ -88,7 +88,7 @@ export function wordsOf(saving: Saving, outcome: Outcome): string {
         : signIn
           ? `So ${made ? `${name} was not made` : 'the change was not saved'}.`
           : outcome.told.some((each) => each.of === 'leftFolder')
-            ? `Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. ${name} is no longer among the lessons: it has been put in the bin or moved out of the folder. list_lessons gives those there are.`
+            ? `Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. ${name} is no longer among the lessons: it has been put in the trash or moved out of the folder. list_lessons gives those there are.`
             : `Google Drive lost what was being sent to save ${name}, and the lesson does not hold it, so the change was not saved. Ask again.`;
     return [...first, why].join(' ');
   }
@@ -102,7 +102,7 @@ export function wordsOf(saving: Saving, outcome: Outcome): string {
         : {
             'no answer': 'Google Drive could not be asked in time how it went',
             'not looked at': `${lost}, and what it then held could not be looked at in time`,
-            gone: `${lost}, and ${name} is no longer among the lessons: it has been put in the bin or moved out of the folder`,
+            gone: `${lost}, and ${name} is no longer among the lessons: it has been put in the trash or moved out of the folder`,
             'versions unread': `${lost}, the lesson has been saved since, and its versions in Drive could not be read`,
             'not listed': `${lost}, the lesson has been saved since, and Drive's list of its versions does not say whether this change was among them`,
             'not under its id': `${lost}, and there is no file of the id it was sent with, as Drive may have made it under one of its own`,
@@ -124,7 +124,7 @@ export function wordsOf(saving: Saving, outcome: Outcome): string {
       case 'refused':
         return '';
       case 'leftFolder':
-        return `Since it was ${done}, ${name} has been put in the bin, or moved out of the folder, in Google Drive: it is no longer among the lessons. list_lessons gives those there are.`;
+        return `Since it was ${done}, ${name} has been put in the trash, or moved out of the folder, in Google Drive: it is no longer among the lessons. list_lessons gives those there are.`;
       case 'cameBefore':
         return `Another save of ${name} came in Drive at the same moment as this one, just before it, and this one was saved over it. What that save held is not in the lesson now: it is in ${history}, which keeps it for 30 days, or less once the lesson has 100 versions.`;
       case 'savedOver':
