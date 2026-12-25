@@ -823,10 +823,11 @@ never meets it.
   putting the lesson somewhere other than the notice says, whenever that save was pressed; for
   "is saved", its file being written with anything but the lesson as it stands; and for "not
   saved there", a save of the lesson there that works. A save that leaves it true leaves it. The
-  first three also go at the next change to the lesson. What the app or an add-on says to the
-  teacher is said through one door, `Session.showNotice`, which does not compile without what
-  the words say of keeping, or that they say nothing of it; the only other words shown are the
-  rule's own, of a save that failed or is taking long. The sentences said with a claim are made
+  first three also go at the next change to the lesson. What the app or an add-on puts in the
+  notice bar is said through one door, `Session.showNotice`, which does not compile without what
+  the words say of keeping, or that they say nothing of it; the only other words shown there are
+  the rule's own, of a save that failed or is taking long. (The Settings screen and the library
+  panel say things of their own, in their own places, which are not notices.) The sentences said with a claim are made
   in one place (`WORDS` in `src/addons/drive-link/telling.ts`), each with its claim, and the
   add-on's tests play each of them in the world the rule is tested in, which judges it by what
   was pressed and written: only that playing can find a claim that is wrong for its sentence

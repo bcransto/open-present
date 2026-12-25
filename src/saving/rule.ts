@@ -69,7 +69,7 @@
  *     is kept in a place and saved there as it stands; that it is kept nowhere; that it is not kept in a
  *     place; or that it is kept in a place and has not been saved there since they were said, so that Save
  *     will write it there. Whoever says them says which (`OfKeeping`), and says them only when they are so.
- *     Words reach the teacher only through this rule, and it is told them in four ways, each with what
+ *     Words reach the notice bar only through this rule, and it is told them in four ways, each with what
  *     takes them away: as words said (`told`), which must come with what they say of where the lesson is
  *     kept, or that they say nothing of it; as a write that failed; as a place that could not be asked for;
  *     and as a write that is taking long. Whether words that are said to say nothing of it do say nothing

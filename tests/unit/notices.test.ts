@@ -7,9 +7,10 @@ import { describe, expect, it } from 'vitest';
  * A notice that says where the lesson is kept, or what Save will do with it, must be said with what it says of
  * that, or it stays on screen once it is untrue (`src/saving/rule.ts`, P6).
  *
- * WHAT THE COMPILER HOLDS. Words are shown to the teacher by `Session.showNotice`, which does not compile
- * without what the words say of keeping, or `NOT_OF_KEEPING`. The other words that reach the teacher are the
- * rule of saving's own, of a save that failed or is taking long.
+ * WHAT THE COMPILER HOLDS. Words are put in the notice bar by `Session.showNotice`, which does not compile
+ * without what the words say of keeping, or `NOT_OF_KEEPING`. The other words that reach the bar are the rule
+ * of saving's own, of a save that failed or is taking long. That there is no third way is the first thing
+ * this test holds: the session sets what the bar shows in one place, as the rule says to.
  *
  * WHAT THIS TEST HOLDS, by reading the app's code as the TypeScript compiler does. It is two nets, and each
  * has holes, which are said here.
@@ -44,6 +45,8 @@ const ALL_THE_SAME: Record<string, string> = {
 };
 
 interface Read {
+  /** Where the session sets what the notice bar shows, otherwise than as the rule of saving says to. */
+  setElsewhere: string[];
   /** Words said with a claim, or handed to the rule, otherwise than in the one place for it. */
   outOfPlace: string[];
   /** Words said to be not of keeping that have a word of saving or keeping in them. */
@@ -84,6 +87,15 @@ function read(sources: ReadonlyMap<string, string>): Read {
     for (let around = node.parent; around; around = around.parent) if (isFunc(around)) return around;
     return null;
   };
+
+  // ---- What the notice bar shows is set in one place ----
+  const setElsewhere: string[] = [];
+  each(ts.isBinaryExpression, (set, file) => {
+    const sets = set.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(set.left) && set.left.name.text === '#notice';
+    if (!sets || file !== 'src/ui/session.svelte.ts') return;
+    const around = funcAround(set);
+    if (!around || nameOf(around) !== '#carryOut') setElsewhere.push(at(set, file));
+  });
 
   // ---- 1. Words said with a claim are made in one place ----
   const outOfPlace: string[] = [];
@@ -166,7 +178,7 @@ function read(sources: ReadonlyMap<string, string>): Read {
     });
   } while (more);
   const ofKeeping = [...shown].filter(([, words]) => OF_KEEPING.test(words) && !Object.keys(ALL_THE_SAME).some((known) => words.includes(known))).map(([where, words]) => `${where}: ${words}`);
-  return { outOfPlace, ofKeeping };
+  return { setElsewhere, outOfPlace, ofKeeping };
 }
 
 const top = resolve(__dirname, '../..');
@@ -175,6 +187,13 @@ const under = (folder: string): string[] =>
 
 describe('a notice', () => {
   const app = read(new Map(under('src').map((file) => [file, readFileSync(join(top, file), 'utf8')])));
+
+  it('is put in the notice bar by the session in one place, as the rule of saving says to, and nowhere else', () => {
+    expect(app.setElsewhere).toEqual([]);
+    const session = (...lines: string[]): Read => read(new Map([['src/ui/session.svelte.ts', ['class Session {', '  #notice: string | null = null;', ...lines, '}'].join('\n')]]));
+    expect(session('  #carryOut(todo: ToDo[]): void {', '    for (const each of todo) if (each.do === \'notice\') this.#notice = each.text;', '  }').setElsewhere).toEqual([]);
+    expect(session('  #tell(message: string): void {', '    this.#notice = message;', '  }').setElsewhere).toEqual(['src/ui/session.svelte.ts:4']);
+  });
 
   it('that is said with something it says of where the lesson is kept is made in the one place for such words', () => {
     expect(app.outOfPlace).toEqual([]);
@@ -199,10 +218,7 @@ describe('a notice', () => {
   const elsewhere = (...lines: string[]): Read => withFile('src/addons/an-add-on/opening.ts', "import { TRY_AGAIN, WORDS, say, tell } from './telling';", ...lines);
 
   it('is read rightly where nothing is wrong: the one place, words made there, and plain words', () => {
-    expect(elsewhere("tell(session, WORDS.keptNowhere('Cells'));", 'tell(session, dirty ? WORDS.keptNowhere(a) : WORDS.keptNowhere(b));', "session.showNotice('Opening the lesson…', NOT_OF_KEEPING);", "say(session, error, 'The lesson could not be opened.');")).toEqual({
-      outOfPlace: [],
-      ofKeeping: [],
-    });
+    expect(elsewhere("tell(session, WORDS.keptNowhere('Cells'));", 'tell(session, dirty ? WORDS.keptNowhere(a) : WORDS.keptNowhere(b));', "session.showNotice('Opening the lesson…', NOT_OF_KEEPING);", "say(session, error, 'The lesson could not be opened.');")).toMatchObject({ outOfPlace: [], ofKeeping: [] });
   });
 
   it('with a claim is found when it is said anywhere but the one place', () => {
@@ -244,8 +260,8 @@ describe('a notice', () => {
         "session.showNotice('This lesson has no home yet: ⌘S will ask for one.', NOT_OF_KEEPING);",
         "session.showNotice(wordsFor('not saved'), NOT_OF_KEEPING);",
       ),
-    ).toEqual({ outOfPlace: [], ofKeeping: [] });
+    ).toMatchObject({ outOfPlace: [], ofKeeping: [] });
     const wrongClaim = telling.map((line) => line.replace('of: { kept: null }', 'of: { notKept: place }'));
-    expect(read(new Map([['src/addons/an-add-on/telling.ts', wrongClaim.join('\n')]]))).toEqual({ outOfPlace: [], ofKeeping: [] });
+    expect(read(new Map([['src/addons/an-add-on/telling.ts', wrongClaim.join('\n')]]))).toMatchObject({ outOfPlace: [], ofKeeping: [] });
   });
 });

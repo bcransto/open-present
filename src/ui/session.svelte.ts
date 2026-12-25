@@ -1424,9 +1424,10 @@ export class Session implements Workspace {
   }
 
   /**
-   * Shows words to the teacher. Everything the app or an add-on says to the teacher of its own accord is said
-   * here. The other words that reach the teacher are the rule of saving's own, of a save that failed or is
-   * taking long, and all of them are that rule's to keep and to take away (`src/saving/rule.ts`, P6).
+   * Shows words to the teacher, in the notice bar. Whatever the app or an add-on puts there of its own accord
+   * is said here. The other words that reach it are the rule of saving's own, of a save that failed or is
+   * taking long. Both kinds are that rule's to keep and to take away (`src/saving/rule.ts`, P6), and the bar
+   * shows only what that rule says to show: a test holds that (`tests/unit/notices.test.ts`).
    *
    * @param of what the words say of where the lesson is kept, or of what Save will do with it, with the place
    *   they say it of as the session has it (`file`, `elsewhere`, or an add-on's place); or `NOT_OF_KEEPING`.
