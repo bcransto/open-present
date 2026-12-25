@@ -134,6 +134,35 @@ function whereTaken(object: LessonObject, page: Page, margin: number): Point | n
   return takes(to) ? to : null;
 }
 
+/**
+ * A spot of an object that is on the page and takes a press, picked at random over the part of the page the
+ * object covers, as a teacher's finger lands anywhere on what shows: near an edge of it as often as in its
+ * middle. `null` if it has no such spot. One that few random spots land on is pressed at the first found.
+ */
+function spotOn(object: LessonObject, page: Page, random: () => number): Point | null {
+  const first = whereTaken(object, page, 0);
+  if (!first) return null;
+  const takes = taking(object, page);
+  const [dx, dy] = object.movedInClass ?? [0, 0];
+  if (object.type === 'shape' && (object as ShapeObject).shape === 'line') {
+    const line = object as ShapeObject;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const along = random();
+      const at: Point = [line.x + dx + line.width * along, line.y + dy + line.height * along];
+      if (at[0] >= 0 && at[0] <= SIZE[0] && at[1] >= 0 && at[1] <= SIZE[1]) return at;
+    }
+    return first;
+  }
+  const cover = boundsOf(object, page, measureText)!;
+  const from: Point = [Math.max(0, cover.left + dx), Math.max(0, cover.top + dy)];
+  const to: Point = [Math.min(SIZE[0], cover.left + dx + cover.width), Math.min(SIZE[1], cover.top + dy + cover.height)];
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const at: Point = [from[0] + random() * (to[0] - from[0]), from[1] + random() * (to[1] - from[1])];
+    if (takes(at)) return at;
+  }
+  return first;
+}
+
 /** Numbers that are the same every time the tests run. */
 function randomFrom(seed: number): () => number {
   let state = seed;
@@ -174,6 +203,16 @@ function anObject(id: string, z: number, random: () => number): LessonObject {
   return { ...made, x: Math.round(to[0] * 100) / 100, y: Math.round(to[1] * 100) / 100 } as LessonObject;
 }
 
+/**
+ * Where an object is, to tell how far a drag took it: how far it was moved in class from where it was
+ * prepared, or for one drawn in class, which is moved itself, its own corner.
+ */
+function placeOf(object: LessonObject): [number, number] {
+  if (object.layer !== 'class') return object.movedInClass ?? [0, 0];
+  if (object.type === 'polygon') return [(object as PolygonObject).points[0]![0], (object as PolygonObject).points[0]![1]];
+  return [(object as ShapeObject).x, (object as ShapeObject).y];
+}
+
 /** A drag: mostly far past an edge or a corner, sometimes a short one. */
 function aDrag(random: () => number): Point {
   const far = (): number => (random() < 0.3 ? 0 : (random() < 0.5 ? -1 : 1) * (200 + random() * 3000));
@@ -183,10 +222,13 @@ function aDrag(random: () => number): Point {
 describe('a drag while teaching', () => {
   it('never takes the spot that is held off the page, nor the middle of anything that began with it on the page: every kind, turned or not, prepared anywhere, hidden or showing, alone or in a group, dragged far past any edge', () => {
     const random = randomFrom(20261224);
-    const counted = { drags: 0, held: 0, groups: 0, withHidden: 0, hiddenHeld: 0, middleOff: 0, pressedNearEdge: 0 };
+    const counted = { drags: 0, held: 0, groups: 0, withHidden: 0, hiddenHeld: 0, middleOff: 0, pressedNearEdge: 0, drawnInClass: 0 };
     for (let lesson = 0; lesson < 400; lesson++) {
       const objects = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, index) => {
         const made = anObject(`o${index + 1}`, index, random);
+        // One in seven is a shape or a polygon drawn in class, on the class layer: it has no place it was prepared at, and is moved itself.
+        // A text box drawn in class is left out: one that hugs its words is laid out again where it is dropped, which the rule does not answer for.
+        if (made.type !== 'text' && made.type !== 'image' && random() < 1 / 7) return { ...made, id: `k${index + 1}`, layer: 'class' } as LessonObject;
         // In the lesson's one group or by itself, and hidden to begin with or not.
         return { ...made, ...(random() < 0.6 ? { group: 'g1' } : {}), ...(random() < 0.25 ? { hidden: true } : {}) } as LessonObject;
       });
@@ -205,7 +247,7 @@ describe('a drag while teaching', () => {
         const hidden = hiddenOn(page(), shown);
         // A drag begins with a press on a spot of something that shows, which is on the page.
         const pressed = byId(objects[Math.floor(random() * objects.length)]!.id);
-        const spot = hidden.has(pressed.id) ? null : whereTaken(pressed, page(), 0);
+        const spot = hidden.has(pressed.id) ? null : spotOn(pressed, page(), random);
         if (!spot) continue;
         const dragged = movedTogetherInClass(page(), pressed).map((object) => object.id);
 
@@ -218,7 +260,7 @@ describe('a drag while teaching', () => {
 
         const [dx, dy] = aDrag(random);
         const told = `${dragged.join(', ')} pressed at ${spot.join(', ')} on ${pressed.id} and dragged by ${dx}, ${dy}, in ${JSON.stringify(page().objects)}`;
-        const places = (): Array<[number, number]> => dragged.map((id) => byId(id).movedInClass ?? [0, 0]);
+        const places = (): Array<[number, number]> => dragged.map((id) => placeOf(byId(id)));
         const before = places();
         const command = edit.moveInClass(page(), dragged, dx, dy, measureText, spot);
         if (command) doc.execute(command);
@@ -255,6 +297,7 @@ describe('a drag while teaching', () => {
         if (held.some((id) => hidden.has(id))) counted.hiddenHeld += 1;
         if (!held.includes(pressed.id)) counted.middleOff += 1;
         if (!on(spot, MARGIN)) counted.pressedNearEdge += 1;
+        if (pressed.layer === 'class') counted.drawnInClass += 1;
       }
     }
     // Enough of each case was met for the test to mean what it says.
@@ -266,5 +309,6 @@ describe('a drag while teaching', () => {
     // Pressed on something whose own middle is off the page, which only the spot holds.
     expect(counted.middleOff).toBeGreaterThan(40);
     expect(counted.pressedNearEdge).toBeGreaterThan(40);
+    expect(counted.drawnInClass).toBeGreaterThan(40);
   });
 });
