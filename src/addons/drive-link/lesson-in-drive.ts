@@ -191,10 +191,12 @@ export class LessonInDrive {
     const { session, stopped } = this.#given;
     const open = this.#open();
     if (!open) return Promise.resolve();
+    // The page is back from the trip that Save sent it on: the save is of the lesson that came back with it.
+    const pressed = session.pressSave();
     // In its turn among the saves to the file, as a save the teacher presses for is.
-    return session.saveInTurn(open.elsewhere, async () => {
+    return session.saveInTurn(open.elsewhere, pressed, async () => {
       try {
-        const saving = session.toSaveAs(open.file.name);
+        const saving = session.toSaveAs(open.file.name, pressed);
         if (!saving) return;
         await this.#save(open, saving.bytes, false);
         // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file.

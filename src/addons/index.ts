@@ -56,6 +56,7 @@ export type AddonSession = Pick<
   | 'offerToKeepNew'
   | 'finishEditing'
   | 'refusesSaving'
+  | 'pressSave'
   | 'toSaveAs'
   | 'saveInTurn'
   | 'markSavedElsewhere'

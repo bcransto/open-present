@@ -1,20 +1,33 @@
 /**
- * What a save wrote, for the save to hand back when it is done.
+ * What a save is of, from the press that asked for it to the recording of it when it is done.
  *
- * A save takes a while: the lesson is written out, and then sent to a file or to wherever an add-on keeps it.
- * Meanwhile the teacher can go on typing, or put another lesson in the window. So a save that has finished
- * says what it was that it saved, and only that is marked as saved: `Session.toSaveAs` gives one of these,
- * and whatever records the save gives it back.
+ * A save takes a while. It may wait its turn, the lesson is written out, and then it is sent to a file or to
+ * wherever an add-on keeps it. Meanwhile the teacher can go on typing, save the lesson somewhere else, or put
+ * another lesson in the window. So a save is of the lesson that Save was pressed for, and of no other
+ * (`Session.pressSave`), and when it has finished it says what it was that it saved, and only that is marked
+ * as saved (`Session.toSaveAs`).
  */
 import type { SavePoint } from '../model';
 
 /**
- * Which lesson a save wrote, where that lesson stood among its changes, and where the save came among the saves
- * of this window: a later number is a later choice of the teacher's. It says nothing to whoever carries it.
+ * Which lesson a save wrote, where that lesson stood among its changes, and the number of the press that asked
+ * for the save: a later number is a later choice of the teacher's. It says nothing to whoever carries it.
  */
 export interface Written {
   readonly lesson: object;
   readonly at: SavePoint;
+  readonly order: number;
+}
+
+/**
+ * A press of Save, or of anything else that saves: which lesson was in the window then, where that lesson was
+ * kept, and where the press came among the presses in this window, a later number for a later one. It says
+ * nothing to whoever carries it.
+ */
+export interface Pressed {
+  readonly lesson: object;
+  /** The file, or the place of an add-on's, that the lesson was kept in, or `null` if it was kept nowhere. */
+  readonly kept: object | null;
   readonly order: number;
 }
 

@@ -5,6 +5,7 @@ import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import { ElsewhereError } from './elsewhere';
 import type { Elsewhere } from './elsewhere';
 import type { Session } from './session.svelte';
+import type { Pressed } from './written';
 
 /**
  * The File menu's actions: new, open, save. Each one tells the teacher, in a
@@ -67,32 +68,38 @@ export class Files {
 
   /** Saves to the lesson's own file, or to where an add-on keeps it. A lesson with neither yet is given to an add-on that keeps new ones, or else is asked a file for. */
   async save(): Promise<void> {
-    const { file, elsewhere } = this.#session;
-    if (file) await this.#saveTo(file);
-    else if (elsewhere) await this.#saveElsewhere(elsewhere);
-    else if (this.#session.keepNew) await this.#session.keepNew();
+    const session = this.#session;
+    const { file, elsewhere } = session;
+    if (file) await this.#saveTo(file, session.pressSave());
+    else if (elsewhere) await this.#saveElsewhere(elsewhere, session.pressSave());
+    else if (session.keepNew) await session.keepNew();
     else await this.saveAs();
   }
 
   /** Asks where to save, then saves there. From then on that is the lesson's file. */
   async saveAs(): Promise<void> {
     const session = this.#session;
+    // The save is of the lesson that is in the window now, though choosing where to put it takes a while.
+    const pressed = session.pressSave();
     session.finishEditing();
     if (session.refusesSaving()) return;
     try {
-      const handle = await chooseWhereToSave(fileNameFor(session.name), session.file);
-      if (handle) await this.#saveTo(handle);
+      const chosen = await chooseWhereToSave(fileNameFor(session.name), session.file);
+      if (!chosen) return;
+      // The file the lesson is kept in already, chosen again, is that same file: a save to it takes its turn with the others.
+      const own = session.file && (await chosen.isSameEntry(session.file)) ? session.file : chosen;
+      await this.#saveTo(own, pressed);
     } catch (error) {
       this.#report(error, DiskError, 'This lesson could not be saved.');
     }
   }
 
   /** Writes the lesson to a file, in its turn among the saves to that file: `Session.saveInTurn`. */
-  #saveTo(handle: FileSystemFileHandle): Promise<void> {
+  #saveTo(handle: FileSystemFileHandle, pressed: Pressed): Promise<void> {
     const session = this.#session;
-    return session.saveInTurn(handle, async () => {
+    return session.saveInTurn(handle, pressed, async () => {
       try {
-        const saving = session.toSaveAs(handle.name);
+        const saving = session.toSaveAs(handle.name, pressed);
         if (!saving) return;
         await writeFile(handle, saving.bytes);
         // Marked as saved as it was written. Another lesson that is in the window by now is left alone.
@@ -104,11 +111,11 @@ export class Files {
   }
 
   /** Saves the lesson where an add-on keeps it, in its turn among the saves there. */
-  #saveElsewhere(elsewhere: Elsewhere): Promise<void> {
+  #saveElsewhere(elsewhere: Elsewhere, pressed: Pressed): Promise<void> {
     const session = this.#session;
-    return session.saveInTurn(elsewhere, async () => {
+    return session.saveInTurn(elsewhere, pressed, async () => {
       try {
-        const saving = session.toSaveAs(elsewhere.name);
+        const saving = session.toSaveAs(elsewhere.name, pressed);
         if (!saving) return;
         await elsewhere.save(saving.bytes);
         // Marked as saved as it was written. Saved as a file on this Mac in the meantime, the lesson is kept there now, and another lesson is left alone.

@@ -7,7 +7,7 @@
 
 import type { LessonFile } from '../../format';
 import type { Elsewhere, KeepNew, KeptElsewhere } from '../../ui/elsewhere';
-import type { ToSave, Written } from '../../ui/written';
+import type { Pressed, ToSave, Written } from '../../ui/written';
 import type { MenuItem } from '../run';
 import type { Choosing } from './choosing';
 import type { Fetch } from './drive';
@@ -31,8 +31,9 @@ export interface WindowLesson {
   offerToKeepNew(keep: KeepNew | null): void;
   finishEditing(): void;
   refusesSaving(): boolean;
-  toSaveAs(fileName: string): ToSave | null;
-  saveInTurn(place: object, save: () => Promise<void>): Promise<void>;
+  pressSave(): Pressed;
+  toSaveAs(fileName: string, pressed: Pressed): ToSave | null;
+  saveInTurn(place: object, pressed: Pressed, save: () => Promise<void>): Promise<void>;
   markSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;
   keepSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;
 }

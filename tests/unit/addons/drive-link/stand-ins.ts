@@ -108,6 +108,8 @@ export interface FakeLesson extends WindowLesson {
   changedSince: boolean;
   /** Whether words are being typed into it that are not in the lesson yet: finishing the edit takes them in, which is a change. */
   typing: boolean;
+  /** Each place a save took its turn for, in order. */
+  readonly turnsTaken: object[];
   /** Every notice shown, in order. */
   readonly notices: string[];
   /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when the lesson in it was marked as saved, and `ready Cells.op` when it was made ready to save under a name. */
@@ -132,6 +134,7 @@ export function fakeLesson(): FakeLesson {
     cannotSave: false,
     changedSince: false,
     typing: false,
+    turnsTaken: [],
     notices: [],
     done: [],
     showNotice: (message) => void lesson.notices.push(message),
@@ -163,13 +166,18 @@ export function fakeLesson(): FakeLesson {
       if (lesson.cannotSave) lesson.notices.push('This version cannot save it.');
       return lesson.cannotSave;
     },
-    toSaveAs: (fileName) => {
+    pressSave: () => ({ lesson: lesson.inWindow, kept: lesson.file ?? lesson.elsewhere, order: 1 }),
+    toSaveAs: (fileName, pressed) => {
+      if (pressed.lesson !== lesson.inWindow) return null;
       lesson.finishEditing();
       if (lesson.refusesSaving()) return null;
       lesson.done.push(`ready ${fileName}`);
       return { bytes: LESSON_BYTES, written: { lesson: lesson.inWindow, at: null, order: 1 } };
     },
-    saveInTurn: (_place, save) => save(),
+    saveInTurn: (place, _pressed, save) => {
+      lesson.turnsTaken.push(place);
+      return save();
+    },
     markSavedElsewhere: (written, elsewhere) => {
       if (written.lesson !== lesson.inWindow || lesson.elsewhere !== elsewhere) return false;
       lesson.isDirty = lesson.changedSince;

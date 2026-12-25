@@ -17,6 +17,8 @@ import { showInAddress } from './trip';
  */
 export async function saveAsNew(given: Given, lesson: LessonInDrive): Promise<void> {
   const { session, tab, drive, choosing, stopped } = given;
+  // The save is of the lesson that is in the window now, though naming it and choosing a folder take a while.
+  const pressed = session.pressSave();
   session.finishEditing();
   if (session.refusesSaving()) return;
   const token = keptToken(tab);
@@ -28,7 +30,7 @@ export async function saveAsNew(given: Given, lesson: LessonInDrive): Promise<vo
     const folder = await choosing.chooseFolder(token, name);
     if (!folder || stopped()) return;
 
-    const saving = session.toSaveAs(name);
+    const saving = session.toSaveAs(name, pressed);
     if (!saving) return;
     session.showNotice(`Saving “${name}” to Google Drive…`);
     const made = await create(name, folder.id, saving.bytes, token, drive);

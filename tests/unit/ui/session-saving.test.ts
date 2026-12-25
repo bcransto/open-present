@@ -49,7 +49,7 @@ describe('a save recorded in the session', () => {
   it('marks the lesson as saved as it stood when it was written, and gives it the title of its file', () => {
     const window = session();
     window.duplicatePage();
-    const saving = window.toSaveAs('Cells.op')!;
+    const saving = window.toSaveAs('Cells.op', window.pressSave())!;
     expect(readLessonFile(saving.bytes).lesson.title).toBe('Cells');
     expect(window.lesson.title).toBe('Untitled Lesson');
 
@@ -62,7 +62,7 @@ describe('a save recorded in the session', () => {
   it('leaves a lesson that was changed since it was written still to be saved', () => {
     const window = session();
     window.duplicatePage();
-    const saving = window.toSaveAs('Cells.op')!;
+    const saving = window.toSaveAs('Cells.op', window.pressSave())!;
     window.duplicatePage();
     window.markSaved(file('Cells.op'), saving.written);
     expect(window.isDirty).toBe(true);
@@ -76,7 +76,7 @@ describe('a save recorded in the session', () => {
     ]) {
       const window = session();
       window.duplicatePage();
-      const saving = window.toSaveAs('First.op')!;
+      const saving = window.toSaveAs('First.op', window.pressSave())!;
       window.open({ lesson: { ...window.lesson, title: 'Second' }, assets: new Map() }, { unsaved: true });
 
       expect(record(window, saving.written)).toBe(false);
@@ -92,9 +92,9 @@ describe('a save recorded in the session', () => {
     const drive = place('Cells.op');
     window.keepElsewhere(drive);
     window.duplicatePage();
-    const saving = window.toSaveAs('Cells.op')!;
+    const saving = window.toSaveAs('Cells.op', window.pressSave())!;
     // Saved as a file on this Mac while the save to the add-on's place was under way.
-    const onThisMac = window.toSaveAs('Other.op')!;
+    const onThisMac = window.toSaveAs('Other.op', window.pressSave())!;
     window.markSaved(file('Other.op'), onThisMac.written);
     window.duplicatePage();
 
@@ -110,8 +110,8 @@ describe('where a lesson is kept, when two saves that would each put it somewher
   it('is where the later save put it, when the earlier finishes last', () => {
     const window = session();
     window.duplicatePage();
-    const toDrive = window.toSaveAs('Second.op')!;
-    const toThisMac = window.toSaveAs('OnMac.op')!;
+    const toDrive = window.toSaveAs('Second.op', window.pressSave())!;
+    const toThisMac = window.toSaveAs('OnMac.op', window.pressSave())!;
 
     expect(window.markSaved(file('OnMac.op'), toThisMac.written)).toBe(true);
     expect(window.keepSavedElsewhere(toDrive.written, place('Second.op'))).toBe(false);
@@ -124,8 +124,8 @@ describe('where a lesson is kept, when two saves that would each put it somewher
   it('is where the later save put it, when the earlier finishes first', () => {
     const window = session();
     window.duplicatePage();
-    const toDrive = window.toSaveAs('Second.op')!;
-    const toThisMac = window.toSaveAs('OnMac.op')!;
+    const toDrive = window.toSaveAs('Second.op', window.pressSave())!;
+    const toThisMac = window.toSaveAs('OnMac.op', window.pressSave())!;
 
     expect(window.keepSavedElsewhere(toDrive.written, place('Second.op'))).toBe(true);
     expect(window.name).toBe('Second');
@@ -137,8 +137,8 @@ describe('where a lesson is kept, when two saves that would each put it somewher
   it('is the same the other way about: a save to a new file on this Mac does not take back a lesson since saved to an add-on’s place', () => {
     const window = session();
     window.duplicatePage();
-    const toThisMac = window.toSaveAs('OnMac.op')!;
-    const toDrive = window.toSaveAs('Second.op')!;
+    const toThisMac = window.toSaveAs('OnMac.op', window.pressSave())!;
+    const toDrive = window.toSaveAs('Second.op', window.pressSave())!;
     const drive = place('Second.op');
 
     expect(window.keepSavedElsewhere(toDrive.written, drive)).toBe(true);
@@ -151,13 +151,13 @@ describe('where a lesson is kept, when two saves that would each put it somewher
   it('is not changed by a save that was begun before an add-on took the lesson up, or let it go', () => {
     const window = session();
     window.duplicatePage();
-    const before = window.toSaveAs('OnMac.op')!;
+    const before = window.toSaveAs('OnMac.op', window.pressSave())!;
     const drive = place('Cells.op');
     window.keepElsewhere(drive);
     expect(window.markSaved(file('OnMac.op'), before.written)).toBe(false);
     expect(window.elsewhere).toBe(drive);
 
-    const again = window.toSaveAs('Again.op')!;
+    const again = window.toSaveAs('Again.op', window.pressSave())!;
     window.leaveElsewhere(drive);
     expect(window.keepSavedElsewhere(again.written, place('Again.op'))).toBe(false);
     expect(window.elsewhere).toBeNull();
@@ -167,10 +167,10 @@ describe('where a lesson is kept, when two saves that would each put it somewher
     const window = session();
     const first = file('First.op');
     window.duplicatePage();
-    window.markSaved(first, window.toSaveAs('First.op')!.written);
+    window.markSaved(first, window.toSaveAs('First.op', window.pressSave())!.written);
     // In place, and then Save As.
-    expect(window.markSaved(first, window.toSaveAs('First.op')!.written)).toBe(true);
-    expect(window.markSaved(file('Copy.op'), window.toSaveAs('Copy.op')!.written)).toBe(true);
+    expect(window.markSaved(first, window.toSaveAs('First.op', window.pressSave())!.written)).toBe(true);
+    expect(window.markSaved(file('Copy.op'), window.toSaveAs('Copy.op', window.pressSave())!.written)).toBe(true);
     expect(window.name).toBe('Copy');
   });
 });
@@ -219,7 +219,7 @@ describe('what a lesson says of where an add-on keeps it', () => {
     const drive = place('Cells.op');
     window.keepElsewhere(drive);
     window.leaveElsewhere(drive);
-    window.markSaved(file('OnMac.op'), window.toSaveAs('OnMac.op')!.written);
+    window.markSaved(file('OnMac.op'), window.toSaveAs('OnMac.op', window.pressSave())!.written);
     expect(window.keptElsewhere).toBeNull();
 
     window.keepElsewhere(drive);
@@ -238,19 +238,142 @@ describe('what a lesson says of where an add-on keeps it', () => {
   });
 });
 
+describe('a save, which is of the lesson and to the place that Save was pressed for', () => {
+  /** Another lesson put in the window, as New Lesson or File > Open does. */
+  const replace = (window: Session): void => window.open({ lesson: { ...window.lesson, title: 'Another' }, assets: new Map() }, { unsaved: true });
+
+  it('is not made ready of another lesson that is in the window by then, and nothing is said', () => {
+    const window = session();
+    window.duplicatePage();
+    const pressed = window.pressSave();
+    replace(window);
+    expect(window.toSaveAs('First.op', pressed)).toBeNull();
+    expect(window.notice).toBeNull();
+    // The lesson that is in the window is saved by a press of its own.
+    expect(window.toSaveAs('Another.op', window.pressSave())).not.toBeNull();
+  });
+
+  it('is made of the lesson as it is when its turn comes, so that what was typed while it waited goes in', async () => {
+    const window = session();
+    const there = file('First.op');
+    window.markSaved(there, window.toSaveAs('First.op', window.pressSave())!.written);
+    const first = slow();
+    void window.saveInTurn(there, window.pressSave(), () => first.done);
+    await new Promise((soon) => setTimeout(soon, 0));
+    const pressed = window.pressSave();
+    let pages = 0;
+    const waiting = window.saveInTurn(there, pressed, async () => void (pages = readLessonFile(window.toSaveAs('First.op', pressed)!.bytes).lesson.pages.length));
+    window.duplicatePage();
+    first.finish();
+    await waiting;
+    expect(pages).toBe(2);
+  });
+
+  it('that waited its turn is dropped if another lesson is in the window when its turn comes', async () => {
+    const window = session();
+    const there = file('First.op');
+    window.markSaved(there, window.toSaveAs('First.op', window.pressSave())!.written);
+    const first = slow();
+    void window.saveInTurn(there, window.pressSave(), () => first.done);
+    await new Promise((soon) => setTimeout(soon, 0));
+    let made = false;
+    const waiting = window.saveInTurn(there, window.pressSave(), async () => void (made = true));
+    replace(window);
+    first.finish();
+    await waiting;
+    expect(made).toBe(false);
+    expect(window.notice).toBeNull();
+  });
+
+  it('that waited its turn is dropped if the lesson has since been put somewhere else than where it was kept', async () => {
+    const window = session();
+    const there = file('First.op');
+    window.markSaved(there, window.toSaveAs('First.op', window.pressSave())!.written);
+    const first = slow();
+    void window.saveInTurn(there, window.pressSave(), () => first.done);
+    await new Promise((soon) => setTimeout(soon, 0));
+    let made = false;
+    const waiting = window.saveInTurn(there, window.pressSave(), async () => void (made = true));
+    // Save As, which finishes first.
+    window.markSaved(file('Second.op'), window.toSaveAs('Second.op', window.pressSave())!.written);
+    first.finish();
+    await waiting;
+    expect(made).toBe(false);
+    expect(window.file?.name).toBe('Second.op');
+  });
+
+  it('to a new place that waited its turn is made, wherever the lesson is kept by then', async () => {
+    const window = session();
+    const there = file('Copy.op');
+    const first = slow();
+    void window.saveInTurn(there, window.pressSave(), () => first.done);
+    await new Promise((soon) => setTimeout(soon, 0));
+    let made = false;
+    const waiting = window.saveInTurn(there, window.pressSave(), async () => void (made = true));
+    window.keepElsewhere(place('Cells.op'));
+    first.finish();
+    await waiting;
+    expect(made).toBe(true);
+  });
+
+  it('asked for again for another lesson while one waits, is a save of its own, after that one', async () => {
+    const window = session();
+    const there = {};
+    const first = slow();
+    const order: string[] = [];
+    void window.saveInTurn(there, window.pressSave(), () => first.done);
+    await new Promise((soon) => setTimeout(soon, 0));
+    const waiting = window.saveInTurn(there, window.pressSave(), async () => void order.push('first lesson'));
+    replace(window);
+    const other = window.saveInTurn(there, window.pressSave(), async () => void order.push('second lesson'));
+    expect(other).not.toBe(waiting);
+    first.finish();
+    await Promise.all([waiting, other]);
+    // The first lesson is no longer in the window, so its save is dropped. The second lesson's is made.
+    expect(order).toEqual(['second lesson']);
+  });
+
+  it('takes its place among the choices of where to keep the lesson when it is pressed, not when it is made', () => {
+    const window = session();
+    window.duplicatePage();
+    // Save to an add-on's place is pressed first, and made ready last.
+    const toDrive = window.pressSave();
+    const toThisMac = window.pressSave();
+    window.markSaved(file('OnMac.op'), window.toSaveAs('OnMac.op', toThisMac)!.written);
+    expect(window.keepSavedElsewhere(window.toSaveAs('Second.op', toDrive)!.written, place('Second.op'))).toBe(false);
+    expect(window.name).toBe('OnMac');
+  });
+
+  it('to the file the lesson is kept in is no choice of where to keep it: a save begun before it, to a new place, still takes the lesson there', () => {
+    const window = session();
+    const onThisMac = file('OnMac.op');
+    window.markSaved(onThisMac, window.toSaveAs('OnMac.op', window.pressSave())!.written);
+    window.duplicatePage();
+    // Save to Google Drive is pressed, and then plain Save, which finishes first.
+    const toDrive = window.toSaveAs('Second.op', window.pressSave())!;
+    window.markSaved(onThisMac, window.toSaveAs('OnMac.op', window.pressSave())!.written);
+    const drive = place('Second.op');
+    expect(window.keepSavedElsewhere(toDrive.written, drive)).toBe(true);
+    // Kept in the add-on's place, and in no file on this Mac. Nothing was changed since it was written there, so it is saved.
+    expect(window.elsewhere).toBe(drive);
+    expect(window.file).toBeNull();
+    expect(window.isDirty).toBe(false);
+  });
+});
+
 describe('saves to one place', () => {
   it('take turns: one asked for while another is under way begins when that one is over', async () => {
     const window = session();
     const there = {};
     const first = slow();
     const order: string[] = [];
-    const one = window.saveInTurn(there, async () => {
+    const one = window.saveInTurn(there, window.pressSave(), async () => {
       order.push('first begun');
       await first.done;
       order.push('first over');
     });
     await expect.poll(() => order).toEqual(['first begun']);
-    const two = window.saveInTurn(there, async () => void order.push('second begun'));
+    const two = window.saveInTurn(there, window.pressSave(), async () => void order.push('second begun'));
     await new Promise((soon) => setTimeout(soon, 0));
     expect(order).toEqual(['first begun']);
     first.finish();
@@ -267,14 +390,14 @@ describe('saves to one place', () => {
       made += 1;
       if (made === 1) await first.done;
     };
-    const under = window.saveInTurn(there, save);
+    const under = window.saveInTurn(there, window.pressSave(), save);
     await expect.poll(() => made).toBe(1);
-    const all = [under, window.saveInTurn(there, save), window.saveInTurn(there, save), window.saveInTurn(there, save)];
+    const all = [under, window.saveInTurn(there, window.pressSave(), save), window.saveInTurn(there, window.pressSave(), save), window.saveInTurn(there, window.pressSave(), save)];
     first.finish();
     await Promise.all(all);
     expect(made).toBe(2);
     // And with none under way, the next is made at once.
-    await window.saveInTurn(there, save);
+    await window.saveInTurn(there, window.pressSave(), save);
     expect(made).toBe(3);
   });
 
@@ -282,29 +405,29 @@ describe('saves to one place', () => {
     const window = session();
     const there = {};
     const first = slow();
-    const one = window.saveInTurn(there, async () => {
+    const one = window.saveInTurn(there, window.pressSave(), async () => {
       await first.done;
       throw new Error('The disk is full.');
     });
     await new Promise((soon) => setTimeout(soon, 0));
     let made = false;
-    const two = window.saveInTurn(there, async () => void (made = true));
+    const two = window.saveInTurn(there, window.pressSave(), async () => void (made = true));
     first.finish();
     await expect(one).rejects.toThrow('The disk is full.');
     await two;
     expect(made).toBe(true);
     // And one asked for after a save has failed, with none under way.
     made = false;
-    await window.saveInTurn(there, async () => void (made = true));
+    await window.saveInTurn(there, window.pressSave(), async () => void (made = true));
     expect(made).toBe(true);
   });
 
   it('do not wait for a save to another place, so a lesson can be saved on this Mac while a save somewhere slow is stuck', async () => {
     const window = session();
     const stuck = slow();
-    void window.saveInTurn({}, () => stuck.done);
+    void window.saveInTurn({}, window.pressSave(), () => stuck.done);
     let made = false;
-    await window.saveInTurn({}, async () => void (made = true));
+    await window.saveInTurn({}, window.pressSave(), async () => void (made = true));
     expect(made).toBe(true);
     stuck.finish();
   });

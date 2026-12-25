@@ -935,6 +935,31 @@ test.describe('a save to Drive that takes a while', () => {
     await expect(notice(page)).toHaveCount(0);
   });
 
+  test('and another that waited its turn: the one that waited is not made of a new lesson put in the window meanwhile, and says nothing of it', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    const answered = standIn.answered;
+    await addText(page, 200, 400, 'Two');
+    await page.keyboard.press('Meta+s');
+    asked.answers.push(true);
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'Brand new');
+    await expect.poll(() => standIn.answered, { timeout: 10_000 }).toBe(answered + 1);
+    await settled(page);
+
+    // Drive has the first save and no more, and the new lesson is not told that it is "no longer kept in Google Drive".
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'One']]);
+    await expect(notice(page)).toHaveCount(0);
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await expect(boxes(page)).toHaveText('Brand new');
+    expect(google.count('start')).toBe(1);
+  });
+
   test('as a new file does not take back a lesson that the teacher has since saved on this Mac: the later choice of where to keep it stands', async ({ page }) => {
     standIn.choose = () => science;
     const asked = questions(page);
