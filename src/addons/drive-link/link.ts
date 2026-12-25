@@ -24,6 +24,11 @@ export type Asked =
 // A Drive file's ID is letters, digits, `-` and `_`, as in 1GCgo7T3Y4fpYgWqi_HihLJEIhg4-NVhq.
 const AN_ID = /^[A-Za-z0-9_-]+$/;
 
+/** True for what could be a Drive file's ID. Whatever is read as one, from an address or from what was stored, is asked here. */
+export function isDriveId(given: unknown): given is string {
+  return typeof given === 'string' && AN_ID.test(given);
+}
+
 /**
  * Reads the Drive file a page's address asks for. What Drive itself put there is read before the app's own link.
  *
@@ -36,7 +41,7 @@ export function askedFor(search: string): Asked {
   const given = query.get('drive_id');
   if (given === null) return { kind: 'none' };
   const id = given.trim();
-  return AN_ID.test(id) ? { kind: 'file', id } : { kind: 'not-an-id', given };
+  return isDriveId(id) ? { kind: 'file', id } : { kind: 'not-an-id', given };
 }
 
 function askedByDrive(state: string): Asked {
@@ -51,7 +56,7 @@ function askedByDrive(state: string): Asked {
   if (action === 'create') return { kind: 'new' };
   // Of several files chosen in Drive, the first is opened: a window holds one lesson.
   const id = Array.isArray(ids) ? ids[0] : undefined;
-  if (action !== 'open' || typeof id !== 'string' || !AN_ID.test(id)) return { kind: 'not-understood' };
+  if (action !== 'open' || !isDriveId(id)) return { kind: 'not-understood' };
   return typeof userId === 'string' && userId !== '' ? { kind: 'file', id, account: userId } : { kind: 'file', id };
 }
 

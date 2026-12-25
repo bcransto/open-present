@@ -6,8 +6,10 @@
  * for a Drive lesson asks here whether a lesson another window left behind is that lesson (`listed.ts`).
  */
 
+import { isLessonFileName } from '../../model';
 import type { KeptElsewhere } from '../../ui/elsewhere';
 import type { DriveFile } from './drive';
+import { isDriveId } from './link';
 
 /** The name this add-on is listed under, which is what it signs a lesson it keeps with. It is said here and nowhere else. */
 export const NAME = 'drive-link';
@@ -18,12 +20,14 @@ export function saying(file: DriveFile): KeptElsewhere {
 }
 
 /**
- * The Drive file a lesson says it is kept in, or `null` if it does not say so in this add-on's terms.
+ * The Drive file a lesson says it is kept in, or `null` if it does not say so in this add-on's terms. What was
+ * stored is checked as anything stored is: the file's ID must be one a Drive file can have, and its name a
+ * lesson's. Anything else, and the lesson is kept nowhere.
  */
 export function fileSaid(kept: KeptElsewhere | null): DriveFile | null {
   if (kept?.by !== NAME) return null;
   const file = (kept.where as { file?: Partial<DriveFile> } | null)?.file;
-  if (!file || typeof file.id !== 'string' || typeof file.name !== 'string' || typeof file.mimeType !== 'string') return null;
+  if (!file || !isDriveId(file.id) || typeof file.name !== 'string' || !isLessonFileName(file.name) || typeof file.mimeType !== 'string') return null;
   return {
     id: file.id,
     name: file.name,

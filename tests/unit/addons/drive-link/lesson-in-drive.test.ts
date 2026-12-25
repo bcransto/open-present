@@ -154,6 +154,12 @@ describe('what a lesson says of the Drive file it is kept in', () => {
     expect(all.session.keptElsewhere).toEqual({ by: 'drive-link', where: { file: { ...FILE, revision: 'rev-2' } } });
   });
 
+  it('is not read if the file’s ID is not one a Drive file can have, or its name is not a lesson’s: the lesson is then kept nowhere', () => {
+    for (const file of [{ ...FILE, id: 'file 1' }, { ...FILE, id: '../file-1' }, { ...FILE, id: 'a&b=c' }, { ...FILE, id: '' }, { ...FILE, name: 'Budget.xlsx' }, { ...FILE, name: '' }]) {
+      expect(fileSaid({ by: 'drive-link', where: { file } }), JSON.stringify(file)).toBeNull();
+    }
+  });
+
   it('is read only if this add-on wrote it and it is a whole file', () => {
     expect(fileSaid({ by: 'drive-link', where: { file: FILE } })).toEqual(FILE);
     // Whether the teacher may save it is asked of Drive at each saving, so not known is taken for yes.
