@@ -90,10 +90,11 @@ export class Files {
   async #saveTo(handle: FileSystemFileHandle): Promise<void> {
     const session = this.#session;
     try {
-      const bytes = session.toSaveAs(handle.name);
-      if (!bytes) return;
-      await writeFile(handle, bytes);
-      session.markSaved(handle);
+      const saving = session.toSaveAs(handle.name);
+      if (!saving) return;
+      await writeFile(handle, saving.bytes);
+      // Marked as saved as it was written. Another lesson that is in the window by now is left alone.
+      session.markSaved(handle, saving.written);
     } catch (error) {
       this.#report(error, DiskError, 'This lesson could not be saved.');
     }
@@ -102,11 +103,11 @@ export class Files {
   async #saveElsewhere(elsewhere: Elsewhere): Promise<void> {
     const session = this.#session;
     try {
-      const bytes = session.toSaveAs(elsewhere.name);
-      if (!bytes) return;
-      await elsewhere.save(bytes);
-      // Saved as a file on this Mac in the meantime, the lesson is kept there now.
-      if (session.elsewhere === elsewhere) session.markSavedElsewhere();
+      const saving = session.toSaveAs(elsewhere.name);
+      if (!saving) return;
+      await elsewhere.save(saving.bytes);
+      // Marked as saved as it was written. Saved as a file on this Mac in the meantime, the lesson is kept there now, and another lesson is left alone.
+      session.markSavedElsewhere(saving.written, elsewhere);
     } catch (error) {
       this.#report(error, ElsewhereError, 'This lesson could not be saved.');
     }

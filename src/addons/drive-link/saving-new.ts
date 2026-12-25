@@ -28,18 +28,18 @@ export async function saveAsNew(given: Given, lesson: LessonInDrive): Promise<vo
     const folder = await choosing.chooseFolder(token, name);
     if (!folder || stopped()) return;
 
-    const bytes = session.toSaveAs(name);
-    if (!bytes) return;
+    const saving = session.toSaveAs(name);
+    if (!saving) return;
     session.showNotice(`Saving “${name}” to Google Drive…`);
-    const made = await create(name, folder.id, bytes, token, drive);
+    const made = await create(name, folder.id, saving.bytes, token, drive);
     if (stopped()) return;
     if (made.kind === 'signed-out') return void (await lesson.signInThen('save'));
     if (made.kind !== 'saved') {
       const why = made.kind === 'failed' ? made.message : 'Drive has no such folder for you now.';
       throw new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why} ${SAVE_AS}`);
     }
-    session.keepElsewhere(lesson.keptIn(made.file));
-    session.markSavedElsewhere();
+    // The file is the lesson's that was written. Another lesson that is in the window by now is not given it, nor told of it.
+    if (!session.keepSavedElsewhere(saving.written, lesson.keptIn(made.file))) return;
     showInAddress(tab, made.file.id);
     session.showNotice(`“${made.file.name}” is saved in Google Drive, in “${folder.name}”.`);
   } catch (error) {

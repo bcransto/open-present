@@ -2,6 +2,7 @@ import type { AssetMap, Lesson, LessonFile, Page } from '../format';
 import { CommandError } from './command';
 import type { Command } from './command';
 import { History } from './history';
+import type { SavePoint } from './history';
 import { allIds, groupIds } from './lookup';
 
 /** `p` for pages, `o` for objects, `k` for class ink strokes, `g` for groups. */
@@ -104,9 +105,18 @@ export class LessonDocument {
     return this.#history.isDirty;
   }
 
-  /** Call after the lesson has been written to disk. */
-  markSaved(): void {
-    this.#history.markSaved();
+  /** Where the lesson stands among its changes now, for a save to say afterwards what it saved: see `markSaved`. */
+  get savePoint(): SavePoint {
+    return this.#history.point;
+  }
+
+  /**
+   * Call after the lesson has been written to disk.
+   *
+   * @param at where the lesson stood when it was written, as `savePoint` gave it then. A lesson changed since is still not saved.
+   */
+  markSaved(at: SavePoint = this.savePoint): void {
+    this.#history.markSaved(at);
     this.#notify();
   }
 

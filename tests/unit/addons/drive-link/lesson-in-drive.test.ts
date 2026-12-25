@@ -285,6 +285,24 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     expect(asked).toEqual([]);
   });
 
+  it('is not marked as saved, nor said to be, if another lesson is in the window by the time Drive has taken it', async () => {
+    const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
+    const saving = lesson.saveAfterSigningIn();
+    all.session.inWindow = {};
+    await saving;
+    expect(all.session.done).toEqual(['ready Cells.op']);
+    expect(all.session.notices).toEqual([]);
+  });
+
+  it('is not marked as saved, nor said to be, if it was put somewhere else while it was sent', async () => {
+    const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
+    const saving = lesson.saveAfterSigningIn();
+    all.session.elsewhere = null;
+    await saving;
+    expect(all.session.done).toEqual(['ready Cells.op']);
+    expect(all.session.notices).toEqual([]);
+  });
+
   it('is not marked as saved, nor said to be, if the add-on was turned off while it was sent', async () => {
     const { all, lesson } = kept(inDrive('rev-1'), ...taken('rev-2'));
     const saving = lesson.saveAfterSigningIn();

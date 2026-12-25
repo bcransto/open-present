@@ -70,6 +70,7 @@ import { TOOLS_IN } from '../tools/types';
 import { FITTED, limitZoom, zoomStepped } from '../view/zoom';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
 import type { Elsewhere, KeepNew, KeptElsewhere } from './elsewhere';
+import type { ToSave, Written } from './written';
 import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
@@ -309,38 +310,66 @@ export class Session implements Workspace {
    * has the title the name of its file gives it. Every save is of this, wherever it goes: a file on this Mac, or
    * a place an add-on keeps it.
    *
-   * The lesson in the window does not take that title here. A save can be refused or fail, and the lesson is
-   * then as it was, name and all. It takes the title once the save has gone through: `markSaved` and
-   * `markSavedElsewhere`.
+   * Nothing of the lesson in the window is changed here. A save can be refused or fail, and the lesson is then
+   * as it was, name and all. It can also take a while, and the lesson be changed, or another be in the window,
+   * by the time it is done. So what comes back says which lesson was written and how it stood, and whatever
+   * records the save hands that back: `markSaved`, `markSavedElsewhere` and `keepSavedElsewhere`.
    *
-   * @returns the lesson as it is written to a file, or `null` for one this version cannot save, which the teacher is then told
+   * @returns the lesson as it is written to a file, with what that is a writing of, or `null` for one this version cannot save, which the teacher is then told
    */
-  toSaveAs(fileName: string): Uint8Array | null {
+  toSaveAs(fileName: string): ToSave | null {
     this.finishEditing();
     if (this.refusesSaving()) return null;
-    return writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(fileName) }, assets: this.assets });
-  }
-
-  /** Records that the lesson has just been written to this file, which is where it is kept from now on. */
-  markSaved(handle: FileSystemFileHandle): void {
-    this.#file = handle;
-    this.#elsewhere = null;
-    this.#saidKeptElsewhere = null;
-    this.#savedAs(handle.name);
-  }
-
-  /** Records that the lesson has just been saved where an add-on keeps it. */
-  markSavedElsewhere(): void {
-    this.#savedAs(this.#elsewhere?.name ?? null);
+    const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(fileName) }, assets: this.assets });
+    return { bytes, written: { lesson: this.#doc, at: this.#doc.savePoint } };
   }
 
   /**
-   * The lesson is saved, under this file name. Its title follows the name, as the title in what was written
-   * does: see `toSaveAs`.
+   * Records that a lesson has just been written to this file, which is where it is kept from now on.
+   *
+   * @returns false, with nothing done, if another lesson is in the window by now: the file is not this one's
    */
-  #savedAs(fileName: string | null): void {
-    if (fileName !== null) this.#doc.retitle(titleFromFileName(fileName));
-    this.#doc.markSaved();
+  markSaved(handle: FileSystemFileHandle, written: Written): boolean {
+    if (written.lesson !== this.#doc) return false;
+    this.#file = handle;
+    this.#elsewhere = null;
+    this.#saidKeptElsewhere = null;
+    this.#savedAs(handle.name, written);
+    return true;
+  }
+
+  /**
+   * Records that a lesson has just been saved in the place an add-on keeps it.
+   *
+   * @returns false, with nothing done, if the lesson in the window is another by now, or is no longer kept there
+   */
+  markSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean {
+    if (written.lesson !== this.#doc || this.#elsewhere !== elsewhere) return false;
+    this.#savedAs(elsewhere.name, written);
+    return true;
+  }
+
+  /**
+   * Records that a lesson has just been saved in a place of an add-on's where it was not kept before, which is
+   * where it is kept from now on.
+   *
+   * @returns false, with nothing done, if another lesson is in the window by now: the place is not this one's
+   */
+  keepSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean {
+    if (written.lesson !== this.#doc) return false;
+    this.keepElsewhere(elsewhere);
+    this.#savedAs(elsewhere.name, written);
+    return true;
+  }
+
+  /**
+   * The lesson in the window was saved, under this file name, as it stood when it was written. Its title
+   * follows the name, as the title in what was written does: see `toSaveAs`. Changed since, it is still not
+   * saved.
+   */
+  #savedAs(fileName: string, written: Written): void {
+    this.#doc.retitle(titleFromFileName(fileName));
+    this.#doc.markSaved(written.at);
   }
 
   /** Read this in an effect to run it again whenever the lesson changes. */

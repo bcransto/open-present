@@ -5,7 +5,7 @@ import { readLessonFile, writeLessonFile } from '../../src/format';
 import type { TextObject } from '../../src/format';
 import { FakeGoogle } from '../helpers/fake-google.ts';
 import { sampleLesson } from '../helpers/sample';
-import { diskCalls, fakeDisk, readDiskFile, storedCopies } from './helpers/disk';
+import { diskCalls, fakeDisk, readDiskFile, setDisk, storedCopies } from './helpers/disk';
 import { throughFakeGoogle } from './helpers/google';
 import type { StandIn } from './helpers/google';
 import { addText, lessonName, sheet } from './helpers/page';
@@ -669,6 +669,79 @@ test.describe('Save on a lesson opened from Google Drive', () => {
     await page.keyboard.press('Meta+s');
     await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Drive said insufficientFilePermissions. ${SAVE_AS}`);
     expect(versions(id)).toHaveLength(1);
+  });
+});
+
+test.describe('a save to Drive that takes a while', () => {
+  test('marks as saved what it sent, and no more: words typed meanwhile are still Edited, still stored, and are in the next save', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    google.misbehave('upload', { slow: 1500 });
+
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('start')).toBe(1);
+    await addText(page, 200, 400, 'Two');
+    await expect.poll(() => versions(id).length, { timeout: 10_000 }).toBe(2);
+    expect(wordsIn(versions(id)[1]!)).toEqual(['Kinetic energy', 'One']);
+
+    await expect(lessonState(page)).toHaveText('Edited');
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.dirty, copy.lessonJson.includes('Two')])).toEqual([[true, true]]);
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(wordsIn(versions(id)[2]!)).toEqual(['Kinetic energy', 'One', 'Two']);
+  });
+
+  test('does nothing to a lesson that was saved on this Mac meanwhile: it is kept there, under the name it has there', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'One');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('start')).toBe(1);
+
+    await setDisk(page, { saveAs: 'Other.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect.poll(() => readDiskFile(page, 'Other.op')).not.toBeNull();
+    await expect.poll(() => versions(id).length, { timeout: 10_000 }).toBe(2);
+    // Once Drive's answer has been dealt with, which a later change is stored after.
+    await addText(page, 200, 400, 'Two');
+    await expect.poll(async () => (await storedCopies(page)).some((copy) => copy.lessonJson.includes('Two'))).toBe(true);
+
+    await expect(lessonName(page)).toHaveText('Other');
+    expect(search(page)).toBe('');
+    expect((await storedCopies(page)).map((copy) => [(JSON.parse(copy.lessonJson) as { title: string }).title, copy.fileName, copy.elsewhere])).toEqual([['Other', 'Other.op', null]]);
+  });
+
+  test('as a new file does nothing to another lesson that is in the window by the time Drive answers: it is not called by the file’s name, nor saved over it', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'Second lesson');
+
+    asked.answers.push('Second');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('start')).toBe(1);
+    // A new lesson, while the second is still on its way. It is asked about, since the second is not yet saved.
+    asked.answers.push(true);
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'Third lesson');
+    await expect.poll(() => google.named('Second.op', science).length, { timeout: 10_000 }).toBe(1);
+    const second = google.named('Second.op', science)[0]!.id;
+    // Once Drive has answered, which the next thing asked of it follows.
+    await expect.poll(() => google.count('upload')).toBe(1);
+
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(search(page)).toBe('');
+    // Save asks for a name: the third lesson is kept nowhere.
+    asked.answers.push('Third');
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText('“Third.op” is saved in Google Drive, in “Science”.');
+    expect(versions(second).map(wordsIn)).toEqual([['Second lesson']]);
+    expect(wordsIn(versions(google.named('Third.op', science)[0]!.id)[0]!)).toEqual(['Third lesson']);
   });
 });
 

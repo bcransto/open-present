@@ -17,6 +17,11 @@ const PDF = buildPdf([
 ]);
 
 const boxes = (page: Page) => page.locator('.op-text:not(.op-text-editor)');
+/** The words of the text boxes in a lesson file, or none for bytes that are no lesson yet. */
+const wordsIn = (bytes: Uint8Array): string[] => {
+  if (bytes.byteLength === 0) return [];
+  return readLessonFile(bytes).lesson.pages.flatMap((each) => each.objects.filter((object): object is TextObject => object.type === 'text').map((object) => object.text));
+};
 const lessonState = (page: Page) => page.locator('header .state');
 const notice = (page: Page) => page.getByRole('alert');
 
@@ -251,6 +256,69 @@ test.describe('saving', () => {
     await expect(lessonState(page)).toHaveCount(0);
     const saved = readLessonFile((await readDiskFile(page, 'Untitled Lesson.op'))!);
     expect(saved.lesson.pages[0]!.objects).toMatchObject([{ text: 'First' }, { text: 'Still typing' }]);
+  });
+});
+
+test.describe('a save to this Mac that takes a while', () => {
+  /** Makes every write to a file take a second and a half to finish, as to a slow disk, and counts those begun. */
+  async function slowDisk(page: Page): Promise<() => Promise<number>> {
+    await page.evaluate(() => {
+      const createWritable = FileSystemFileHandle.prototype.createWritable;
+      (window as unknown as { __writesBegun: number }).__writesBegun = 0;
+      FileSystemFileHandle.prototype.createWritable = async function (...options) {
+        const stream = await createWritable.apply(this, options);
+        const close = stream.close.bind(stream);
+        stream.close = async () => {
+          (window as unknown as { __writesBegun: number }).__writesBegun += 1;
+          await new Promise((done) => setTimeout(done, 1500));
+          await close();
+        };
+        return stream;
+      };
+    });
+    return () => page.evaluate(() => (window as unknown as { __writesBegun: number }).__writesBegun);
+  }
+
+  test('marks as saved what it wrote, and no more: words typed meanwhile are still Edited, still stored, and are in the next save', async ({ page }) => {
+    await addText(page, 200, 150, 'One');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    const begun = await slowDisk(page);
+
+    await addText(page, 200, 300, 'Two');
+    await page.keyboard.press('Meta+s');
+    await expect.poll(begun).toBe(1);
+    await addText(page, 200, 450, 'Three');
+    await expect.poll(async () => wordsIn((await readDiskFile(page, 'Untitled Lesson.op'))!)).toEqual(['One', 'Two']);
+
+    await expect(lessonState(page)).toHaveText('Edited');
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.dirty, copy.lessonJson.includes('Three')])).toEqual([[true, true]]);
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(wordsIn((await readDiskFile(page, 'Untitled Lesson.op'))!)).toEqual(['One', 'Two', 'Three']);
+  });
+
+  test('does nothing to another lesson that is in the window by the time it finishes: the new lesson is not called by the file’s name, nor saved over it', async ({ page }) => {
+    const begun = await slowDisk(page);
+    await addText(page, 200, 150, 'First lesson');
+    await setDisk(page, { saveAs: 'First.op' });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(begun).toBe(1);
+
+    // A new lesson, while the first is still being written. It is asked about, since the first is not yet saved.
+    page.once('dialog', (dialog) => void dialog.accept());
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 150, 'Second lesson');
+    await expect.poll(async () => wordsIn((await readDiskFile(page, 'First.op')) ?? new Uint8Array())).toEqual(['First lesson']);
+
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    await expect(lessonState(page)).toHaveText('Edited');
+    // Save asks where to put it: it has no file.
+    await setDisk(page, { saveAs: 'Second.op' });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(async () => wordsIn((await readDiskFile(page, 'Second.op')) ?? new Uint8Array())).toEqual(['Second lesson']);
+    expect(wordsIn((await readDiskFile(page, 'First.op'))!)).toEqual(['First lesson']);
+    expect((await diskCalls(page)).filter((call) => call.window === 'save')).toHaveLength(2);
   });
 });
 

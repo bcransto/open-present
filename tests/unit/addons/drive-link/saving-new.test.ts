@@ -102,6 +102,31 @@ describe('a lesson saved as a new file in Drive', () => {
   });
 });
 
+describe('another lesson put in the window while a lesson is saved as a new file', () => {
+  it('is not given the file, nor said to be saved, nor is the file’s link put in the address', async () => {
+    const drive = driveSaying(...made());
+    const all = given((url, init) => {
+      // As the file itself is sent, the teacher starts a new lesson and types in it.
+      if (init.method === 'PUT') {
+        all.session.inWindow = {};
+        all.session.isDirty = true;
+      }
+      return drive.fetch(url, init);
+    });
+    keepToken(all.tab, 'a-token', 3600);
+    all.tab.answers.push('Plants');
+    all.choosing.chooseFolder = async () => ({ id: 'folder-1', name: 'Science' });
+    await saveAsNew(all, new LessonInDrive(all));
+
+    expect(drive.asked).toHaveLength(2);
+    expect(all.session.elsewhere).toBeNull();
+    expect(all.session.isDirty).toBe(true);
+    expect(all.session.done).toEqual(['ready Plants.op']);
+    expect(all.tab.at.search).toBe('');
+    expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…']);
+  });
+});
+
 describe('the add-on turned off while a lesson is saved as a new file', () => {
   it('while the teacher chooses a folder, asks Drive for nothing', async () => {
     const { all, asked, save } = signedIn(...made());

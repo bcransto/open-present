@@ -54,6 +54,7 @@ export type AddonSession = Pick<
   | 'refusesSaving'
   | 'toSaveAs'
   | 'markSavedElsewhere'
+  | 'keepSavedElsewhere'
   // The tools, and what a button in the top bar does: for an add-on that is another way of pointing and pressing.
   | 'mode'
   | 'tool'

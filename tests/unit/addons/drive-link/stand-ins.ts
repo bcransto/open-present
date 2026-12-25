@@ -100,13 +100,15 @@ export interface FakeLesson extends WindowLesson {
   /** What the lesson was stored with, to say where it is kept, when nothing keeps it there now: as it comes back after a reload. */
   said: KeptElsewhere | null;
   keepNew: KeepNew | null;
+  /** Which lesson is in the window: a test puts another object here for another lesson put there, as by New Lesson. */
+  inWindow: object;
   /** Whether it is one this version cannot save. */
   cannotSave: boolean;
   /** Whether words are being typed into it that are not in the lesson yet: finishing the edit takes them in, which is a change. */
   typing: boolean;
   /** Every notice shown, in order. */
   readonly notices: string[];
-  /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when it was marked as saved, and `ready Cells.op` when it was made ready to save under a name. */
+  /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when the lesson in it was marked as saved, and `ready Cells.op` when it was made ready to save under a name. */
   readonly done: string[];
 }
 
@@ -124,6 +126,7 @@ export function fakeLesson(): FakeLesson {
       return lesson.elsewhere?.kept ?? lesson.said;
     },
     keepNew: null,
+    inWindow: {},
     cannotSave: false,
     typing: false,
     notices: [],
@@ -161,11 +164,20 @@ export function fakeLesson(): FakeLesson {
       lesson.finishEditing();
       if (lesson.refusesSaving()) return null;
       lesson.done.push(`ready ${fileName}`);
-      return LESSON_BYTES;
+      return { bytes: LESSON_BYTES, written: { lesson: lesson.inWindow, at: null } };
     },
-    markSavedElsewhere: () => {
+    markSavedElsewhere: (written, elsewhere) => {
+      if (written.lesson !== lesson.inWindow || lesson.elsewhere !== elsewhere) return false;
       lesson.isDirty = false;
       lesson.done.push('saved');
+      return true;
+    },
+    keepSavedElsewhere: (written, elsewhere) => {
+      if (written.lesson !== lesson.inWindow) return false;
+      lesson.keepElsewhere(elsewhere);
+      lesson.isDirty = false;
+      lesson.done.push('saved');
+      return true;
     },
   };
   return lesson;

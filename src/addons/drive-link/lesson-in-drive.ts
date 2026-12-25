@@ -174,11 +174,11 @@ export class LessonInDrive {
     const open = this.#open();
     if (!open) return;
     try {
-      const bytes = session.toSaveAs(open.file.name);
-      if (!bytes) return;
-      await this.#save(open, bytes, false);
-      if (stopped() || this.#open() !== open) return;
-      session.markSavedElsewhere();
+      const saving = session.toSaveAs(open.file.name);
+      if (!saving) return;
+      await this.#save(open, saving.bytes, false);
+      // Nothing is said of a lesson that is no longer in the window, or no longer kept in the file.
+      if (stopped() || !session.markSavedElsewhere(saving.written, open.elsewhere)) return;
       session.showNotice(`“${open.file.name}” is saved in Google Drive.`);
     } catch (error) {
       if (!(error instanceof ElsewhereError)) console.error(error);

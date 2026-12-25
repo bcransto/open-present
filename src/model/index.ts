@@ -5,6 +5,7 @@
 export { CommandError } from './command';
 export type { Command } from './command';
 export { History } from './history';
+export type { SavePoint } from './history';
 export { LessonDocument } from './document';
 export type { DocumentOptions, IdPrefix } from './document';
 export { allIds, findObject, groupIds, idsOnPage, requirePage } from './lookup';

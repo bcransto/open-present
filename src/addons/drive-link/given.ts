@@ -7,6 +7,7 @@
 
 import type { LessonFile } from '../../format';
 import type { Elsewhere, KeepNew, KeptElsewhere } from '../../ui/elsewhere';
+import type { ToSave, Written } from '../../ui/written';
 import type { MenuItem } from '../run';
 import type { Choosing } from './choosing';
 import type { Fetch } from './drive';
@@ -30,8 +31,9 @@ export interface WindowLesson {
   offerToKeepNew(keep: KeepNew | null): void;
   finishEditing(): void;
   refusesSaving(): boolean;
-  toSaveAs(fileName: string): Uint8Array | null;
-  markSavedElsewhere(): void;
+  toSaveAs(fileName: string): ToSave | null;
+  markSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;
+  keepSavedElsewhere(written: Written, elsewhere: Elsewhere): boolean;
 }
 
 export interface Given {

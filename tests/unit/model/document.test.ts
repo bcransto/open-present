@@ -90,6 +90,32 @@ describe('unsaved changes', () => {
     expect(doc.isDirty).toBe(true);
   });
 
+  it('saved as it stood when it was written is still changed, if it was changed while the save was under way', () => {
+    const doc = openSample();
+    doc.execute(setTitle('One'));
+    const written = doc.savePoint;
+    doc.execute(setTitle('Two'));
+    doc.markSaved(written);
+    expect(doc.isDirty).toBe(true);
+    // Back as it was written, it is as it was saved.
+    doc.undo();
+    expect(doc.isDirty).toBe(false);
+    doc.redo();
+    expect(doc.isDirty).toBe(true);
+    // And a change undone and another made in its place is not what was saved either.
+    doc.undo();
+    doc.undo();
+    doc.execute(setTitle('Three'));
+    expect(doc.isDirty).toBe(true);
+  });
+
+  it('saved as it stood when it was written, with nothing changed since, is saved, though it was a lesson that had never been', () => {
+    const doc = new LessonDocument({ lesson: sampleLesson(), assets: new Map() }, { unsaved: true });
+    expect(doc.isDirty).toBe(true);
+    doc.markSaved(doc.savePoint);
+    expect(doc.isDirty).toBe(false);
+  });
+
   it('is clean again after saving, and after undoing back to the saved state', () => {
     const doc = openSample();
     doc.execute(setTitle('One'));
