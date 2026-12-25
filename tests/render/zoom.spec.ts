@@ -556,7 +556,17 @@ test.describe('a zoomed page', () => {
     await expect(percent(page)).toHaveText('125%');
   });
 
-  for (const held of ['Meta', 'Control', 'Alt']) {
+  test('leaves Space to a control the keyboard was taken to with Option and Tab, which Chrome on a Mac takes from one control to the next as it does Tab', async ({ page }) => {
+    await page.mouse.move(...(await middleOfArea(page)));
+    await zoomButton(page, 'Zoom out').focus();
+    await page.keyboard.press('Alt+Tab');
+    await expect(zoomButton(page, 'Zoom in')).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(percent(page)).toHaveText('125%');
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
+  });
+
+  for (const held of ['Meta', 'Control']) {
     test(`does not leave Space to a control the keyboard came to after Tab was pressed with ${held}: that is no step from one control to the next`, async ({ page }) => {
       await page.mouse.move(...(await middleOfArea(page)));
       await zoomButton(page, 'Zoom out').focus();

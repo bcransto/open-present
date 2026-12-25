@@ -41,8 +41,9 @@ function followKeyboard(): { onControl(): boolean; stop(): void } {
   let lastWasStep = false;
   let ledTo = new WeakSet<EventTarget>();
   const noteKey = (event: KeyboardEvent): void => {
-    const steps = event.key === 'Tab' || event.key.startsWith('Arrow');
-    lastWasStep = steps && !event.metaKey && !event.ctrlKey && !event.altKey;
+    // Chrome on a Mac takes Tab with Option from one control to the next, as it does Tab. With Command or Control it does not.
+    const steps = event.key === 'Tab' || (event.key.startsWith('Arrow') && !event.altKey);
+    lastWasStep = steps && !event.metaKey && !event.ctrlKey;
   };
   const notePointer = (): void => {
     lastWasStep = false;
