@@ -39,7 +39,7 @@ export function showInAddress(tab: Tab, driveId: string | null): void {
 export interface Started {
   /** What Google sent the page back with, if it is back from signing in. */
   returned: Returned;
-  /** What was asked for from the File menu before the page went to Google. Any other page has nothing left to do. */
+  /** What was asked for from the File menu, or the Settings screen, before the page went to Google: for a page that is back signed in to do. It is kept no longer. */
   then: Then | null;
   /** What the address asks for, on a page that is not back from Google. */
   asked: Asked | null;
@@ -51,8 +51,7 @@ export interface Started {
  */
 export function started(tab: Tab): Started {
   const returned = signInReturned(tab.address().hash, keptNonce(tab));
-  const was = takeThen(tab);
-  const then = returned.kind === 'signed-in' ? was : null;
+  const then = takeThen(tab);
   if (returned.kind !== 'none') {
     // The token is not left in the address, and the link is put back, so a reload opens it again.
     forgetNonce(tab);
