@@ -972,6 +972,31 @@ test.describe('a save to Drive that takes a while', () => {
     expect(versions(id)).toHaveLength(1);
   });
 
+  // One Drive file opened twice was once two places, and their saves did not wait for each other.
+  test('of a lesson whose Drive file is then opened again in the window: a save of the lesson opened waits for it, Drive ends with the later, and the next Save asks nothing', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    google.misbehave('upload', { slow: 2000 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    standIn.choose = () => id;
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect.poll(() => standIn.windows.length).toBe(1);
+    await expect(lessonName(page)).toHaveText('Cells');
+    await addText(page, 200, 300, 'Two');
+    await page.keyboard.press('Meta+s');
+
+    await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
+    await settled(page);
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy'], ['Kinetic energy', 'Two']]);
+    await addText(page, 200, 400, 'Three');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(asked.asked).toEqual([]);
+    expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'Two', 'Three']);
+  });
+
   // A notice that a save failed was once taken away by any save that worked, and the teacher never learned that the file on this Mac had nothing in it.
   test('that is recorded leaves a notice that a save to this Mac failed meanwhile, since that file still has nothing of the lesson', async ({ page }) => {
     const id = inDrive('Cells.op');
