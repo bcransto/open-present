@@ -201,7 +201,7 @@ export class Saving<Lesson, Place, Point> {
    * the words there are for the teacher. They are told once nothing else is being said (P8).
    */
   readonly #unsaid = new Map<WriteNumber, { write: Write<Lesson, Place, Point>; message: string; advice?: string }>();
-  #notice: { text: string; after: PressNumber; failed?: { lesson: Lesson; place: Place | null }; saveTo?: Place; slow?: WriteNumber; passing?: boolean } | null = null;
+  #notice: { text: string; after: PressNumber; failed?: { place: Place | null }; saveTo?: Place; slow?: WriteNumber; passing?: boolean } | null = null;
 
   /** @param lesson the lesson in the window, kept in this place or nowhere */
   constructor(lesson: Lesson, kept: Place | null) {
@@ -224,7 +224,7 @@ export class Saving<Lesson, Place, Point> {
         if (!press || happened.message === undefined) return [];
         // It is a save that failed, of no place yet: so until a save of that lesson, pressed after this, works.
         if (press.lesson !== this.#lesson) return this.#say(happened.message);
-        this.#notice = { text: happened.message, after: this.#presses, failed: { lesson: press.lesson, place: null } };
+        this.#notice = { text: happened.message, after: this.#presses, failed: { place: null } };
         return [{ do: 'notice', text: happened.message }];
       }
       case 'ended':
@@ -370,7 +370,8 @@ export class Saving<Lesson, Place, Point> {
     if (this.#kept === place) todo.push({ do: 'saved', place, at: write.at });
     const said = this.#notice;
     const pressedAfter = said !== null && Math.max(...write.presses.map((press) => press.joinedBy)) > said.after;
-    const untrue = (said?.saveTo !== undefined && said.saveTo === place) || (said?.failed?.lesson === write.lesson && (said.failed.place === place || pressedAfter));
+    // A notice that a save failed is always of the lesson in the window, as this write is: it is shown only of that lesson, and goes as another is opened.
+    const untrue = (said?.saveTo !== undefined && said.saveTo === place) || (said?.failed !== undefined && (said.failed.place === place || pressedAfter));
     // Words on how things stood tell nothing new now, unless this save was pressed before they were said: it is then no news of them.
     const stale = said?.passing === true && pressedAfter;
     if (untrue || stale) todo.push(...this.#say(null));
@@ -380,7 +381,7 @@ export class Saving<Lesson, Place, Point> {
   #failed(write: Write<Lesson, Place, Point>, message: string, advice: string | undefined): ToDo<Lesson, Place, Point>[] {
     // What the teacher can do about it is said only while that lesson is still the one in the window.
     if (write.lesson !== this.#lesson) return this.#say(message);
-    this.#notice = { text: advice ? `${message} ${advice}` : message, after: this.#presses, failed: { lesson: write.lesson, place: write.place } };
+    this.#notice = { text: advice ? `${message} ${advice}` : message, after: this.#presses, failed: { place: write.place } };
     return [{ do: 'notice', text: this.#notice.text }];
   }
 
