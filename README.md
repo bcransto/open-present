@@ -737,7 +737,11 @@ saved. Nor does a tab that already had the app open, and then has the lesson's l
 its address: it has been a window of the app's before, and shows the lesson as Drive has it. Any
 other lesson that another window left waits for a window opened plainly. Add-ons start once the
 window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To
-take one out for good, delete its folder and its lines in `src/addons/index.ts`. There are two
+take one out for good, delete its folder and its lines in `src/addons/index.ts`, its own tests
+in `tests/unit/addons/`, and the render tests named for it, whose names begin with the first
+word of its name. `npm run test:without-addons` does just that to a copy of the project, for
+each add-on in turn, and runs the type check and the unit tests in the copy; it does not run
+the render tests there. There are two
 add-ons so far: one for the pens of an Epson projector, which is for one classroom's setup, and
 one for lessons kept in Google Drive.
 
@@ -973,7 +977,8 @@ needs the Google Picker API turned on in that project, and an API key, also in `
 is restricted to the Picker API and to the websites `https://bcransto.github.io/*` and
 `https://docs.google.com/*`. Google's window is fetched from Google when it is first shown. To take the add-on out, delete
 `src/addons/drive-link/`, and in `src/addons/index.ts` its entry in `ADDONS` and the line that
-imports `./drive-link/listed`.
+imports `./drive-link/listed`; and its tests, `tests/unit/addons/drive-link/` and
+`tests/render/drive-*.spec.ts`.
 
 What follows is about the Epson setup only.
 
@@ -1366,7 +1371,8 @@ npm run dev
 | `npm run check`       | Type-check the app, the tests and the config files           |
 | `npm test`            | Unit tests (Vitest)                                          |
 | `npm run test:render` | Render tests against the built site (Playwright, Chromium)   |
-| `npm run test:all`    | The check and both sets of tests                             |
+| `npm run test:without-addons` | The check and unit tests, in a copy with each add-on taken out |
+| `npm run test:all`    | The check, both sets of tests, and the run without add-ons   |
 | `npm run test:linux`  | The render tests on Linux, in a container: see below         |
 | `npm run speed`       | Measure how long the app is busy on pages full of ink        |
 
@@ -2879,7 +2885,7 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   each setting and see it take effect and be kept across a reload, work the screen by the keyboard
   alone, and export a settings file and import it, a good one, one taken in part and files refused.
   The rules are held by unit tests in `tests/unit/settings/`.
-- **Settings in Google Drive tests**, in `settings-drive.spec.ts`, turn on keeping the settings in
+- **Settings in Google Drive tests**, in `drive-settings.spec.ts`, turn on keeping the settings in
   Drive in a browser whose requests to Google are answered by the tests' own Google, the one in
   `tests/helpers/fake-google.ts`, signing in by going to it and back, and see them put in a file at
   the top of My Drive, taken by a second Mac, given back a few seconds after a change, matched as a

@@ -3,6 +3,7 @@ import { join, relative, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { runAddons } from '../../../src/addons/run';
 import type * as Run from '../../../src/addons/run';
+import { withoutAddon } from '../../without-addons';
 import { settingValue, settingsRefused } from '../../../src/settings';
 import type { KeptSettings, Setting } from '../../../src/settings';
 import { CORE_SETTINGS } from '../../../src/settings/core';
@@ -440,7 +441,8 @@ describe('the tests', () => {
   const under = (folder: string): string[] =>
     readdirSync(join(top, folder), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? under(join(folder, each.name)) : /\.(ts|svelte)$/.test(each.name) ? [relative(top, join(top, folder, each.name))] : []));
 
-  // An add-on can be taken out by deleting its folder (README, Add-ons). The app's own tests must then still run.
+  // An add-on can be taken out (README, Add-ons). That the app's own code and tests then still compile and pass is held by
+  // doing it, to a copy: `tests/without-addons.ts`. This is the quick warning of the commonest way to break it.
   it('of the app itself need no add-on: only an add-on’s own tests, in its own folder, and the render tests named for it, take anything from its code', () => {
     const addons = readdirSync(join(top, 'src/addons'), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? [each.name] : []));
     const needing = under('tests').flatMap((file) =>
@@ -450,5 +452,20 @@ describe('the tests', () => {
         .map((addon) => `${file} needs ${addon}`),
     );
     expect([...new Set(needing)]).toEqual([]);
+  });
+
+  it('can have an add-on taken out of the list of add-ons, with what brings it in and the notes above each, and the others left', () => {
+    const index = readFileSync(join(top, 'src/addons/index.ts'), 'utf8');
+    const addons = readdirSync(join(top, 'src/addons'), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? [each.name] : []));
+    expect(addons.length).toBeGreaterThan(0);
+    for (const name of addons) {
+      const without = withoutAddon(index, name);
+      expect(without, name).not.toContain(`./${name}`);
+      expect(without, name).not.toContain(`'${name}'`);
+      for (const other of addons) if (other !== name) expect(without, other).toContain(`./${other}`);
+    }
+    const sample = ["import * as pens from './pens/listed';", "import { run } from './run';", 'const ADDONS = [', "  // The pens.", "  { name: pens.NAME, load: async () => (await import('./pens')).default },", "  // The other.", "  { name: 'other', load: async () => (await import('./other')).default },", '];'].join('\n');
+    expect(withoutAddon(sample, 'pens')).toBe(["", "import { run } from './run';", 'const ADDONS = [', "  // The other.", "  { name: 'other', load: async () => (await import('./other')).default },", '];'].join('\n'));
+    expect(withoutAddon(sample, 'other')).toBe(["import * as pens from './pens/listed';", "import { run } from './run';", 'const ADDONS = [', "  // The pens.", "  { name: pens.NAME, load: async () => (await import('./pens')).default },", '];'].join('\n'));
   });
 });

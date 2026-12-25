@@ -21,7 +21,8 @@
     "mcp:service": "node mcp/service-main.ts",
     "speed": "SPEED=full playwright test speed --workers=1",
     "pictures": "playwright test fixtures --update-snapshots --grep-invert \"a damaged lesson is noticed\"",
-    "test:all": "npm run check && npm run test && npm run test:render"
+    "test:without-addons": "node tests/without-addons.ts",
+    "test:all": "npm run check && npm run test && npm run test:without-addons && npm run test:render"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
