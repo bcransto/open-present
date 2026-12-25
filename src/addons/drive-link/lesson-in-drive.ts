@@ -24,7 +24,7 @@ import { fileSaid, saying, sentSaid } from './said';
 import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, saySaved } from './telling';
 import { showInAddress, signIn } from './trip';
 
-/** How long, in milliseconds, the browser is given to store the lesson before it is sent to Drive. */
+/** How long, in milliseconds, the browser is given to store the lesson, whatever is waiting for it to be stored: `#stored`. */
 const STORED_WITHIN = 5000;
 
 /** A Drive file, as Drive last said it is, and the place the session keeps the file's lesson in. */
@@ -55,6 +55,16 @@ export class LessonInDrive {
 
   constructor(given: Given) {
     this.#given = given;
+  }
+
+  /**
+   * Stores the window's lesson in the browser, and says whether it is stored. The browser is given a few
+   * seconds and no more: storage that has not answered by then has not stored the lesson, as far as anything
+   * here can count on. Every storing in this file is this one, so nothing that waits for the lesson to be
+   * stored, a save least of all, waits for ever on a browser whose storage never answers.
+   */
+  #stored(): Promise<boolean> {
+    return Promise.race([this.#given.keepLesson(), new Promise<boolean>((tooLate) => setTimeout(() => tooLate(false), STORED_WITHIN))]);
   }
 
   /** The Drive file the lesson in the window is kept in, as Drive last said it is, or `null` if the lesson is no Drive file's. */
@@ -172,8 +182,8 @@ export class LessonInDrive {
    * @returns false if the page stays, because the lesson's changes would be lost
    */
   async leaveToSignIn(driveId: string, then?: Then): Promise<boolean> {
-    const { session, tab, keepLesson } = this.#given;
-    if (session.isDirty && !(await keepLesson())) {
+    const { session, tab } = this.#given;
+    if (session.isDirty && !(await this.#stored())) {
       session.showNotice(`You need to sign in to Google, and this browser cannot hold “${session.name}” while you do. ${SAVE_AS}`);
       return false;
     }
@@ -191,14 +201,14 @@ export class LessonInDrive {
    * whose it is, so it is in the window, the file's still, when the page is back.
    */
   offerSignInAgain(driveId: string): void {
-    const { session, tab, keepLesson, addFileMenuItem } = this.#given;
+    const { session, tab, addFileMenuItem } = this.#given;
     const offered = this.#signInAgainFor !== null;
     this.#signInAgainFor = driveId;
     if (offered) return;
     addFileMenuItem({
       label: 'Sign In to Google Again',
       run: async () => {
-        if (session.isDirty && !(await keepLesson()) && !tab.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
+        if (session.isDirty && !(await this.#stored()) && !tab.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
         forgetToken(tab);
         forgetAccount(tab);
         signIn(tab, this.file?.id ?? this.#signInAgainFor!, true);
@@ -245,7 +255,7 @@ export class LessonInDrive {
    * @param mayLeave whether the page may go to Google for a new token. It may not when it has just been.
    */
   async #save(open: Open, bytes: Uint8Array, mayLeave: boolean): Promise<void> {
-    const { tab, drive, keepLesson } = this.#given;
+    const { tab, drive } = this.#given;
     // The session drops a save to a place the lesson has since been taken from. This is for anything else that asks the place to save.
     if (this.#open() !== open) throw new ElsewhereError('This lesson is no longer kept in Google Drive.', SAVE_AS);
     const { name } = open.file;
@@ -275,10 +285,9 @@ export class LessonInDrive {
     }
 
     // What is about to be sent is stored with the lesson first. If the window goes while the file is on its way,
-    // the lesson that comes back says what it sent. A browser that cannot store it sends all the same.
+    // the lesson that comes back says what it sent. A browser that cannot store it, or has not in time, sends all the same.
     open.sent = await contentHash(bytes);
-    // The storing is given a few seconds and no more, so that a browser whose storage never answers does not hold the save for ever.
-    await Promise.race([keepLesson(), new Promise((given) => setTimeout(given, STORED_WITHIN))]);
+    await this.#stored();
     const saved = await replace(open.file, bytes, token, drive);
     if (saved.kind === 'signed-out') return signedOut();
     // Answered, the save is known for what it was. Not answered, or not reached, Drive may yet have the file as it was sent.
@@ -297,8 +306,9 @@ export class LessonInDrive {
    * It never comes back from here: the page goes.
    */
   async #signInToSave(open: Open): Promise<never> {
-    const { tab, keepLesson } = this.#given;
-    if (!(await keepLesson())) {
+    const { tab } = this.#given;
+    // The save cannot be made when the page is back without the lesson there. So with the lesson not stored, the page does not go.
+    if (!(await this.#stored())) {
       throw new ElsewhereError(`You need to sign in to Google again, and this browser cannot hold “${open.file.name}” while you do.`, SAVE_AS);
     }
     forgetToken(tab);

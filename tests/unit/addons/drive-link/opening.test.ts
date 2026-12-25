@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { writeLessonFile } from '../../../../src/format';
 import { keepAccount, keepToken, keptAccount, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
@@ -335,6 +335,22 @@ describe('a lesson Drive has none of for this sign-in', () => {
     expect(all.tab.left).toEqual([]);
     expect(keptToken(all.tab)).toBe('a-token');
     expect(keptAccount(all.tab)).toBe('108');
+  });
+
+  it('signing in again asks first, when the browser has not stored a lesson with changes after five seconds, and does not wait for ever', async () => {
+    vi.useFakeTimers();
+    try {
+      const { all } = await notFound();
+      all.session.isDirty = true;
+      all.keepLesson = () => new Promise(() => {});
+      const chosen = all.items[0]!.run();
+      await vi.advanceTimersByTimeAsync(5000);
+      await chosen;
+      expect(all.tab.questions).toEqual(['“Cells” has changes that are not saved, and will be lost.\n\nSign in again?']);
+      expect(all.tab.left).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

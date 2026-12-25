@@ -800,7 +800,10 @@ never meets it.
   shared with as they are. If the file was changed in Drive after it was opened here, by a
   colleague or in another window, the teacher is asked before it is replaced. If the hour's sign-in
   has run out, the page goes to Google and back first, with the lesson's changes stored in the
-  browser meanwhile, and is then saved. That is the one time a lesson is saved without Save being
+  browser meanwhile, and is then saved. The browser is given five seconds to store them, there
+  and wherever else the add-on waits for the lesson to be stored. If it has not by then, the
+  page does not go: the teacher is told the lesson was not saved and that Save As keeps it on
+  this Mac, since a save could not be made on the way back without the lesson there. That is the one time a lesson is saved without Save being
   pressed again, and it is for the page that comes back from that trip alone. If the sign-in does
   not work, the teacher is told the lesson was not saved, nothing is left to save it later, and the
   lesson is still the Drive file's, with its changes, so that Save can be pressed again. **Save

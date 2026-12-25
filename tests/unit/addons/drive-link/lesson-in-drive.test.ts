@@ -455,6 +455,21 @@ describe('a sign-in that has run out as a lesson is saved to its Drive file', ()
     expect(takeThen(all.tab)).toBe('save-over');
   });
 
+  // A sign-in runs out every hour, so a save that must go to Google first is an ordinary one. It once waited on the browser's storage for ever.
+  it('keeps the page where it is, and says why, when the browser has not stored the lesson after five seconds: the save has failed, and does not wait for ever', async () => {
+    vi.useFakeTimers();
+    try {
+      const { all, save } = kept(answer(401));
+      all.keepLesson = () => new Promise(() => {});
+      const saving = refused(save());
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await saving).toBe(`You need to sign in to Google again, and this browser cannot hold “Cells.op” while you do. ${SAVE_AS}`);
+      expect(all.tab.left).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the page where it is, and says why, when the browser cannot hold the lesson', async () => {
     const { all, save } = kept(answer(401));
     all.canHold = false;
@@ -561,6 +576,21 @@ describe('going to Google from the File menu', () => {
     expect(all.held).toBe(1);
     expect(keptToken(all.tab)).toBeNull();
     expect(JSON.parse(new URL(all.tab.left[0]!).searchParams.get('state')!)).toEqual({ nonce: 'a-nonce', driveId: 'file-1' });
+  });
+
+  it('stays, and says why, when the browser has not stored a lesson with changes after five seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      const { all, lesson } = kept();
+      all.keepLesson = () => new Promise(() => {});
+      const going = lesson.signInThen('open');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await going).toBe(false);
+      expect(all.session.notices).toEqual([`You need to sign in to Google, and this browser cannot hold “Cells” while you do. ${SAVE_AS}`]);
+      expect(all.tab.left).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stays, and says why, when the browser cannot hold a lesson with changes', async () => {
