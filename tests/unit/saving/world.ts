@@ -105,6 +105,12 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
   let shown = kept;
   let savedAt: { lesson: Lesson; at: number } | null = saved ? { lesson, at: 0 } : null;
   let notice: string | null = null;
+  /**
+   * What the browser stores of where the lesson is kept and what it is saved as, which is what a window that
+   * is reloaded comes back with. A lesson put in the window is stored once the app's short wait is over, which
+   * here is at once. After that, what a save changes is stored only when the rule says to store it.
+   */
+  let stored = { shown, savedAt };
   const carryOut = (todo: ToDo<Lesson, Place, number>[]): void => {
     for (const each of todo) {
       if (each.do === 'ask') asked.ask(each.press, each.how);
@@ -115,6 +121,7 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
       }
       else if (each.do === 'unsaved') savedAt = null;
       else if (each.do === 'notice') notice = each.text;
+      else stored = { shown, savedAt };
     }
   };
   return {
@@ -125,20 +132,25 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
       inWindow = opened;
       shown = where;
       savedAt = isSaved ? { lesson: opened, at } : null;
+      stored = { shown, savedAt };
       carryOut(rule.on({ is: 'opened', lesson: opened, kept: where }));
     },
+    // Whether an add-on keeps the lesson is not a thing that is stored: it is so of an add-on that is on. What the lesson is saved as is.
     letGo: (place) => {
       // As the session does: it lets go only of the place the lesson is kept in.
       if (shown === place) shown = null;
+      stored = { ...stored, shown };
       carryOut(rule.on({ is: 'let-go', place }));
     },
     takeUp: (place) => {
       shown = place;
+      stored = { ...stored, shown };
       carryOut(rule.on({ is: 'taken-up', place }));
     },
     dismiss: () => carryOut(rule.on({ is: 'dismissed' })),
     reload: () => {
-      // The lesson comes back as it was stored, kept where it was, with nothing under way and nothing said.
+      // The lesson comes back as it was stored, with nothing under way and nothing said.
+      ({ shown, savedAt } = stored);
       rule = new Saving<Lesson, Place, number>(inWindow, shown);
       notice = null;
     },

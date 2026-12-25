@@ -25,7 +25,12 @@ import type { Disk, MacFile } from './this-mac';
  * (`src/storage/disk.ts`), and what stores the lesson in the browser and brings it back (`Autosaver`). What
  * stands in is the browser: its Open and Save windows, its handles to files, which are a new handle each time
  * a file is come by, so that only the browser can say two are one file, and its storage. The world is told of
- * every write by the FILE it is to, whichever handle it was made through.
+ * every write by the FILE it is to, whichever handle it was made through, and of where the lesson that was
+ * written stood, as read from the bytes.
+ *
+ * A window is reloaded with no warning, so it comes back with what was last stored. A change to the lesson is
+ * taken to have been stored, as it is after the app's short wait. What a save changes is stored only if the
+ * session has it stored at once, as the rule says: so a save whose record was not stored is found out.
  */
 
 vi.mock('../../../src/storage/autosave', async () => ({ Autosave: (await import('./this-mac')).Autosave }));
@@ -129,17 +134,23 @@ function app(keepsNew: boolean) {
       put({ lesson: { ...session.lesson, title: lesson.name, pages }, assets: new Map() }, kept, isSaved);
     };
     /**
-     * The page is loaded again. The lesson comes back from the browser's storage, with a handle to its file
-     * that is not the one the window had. An add-on that kept it takes it up again, as it starts.
+     * The page is loaded again, with no warning: nothing is stored as it goes. The lesson comes back from the
+     * browser's storage as it was last stored there, with a handle to its file that is not the one the window
+     * had. An add-on that is on takes the lesson up again, as it starts, if the lesson says it is that add-on's.
      */
     const reload = async (): Promise<void> => {
-      await autosaver.flush();
       const was = { lessonFile: { lesson: session.lesson, assets: session.assets }, elsewhere: session.elsewhere, said: session.keptElsewhere };
       await load();
       if (browser.stored === null) {
         // Nothing is stored of a lesson that is saved and in no file on this Mac. Whatever keeps it opens it again, as it is kept.
         session.open(was.lessonFile, was.elsewhere ? { elsewhere: was.elsewhere, readOnly: false } : { keptElsewhere: was.said });
-      } else if (was.elsewhere) session.keepElsewhere(was.elsewhere);
+      } else if (was.elsewhere && session.keptElsewhere && !session.file) session.keepElsewhere(placeCalled(session.keptElsewhere.where as string));
+    };
+    /** True once something has been done that the app stores after its short wait, which is taken to be over before the next thing happens. */
+    let toStore = false;
+    const storing = <Args extends unknown[]>(does: (...args: Args) => void) => (...args: Args): void => {
+      toStore = true;
+      does(...args);
     };
 
     doing = load();
@@ -148,15 +159,18 @@ function app(keepsNew: boolean) {
       press: (what) => (what === 'save' ? files.save() : what === 'save-as' ? files.saveAs() : session.saveNew()),
       choose: (token, to) => asks.get(token)!(to),
       end: (token, how) => ends.get(token)!(how),
-      open: opened,
-      letGo: (from) => session.leaveElsewhere(placeCalled(from as string)),
-      takeUp: (to) => session.keepElsewhere(placeCalled(to as string)),
+      open: storing(opened),
+      letGo: storing((from) => session.leaveElsewhere(placeCalled(from as string))),
+      takeUp: storing((to) => session.keepElsewhere(placeCalled(to as string))),
       dismiss: () => session.dismissNotice(),
       reload: () => void (doing = reload()),
-      changed: (what) => (what === 'edit' ? session.duplicatePage() : session.undo()),
+      changed: storing((what) => (what === 'edit' ? session.duplicatePage() : session.undo())),
       settled: async () => {
         await doing;
         await new Promise((turn) => setImmediate(turn));
+        // What a save changes is stored only as the rule of saving says to store it: `Session.whenSaved`.
+        if (toStore) await autosaver.flush();
+        toStore = false;
       },
       get kept() {
         return session.file ? fileOf(session.file).name : (session.elsewhere?.name ?? null);
@@ -189,5 +203,44 @@ describe('the app’s own saving, played at random in the world the rule of savi
   it('keeps it through: a lesson that came back with its file as the window was reloaded, saved with Save As to that same file, and with Save while that is still being written', async () => {
     const steps: Step[] = [{ a: 'open', kept: 0, saved: true }, { a: 'edit' }, { a: 'reload', lands: false }, { a: 'save-as' }, { a: 'choose', which: 0, place: 0 }, { a: 'edit' }, { a: 'save' }, { a: 'end', which: 0, worked: true }, { a: 'end', which: 0, worked: true }];
     expect(await play(steps, app(false))).toBeNull();
+  });
+});
+
+describe('the Save window, as the File menu asks for it', () => {
+  /** A window whose Save window does this, or that has none. */
+  const windowWith = (showSaveFilePicker?: (options: object) => Promise<FileSystemFileHandle>): { session: Session; files: Files } => {
+    vi.stubGlobal('window', { showSaveFilePicker });
+    const session = new Session({ measureText, settings: new Settings(CORE_SETTINGS, () => ({ getItem: () => null, setItem: () => {}, removeItem: () => {} })) });
+    return { session, files: new Files(session, new FilesOnThisMac()) };
+  };
+  const soon = (): Promise<void> => new Promise((turn) => setImmediate(turn));
+
+  it('offers the lesson’s name as the file’s; closed without a choice, it saves nothing and says nothing, and the next Save asks again', async () => {
+    const shown: object[] = [];
+    const { session, files } = windowWith((options) => (shown.push(options), Promise.reject(new DOMException('The user aborted a request.', 'AbortError'))));
+    files.save();
+    await soon();
+    expect(shown).toMatchObject([{ suggestedName: 'Untitled Lesson.op', startIn: 'documents' }]);
+    expect([session.notice, session.isDirty, session.file]).toEqual([null, false, null]);
+    files.saveAs();
+    await soon();
+    expect(shown).toHaveLength(2);
+  });
+
+  it('that could not be shown is said, and nothing is saved', async () => {
+    const { session, files } = windowWith(() => Promise.reject(new TypeError('The window could not be shown.')));
+    const logged = console.error;
+    console.error = () => {};
+    files.saveAs();
+    await soon();
+    console.error = logged;
+    expect([session.notice, session.file]).toEqual(['This lesson could not be saved.', null]);
+  });
+
+  it('in a browser that has none says that Google Chrome is needed', async () => {
+    const { session, files } = windowWith();
+    files.save();
+    await soon();
+    expect(session.notice).toBe('Opening and saving lesson files needs Google Chrome.');
   });
 });

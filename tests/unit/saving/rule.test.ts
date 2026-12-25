@@ -46,6 +46,8 @@ describe('the rule of saving', () => {
     ['two questions of where to save, answered the later first: both are made, and the lesson is kept where the later press chose', [edit, save, save, { a: 'choose', which: 1, place: 0 }, { a: 'choose', which: 0, place: 1 }, ends, ends]],
     ['Save As under way, Save As pressed again, Save, and that second Save window closed: the Save is made, into the file the lesson was on its way to', [edit, ...saveAs(0), { a: 'save-as' }, edit, save, { a: 'choose', which: 0, place: 'closed' }, ends, ends]],
     ['a question of where to save that is answered a second time is not a second save', [edit, ...saveAs(0), { a: 'choose-again', which: 0, place: 1 }, ends, { a: 'choose-again', which: 0, place: 1 }]],
+    // What a window that is reloaded comes back with is what was stored, so what a save changes is stored as it is taken in.
+    ['a lesson taken up again in a place that the lesson before it was written to meanwhile is not saved, and is not saved when the window is reloaded either', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'open', kept: 2, saved: true }, { a: 'let-go' }, ends, { a: 'take-up' }, { a: 'reload', lands: false }]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
   }

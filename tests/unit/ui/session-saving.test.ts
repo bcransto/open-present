@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readLessonFile } from '../../../src/format';
+import { addObject } from '../../../src/model';
 import { CORE_SETTINGS } from '../../../src/settings/core';
 import type { FileOnThisMac } from '../../../src/storage/disk';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
@@ -101,6 +102,21 @@ describe('a save, as the session carries it out', () => {
     await soon();
     expect(window.isDirty).toBe(true);
     expect(window.file).toBe(disk.choose);
+  });
+
+  it('that worked leaves what is selected selected, and the page in view in view', async () => {
+    const window = session();
+    const disk = hands(window);
+    window.duplicatePage();
+    const pageId = window.lesson.pages[window.pageIndex]!.id;
+    window.run(addObject(pageId, { id: 'o1', type: 'text', layer: 'middle', z: 1, x: 10, y: 20, width: 200, text: 'Cells', fontSize: 14, bold: false, italic: false, align: 'left', color: '#000000' }));
+    window.select(['o1']);
+    disk.choose = file('Cells.op');
+    window.save();
+    await soon();
+    disk.writes[0]!.works();
+    await soon();
+    expect([window.isDirty, window.selection, window.pageIndex]).toEqual([false, ['o1'], 1]);
   });
 
   it('that failed leaves the lesson as it was, name and all, and tells the teacher in the error’s own words with what they can do', async () => {
