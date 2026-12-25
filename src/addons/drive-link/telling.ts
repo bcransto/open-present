@@ -35,12 +35,16 @@ export const OUT_OF_TRASH = `choose File > ${SAVE_TO_DRIVE} to keep this lesson 
  */
 export function saySaved(session: WindowLesson, fileName: string, folder?: string): void {
   const saved = folder === undefined ? `“${fileName}” is saved in Google Drive` : `“${fileName}” is saved in Google Drive, in “${folder}”,`;
-  session.showNotice(session.isDirty ? `${saved} as it was when you pressed Save. What has changed since is not saved yet.` : `${saved.replace(/,$/, '')}.`);
+  session.showNotice(session.isDirty ? `${saved} as it was when you pressed Save. What has changed since is not saved yet.` : `${saved.replace(/,$/, '')}.`, 'a save');
 }
 
-/** Tells the teacher of something that went wrong with Google's window, or with what followed it. */
-export function say(session: WindowLesson, error: unknown, otherwise: string): void {
+/**
+ * Tells the teacher of something that went wrong with Google's window, or with what followed it.
+ *
+ * @param about `'a save'` when what went wrong was a save of the lesson
+ */
+export function say(session: WindowLesson, error: unknown, otherwise: string, about?: 'a save'): void {
   const known = error instanceof PickerError || error instanceof ElsewhereError;
   if (!known) console.error(error);
-  session.showNotice(known ? (error as Error).message : otherwise);
+  session.showNotice(known ? (error as Error).message : otherwise, about);
 }

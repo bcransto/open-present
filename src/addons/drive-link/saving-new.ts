@@ -32,19 +32,23 @@ export async function saveAsNew(given: Given, lesson: LessonInDrive): Promise<vo
 
     const saving = session.toSaveAs(name, pressed);
     if (!saving) return;
-    session.showNotice(`Saving “${name}” to Google Drive…`);
+    session.showNotice(`Saving “${name}” to Google Drive…`, 'a save');
     const made = await create(name, folder.id, saving.bytes, token, drive);
-    if (stopped()) return;
-    if (made.kind === 'signed-out') return void (await lesson.signInThen('save'));
+    // Turned off meanwhile, the add-on sends the page nowhere. It still says how the save ended, since it said one was under way.
+    if (made.kind === 'signed-out' && !stopped()) return void (await lesson.signInThen('save'));
     if (made.kind !== 'saved') {
-      const why = made.kind === 'failed' ? made.message : 'Drive has no such folder for you now.';
+      const why = made.kind === 'failed' ? made.message : made.kind === 'signed-out' ? 'Drive would not take the sign-in.' : 'Drive has no such folder for you now.';
       throw new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why} ${SAVE_AS}`);
     }
-    // The file is the lesson's that was written. Another lesson that is in the window by now is not given it, nor told of it.
-    if (!session.keepSavedElsewhere(saving.written, lesson.keptIn(made.file))) return;
+    // The file is the lesson's that was written. If another lesson is in the window by now, or the teacher has since saved this one
+    // somewhere else, or the add-on was turned off, the lesson is not given the file, and the teacher is told that the file was made.
+    if (stopped() || !session.keepSavedElsewhere(saving.written, lesson.keptIn(made.file))) {
+      session.showNotice(`“${made.file.name}” is in Google Drive, in “${folder.name}”, as it was when you pressed Save. The lesson in this window is not kept there.`, 'a save');
+      return;
+    }
     showInAddress(tab, made.file.id);
     saySaved(session, made.file.name, folder.name);
   } catch (error) {
-    say(session, error, 'The lesson could not be saved to Google Drive.');
+    say(session, error, 'The lesson could not be saved to Google Drive.', 'a save');
   }
 }

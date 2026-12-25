@@ -379,6 +379,37 @@ describe('a save, which is of the lesson and to the place that Save was pressed 
   });
 });
 
+describe('a notice that says how a save went', () => {
+  it('is taken away by the next save of the lesson that is recorded, and a notice of anything else is left', () => {
+    const window = session();
+    const there = file('Cells.op');
+    window.showNotice('“Cells.op” could not be saved.', 'a save');
+    window.markSaved(there, window.toSaveAs('Cells.op', window.pressSave())!.written);
+    expect(window.notice).toBeNull();
+
+    window.showNotice('What is on the clipboard cannot be pasted.');
+    window.markSaved(there, window.toSaveAs('Cells.op', window.pressSave())!.written);
+    expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
+  });
+
+  it('that was replaced by a notice of something else does not make that one go at the next save', () => {
+    const window = session();
+    window.showNotice('“Cells.op” could not be saved.', 'a save');
+    window.showNotice('What is on the clipboard cannot be pasted.');
+    window.markSaved(file('Cells.op'), window.toSaveAs('Cells.op', window.pressSave())!.written);
+    expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
+  });
+
+  it('is left by a save that is not recorded, as one of another lesson is not', () => {
+    const window = session();
+    const saving = window.toSaveAs('First.op', window.pressSave())!;
+    window.open({ lesson: { ...window.lesson, title: 'Second' }, assets: new Map() }, { unsaved: true });
+    window.showNotice('“Second.op” could not be saved.', 'a save');
+    window.markSaved(file('First.op'), saving.written);
+    expect(window.notice).toBe('“Second.op” could not be saved.');
+  });
+});
+
 describe('a lesson that another window left behind', () => {
   it('is known for one while it is the lesson in the window, and no longer once another lesson is', () => {
     const window = session();

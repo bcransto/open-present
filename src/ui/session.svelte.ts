@@ -108,6 +108,8 @@ export class Session implements Workspace {
   /** The ids of the lesson's pages, in order, when last looked at. What a change did to them says which page to show. */
   #pageIds: readonly string[] = ['p1'];
   #notice = $state<string | null>(null);
+  /** Whether the notice says how a save went, which the next save recorded makes untrue: see `showNotice`. */
+  #noticeIsOfASave = false;
   /** The file on disk the lesson is saved as, once it has been saved or opened. */
   #file = $state.raw<FileSystemFileHandle | null>(null);
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
@@ -237,7 +239,7 @@ export class Session implements Workspace {
     this.#pageId = this.#pageIds[Math.min(Math.max(0, source.pageIndex ?? 0), this.#pageIds.length - 1)]!;
     this.#selection = [];
     this.#coverEdge = COVERS_ALL;
-    this.#notice = null;
+    this.#tell(null);
     // Every lesson opens with its page fitted. The zoom is no part of a lesson, and is kept nowhere.
     this.#zoom = FITTED;
     this.#revision++;
@@ -326,14 +328,14 @@ export class Session implements Workspace {
   /** True for a lesson that cannot be changed, which the teacher is then told: one saved by a newer version of the app. */
   refusesChange(): boolean {
     if (!this.#doc.readOnly) return false;
-    this.#notice = 'This lesson was saved by a newer version of OpenPresent. It is open read-only.';
+    this.#tell('This lesson was saved by a newer version of OpenPresent. It is open read-only.');
     return true;
   }
 
   /** True for a lesson this version cannot save, which the teacher is then told. Asked before the teacher is asked where to save it. */
   refusesSaving(): boolean {
     if (!this.#doc.readOnly) return false;
-    this.#notice = 'This lesson was saved by a newer version of OpenPresent, and this version cannot save it.';
+    this.#tell('This lesson was saved by a newer version of OpenPresent, and this version cannot save it.');
     return true;
   }
 
@@ -477,6 +479,8 @@ export class Session implements Workspace {
   #savedAs(fileName: string, written: Written): void {
     this.#doc.retitle(titleFromFileName(fileName));
     this.#doc.markSaved(written.at);
+    // What was said of an earlier save, or of this one while it was on its way, is no longer so.
+    if (this.#noticeIsOfASave) this.#tell(null);
     this.#whenSaved?.();
   }
 
@@ -518,7 +522,7 @@ export class Session implements Workspace {
       // The lesson refused the change and is as it was, for example a page
       // typed a size no page can be. Say why, and carry on.
       if (!(error instanceof CommandError)) throw error;
-      this.#notice = error.message;
+      this.#tell(error.message);
       return false;
     }
   }
@@ -934,7 +938,7 @@ export class Session implements Workspace {
     const read = parseClip(text);
     if (!read.ok) {
       if (read.why === 'too-new') {
-        this.#notice = 'What is on the clipboard was copied in a newer version of OpenPresent. This version cannot paste it.';
+        this.#tell('What is on the clipboard was copied in a newer version of OpenPresent. This version cannot paste it.');
       }
       return;
     }
@@ -1429,12 +1433,22 @@ export class Session implements Workspace {
     return this.#notice;
   }
 
-  showNotice(message: string): void {
-    this.#notice = message;
+  /**
+   * @param about `'a save'` for a notice that says how a save of the lesson went, or is going. The next save of
+   *   the lesson that is recorded makes such a notice untrue, and takes it away: a lesson that is saved is not
+   *   left beside a notice that it was not, or that only some of it was.
+   */
+  showNotice(message: string, about?: 'a save'): void {
+    this.#tell(message, about === 'a save');
   }
 
   dismissNotice(): void {
-    this.#notice = null;
+    this.#tell(null);
+  }
+
+  #tell(message: string | null, ofASave = false): void {
+    this.#notice = message;
+    this.#noticeIsOfASave = message !== null && ofASave;
   }
 
   #listen(): () => void {

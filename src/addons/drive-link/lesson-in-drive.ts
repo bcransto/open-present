@@ -215,7 +215,7 @@ export class LessonInDrive {
         saySaved(session, open.file.name);
       } catch (error) {
         if (!(error instanceof ElsewhereError)) console.error(error);
-        session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`);
+        session.showNotice(error instanceof ElsewhereError ? error.message : `“${open.file.name}” could not be saved to Google Drive.`, 'a save');
       }
     });
   }

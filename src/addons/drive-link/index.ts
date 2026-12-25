@@ -102,7 +102,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   } else if (returned.kind === 'refused') {
     if (returned.driveId) lesson.offerSignInAgain(returned.driveId);
     const unsaved = then === 'save-over' && has(returned.driveId) ? lesson.file!.name : null;
-    session.showNotice(`You were not signed in to Google (${returned.error}), so ${unsaved === null ? 'Google Drive cannot be used.' : notSavedYet(unsaved)}`);
+    session.showNotice(`You were not signed in to Google (${returned.error}), so ${unsaved === null ? 'Google Drive cannot be used.' : notSavedYet(unsaved)}`, unsaved === null ? undefined : 'a save');
   } else if (asked) {
     if (asked.kind === 'file') {
       // Drive says who chose the file, so that Google signs in that account where there are several.

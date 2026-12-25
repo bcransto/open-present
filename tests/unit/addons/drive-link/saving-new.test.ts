@@ -110,7 +110,7 @@ describe('a lesson saved as a new file in Drive', () => {
 });
 
 describe('another lesson put in the window while a lesson is saved as a new file', () => {
-  it('is not given the file, nor said to be saved, nor is the file’s link put in the address', async () => {
+  it('is not given the file, nor is the file’s link put in the address, and the teacher is told the file was made', async () => {
     const drive = driveSaying(...made());
     const all = given((url, init) => {
       // As the file itself is sent, the teacher starts a new lesson and types in it.
@@ -130,7 +130,8 @@ describe('another lesson put in the window while a lesson is saved as a new file
     expect(all.session.isDirty).toBe(true);
     expect(all.session.done).toEqual(['ready Plants.op']);
     expect(all.tab.at.search).toBe('');
-    expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…']);
+    // The teacher is told that the file was made, and is not left with a notice that it is still being saved.
+    expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', '“Plants.op” is in Google Drive, in “Science”, as it was when you pressed Save. The lesson in this window is not kept there.']);
   });
 });
 
@@ -147,7 +148,7 @@ describe('the add-on turned off while a lesson is saved as a new file', () => {
     expect(all.session.notices).toEqual([]);
   });
 
-  it('while Drive makes the file, does not make the window’s lesson that file’s, nor say it is saved', async () => {
+  it('while Drive makes the file, does not make the window’s lesson that file’s, and says the file was made', async () => {
     const { all, save, offAt } = signedIn(...made());
     offAt(2);
     await save();
@@ -155,14 +156,16 @@ describe('the add-on turned off while a lesson is saved as a new file', () => {
     expect(all.session.done).toEqual(['ready Plants.op']);
     expect(fileKept(all)).toBeNull();
     expect(all.tab.at.search).toBe('');
-    expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…']);
+    // The teacher is told that the file was made, and is not left with a notice that it is still being saved.
+    expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', '“Plants.op” is in Google Drive, in “Science”, as it was when you pressed Save. The lesson in this window is not kept there.']);
   });
 
-  it('as Drive turns the token down, keeps the token and sends the page nowhere', async () => {
+  it('as Drive turns the token down, keeps the token, sends the page nowhere, and says the save failed', async () => {
     const { all, save, offAt } = signedIn(answer(401));
     offAt(1);
     await save();
     expect(keptToken(all.tab)).toBe('a-token');
     expect(all.tab.left).toEqual([]);
+    expect(all.session.notices.at(-1)).toBe(`“Plants.op” could not be saved to Google Drive: Drive would not take the sign-in. ${SAVE_AS}`);
   });
 });

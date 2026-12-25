@@ -44,6 +44,8 @@ const NOT_FOUND =
 const NO_LONGER = `“Cells.op” is no longer in Google Drive, or you may no longer open it. If you signed in with an account other than your school one, choose File > Sign In to Google Again. ${SAVE_AS}`;
 /** What the teacher is told of a lesson kept nowhere, when a lesson a link asked for is not opened over it. */
 const KEPT_NOWHERE = 'The lesson in this window is kept nowhere yet: Save will keep it as a new file. ';
+/** What the teacher is told when a file was made in Drive for a lesson that is not then kept in it. */
+const NOT_KEPT = (name: string): string => `“${name}” is in Google Drive, in “Science”, as it was when you pressed Save. The lesson in this window is not kept there.`;
 const CANNOT_SAVE = 'This lesson was saved by a newer version of OpenPresent, and this version cannot save it.';
 
 const notice = (page: Page) => page.getByRole('alert').locator('span');
@@ -676,6 +678,8 @@ test.describe('Save on a lesson opened from Google Drive', () => {
     await expect(lessonState(page)).toHaveCount(0);
     expect(asked.asked).toHaveLength(2);
     expect(wordsIn(versions(id)[2]!)).toEqual(['Kinetic energy', 'Mine']);
+    // It is saved now, and is no longer said not to be.
+    await expect(notice(page)).toHaveCount(0);
 
     // What was saved is what is told from someone else's saving after it.
     await addText(page, 200, 400, 'More');
@@ -984,10 +988,31 @@ test.describe('a save to Drive that takes a while', () => {
     await expect(lessonName(page)).toHaveText('OnMac');
     expect(search(page)).toBe('');
     await expect(lessonState(page)).toHaveCount(0);
+    // The teacher is told that the file was made in Drive, and is not left with a notice that it is still being saved.
+    await expect(notice(page)).toHaveText(NOT_KEPT('Second.op'));
     // The file made in Drive is there, as it was sent. The lesson is not its.
     expect(versions(google.named('Second.op', science)[0]!.id).map(wordsIn)).toEqual([['One']]);
     await addText(page, 200, 500, 'Three');
     await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.fileName, copy.elsewhere])).toEqual([['OnMac.op', null]]);
+  });
+
+  test('as a new file, of a lesson changed meanwhile, is said to be saved as it was, and no longer once the next Save has saved all of it', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await fileMenu(page, 'New Lesson');
+    await addText(page, 200, 300, 'One');
+    asked.answers.push('Second');
+    google.misbehave('upload', { slow: 1500 });
+    await page.keyboard.press('Meta+s');
+    await expect.poll(() => google.count('upload')).toBe(1);
+    await addText(page, 200, 400, 'Two');
+    await expect(notice(page)).toHaveText('“Second.op” is saved in Google Drive, in “Science”, as it was when you pressed Save. What has changed since is not saved yet.', { timeout: 10_000 });
+    await expect(lessonState(page)).toHaveText('Edited');
+
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
   });
 
   test('as a new file does nothing to another lesson that is in the window by the time Drive answers: it is not called by the file’s name, nor saved over it', async ({ page }) => {
@@ -1042,6 +1067,8 @@ test.describe('a save to Drive that Drive never answers', () => {
     await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Google Drive did not answer in time. Save can be pressed again. ${SAVE_AS}`, { timeout: 10_000 });
     // The save that waited was then made, and Drive took it.
     await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
+    // It is saved now, and is no longer said to have failed.
+    await expect(notice(page)).toHaveCount(0);
     expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'One']]);
     expect(asked.asked).toEqual([]);
   });
@@ -2017,6 +2044,8 @@ test.describe('the Google Drive add-on turned off while Drive is answering', () 
     // The file is in Drive, and the window's lesson is not said to be saved, nor to be that file's.
     await expect(lessonState(page)).toHaveText('Edited');
     expect(search(page)).toBe('');
+    // The teacher is told that the file was made, and is not left with a notice that it is still being saved.
+    await expect(notice(page)).toHaveText(NOT_KEPT('Forces.op'));
   });
 });
 

@@ -25,7 +25,7 @@ export interface WindowLesson {
   /** True if the lesson is one another window, now gone, left behind, which this window took up as it opened. */
   readonly leftByAnotherWindow: boolean;
   readonly keepNew: KeepNew | null;
-  showNotice(message: string): void;
+  showNotice(message: string, about?: 'a save'): void;
   dismissNotice(): void;
   open(file: LessonFile, source: { elsewhere: Elsewhere; readOnly: boolean }): void;
   keepElsewhere(elsewhere: Elsewhere): void;
