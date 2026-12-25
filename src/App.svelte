@@ -62,6 +62,8 @@
   const files = new Files(session);
   const pictures = new Pictures(session);
   const autosaver = new Autosaver(session);
+  // A save is not done until what the browser stores of the lesson says so too. It is not left to the usual short wait.
+  session.whenSaved(() => void autosaver.flush());
   const library = new Library(session);
   // The library takes the place of the layers while it is open, so that neither crowds the other.
   let libraryOpen = $state(false);

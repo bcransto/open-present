@@ -259,6 +259,28 @@ test.describe('saving', () => {
   });
 });
 
+test.describe('a window reloaded straight after a save to this Mac', () => {
+  test('after the first save of a lesson, has the lesson as its file’s, by the file’s name, with nothing marked as changed', async ({ page }) => {
+    await addText(page, 200, 150, 'One');
+    // Stored with its changes and no file, as it is a moment after they are made.
+    await expect.poll(async () => (await storedCopies(page)).map((copy) => [copy.dirty, copy.fileName])).toEqual([[true, null]]);
+    await setDisk(page, { saveAs: 'Energy.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await page.reload();
+
+    await expect(boxes(page)).toHaveText('One');
+    await expect(lessonName(page)).toHaveText('Energy');
+    await expect(lessonState(page)).toHaveCount(0);
+    // Save goes to that file, and asks for none.
+    await addText(page, 200, 300, 'Two');
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(wordsIn((await readDiskFile(page, 'Energy.op'))!)).toEqual(['One', 'Two']);
+    expect(await diskCalls(page)).toEqual([]);
+  });
+});
+
 test.describe('a save to this Mac that takes a while', () => {
   /** Makes every write to a file take a second and a half to finish, as to a slow disk, and counts those begun. */
   async function slowDisk(page: Page): Promise<() => Promise<number>> {

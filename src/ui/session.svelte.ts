@@ -106,6 +106,7 @@ export class Session implements Workspace {
   #file = $state.raw<FileSystemFileHandle | null>(null);
   /** Where the lesson is kept instead of in a file, if an add-on opened it from a place of its own. */
   #elsewhere = $state.raw<Elsewhere | null>(null);
+  #whenSaved: (() => void) | null = null;
   /** What a lesson that no add-on has taken up says of where it is kept: see `keptElsewhere`. */
   #saidKeptElsewhere: KeptElsewhere | null = null;
   /** An add-on's way of keeping a lesson that is kept nowhere yet, if one has offered it. */
@@ -370,6 +371,16 @@ export class Session implements Workspace {
   #savedAs(fileName: string, written: Written): void {
     this.#doc.retitle(titleFromFileName(fileName));
     this.#doc.markSaved(written.at);
+    this.#whenSaved?.();
+  }
+
+  /**
+   * Has something done each time a save of the lesson is recorded, as part of recording it. The app stores the
+   * lesson in the browser then, at once: what was stored before says the lesson has changes, and may say an
+   * older file or an older version of it, and a window reloaded a moment after a save must not find that.
+   */
+  whenSaved(listener: () => void): void {
+    this.#whenSaved = listener;
   }
 
   /** Read this in an effect to run it again whenever the lesson changes. */

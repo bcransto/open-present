@@ -761,6 +761,34 @@ test.describe('a lesson whose file is in the trash in Google Drive', () => {
   });
 });
 
+test.describe('a window reloaded straight after a save to Drive', () => {
+  for (const wait of [0, 300]) {
+    test(`${wait} milliseconds after, has the lesson as it was saved: not Edited, and the next Save asks nothing about a change in Drive`, async ({ page }) => {
+      const id = inDrive('Cells.op');
+      const asked = questions(page);
+      await openLinked(page, id);
+      await addText(page, 200, 300, 'One');
+      // Stored with its changes, as it is a moment after they are made, before it is saved.
+      await changesStored(page);
+      await page.keyboard.press('Meta+s');
+      await expect(lessonState(page)).toHaveCount(0);
+      if (wait > 0) await page.waitForTimeout(wait);
+      await page.reload();
+
+      await expect(boxes(page)).toHaveText(['Kinetic energy', 'One']);
+      await expect.poll(() => fileMenuHas(page, 'Save to Google Drive…')).toBe(true);
+      await expect(lessonName(page)).toHaveText('Cells');
+      await expect(notice(page)).toHaveCount(0);
+      await expect(lessonState(page)).toHaveCount(0);
+      await addText(page, 200, 400, 'Two');
+      await page.keyboard.press('Meta+s');
+      await expect(lessonState(page)).toHaveCount(0);
+      expect(asked.asked).toEqual([]);
+      expect(wordsIn(versions(id).at(-1)!)).toEqual(['Kinetic energy', 'One', 'Two']);
+    });
+  }
+});
+
 test.describe('a save to Drive that takes a while', () => {
   test('marks as saved what it sent, and no more: words typed meanwhile are still Edited, still stored, and are in the next save', async ({ page }) => {
     const id = inDrive('Cells.op');
