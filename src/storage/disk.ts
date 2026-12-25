@@ -146,14 +146,23 @@ export async function readFile(handle: FileOnThisMac): Promise<Uint8Array> {
   }
 }
 
+/** How long a write to a file may take, in milliseconds, before the teacher is told that it is taking long. */
+export const SLOW_AFTER = 10_000;
+
 /**
  * Replaces a file's contents. Chrome writes to a temporary file and swaps it
  * in at the end, so a failed save leaves the old file as it was.
  *
  * After Chrome has been restarted it asks the teacher to allow changes to the
  * file again. That question can only be asked in response to a click or a key.
+ *
+ * The write is given no time limit: one that was given up could still land, and the file would then hold what
+ * nothing knows of. A disk that does not answer is said instead.
+ *
+ * @param slow called once if the write has not ended after `SLOW_AFTER`, with words for the teacher: what is
+ *   happening, and what they can do meanwhile. The time Chrome's question is open for is not counted.
  */
-export async function writeFile(handle: FileOnThisMac, bytes: Uint8Array): Promise<void> {
+export async function writeFile(handle: FileOnThisMac, bytes: Uint8Array, slow: (message: string, advice: string) => void): Promise<void> {
   const guarded = handle as FileOnThisMac & WithPermission;
   if (guarded.queryPermission && (await guarded.queryPermission({ mode: 'readwrite' })) !== 'granted') {
     const answer = await guarded.requestPermission?.({ mode: 'readwrite' });
@@ -163,6 +172,7 @@ export async function writeFile(handle: FileOnThisMac, bytes: Uint8Array): Promi
   }
 
   let writable: FileSystemWritableFileStream | undefined;
+  const long = setTimeout(() => slow(`“${handle.name}” is taking a long time to save.`, 'Save As saves the lesson somewhere else meanwhile.'), SLOW_AFTER);
   try {
     writable = await handle.createWritable();
     await writable.write(bytes as Uint8Array<ArrayBuffer>);
@@ -170,6 +180,8 @@ export async function writeFile(handle: FileOnThisMac, bytes: Uint8Array): Promi
   } catch (error) {
     await writable?.abort().catch(() => {});
     throw new DiskError(`“${handle.name}” could not be saved.`, { cause: error, advice: 'Use Save As to save a copy somewhere else.' });
+  } finally {
+    clearTimeout(long);
   }
 }
 

@@ -39,14 +39,14 @@ interface Held<T> {
 const forTeacher = (message: string, advice: string): Error => Object.assign(new Error(message), { advice });
 
 /** The File menu's hands, stood in for: the Save window chooses what the test says, and every write waits to be ended. */
-function hands(window: Session): { choose: FileOnThisMac | null; asked: number; writes: Array<Held<void> & { to: FileOnThisMac }> } {
-  const disk = { choose: null as FileOnThisMac | null, asked: 0, writes: [] as Array<Held<void> & { to: FileOnThisMac }> };
+function hands(window: Session): { choose: FileOnThisMac | null; asked: number; writes: Array<Held<void> & { to: FileOnThisMac; slow(message: string, advice: string): void }> } {
+  const disk = { choose: null as FileOnThisMac | null, asked: 0, writes: [] as Array<Held<void> & { to: FileOnThisMac; slow(message: string, advice: string): void }> };
   window.saveFilesWith({
     where: async () => {
       disk.asked += 1;
       return disk.choose;
     },
-    write: (to, bytes) => new Promise((works, fails) => disk.writes.push({ to, bytes, works, fails })),
+    write: (to, bytes, slow) => new Promise((works, fails) => disk.writes.push({ to, bytes, slow, works, fails })),
   });
   return disk;
 }
@@ -144,6 +144,19 @@ describe('a save, as the session carries it out', () => {
     await soon();
     console.error = logged;
     expect(window.notice).toBe('“Cells.op” could not be saved.');
+  });
+
+  it('that whatever writes the file says is taking long is said to the teacher, and no longer once it has ended', async () => {
+    const window = session();
+    const disk = hands(window);
+    disk.choose = file('Cells.op');
+    window.save();
+    await soon();
+    disk.writes[0]!.slow('“Cells.op” is taking a long time to save.', 'Save As saves the lesson somewhere else meanwhile.');
+    expect(window.notice).toBe('“Cells.op” is taking a long time to save. Save As saves the lesson somewhere else meanwhile.');
+    disk.writes[0]!.works();
+    await soon();
+    expect([window.notice, window.isDirty]).toEqual([null, false]);
   });
 
   it('is not made, nor asked a place for, of a lesson this version cannot save, and the teacher is told why', async () => {

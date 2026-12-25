@@ -777,7 +777,12 @@ never meets it.
   still marked Edited when it is done. Words in a text box that is being typed in are taken into
   the lesson when Save is pressed, and the box is closed then; a box begun after that is not
   closed by a save that waited. Save on a lesson that is kept nowhere, and is still being written
-  to the first place chosen for it, goes into that place and asks nothing more. If another lesson
+  to the first place chosen for it, goes into that place and asks nothing more. While the
+  question of where to save it is still open, each Save asks for itself, so a window that never
+  answers holds no later Save up. A write to a file on this Mac is given no time limit, since
+  one that was given up could still land. If it has not ended after ten seconds the teacher is
+  told it is taking long, and that Save As saves the lesson somewhere else meanwhile; that
+  notice goes when the write ends. If another lesson
   is in the window by the time a save's turn comes, that save is dropped: the new lesson is never
   written over the old one's file, nor called by its name. A Save that waits for the place the
   lesson was kept in is dropped once a later Save As has worked; if that Save As fails or is

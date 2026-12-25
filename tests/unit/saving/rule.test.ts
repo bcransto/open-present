@@ -48,6 +48,9 @@ describe('the rule of saving', () => {
     ['a question of where to save that is answered a second time is not a second save', [edit, ...saveAs(0), { a: 'choose-again', which: 0, place: 1 }, ends, { a: 'choose-again', which: 0, place: 1 }]],
     // What a window that is reloaded comes back with is what was stored, so what a save changes is stored as it is taken in.
     ['a lesson taken up again in a place that the lesson before it was written to meanwhile is not saved, and is not saved when the window is reloaded either', [{ a: 'open', kept: 2, saved: true }, edit, save, { a: 'open', kept: 2, saved: true }, { a: 'let-go' }, ends, { a: 'take-up' }, { a: 'reload', lands: false }]],
+    // The owner's decision: a write to a file on this Mac has no time limit. The teacher is not left in silence by one that does not end.
+    ['Save, Save, Save As elsewhere that works, Save As back, with the first write never ending: it is said to be taking long, the turn is held, and the word goes when it ends', [{ a: 'open', kept: 0, saved: true }, edit, save, edit, save, ...saveAs(1), { a: 'end', which: 1, worked: true }, ...saveAs(0), { a: 'wait' }, { a: 'wait' }, ends, ends]],
+    ['a write said to be taking long, of a lesson that has since left the window, is said without what could be done with that lesson, and a notice that replaced it is left when the write ends', [{ a: 'open', kept: 0, saved: true }, edit, save, { a: 'open', kept: 1, saved: true }, { a: 'wait' }, edit, save, { a: 'end', which: 1, worked: false }, ends]],
   ] as Array<[string, Step[]]>) {
     it(`keeps its contract through: ${what}`, async () => expect(await play(steps)).toBeNull());
   }
@@ -92,6 +95,15 @@ describe('what the rule of saving says is to be done', () => {
     // Made, and the lesson is not kept there: the later choice stands.
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([{ do: 'store' }]);
     expect(rule.on({ is: 'pressed', what: 'save', at: 0 })).toEqual([{ do: 'write', write: 4, place: 'A.op', lesson: 'Cells' }]);
+  });
+
+  it('for a write that is taking long: say so, with what can be done meanwhile; and when it ends, say so no longer, before anything else', () => {
+    const rule = new Saving<string, string, number>('Cells', 'A.op');
+    rule.on({ is: 'pressed', what: 'save', at: 0 });
+    expect(rule.on({ is: 'slow', write: 1, message: 'It is taking long.', advice: 'Use Save As.' })).toEqual([{ do: 'notice', text: 'It is taking long. Use Save As.' }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'notice', text: null }, { do: 'saved', place: 'A.op', at: 0 }, { do: 'store' }]);
+    // Of a write that is not under way, nothing.
+    expect(rule.on({ is: 'slow', write: 1, message: 'It is taking long.' })).toEqual([]);
   });
 
   it('for a lesson opened from a place this window once wrote another lesson to, then let go and taken up there: nothing, since the lesson is as it was opened', () => {

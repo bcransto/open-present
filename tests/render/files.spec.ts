@@ -593,6 +593,30 @@ test.describe('a save to this Mac that takes a while', () => {
     };
   }
 
+  // A write to a file on this Mac is given no time limit: one that was given up could still land. The teacher is not left in silence by it.
+  test('that does not end is said to be taking long after ten seconds, while Save As to another file still works, and is said so no longer once it ends', async ({ page }) => {
+    await addText(page, 200, 150, 'One');
+    await setDisk(page, { saveAs: 'X.op' });
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    await addText(page, 200, 300, 'Two');
+    const held = await holdNextWrite(page);
+    await page.keyboard.press('Meta+s');
+    await page.waitForTimeout(8000);
+    await expect(notice(page)).toHaveCount(0);
+    await expect(notice(page)).toContainText('“X.op” is taking a long time to save. Save As saves the lesson somewhere else meanwhile.', { timeout: 5000 });
+
+    await setDisk(page, { saveAs: 'Y.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect(lessonName(page)).toHaveText('Y');
+    await expect(lessonState(page)).toHaveCount(0);
+    await expect(notice(page)).toContainText('“X.op” is taking a long time to save.');
+    await held.release();
+    await expect(notice(page)).toHaveCount(0);
+    expect(await wordsOnDisk(page, 'X.op')).toEqual(['One', 'Two']);
+    expect(await wordsOnDisk(page, 'Y.op')).toEqual(['One', 'Two']);
+  });
+
   // Turns were once kept for each handle the browser gave, and the browser gives a new one each time a file is chosen.
   for (const again of ['Save', 'Save As'] as const) {
     test(`to a new file, with ${again} pressed while it is still being written: ${again === 'Save' ? 'the lesson is on its way to that file, so nothing more is asked, and one more save follows into it' : 'the same file chosen again is the same file, and its save follows the one under way'}`, async ({ page }) => {

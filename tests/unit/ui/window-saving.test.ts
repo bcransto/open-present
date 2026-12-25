@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readLessonFile, writeLessonFile } from '../../../src/format';
 import type { LessonFile } from '../../../src/format';
 import { CORE_SETTINGS } from '../../../src/settings/core';
-import { FilesOnThisMac } from '../../../src/storage/disk';
+import { FilesOnThisMac, SLOW_AFTER } from '../../../src/storage/disk';
 import { Autosaver } from '../../../src/ui/autosaver';
 import type { Elsewhere, NewPlace } from '../../../src/ui/elsewhere';
 import { Files } from '../../../src/ui/files';
@@ -35,7 +35,7 @@ import type { Disk, MacFile } from './this-mac';
 
 vi.mock('../../../src/storage/autosave', async () => ({ Autosave: (await import('./this-mac')).Autosave }));
 
-// The short wait before a lesson is stored never ends here: a lesson is stored when the test says.
+// Time passes only when the test says: the short wait before a lesson is stored, and the long one before a write is said to be slow.
 beforeAll(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
 
 /** An error written for the teacher, as an add-on's are. */
@@ -114,7 +114,8 @@ function app(keepsNew: boolean) {
       autosaver = new Autosaver(session, onThisMac);
       session.whenSaved(() => void autosaver.flush());
       if (keepsNew) session.offerToKeepNew(() => asking('save-new', newPlace));
-      return autosaver.start(() => false);
+      // The lesson is stored when the test says, and not by the app's short wait. The page that was here before, and whatever it was waiting on, is gone.
+      return autosaver.start(() => false).then(() => void vi.clearAllTimers());
     };
     const put = (lessonFile: LessonFile, kept: Place | null, isSaved: boolean): void => {
       const where = kept === null ? null : (kept as string);
@@ -163,6 +164,7 @@ function app(keepsNew: boolean) {
       letGo: storing((from) => session.leaveElsewhere(placeCalled(from as string))),
       takeUp: storing((to) => session.keepElsewhere(placeCalled(to as string))),
       dismiss: () => session.dismissNotice(),
+      timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),
       reload: () => void (doing = reload()),
       changed: storing((what) => (what === 'edit' ? session.duplicatePage() : session.undo())),
       settled: async () => {

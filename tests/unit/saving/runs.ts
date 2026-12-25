@@ -26,7 +26,8 @@ export function aStep(random: () => number): Step {
   if (pick < 91) return { a: 'open', kept: random() < 0.3 ? null : Math.floor(random() * 3), saved: random() < 0.7 };
   if (pick < 94) return { a: 'let-go' };
   if (pick < 96) return { a: 'take-up' };
-  if (pick < 98) return { a: 'dismiss' };
+  if (pick < 97) return { a: 'dismiss' };
+  if (pick < 98) return { a: 'wait' };
   return { a: 'reload', lands: random() < 0.5 };
 }
 

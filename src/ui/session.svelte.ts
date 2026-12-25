@@ -96,8 +96,12 @@ type Place = FileOnThisMac | Elsewhere | NewPlace;
 export interface FileHands {
   /** Asks the teacher for a file to save to. Resolves to `null` if none was chosen, or the asking failed, which the teacher was then told. */
   where(): Promise<FileOnThisMac | null>;
-  /** Replaces what is in a file. It must come to an end, one way or the other. */
-  write(file: FileOnThisMac, bytes: Uint8Array): Promise<void>;
+  /**
+   * Replaces what is in a file. It is given no time limit, since a write that was given up could still land.
+   *
+   * @param slow to be called if the write is taking long, with words for the teacher: what is happening, and what they can do meanwhile
+   */
+  write(file: FileOnThisMac, bytes: Uint8Array, slow: (message: string, advice: string) => void): Promise<void>;
 }
 
 /**
@@ -428,7 +432,7 @@ export class Session implements Workspace {
         after = (await place.save(bytes)) ?? undefined;
         how = { worked: true };
       } else {
-        await this.#hands!.write(place, bytes);
+        await this.#hands!.write(place, bytes, (message, advice) => this.#carryOut(this.#saving.on({ is: 'slow', write, message, advice })));
         how = { worked: true };
       }
     } catch (error) {

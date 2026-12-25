@@ -35,6 +35,8 @@ export type Step =
   | { a: 'let-go' }
   | { a: 'take-up' }
   | { a: 'dismiss' }
+  /** Time passes: every write to a file on this Mac that is under way has by now been long enough to be said to be slow. */
+  | { a: 'wait' }
   /** The window is reloaded. Whatever was being written lands or is lost, and no one is told. */
   | { a: 'reload'; lands: boolean };
 
@@ -66,6 +68,8 @@ interface WriteMade {
   worked: boolean | null;
   /** False for one that ended as the window was reloaded: the window never knew how it ended. */
   reported: boolean;
+  /** True once it has been under way long enough to be said to be slow. */
+  slow: boolean;
   /** The lesson in the window, and where the contract says it was kept, just after this write ended. */
   after: { lesson: Lesson; kept: Place | null } | null;
 }
@@ -79,6 +83,10 @@ export interface Window {
   letGo(place: Place): void;
   takeUp(place: Place): void;
   dismiss(): void;
+  /** A write is taking long: for a window that is told so. */
+  slow?(write: number, message: string, advice: string): void;
+  /** Long enough passes for a write to be taking long: for a window that keeps the time itself. */
+  timePasses?(): void;
   reload(at: number): void;
   /** The lesson was changed, or a change undone: for a window that keeps the lesson's history itself. */
   changed?(what: 'edit' | 'undo'): void;
@@ -148,6 +156,7 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
       carryOut(rule.on({ is: 'taken-up', place }));
     },
     dismiss: () => carryOut(rule.on({ is: 'dismissed' })),
+    slow: (write, message, advice) => carryOut(rule.on({ is: 'slow', write, message, advice })),
     reload: () => {
       // The lesson comes back as it was stored, with nothing under way and nothing said.
       ({ shown, savedAt } = stored);
@@ -166,6 +175,10 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
 
 const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? place : place.as}” could not be saved.`;
 const ADVICE = 'Use Save As to save a copy somewhere else.';
+const SLOW = (place: Place): string => `“${place as string}” is taking a long time to save.`;
+const SLOW_ADVICE = 'Save As saves the lesson somewhere else meanwhile.';
+/** Whether a place is a file on this Mac. Only a write to one is ever said to be slow: an add-on's place has time limits of its own. */
+const onThisMac = (place: Place): boolean => typeof place === 'string' && !place.startsWith('Drive');
 
 /**
  * Plays steps in a world, checking the contract after each, and gives the first thing found wrong, or `null`.
@@ -194,7 +207,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
   let openedSaved: number | null = null;
   let letGoOf: Place | null = null;
   /** The notice the contract says is showing, and, for one that a save failed, what it is of. */
-  let said: { text: string; failed: { lesson: Lesson; place: Place; at: number } | null } | null = null;
+  let said: { text: string; failed: { lesson: Lesson; place: Place; at: number } | null; slow?: WriteMade } | null = null;
   let wrong: string | null = null;
   const fail = (what: string): void => void (wrong ??= what);
 
@@ -214,7 +227,7 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
       // P1 and P3: it is of a lesson that Save was pressed for on this place, since the write before it there was begun.
       const askedFor = presses.some((press) => press.lesson === of && !press.letGo && press.place !== null && called(press.place) === called(place) && press.knownAt! > before);
       if (!askedFor) fail(`P3: a write of ${of.name} to ${show(place)} was begun that no press since the last write there asked for`);
-      writes.push({ token, place, lesson: of, point, begunAt: clock, endedAt: null, worked: null, reported: true, after: null });
+      writes.push({ token, place, lesson: of, point, begunAt: clock, endedAt: null, worked: null, reported: true, slow: false, after: null });
     },
   });
 
@@ -272,6 +285,8 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     const place = write.place;
     if (worked && typeof place !== 'string' && place.made === null) place.made = place.as;
     const inWindow = write.lesson === lesson;
+    // P8: a write that was said to be taking long is said so no longer.
+    if (said?.slow === write) said = null;
     // P6, worked out before the window is told: what a save that worked takes away, and what one that failed says.
     if (worked && said?.failed && said.failed.lesson === write.lesson && inWindow) {
       const sameplace = called(said.failed.place) === called(place);
@@ -359,6 +374,15 @@ export async function play(steps: readonly Step[], make: (lesson: Lesson, kept: 
     } else if (each.a === 'dismiss') {
       said = null;
       window.dismiss();
+    } else if (each.a === 'wait') {
+      // P8: each is said to be taking long, the one begun last being what is then showing, with what can be done only while its lesson is in the window.
+      const long = writes.filter((write) => write.endedAt === null && !write.slow && onThisMac(write.place));
+      for (const write of long) {
+        write.slow = true;
+        said = { text: write.lesson === lesson ? `${SLOW(write.place)} ${SLOW_ADVICE}` : SLOW(write.place), failed: null, slow: write };
+        window.slow?.(write.token, SLOW(write.place), SLOW_ADVICE);
+      }
+      window.timePasses?.();
     } else {
       // Reloaded: what was being written lands or is lost, unknown to the window, and every press not yet made is gone with the page.
       clock += 1;
