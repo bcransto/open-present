@@ -390,8 +390,7 @@ export class Session implements Workspace {
       if (each.do === 'ask') this.#ask(each.press, each.how);
       else if (each.do === 'write') void this.#write(each.write, each.place);
       else if (each.do === 'saved') this.#savedIn(each.place as FileOnThisMac | Elsewhere, each.at);
-      // No point the lesson can be at is this one, so it is not saved wherever it stands.
-      else if (each.do === 'unsaved') this.#doc.markSaved({});
+      else if (each.do === 'unsaved') this.#doc.markUnsaved();
       else if (each.do === 'notice') this.#notice = each.text;
       else this.#whenSaved?.();
     }

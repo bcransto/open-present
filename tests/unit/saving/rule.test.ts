@@ -56,19 +56,25 @@ describe('what the rule of saving says is to be done', () => {
   it('for Save on a lesson kept in a place: write it there, and when that has worked, the lesson is saved there as it stood', () => {
     const rule = new Saving<string, string, number>('Cells', 'A.op');
     expect(rule.on({ is: 'pressed', what: 'save', at: 4 })).toEqual([{ do: 'write', write: 1, place: 'A.op', lesson: 'Cells' }]);
-    expect(rule.busy).toBe(true);
-    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 5 })).toEqual([{ do: 'saved', place: 'A.op', at: 4, moved: false }, { do: 'store' }]);
-    expect(rule.busy).toBe(false);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 5 })).toEqual([{ do: 'saved', place: 'A.op', at: 4 }, { do: 'store' }]);
   });
 
   it('for Save on a lesson kept nowhere: ask where; for the place chosen: write it there, and when that has worked, the lesson is kept there', () => {
     const rule = new Saving<string, string, number>('Cells', null);
     expect(rule.on({ is: 'pressed', what: 'save', at: 0 })).toEqual([{ do: 'ask', press: 1, how: 'anywhere' }]);
-    // A press that is still choosing holds nothing up.
-    expect(rule.busy).toBe(false);
     expect(rule.on({ is: 'chosen', press: 1, place: 'A.op', at: 0 })).toEqual([{ do: 'write', write: 1, place: 'A.op', lesson: 'Cells' }]);
-    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0, moved: true }, { do: 'store' }]);
-    expect(rule.kept).toBe('A.op');
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0 }, { do: 'store' }]);
+    // And Save from then on goes there.
+    expect(rule.on({ is: 'pressed', what: 'save', at: 0 })).toEqual([{ do: 'write', write: 2, place: 'A.op', lesson: 'Cells' }]);
+  });
+
+  it('for Save on a lesson kept nowhere, while a question of where to save has had no answer: ask again; and while a place that was chosen is being written: nothing, until that write has ended, and then one more write there', () => {
+    const rule = new Saving<string, string, number>('Cells', null);
+    expect(rule.on({ is: 'pressed', what: 'save', at: 0 })).toEqual([{ do: 'ask', press: 1, how: 'anywhere' }]);
+    expect(rule.on({ is: 'pressed', what: 'save', at: 0 })).toEqual([{ do: 'ask', press: 2, how: 'anywhere' }]);
+    expect(rule.on({ is: 'chosen', press: 2, place: 'A.op', at: 0 })).toEqual([{ do: 'write', write: 1, place: 'A.op', lesson: 'Cells' }]);
+    expect(rule.on({ is: 'pressed', what: 'save', at: 1 })).toEqual([]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'saved', place: 'A.op', at: 0 }, { do: 'store' }, { do: 'write', write: 2, place: 'A.op', lesson: 'Cells' }]);
   });
 
   it('for a write that failed: say what happened and what can be done; and for a write to a new place that worked after a later choice did: nothing but to store the lesson', () => {
@@ -80,11 +86,10 @@ describe('what the rule of saving says is to be done', () => {
     rule.on({ is: 'pressed', what: 'save-as', at: 0 });
     rule.on({ is: 'chosen', press: 3, place: 'B.op', at: 0 });
     expect(rule.on({ is: 'ended', write: 3, how: { worked: false, message: '“B.op” could not be saved.', advice: 'Use Save As.' }, at: 0 })).toEqual([{ do: 'notice', text: '“B.op” could not be saved. Use Save As.' }]);
-    expect(rule.on({ is: 'ended', write: 2, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0, moved: true }, { do: 'store' }]);
+    expect(rule.on({ is: 'ended', write: 2, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0 }, { do: 'store' }]);
     // Made, and the lesson is not kept there: the later choice stands.
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([{ do: 'store' }]);
-    expect(rule.kept).toBe('A.op');
-    expect(rule.notice).toBe('“B.op” could not be saved. Use Save As.');
+    expect(rule.on({ is: 'pressed', what: 'save', at: 0 })).toEqual([{ do: 'write', write: 4, place: 'A.op', lesson: 'Cells' }]);
   });
 
   it('for a lesson opened from a place this window once wrote another lesson to, then let go and taken up there: nothing, since the lesson is as it was opened', () => {
@@ -102,7 +107,8 @@ describe('what the rule of saving says is to be done', () => {
     rule.on({ is: 'chosen', press: 1, place: 'new', at: 0 });
     rule.on({ is: 'opened', lesson: 'Plants', kept: null });
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true, as: 'Drive:7' }, at: 0 })).toEqual([]);
-    expect(rule.kept).toBeNull();
+    // The lesson in the window is kept nowhere still.
+    expect(rule.on({ is: 'pressed', what: 'save', at: 0 })).toEqual([{ do: 'ask', press: 2, how: 'anywhere' }]);
   });
 
   it('for what changes nothing: nothing. A notice dismissed when none shows, a place chosen twice for one press, a write ended twice', () => {
@@ -116,8 +122,7 @@ describe('what the rule of saving says is to be done', () => {
     rule.on({ is: 'pressed', what: 'save-as', at: 0 });
     expect(rule.on({ is: 'chosen', press: 2, place: 'A.op', at: 0 })).toEqual([]);
     expect(rule.on({ is: 'chosen', press: 2, place: 'B.op', at: 0 })).toEqual([]);
-    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0, moved: true }, { do: 'store' }, { do: 'write', write: 2, place: 'A.op', lesson: 'Cells' }]);
+    expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0 }, { do: 'store' }, { do: 'write', write: 2, place: 'A.op', lesson: 'Cells' }]);
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 0 })).toEqual([]);
-    expect(rule.kept).toBe('A.op');
   });
 });

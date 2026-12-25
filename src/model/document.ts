@@ -120,6 +120,12 @@ export class LessonDocument {
     this.#notify();
   }
 
+  /** Call when what the lesson was saved as is no longer what is kept of it: it then has changes that are not saved, whatever is undone, until it is next saved. */
+  markUnsaved(): void {
+    this.#history.markUnsaved();
+    this.#notify();
+  }
+
   /** Calls `listener` after every change. Returns a function that stops it. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);

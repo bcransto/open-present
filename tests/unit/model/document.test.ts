@@ -90,6 +90,20 @@ describe('unsaved changes', () => {
     expect(doc.isDirty).toBe(true);
   });
 
+  it('marked as not saved has changes that are not saved, whatever is undone, until it is next saved, and says that it has changed', () => {
+    const doc = openSample();
+    doc.execute(setTitle('One'));
+    doc.markSaved();
+    let told = 0;
+    doc.subscribe(() => (told += 1));
+    doc.markUnsaved();
+    expect([doc.isDirty, told]).toEqual([true, 1]);
+    doc.undo();
+    expect(doc.isDirty).toBe(true);
+    doc.markSaved();
+    expect(doc.isDirty).toBe(false);
+  });
+
   it('saved as it stood when it was written is still changed, if it was changed while the save was under way', () => {
     const doc = openSample();
     doc.execute(setTitle('One'));
