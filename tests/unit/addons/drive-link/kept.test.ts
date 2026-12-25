@@ -46,15 +46,21 @@ describe('the token for Drive, kept in the tab', () => {
 });
 
 describe('the Drive file of the lesson in the tab', () => {
-  it('is had back as it was kept, with whether the lesson is to be saved when the page is back', () => {
+  it('is had back as it was kept, until it is kept no longer', () => {
     const tab = fakeTab();
     expect(keptOpen(tab)).toBeNull();
     keepOpen(tab, { file: FILE });
     expect(keptOpen(tab)).toEqual({ file: FILE });
-    keepOpen(tab, { file: FILE, saveOnReturn: true });
-    expect(keptOpen(tab)).toEqual({ file: FILE, saveOnReturn: true });
     keepOpen(tab, null);
     expect(keptOpen(tab)).toBeNull();
+  });
+
+  it('says which file and nothing to do: a save to make when the page is back, as a tab of an earlier version kept there, is not read', () => {
+    const tab = fakeTab();
+    keepOpen(tab, { file: FILE });
+    const [key] = [...tab.holds.keys()];
+    tab.holds.set(key!, JSON.stringify({ file: FILE, saveOnReturn: true }));
+    expect(keptOpen(tab)).toEqual({ file: FILE });
   });
 
   it('is not read from what is kept if that is not a whole file', () => {

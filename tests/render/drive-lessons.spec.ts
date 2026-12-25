@@ -137,16 +137,12 @@ async function changesStored(page: Page): Promise<void> {
 const search = (page: Page): string => new URL(page.url()).search;
 
 /**
- * Reloads a window whose lesson from Drive has changes that are not saved, and waits until the lesson is the Drive
- * file's again. The browser brings the lesson back first, and the add-on then asks Drive what the file is, with a
- * notice up meanwhile, before the lesson is that file's to save. A Save pressed in that moment, sooner than a
- * teacher could, would be of a lesson kept nowhere.
+ * Reloads a window whose lesson from Drive has changes that are not saved, and waits until the add-on is on again,
+ * which is when the lesson is the Drive file's again. Until the add-on is on, the window knows nothing of Drive.
  */
 async function reloadWithChanges(page: Page): Promise<void> {
-  const asked = google.count('about');
   await page.reload();
-  await expect.poll(() => google.count('about')).toBe(asked + 1);
-  await expect(notice(page)).toHaveCount(0);
+  await expect.poll(() => fileMenuHas(page, 'Save to Google Drive…')).toBe(true);
 }
 
 test.describe('opening a lesson from Google Drive', () => {
@@ -641,6 +637,8 @@ test.describe('Save on a lesson opened from Google Drive', () => {
 });
 
 test.describe('a sign-in that has run out while a lesson from Drive is saved', () => {
+  const NOT_TAKEN = `Google signed you in, but Drive would not take it, so “Cells.op” was not saved. Choose File > Save to try again. ${SAVE_AS}`;
+
   test('takes the page to Google with the lesson kept in the browser, saves it when the page is back, and says so', async ({ page }) => {
     const id = inDrive('Cells.op');
     const asked = questions(page);
@@ -704,32 +702,113 @@ test.describe('a sign-in that has run out while a lesson from Drive is saved', (
     await openLinked(page, id);
     await addText(page, 200, 300, 'Mine');
     google.expireAccessTokens();
-    // The save is turned down, since the token has run out. Back from Google, Drive says what the file is, and then turns the save down again.
-    google.misbehave('about', { before: () => {} }, { before: () => {} }, { status: 401, reason: 'authError' });
+    // The save is turned down, since the token has run out. Back from Google, Drive turns the save down again.
+    google.misbehave('about', { before: () => {} }, { status: 401, reason: 'authError' });
 
     await page.keyboard.press('Meta+s');
-    await expect(notice(page)).toHaveText(`Google signed you in, but Drive would not take it, so “Cells.op” was not saved. ${SAVE_AS}`);
+    await expect(notice(page)).toHaveText(NOT_TAKEN);
     expect(standIn.signIns).toHaveLength(2);
     expect(versions(id)).toHaveLength(1);
     await expect(lessonState(page)).toHaveText('Edited');
     await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
   });
 
-  test('when Google gives a token Drive will not take, comes back with the lesson and its changes, not saved', async ({ page }) => {
+  /** A lesson from Drive with a change, whose save went to Google and came back with a token Drive will not take. */
+  async function saveThatFailed(page: Page): Promise<string> {
     const id = inDrive('Cells.op');
     await openLinked(page, id);
     await addText(page, 200, 300, 'Mine');
     google.expireAccessTokens();
     standIn.signInGives = 'dead-token';
-
     await page.keyboard.press('Meta+s');
-    // FOUND: the notice speaks of opening the lesson, when what did not happen is the save the teacher asked for.
-    // The lesson is in the window with its changes, and is then kept nowhere: it is no longer the Drive file's.
-    await expect(notice(page)).toHaveText('Google signed you in, but Drive would not take it. Try opening the lesson again.');
+    await expect(notice(page)).toHaveText(NOT_TAKEN);
+    standIn.signInGives = 'token';
+    return id;
+  }
+
+  test('when Google gives a token Drive will not take, says the save failed, and the lesson is in the window with its changes, not saved', async ({ page }) => {
+    const id = await saveThatFailed(page);
     await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
+    await expect(lessonName(page)).toHaveText('Cells');
     await expect(lessonState(page)).toHaveText('Edited');
     expect(standIn.signIns).toHaveLength(2);
     expect(versions(id)).toHaveLength(1);
+  });
+
+  test('that failed leaves nothing that saves later by itself: a reload saves nothing, and goes nowhere', async ({ page }) => {
+    const id = await saveThatFailed(page);
+    await changesStored(page);
+    await reloadWithChanges(page);
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
+    await expect(lessonState(page)).toHaveText('Edited');
+    // Long enough for a save to have been sent, had one been left to do.
+    await page.waitForTimeout(1000);
+    expect(standIn.signIns).toHaveLength(2);
+    expect(versions(id)).toHaveLength(1);
+    expect(google.count('start')).toBe(0);
+  });
+
+  test('that failed leaves the lesson the Drive file’s: Save pressed again goes to Google and saves to that same file', async ({ page }) => {
+    const asked = questions(page);
+    const id = await saveThatFailed(page);
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText('“Cells.op” is saved in Google Drive.');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(standIn.signIns).toHaveLength(3);
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'Mine']]);
+    // No name was asked for, and no second file made.
+    expect(asked.asked).toEqual([]);
+    expect(google.named('Cells.op', science)).toHaveLength(1);
+  });
+
+  test('when Google does not sign the teacher in, says the lesson was not saved, saves nothing on a reload, and Save again saves to the same file', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mine');
+    google.expireAccessTokens();
+    standIn.signInGives = { refused: 'access_denied' };
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(`You were not signed in to Google (access_denied), so “Cells.op” was not saved. Choose File > Save to try again. ${SAVE_AS}`);
+    await expect(lessonState(page)).toHaveText('Edited');
+    await changesStored(page);
+
+    standIn.signInGives = 'token';
+    await reloadWithChanges(page);
+    await page.waitForTimeout(1000);
+    expect(standIn.signIns).toHaveLength(2);
+    expect(versions(id)).toHaveLength(1);
+
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText('“Cells.op” is saved in Google Drive.');
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'Mine']]);
+    expect(asked.asked).toEqual([]);
+    expect(google.named('Cells.op', science)).toHaveLength(1);
+  });
+
+  test('is the only trip to Google that saves: one made from the File menu, with a lesson from Drive that has changes, saves nothing', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mine');
+    // The hour's sign-in has run out, as the tab knows it.
+    await page.evaluate(() => sessionStorage.removeItem('open-present:drive-link:token'));
+
+    const askedOfDrive = google.asked.length;
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect.poll(() => standIn.windows.length).toBe(1);
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
+    await expect(lessonState(page)).toHaveText('Edited');
+    expect(standIn.signIns).toHaveLength(2);
+    await page.waitForTimeout(500);
+    // Nothing was saved, and Drive was not asked about the lesson either: the window has it, and the tab knows whose it is.
+    expect(versions(id)).toHaveLength(1);
+    expect(google.asked).toHaveLength(askedOfDrive);
+    // It is the Drive file's still, and Save sends it there.
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0);
+    expect(versions(id)).toHaveLength(2);
   });
 
   test('stays where it is, and says why, when the browser cannot hold the lesson meanwhile', async ({ page }) => {
@@ -770,6 +849,44 @@ test.describe('a lesson from Drive with changes that are not saved', () => {
     await expect(lessonState(page)).toHaveCount(0);
     expect(wordsIn(versions(id)[1]!)).toEqual(['Kinetic energy', 'Mine']);
     expect(asked.asked).toEqual([]);
+  });
+
+  test('reloaded, is the Drive file’s again without Drive being asked, so that Save pressed at once, with Drive slow to answer, never offers to make a new file', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mine');
+    await changesStored(page);
+    const askedOfDrive = google.asked.length;
+
+    google.misbehave('about', { slow: 2500 });
+    await reloadWithChanges(page);
+    expect(google.asked).toHaveLength(askedOfDrive);
+    await page.keyboard.press('Meta+s');
+    await expect(lessonState(page)).toHaveCount(0, { timeout: 10_000 });
+    expect(asked.asked).toEqual([]);
+    expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'Mine']]);
+    expect(google.named('Cells.op', science)).toHaveLength(1);
+  });
+
+  test('reloaded, when Drive then fails or no longer has the file, says so on Save, and makes no other file', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    const asked = questions(page);
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mine');
+    await changesStored(page);
+    await reloadWithChanges(page);
+
+    google.misbehave('about', { status: 500, reason: 'backendError' }, { status: 404, reason: 'notFound' });
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Drive said backendError. ${SAVE_AS}`);
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(`“Cells.op” is no longer in Google Drive, or you may no longer open it. ${SAVE_AS}`);
+    await expect(lessonState(page)).toHaveText('Edited');
+    await expect(boxes(page)).toHaveText(['Kinetic energy', 'Mine']);
+    expect(asked.asked).toEqual([]);
+    expect(versions(id)).toHaveLength(1);
+    expect(google.count('start')).toBe(0);
   });
 
   test('reloaded after someone else saved the file, still asks before replacing theirs', async ({ page }) => {

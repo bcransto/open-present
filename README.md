@@ -733,13 +733,19 @@ on the first time a lesson is opened from Drive in a browser, so anyone who neve
   shared with as they are. If the file was changed in Drive after it was opened here, by a
   colleague or in another window, the teacher is asked before it is replaced. If the hour's sign-in
   has run out, the page goes to Google and back first, with the lesson's changes stored in the
-  browser meanwhile, and is then saved. **Save As** puts the lesson in a file on this Mac, and from
-  then on it is kept there and not in Drive.
+  browser meanwhile, and is then saved. That is the one time a lesson is saved without Save being
+  pressed again, and it is for the page that comes back from that trip alone. If the sign-in does
+  not work, the teacher is told the lesson was not saved, nothing is left to save it later, and the
+  lesson is still the Drive file's, with its changes, so that Save can be pressed again. **Save
+  As** puts the lesson in a file on this Mac, and from then on it is kept there and not in Drive.
 - **A lesson with changes in the window.** A lesson from Drive is not opened over changes that are
   not saved without asking. If the teacher keeps them, the lesson from Drive waits, and **File >
   Open Linked Lesson** opens it when they are ready. The item is in the menu only then.
 - **Reloading.** A reload opens the lesson from Drive again. One with changes that were not saved
-  comes back with them, still the Drive file's.
+  comes back with them, still the Drive file's. The tab keeps which file it is, so Drive is not
+  asked, and the page does not go to Google, until the lesson is saved: however slow Drive is,
+  Save sends the lesson to its own file and never offers to make another. The save then asks
+  Drive whether the file has changed, or is gone, as any save does.
 - **A link to a lesson not yet opened here.** Google lets the app see only the files the teacher
   has opened with it. A link to any other lesson, such as one a colleague sent, shows Google's
   window with that lesson in it, and choosing it there opens it. After that the link opens it

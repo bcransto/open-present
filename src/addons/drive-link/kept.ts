@@ -15,8 +15,15 @@ const ACCOUNT = 'open-present:drive-link:account';
 const OPEN = 'open-present:drive-link:open';
 const THEN = 'open-present:drive-link:then';
 
-/** What the teacher asked for from the File menu, or the Settings screen, which is done once the page is back from signing in. */
-export type Then = 'open' | 'save' | 'settings';
+/**
+ * What the teacher asked for, which is done once the page is back from signing in: from the File menu, to open a
+ * lesson or to save this one as a new file; from the Settings screen; or by Save, to save the lesson over its
+ * Drive file.
+ *
+ * It is the one thing the tab keeps to be done later, and it is kept for the next page alone: see `takeThen`.
+ * So nothing is ever saved that Save was not pressed for.
+ */
+export type Then = 'open' | 'save' | 'settings' | 'save-over';
 
 interface KeptToken {
   token: string;
@@ -24,11 +31,12 @@ interface KeptToken {
   until: number;
 }
 
-/** The Drive file of the lesson in this tab, kept so that a reload, or a trip to Google, finds the lesson still its own. */
+/**
+ * The Drive file of the lesson in this tab, kept so that a reload, or a trip to Google, finds the lesson still its own.
+ * It says which file and no more: nothing here is something to do.
+ */
 export interface KeptOpen {
   file: DriveFile;
-  /** Set when the page went to Google in the middle of saving, so that the lesson is saved when it comes back. */
-  saveOnReturn?: boolean;
 }
 
 /** The token for Drive, or `null` if the tab has none that still lasts. */
@@ -65,7 +73,7 @@ export function keptOpen(tab: Tab): KeptOpen | null {
     const kept = JSON.parse(tab.kept.getItem(OPEN) ?? 'null') as KeptOpen | null;
     const file = kept?.file;
     const whole = file && typeof file.id === 'string' && typeof file.name === 'string' && typeof file.mimeType === 'string';
-    return whole ? kept : null;
+    return whole ? { file } : null;
   } catch {
     return null;
   }
@@ -109,7 +117,11 @@ export function keepThen(tab: Tab, then: Then | undefined): void {
   else tab.kept.removeItem(THEN);
 }
 
-/** What was to be done once the page was back, which is then kept no longer. */
+/**
+ * What was to be done once the page was back, which is then kept no longer. Every page takes it as it starts,
+ * whatever it was started for, so what was asked before one trip to Google is never done after another, or
+ * after a reload.
+ */
 export function takeThen(tab: Tab): Then | null {
   const then = tab.kept.getItem(THEN) as Then | null;
   tab.kept.removeItem(THEN);

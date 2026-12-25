@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { keepToken, keptOpen, keptToken } from '../../../../src/addons/drive-link/kept';
+import { keepToken, keptOpen, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import { LESSON_BYTES, answer, driveSaying, given } from './stand-ins';
@@ -121,14 +121,17 @@ describe('a lesson put somewhere else while it is sent to its Drive file', () =>
 });
 
 describe('a sign-in that has run out as a lesson is saved to its Drive file', () => {
-  it('sends the page to Google for that file, once the browser holds the lesson, and keeps that it is to be saved when the page is back', async () => {
+  it('sends the page to Google for that file, once the browser holds the lesson, and keeps that it is to be saved, for the page that comes back and no other', async () => {
     const { all, save } = kept(answer(401));
     const saving = vi.fn();
     void save().then(saving, saving);
     await vi.waitFor(() => expect(all.tab.left).toHaveLength(1));
 
     expect(all.held).toBe(1);
-    expect(keptOpen(all.tab)).toEqual({ file: FILE, saveOnReturn: true });
+    // Which file it is says nothing of a save to make. That is kept apart, and is taken by the next page whatever it is.
+    expect(keptOpen(all.tab)).toEqual({ file: FILE });
+    expect(takeThen(all.tab)).toBe('save-over');
+    expect(takeThen(all.tab)).toBeNull();
     expect(keptToken(all.tab)).toBeNull();
     const sent = new URL(all.tab.left[0]!);
     expect(JSON.parse(sent.searchParams.get('state')!)).toEqual({ nonce: 'a-nonce', driveId: 'file-1' });
@@ -141,7 +144,7 @@ describe('a sign-in that has run out as a lesson is saved to its Drive file', ()
     const { all, save } = kept(inDrive('rev-1'), answer(401));
     void save();
     await vi.waitFor(() => expect(all.tab.left).toHaveLength(1));
-    expect(keptOpen(all.tab)).toEqual({ file: FILE, saveOnReturn: true });
+    expect(takeThen(all.tab)).toBe('save-over');
   });
 
   it('keeps the page where it is, and says why, when the browser cannot hold the lesson', async () => {
@@ -163,12 +166,25 @@ describe('the lesson that was on its way to Drive when the page went to Google',
     expect(asked).toHaveLength(3);
   });
 
-  it('is not saved, and the page does not go to Google again, when Drive will not take the new sign-in either', async () => {
+  it('is not saved, and the page does not go to Google again, when Drive will not take the new sign-in either: the teacher is told to save again', async () => {
     const { all, lesson } = kept(answer(401));
     await lesson.saveAfterSigningIn();
-    expect(all.session.notices).toEqual([`Google signed you in, but Drive would not take it, so “Cells.op” was not saved. ${SAVE_AS}`]);
+    expect(all.session.notices).toEqual([`Google signed you in, but Drive would not take it, so “Cells.op” was not saved. Choose File > Save to try again. ${SAVE_AS}`]);
     expect(all.tab.left).toEqual([]);
     expect(all.session.done).toEqual(['ready Cells.op']);
+  });
+
+  it('that Drive would not take the new sign-in for is the Drive file’s still, and the next Save goes to Google for another sign-in', async () => {
+    const { all, lesson, save } = kept(answer(401));
+    await lesson.saveAfterSigningIn();
+    expect(all.session.elsewhere!.name).toBe('Cells.op');
+    expect(keptOpen(all.tab)).toEqual({ file: FILE });
+    // The token Drive turned down is dropped, so Save does not try it again.
+    expect(keptToken(all.tab)).toBeNull();
+
+    void save();
+    await vi.waitFor(() => expect(all.tab.left).toHaveLength(1));
+    expect(takeThen(all.tab)).toBe('save-over');
   });
 
   it('is refused, as every other save of it is, if it is one this version cannot save, and nothing is asked of Drive', async () => {

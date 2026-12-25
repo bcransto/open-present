@@ -13,7 +13,7 @@ import type { DriveFile, Refusal } from './drive';
 import type { Given } from './given';
 import { forgetToken, keepOpen, keptToken } from './kept';
 import type { Then } from './kept';
-import { SAVE_AS } from './telling';
+import { SAVE_AS, notSavedYet } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** A Drive file, and what the session saves the lesson to it with. */
@@ -26,6 +26,11 @@ export class LessonInDrive {
   readonly #given: Given;
   /** The lesson in the window, while it is kept in Drive. */
   #open: Open | null = null;
+
+  /** The name of the Drive file the window's lesson is kept in, or `null` if it is kept in none. */
+  get fileName(): string | null {
+    return this.#open?.file.name ?? null;
+  }
 
   constructor(given: Given) {
     this.#given = given;
@@ -68,7 +73,10 @@ export class LessonInDrive {
     return true;
   }
 
-  /** Saves the lesson that was on its way to Drive when the page went to Google. */
+  /**
+   * Saves the lesson that was on its way to Drive when the page went to Google. The page is back from that trip
+   * and no other: `Then`.
+   */
   async saveAfterSigningIn(): Promise<void> {
     const { session, stopped } = this.#given;
     const current = this.#open;
@@ -98,7 +106,9 @@ export class LessonInDrive {
     const { name } = current.file;
     const signedOut = (): Promise<never> => {
       if (mayLeave) return this.#signInToSave(current);
-      throw new ElsewhereError(`Google signed you in, but Drive would not take it, so “${name}” was not saved. ${SAVE_AS}`);
+      // The token is of no use, so the next Save goes to Google for another.
+      forgetToken(tab);
+      throw new ElsewhereError(`Google signed you in, but Drive would not take it, so ${notSavedYet(name)}`);
     };
 
     const token = keptToken(tab);
@@ -130,9 +140,8 @@ export class LessonInDrive {
     if (!(await keepLesson())) {
       throw new ElsewhereError(`You need to sign in to Google again, and this browser cannot hold “${current.file.name}” while you do. ${SAVE_AS}`);
     }
-    keepOpen(tab, { file: current.file, saveOnReturn: true });
     forgetToken(tab);
-    signIn(tab, current.file.id);
+    signIn(tab, current.file.id, false, 'save-over');
     return new Promise<never>(() => {});
   }
 }

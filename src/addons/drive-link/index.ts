@@ -51,6 +51,7 @@ import { Opening } from './opening';
 import { chooseFolder, chooseLesson } from './picker';
 import { saveAsNew } from './saving-new';
 import { settingsPlace } from './settings-place';
+import { notSavedYet } from './telling';
 import { thisTab as tab } from './this-tab';
 import { showInAddress, started } from './trip';
 
@@ -74,11 +75,15 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   forgetTokenOfOld(tab);
 
   const { returned, then, asked } = started(tab);
+  // A lesson this tab had from Drive, with changes, is the Drive file's again before anything else is done.
+  const back = opening.takeBack();
   if (returned.kind === 'signed-in') {
     keepToken(tab, returned.token, returned.seconds);
     const { driveId, token } = returned;
     void (async () => {
-      if (driveId) await opening.fromDrive(driveId, token, true);
+      // Save sent the page to Google, and the page is back from that trip: the lesson is saved now, and at no other time.
+      if (back && then === 'save-over') await lesson.saveAfterSigningIn();
+      else if (driveId && !back) await opening.fromDrive(driveId, token, true);
       if (stopped) return;
       // Signed in, the settings are matched, if this Mac keeps them in Drive; said as a notice when the teacher asked.
       const matched = await settingsKept.signedIn(then === 'settings');
@@ -89,13 +94,14 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     })();
   } else if (returned.kind === 'refused') {
     if (returned.driveId) opening.offerSignIn(returned.driveId);
-    session.showNotice(`You were not signed in to Google (${returned.error}), so Google Drive cannot be used.`);
+    const unsaved = back && then === 'save-over' ? lesson.fileName : null;
+    session.showNotice(`You were not signed in to Google (${returned.error}), so ${unsaved === null ? 'Google Drive cannot be used.' : notSavedYet(unsaved)}`);
   } else if (asked) {
     if (asked.kind === 'file') {
       // Drive says who chose the file, so that Google signs in that account where there are several.
       if (asked.account) keepAccount(tab, asked.account);
       showInAddress(tab, asked.id);
-      opening.start(asked.id);
+      if (!back) opening.start(asked.id);
     } else if (asked.kind === 'not-an-id') {
       session.showNotice(`This link’s drive_id, “${asked.given}”, is not a Google Drive file’s ID.`);
     } else if (asked.kind === 'new') {

@@ -115,8 +115,8 @@ describe('what the tab kept of a lesson it had from Drive, as a page starts', ()
   it('is kept under that lesson’s own link, and when the page is back from Google for that lesson', () => {
     expect(after(keeping('?drive_id=file-1'))).toEqual({ file: FILE });
     const returning = back(signedIn);
-    keepOpen(returning, { file: FILE, saveOnReturn: true });
-    expect(after(returning)).toEqual({ file: FILE, saveOnReturn: true });
+    keepOpen(returning, { file: FILE });
+    expect(after(returning)).toEqual({ file: FILE });
     const refused = back({ error: 'access_denied' });
     keepOpen(refused, { file: FILE });
     expect(after(refused)).toEqual({ file: FILE });

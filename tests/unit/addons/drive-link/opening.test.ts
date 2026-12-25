@@ -12,8 +12,6 @@ const FILE = { id: 'file-1', name: 'Cells.op', mimeType: 'application/octet-stre
 const inDrive = (revision: string, id = 'file-1'): Answer => answer(200, { id, name: 'Cells.op', mimeType: 'application/octet-stream', headRevisionId: revision });
 /** What is in the file. */
 const itsBytes = (): Answer => answer(200, writeLessonFile(blankLesson()));
-/** Drive's answers to a saving that goes through. */
-const taken = (revision: string): Answer[] => [answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), inDrive(revision)];
 const NOT_FOUND =
   'Google Drive has no file for this link that you can open. It may not be shared with you. If you signed in with an account other than your school one, choose File > Sign In to Google Again.';
 const OPENING = 'Opening the lesson from Google Drive…';
@@ -159,12 +157,40 @@ describe('a window that already has the lesson, with changes Drive has not, as a
     expect(all.tab.at.search).toBe('?drive_id=file-1');
   });
 
-  it('is saved then, if the page went to Google in the middle of saving it', async () => {
-    const { all, opening, asked } = reloaded(inDrive('rev-1'), inDrive('rev-1'), ...taken('rev-2'));
-    keepOpen(all.tab, { file: FILE, saveOnReturn: true });
-    await opening.fromDrive('file-1', 'a-token', true);
-    expect(all.session.done).toEqual(['ready Cells.op', 'saved']);
-    expect(asked).toHaveLength(4);
+  it('is taken back as the page starts, from what the tab kept, with nothing asked of Drive and no sign-in needed', () => {
+    const { all, opening, asked } = reloaded();
+    all.tab.holds.delete('open-present:drive-link:token');
+    expect(opening.takeBack()).toBe(true);
+    expect(asked).toEqual([]);
+    expect(all.tab.left).toEqual([]);
+    expect(all.session.elsewhere!.name).toBe('Cells.op');
+    expect(keptOpen(all.tab)).toEqual({ file: FILE });
+    expect(all.tab.at.search).toBe('?drive_id=file-1');
+    expect(all.session.notices).toEqual([]);
+  });
+
+  it('taken back, is saved to that file by Save, which asks Drive then whether the file has changed', async () => {
+    const { all, opening, asked } = reloaded(inDrive('rev-5'));
+    opening.takeBack();
+    const saving = all.session.elsewhere!.save(new Uint8Array([1])).catch((error: Error) => error.message);
+    expect(await saving).toBe('“Cells.op” was not saved. File > Save As keeps the lesson in this window on this Mac.');
+    expect(all.tab.questions).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('is not taken back when the tab kept no file, when the lesson has no changes, or when it is kept in a file on this Mac', () => {
+    const none = signedIn();
+    none.all.session.isDirty = true;
+    expect(none.opening.takeBack()).toBe(false);
+
+    const clean = reloaded();
+    clean.all.session.isDirty = false;
+    expect(clean.opening.takeBack()).toBe(false);
+
+    const onThisMac = reloaded();
+    onThisMac.all.session.file = {};
+    expect(onThisMac.opening.takeBack()).toBe(false);
+    for (const { all } of [none, clean, onThisMac]) expect(all.session.elsewhere).toBeNull();
   });
 
   // Each of these alone keeps another lesson from being saved over a Drive file with no question asked.
