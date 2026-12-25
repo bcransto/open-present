@@ -410,6 +410,22 @@ test.describe('opening a lesson from Google Drive', () => {
     expect(await fileMenuHas(page, 'Open Linked Lesson')).toBe(false);
   });
 
+  test('not opened over a lesson that is kept nowhere says what Save will do with that lesson, until the lesson is kept somewhere: saved with Save As to this Mac, the words go', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await page.goto('./');
+    await addText(page, 200, 300, 'Not saved yet');
+    await changesStored(page);
+    await page.goto(link(id));
+    await expect(notice(page)).toHaveText(`“Cells.op” was not opened. ${KEPT_NOWHERE}To open it, choose File > Open Linked Lesson, or open its link again.`);
+
+    await setDisk(page, { saveAs: 'OnMac.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect(lessonName(page)).toHaveText('OnMac');
+    await expect(lessonState(page)).toHaveCount(0);
+    // Kept in a file on this Mac, the lesson is not said to be kept nowhere, nor Save to be going to make a new file of it.
+    await expect(notice(page)).toHaveCount(0);
+  });
+
   test('left waiting, is still offered once the lesson in the window is saved on this Mac, and is then opened with no question', async ({ page }) => {
     const id = inDrive('Cells.op');
     const asked = questions(page);
@@ -1529,6 +1545,24 @@ test.describe('a sign-in that has run out while a lesson from Drive is saved', (
     expect(google.named('Cells.op', science)).toHaveLength(1);
   });
 
+  test('when Google does not sign the teacher in, says that Save will try again only while Save would: saved with Save As to this Mac, the words go', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Mine');
+    google.expireAccessTokens();
+    standIn.signInGives = { refused: 'access_denied' };
+    await page.keyboard.press('Meta+s');
+    await expect(notice(page)).toHaveText(`You were not signed in to Google (access_denied), so “Cells.op” was not saved. Choose File > Save to try again. ${SAVE_AS}`);
+
+    await setDisk(page, { saveAs: 'OnMac.op' });
+    await page.keyboard.press('Meta+Shift+s');
+    await expect(lessonName(page)).toHaveText('OnMac');
+    await expect(lessonState(page)).toHaveCount(0);
+    // Save now writes the file on this Mac, and tries nothing with Drive.
+    await expect(notice(page)).toHaveCount(0);
+    expect(versions(id)).toHaveLength(1);
+  });
+
   test('is the only trip to Google that saves: one made from the File menu, with a lesson from Drive that has changes, saves nothing', async ({ page }) => {
     const id = inDrive('Cells.op');
     await openLinked(page, id);
@@ -1748,6 +1782,30 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     );
     await third.keyboard.press('Meta+s');
     await expect.poll(() => asking.asked).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
+  });
+
+  test('work that another window left is said to be a Drive file’s, which Save will ask before replacing, only while it is: saved with Save As to this Mac, the words go, and Save asks nothing', async ({ page, context }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    await addText(page, 200, 300, 'Stale work');
+    await changesStored(page);
+    await page.close();
+    const fresh = await context.newPage();
+    await fakeDisk(fresh);
+    const asked = questions(fresh);
+    await fresh.goto(link(id));
+    await expect(notice(fresh)).toHaveText('This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.');
+
+    await setDisk(fresh, { saveAs: 'OnMac.op' });
+    await fresh.keyboard.press('Meta+Shift+s');
+    await expect(lessonName(fresh)).toHaveText('OnMac');
+    await expect(lessonState(fresh)).toHaveCount(0);
+    await expect(notice(fresh)).toHaveCount(0);
+    await addText(fresh, 200, 400, 'Two');
+    await fresh.keyboard.press('Meta+s');
+    await expect(lessonState(fresh)).toHaveCount(0);
+    expect(asked.asked).toEqual([]);
+    expect(versions(id)).toHaveLength(1);
   });
 
   test('a tab that already had the app open, and then has a Drive lesson’s link put in its address, is no new window: it shows the lesson as Drive has it, and leaves the unsaved copy for one that is', async ({ page, context }) => {
@@ -2430,7 +2488,7 @@ test.describe('the Google Drive add-on turned off while a save is under way', ()
     await expect.poll(async () => (await diskCalls(page)).length).toBe(1);
     await fileMenu(page, 'Turn Off Google Drive');
     await expect(lessonState(page)).toHaveText('Edited');
-    await expect(notice(page)).toContainText(WORDS.keptNoLonger('Cells'));
+    await expect(notice(page)).toContainText(WORDS.keptNoLonger('Cells').text);
 
     await expect(lessonName(page)).toHaveText('OnMac', { timeout: 10_000 });
     await expect(lessonState(page)).toHaveCount(0);

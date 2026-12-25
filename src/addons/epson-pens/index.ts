@@ -37,6 +37,7 @@ import { PenClicks } from './pen-clicks';
 import type { Clicked } from './pen-clicks';
 import { PEN_SETTINGS_LISTED, actsAtOnce, penAction } from './pen-uses';
 import type { ButtonMode, PenAction } from './pen-uses';
+import { NOT_OF_KEEPING } from '../../saving/rule';
 
 const CONNECTED: Record<Connected, string> = {
   both: 'Both Epson pens are connected.',
@@ -153,15 +154,15 @@ const epsonPens: Addon = ({ session, screen, addFileMenuItem, addSettings, setti
       clickedIn = mode;
       waitForClick();
     },
-    unplaced: () => session.showNotice(UNPLACED),
-    whichDisplay: () => session.showNotice(WHICH_DISPLAY),
+    unplaced: () => session.showNotice(UNPLACED, NOT_OF_KEEPING),
+    whichDisplay: () => session.showNotice(WHICH_DISPLAY, NOT_OF_KEEPING),
     onPage: screen.onPage,
     closeMenusOutside: screen.closeMenusOutside,
   });
 
   addFileMenuItem({
     label: 'Connect Epson Pens…',
-    run: async () => session.showNotice(CONNECTED[await pens.connect()]),
+    run: async () => session.showNotice(CONNECTED[await pens.connect()], NOT_OF_KEEPING),
   });
 
   // A press of the real mouse, trackpad or a finger is the hand's, and draws

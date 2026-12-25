@@ -231,6 +231,8 @@ describe('a lesson with changes that is no Drive file’s, when a Drive file is 
     expect(fileKept(all)).toBeNull();
     // The teacher is told what Save will do with it, and the address asks for the other lesson no longer, so a reload does not ask again.
     expect(all.session.notices.at(-1)).toBe('“Cells.op” was not opened. The lesson in this window is kept nowhere yet: Save will keep it as a new file. To open it, choose File > Open Linked Lesson, or open its link again.');
+    // Which is so while the lesson is kept nowhere.
+    expect(all.session.noticesAbout.at(-1)).toEqual({ kept: null });
     expect(all.tab.at.search).toBe('');
   });
 

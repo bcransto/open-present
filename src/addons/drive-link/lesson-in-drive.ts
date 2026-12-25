@@ -13,6 +13,7 @@
  * asked before someone else's saving is replaced.
  */
 
+import { NOT_OF_KEEPING } from '../../saving/rule';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere, KeptElsewhere, Saved } from '../../ui/elsewhere';
 import { about, contentHash, replace } from './drive';
@@ -21,7 +22,7 @@ import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
 import { fileSaid, saying, sentSaid } from './said';
-import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, WORDS, saySaved } from './telling';
+import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, WORDS, saySaved, tell } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** How long, in milliseconds, the browser is given to store the lesson, whatever is waiting for it to be stored: `#stored`. */
@@ -124,12 +125,11 @@ export class LessonInDrive {
     if (session.file || session.elsewhere) return;
     const file = fileSaid(session.keptElsewhere);
     if (!file) return;
-    session.keepElsewhere(this.keptIn(file, sentSaid(session.keptElsewhere)));
+    const place = this.keptIn(file, sentSaid(session.keptElsewhere));
+    session.keepElsewhere(place);
     this.#show(this.#open());
     // Work that another window left is not what the teacher did here, and Drive may have moved on since: they are told what it is.
-    if (session.leftByAnotherWindow) {
-      session.showNotice(`This is “${file.name}” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.`);
-    }
+    if (session.leftByAnotherWindow) tell(session, WORDS.leftByAnotherWindow(place));
   }
 
   /**
@@ -174,7 +174,7 @@ export class LessonInDrive {
     session.leaveElsewhere(open.elsewhere);
     this.#show(null);
     // The lesson is marked Edited from here, though nothing in it changed. The teacher is told why, and that nothing is lost.
-    session.showNotice(WORDS.keptNoLonger(name), { kept: null });
+    tell(session, WORDS.keptNoLonger(name));
   }
 
   /**
@@ -188,7 +188,7 @@ export class LessonInDrive {
   async leaveToSignIn(driveId: string, then?: Then): Promise<boolean> {
     const { session, tab } = this.#given;
     if (session.isDirty && !(await this.#stored())) {
-      session.showNotice(`You need to sign in to Google, and this browser cannot hold “${session.name}” while you do. ${SAVE_AS}`);
+      session.showNotice(`You need to sign in to Google, and this browser cannot hold “${session.name}” while you do. ${SAVE_AS}`, NOT_OF_KEEPING);
       return false;
     }
     forgetToken(tab);

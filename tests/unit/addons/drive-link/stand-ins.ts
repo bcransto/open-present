@@ -2,6 +2,8 @@ import type { Fetch } from '../../../../src/addons/drive-link/drive';
 import type { Given, WindowLesson } from '../../../../src/addons/drive-link/given';
 import type { MenuItem } from '../../../../src/addons/run';
 import type { Tab } from '../../../../src/addons/drive-link/tab';
+import { NOT_OF_KEEPING } from '../../../../src/saving/rule';
+import type { OfKeeping } from '../../../../src/saving/rule';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import type { Elsewhere, KeepNew, KeptElsewhere } from '../../../../src/ui/elsewhere';
 
@@ -106,8 +108,8 @@ export interface FakeLesson extends WindowLesson {
   movedOn: boolean;
   /** Every notice shown, in order. */
   readonly notices: string[];
-  /** For each notice shown, in order, what it was said to be of: the place a save to makes it untrue, or what it says of where the lesson is kept. `null` if nothing. */
-  readonly noticesAbout: Array<{ saveTo?: object; kept?: object | null; notKept?: object } | null>;
+  /** For each notice shown, in order, what it was said to say of where the lesson is kept or of what Save will do. `null` if it was said to say nothing of that. */
+  readonly noticesAbout: Array<OfKeeping<object> | null>;
   /** What was done to it, in order: `typed` when words being typed were taken in, `opened` when a lesson was opened in it, `saved` when the lesson in it was marked as saved, `kept` when it was kept in a new place. */
   readonly done: string[];
   /** Resolves when the save last asked for with `save` or `saveNew` has ended, and been taken in. */
@@ -147,9 +149,9 @@ export function fakeLesson(): FakeLesson {
     noticesAbout: [],
     done: [],
     saving: Promise.resolve(),
-    showNotice: (message, about) => {
+    showNotice: (message, of) => {
       lesson.notices.push(message);
-      lesson.noticesAbout.push(about ?? null);
+      lesson.noticesAbout.push(of === NOT_OF_KEEPING ? null : of);
     },
     dismissNotice: () => {},
     open: (_file, source) => {

@@ -361,6 +361,14 @@ describe('a lesson in the window that says it is a Drive file’s, as one brough
     expect(all.session.notices).toEqual([]);
   });
 
+  it('that another window left is taken up with the teacher told what it is, which is said to be so while it is kept in that file and not saved there', () => {
+    const { all, lesson } = broughtBack(SAID);
+    all.session.leftByAnotherWindow = true;
+    lesson.takeUp();
+    expect(all.session.notices).toEqual(['This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.']);
+    expect(all.session.noticesAbout).toEqual([{ notSavedIn: all.session.elsewhere }]);
+  });
+
   it('taken up, is saved to that file by Save, which asks Drive then whether the file has changed since it was opened', async () => {
     const { all, lesson, asked } = broughtBack(SAID, inDrive('rev-5'));
     keepToken(all.tab, 'a-token', 3600);

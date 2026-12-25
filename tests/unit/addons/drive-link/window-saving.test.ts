@@ -64,7 +64,7 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
     nameOfNew: (as) => `${as}.op`,
     takeUp: () => lessonInDrive.takeUp(),
     letGo: () => lessonInDrive.letGo(),
-    wordsOnLettingGo: (key) => WORDS.keptNoLonger(key),
+    wordsOnLettingGo: (key) => WORDS.keptNoLonger(key).text,
     wordsOfFailure: (key) => [`“${key}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS],
   };
 }

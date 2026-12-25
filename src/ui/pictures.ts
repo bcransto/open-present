@@ -1,5 +1,6 @@
 import { PictureError, takeInPicture } from '../view/picture-file';
 import type { Session } from './session.svelte';
+import { NOT_OF_KEEPING } from '../saving/rule';
 
 /**
  * Adding pictures to the lesson in the window, from a file: one chosen with
@@ -36,7 +37,7 @@ export class Pictures {
     } catch (error) {
       const name = file instanceof File && file.name !== '' ? `${file.name}: ` : '';
       if (!(error instanceof PictureError)) console.error(error);
-      session.showNotice(error instanceof PictureError ? `${name}${error.message}` : `${name}This picture could not be added.`);
+      session.showNotice(error instanceof PictureError ? `${name}${error.message}` : `${name}This picture could not be added.`, NOT_OF_KEEPING);
     }
   }
 

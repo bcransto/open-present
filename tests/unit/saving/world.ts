@@ -1,5 +1,5 @@
-import { Saving } from '../../../src/saving/rule';
-import type { ToDo } from '../../../src/saving/rule';
+import { NOT_OF_KEEPING, Saving } from '../../../src/saving/rule';
+import type { OfKeeping, ToDo } from '../../../src/saving/rule';
 
 /**
  * A world for the rule of saving to be played in: a window with a lesson in it, a teacher who presses things,
@@ -68,18 +68,26 @@ export type Step =
 /**
  * What an add-on says of where the lesson is kept (`SAID` has words for each): that it is kept
  * in a place and all saved there; that it is kept in a place which holds it only as it was (so `until-saved`
- * there); that it is kept nowhere; that a file was made of it which it is not kept in.
+ * there); that it is kept nowhere; that a file was made of it which it is not kept in; that it is kept in a
+ * place and has not been saved there since, so that Save will write it there.
  */
-export type Said = 'saved-here' | 'until-saved' | 'kept-nowhere' | 'not-kept';
+export type Said = 'saved-here' | 'until-saved' | 'kept-nowhere' | 'not-kept' | 'not-saved-here';
+
+/** Words for the teacher, with what whoever says them says they are of: what the window is then told. */
+export interface Told {
+  readonly text: string;
+  readonly of: OfKeeping<Place>;
+}
 
 /**
  * A notice that says what is not so, by what the world knows (`check`).
  *
  * `not-all-saved`: “What has changed since is not saved yet”, when nothing has changed since: all of the
  * lesson is saved where it is kept. `save-will-not-ask`: “Save will ask where to keep this lesson”, when the
- * lesson is on its way to a place and Save would go there, and ask nothing.
+ * lesson is on its way to a place and Save would go there, and ask nothing. `saved-there-since`: that the
+ * lesson has not been saved in a place, when a save of it there has worked since that was said.
  */
-export type Untrue = 'kept-elsewhere' | 'kept-there' | 'not-saved-there' | 'not-all-saved' | 'save-will-not-ask';
+export type Untrue = 'kept-elsewhere' | 'kept-there' | 'not-saved-there' | 'saved-there-since' | 'not-all-saved' | 'save-will-not-ask';
 
 /**
  * KNOWN FALSE NOTICES, AWAITING THE OWNER. The app shows each of these while it is untrue, the checker finds
@@ -137,8 +145,8 @@ export interface Window {
   letGo(place: Place): void;
   takeUp(place: Place): void;
   dismiss(): void;
-  /** The teacher is told something, as an add-on tells it. */
-  say(text: string, about?: { kept?: Place | null; notKept?: Place; saveTo?: Place }): void;
+  /** The teacher is told something, as an add-on tells it, with what it is said to be of. */
+  say(text: string, of: OfKeeping<Place> | typeof NOT_OF_KEEPING): void;
   /** A write is taking long: for a window that is told so. */
   slow?(write: number, message: string, advice: string): void;
   /** Long enough passes for a write to be taking long: for a window that keeps the time itself. */
@@ -216,7 +224,7 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
       carryOut(rule.on({ is: 'taken-up', place }));
     },
     dismiss: () => carryOut(rule.on({ is: 'dismissed' })),
-    say: (text, about) => carryOut(rule.on({ is: 'told', text, ...about })),
+    say: (text, of) => carryOut(rule.on({ is: 'told', text, of })),
     changed: () => carryOut(rule.on({ is: 'changed' })),
     slow: (write, message, advice) => carryOut(rule.on({ is: 'slow', write, message, advice })),
     reload: () => {
@@ -236,14 +244,19 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
 }
 
 /**
- * Words for each thing that is said of where the lesson is kept. They are the world's own: the words an add-on
- * has for these are held, with what they say, by that add-on's tests.
+ * Words for each thing that is said of where the lesson is kept, with what whoever says them says they are of.
+ * What the world takes them to say is its own, by which of these it is (`untrue`), so a sentence that is said to
+ * be of something other than it says is found out.
  */
-export const SAID = {
-  saved: (place: string): string => `This lesson is saved in “${place}”.`,
-  savedAsSent: (place: string): string => `This lesson is saved in “${place}” as it was. What has changed since is not saved yet.`,
-  keptNowhere: (lesson: string): string => `“${lesson}” is kept nowhere. Save will ask where to keep it.`,
-  notKept: (place: string): string => `“${place}” was made of this lesson, which is not kept there.`,
+export type Sentences = { readonly [How in Said]: (lesson: string, place: Place) => Told };
+
+/** The world's own words. Those an add-on has for these are played, with what it says they are of, by that add-on's tests. */
+export const SAID: Sentences = {
+  'saved-here': (_lesson, place) => ({ text: `This lesson is saved in “${nameOf(place)}”.`, of: { kept: place } }),
+  'until-saved': (_lesson, place) => ({ text: `This lesson is saved in “${nameOf(place)}” as it was. What has changed since is not saved yet.`, of: { saveTo: place } }),
+  'kept-nowhere': (lesson) => ({ text: `“${lesson}” is kept nowhere. Save will ask where to keep it.`, of: { kept: null } }),
+  'not-kept': (_lesson, place) => ({ text: `“${nameOf(place)}” was made of this lesson, which is not kept there.`, of: { notKept: place } }),
+  'not-saved-here': (_lesson, place) => ({ text: `This lesson has changes that are not saved in “${nameOf(place)}”. Save will save them there.`, of: { notSavedIn: place } }),
 };
 
 const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? place : place.as}” could not be saved.`;
@@ -251,7 +264,9 @@ const ADVICE = 'Use Save As to save a copy somewhere else.';
 const CANNOT_ASK = 'The Save window could not be shown, so that save was not made.';
 const PLAIN = 'What is on the clipboard cannot be pasted.';
 /** What a place is called in words for the teacher. */
-const nameOf = (place: Place): string => (typeof place === 'string' ? place : place.as);
+function nameOf(place: Place): string {
+  return typeof place === 'string' ? place : place.as;
+}
 const SLOW = (place: Place): string => `“${place as string}” is taking a long time to save.`;
 const SLOW_ADVICE = 'Save As saves the lesson somewhere else meanwhile.';
 /** Whether a place is a file on this Mac. Only a write to one is ever said to be slow: an add-on's place has time limits of its own. */
@@ -262,11 +277,13 @@ const onThisMac = (place: Place): boolean => typeof place === 'string' && !place
  *
  * @param make makes the window to be played, given what it may ask of the world
  * @param letPass the notices that may show while they are untrue: none but those that await the owner
+ * @param words the words for what is said of where the lesson is kept, with what they are said to be of
  */
 export async function play(
   steps: readonly Step[],
   make: (lesson: Lesson, kept: Place | null, saved: boolean, asked: Asked) => Window = ruled,
   letPass: readonly Untrue[] = AWAITING_THE_OWNER,
+  words: Sentences = SAID,
 ): Promise<string | null> {
   let clock = 0;
   let lessons = 0;
@@ -289,7 +306,13 @@ export async function play(
   let openedSaved: number | null = null;
   let letGoOf: Place | null = null;
   /** The notice the contract says is showing, and, for one that a save failed, what it is of. Words on where the lesson is kept are with what they say of it: `says`. */
-  let said: { text: string; failed: { lesson: Lesson; place: Place | null; at: number } | null; slow?: WriteMade; says?: { kept: Place | null } | { notKept: Place }; saveTo?: Place } | null = null;
+  let said: {
+    text: string;
+    failed: { lesson: Lesson; place: Place | null; at: number } | null;
+    slow?: WriteMade;
+    says?: { kept: Place | null } | { notKept: Place } | { notSavedIn: Place; since: number };
+    saveTo?: Place;
+  } | null = null;
   /** P8: the writes said to be taking long while a notice that a save failed was showing, which the teacher has not been told of yet. */
   let unsaid: WriteMade[] = [];
   const takingLong = (write: WriteMade): NonNullable<typeof said> => ({ text: write.lesson === lesson ? `${SLOW(write.place)} ${SLOW_ADVICE}` : SLOW(write.place), failed: null, slow: write });
@@ -380,6 +403,12 @@ export async function play(
     if (!says) return null;
     // “The lesson in this window is not kept there.”
     if ('notKept' in says) return kept === called(says.notKept) ? 'kept-there' : null;
+    // “…has changes that are not saved in…: Save will save them there.”
+    if ('notSavedIn' in says) {
+      if (kept !== called(says.notSavedIn)) return 'kept-elsewhere';
+      const since = writes.some((write) => called(write.place) === kept && write.lesson === lesson && write.worked === true && write.reported && write.endedAt! > says.since);
+      return since ? 'saved-there-since' : null;
+    }
     if (kept !== (says.kept === null ? null : called(says.kept))) return 'kept-elsewhere';
     // “…is saved in Google Drive.”
     if (kept !== null) return heldAsItIs(kept) ? null : 'not-saved-there';
@@ -470,6 +499,11 @@ export async function play(
     if (why !== null && !letPass.includes(why)) return fail(`P6: the teacher is told “${window.notice}”, which is not so (${why}): the lesson is kept in ${show(kept)}${kept !== null && heldAsItIs(kept) ? ', all saved' : ''}`);
   };
 
+  /** P6: words on where the lesson is kept go as the lesson is changed, so or not. Words that it has not been saved in a place do not: a change leaves that so. */
+  const changed = (): void => {
+    if (said?.says && !('notSavedIn' in said.says)) unsay();
+  };
+
   const step = (each: Step): void => {
     if (each.a === 'save' || each.a === 'save-as' || each.a === 'save-new') pressed(each.a);
     else if (each.a === 'choose') {
@@ -498,13 +532,12 @@ export async function play(
       if (under.length > 0) end(under[each.which % under.length]!, each.worked);
     } else if (each.a === 'edit') {
       point += 1;
-      // P6: words on where the lesson is kept go as the lesson is changed, so or not.
-      if (said?.says) unsay();
+      changed();
       window.changed?.('edit');
     } else if (each.a === 'undo') {
       if (point === floor) return;
       point -= 1;
-      if (said?.says) unsay();
+      changed();
       window.changed?.('undo');
     } else if (each.a === 'open') {
       lesson = newLesson();
@@ -540,21 +573,27 @@ export async function play(
       const allSaved = kept !== null && window.saved(point);
       // A file that an add-on made of the lesson, which the lesson is not kept in.
       const other = PLACES[2];
-      const saying: typeof said =
-        each.how === 'plain'
-          ? { text: PLAIN, failed: null }
-          : each.how === 'saved-here' && allSaved
-            ? { text: SAID.saved(nameOf(kept)), failed: null, says: { kept } }
-            : each.how === 'until-saved' && kept !== null && !allSaved
-              ? { text: SAID.savedAsSent(nameOf(kept)), failed: null, saveTo: kept }
-              : each.how === 'kept-nowhere' && kept === null
-                ? { text: SAID.keptNowhere(lesson.name), failed: null, says: { kept: null } }
-                : each.how === 'not-kept' && kept !== other
-                  ? { text: SAID.notKept(other), failed: null, says: { notKept: other } }
+      // What the world takes each to say is its own. The words, and what they are said to be of, are whoever's they are.
+      const saying: { says?: NonNullable<typeof said>['says']; saveTo?: Place; of: Place } | null =
+        each.how === 'saved-here' && allSaved
+          ? { says: { kept }, of: kept }
+          : each.how === 'until-saved' && kept !== null && !allSaved
+            ? { saveTo: kept, of: kept }
+            : each.how === 'kept-nowhere' && kept === null
+              ? { says: { kept: null }, of: other }
+              : each.how === 'not-kept' && kept !== other
+                ? { says: { notKept: other }, of: other }
+                : each.how === 'not-saved-here' && kept !== null && !allSaved
+                  ? { says: { notSavedIn: kept, since: clock }, of: kept }
                   : null;
+      if (each.how === 'plain') {
+        said = { text: PLAIN, failed: null };
+        return window.say(PLAIN, NOT_OF_KEEPING);
+      }
       if (saying === null) return;
-      said = saying;
-      window.say(said.text, { ...said.says, saveTo: said.saveTo });
+      const told = words[each.how](lesson.name, saying.of);
+      said = { text: told.text, failed: null, says: saying.says, saveTo: saying.saveTo };
+      window.say(told.text, told.of);
     } else if (each.a === 'wait') {
       // P8: each is said to be taking long, the one begun last being what is then showing, with what can be done only while its lesson is in the window.
       const long = writes.filter((write) => write.endedAt === null && !write.slow && onThisMac(write.place));

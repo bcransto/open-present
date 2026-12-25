@@ -1,6 +1,7 @@
 import { beforeAll, vi } from 'vitest';
 import { readLessonFile, writeLessonFile } from '../../../src/format';
 import type { LessonFile } from '../../../src/format';
+import { NOT_OF_KEEPING } from '../../../src/saving/rule';
 import { CORE_SETTINGS } from '../../../src/settings/core';
 import { FilesOnThisMac, SLOW_AFTER } from '../../../src/storage/disk';
 import { Autosaver } from '../../../src/ui/autosaver';
@@ -224,10 +225,12 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       wordsOnLettingGo: (place) => own?.wordsOnLettingGo(place as string) ?? null,
       wordsOfFailure: (place) => (own && typeof place === 'string' && place.startsWith('Drive') ? own.wordsOfFailure(place) : null),
       dismiss: () => session.dismissNotice(),
-      say: (text, about) => {
+      say: (text, of) => {
         // A place a notice is of is the session's own name for it: where the lesson is kept, or an add-on's place.
-        const here = session.file ?? session.elsewhere ?? undefined;
-        session.showNotice(text, { saveTo: about?.saveTo === undefined ? undefined : here, kept: about?.kept == null ? about?.kept : here, notKept: about?.notKept === undefined ? undefined : placeCalled(about.notKept as string) });
+        const here = (session.file ?? session.elsewhere)!;
+        const mine =
+          of === NOT_OF_KEEPING ? of : 'kept' in of ? { kept: of.kept === null ? null : here } : 'notKept' in of ? { notKept: placeCalled(of.notKept as string) } : 'notSavedIn' in of ? { notSavedIn: here } : { saveTo: here };
+        session.showNotice(text, mine);
       },
       // Long enough for a write to this Mac to be said to be taking long.
       timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),

@@ -4,6 +4,7 @@ import { DiskError, readFile, writeFile } from '../storage/disk';
 import type { FileOnThisMac, FilesOnThisMac } from '../storage/disk';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import type { Session } from './session.svelte';
+import { NOT_OF_KEEPING } from '../saving/rule';
 
 /**
  * The File menu's actions: new, open, save. Each one tells the teacher, in a
@@ -62,7 +63,7 @@ export class Files {
       if (!handle) return;
       const opened = readLessonFile(await readFile(handle));
       session.open(opened, { handle, readOnly: opened.readOnly });
-      if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '));
+      if (opened.warnings.length > 0) session.showNotice(opened.warnings.join(' '), NOT_OF_KEEPING);
     } catch (error) {
       this.#report(error, LessonFormatError, 'This lesson could not be opened.');
     }
@@ -101,6 +102,6 @@ export class Files {
   #report(error: unknown, expected: new (...args: never[]) => Error, fallback: string, prefix = ''): void {
     const known = error instanceof expected || error instanceof DiskError || error instanceof LessonFormatError;
     if (!known) console.error(error);
-    this.#session.showNotice(known ? `${prefix}${(error as Error).message}` : fallback);
+    this.#session.showNotice(known ? `${prefix}${(error as Error).message}` : fallback, NOT_OF_KEEPING);
   }
 }

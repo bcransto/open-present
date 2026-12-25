@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readLessonFile } from '../../../src/format';
 import { addObject } from '../../../src/model';
+import { NOT_OF_KEEPING } from '../../../src/saving/rule';
 import { CORE_SETTINGS } from '../../../src/settings/core';
 import type { FileOnThisMac } from '../../../src/storage/disk';
 import type { KeptOnThisMac } from '../../../src/storage/remembered';
@@ -356,7 +357,7 @@ describe('what the teacher is told, which the rule of saving keeps', () => {
   it('is shown and dismissed as asked, and words that are so until the next save to a place are taken away by that save', async () => {
     const window = session();
     const disk = hands(window);
-    window.showNotice('What is on the clipboard cannot be pasted.');
+    window.showNotice('What is on the clipboard cannot be pasted.', NOT_OF_KEEPING);
     expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
     window.dismissNotice();
     expect(window.notice).toBeNull();
@@ -367,7 +368,7 @@ describe('what the teacher is told, which the rule of saving keeps', () => {
     disk.writes[0]!.works();
     await soon();
     window.showNotice('Only some of “Cells.op” is saved.', { saveTo: disk.choose });
-    window.showNotice('What is on the clipboard cannot be pasted.');
+    window.showNotice('What is on the clipboard cannot be pasted.', NOT_OF_KEEPING);
     window.save();
     await soon();
     disk.writes[1]!.works();
@@ -397,14 +398,14 @@ describe('what the teacher is told, which the rule of saving keeps', () => {
     window.showNotice('“Cells” in this window is no longer kept in Google Drive.', { kept: null });
     window.undo();
     expect(window.notice).toBeNull();
-    window.showNotice('What is on the clipboard cannot be pasted.');
+    window.showNotice('What is on the clipboard cannot be pasted.', NOT_OF_KEEPING);
     window.duplicatePage();
     expect(window.notice).toBe('What is on the clipboard cannot be pasted.');
   });
 
   it('is nothing once another lesson is in the window', () => {
     const window = session();
-    window.showNotice('“Cells.op” could not be saved.');
+    window.showNotice('“Cells.op” could not be saved.', NOT_OF_KEEPING);
     replace(window);
     expect(window.notice).toBeNull();
   });

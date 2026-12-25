@@ -72,8 +72,8 @@ import { titleFromFileName } from '../model';
 import { TOOLS_IN } from '../tools/types';
 import { FITTED, limitZoom, zoomStepped } from '../view/zoom';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
-import { Saving } from '../saving/rule';
-import type { PressNumber, ToDo, WriteNumber } from '../saving/rule';
+import { NOT_OF_KEEPING, Saving } from '../saving/rule';
+import type { OfKeeping, PressNumber, ToDo, WriteNumber } from '../saving/rule';
 import type { FileOnThisMac } from '../storage/disk';
 import type { Elsewhere, KeepNew, KeptElsewhere, NewPlace, Saved } from './elsewhere';
 import type { Settings } from './settings.svelte';
@@ -1420,16 +1420,14 @@ export class Session implements Workspace {
   }
 
   /**
-   * @param about `saveTo`, for words that are so only until the next save to a place works, as that only some
-   *   of the lesson is saved there: the place. That save then takes the notice away. `kept` and `notKept`, for
-   *   words on where the lesson is kept: that it is kept in this place and saved there as it stands, or with
-   *   `null` that it is kept nowhere; or that it is not kept in this place. They are taken away when that is so
-   *   no longer, and at the next change to the lesson (`src/saving/rule.ts`, P6). A notice that a save failed
-   *   is the rule of saving's own to show and to take away.
+   * @param of what the words say of where the lesson is kept, or of what Save will do with it, with the place
+   *   they say it of as the session has it (`file`, `elsewhere`, or an add-on's place); or `NOT_OF_KEEPING`.
+   *   Words that say something of it are taken away when that is so no longer (`src/saving/rule.ts`, P6), so
+   *   it must be said of every notice which it is. A notice that a save failed is the rule of saving's own to
+   *   show and to take away.
    */
-  showNotice(message: string, about?: { saveTo?: object; kept?: object | null; notKept?: object }): void {
-    const { saveTo, kept, notKept } = (about ?? {}) as { saveTo?: Place; kept?: Place | null; notKept?: Place };
-    this.#carryOut(this.#saving.on({ is: 'told', text: message, saveTo, kept, notKept }));
+  showNotice(message: string, of: OfKeeping<object> | typeof NOT_OF_KEEPING): void {
+    this.#carryOut(this.#saving.on({ is: 'told', text: message, of: of as OfKeeping<Place> | typeof NOT_OF_KEEPING }));
   }
 
   dismissNotice(): void {
@@ -1438,7 +1436,7 @@ export class Session implements Workspace {
 
   /** What the teacher is told is the rule of saving's to keep, since it is that rule that knows when a save has made it untrue. */
   #tell(message: string | null): void {
-    this.#carryOut(this.#saving.on(message === null ? { is: 'dismissed' } : { is: 'told', text: message }));
+    this.#carryOut(this.#saving.on(message === null ? { is: 'dismissed' } : { is: 'told', text: message, of: NOT_OF_KEEPING }));
   }
 
   #listen(): () => void {

@@ -6,6 +6,7 @@
  */
 
 import type { LessonFile } from '../../format';
+import type { NOT_OF_KEEPING, OfKeeping } from '../../saving/rule';
 import type { Elsewhere, KeepNew, KeptElsewhere } from '../../ui/elsewhere';
 import type { MenuItem } from '../run';
 import type { Choosing } from './choosing';
@@ -24,7 +25,7 @@ export interface WindowLesson {
   /** True if the lesson is one another window, now gone, left behind, which this window took up as it opened. */
   readonly leftByAnotherWindow: boolean;
   readonly keepNew: KeepNew | null;
-  showNotice(message: string, about?: { saveTo?: object; kept?: object | null; notKept?: object }): void;
+  showNotice(message: string, of: OfKeeping<object> | typeof NOT_OF_KEEPING): void;
   dismissNotice(): void;
   open(file: LessonFile, source: { elsewhere: Elsewhere; readOnly: boolean }): void;
   keepElsewhere(elsewhere: Elsewhere): void;

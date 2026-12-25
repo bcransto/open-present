@@ -5,6 +5,7 @@ import { keepLibraryFolder, keptLibraryFolder } from '../storage/kept-folder';
 import { LibraryError, listLibrary, removeFromLibrary, renameInLibrary, saveToLibrary } from '../storage/library';
 import type { LibraryEntry } from '../storage/library';
 import type { Session } from './session.svelte';
+import { NOT_OF_KEEPING } from '../saving/rule';
 
 /**
  * How the library stands, which is what its panel shows. There is always
@@ -96,7 +97,7 @@ export class Library {
     if (!folder) return;
     try {
       if ((await askForFolder(folder)) !== 'granted') {
-        this.#session.showNotice(`OpenPresent was not allowed to use the folder “${folder.name}”.`);
+        this.#session.showNotice(`OpenPresent was not allowed to use the folder “${folder.name}”.`, NOT_OF_KEEPING);
       }
       await this.refresh();
     } catch (error) {
@@ -116,7 +117,7 @@ export class Library {
     if (this.#state.is !== 'open' || !folder) return false;
     const fileName = itemFileName(name);
     if (fileName === null) {
-      session.showNotice('Give the item a name.');
+      session.showNotice('Give the item a name.', NOT_OF_KEEPING);
       return false;
     }
     /** The item as a lesson file, with the name its file has as its title. */
@@ -127,7 +128,7 @@ export class Library {
     try {
       const bytes = bytesFor(fileName);
       if (!bytes) {
-        session.showNotice('Nothing that is selected can be saved to the library.');
+        session.showNotice('Nothing that is selected can be saved to the library.', NOT_OF_KEEPING);
         return false;
       }
       const first = await saveToLibrary(folder, name, bytes);
@@ -190,6 +191,7 @@ export class Library {
             : result.why === 'taken'
               ? `There is already an item called “${itemNameOf(result.fileName)}” in the library.`
               : 'To change only the capitals in an item’s name, rename its file in Finder.',
+          NOT_OF_KEEPING,
         );
       }
     } catch (error) {
@@ -203,6 +205,6 @@ export class Library {
   #report(error: unknown, fallback: string): void {
     const known = error instanceof LibraryError || error instanceof DiskError;
     if (!known) console.error(error);
-    this.#session.showNotice(known ? error.message : fallback);
+    this.#session.showNotice(known ? error.message : fallback, NOT_OF_KEEPING);
   }
 }
