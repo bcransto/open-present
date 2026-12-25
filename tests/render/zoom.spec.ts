@@ -580,6 +580,18 @@ test.describe('a zoomed page', () => {
     await expectTool(page, 'Select');
   });
 
+  // On a Mac, Option changes what a key types: Space with Option types a space that does not break, and that is
+  // the key the browser names as Space comes up. Playwright's keyboard names it Space all the same, so the
+  // key coming up is made here as a Mac's keyboard sends it.
+  test('is let go when Space comes up with Option held, though the browser then names another key', async ({ page }) => {
+    await page.mouse.move(...(await middleOfArea(page)));
+    await page.keyboard.down('Space');
+    await expect(viewport(page)).toHaveClass(/is-page-held/);
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: '\u00a0', code: 'Space', altKey: true, bubbles: true, cancelable: true })));
+    await expect(viewport(page)).not.toHaveClass(/is-page-held/);
+    await page.keyboard.up('Space');
+  });
+
   /** Holds Space with the pointer in the middle of the page area and drags; says how far the page moved, in screen pixels. */
   async function spaceDrag(page: Page): Promise<[number, number]> {
     const before = await scrolled(page);

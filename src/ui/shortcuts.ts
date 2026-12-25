@@ -115,8 +115,12 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Wi
     down = null;
     released();
   };
-  /** The key that is held for what lasts while it is held, and what that is. */
-  let held: { key: string; action: HeldAction } | null = null;
+  /**
+   * The key that is held for what lasts while it is held, and what that is. It is known by its place on the
+   * keyboard and not by its name: Option pressed while it is held gives it another name as it comes up, as
+   * Space is then a space that does not break, and it would never be heard to be let go.
+   */
+  let held: { code: string; action: HeldAction } | null = null;
   const letGoOfHeld = (): void => {
     if (held === null) return;
     const { action } = held;
@@ -133,7 +137,7 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Wi
 
   const onKeyDown = (event: KeyboardEvent): void => {
     // A key that is held does nothing else while it is held, however the window has changed since it went down.
-    if (held !== null && event.key === held.key) {
+    if (held !== null && event.code === held.code) {
       event.preventDefault();
       return;
     }
@@ -146,7 +150,7 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Wi
     if (!action) return;
     event.preventDefault();
     if (isHeldAction(action)) {
-      held = { key: event.key, action };
+      held = { code: event.code, action };
       handlers[action](true);
       return;
     }
@@ -155,7 +159,7 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Wi
     handlers[action]();
   };
   const onKeyUp = (event: KeyboardEvent): void => {
-    if (held !== null && event.key === held.key) {
+    if (held !== null && event.code === held.code) {
       // A button that has the keyboard is pressed by its key coming up. Not by this one.
       event.preventDefault();
       letGoOfHeld();
