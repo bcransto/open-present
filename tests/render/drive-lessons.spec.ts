@@ -1492,6 +1492,52 @@ test.describe('the Google Drive add-on turned off while Drive is answering', () 
   });
 });
 
+test.describe('the Google Drive add-on turned off as a page comes back from Google signed in', () => {
+  test('while the lesson it came back for is opened, does not go on to show Google’s window, which the teacher asked for before it was turned off', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    // The hour's sign-in has run out, as the tab knows it, so Open from Google Drive goes to Google first.
+    await page.evaluate(() => sessionStorage.removeItem('open-present:drive-link:token'));
+    google.misbehave('about', { slow: 1500 });
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect.poll(() => standIn.signIns.length).toBe(2);
+    await expect(notice(page)).toHaveText('Opening the lesson from Google Drive…');
+
+    const answered = standIn.answered;
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect.poll(() => standIn.answered).toBe(answered + 1);
+    await settled(page);
+    expect(standIn.windows).toEqual([]);
+    expect(google.count('media')).toBe(1);
+  });
+
+  test('while the settings are matched with Drive, does not go on to show Google’s window either', async ({ page }) => {
+    const id = inDrive('Cells.op');
+    await openLinked(page, id);
+    // This Mac keeps its settings in Drive too, so a page that comes back signed in matches them.
+    await fileMenu(page, 'Settings…');
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: 'Keep in Google Drive' }).click();
+    await expect(settings.locator('.matched')).toContainText('Matched with Google Drive at');
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+
+    await page.evaluate(() => sessionStorage.removeItem('open-present:drive-link:token'));
+    google.misbehave('list', { slow: 1500 });
+    await fileMenu(page, 'Open from Google Drive…');
+    await expect.poll(() => standIn.signIns.length).toBe(2);
+    // Back, the lesson is opened again, and then the settings are asked for, slowly.
+    await expect(lessonName(page)).toHaveText('Cells');
+    await expect.poll(() => google.count('list')).toBeGreaterThan(1);
+
+    const answered = standIn.answered;
+    await fileMenu(page, 'Turn Off Google Drive');
+    await expect.poll(() => standIn.answered).toBeGreaterThan(answered);
+    await settled(page);
+    expect(standIn.windows).toEqual([]);
+  });
+});
+
 test.describe('the Google Drive add-on turned off', () => {
   test('takes its items out of the File menu, and Save asks for a file on this Mac again', async ({ page }) => {
     await appWithDriveOn(page);
