@@ -3,7 +3,8 @@
  *
  * Each add-on lives in a folder of its own here, and the rest of the app
  * knows nothing of what is in it. To take one out, delete its folder and its
- * entry in `ADDONS` below.
+ * entry in `ADDONS` below, with the line that fetches what that entry reads
+ * of it, if it has one.
  *
  * An add-on is off until it is turned on, with an item the File menu has for
  * it in any browser where it could work. That is remembered on this Mac.

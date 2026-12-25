@@ -712,7 +712,7 @@ left that very lesson with changes, the window takes it up, changes and all: a t
 restarted, and who opens the lesson from Drive again, finds their unsaved work in it. Any other
 lesson that another window left waits for a window opened plainly. Add-ons start once
 the window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To take one out
-for good, delete its folder and its line in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
+for good, delete its folder and its lines in `src/addons/index.ts`. There are two add-ons so far: one for the pens of an
 Epson projector, which is for one classroom's setup, and one for lessons kept in Google Drive.
 
 **Lessons in Google Drive.** For a school that keeps its lessons in Google Drive. A lesson is
