@@ -50,8 +50,8 @@ export type Step =
   | { a: 'choose'; which: number; place: number | 'new' | 'closed' | 'cannot' | 'cannot-while-there' }
   /** A question of where to save that was answered already is answered a second time, as a window that calls back twice would. */
   | { a: 'choose-again'; which: number; place: number }
-  /** A write ends. `whileThere`: if it fails, what can be done about it is of use only while whoever says so is there, as an add-on that names its own menu. */
-  | { a: 'end'; which: number; worked: boolean; whileThere?: boolean }
+  /** A write ends. `whileThere`: if it fails, what can be done about it is of use only while whoever says so is there, as an add-on that names its own menu. `lost`: if it makes a new place, the place's answer that it did is lost on the way, and whoever makes the place finds out. */
+  | { a: 'end'; which: number; worked: boolean; whileThere?: boolean; lost?: boolean }
   | { a: 'edit' }
   | { a: 'undo' }
   | { a: 'open'; kept: number | null; saved: boolean }
@@ -85,6 +85,8 @@ export interface ComesBack {
   readonly blank: boolean;
   readonly kept: Place | null;
   readonly point: number;
+  /** How many changes it had in it. */
+  readonly changes: number;
   readonly saved: boolean;
 }
 
@@ -148,6 +150,12 @@ interface WriteMade {
   after: { lesson: Lesson; kept: Place | null } | null;
 }
 
+/** What is said of a new place: while it is being made, and once it is. */
+export interface WordsOnMaking {
+  underWay: string;
+  made(how: 'as-it-stands' | 'as-it-was' | 'not-kept'): string;
+}
+
 /** What is carrying out the rule, as the world sees it: the session, in the app. */
 export interface Window {
   press(what: 'save' | 'save-as' | 'save-new', at: number): void;
@@ -155,7 +163,8 @@ export interface Window {
   choose(ask: number, place: Place | null, at: number, cannot?: string, whileThere?: boolean): void;
   /** Whether a question of this kind can fail to be asked, with the teacher told, and whether in words that are so only while whoever says them is there: for a window that settles that itself. Otherwise any can, in either sort of words. */
   cannotBeAsked?(how: 'anywhere' | 'save-as' | 'save-new'): boolean | 'while-there';
-  end(write: number, how: { worked: true; as?: Place } | { worked: false; message: string; advice: string; whileThere?: boolean }, at: number): void;
+  /** @param how `lost` when the place was made and its answer was lost: for a window whose places have code of their own that finds out */
+  end(write: number, how: { worked: true; as?: Place; lost?: boolean } | { worked: false; message: string; advice: string; whileThere?: boolean }, at: number): void;
   open(lesson: Lesson, kept: Place | null, saved: boolean, at: number): void;
   letGo(place: Place): void;
   takeUp(place: Place): void;
@@ -177,7 +186,9 @@ export interface Window {
   /** The page is opened again to begin this lesson, which has nothing in it. @param place where it is to be saved as it is begun, if anywhere */
   startNew(lesson: Lesson, place: Place | null, at: number): void;
   /** What the teacher is told as a lesson is begun in a new place, and once the place is made: for a window whose add-on says something. */
-  wordsOnStarting?(place: Place): { underWay: string; made(how: 'as-it-stands' | 'as-it-was' | 'not-kept'): string } | null;
+  wordsOnStarting?(place: Place): WordsOnMaking | null;
+  /** The same, of a lesson that is there already and is saved to a new place. */
+  wordsOnSavingNew?(place: Place): WordsOnMaking | null;
   /** What the teacher is told of a lesson that was left with changes in an add-on's place, and has come back: for a window whose add-on says something. */
   wordsOnComingBack?(place: Place): string | null;
   /** The lesson was changed, or a change undone: for a window that keeps the lesson's history itself. */
@@ -195,7 +206,7 @@ export interface Window {
 /** What a window asks of the world. */
 export interface Asked {
   ask(token: number, how: 'anywhere' | 'save-as' | 'save-new'): void;
-  /** @param at for a window that writes real files: the point the lesson that was written stands at, read from what was written */
+  /** @param at for a window that writes real files: how many changes the lesson that was written has in it, read from what was written */
   write(token: number, place: Place, lesson: Lesson, at?: number): void;
 }
 
@@ -216,9 +227,9 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
    * here is at once. After that, what a save changes is stored only when the rule says to store it.
    */
   let stored = { shown, savedAt };
-  const carryOut = (todo: ToDo<Lesson, Place, number>[], known: Place | null = null): void => {
+  const carryOut = (todo: ToDo<Lesson, Place, number>[], known: { place: Place; at: number } | null = null): void => {
     for (const each of todo) {
-      if (each.do === 'ask' && known !== null) carryOut(rule.on({ is: 'chosen', press: each.press, place: known, at: 0 }));
+      if (each.do === 'ask' && known !== null) carryOut(rule.on({ is: 'chosen', press: each.press, ...known }));
       else if (each.do === 'ask') asked.ask(each.press, each.how);
       else if (each.do === 'write') asked.write(each.write, each.place, each.lesson);
       else if (each.do === 'saved') {
@@ -275,7 +286,7 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
       stored = { shown, savedAt };
       rule = new Saving<Lesson, Place, number>(begun, null, at, { at });
       notice = null;
-      if (place !== null) carryOut(rule.on({ is: 'pressed', what: 'save-new', at }), place);
+      if (place !== null) carryOut(rule.on({ is: 'pressed', what: 'save-new', at }), { place, at });
     },
     get lesson() {
       return inWindow;
@@ -338,8 +349,14 @@ export async function play(
 
   // ---- What the world itself holds, and writes down ----
   let lesson = newLesson();
+  /** How the lesson stands: a number of its own for each state it has been in, which it has again when a change is undone. A change made in place of one undone is another state. */
   let point = 0;
-  /** The point the lesson cannot be taken back past with Undo: where it stood when it was opened, or when the window was last reloaded. */
+  let points = 0;
+  const newPoint = (): number => (points += 1);
+  /** How many changes the lesson has in it, and how it stood with each number of them. */
+  let changes = 0;
+  let stood: number[] = [point];
+  /** The number of changes the lesson cannot be taken back past with Undo: where it stood when it was opened, or when the window was last reloaded. */
   let floor = 0;
   const presses: PressMade[] = [];
   const writes: WriteMade[] = [];
@@ -370,7 +387,9 @@ export async function play(
   const comeBack = (back: ComesBack & { readonly letGoOf: Place | null }): void => {
     lesson = back.lesson;
     point = back.point;
-    floor = point;
+    changes = back.changes;
+    stood[changes] = point;
+    floor = changes;
     put = { kept: back.kept, at: clock };
     openedAt = clock;
     openedSaved = back.saved && back.kept !== null ? point : null;
@@ -406,8 +425,14 @@ export async function play(
     if (said?.slow && said.slow.endedAt === null && !unsaid.includes(said.slow)) unsaid.push(said.slow);
     said = next;
   };
-  /** What is said of each new place a lesson was begun in, by whoever makes it. */
-  const started = new Map<Place, NonNullable<ReturnType<NonNullable<Window['wordsOnStarting']>>>>();
+  /** What is said of each new place, by whoever makes it. */
+  const making = new Map<Place, WordsOnMaking>();
+  /** A new place is being made, and whoever makes it says so. */
+  const beingMade = (place: Place, words: WordsOnMaking | null): void => {
+    if (!words) return;
+    making.set(place, words);
+    tell({ text: words.underWay, failed: null, whileThere: true });
+  };
   /** The write that has ended in the step now being played, if one has. */
   let ending: WriteMade | null = null;
   let wrong: string | null = null;
@@ -421,7 +446,7 @@ export async function play(
     write: (token, place, of, at) => {
       clock += 1;
       // P2: each write is of the lesson as it stands when the write begins.
-      if (at !== undefined && at !== point) fail(`P2: a write to ${show(place)} was of the lesson as it stood at ${at}, and it stands at ${point}`);
+      if (at !== undefined && at !== changes) fail(`P2: a write to ${show(place)} was of the lesson with ${at} changes in it, and it has ${changes}`);
       // P2: writes to one place never overlap.
       if (writes.some((write) => called(write.place) === called(place) && write.endedAt === null)) fail(`P2: a write to ${show(place)} was begun while another was under way there`);
       if (of !== lesson) fail(`P1: a write to ${show(place)} was begun of a lesson that is not in the window`);
@@ -536,7 +561,7 @@ export async function play(
   };
 
   /** Ends a write, as the place itself: it holds what was sent if it worked. */
-  const end = (write: WriteMade, worked: boolean, adviceWhileThere = false): void => {
+  const end = (write: WriteMade, worked: boolean, adviceWhileThere = false, lost = false): void => {
     clock += 1;
     ending = write;
     write.endedAt = clock;
@@ -556,10 +581,10 @@ export async function play(
       if (sameplace || pressedSince(said.failed.at)) unsay();
     }
     if (!worked) tell(inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock }, whileThere } : { text: message, failed: null });
-    window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message, advice, whileThere }, point);
+    window.end(write.token, worked ? { worked: true, as: called(place), lost: lost && typeof place !== 'string' } : { worked: false, message, advice, whileThere }, point);
     write.after = { lesson, kept: keptByContract() };
-    // Begun in a place that is now made: whoever made it says what is so of it, and of the lesson in the window.
-    const words = worked ? started.get(place) : undefined;
+    // A new place that is now made: whoever made it says what is so of it, and of the lesson in the window.
+    const words = worked ? making.get(place) : undefined;
     if (!words) return;
     if (!inWindow || write.after.kept !== called(place)) tell({ text: words.made('not-kept'), failed: null, says: { notKept: place } });
     else if (write.point === point) tell({ text: words.made('as-it-stands'), failed: null, says: { kept: place } });
@@ -578,7 +603,7 @@ export async function play(
     if (window.lesson !== lesson) return fail(`Kept: ${window.lesson?.name ?? 'a lesson that was never put there'} is in the window, and ${lesson.name} should be`);
     if (window.kept !== kept) return fail(`P5: the lesson is kept in ${show(window.kept)}, and the contract says ${show(kept)}`);
     // P5: a lesson that is kept nowhere is not marked as saved, but for a new one that nothing has been done to.
-    if (window.saved(point) && kept === null && !(blankSince === put.at && point === 0)) return fail('P5: the lesson is marked as saved, and it is kept nowhere');
+    if (window.saved(point) && kept === null && !(blankSince === put.at && changes === 0)) return fail('P5: the lesson is marked as saved, and it is kept nowhere');
     if (!window.saved(point) && blankSince === put.at && !changed) return fail('P5: a new lesson that nothing has been done to is marked as changed');
     // P5: marked as saved only when the last write that worked to the place it is kept in was of this lesson as it now is.
     if (window.saved(point) && kept !== null && !heldAsItIs(kept)) return fail(`P5: the lesson is marked as saved, and ${show(kept)} does not hold it as it now is`);
@@ -608,6 +633,7 @@ export async function play(
       else if (press.lesson === lesson) {
         press.place = place;
         press.knownAt = clock;
+        if (typeof place !== 'string') beingMade(place, window.wordsOnSavingNew?.(place) ?? null);
       } else press.letGo = true;
       answered.push(asked!.token);
       window.choose(asked!.token, place, point, cannot ? CANNOT_ASK : undefined, whileThere);
@@ -616,23 +642,28 @@ export async function play(
       if (answered.length > 0) window.choose(answered[each.which % answered.length]!, PLACES[each.place % 2]!, point);
     } else if (each.a === 'end') {
       const under = writes.filter((write) => write.endedAt === null);
-      if (under.length > 0) end(under[each.which % under.length]!, each.worked, each.whileThere);
+      if (under.length > 0) end(under[each.which % under.length]!, each.worked, each.whileThere, each.lost);
     } else if (each.a === 'edit') {
-      point += 1;
+      changes += 1;
+      point = newPoint();
+      stood[changes] = point;
       changed = true;
       window.changed?.('edit', point);
     } else if (each.a === 'undo') {
-      if (point === floor) return;
-      point -= 1;
+      if (changes === floor) return;
+      changes -= 1;
+      point = stood[changes]!;
       window.changed?.('undo', point);
     } else if (each.a === 'open') {
       lesson = newLesson();
-      point = 0;
+      changes = 0;
+      point = newPoint();
+      stood = [point];
       floor = 0;
       const kept = each.kept === null ? null : PLACES[each.kept % PLACES.length]!;
       put_(kept);
       openedAt = clock;
-      openedSaved = each.saved && kept !== null ? 0 : null;
+      openedSaved = each.saved && kept !== null ? point : null;
       letGoOf = null;
       // Whatever was said was said of the lesson that has left.
       unsay();
@@ -718,7 +749,7 @@ export async function play(
       answered.length = 0;
       put = { kept, at: clock };
       // A lesson that comes back has none of its history: what was done before cannot be undone.
-      floor = point;
+      floor = changes;
       // What is marked as saved comes back as it was stored: it is so of what the window knew, and a write that landed unknown to it is not counted.
       said = null;
       unsaid = [];
@@ -726,25 +757,21 @@ export async function play(
       cameBack = false;
       if (each.a === 'start-new') {
         if (copied()) {
-          leftHere = { lesson, blank: false, kept, point, saved: window.saved(point), letGoOf };
+          leftHere = { lesson, blank: false, kept, point, changes, saved: window.saved(point), letGoOf };
           left.push(leftHere);
         }
         const place: Place | null = each.kept === 'nowhere' ? null : { made: null, as: `Drive:new ${(news += 1)}` };
-        comeBack({ lesson: newLesson(), blank: true, kept: null, point: 0, saved: true, letGoOf: null });
+        comeBack({ lesson: newLesson(), blank: true, kept: null, point: newPoint(), changes: 0, saved: true, letGoOf: null });
         if (place !== null) {
           clock += 1;
           presses.push({ n: presses.length + 1, what: 'save-new', lesson, pressedAt: clock, chooses: true, place, knownAt: clock, letGo: false });
-          const words = window.wordsOnStarting?.(place) ?? null;
-          if (words) {
-            started.set(place, words);
-            tell({ text: words.underWay, failed: null, whileThere: true });
-          }
+          beingMade(place, window.wordsOnStarting?.(place) ?? null);
         }
         return window.startNew(lesson, place, point);
       }
       // Nothing is in the window to keep: the lesson last left comes back, or a blank one if there is none.
       if (kept !== null || copied()) return window.reload(point, null);
-      const back = left.pop() ?? { lesson: newLesson(), blank: true, kept: null, point: 0, saved: true, letGoOf: null };
+      const back = left.pop() ?? { lesson: newLesson(), blank: true, kept: null, point: newPoint(), changes: 0, saved: true, letGoOf: null };
       comeBack(back);
       const told = back.kept !== null && !onThisMac(back.kept) ? (window.wordsOnComingBack?.(back.kept) ?? null) : null;
       if (told !== null) said = { text: told, failed: null, says: { notSavedIn: back.kept!, since: clock } };

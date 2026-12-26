@@ -343,7 +343,7 @@ export class LessonInDrive {
    */
   #notSaved(open: Open, why: Exclude<Refusal, { kind: 'signed-out' }>): ElsewhereError {
     const { name } = open.file;
-    if (why.kind !== 'not-found') return new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why.message}`, SAVE_AS);
+    if (why.kind !== 'not-found') return new ElsewhereError(`“${name}” ${why.mayBeDone ? 'may not have been' : 'could not be'} saved to Google Drive: ${why.message}`, SAVE_AS);
     if (!this.#given.stopped()) this.offerSignInAgain(open.file.id);
     return failedWhileOn(this.#given, `“${name}” is no longer in Google Drive, or you may no longer open it.`, `${SIGN_IN_AGAIN} ${SAVE_AS}`);
   }

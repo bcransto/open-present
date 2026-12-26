@@ -142,10 +142,20 @@ describe('making a new file once, whatever becomes of Drive’s answer', () => {
   });
 
   it('that was not answered was not made if Drive has no file of the ID, and is not known if Drive does not say', async () => {
-    const lost = [answer(200, { ids: ['new-id'] }), new Error('lost')];
+    const lost = [answer(200, { ids: ['new-id'] }), answer(200, {}, { Location: 'https://upload.example/session-1' }), new Error('lost')];
     expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(...lost, answer(404)).fetch)).toEqual({ kind: 'failed', message: 'Google Drive could not be reached.' });
     expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(...lost, answer(500)).fetch)).toEqual({ kind: 'not-known' });
     expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(...lost, answer(401)).fetch)).toEqual({ kind: 'not-known' });
+    // Google's servers failing as the lesson is sent says no more of it than silence does.
+    expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(...lost.slice(0, 2), answer(503), answer(500)).fetch)).toEqual({ kind: 'not-known' });
+  });
+
+  it('that Drive refused, or was not reached for before the lesson was sent, was not made, and Drive is not asked', async () => {
+    for (const said of [[new Error('offline')], [answer(403)], [answer(200, {}, { Location: 'https://upload.example/session-1' }), answer(403)]]) {
+      const drive = driveSaying(answer(200, { ids: ['new-id'] }), ...said);
+      expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', drive.fetch)).toMatchObject({ kind: 'failed' });
+      expect(drive.asked).toHaveLength(1 + said.length);
+    }
   });
 });
 
@@ -225,7 +235,7 @@ describe('a request that Drive does not answer, or stops answering', () => {
     }
   };
   const NO_ANSWER = { kind: 'failed', message: 'Google Drive did not answer in time.' };
-  const TOO_SLOW = { kind: 'failed', message: 'The file did not reach Google Drive in the time it was given. The connection may be too slow for a file of its size.' };
+  const TOO_SLOW = { kind: 'failed', message: 'Google Drive did not answer in the time a file of this size is given. The connection may be too slow for it.', mayBeDone: true };
   const STOPPED = { kind: 'failed', message: 'Google Drive stopped answering part way.' };
   const where = answer(200, {}, { Location: 'https://upload.example/session-1' });
   const file = { id: 'file-1', mimeType: 'application/zip' };
@@ -325,7 +335,7 @@ describe('a request that Drive does not answer, or stops answering', () => {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(ended).toBeNull();
       await vi.advanceTimersByTimeAsync(2000);
-      expect(ended).toEqual(STOPPED);
+      expect(ended).toEqual({ ...STOPPED, mayBeDone: true });
     }));
 
   it('is not given up while a large file is still coming, however long the whole of it takes', () =>

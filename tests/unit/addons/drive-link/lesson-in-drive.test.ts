@@ -121,7 +121,7 @@ describe('a lesson kept in a Drive file', () => {
     const hash = await contentHash(LESSON_BYTES);
     expect(hash).not.toBe(SENT);
     const { all, asked, save } = kept(inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), new Error('The connection was lost.'), inDrive('rev-2', { sha256Checksum: hash }), ...taken('rev-3'));
-    expect(await refused(save())).toBe(`“Cells.op” could not be saved to Google Drive: Google Drive could not be reached. ${SAVE_AS}`);
+    expect(await refused(save())).toBe(`“Cells.op” may not have been saved to Google Drive: Google Drive could not be reached. ${SAVE_AS}`);
     await save();
     expect(all.tab.questions).toEqual([]);
     expect(asked).toHaveLength(6);

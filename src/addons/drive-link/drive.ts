@@ -44,8 +44,8 @@ export function timeToSend(bytes: number): number {
  * next is said by whatever was asking, which knows whether a lesson was being opened or saved.
  */
 const NO_ANSWER = 'Google Drive did not answer in time.';
-/** Trying again would go the same way on the same link, so it is not offered. */
-const TOO_SLOW = 'The file did not reach Google Drive in the time it was given. The connection may be too slow for a file of its size.';
+/** Whether the file got there is not known, and is not said. Trying again would go the same way on the same link, so it is not offered. */
+const TOO_SLOW = 'Google Drive did not answer in the time a file of this size is given. The connection may be too slow for it.';
 const STOPPED = 'Google Drive stopped answering part way.';
 
 /** As much of `fetch` as is used here. */
@@ -101,8 +101,8 @@ export type Refusal =
   | { kind: 'not-found' }
   /** The token is no good any more, so the teacher must sign in again. */
   | { kind: 'signed-out' }
-  /** Drive said no, or could not be reached. */
-  | { kind: 'failed'; message: string };
+  /** Drive said no, or could not be reached. `mayBeDone` when a file was being sent and Drive did not say what came of it: it may have the file all the same. */
+  | { kind: 'failed'; message: string; mayBeDone?: true };
 
 /** What Drive said instead of an answer. */
 export class Refused extends Error {
@@ -235,16 +235,19 @@ export function create(
  * Drive is first asked for an ID, and the file is made with that ID. So when the making was sent and not
  * answered, Drive can be asked whether there is such a file, and one that was made is not made again.
  *
+ * What cannot be known is whether a file that Drive says it does not have is still on its way to being made.
+ *
  * @returns as `create` does, or `not-known` when Drive would not say whether the file was made
  */
 export async function createOnce(name: string, folder: FolderNamed, bytes: Uint8Array, token: string, fetch: Fetch): Promise<{ kind: 'saved'; file: DriveFile } | Refusal | { kind: 'not-known' }> {
   const given = await orRefusal(async () => ({ kind: 'id' as const, id: idIn(saidIn(await ask(`${FILES}/generateIds?count=1&space=drive&type=files`, token, fetch))) }));
   if (given.kind !== 'id') return given;
   const made = await create(name, folder.id, bytes, token, fetch, { mimeType: LESSON_TYPE, id: given.id, folderKey: folder.key });
-  if (made.kind !== 'failed') return made;
+  // Refused, or not reached before the lesson was sent, it was not made.
+  if (made.kind !== 'failed' || !made.mayBeDone) return made;
   const there = await about(given.id, token, fetch);
   if (there.kind === 'file') return { kind: 'saved', file: there.file };
-  return there.kind === 'not-found' ? made : { kind: 'not-known' };
+  return there.kind === 'not-found' ? { kind: 'failed', message: made.message } : { kind: 'not-known' };
 }
 
 function idIn(body: unknown): string {
@@ -308,6 +311,7 @@ export async function ask(
     clearTimeout(limit);
     limit = setTimeout(() => givenUp.abort(), SILENT_FOR);
   };
+  const unsaid = sending > 0 ? { mayBeDone: true as const } : {};
   let response: Awaited<ReturnType<Fetch>> | undefined;
   let bytes: Uint8Array;
   try {
@@ -316,14 +320,14 @@ export async function ask(
     bytes = await wholeOf(response, heard);
   } catch {
     const message = response ? STOPPED : !givenUp.signal.aborted ? 'Google Drive could not be reached.' : sending > 0 ? TOO_SLOW : NO_ANSWER;
-    throw new Refused({ kind: 'failed', message });
+    throw new Refused({ kind: 'failed', message, ...unsaid });
   } finally {
     clearTimeout(limit);
   }
   if (response.status === 401) throw new Refused({ kind: 'signed-out' });
   if (response.status === 404) throw new Refused({ kind: 'not-found' });
   const answer = { headers: response.headers, bytes };
-  if (!response.ok) throw new Refused({ kind: 'failed', message: messageIn(saidIn(answer)) ?? `Google Drive said no (${response.status}).` });
+  if (!response.ok) throw new Refused({ kind: 'failed', message: messageIn(saidIn(answer)) ?? `Google Drive said no (${response.status}).`, ...(response.status >= 500 ? unsaid : {}) });
   return answer;
 }
 

@@ -11,7 +11,7 @@ import { Session } from '../../../src/ui/session.svelte';
 import { Settings } from '../../../src/ui/settings.svelte';
 import { measureText } from '../../helpers/editing';
 import { aStep } from '../saving/runs';
-import type { Asked, ComesBack, Lesson, Place, Step, Window } from '../saving/world';
+import type { Asked, ComesBack, Lesson, Place, Step, Window, WordsOnMaking } from '../saving/world';
 import { blank, browser, fileOf, forTeacher, handleTo } from './this-mac';
 import type { Disk, MacFile } from './this-mac';
 
@@ -64,6 +64,9 @@ export function beforeTheWindowIsPlayed(): void {
 
 /** How many of the browser's own hashings are under way. A hashing ends in a turn of its own, which a test must wait for. */
 let hashing = 0;
+/** What an add-on tells the teacher of a new place: while it is made, once it is, and if it cannot be. */
+type WordsOfNew = WordsOnMaking & { failed: [message: string, advice: string, whileOn?: boolean] };
+
 /**
  * An add-on's own keeping of lessons in places of its own, with whatever stands in for where it keeps them.
  * A place is called by the world's name for it throughout.
@@ -73,8 +76,6 @@ export interface AddonPlaces {
   load(given: { session: Session; keepLesson(): Promise<boolean> }): void;
   /** The place of this name, come by anew: that it is one place however often it is come by is the add-on's to see to. */
   placeCalled(key: string): Elsewhere;
-  /** What a lesson is called in a new place that is to be made under this name. */
-  nameOfNew(as: string): string;
   takeUp(): void;
   letGo(): void;
   /** What the add-on tells the teacher as it lets go of the lesson it kept in a place. */
@@ -87,12 +88,19 @@ export interface AddonPlaces {
    */
   startNew(begin: (where: KeepNew) => Promise<void>, to: { as: string } & Place): Promise<void>;
   /** What it tells the teacher of a lesson begun so: while its place is made, once it is, and if it cannot be. */
-  wordsOnStarting(as: string): NonNullable<ReturnType<NonNullable<Window['wordsOnStarting']>>> & { failed: [message: string, advice: string, whileOn?: boolean] };
+  wordsOnStarting(as: string): WordsOfNew;
+  /** Asks the teacher for a new place of the add-on's, with its own code. @param ask asks the world, and fails with the words the teacher is to be told if it could not be asked */
+  keepNew(ask: () => Promise<({ as: string } & Place) | null>): KeepNew;
+  /** What it tells the teacher of a lesson saved to a place that was asked for so. */
+  wordsOnSavingNew(as: string): WordsOfNew;
   /** What it tells the teacher of a lesson that was left behind with changes. */
   wordsOnComingBack(key: string): string;
   /** Whoever said words that are so only while the add-on is on is there no longer. */
   sayerGone(): void;
 }
+
+/** Sends a write to the world, and ends as the world then says. `lost`: it worked, and the place's answer was lost. */
+export type Written = (to: Place, bytes: Uint8Array) => Promise<'answered' | 'lost'>;
 
 /** Whoever says words that are so only while it is there, as the session is told of it. */
 const SAYER = { an: 'add-on' };
@@ -107,7 +115,7 @@ const keyOf = (elsewhere: Elsewhere): string => elsewhere.name.replace(/\.op$/, 
  * @param addon an add-on's own keeping of lessons, given what sends a write to the world. Without one, each
  *   of the add-on's places is a plain stand-in.
  */
-export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint8Array) => Promise<void>) => AddonPlaces) {
+export function app(keepsNew: boolean, addon?: (written: Written) => AddonPlaces) {
   return (first: Lesson, _kept: Place | null, _saved: boolean, asked: Asked): Window => {
     browser.stored = null;
     browser.left = [];
@@ -120,13 +128,13 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       return id;
     };
     let tokens = 0;
-    const ends = new Map<number, (how: { worked: true } | { worked: false; message: string; advice: string; whileThere?: boolean }) => void>();
+    const ends = new Map<number, (how: { worked: true; lost?: boolean } | { worked: false; message: string; advice: string; whileThere?: boolean }) => void>();
     const asks = new Map<number, (place: Place | null, cannot?: string) => void>();
     /** Sends a write to the world, saying which lesson was written and where it stood, as read from what was written. It ends as the world then says. */
-    const written = (to: Place, bytes: Uint8Array): Promise<void> =>
+    const written: Written = (to, bytes) =>
       new Promise((works, fails) => {
         const token = (tokens += 1);
-        ends.set(token, (how) => (how.worked ? works() : fails(forTeacher(how.message, how.advice, how.whileThere ? SAYER : undefined))));
+        ends.set(token, (how) => (how.worked ? works(how.lost ? 'lost' : 'answered') : fails(forTeacher(how.message, how.advice, how.whileThere ? SAYER : undefined))));
         const { pages } = readLessonFile(bytes).lesson;
         const { lesson, changedBefore } = lessons.get(pages[0]!.id)!;
         // Each change the world makes is one more page.
@@ -136,7 +144,7 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       new Promise((answer, fails) => {
         const token = (tokens += 1);
         // A window that cannot be shown fails in a way of its own, which is not the way of one that was closed.
-        asks.set(token, (place, cannot) => (cannot ? fails(new TypeError('The window could not be shown.')) : answer(place === null ? null : given(place))));
+        asks.set(token, (place, cannot) => (cannot ? fails(new TypeError(cannot)) : answer(place === null ? null : given(place))));
         asked.ask(token, how);
       });
 
@@ -145,7 +153,7 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
     const macFile = (name: string): MacFile => macFiles.get(name) ?? (macFiles.set(name, { name }), macFiles.get(name)!);
     /** The file the Open window is next to give, and what is in it. */
     let opening: { file: MacFile; bytes: Uint8Array } | null = null;
-    const disk: Disk = { written: (file, bytes) => written(file.name, bytes), read: () => opening!.bytes };
+    const disk: Disk = { written: async (file, bytes) => void (await written(file.name, bytes)), read: () => opening!.bytes };
     vi.stubGlobal('window', {
       confirm: () => true,
       showOpenFilePicker: async () => [handleTo(opening!.file, disk)],
@@ -158,12 +166,12 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
     const places = new Map<string, Elsewhere>();
     const placeCalled = (key: string): Elsewhere => {
       if (own) return own.placeCalled(key);
-      if (!places.has(key)) places.set(key, { name: key, kept: { by: 'an-add-on', where: key }, save: (bytes) => written(key, bytes) });
+      if (!places.has(key)) places.set(key, { name: key, kept: { by: 'an-add-on', where: key }, save: async (bytes) => void (await written(key, bytes)) });
       return places.get(key)!;
     };
     const newPlace = (to: Place): NewPlace => {
       const { as } = to as { as: string };
-      return { name: own?.nameOfNew(as) ?? as, make: async (bytes) => (await written(to, bytes), { place: placeCalled(as) }) };
+      return { name: as, make: async (bytes) => (await written(to, bytes), { place: placeCalled(as) }) };
     };
 
     // ---- The window ----
@@ -183,7 +191,7 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       files = new Files(session, onThisMac);
       autosaver = new Autosaver(session, onThisMac);
       session.whenSaved(() => void autosaver.flush());
-      if (keepsNew) session.offerToKeepNew(() => asking('save-new', newPlace));
+      if (keepsNew) session.offerToKeepNew(own ? own.keepNew(() => asking('save-new', (to) => to as { as: string } & Place)) : () => asking('save-new', newPlace));
       own?.load({ session, keepLesson: () => autosaver.keep() });
       // The lesson is stored when the test says, and not by the app's short wait. The page that was here before, and whatever it was waiting on, is gone.
       return autosaver.start(() => plainly).then(() => void vi.clearAllTimers());
@@ -273,8 +281,8 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
     return {
       press: (what) => (what === 'save' ? files.save() : what === 'save-as' ? files.saveAs() : session.saveNew()),
       choose: (token, to, _at, cannot) => asks.get(token)!(to, cannot),
-      // Only Chrome's Save window: an add-on that cannot ask tells the teacher itself.
-      cannotBeAsked: (how) => how === 'save-as',
+      // Chrome's Save window, and an add-on's own code. A plain stand-in for one can always ask.
+      cannotBeAsked: (how) => (how === 'save-as' ? true : own && how === 'save-new' ? 'while-there' : false),
       end: (token, how) => ends.get(token)!(how),
       open: storing(opened),
       letGo: storing((from) => {
@@ -290,9 +298,10 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       wordsOfFailure: (place) => {
         if (!own) return null;
         if (typeof place === 'string') return place.startsWith('Drive') ? own.wordsOfFailure(place) : null;
-        return begunIn.has(place) ? own.wordsOnStarting(place.as).failed : null;
+        return (begunIn.has(place) ? own.wordsOnStarting(place.as) : own.wordsOnSavingNew(place.as)).failed;
       },
       wordsOnStarting: (place) => (begunIn.add(place), own?.wordsOnStarting((place as { as: string }).as) ?? null),
+      wordsOnSavingNew: (place) => own?.wordsOnSavingNew((place as { as: string }).as) ?? null,
       wordsOnComingBack: (place) => own?.wordsOnComingBack(place as string) ?? null,
       dismiss: () => session.dismissNotice(),
       sayerGone: () => {

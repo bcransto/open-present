@@ -783,7 +783,8 @@ does never meets it.
   makes none, which a notice says. Looking for one is part of the save: the notice that the lesson is
   being saved shows from before it, and Save pressed meanwhile asks for no second name. The app sees only the files made or opened with it, so only those are counted. If
   Drive cannot say, or takes more than five seconds, the file is made without asking: two files of
-  one name do no harm, and a lesson that could not be saved would.
+  one name do no harm, and a lesson that could not be saved would. If Drive's answer to the making is lost, the app asks Drive
+  whether the file is there, as it does for a lesson started in Drive, below.
 - **Starting a new lesson in Drive.** In Google Drive, **New > More > OpenPresent** asks what the
   lesson is to be called, offering "Untitled Lesson", makes a file of that name in the folder the
   teacher is in, with one blank page, and opens the app on it. It is a Drive file from the first
@@ -802,7 +803,9 @@ does never meets it.
     lets the app use it. If Google signs no one in, no new lesson is begun.
   - If Drive's answer is lost, the app asks Drive whether the file is there, by an ID Drive gave
     out for it beforehand, and makes no second one. If Drive does not answer that either, the
-    teacher is told that it is not known, and to look in the folder before saving.
+    teacher is told that it is not known, and to look in the folder before saving. What it cannot
+    know is whether a file Drive says it does not have was still on its way: the teacher is told
+    that it could not be made, and it may yet appear in the folder.
   - If the page is reloaded or closed while Drive is making the file, the file may be there all the
     same: a whole lesson with one blank page, which opens as any other. The app does not know of
     it, and does not make it again.
@@ -925,9 +928,10 @@ does never meets it.
   request that sends a lesson is given the half minute and the time the lesson takes over a slow
   link, 400 kilobits a second, so a lesson of 2 megabytes has 70 seconds. A save that runs out of
   time is a save that failed: the teacher is told, and the lesson stays marked Edited and stored
-  in the browser. Where the lesson did not reach Drive in its time, the notice says the
-  connection may be too slow for it, and names Save As to this Mac, since Save again would go the
-  same way. A lesson that Drive does not answer for as it is opened is told as not opened. A save
+  in the browser. Where Drive did not answer in that longer time, the notice says the
+  connection may be too slow for the lesson, and names Save As to this Mac, since Save again would
+  go the same way. Where the lesson was sent to its file and Drive did not say what came of it, or
+  failed as it took it, the notice says that it may not have been saved, not that it could not be. A lesson that Drive does not answer for as it is opened is told as not opened. A save
   that seemed to fail may have reached Drive all the same, and so may one that was on its way as
   the window was reloaded. The next Save finds the file changed, and if the file holds exactly
   what this window sent, it asks nothing about it: only a change that is someone else's is asked

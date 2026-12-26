@@ -3,16 +3,18 @@ import { contentHash } from '../../../../src/addons/drive-link/drive';
 import type { DriveFile, Fetch } from '../../../../src/addons/drive-link/drive';
 import { keepToken } from '../../../../src/addons/drive-link/kept';
 import type { Given } from '../../../../src/addons/drive-link/given';
+import { PickerError } from '../../../../src/addons/drive-link/choosing';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
+import { newFileInDrive } from '../../../../src/addons/drive-link/saving-new';
 import { startInDrive } from '../../../../src/addons/drive-link/starting';
 import { SAVE_AS, TRY_AGAIN, WHILE_ON, WORDS } from '../../../../src/addons/drive-link/telling';
 import { fileNameFor } from '../../../../src/model';
 import type { Elsewhere } from '../../../../src/ui/elsewhere';
 import { firstWrongOf, seeds } from '../../saving/runs';
 import { play } from '../../saving/world';
-import type { Place, Step } from '../../saving/world';
+import type { Place, Step, WordsOnMaking } from '../../saving/world';
 import { app, beforeTheWindowIsPlayed, stepFor } from '../../ui/window-app';
-import type { AddonPlaces } from '../../ui/window-app';
+import type { AddonPlaces, Written } from '../../ui/window-app';
 import { answer, fakeTab } from './stand-ins';
 import type { Answer } from './stand-ins';
 
@@ -27,8 +29,11 @@ vi.mock('../../../../src/storage/autosave', async () => ({ Autosave: (await impo
 vi.mock('../../../../src/model/blank', async (own) => (await import('../../ui/this-mac')).marked(await own()));
 beforeTheWindowIsPlayed();
 
-/** @param written sends a write to the world, and ends as the world then says */
-function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): AddonPlaces {
+/** What the teacher calls each new file, and the folder they choose for it. Drive gives the file the world's name for it, by which the two are told apart. */
+const TYPED = 'Typed';
+const FOLDER = 'Science';
+
+function inDrive(written: Written): AddonPlaces {
   // ---- Google Drive: its files, by ID, and what it answers the add-on ----
   const driveFiles = new Map<string, { key: string; revision: number; sha256: string | null }>();
   const idFor = (key: string): string => key.replace(/[^A-Za-z0-9]/g, '-');
@@ -42,10 +47,10 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
     const { id, name, mimeType, revision, sha256 } = driveFile(key);
     return answer(200, { id, name, mimeType, headRevisionId: revision, sha256Checksum: sha256 });
   };
-  /** Drive takes a file when the world says the write has ended, and is not reached at all when the world says it failed. */
   /** The place the file that is next made is to be in the world's own terms, and the files being made, by ID. */
   let begunIn: ({ as: string } & Place) | null = null;
   const beingMade = new Map<string, { as: string } & Place>();
+  /** Drive takes a file when the world says the write has ended, and is not reached at all when the world says it failed. */
   const drive: Fetch = async (url, init) => {
     if (url.includes('/generateIds?')) {
       const id = idFor(begunIn!.as);
@@ -63,10 +68,11 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
       // Asked about when its making was not answered: the world said it failed, so there is none.
       if (init?.method === undefined) return answer(404);
       const bytes = init.body as Uint8Array;
-      await written(madeAs, bytes);
+      const heard = await written(madeAs, bytes);
       beingMade.delete(idFor(madeAs.as));
       driveFile(madeAs.as);
       driveFiles.get(idFor(madeAs.as))!.sha256 = await contentHash(bytes);
+      if (heard === 'lost') throw new Error('The answer was lost.');
       return driveSays(madeAs.as);
     }
     const { key } = driveFiles.get(/\/(Drive-[A-Za-z0-9-]+)(\?|$)/.exec(url)![1]!)!;
@@ -83,6 +89,10 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
   let lessonInDrive!: LessonInDrive;
   let given!: Given;
   const placeNamed = (name: string): Elsewhere => ({ name }) as Elsewhere;
+  const made = (as: string, folder?: string): WordsOnMaking['made'] => (how) => {
+    const place = placeNamed(`${as}.op`);
+    return (how === 'not-kept' ? WORDS.madeNotKept(place, folder) : how === 'as-it-was' ? WORDS.savedAsSent(place, folder) : WORDS.saved(place, folder)).text;
+  };
   return {
     load: ({ session, keepLesson }) => {
       // Signed in, and answering OK to whatever the add-on asks: what it asks, and when, is held by its own tests.
@@ -94,10 +104,24 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
     },
     // Each time, the file as Drive now has it: that it is the one place is the add-on's to see to.
     placeCalled: (key) => lessonInDrive.keptIn(driveFile(key)),
-    nameOfNew: (as) => `${as}.op`,
     takeUp: () => lessonInDrive.takeUp(),
     letGo: () => lessonInDrive.letGo(),
     wordsOnLettingGo: (key) => WORDS.keptNoLonger(key).text,
+    keepNew: (ask) => async () => {
+      const tab = Object.assign(given.tab, { ask: () => TYPED });
+      const chooseFolder = async (): Promise<{ id: string; name: string } | null> => {
+        // Google's window that cannot be shown is told in the add-on's words, which here are the world's.
+        const to = await ask().catch((error: Error) => Promise.reject(new PickerError(error.message)));
+        begunIn = to;
+        return to && { id: 'a-folder', name: FOLDER };
+      };
+      return newFileInDrive(Object.assign(given, { tab, choosing: { ...given.choosing, chooseFolder } }), lessonInDrive)();
+    },
+    wordsOnSavingNew: (as) => ({
+      underWay: `Saving “${TYPED}.op” to Google Drive…`,
+      made: made(as, FOLDER),
+      failed: [`“${TYPED}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS],
+    }),
     startNew: (begin, to) => {
       begunIn = to;
       const tab = Object.assign(given.tab, { ask: () => to.as });
@@ -105,15 +129,12 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
     },
     wordsOnStarting: (as) => ({
       underWay: `Making “${fileNameFor(as)}” in Google Drive…`,
-      made: (how) => {
-        const place = placeNamed(`${as}.op`);
-        return (how === 'not-kept' ? WORDS.madeNotKept(place) : how === 'as-it-was' ? WORDS.savedAsSent(place) : WORDS.saved(place)).text;
-      },
+      made: made(as),
       failed: [`“${fileNameFor(as)}” could not be made in Google Drive: Google Drive could not be reached.`, TRY_AGAIN, true],
     }),
     wordsOnComingBack: (key) => WORDS.leftBehind(placeNamed(`${key}.op`)).text,
     sayerGone: () => given.session.noLongerThere(WHILE_ON),
-    wordsOfFailure: (key) => [`“${key}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS],
+    wordsOfFailure: (key) => [`“${key}.op” may not have been saved to Google Drive: Google Drive could not be reached.`, SAVE_AS],
   };
 }
 

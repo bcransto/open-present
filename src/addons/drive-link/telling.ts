@@ -49,6 +49,15 @@ export function failedWhileOn(given: Pick<Given, 'stopped'>, message: string, ad
   return given.stopped() ? new ElsewhereError(message, SAVE_AS) : new ElsewhereError(message, advice, { by: WHILE_ON });
 }
 
+/**
+ * Drive would not say whether it made a new file of the lesson, so that the teacher must look.
+ *
+ * @param folder what the folder is called, where that is known
+ * @param toTry what makes the file, if it is not there
+ */
+export const notKnownMade = (given: Pick<Given, 'stopped'>, name: string, folder: string | undefined, toTry: string): ElsewhereError =>
+  failedWhileOn(given, `Google Drive did not say whether “${name}” was made. Look for it in ${folder === undefined ? 'the folder' : `“${folder}”`} in Google Drive.`, `If it is not there, choose File > ${toTry} ${SAVE_AS}`);
+
 /** Words for the teacher, with what they say of where the lesson is kept or of what Save will do with it. */
 export interface Told {
   readonly text: string;

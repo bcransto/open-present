@@ -15,8 +15,11 @@ import type { Answer, Asked, FakeGiven } from './stand-ins';
 
 const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
 const NOT_KEPT = '“Plants.op” is in Google Drive, in “Science”, as it was when it was sent. The lesson in this window is not kept there.';
-/** Drive's answers to the making of a file: where to send it, and the file as it then is. */
+/** Drive's answer when it is asked for an ID to make a file with. */
+const ids = (): Answer => answer(200, { ids: ['file-7'] });
+/** Drive's answers to the making of a file: an ID for it, where to send it, and the file as it then is. */
 const made = (): Answer[] => [
+  ids(),
   answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }),
   answer(200, { id: 'file-7', name: 'Plants.op', mimeType: 'application/octet-stream', headRevisionId: 'rev-1' }),
 ];
@@ -85,9 +88,9 @@ describe('a lesson saved as a new file in Drive', () => {
     const { all, asked, save } = signedIn(...made());
     await save();
     expect(all.tab.questions).toEqual(['Save to Google Drive as:']);
-    expect(asked.map((each) => each.method)).toEqual(['POST', 'PUT']);
-    expect(JSON.parse(new TextDecoder().decode(asked[0]!.body))).toEqual({ name: 'Plants.op', parents: ['folder-1'] });
-    expect(asked[1]!.body).toBe(LESSON_BYTES);
+    expect(asked.map((each) => each.method)).toEqual([undefined, 'POST', 'PUT']);
+    expect(JSON.parse(new TextDecoder().decode(asked[1]!.body))).toEqual({ id: 'file-7', name: 'Plants.op', parents: ['folder-1'] });
+    expect(asked[2]!.body).toBe(LESSON_BYTES);
     expect(all.session.done).toEqual(['kept']);
     expect(all.session.elsewhere!.name).toBe('Plants.op');
     expect(fileKept(all)).toMatchObject({ id: 'file-7', revision: 'rev-1' });
@@ -130,7 +133,7 @@ describe('a lesson saved as a new file in Drive', () => {
   });
 
   it('whose token Drive will not take goes to Google, to be saved when the page is back, and the save that was under way never ends', async () => {
-    const { all, save } = signedIn(answer(401));
+    const { all, save } = signedIn(ids(), answer(401));
     let ended = false;
     void save().then(() => (ended = true));
     await vi.waitFor(() => expect(all.tab.left).toHaveLength(1));
@@ -144,7 +147,7 @@ describe('a lesson saved as a new file in Drive', () => {
   });
 
   it('whose token Drive will not take, in a browser that cannot hold the lesson while the page goes to Google, has failed, and the teacher is told', async () => {
-    const { all, save } = signedIn(answer(401));
+    const { all, save } = signedIn(ids(), answer(401));
     all.canHold = false;
     await save();
     expect(all.tab.left).toEqual([]);
@@ -152,7 +155,7 @@ describe('a lesson saved as a new file in Drive', () => {
   });
 
   it('that Drive will not make is kept nowhere still, and the teacher is told why in Drive’s words', async () => {
-    const { all, save } = signedIn(answer(403, { error: { message: 'The user’s Drive storage quota has been exceeded.' } }));
+    const { all, save } = signedIn(ids(), answer(403, { error: { message: 'The user’s Drive storage quota has been exceeded.' } }));
     await save();
     expect(all.session.notices.at(-1)).toBe(`“Plants.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded. ${SAVE_AS}`);
     expect(all.session.elsewhere).toBeNull();
@@ -161,15 +164,38 @@ describe('a lesson saved as a new file in Drive', () => {
   });
 
   it('whose folder Drive no longer has is kept nowhere still, and the teacher is told', async () => {
-    const { all, save } = signedIn(answer(404));
+    const { all, save } = signedIn(ids(), answer(404));
     await save();
     expect(all.session.notices.at(-1)).toBe(`“Plants.op” could not be saved to Google Drive: Drive has no such folder for you now. ${SAVE_AS}`);
     expect(all.session.elsewhere).toBeNull();
   });
 
+  it('whose making was not answered, but was done, is that file’s: Drive is asked by the ID, and it is not made again', async () => {
+    const [id, where, file] = made();
+    const { all, asked, save } = signedIn(id!, where!, new Error('the answer was lost'), file!);
+    await save();
+    expect(asked.at(-1)!.url).toContain('/files/file-7?');
+    expect(asked.filter((each) => each.method === 'POST')).toHaveLength(1);
+    expect(all.session.done).toEqual(['kept']);
+    expect(fileKept(all)).toMatchObject({ id: 'file-7', revision: 'rev-1' });
+    expect(all.session.notices.at(-1)).toBe('“Plants.op” is saved in Google Drive, in “Science”.');
+  });
+
+  it('whose making was not answered, and Drive will not say, is said to be not known, and is kept nowhere; with the add-on off, only what can be done then is said', async () => {
+    for (const off of [false, true]) {
+      const { all, save, at } = signedIn(...made().slice(0, 2), new Error('the answer was lost'), new Error('offline'));
+      at(3, () => (all.off = off));
+      await save();
+      const toDo = off ? SAVE_AS : `If it is not there, choose File > Save to Google Drive… again. ${SAVE_AS}`;
+      expect(all.session.notices.at(-1)).toBe(`Google Drive did not say whether “Plants.op” was made. Look for it in “Science” in Google Drive. ${toDo}`);
+      expect(all.session.noticesBy.at(-1)).toEqual(off ? null : WHILE_ON);
+      expect(all.session.elsewhere).toBeNull();
+    }
+  });
+
   it('that could not be made is told without what the teacher can do, once another lesson is in the window', async () => {
-    const { all, save, at } = signedIn(answer(403, { error: { message: 'The user’s Drive storage quota has been exceeded.' } }));
-    at(1, () => (all.session.movedOn = true));
+    const { all, save, at } = signedIn(ids(), answer(403, { error: { message: 'The user’s Drive storage quota has been exceeded.' } }));
+    at(2, () => (all.session.movedOn = true));
     await save();
     expect(all.session.notices.at(-1)).toBe('“Plants.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded.');
   });
@@ -187,7 +213,7 @@ describe('a lesson saved as a new file in a folder that has one of that name', (
     await save();
     expect(all.tab.questions).toEqual(['Save to Google Drive as:', SAME_NAME]);
     expect(looked.map((each) => new URL(each.url).searchParams.get('q'))).toEqual(["'folder-1' in parents and name = 'Plants.op' and trashed = false"]);
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(3);
     expect(all.session.elsewhere!.name).toBe('Plants.op');
   });
 
@@ -236,9 +262,9 @@ describe('a new file made in Drive for a lesson that is not then kept in it', ()
   // Another lesson is in the window by then, or the teacher has since saved this one somewhere else: which, the rule of saving says.
   it('is not given the lesson, nor is its link put in the address, and the teacher is told the file was made', async () => {
     const { all, asked, save, at } = signedIn(...made());
-    at(2, () => (all.session.movedOn = true));
+    at(3, () => (all.session.movedOn = true));
     await save();
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(3);
     expect(all.session.elsewhere).toBeNull();
     expect(all.session.done).toEqual([]);
     expect(all.tab.at.search).toBe('');
@@ -264,7 +290,7 @@ describe('the add-on turned off while a lesson is saved as a new file', () => {
 
   it('while Drive makes the file, does not make the window’s lesson that file’s, and says the file was made', async () => {
     const { all, save, at } = signedIn(...made());
-    at(2, () => (all.off = true));
+    at(3, () => (all.off = true));
     await save();
     expect(all.session.elsewhere).toBeNull();
     expect(all.session.done).toEqual([]);
@@ -274,8 +300,8 @@ describe('the add-on turned off while a lesson is saved as a new file', () => {
   });
 
   it('as Drive turns the token down, keeps the token, sends the page nowhere, and says the save failed', async () => {
-    const { all, save, at } = signedIn(answer(401));
-    at(1, () => (all.off = true));
+    const { all, save, at } = signedIn(ids(), answer(401));
+    at(2, () => (all.off = true));
     await save();
     expect(keptToken(all.tab)).toBe('a-token');
     expect(all.tab.left).toEqual([]);

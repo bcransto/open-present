@@ -6,13 +6,12 @@ import { fileNameFor, withoutLessonExtension } from '../../model';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { KeepNew, NewPlace } from '../../ui/elsewhere';
 import { PickerError } from './choosing';
-import { create, hasFile } from './drive';
-import type { createOnce } from './drive';
+import { createOnce, hasFile } from './drive';
 import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
 import type { FolderNamed } from './link';
-import { SAVE_AS, WORDS, failedWhileOn, madeNotKept, sayOfDrive, saySaved, tell } from './telling';
+import { SAVE_AS, SAVE_TO_DRIVE, WORDS, failedWhileOn, madeNotKept, notKnownMade, sayOfDrive, saySaved, tell } from './telling';
 
 /** How long, in milliseconds, Drive is given to say whether a folder has a file of a name, before the file is made without knowing. */
 const LOOKED_WITHIN = 5000;
@@ -120,10 +119,11 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
           // Drive can take a while to say whether the folder has the name. Asked here, that is part of the one save under
           // way: the teacher is told of it, and Save pressed meanwhile waits its turn and asks for no second place.
           if (!(await mayMake(given, name, folder, token))) throw new ElsewhereError(`“${name}” was not saved to Google Drive.`, SAVE_AS);
-          return create(name, folder.id, bytes, token, drive);
+          return createOnce(name, folder, bytes, token, drive);
         },
         signIn: () => lesson.signInThen('save'),
         notMade: (why) => {
+          if (why.kind === 'not-known') return notKnownMade(given, name, folder.name, `${SAVE_TO_DRIVE} again.`);
           const because = why.kind === 'failed' ? why.message : why.kind === 'signed-out' ? 'Drive would not take the sign-in.' : 'Drive has no such folder for you now.';
           return new ElsewhereError(`“${name}” could not be saved to Google Drive: ${because}`, SAVE_AS);
         },

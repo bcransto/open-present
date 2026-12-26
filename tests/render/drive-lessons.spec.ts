@@ -775,7 +775,7 @@ test.describe('Save on a lesson opened from Google Drive', () => {
     google.misbehave('start', { status: 403, reason: 'storageQuotaExceeded' });
     await refused(`“Cells.op” could not be saved to Google Drive: Drive said storageQuotaExceeded. ${SAVE_AS}`);
     google.misbehave('upload', { status: 503 });
-    await refused(`“Cells.op” could not be saved to Google Drive: Drive said backendError. ${SAVE_AS}`);
+    await refused(`“Cells.op” may not have been saved to Google Drive: Drive said backendError. ${SAVE_AS}`);
 
     // The teacher may now only look at it.
     google.files.get(id)!.canEdit = false;
@@ -1025,7 +1025,7 @@ test.describe('a save to Drive that takes a while', () => {
     await fileMenu(page, 'New Lesson');
     await expect(lessonName(page)).toHaveText('Untitled Lesson');
 
-    await expect(notice(page)).toHaveText('“Cells.op” could not be saved to Google Drive: Drive said backendError.', { timeout: 10_000 });
+    await expect(notice(page)).toHaveText('“Cells.op” may not have been saved to Google Drive: Drive said backendError.', { timeout: 10_000 });
     expect(versions(id)).toHaveLength(1);
   });
 
@@ -1373,7 +1373,7 @@ test.describe('a save to Drive that Drive never answers', () => {
     await page.clock.fastForward(45_000);
     // Said as it is: trying again over the same link would go the same way, so the way out that is named is this Mac.
     await expect(notice(page)).toHaveText(
-      `“Cells.op” could not be saved to Google Drive: The file did not reach Google Drive in the time it was given. The connection may be too slow for a file of its size. ${SAVE_AS}`,
+      `“Cells.op” may not have been saved to Google Drive: Google Drive did not answer in the time a file of this size is given. The connection may be too slow for it. ${SAVE_AS}`,
       { timeout: 10_000 },
     );
     // The save that waited was then made, and Drive took it.
@@ -1447,7 +1447,7 @@ test.describe('a save to Drive that Drive never answers', () => {
     // Drive takes the file, and the answer never arrives.
     google.misbehave('upload', { lose: true });
     await page.keyboard.press('Meta+s');
-    await expect(notice(page)).toHaveText(`“Cells.op” could not be saved to Google Drive: Google Drive could not be reached. ${SAVE_AS}`);
+    await expect(notice(page)).toHaveText(`“Cells.op” may not have been saved to Google Drive: Google Drive could not be reached. ${SAVE_AS}`);
     await expect(lessonState(page)).toHaveText('Edited');
     expect(versions(id).map(wordsIn)).toEqual([['Kinetic energy'], ['Kinetic energy', 'One']]);
 
@@ -2419,6 +2419,20 @@ test.describe('File > Save to Google Drive', () => {
     expect(google.count('start')).toBe(0);
     await expect(lessonName(page)).toHaveText('Cells');
     expect(search(page)).toBe(`?drive_id=${id}`);
+  });
+
+  test('whose making Drive answered, with the answer lost, is that file’s, made once', async ({ page }) => {
+    standIn.choose = () => science;
+    const asked = questions(page);
+    await openLinked(page, inDrive('Cells.op'));
+    await addText(page, 200, 300, 'Mine');
+    const files = google.files.size;
+    asked.answers.push('Forces');
+    google.misbehave('upload', { lose: true });
+    await fileMenu(page, 'Save to Google Drive…');
+    await expect(notice(page)).toHaveText('“Forces.op” is saved in Google Drive, in “Science”.');
+    await expect(lessonName(page)).toHaveText('Forces');
+    expect(google.files.size).toBe(files + 1);
   });
 
   test('when Drive refuses or fails says which, and the lesson is kept where it was', async ({ page }) => {
