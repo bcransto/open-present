@@ -11,7 +11,7 @@ import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
 import type { FolderNamed } from './link';
-import { SAVE_AS, SAVE_TO_DRIVE, WORDS, failedWhileOn, madeNotKept, notKnownMade, sayOfDrive, saySaved, tell } from './telling';
+import { SAVE_AS, SAVE_TO_DRIVE, WORDS, endedWith, failedWhileOn, notKnownMade, sayOfDrive, saySaved, tell } from './telling';
 
 /** How long, in milliseconds, Drive is given to say whether a folder has a file of a name, before the file is made without knowing. */
 const LOOKED_WITHIN = 5000;
@@ -74,7 +74,7 @@ export function newPlace(given: Given, lesson: LessonInDrive, making: Making): N
       // Turned off meanwhile, the add-on keeps no lesson. It still says how the save ended, since it said one was under way:
       // as words on where the lesson is kept, which stay while they are so. The file is no place of the session's, so the
       // lesson does not come to be kept in it.
-      if (stopped()) throw new ElsewhereError(madeNotKept(made.file.name, folder.name), '', { of: { notKept: made.file } });
+      if (stopped()) throw endedWith(WORDS.madeNotKept(made.file, folder.name));
       const place = lesson.keptIn(made.file);
       return {
         place,

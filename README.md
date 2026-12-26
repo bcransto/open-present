@@ -888,7 +888,7 @@ does never meets it.
   the words say of keeping, or that they say nothing of it; the only other words shown there are
   the rule's own, of a save that failed or is taking long. (The Settings screen and the library
   panel say things of their own, in their own places, which are not notices.) The sentences said with a claim are made
-  in one place (`WORDS` in `src/addons/drive-link/telling.ts`), each with its claim, and the
+  in one place, one that a save is ended with among them (`WORDS` in `src/addons/drive-link/telling.ts`), each with its claim, and the
   add-on's tests play each of them in the world the rule is tested in, which judges it by what
   was pressed and written: only that playing can find a claim that is wrong for its sentence
   (`tests/unit/addons/drive-link/words.test.ts`). Whether a sentence that is said to say nothing

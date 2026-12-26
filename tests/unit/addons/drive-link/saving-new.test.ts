@@ -297,6 +297,8 @@ describe('the add-on turned off while a lesson is saved as a new file', () => {
     expect(fileKept(all)).toBeNull();
     expect(all.tab.at.search).toBe('');
     expect(all.session.notices).toEqual(['Saving “Plants.op” to Google Drive…', NOT_KEPT]);
+    // It is so with the add-on off, and stays: it is said for as long as the lesson is not kept in that file.
+    expect([all.session.noticesBy.at(-1), all.session.noticesAbout.at(-1)]).toMatchObject([null, { notKept: { name: 'Plants.op' } }]);
   });
 
   it('as Drive turns the token down, keeps the token, sends the page nowhere, and says the save failed', async () => {

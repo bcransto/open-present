@@ -66,9 +66,6 @@ export interface Told {
   readonly whileOn?: true;
 }
 
-/** A file was made of the lesson, and the lesson is not kept in it. The folder has no name here when it was Drive that chose it. */
-export const madeNotKept = (name: string, folder?: string): string => `“${name}” is in Google Drive,${folder === undefined ? '' : ` in “${folder}”,`} as it was when it was sent. The lesson in this window is not kept there.`;
-
 /**
  * What the add-on tells the teacher of where a lesson is kept, or of what Save will do with it, in the notice
  * bar. Words of a save that failed are not here: those are an error's, and the rule of saving's to show. Each
@@ -95,8 +92,11 @@ export const WORDS = {
     text: `“${name}” in this window is no longer kept in Google Drive. Its file in Drive is as it was last saved. Save will ask where to keep this lesson.`,
     of: { kept: null },
   }),
-  /** A file was made of the lesson, and the lesson is not kept in it. */
-  madeNotKept: (place: Elsewhere, folder?: string): Told => ({ text: madeNotKept(place.name, folder), of: { notKept: place } }),
+  /** A file was made of the lesson, and the lesson is not kept in it. The folder has no name here when it was Drive that chose it. */
+  madeNotKept: (place: { readonly name: string }, folder?: string): Told => ({
+    text: `“${place.name}” is in Google Drive,${folder === undefined ? '' : ` in “${folder}”,`} as it was when it was sent. The lesson in this window is not kept there.`,
+    of: { notKept: place },
+  }),
   /** A lesson that was asked for was not opened, over a lesson that is kept nowhere: what Save will do with the one in the window is said. */
   notOpenedOverKeptNowhere: (asked: string): Told => ({
     text: `“${asked}” was not opened. The lesson in this window is kept nowhere yet: Save will keep it as a new file. ${TO_OPEN}`,
@@ -115,6 +115,9 @@ export const WORDS = {
     of: { notSavedIn: place },
   }),
 };
+
+/** How a save is ended that is to be told in such words, and not as one that failed. */
+export const endedWith = (told: Told): ElsewhereError => new ElsewhereError(told.text, '', { of: told.of });
 
 /** Tells the teacher something of where the lesson is kept, or of what Save will do with it. */
 export function tell(session: WindowLesson, told: Told): void {
