@@ -34,6 +34,16 @@ describe('the tool in hand once something has been made', () => {
 });
 
 describe('Esc', () => {
+  it('finishes a text box being typed in and leaves the tool in hand, whichever it was begun with', () => {
+    for (const tool of ['text', 'select'] as const) {
+      const window = session();
+      window.setTool(tool);
+      window.beginEditing({ restyle: () => {}, commit: () => window.endEditing() }, null, window.textStyle);
+      window.escape();
+      expect([window.isEditing, window.tool]).toEqual([false, tool]);
+    }
+  });
+
   it('puts the tool down for Select and keeps what is selected, and then lets go of it', () => {
     const window = session();
     window.setTool('shape');

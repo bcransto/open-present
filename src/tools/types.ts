@@ -56,7 +56,6 @@ export interface Workspace {
   readonly mode: Mode;
 
   readonly tool: ToolId;
-  setTool(tool: ToolId): void;
 
   /** Ids of the selected objects on the page in view. */
   readonly selection: readonly string[];
@@ -98,6 +97,11 @@ export interface Workspace {
   endCropping(): void;
   /** Saves the open edit, if there is one: a text box being typed in, or a picture being cropped. */
   finishEditing(): void;
+  /**
+   * Finishes the text box being typed in, as Esc does and a press outside it.
+   * Which tool is then in hand is not the tool's to say: see `toolAfterMaking`.
+   */
+  finishTyping(): void;
 
   /** The formatting in force: the open edit's, else the selected box's, else the default for new boxes. */
   readonly textStyle: TextStyle;

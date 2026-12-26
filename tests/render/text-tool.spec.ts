@@ -31,13 +31,14 @@ async function lookOf(locator: Locator) {
   });
 }
 
-/** Adds a saved text box by typing it with the Text tool. Leaves the Select tool active, with the box selected. */
+/** Adds a saved text box by typing it with the Text tool, and goes back to Select with the box selected. */
 async function addText(page: Page, x: number, y: number, text: string): Promise<void> {
   await toolButton(page, 'Text').click();
   await clickPage(page, x, y);
   await page.keyboard.type(text);
   await page.keyboard.press('Escape');
   await expect(editor(page)).toHaveCount(0);
+  await page.keyboard.press('Escape');
 }
 
 test.beforeEach(async ({ page }) => {
@@ -89,17 +90,19 @@ test.describe('the Text tool', () => {
     await expect(boxes(page)).toHaveCount(0);
   });
 
-  test('clicking outside the box saves it in place and switches to Select, without creating another box', async ({ page }) => {
+  test('clicking outside the box saves it in place and starts another where the click landed', async ({ page }) => {
     await clickPage(page, 200, 150);
     await page.keyboard.type('Kinetic energy');
     const typedAt = await placeOf(page, editor(page));
 
-    await clickPage(page, 420, 400);
+    await clickPage(page, 320, 400);
 
-    await expect(editor(page)).toHaveCount(0);
     await expect(boxes(page)).toHaveCount(1);
     await expect(boxes(page)).toHaveText('Kinetic energy');
-    await expectTool(page, 'Select');
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page)).toHaveText('');
+    expect((await placeOf(page, editor(page))).x).toBeCloseTo(320, 0);
+    await expectTool(page, 'Text');
     const savedAt = await placeOf(page, boxes(page));
     expect(savedAt.x).toBeCloseTo(typedAt.x, 0);
     expect(savedAt.y).toBeCloseTo(typedAt.y, 0);
@@ -115,10 +118,53 @@ test.describe('the Text tool', () => {
 
     await expect(editor(page)).toHaveCount(0);
     await expect(boxes(page)).toHaveText('Kinetic energy');
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Text');
   });
 
-  test('Esc saves the box and switches to Select', async ({ page }) => {
+  test('several boxes are typed one after another, each its own step to undo', async ({ page }) => {
+    for (const [index, words] of ['One', 'Two', 'Three'].entries()) {
+      await clickPage(page, 200, 150 + index * 100);
+      // Letters that are the keys of tools go to the words, in every box and not only the first.
+      await page.keyboard.type(`${words} vub`);
+    }
+    await expectTool(page, 'Text');
+    await page.keyboard.press('Escape');
+    await expect(boxes(page)).toHaveCount(3);
+    for (const words of ['One vub', 'Two vub', 'Three vub']) await expect(box(page, words)).toHaveCount(1);
+    for (const left of [2, 1, 0]) {
+      await page.keyboard.press('Meta+z');
+      await expect(boxes(page)).toHaveCount(left);
+    }
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('a click inside the box being typed in moves the caret, and starts no other', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('inetic');
+    const place = (await editor(page).boundingBox())!;
+    await page.mouse.click(place.x + 1, place.y + place.height / 2);
+    await page.keyboard.type('K');
+    await expect(editor(page)).toHaveText('Kinetic');
+    await expect(boxes(page)).toHaveCount(0);
+  });
+
+  test('a click on the words of another box while one is typed in saves the one and types in the other', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Kinetic');
+    await clickPage(page, 200, 300);
+    await page.keyboard.type('Potential');
+    const words = (await wordsOf(box(page, 'Kinetic')).boundingBox())!;
+    await page.mouse.click(words.x + words.width - 1, words.y + words.height / 2);
+    await expect(editor(page)).toHaveText('Kinetic');
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type(' energy');
+    await page.keyboard.press('Escape');
+    await expect(boxes(page)).toHaveCount(2);
+    await expect(box(page, 'Kinetic energy')).toContainClass('is-selected');
+    await expect(box(page, 'Potential')).toHaveCount(1);
+  });
+
+  test('Esc saves the box and leaves it selected with the Text tool in hand, and a second Esc goes back to Select', async ({ page }) => {
     await clickPage(page, 200, 150);
     await page.keyboard.type('Kinetic energy');
     const typedAt = await placeOf(page, editor(page));
@@ -127,10 +173,15 @@ test.describe('the Text tool', () => {
 
     await expect(editor(page)).toHaveCount(0);
     await expect(boxes(page)).toHaveText('Kinetic energy');
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Text');
+    await expect(boxes(page)).toContainClass('is-selected');
     const savedAt = await placeOf(page, boxes(page));
     expect(savedAt.x).toBeCloseTo(typedAt.x, 0);
     expect(savedAt.y).toBeCloseTo(typedAt.y, 0);
+
+    await page.keyboard.press('Escape');
+    await expectTool(page, 'Select');
+    await expect(boxes(page)).toContainClass('is-selected');
   });
 
   test('a box left empty is discarded, whichever way it is finished', async ({ page }) => {
@@ -138,12 +189,16 @@ test.describe('the Text tool', () => {
     await page.keyboard.press('Escape');
     await expect(editor(page)).toHaveCount(0);
     await expect(boxes(page)).toHaveCount(0);
+    await expectTool(page, 'Text');
 
-    await page.keyboard.press('t');
+    // By a click elsewhere, which starts another box, and that one by a click off the page.
     await clickPage(page, 200, 150);
     await page.keyboard.type('   ');
     await page.keyboard.press('Enter');
-    await clickPage(page, 420, 400);
+    await clickPage(page, 320, 400);
+    await expect(editor(page)).toHaveCount(1);
+    await expect(boxes(page)).toHaveCount(0);
+    await page.locator('.op-viewport').click({ position: { x: 4, y: 300 } });
     await expect(editor(page)).toHaveCount(0);
     await expect(boxes(page)).toHaveCount(0);
 
@@ -355,11 +410,12 @@ test.describe('a short label that has just been typed, and is still selected', (
     await page.mouse.move(x + by[0], y + by[1], { steps: 3 });
     await page.mouse.up();
   };
-  /** Types one letter with the Text tool, which leaves its box selected, with a handle at each side of it. */
+  /** Types one letter with the Text tool and goes back to Select, with its box selected and a handle at each side of it. */
   const typeALetter = async (page: Page): Promise<void> => {
     await page.keyboard.press('t');
     await clickPage(page, 200, 150);
     await page.keyboard.type('A');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(boxes(page)).toContainClass('is-selected');
     await expect(page.locator('[data-handle="left"]')).toHaveCount(1);
@@ -536,6 +592,16 @@ test.describe('the Select tool', () => {
     await page.keyboard.press('Meta+z');
     await expect(box(page, 'Kinetic energy')).toHaveCount(1);
     await expect(box(page, 'Thermal')).toHaveCount(0);
+  });
+
+  test('a click outside a box opened by a double-click finishes it, and does nothing else', async ({ page }) => {
+    await wordsOf(box(page, 'Kinetic')).dblclick();
+    await expect(editor(page)).toBeFocused();
+    await wordsOf(box(page, 'Potential')).click();
+    await expect(editor(page)).toHaveCount(0);
+    await expectTool(page, 'Select');
+    await expect(box(page, 'Kinetic')).toContainClass('is-selected');
+    await expect(box(page, 'Potential')).not.toContainClass('is-selected');
   });
 
   test('opening a box and closing it unchanged is not an edit', async ({ page }) => {

@@ -29,8 +29,9 @@ import type { Drawing, Gesture, PagePointer, Tool, ToolId, Workspace } from './t
  * The drawing is followed between them too, until it is finished or dropped.
  *
  * It also holds the two rules that apply whatever the tool. One: while a text box
- * is being typed in, a press outside it saves the box and returns to Select,
- * and does nothing else.
+ * is being typed in, a press outside it finishes the box first. If that leaves
+ * the Text tool in hand the press is then its own, and types in another box.
+ * With any other tool it does nothing else.
  *
  * A press on the revealer's cover is the other: it goes to the cover, and to
  * no tool.
@@ -175,16 +176,13 @@ export class Workbench {
     if (box) {
       // A press inside the box being typed in moves the caret, as usual.
       if (event.target instanceof Node && box.contains(event.target)) return;
-      // A press anywhere else on the page area saves the box and returns to
-      // Select. That is all this press does: it must not start another box.
-      event.preventDefault();
-      this.#workspace.finishEditing();
-      this.#workspace.setTool('select');
-      return;
+      this.#workspace.finishTyping();
     }
 
     // Stops the press from starting a text selection or moving keyboard focus.
     event.preventDefault();
+    // A box opened by a double-click with Select is finished by a press that must not also pick something up.
+    if (box && this.#workspace.tool !== 'text') return;
     // With the page held while preparing the press moves the page, and is no tool's and no drawing's. A page still
     // held from before teaching began is nothing there.
     const moves = this.#pageHeld && this.#workspace.mode === 'prep';

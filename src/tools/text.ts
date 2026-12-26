@@ -8,8 +8,9 @@ import type { PagePointer, Tool, Workspace } from './types';
  * the words of a box that is already there edits that box. The empty part of
  * a box is the page's: it takes no press, so a click there starts a new box.
  *
- * The rules for finishing a box (a click outside it, or Esc) belong to the
- * workbench and the keymap, because they hold whichever tool started the edit.
+ * A click outside a box being typed in finishes that box, and is then a click
+ * like any other here. Finishing it belongs to the workbench, and Esc to the
+ * keymap, because they hold whichever tool started the edit.
  */
 export class TextTool implements Tool {
   readonly #workspace: Workspace;

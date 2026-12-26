@@ -51,6 +51,6 @@ test('Esc with no menu open still leaves a text box that is being typed in, and 
   await page.keyboard.press('Escape');
   await expect(page.locator('.op-text-editor')).toHaveCount(0);
   await expect(boxes(page)).toHaveText('Kept');
-  await expectTool(page, 'Select');
+  await expectTool(page, 'Text');
   await expect(undoButton(page)).toBeEnabled();
 });

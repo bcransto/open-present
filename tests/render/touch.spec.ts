@@ -123,6 +123,7 @@ test.describe('a finger', () => {
     await sheet(page).tap({ position: { x: 200, y: 300 } });
     await page.keyboard.type('Kinetic energy');
     await page.keyboard.press('Escape');
+    await page.keyboard.press('v');
     const before = (await page.locator('.op-text').boundingBox())!;
 
     // It is let go well short of half-way down the page, where the box's edge would be pulled into line with the page's middle.

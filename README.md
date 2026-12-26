@@ -126,17 +126,20 @@ on the page, the one nearest the page holds, and goes no further off. Nothing is
 moved by the app of itself. The pictures the command line
 tool and the MCP server draw of a page are of the page alone, cut at its edge, in Prep as in Teach.
 
-**Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge
-is at the click, and its first line is level with it. The box is half as wide as the page, or as
-wide as **Width of a new text box** in Settings says, and
-what is typed in it wraps at that width, so a sentence runs down the page and not off the side of
-it. A click too near the page's right edge for a box that wide gives one that stops at the edge.
-The box is outlined while it is typed in, at the width it will have. A click outside it or `Esc`
-finishes it and leaves it selected with the Select tool. Choosing another tool finishes it too,
+**Text.** In Prep, with the Text tool, a click on the page starts a text box there: its left edge is
+at the click, and its first line is level with it. The box is half as wide as the page, or as wide
+as **Width of a new text box** in Settings says, and what is typed in it wraps at that width, so a
+sentence runs down the page and not off the side of it. A click too near the page's right edge for a
+box that wide gives one that stops at the edge. The box is outlined while it is typed in, at the
+width it will have. The Text tool stays in hand, so several boxes can be typed one after another: a
+click elsewhere on the page finishes the box and starts another there. `Esc` finishes it and leaves
+it selected, with its handles to be dragged, and a second `Esc` goes back to Select with it still
+selected. A click on the grey round the page finishes it too. Choosing another tool finishes it,
 with that tool in hand: the box stays selected if the tool is Select, and with any other tool
-nothing is selected. A box left empty is
-discarded. A click on a text box that is already there types in that box, and so does a
-double-click with the Select tool.
+nothing is selected. A box left empty is discarded. A click on a text box that is already there
+types in that box, whether or not another is being typed in, and so does a double-click with the
+Select tool. A box opened by a double-click is finished by `Esc` or a click outside it, which does
+nothing else, and Select stays in hand.
 
 To make a box wider or narrower, drag the handle at either side or type a width: see Resizing. For
 a label that should be only as wide as its words, tick **Fit width to text** in the Arrange
@@ -1146,7 +1149,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⌥⌘+` `⌥⇧⌘+`         | Zoom in on the page (Prep only)                            |
 | `⌥⌘−`                | Zoom out (Prep only)                                       |
 | `⌥⌘0`                | Fit the page to its area again (Prep only)                 |
-| `Esc`                | Close a menu that is open, and nothing else; otherwise finish a text box and back to Select, or put down the tool in hand for Select with what is selected kept, or with Select clear the selection |
+| `Esc`                | Close a menu that is open, and nothing else; otherwise finish a text box, or put down the tool in hand for Select with what is selected kept, or with Select clear the selection |
 | `←` `↑` `Page Up`    | Previous page                                              |
 | `→` `↓` `Page Down`  | Next page                                                  |
 | `←` `→` `↑` `↓`      | Nudge what is selected by a point                          |
@@ -1458,9 +1461,10 @@ it cannot bring back a key that has since been let go.
 
 Which tool is in hand once something has been made is said in one place, `toolAfterMaking` in
 `src/tools/types.ts`: the same one. A tool never picks the next one. It tells the window what it has
-made (`made` in `src/ui/session.svelte.ts`), and the window selects that and asks the rule. The page
-view shows the handles of what is selected whatever the tool, and `Workbench` gives a press on one to
-the Select tool.
+made (`made` in `src/ui/session.svelte.ts`), and the window selects that and asks the rule, as it
+does when a text box is finished by `Esc` or a press outside it (`finishTyping`). The page view
+shows the handles of what is selected whatever the tool, and `Workbench` gives a press on one to the
+Select tool.
 
 A polygon drawn corner by corner is not one press but several, so it is not a gesture. It is a
 drawing made over several presses, `Drawing` in `src/tools/types.ts`, and the same file that follows

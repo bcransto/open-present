@@ -54,8 +54,7 @@ export class TextEditing {
 
           const id = workspace.newId('o');
           const command = edit.addText(page, id, { x, y }, text, typed, share);
-          if (command) workspace.run(command);
-          workspace.select([id]);
+          if (command && workspace.run(command)) workspace.made(id);
         },
       },
       null,

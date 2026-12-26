@@ -80,13 +80,14 @@ export async function stroke(page: Page, ...points: Array<[number, number]>): Pr
   await page.mouse.up();
 }
 
-/** Types a new text box at a point on the page, and leaves it selected with the Select tool. */
+/** Types a new text box at a point on the page, and goes back to Select with it selected. */
 export async function addText(page: Page, x: number, y: number, words: string): Promise<void> {
   await page.keyboard.press('t');
   await clickPage(page, x, y);
   await page.keyboard.type(words);
   await page.keyboard.press('Escape');
   await expect(page.locator('.op-text-editor')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 }
 
 /**

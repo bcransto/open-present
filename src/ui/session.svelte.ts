@@ -1062,14 +1062,14 @@ export class Session implements Workspace {
   }
 
   /**
-   * What Esc does: saves a text box that is being typed in, otherwise puts
+   * What Esc does: finishes a text box that is being typed in, otherwise puts
    * down the tool in hand for the Select tool, with what it made still
    * selected, otherwise clears the selection.
    */
   escape(): void {
-    if (this.#editing) this.finishEditing();
+    if (this.#editing) this.finishTyping();
     else if (this.#tool === 'select') this.#selection = [];
-    this.#tool = 'select';
+    else this.#tool = 'select';
   }
 
   // ---- Arranging ----
@@ -1264,6 +1264,11 @@ export class Session implements Workspace {
   finishEditing(): void {
     this.#editing?.handle.commit();
     this.keepCrop();
+  }
+
+  finishTyping(): void {
+    this.finishEditing();
+    this.#tool = toolAfterMaking(this.#tool);
   }
 
   // ---- Cropping a picture ----
