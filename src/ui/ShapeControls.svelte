@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { isShapeObject } from '../format';
   import { FILL_COLOURS, NARROWEST_OUTLINE, OUTLINE_WIDTH_STEP, WIDEST_OUTLINE, outlineWidthFrom } from '../model';
   import { leaveOnEnter } from './fields';
   import ColourPicker from './ColourPicker.svelte';
@@ -9,18 +8,16 @@
 
   let { session }: { session: Session } = $props();
 
-  // The fill and outline are those of whatever is selected that has them, a
-  // shape or a polygon, else of the next one drawn.
+  // The outline is that of the shape or polygon selected, else of the next one drawn.
   const paint = $derived(session.paint);
   // A kind is chosen for the next thing drawn with the Shape tool, or with Select for a selected shape to become.
   const showsKind = $derived(session.tool === 'shape' || session.selectedShapes.length > 0);
   // The number of sides is for a polygon about to be drawn.
   const showsSides = $derived(session.tool === 'shape' && session.shapeToDraw === 'polygon');
-  // A line has nothing to fill. It is the first of what is selected that counts, as it is
-  // for the colours shown, and with nothing selected, what is about to be drawn.
-  const firstPainted = $derived(session.selectedPainted[0]);
-  const isLine = $derived(firstPainted ? isShapeObject(firstPainted) && firstPainted.shape === 'line' : session.shapeToDraw === 'line');
-  const hasShape = $derived(session.selectedShapes.length > 0);
+  const fill = $derived(session.fillShown);
+  // A label is a selected shape's, and a line has none.
+  const labelled = $derived(session.selectedShapes[0]);
+  const showsLabel = $derived(labelled !== undefined && labelled.shape !== 'line');
 
   function widthChanged(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
@@ -53,15 +50,15 @@
     </div>
   {/if}
 
-  {#if !isLine}
+  {#if fill !== undefined}
     <div class="row top">
       <span class="label" id="shape-fill-label">Fill</span>
       <ColourPicker
-        value={paint.fill}
+        value={fill}
         colours={FILL_COLOURS}
         allowNone
         labelledby="shape-fill-label"
-        onpick={(fill) => session.setPaint({ fill })}
+        onpick={(picked) => session.setFill(picked)}
       />
     </div>
   {/if}
@@ -91,7 +88,7 @@
     />
   </div>
 
-  {#if hasShape && !isLine}
+  {#if showsLabel}
     <div class="row">
       <label for="shape-label">Label</label>
       <input

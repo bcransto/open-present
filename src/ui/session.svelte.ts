@@ -1360,6 +1360,29 @@ export class Session implements Workspace {
     return (first && paintOf(first)) ?? this.#paintDefaults;
   }
 
+  /** The first selected shape or polygon that has a fill. A line has none. */
+  get #firstFilled(): LessonObject | undefined {
+    return this.selectedPainted.find((object) => !(isShapeObject(object) && object.shape === 'line'));
+  }
+
+  /**
+   * The fill to show as chosen, with `null` for none, or `undefined` when
+   * there is nothing that choosing one would fill. It is that of the first
+   * thing selected that has one. With none selected it is the next one's, if
+   * that has one: a line still selected says nothing of the shape to come.
+   */
+  get fillShown(): Paint['fill'] | undefined {
+    const filled = this.#firstFilled;
+    if (filled) return paintOf(filled)?.fill;
+    return this.#tool === 'shape' && this.#shapeToDraw !== 'line' ? this.#paintDefaults.fill : undefined;
+  }
+
+  /** Sets the fill that `fillShown` is of. It also becomes what the next one drawn gets. With only lines selected they are left as they are: a step to undo that shows nothing would be a puzzle. */
+  setFill(fill: Paint['fill']): void {
+    if (this.#firstFilled) this.setPaint({ fill });
+    else this.#paintDefaults = { ...this.#paintDefaults, fill };
+  }
+
   /** Changes the fill and outline of the selected shapes and polygons. It also becomes what the next one drawn gets. */
   setPaint(change: Partial<Paint>): void {
     this.#paintDefaults = { ...this.#paintDefaults, ...change };

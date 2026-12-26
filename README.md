@@ -272,7 +272,8 @@ Teach, so the next can be drawn at once. In Prep what was just drawn is selected
 work: see Resizing. A drag that starts anywhere else draws another, even one that starts inside what
 is selected, and a click with no drag draws nothing and lets go of the selection. The kind chosen
 beside it is what the next drag draws, and leaves what is selected as it is. A colour or an outline
-width chosen then is for what is selected and for the next. To move something, go back to Select,
+width chosen then is for what is selected and for the next. Fill is there if either has one: with a
+line selected and a rectangle next, it is the rectangle's. To move something, go back to Select,
 with `Esc`, `V` or its button: what was selected still is. Each thing drawn is one step to undo.
 
 **Polygons.** The Shape tool draws a polygon in two ways, chosen beside the rectangle, the ellipse

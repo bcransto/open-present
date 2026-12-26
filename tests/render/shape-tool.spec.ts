@@ -546,6 +546,40 @@ test.describe('a line', () => {
     await expect(shapes(page)).not.toContainClass('is-selected');
   });
 
+  test('leaves Fill there for the next shape if that has one, and a fill chosen then changes nothing of the line', async ({ page }) => {
+    const fills = page.getByRole('group', { name: 'Fill' });
+    await page.keyboard.press('u');
+    await kindButton(page, 'Line').click();
+    await expect(fills).toHaveCount(0);
+    await drag(page, [100, 200], [300, 260]);
+    await expect(fills).toHaveCount(0);
+
+    await kindButton(page, 'Rectangle').click();
+    await expect(page.getByLabel('Label')).toHaveCount(0);
+    await fill(page, 'Pale yellow').click();
+    await expect(fill(page, 'Pale yellow')).toHaveAttribute('aria-pressed', 'true');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Shape/);
+    await drag(page, [100, 300], [200, 380]);
+    expect((await drawnAs(element(page, 'o2'))).fill).toBe('#fdf0c4');
+
+    // The other way about, Fill is the rectangle's, though the next is a line.
+    await kindButton(page, 'Line').click();
+    await fill(page, 'None').click();
+    expect((await drawnAs(element(page, 'o2'))).fill).toBe('none');
+
+    // With Select it is only for what is selected, and a line has none.
+    await drag(page, [300, 300], [400, 380]);
+    await kindButton(page, 'Rectangle').click();
+    await expect(fills).toHaveCount(1);
+    await page.keyboard.press('v');
+    await expect(fills).toHaveCount(0);
+
+    // Beside a rectangle it is the rectangle's, though the line comes first.
+    await page.keyboard.press('Meta+a');
+    await fill(page, 'Pale yellow').click();
+    expect((await drawnAs(element(page, 'o2'))).fill).toBe('#fdf0c4');
+  });
+
   test('can be dragged like any other shape', async ({ page }) => {
     await page.keyboard.press('u');
     await kindButton(page, 'Line').click();
