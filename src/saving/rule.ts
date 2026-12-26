@@ -12,13 +12,13 @@
  * reached (P7). A point is where a lesson stands among its changes.
  *
  * WHERE A PRESS SAVES TO. Save As, and an add-on's way of saving to a new place: where the teacher then
- * chooses, or has chosen: a new lesson that is begun in a place of an add-on's, as one begun from Google Drive,
- * is a press of that kind whose place is known as it is made. Save: where the lesson is kept. Save on a lesson that is kept nowhere: the lesson may be on its way
- * to a place already, which is one that a press for this lesson chose, whose place is known, and whose save has
- * not ended. This Save goes to that place, the latest pressed if there are several, and asks nothing. If the
- * lesson is on its way nowhere, this Save asks where, as a choice of its own. That is so even while an earlier
- * question of where to save has had no answer: each such press asks for itself, each answer is made, and the
- * lesson is kept as P5 says.
+ * chooses, or has chosen: a new lesson that is begun in a place of an add-on's is a press of that kind whose
+ * place is known as it is made. Save: where the lesson is kept. Save on a lesson that is kept nowhere: the
+ * lesson may be on its way to a place already, which is one that a press for this lesson chose, whose place is
+ * known, and whose save has not ended. This Save goes to that place, the latest pressed if there are several,
+ * and asks nothing. If the lesson is on its way nowhere, this Save asks where, as a choice of its own. That is
+ * so even while an earlier question of where to save has had no answer: each such press asks for itself, each
+ * answer is made, and the lesson is kept as P5 says.
  *
  * THE CONTRACT. These hold after every event, in every order of events.
  *

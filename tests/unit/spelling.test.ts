@@ -16,7 +16,9 @@ import { readStepKinds } from '../../mcp/step-shapes.ts';
  * gives Claude.
  *
  * WHAT IS NOT LOOKED AT. Words put together from pieces in the code, where no piece is a British word by
- * itself. Words that come from outside the code as it runs: a file's name, what Google answers. A British
+ * itself. A label that is, to the letter, one of the names below. Words in a tag's attribute that runs over
+ * several lines, or that follow two strokes with a space on each side, which are taken to begin a note. Files
+ * that are not `.ts`, `.svelte` or `.html`: a style sheet's `content`, a `.json` file. Words that come from outside the code as it runs: a file's name, what Google answers. A British
  * word that is not in the list below: of words in "-ise" and words that double an "l", only those listed,
  * since most words that end so are spelled the same in both. The README, which is not seen in the app.
  *
@@ -48,8 +50,13 @@ function writtenOutIn(code: string): Seen[] {
     .split('\n')
     .flatMap((text, index) => {
       if (/^\s*(\/\/|\*|\/\*|<!--)/.test(text)) return [];
-      // What is worked out inside a stretch of words is code, and its names are the code's.
-      return [...text.split(' // ')[0]!.matchAll(WRITTEN_OUT)].map((match) => ({ line: index + 1, words: match[0].slice(1, -1).replace(/\$\{[^}]*\}/g, '…') }));
+      const wordsIn = (code: string): Seen[] =>
+        [...code.matchAll(WRITTEN_OUT)].flatMap((match) => {
+          // What is worked out inside a stretch of words is code, and its names are the code's. The words written out in it are seen.
+          const workedOut = match[0].startsWith('`') ? [...match[0].matchAll(/\$\{([^}]*)\}/g)].flatMap(([, inner]) => wordsIn(inner!)) : [];
+          return [{ line: index + 1, words: match[0].slice(1, -1).replace(/\$\{[^}]*\}/g, '…') }, ...workedOut];
+        });
+      return wordsIn(text.split(' // ')[0]!);
     })
     .filter(({ words }) => !NAMES_KEPT.has(words));
 }
@@ -90,7 +97,7 @@ function onLinesOfTheirOwn(screen: string): Seen[] {
 /** What is seen in a file. */
 function seenIn(file: URL): Seen[] {
   const code = readFileSync(file, 'utf8');
-  return [...writtenOutIn(code), ...writtenOverLines(code), ...(file.pathname.endsWith('.svelte') ? onLinesOfTheirOwn(code) : [])];
+  return [...writtenOutIn(code), ...writtenOverLines(code), ...(/\.(svelte|html)$/.test(file.pathname) ? onLinesOfTheirOwn(code) : [])];
 }
 
 /** A step's note as Claude reads it, without the names of the code it gives, which are in backticks. */
@@ -129,6 +136,9 @@ describe('the words a teacher sees, and the words Claude is given', () => {
     expect(found('<span class="label" id="text-colour-label">Color</span>')).toBe(false);
     expect(found('  // The grey around the page is the colour of the bin.')).toBe(false);
     expect(found("PATH: '/usr/bin:/bin'")).toBe(false);
+    // In what is worked out inside other words, whose names are not seen.
+    expect(found("const said = `It is ${dark ? 'grey' : 'white'}.`;")).toBe(true);
+    expect(found('const said = `It is ${nextColour(ticked)}.`;')).toBe(false);
     // Words that run over several lines, as the command-line tool's help does, and what the server tells Claude.
     expect(found('const USAGE = `Usage:\n  op draw <lesson.op>\n      Draws the page in the colours it has.\n`;')).toBe(true);
     expect(found('const INSTRUCTIONS = `This server keeps lessons.\nFind one, and put what is not wanted in the bin.`;')).toBe(true);

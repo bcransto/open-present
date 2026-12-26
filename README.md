@@ -877,9 +877,9 @@ does never meets it.
   is being written, since Save would then go there and ask nothing; said at such a time it is
   not shown, and if that save fails, that it failed is what is said. "Not saved there" goes
   when a save of the lesson there works. "Changed since" goes when nothing is unsaved any
-  longer: when a save has all of it, or the changes are undone. Each of the last three also
-  goes when a save that works, or the add-on, puts the lesson somewhere else, whenever that
-  save was pressed. A change to the lesson takes none of them away while it is still so, and
+  longer: when a save has all of it, or the changes are undone. "Is saved", "not
+  saved there" and "changed since" each also go when a save that works, or the add-on, puts the
+  lesson somewhere else, whenever that save was pressed. A change to the lesson takes none of them away while it is still so, and
   neither does a save that leaves it so; the teacher can dismiss any notice, and one that has
   gone is not said again by itself, though it come to be so again. The one exception is a
   write that is taking long: if other words took the place of that notice and then go or are
