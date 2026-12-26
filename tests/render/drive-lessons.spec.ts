@@ -2565,6 +2565,26 @@ test.describe('the Google Drive add-on turned off while a lesson is saved to its
   });
 });
 
+test('the Google Drive add-on turned off while a save asks Drive, which then says the sign-in has run out: the page stays, the add-on stays off, and the teacher is told', async ({ page }) => {
+  const id = inDrive('Cells.op');
+  await openLinked(page, id);
+  await addText(page, 200, 300, 'One');
+  const signIns = standIn.signIns.length;
+  let goOn!: () => void;
+  const waiting = new Promise<void>((done) => (goOn = done));
+  google.misbehave('about', { held: () => waiting, status: 401 });
+  const asks = google.count('about');
+  await page.keyboard.press('Meta+s');
+  await expect.poll(() => google.count('about')).toBe(asks + 1);
+  await fileMenu(page, 'Turn Off Google Drive');
+  goOn();
+  await expect(notice(page)).toHaveText(`Google Drive was turned off before “Cells.op” was saved there. ${SAVE_AS}`);
+  await settled(page);
+  expect(standIn.signIns).toHaveLength(signIns);
+  expect(versions(id)).toHaveLength(1);
+  expect(await fileMenuHas(page, 'Save to Google Drive…')).toBe(false);
+});
+
 // Each of these once came out otherwise. Turning the add-on off is no choice of the teacher's about where the lesson is kept, and undoes none.
 test.describe('the Google Drive add-on turned off while a save is under way', () => {
   test('with nothing under way says that the lesson is kept nowhere and that Save will ask where, through a change to the lesson, until it is dismissed; and it does not come back', async ({ page }) => {

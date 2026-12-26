@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { writeLessonFile } from '../../../../src/format';
+import { PickerError } from '../../../../src/addons/drive-link/choosing';
 import { keepAccount, keepToken, keptAccount, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { Opening } from '../../../../src/addons/drive-link/opening';
@@ -176,6 +177,16 @@ describe('the add-on turned off while Drive is answering', () => {
     };
     await opening.chosen();
     expect(asked).toEqual([]);
+    expect(all.session.notices).toEqual([]);
+  });
+
+  it('while Google’s window is fetched, says nothing of its not coming', async () => {
+    const { all, opening } = signedIn();
+    all.choosing.chooseLesson = async () => {
+      all.off = true;
+      throw new PickerError('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.');
+    };
+    await opening.chosen();
     expect(all.session.notices).toEqual([]);
   });
 });

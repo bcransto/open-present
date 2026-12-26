@@ -207,14 +207,17 @@ export class LessonInDrive {
    * whose it is, so it is in the window, the file's still, when the page is back.
    */
   offerSignInAgain(driveId: string): void {
-    const { session, tab, addFileMenuItem } = this.#given;
+    const { session, tab, addFileMenuItem, stopped } = this.#given;
     const offered = this.#signInAgainFor !== null;
     this.#signInAgainFor = driveId;
     if (offered) return;
     addFileMenuItem({
       label: 'Sign In to Google Again',
       run: async () => {
-        if (session.isDirty && !(await this.#stored()) && !tab.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
+        const held = !session.isDirty || (await this.#stored());
+        // Turned off while the lesson was being stored, the add-on asks nothing and sends the page nowhere.
+        if (stopped()) return;
+        if (!held && !tab.confirm(`“${session.name}” has changes that are not saved, and will be lost.\n\nSign in again?`)) return;
         forgetToken(tab);
         forgetAccount(tab);
         signIn(tab, this.file?.id ?? this.#signInAgainFor!, true);
@@ -261,11 +264,12 @@ export class LessonInDrive {
    * @param mayLeave whether the page may go to Google for a new token. It may not when it has just been.
    */
   async #save(open: Open, bytes: Uint8Array, mayLeave: boolean): Promise<void> {
-    const { tab, drive } = this.#given;
+    const { tab, drive, stopped } = this.#given;
     // The session drops a save to a place the lesson has since been taken from. This is for anything else that asks the place to save.
     if (this.#open() !== open) throw new ElsewhereError('This lesson is no longer kept in Google Drive.', SAVE_AS);
     const { name } = open.file;
     const signedOut = (): Promise<never> => {
+      if (stopped()) throw this.#turnedOff(open);
       if (mayLeave) return this.#signInToSave(open);
       // The token is of no use, so the next Save goes to Google for another.
       forgetToken(tab);
@@ -312,14 +316,24 @@ export class LessonInDrive {
    * It never comes back from here: the page goes.
    */
   async #signInToSave(open: Open): Promise<never> {
-    const { tab } = this.#given;
+    const { tab, stopped } = this.#given;
+    const held = await this.#stored();
+    if (stopped()) throw this.#turnedOff(open);
     // The save cannot be made when the page is back without the lesson there. So with the lesson not stored, the page does not go.
-    if (!(await this.#stored())) {
+    if (!held) {
       throw new ElsewhereError(`You need to sign in to Google again, and this browser cannot hold “${open.file.name}” while you do.`, SAVE_AS);
     }
     forgetToken(tab);
     signIn(tab, open.file.id, false, 'save-over');
     return new Promise<never>(() => {});
+  }
+
+  /**
+   * What to tell the teacher of a save that needs a new sign-in once the add-on has been turned off. The page is
+   * not sent for one: it would come back with the add-on on again, and the lesson its file's.
+   */
+  #turnedOff(open: Open): ElsewhereError {
+    return new ElsewhereError(`Google Drive was turned off before “${open.file.name}” was saved there.`, SAVE_AS);
   }
 
   /**

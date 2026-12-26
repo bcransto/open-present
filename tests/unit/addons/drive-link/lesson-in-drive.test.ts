@@ -453,6 +453,59 @@ describe('the add-on turned off with a Drive file’s lesson in the window', () 
   });
 });
 
+describe('the add-on turned off while a lesson is saved to its Drive file', () => {
+  /** Has Drive answer its nth request only once the add-on has been turned off, as the teacher would turn it off meanwhile. */
+  function offAt(nth: number, ...answers: (Answer | Error)[]): ReturnType<typeof kept> {
+    const window = kept(...answers);
+    const { drive } = window.all;
+    let asks = 0;
+    window.all.drive = async (url, init) => {
+      asks += 1;
+      if (asks === nth) {
+        window.lesson.letGo();
+        window.all.off = true;
+      }
+      return drive(url, init);
+    };
+    return window;
+  }
+  const OFF = `Google Drive was turned off before “Cells.op” was saved there. ${SAVE_AS}`;
+
+  // Sent to Google, the page would come back with the add-on on again, and save: turning it off would be undone without a word.
+  it('sends the page nowhere when Drive then says the sign-in has run out, before the file is sent or as it is, and says what became of the save', async () => {
+    for (const window of [offAt(1, answer(401)), offAt(2, inDrive('rev-1'), answer(401))]) {
+      expect(await refused(window.save())).toBe(OFF);
+      expect(window.all.tab.left).toEqual([]);
+      expect(takeThen(window.all.tab)).toBeNull();
+      expect(keptToken(window.all.tab)).toBe('a-token');
+    }
+  });
+
+  it('neither asks nor sends the page to sign in again when it is turned off as the lesson is stored for that', async () => {
+    const { all, lesson } = kept();
+    lesson.offerSignInAgain('file-1');
+    all.keepLesson = async () => {
+      all.off = true;
+      return false;
+    };
+    await all.items[0]!.run();
+    expect([all.tab.questions, all.tab.left, keptToken(all.tab)]).toEqual([[], [], 'a-token']);
+  });
+
+  it('sends the page nowhere when it is turned off as the lesson is stored for the trip, whether or not it could be', async () => {
+    for (const stored of [true, false]) {
+      const { all, save } = kept(answer(401));
+      all.keepLesson = async () => {
+        all.off = true;
+        return stored;
+      };
+      expect(await refused(save())).toBe(OFF);
+      expect(all.tab.left).toEqual([]);
+      expect(takeThen(all.tab)).toBeNull();
+    }
+  });
+});
+
 describe('a sign-in that has run out as a lesson is saved to its Drive file', () => {
   it('sends the page to Google for that file, once the browser holds the lesson, and keeps that it is to be saved, for the page that comes back and no other', async () => {
     const { all, save } = kept(answer(401));
@@ -616,6 +669,18 @@ describe('going to Google from the File menu', () => {
       expect(all.tab.left).toEqual([]);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('stays, and says nothing, when the add-on is turned off while the lesson is stored, whether or not it could be', async () => {
+    for (const stored of [true, false]) {
+      const { all, lesson } = kept();
+      all.keepLesson = async () => {
+        all.off = true;
+        return stored;
+      };
+      expect(await lesson.signInThen('open')).toBe(false);
+      expect([all.tab.left, all.session.notices, takeThen(all.tab), keptToken(all.tab)]).toEqual([[], [], null, 'a-token']);
     }
   });
 
