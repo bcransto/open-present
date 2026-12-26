@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { about, contentHash, contents, create, replace, timeToSend } from '../../../../src/addons/drive-link/drive';
+import { about, contentHash, contents, create, createOnce, hasFile, replace, timeToSend } from '../../../../src/addons/drive-link/drive';
 import { answer, driveSaying } from './stand-ins';
 import type { Answer } from './stand-ins';
 
@@ -129,6 +129,34 @@ describe('making a new file in a Drive folder', () => {
     expect(await create('Atoms.op', 'folder-1', BYTES, 'token', refused.fetch)).toEqual({ kind: 'failed', message: 'Insufficient permissions for the specified parent.' });
     const ended = driveSaying(answer(401));
     expect(await create('Atoms.op', 'folder-1', BYTES, 'token', ended.fetch)).toEqual({ kind: 'signed-out' });
+  });
+});
+
+describe('making a new file once, whatever becomes of Drive’s answer', () => {
+  it('sends nothing to be made when Drive gives no ID to make it with', async () => {
+    for (const said of [answer(200, {}), answer(200, { ids: [] }), answer(403, { error: { message: 'No.' } })]) {
+      const drive = driveSaying(said);
+      expect(await createOnce('Cells.op', 'folder-1', BYTES, 'token', drive.fetch)).toMatchObject({ kind: 'failed' });
+      expect(drive.asked).toHaveLength(1);
+    }
+  });
+
+  it('that was not answered was not made if Drive has no file of the ID, and is not known if Drive does not say', async () => {
+    const lost = [answer(200, { ids: ['new-id'] }), new Error('lost')];
+    expect(await createOnce('Cells.op', 'folder-1', BYTES, 'token', driveSaying(...lost, answer(404)).fetch)).toEqual({ kind: 'failed', message: 'Google Drive could not be reached.' });
+    expect(await createOnce('Cells.op', 'folder-1', BYTES, 'token', driveSaying(...lost, answer(500)).fetch)).toEqual({ kind: 'not-known' });
+    expect(await createOnce('Cells.op', 'folder-1', BYTES, 'token', driveSaying(...lost, answer(401)).fetch)).toEqual({ kind: 'not-known' });
+  });
+});
+
+describe('looking for a file of a name in a folder', () => {
+  it('asks for that name in that folder, in a shared drive too, with what would end the name in the asking written so that it does not', async () => {
+    const drive = driveSaying(answer(200, { files: [{ id: 'file-1' }] }), answer(200, { files: [] }));
+    expect(await hasFile("Newton's \\ laws.op", 'folder-1', 'token', drive.fetch)).toEqual({ kind: 'looked', has: true });
+    expect(await hasFile('Cells.op', 'root', 'token', drive.fetch)).toEqual({ kind: 'looked', has: false });
+    const asked = drive.asked.map((each) => new URL(each.url).searchParams);
+    expect(asked.map((query) => query.get('q'))).toEqual(["'folder-1' in parents and name = 'Newton\\'s \\\\ laws.op' and trashed = false", "'root' in parents and name = 'Cells.op' and trashed = false"]);
+    expect([asked[0]!.get('supportsAllDrives'), asked[0]!.get('includeItemsFromAllDrives')]).toEqual(['true', 'true']);
   });
 });
 

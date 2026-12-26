@@ -5,7 +5,7 @@ import type { Tab } from '../../../../src/addons/drive-link/tab';
 import { NOT_OF_KEEPING } from '../../../../src/saving/rule';
 import type { OfKeeping } from '../../../../src/saving/rule';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
-import type { Elsewhere, KeepNew, KeptElsewhere } from '../../../../src/ui/elsewhere';
+import type { Elsewhere, KeepNew, KeptElsewhere, NewPlace } from '../../../../src/ui/elsewhere';
 
 /**
  * What a piece of the Drive add-on is given, for the unit tests: a Drive that answers as it is told to, a tab
@@ -230,6 +230,8 @@ export interface FakeGiven extends Given {
   held: number;
   /** Set true to turn the add-on off. */
   off: boolean;
+  /** What was given, each time a new lesson was to be begun, once the asking for its place had ended. */
+  readonly begun: Array<NewPlace | null>;
   /** The items in the File menu, in order. */
   readonly items: MenuItem[];
 }
@@ -246,6 +248,18 @@ export function given(drive: Fetch): FakeGiven {
     keepLesson: async () => {
       all.held += 1;
       return all.canHold;
+    },
+    begun: [],
+    // As the app does, for a window with nothing unsaved: a new lesson is in the window, and is saved to the place given.
+    beginNewLesson: async (where) => {
+      const place = await where();
+      all.begun.push(place);
+      if (!place) return;
+      Object.assign(all.session, { name: 'Untitled Lesson', isDirty: false, file: null, elsewhere: null, said: null });
+      const { keepNew } = all.session;
+      all.session.keepNew = async () => place;
+      all.session.saveNew();
+      all.session.keepNew = keepNew;
     },
     items: [],
     addFileMenuItem: (item) => {

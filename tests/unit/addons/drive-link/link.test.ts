@@ -47,7 +47,14 @@ describe('what Google Drive opens the app with', () => {
   });
 
   it('says when a new lesson is asked for', () => {
-    expect(askedFor(fromDrive({ action: 'create', folderId: 'f', userId: '1234' }))).toEqual({ kind: 'new' });
+    // As Google's guide to an app's New has it: https://developers.google.com/workspace/drive/api/guides/integrate-create
+    expect(askedFor(fromDrive({ action: 'create', folderId: '0ADK06pfg', folderResourceKey: 'a-key', userId: '1234' }))).toEqual({ kind: 'new', folder: '0ADK06pfg', account: '1234' });
+    expect(askedFor(fromDrive({ action: 'create', folderId: 'f' }))).toEqual({ kind: 'new', folder: 'f' });
+  });
+
+  it('asks for a new lesson at the top of My Drive when it names no folder, and for nothing when what it names can be no folder', () => {
+    expect(askedFor(fromDrive({ action: 'create', userId: '1234' }))).toEqual({ kind: 'new', folder: 'root', account: '1234' });
+    for (const folderId of ['', "f' or name != '", 'a/b', 7, {}]) expect(askedFor(fromDrive({ action: 'create', folderId, userId: '1234' })), String(folderId)).toEqual({ kind: 'not-understood' });
   });
 
   it('says when it names no file to open', () => {

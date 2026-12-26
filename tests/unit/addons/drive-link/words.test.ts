@@ -37,7 +37,8 @@ const said = (way: (typeof WAYS)[number], words: typeof WORDS = WORDS): Sentence
     saved: (_lesson: string, place: Place) => of(place, (given) => words.saved(given)),
     savedAsSent: (_lesson: string, place: Place) => of(place, (given) => words.savedAsSent(given)),
     keptNoLonger: (lesson: string) => words.keptNoLonger(lesson) as { text: string; of: OfKeeping<Place> },
-    madeNotKept: (_lesson: string, place: Place) => of(place, (given) => words.madeNotKept(given, 'Lessons')),
+    // With its folder's name, and without, as when Drive chose the folder.
+    madeNotKept: (lesson: string, place: Place) => of(place, (given) => words.madeNotKept(given, lesson.length % 2 ? 'Lessons' : undefined)),
     notOpenedOverKeptNowhere: () => words.notOpenedOverKeptNowhere('Cells.op') as { text: string; of: OfKeeping<Place> },
     leftByAnotherWindow: (_lesson: string, place: Place) => of(place, (given) => words.leftByAnotherWindow(given)),
     notSignedInSoNotSaved: (_lesson: string, place: Place) => of(place, (given) => words.notSignedInSoNotSaved(given, 'access_denied')),

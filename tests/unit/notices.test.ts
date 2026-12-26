@@ -40,7 +40,6 @@ const ALL_THE_SAME: Record<string, string> = {
   'saved to the library': 'It is of the library, not of the lesson.',
   'saved by a newer version of OpenPresent': 'It is so of the lesson for as long as that lesson is in the window, and goes when another is opened.',
   'File > Save As keeps the lesson in this window on this Mac.': 'It says what Save As does, which is always so.',
-  'save it on this Mac, and put the file in Google Drive': 'It says what the teacher can do, and nothing of the lesson in the window.',
   '” to Google Drive…': 'It says a save is under way. How the save ends takes its place, and it goes if the add-on is turned off.',
 };
 

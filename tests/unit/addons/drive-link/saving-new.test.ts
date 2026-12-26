@@ -22,7 +22,9 @@ const made = (): Answer[] => [
 
 interface Window {
   all: FakeGiven;
+  /** What Drive was asked to do. Its being asked whether the folder has a file of the name is apart, in `looked`. */
   asked: Asked[];
+  looked: Asked[];
   /** Saves the lesson as new, and resolves when that has ended. */
   save: () => Promise<void>;
   /** Has something happen as Drive is asked for the nth time, so that it is so when that answer comes. */
@@ -31,9 +33,19 @@ interface Window {
 
 /** A window signed in, whose lesson is kept nowhere, with a teacher who types “Plants” and chooses the folder Science. */
 function signedIn(...answers: (Answer | Error)[]): Window {
+  return signedInTo(async () => answer(200, { files: [] }), ...answers);
+}
+
+/** The same, whose Drive answers so when it is asked whether the folder has a file of the name. */
+function signedInTo(looking: (all: FakeGiven) => Promise<Answer>, ...answers: (Answer | Error)[]): Window {
   const drive = driveSaying(...answers);
+  const looked: Asked[] = [];
   const when = new Map<number, (all: FakeGiven) => void>();
-  const all = given((url, init) => {
+  const all: FakeGiven = given((url, init) => {
+    if (new URL(url).searchParams.has('q')) {
+      looked.push({ url, ...init });
+      return looking(all);
+    }
     when.get(drive.asked.length + 1)?.(all);
     return drive.fetch(url, init);
   });
@@ -45,7 +57,7 @@ function signedIn(...answers: (Answer | Error)[]): Window {
     all.session.saveNew();
     return all.session.saving;
   };
-  return { all, asked: drive.asked, save, at: (nth, happens) => void when.set(nth, happens) };
+  return { all, asked: drive.asked, looked, save, at: (nth, happens) => void when.set(nth, happens) };
 }
 
 describe('a lesson saved as a new file in Drive', () => {
@@ -158,6 +170,51 @@ describe('a lesson saved as a new file in Drive', () => {
     at(1, () => (all.session.movedOn = true));
     await save();
     expect(all.session.notices.at(-1)).toBe('“Plants.op” could not be saved to Google Drive: The user’s Drive storage quota has been exceeded.');
+  });
+});
+
+describe('a lesson saved as a new file in a folder that has one of that name', () => {
+  const SAME_NAME = 'This folder already has a lesson of that name. Make another?';
+  const one = async (): Promise<Answer> => answer(200, { files: [{ id: 'file-3' }] });
+
+  it('is asked about, and made if the teacher says so', async () => {
+    const { all, asked, looked, save } = signedInTo(one, ...made());
+    all.tab.answers.push(true);
+    await save();
+    expect(all.tab.questions).toEqual(['Save to Google Drive as:', SAME_NAME]);
+    expect(looked.map((each) => new URL(each.url).searchParams.get('q'))).toEqual(["'folder-1' in parents and name = 'Plants.op' and trashed = false"]);
+    expect(asked).toHaveLength(2);
+    expect(all.session.elsewhere!.name).toBe('Plants.op');
+  });
+
+  it('and is not made, with nothing said, if the teacher does not', async () => {
+    const { all, asked, save } = signedInTo(one);
+    all.tab.answers.push(false);
+    await save();
+    expect(asked).toEqual([]);
+    expect([all.session.notices, all.session.elsewhere, all.session.done]).toEqual([[], null, []]);
+  });
+
+  it('is not asked about when Drive cannot say, or has not in five seconds: the lesson is saved', async () => {
+    const refused = signedInTo(async () => answer(404), ...made());
+    await refused.save();
+    vi.useFakeTimers();
+    const silent = signedInTo(() => new Promise(() => {}), ...made());
+    const saving = silent.save();
+    await vi.advanceTimersByTimeAsync(5000);
+    await saving;
+    vi.useRealTimers();
+    for (const { all } of [refused, silent]) {
+      expect(all.tab.questions).toEqual(['Save to Google Drive as:']);
+      expect(all.session.elsewhere!.name).toBe('Plants.op');
+    }
+  });
+
+  it('is asked nothing about, nor made, once the add-on has been turned off', async () => {
+    const { all, asked, save } = signedInTo(async (given) => ((given.off = true), one()), ...made());
+    await save();
+    expect(all.tab.questions).toEqual(['Save to Google Drive as:']);
+    expect([asked, all.session.notices]).toEqual([[], []]);
   });
 });
 

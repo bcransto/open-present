@@ -477,13 +477,17 @@ export class FakeGoogle {
       }
       case 'list': {
         const q = url.searchParams.get('q') ?? '';
-        const parent = /^'([A-Za-z0-9_-]+)' in parents and trashed = false$/.exec(q)?.[1];
+        // A folder's files, all of them or those of one name, in which a quote and a backslash are written with a backslash before them.
+        const inFolder = /^'([A-Za-z0-9_-]+)' in parents(?: and name = '((?:[^'\\]|\\['\\])*)')? and trashed = false$/.exec(q);
+        const parent = inFolder?.[1];
+        const called = inFolder?.[2]?.replace(/\\(.)/g, '$1');
+        const everywhere = url.searchParams.get('supportsAllDrives') === 'true' && url.searchParams.get('includeItemsFromAllDrives') === 'true';
         // The teacher's own files the app set a property on for itself, or of a name, as the app's settings are looked for.
         const kept = /^\(appProperties has \{ key='([^']+)' and value='([^']+)' \} or name = '([^']+)'\) and 'me' in owners and trashed = false$/.exec(q);
         if (!parent && !kept) return failed(400, 'invalidQuery');
         // A file in a shared drive is the drive's, and no one's own.
         const asked = (file: FakeFile): boolean =>
-          parent ? file.parents.includes(parent) : (file.appProperties?.[kept![1]!] === kept![2] || file.name === kept![3]) && !file.owner && !file.driveId;
+          parent ? file.parents.includes(parent) && (called === undefined || (file.name === called && (!file.driveId || everywhere))) : (file.appProperties?.[kept![1]!] === kept![2] || file.name === kept![3]) && !file.owner && !file.driveId;
         // In no order of its own, as Drive promises none, unless asked for the oldest first.
         const found = [...this.files.values()].filter((file) => file.visible && !file.trashed && asked(file)).reverse();
         const orderBy = url.searchParams.get('orderBy');

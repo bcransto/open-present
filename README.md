@@ -762,8 +762,8 @@ one for lessons kept in Google Drive.
 **Lessons in Google Drive.** For a school that keeps its lessons in Google Drive. A lesson is
 opened straight from Drive in the browser and Save sends it back to the same Drive file. Nothing
 of it is kept on the Mac, and Google Drive for desktop is not needed. The add-on that does it is
-turned on the first time a lesson is opened from Drive in a browser, so anyone who never does
-never meets it.
+turned on the first time a lesson is opened or begun from Drive in a browser, so anyone who never
+does never meets it.
 
 - **Opening.** In Google Drive, right-click a lesson and choose **Open with > OpenPresent**. That
   needs the OpenPresent app installed from the Google Workspace Marketplace for the account. Drive
@@ -778,7 +778,36 @@ never meets it.
   on Save sends the lesson to that file. Save pressed again while the file is still being made
   asks for no second name and makes no second file: it waits, and then saves into the file that
   was made. **File > Save to Google Drive…** does the same for any lesson, as a new file. **Save
-  As…** keeps a lesson on this Mac, as ever.
+  As…** keeps a lesson on this Mac, as ever. If the folder already has a lesson of the name, the
+  teacher is asked, "This folder already has a lesson of that name. Make another?", and Cancel
+  makes none. The app sees only the files made or opened with it, so only those are counted. If
+  Drive cannot say, or takes more than five seconds, the file is made without asking: two files of
+  one name do no harm, and a lesson that could not be saved would.
+- **Starting a new lesson in Drive.** In Google Drive, **New > More > OpenPresent** asks what the
+  lesson is to be called, offering "Untitled Lesson", makes a file of that name in the folder the
+  teacher is in, with one blank page, and opens the app on it. It is a Drive file from the first
+  moment, so Save sends it there. The question of a second lesson of the name is asked here too.
+  How Drive is made to list the app is below, under what the add-on needs of Google.
+  - It throws nothing away, just as the app's address with `?new` does not (**Starting a new
+    lesson by an address**, below): it is the same beginning of a lesson. In a tab with changes
+    that are not saved it asks what New Lesson asks. Cancel, at any of the questions, makes nothing
+    in Drive and leaves the teacher with their last lesson.
+  - It is done once. What Drive asked for is out of the address before anything else is done, so
+    neither a reload nor Back makes a second file.
+  - If the file cannot be made, the teacher is told why, no file is claimed by the window, and the
+    new lesson is in it, kept nowhere, for Save to keep. That is so when the sign-in is not taken,
+    when Drive is not reached or does not answer in its time, and when Drive will not let the app
+    use the folder: Save then asks for the folder in Google's window, and choosing it there is what
+    lets the app use it. If Google signs no one in, no new lesson is begun.
+  - If Drive's answer is lost, the app asks Drive whether the file is there, by an ID Drive gave
+    out for it beforehand, and makes no second one. If Drive does not answer that either, the
+    teacher is told that it is not known, and to look in the folder before saving.
+  - If the page is reloaded or closed while Drive is making the file, the file may be there all the
+    same: a whole lesson with one blank page, which opens as any other. The app does not know of
+    it, and does not make it again.
+  - If the hour's sign-in has run out, the page goes to Google and back first, and the name is then
+    asked. Turned off while the file is being made, the add-on keeps no lesson: once Drive has
+    made it, a notice says that it is there and that the lesson in the window is not kept in it.
 - **The rule of saving.** What is written where, and what the window then says, is one rule in one
   place, `src/saving/rule.ts`, for files on this Mac and for an add-on's places alike. It reaches
   no screen, no disk and no Drive: it is told what happened and answers with what is to be done,
@@ -792,9 +821,12 @@ never meets it.
   the session, the File menu, what reaches the disk and what decides when the lesson is stored in
   the browser and brings it back. What stands in is the browser's own windows and file handles,
   and the app's code that reads and writes the browser's storage (`src/storage/autosave.ts`),
-  which is played by a plain stand-in that holds one lesson (`tests/unit/ui/window-saving.test.ts`).
+  which is played by a plain stand-in that holds one lesson, and those left when a new one was begun
+  (`tests/unit/ui/window-saving.test.ts`). Beginning a new lesson, by the address or in a new place,
+  is one of the things that happen in the runs, and which lesson a reload brings back is checked.
   The Drive add-on's tests play the same window with the add-on's own keeping of a lesson in a
-  Drive file (`tests/unit/addons/drive-link/window-saving.test.ts`). There
+  Drive file, and its own beginning of one in Drive
+  (`tests/unit/addons/drive-link/window-saving.test.ts`). There
   a file is a new handle each time it is come by, and a Drive file a new thing each time it is
   opened, so only the app's own code makes either one place. What it comes to for a teacher: a
   save is of the lesson that was in the window when it was pressed, and to the place it was
@@ -925,10 +957,8 @@ never meets it.
   has opened with it. A link to any other lesson, such as one a colleague sent, shows Google's
   window with that lesson in it, and choosing it there opens it. After that the link opens it
   directly.
-- **What it will not do.** Drive's own New > OpenPresent starts nothing yet: a new lesson is
-  started in the app and saved to Drive. The top of My Drive itself may not be offered as a folder
-  to save in. Two lessons of one name can be saved in one folder, as Drive allows. Opening and
-  saving need the network.
+- **What it will not do.** The top of My Drive itself may not be offered as a folder to save in.
+  Opening and saving need the network.
 - **The address.** The address names the lesson in the window for as long as it is kept in Drive.
   A new lesson, or one opened or saved some other way, takes the link off.
 - **Settings in Google Drive.** Once the add-on is on, the Settings screen offers **Keep in Google
@@ -996,7 +1026,32 @@ only the school's accounts can use it. Google gives the app a file opened with O
 that client is in the same project as the Drive app's own settings. Google's window for choosing
 needs the Google Picker API turned on in that project, and an API key, also in `google.ts`, that
 is restricted to the Picker API and to the websites `https://bcransto.github.io/*` and
-`https://docs.google.com/*`. Google's window is fetched from Google when it is first shown. To take the add-on out, delete
+`https://docs.google.com/*`. Google's window is fetched from Google when it is first shown.
+
+For OpenPresent to be in Drive's New menu, the Drive app's settings must say that it makes files. In
+the [Google Cloud console](https://console.cloud.google.com/), in the school's project:
+
+1. Open **APIs & Services**, then **Google Drive API**, then the **Drive UI integration** tab.
+2. Tick **Creating files**. A field called **New URL** appears.
+3. Put `https://bcransto.github.io/open-present/` in **New URL**. Drive adds its own `?state=` to it.
+4. Leave **Document name** blank if it is there: Google no longer uses it. Leave every other field as
+   it is. They are what Open with uses, and that works.
+5. Press **Submit**.
+
+Google's guides do not say how soon the menu changes, only that a new icon can take a day. An app is
+in the menu of those who have it installed, as it must be for Open with.
+
+Starting a lesson from Drive's New menu is tried only against the fake Google of the tests, which
+follows [Google's guide to it](https://developers.google.com/workspace/drive/api/guides/integrate-create):
+the address holds a `state` with `action`, `folderId`, `folderResourceKey` and `userId`. These are
+not known until it is tried on real Google. Whether the app, which may use only the files opened or
+made with it (`drive.file`), may make a file in the folder Drive names: no guide says, and if it may
+not, the teacher is told to choose the folder in Google's window. What Drive sends when the teacher
+is in no folder: with no `folderId` the file is made at the top of My Drive. And whether a folder
+that Drive gives a `folderResourceKey` for needs it sent back, as Google's guide says to do: it is
+not sent, and such a folder may be refused.
+
+To take the add-on out, delete
 `src/addons/drive-link/`, and in `src/addons/index.ts` its entry in `ADDONS` and the line that
 imports `./drive-link/listed`; and its tests, `tests/unit/addons/drive-link/` and
 `tests/render/drive-*.spec.ts`.
@@ -2973,6 +3028,12 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
 - **New lesson tests**, in `new-lesson.spec.ts`, open the address with `?new` in real windows with
   the browser's own storage behind them, and close and reload them at each moment to see which
   lesson comes back. What begins the lesson is held by `tests/unit/ui/new-lesson.test.ts`.
+- **New lesson in Drive tests**, in `drive-new.spec.ts`, open the address that Google Drive's New
+  opens the app with, in a browser whose requests to Google are answered by the tests' own Google,
+  and see one file made in the folder and the app open on it: with the last lesson left for the plain
+  address, after a reload and after Back, with each thing that can go wrong at Drive, and with the
+  tab closed, reloaded, or the add-on turned off while the file is being made. What is asked and said
+  is held by `tests/unit/addons/drive-link/starting.test.ts` and `saving-new.test.ts` beside it.
 - **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
   and compares the text of the file with a copy kept from when what the app saves was last changed
   on purpose: in phase 3, when how a new text box and a shape are saved was settled. The head of
@@ -3223,7 +3284,7 @@ Drive, and runs as a service. Reaching it from claude.ai through Cloudflare's si
 tried as far as can be without Cloudflare: the owner's steps are under
 [As a service, reached from claude.ai](#as-a-service-reached-from-claudeai).
 
-Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), Drive's own New > OpenPresent, an installable offline app, importing
+Not planned yet: Google Drive storage for everyone (the Google Drive add-on is one school's), an installable offline app, importing
 `.flipchart` files, export to standalone HTML, and browsers other than Chrome.
 
 ## Licence

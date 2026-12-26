@@ -1,16 +1,95 @@
 /**
- * Keeping the window's lesson as a new file in Drive.
+ * Keeping the window's lesson as a new file in Drive: what the teacher is asked first, and the making of it.
  */
 
 import { fileNameFor, withoutLessonExtension } from '../../model';
 import { ElsewhereError } from '../../ui/elsewhere';
-import type { KeepNew } from '../../ui/elsewhere';
+import type { KeepNew, NewPlace } from '../../ui/elsewhere';
 import { PickerError } from './choosing';
-import { create } from './drive';
+import { create, hasFile } from './drive';
+import type { createOnce } from './drive';
 import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
 import { SAVE_AS, WORDS, madeNotKept, sayOfDrive, saySaved, tell } from './telling';
+
+/** How long, in milliseconds, Drive is given to say whether a folder has a file of a name, before the file is made without knowing. */
+const LOOKED_WITHIN = 5000;
+
+/** Asked before a second file of one name is made in a folder, whichever way it came to be made. */
+const SAME_NAME = 'This folder already has a lesson of that name. Make another?';
+
+/** A folder in Drive. It has no name here when Drive itself chose it, as with New > OpenPresent: Drive gives its ID alone. */
+interface Folder {
+  id: string;
+  name?: string;
+}
+
+/**
+ * Asks the teacher what a new file is to be called.
+ *
+ * @returns the file's name, as a lesson's, or `null` if they would not say
+ */
+export function askName(given: Given, question: string, offered: string): string | null {
+  const typed = given.tab.ask(question, offered);
+  return typed === null ? null : fileNameFor(withoutLessonExtension(typed));
+}
+
+/**
+ * Whether a new file of this name is to be made in this folder. If the folder has one of that name the teacher
+ * is asked. Drive not saying, or not in time, stops nothing: two files of one name do no harm, and a lesson
+ * that could not be saved would.
+ */
+export async function mayMake(given: Given, name: string, folder: Folder, token: string): Promise<boolean> {
+  const looked = await Promise.race([hasFile(name, folder.id, token, given.drive), new Promise<null>((tooLate) => setTimeout(() => tooLate(null), LOOKED_WITHIN))]);
+  if (given.stopped()) return false;
+  return !(looked?.kind === 'looked' && looked.has) || given.tab.confirm(SAME_NAME);
+}
+
+/** How a new file is made, by whichever way it was asked for, and what is said and done of it that is that way's own. */
+interface Making {
+  name: string;
+  folder: Folder;
+  /** Said while it is under way. */
+  underWay: string;
+  /** Has Drive make it. */
+  make(bytes: Uint8Array): ReturnType<typeof createOnce>;
+  /** Sends the page to Google for a new sign-in, to begin again when it is back: false if it does not go. */
+  signIn(): Promise<boolean>;
+  /** What the teacher is told when it was not made. */
+  notMade(why: Exclude<Awaited<ReturnType<typeof createOnce>>, { kind: 'saved' }>): ElsewhereError;
+}
+
+/** A place in Drive that is yet to be made. */
+export function newPlace(given: Given, lesson: LessonInDrive, making: Making): NewPlace {
+  const { session, stopped } = given;
+  const { name, folder } = making;
+  return {
+    name,
+    make: async (bytes) => {
+      sayOfDrive(session, making.underWay);
+      const made = await making.make(bytes);
+      // The page goes to Google, and the save is made anew when it is back. If it cannot go, the save has failed.
+      if (made.kind === 'signed-out' && !stopped() && (await making.signIn())) return new Promise<never>(() => {});
+      if (made.kind !== 'saved') throw making.notMade(made);
+      // Turned off meanwhile, the add-on keeps no lesson. It still says how the save ended, since it said one was under way:
+      // as words on where the lesson is kept, which stay while they are so. The file is no place of the session's, so the
+      // lesson does not come to be kept in it.
+      if (stopped()) throw new ElsewhereError(madeNotKept(made.file.name, folder.name), '', { notKept: made.file });
+      const place = lesson.keptIn(made.file);
+      return {
+        place,
+        // If another lesson is in the window by now, or the teacher has since saved this one somewhere else, the lesson
+        // is not the file's, and the teacher is told that the file was made.
+        after: (kept) => {
+          if (!kept) return tell(session, WORDS.madeNotKept(place, folder.name));
+          lesson.showOwnInAddress();
+          saySaved(session, place, folder.name);
+        },
+      };
+    },
+  };
+}
 
 /**
  * Gives what asks the teacher where a lesson is to be kept as a new file in Drive: what to call it, and in
@@ -28,40 +107,22 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
         await lesson.signInThen('save');
         return null;
       }
-      const typed = tab.ask('Save to Google Drive as:', session.name);
-      if (typed === null) return null;
-      const name = fileNameFor(withoutLessonExtension(typed));
+      const name = askName(given, 'Save to Google Drive as:', session.name);
+      if (name === null) return null;
       const folder = await choosing.chooseFolder(token, name);
-      if (!folder || stopped()) return null;
+      if (!folder || stopped() || !(await mayMake(given, name, folder, token))) return null;
 
-      return {
+      return newPlace(given, lesson, {
         name,
-        make: async (bytes) => {
-          sayOfDrive(session, `Saving “${name}” to Google Drive…`);
-          const made = await create(name, folder.id, bytes, token, drive);
-          // The page goes to Google, and the save is made anew when it is back. If it cannot go, the save has failed.
-          if (made.kind === 'signed-out' && !stopped() && (await lesson.signInThen('save'))) return new Promise<never>(() => {});
-          if (made.kind !== 'saved') {
-            const why = made.kind === 'failed' ? made.message : made.kind === 'signed-out' ? 'Drive would not take the sign-in.' : 'Drive has no such folder for you now.';
-            throw new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why}`, SAVE_AS);
-          }
-          // Turned off meanwhile, the add-on keeps no lesson. It still says how the save ended, since it said one was under way:
-          // as words on where the lesson is kept, which stay while they are so. The file is no place of the session's, so the
-          // lesson does not come to be kept in it.
-          if (stopped()) throw new ElsewhereError(madeNotKept(made.file.name, folder.name), '', { notKept: made.file });
-          const place = lesson.keptIn(made.file);
-          return {
-            place,
-            // If another lesson is in the window by now, or the teacher has since saved this one somewhere else, the lesson
-            // is not the file's, and the teacher is told that the file was made.
-            after: (kept) => {
-              if (!kept) return tell(session, WORDS.madeNotKept(place, folder.name));
-              lesson.showOwnInAddress();
-              saySaved(session, place, folder.name);
-            },
-          };
+        folder,
+        underWay: `Saving “${name}” to Google Drive…`,
+        make: (bytes) => create(name, folder.id, bytes, token, drive),
+        signIn: () => lesson.signInThen('save'),
+        notMade: (why) => {
+          const because = why.kind === 'failed' ? why.message : why.kind === 'signed-out' ? 'Drive would not take the sign-in.' : 'Drive has no such folder for you now.';
+          return new ElsewhereError(`“${name}” could not be saved to Google Drive: ${because}`, SAVE_AS);
         },
-      };
+      });
     } catch (error) {
       // Turned off meanwhile, the add-on asks nothing and says nothing.
       if (stopped()) return null;

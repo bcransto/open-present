@@ -175,7 +175,7 @@ export function replace(
  * none, the file and what it is called are sent together in the one asking.
  *
  * @param folderId the folder's ID, as the teacher chose it, or `root` for the top of My Drive
- * @param as what kind of file it is, a lesson unless it says, and what the app sets on it for itself alone, to find it by
+ * @param as what kind of file it is, a lesson unless it says, what the app sets on it for itself alone, to find it by, and the ID it is to have, one Drive gave out for that
  * @returns the file as Drive knows it
  */
 export function create(
@@ -184,12 +184,13 @@ export function create(
   bytes: Uint8Array,
   token: string,
   fetch: Fetch,
-  as: { mimeType: string; appProperties?: Record<string, string> } = { mimeType: LESSON_TYPE },
+  as: { mimeType: string; appProperties?: Record<string, string>; id?: string } = { mimeType: LESSON_TYPE },
 ): Promise<{ kind: 'saved'; file: DriveFile } | Refusal> {
   const type = as.mimeType;
   return orRefusal(async () => {
     const to = `${UPLOAD}?supportsAllDrives=true&fields=${FIELDS}`;
     const called = new TextEncoder().encode(JSON.stringify({
+        ...(as.id ? { id: as.id } : {}),
         name,
         parents: [folderId],
         // A lesson's kind Drive knows by its name's ending, and it is sent as no more than that.
@@ -222,6 +223,44 @@ export function create(
           bytes.byteLength,
         );
     return { kind: 'saved', file: fileIn(saidIn(sent)) };
+  });
+}
+
+/**
+ * Makes a new lesson file in a folder, and knows whether it was made though Drive's answer is lost.
+ *
+ * Drive is first asked for an ID, and the file is made with that ID. So when the making was sent and not
+ * answered, Drive can be asked whether there is such a file, and one that was made is not made again.
+ *
+ * @returns as `create` does, or `not-known` when Drive would not say whether the file was made
+ */
+export async function createOnce(name: string, folderId: string, bytes: Uint8Array, token: string, fetch: Fetch): Promise<{ kind: 'saved'; file: DriveFile } | Refusal | { kind: 'not-known' }> {
+  const given = await orRefusal(async () => ({ kind: 'id' as const, id: idIn(saidIn(await ask(`${FILES}/generateIds?count=1&space=drive&type=files`, token, fetch))) }));
+  if (given.kind !== 'id') return given;
+  const made = await create(name, folderId, bytes, token, fetch, { mimeType: LESSON_TYPE, id: given.id });
+  if (made.kind !== 'failed') return made;
+  const there = await about(given.id, token, fetch);
+  if (there.kind === 'file') return { kind: 'saved', file: there.file };
+  return there.kind === 'not-found' ? made : { kind: 'not-known' };
+}
+
+function idIn(body: unknown): string {
+  const ids = (body as { ids?: unknown } | null)?.ids;
+  const id = Array.isArray(ids) ? (ids[0] as unknown) : undefined;
+  if (typeof id !== 'string' || id === '') throw new Refused({ kind: 'failed', message: 'Google Drive gave no ID for the new file.' });
+  return id;
+}
+
+/**
+ * Whether a folder has a file of this name, among those the app may see: the ones made or opened with it. Drive
+ * keeps two files of one name in one folder without a word, so it is for whoever makes one to ask.
+ */
+export function hasFile(name: string, folderId: string, token: string, fetch: Fetch): Promise<{ kind: 'looked'; has: boolean } | Refusal> {
+  const quoted = name.replace(/[\\']/g, '\\$&');
+  const query = new URLSearchParams({ q: `'${folderId}' in parents and name = '${quoted}' and trashed = false`, fields: 'files(id)', pageSize: '1', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+  return orRefusal(async () => {
+    const listed = saidIn(await ask(`${FILES}?${query}`, token, fetch)) as { files?: unknown } | null;
+    return { kind: 'looked', has: Array.isArray(listed?.files) && listed.files.length > 0 };
   });
 }
 

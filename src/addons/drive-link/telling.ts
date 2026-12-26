@@ -45,8 +45,8 @@ export interface Told {
   readonly whileOn?: true;
 }
 
-/** A file was made of the lesson, and the lesson is not kept in it. */
-export const madeNotKept = (name: string, folder: string): string => `“${name}” is in Google Drive, in “${folder}”, as it was when it was sent. The lesson in this window is not kept there.`;
+/** A file was made of the lesson, and the lesson is not kept in it. The folder has no name here when it was Drive that chose it. */
+export const madeNotKept = (name: string, folder?: string): string => `“${name}” is in Google Drive,${folder === undefined ? '' : ` in “${folder}”,`} as it was when it was sent. The lesson in this window is not kept there.`;
 
 /**
  * What the add-on tells the teacher of where a lesson is kept, or of what Save will do with it, in the notice
@@ -75,7 +75,7 @@ export const WORDS = {
     of: { kept: null },
   }),
   /** A file was made of the lesson, and the lesson is not kept in it. */
-  madeNotKept: (place: Elsewhere, folder: string): Told => ({ text: madeNotKept(place.name, folder), of: { notKept: place } }),
+  madeNotKept: (place: Elsewhere, folder?: string): Told => ({ text: madeNotKept(place.name, folder), of: { notKept: place } }),
   /** A lesson that was asked for was not opened, over a lesson that is kept nowhere: what Save will do with the one in the window is said. */
   notOpenedOverKeptNowhere: (asked: string): Told => ({
     text: `“${asked}” was not opened. The lesson in this window is kept nowhere yet: Save will keep it as a new file. ${TO_OPEN}`,
@@ -115,7 +115,7 @@ export function sayOfDrive(session: WindowLesson, text: string): void {
  * still shows it as changed.
  *
  * @param place where the session keeps the lesson, which is the Drive file's
- * @param folder the folder it was made in, for a file that is new
+ * @param folder the folder it was made in, for a file that is new, where its name is known
  */
 export function saySaved(session: WindowLesson, place: Elsewhere, folder?: string): void {
   tell(session, session.isDirty ? WORDS.savedAsSent(place, folder) : WORDS.saved(place, folder));

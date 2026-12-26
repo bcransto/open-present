@@ -9,6 +9,7 @@
  * site at the same address.
  */
 
+import { isDriveId } from './link';
 import type { Tab } from './tab';
 
 const NONCE = 'open-present:drive-link:nonce';
@@ -18,13 +19,23 @@ const THEN = 'open-present:drive-link:then';
 
 /**
  * What the teacher asked for, which is done once the page is back from signing in: from the File menu, to open a
- * lesson or to save this one as a new file; from the Settings screen; or by Save, to save the lesson over its
- * Drive file.
+ * lesson or to save this one as a new file; from the Settings screen; by Save, to save the lesson over its
+ * Drive file; or by New > OpenPresent in Drive, to begin a new lesson in a folder there, whose ID it names.
  *
  * It is the one thing the tab keeps to be done later, and it is kept for the next page alone: see `takeThen`.
  * So nothing is ever saved that Save was not pressed for.
  */
-export type Then = 'open' | 'save' | 'settings' | 'save-over';
+export type Then = 'open' | 'save' | 'settings' | 'save-over' | `${typeof NEW_IN}${string}`;
+const NEW_IN = 'new-in:';
+
+/** To begin a new lesson in this folder. */
+export const newIn = (folder: string): Then => `${NEW_IN}${folder}`;
+
+/** The folder a new lesson was to be begun in, if that is what was asked for. What was kept is checked, as anything kept is. */
+export function folderToStartIn(then: Then | null): string | null {
+  const folder = then?.startsWith(NEW_IN) ? then.slice(NEW_IN.length) : null;
+  return isDriveId(folder) ? folder : null;
+}
 
 interface KeptToken {
   token: string;

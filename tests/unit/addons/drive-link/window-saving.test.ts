@@ -57,7 +57,7 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
       const tab = Object.assign(fakeTab(), { confirm: () => true });
       keepToken(tab, 'a-token', 3600);
       const choosing = { chooseLesson: async () => null, chooseFolder: async () => null };
-      lessonInDrive = new LessonInDrive({ session, keepLesson, addFileMenuItem: () => () => {}, tab, drive, choosing, stopped: () => false });
+      lessonInDrive = new LessonInDrive({ session, keepLesson, beginNewLesson: async () => {}, addFileMenuItem: () => () => {}, tab, drive, choosing, stopped: () => false });
     },
     // Each time, the file as Drive now has it: that it is the one place is the add-on's to see to.
     placeCalled: (key) => lessonInDrive.keptIn(driveFile(key)),

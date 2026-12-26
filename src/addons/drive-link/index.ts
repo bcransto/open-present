@@ -16,6 +16,8 @@
  * yet shows the same window with that lesson in it, since choosing it there
  * is what lets the app open it.
  *
+ * New > OpenPresent in Drive begins a new lesson as a file in the folder the teacher is in (`starting.ts`).
+ *
  * Signing in sends the whole page to Google and back, since a pop-up would be
  * blocked when a link is opened. The token is for the files the teacher has
  * opened with OpenPresent and no others. It is kept in this tab for as long as
@@ -36,21 +38,22 @@
  * The work is in pieces, each given what it works with (`given.ts`) and each
  * with one job: what the tab keeps (`kept.ts`), the trip to Google and what
  * a page finds as it starts (`trip.ts`), the lesson while it is a Drive
- * file's, and saving it (`lesson-in-drive.ts`), opening (`opening.ts`), and
- * saving as a new file (`saving-new.ts`). This file puts them together, and
+ * file's, and saving it (`lesson-in-drive.ts`), opening (`opening.ts`),
+ * saving as a new file (`saving-new.ts`), and beginning one (`starting.ts`). This file puts them together, and
  * does what the page was started for.
  */
 
 import type { Addon } from '..';
 import type { Fetch } from './drive';
 import type { Given } from './given';
-import { keepAccount, keepToken, forgetTokenOfOld } from './kept';
+import { folderToStartIn, forgetTokenOfOld, keepAccount, keepToken } from './kept';
 import { LessonInDrive } from './lesson-in-drive';
 import { whenKeptElsewhere } from './lesson-watch.svelte';
 import { Opening } from './opening';
 import { chooseFolder, chooseLesson } from './picker';
 import { newFileInDrive } from './saving-new';
 import { settingsPlace } from './settings-place';
+import { startInDrive } from './starting';
 import { SAVE_TO_DRIVE, WHILE_ON, WORDS, sayOfDrive, tell } from './telling';
 import { thisTab as tab } from './this-tab';
 import { showInAddress, started } from './trip';
@@ -58,9 +61,9 @@ import { showInAddress, started } from './trip';
 // The browser's own `fetch`, which breaks a request off when it is told to give it up.
 const drive: Fetch = (url, init) => fetch(url, init as RequestInit);
 
-const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLesson }) => {
+const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLesson, beginNewLesson }) => {
   let stopped = false;
-  const given: Given = { session, keepLesson, addFileMenuItem, tab, drive, choosing: { chooseLesson, chooseFolder }, stopped: () => stopped };
+  const given: Given = { session, keepLesson, beginNewLesson, addFileMenuItem, tab, drive, choosing: { chooseLesson, chooseFolder }, stopped: () => stopped };
   const lesson = new LessonInDrive(given);
   const opening = new Opening(given, lesson);
   const keepNew = newFileInDrive(given, lesson);
@@ -84,6 +87,8 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
   lesson.takeUp();
   /** True if the lesson in the window is this Drive file's. */
   const has = (driveId: string): boolean => lesson.file?.id === driveId;
+  /** The folder a new lesson was to be begun in once the page was back from Google. */
+  const startIn = folderToStartIn(then);
   if (returned.kind === 'signed-in') {
     keepToken(tab, returned.token, returned.seconds);
     const { driveId, token } = returned;
@@ -91,6 +96,8 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
       // Save sent the page to Google, and the page is back from that trip: the lesson is saved now, and at no other time.
       const saving = then === 'save-over' && lesson.saveAfterSigningIn(driveId);
       if (!saving && driveId && !has(driveId)) await opening.fromDrive(driveId, token, true);
+      // The teacher is waiting to name the lesson, and not on the settings.
+      if (startIn && !stopped) await startInDrive(given, lesson, startIn, true);
       if (stopped) return;
       // Signed in, the settings are matched, if this Mac keeps them in Drive; said as a notice when the teacher asked.
       const matched = await settingsKept.signedIn(then === 'settings');
@@ -103,6 +110,7 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     if (returned.driveId) lesson.offerSignInAgain(returned.driveId);
     // The lesson is the Drive file's still, with its changes, so Save can be pressed again: that is so only while it is.
     if (then === 'save-over' && has(returned.driveId) && session.elsewhere) tell(session, WORDS.notSignedInSoNotSaved(session.elsewhere, returned.error));
+    else if (startIn) sayOfDrive(session, `You were not signed in to Google (${returned.error}), so no new lesson was made in Google Drive. To try again, choose it from New in Google Drive.`);
     else sayOfDrive(session, `You were not signed in to Google (${returned.error}), so Google Drive cannot be used.`);
   } else if (asked) {
     if (asked.kind === 'file') {
@@ -113,8 +121,10 @@ const driveLink: Addon = ({ session, addFileMenuItem, addSettingsPlace, keepLess
     } else if (asked.kind === 'not-an-id') {
       sayOfDrive(session, `This link’s drive_id, “${asked.given}”, is not a Google Drive file’s ID.`);
     } else if (asked.kind === 'new') {
-      showInAddress(tab, null);
-      sayOfDrive(session, 'A new lesson cannot be started from Google Drive yet. Make it here, save it on this Mac, and put the file in Google Drive.');
+      if (asked.account) keepAccount(tab, asked.account);
+      // Asked once: out of the address before anything else is done, so that neither a reload nor Back makes a second file.
+      lesson.showOwnInAddress();
+      void startInDrive(given, lesson, asked.folder, false);
     } else if (asked.kind === 'not-understood') {
       showInAddress(tab, null);
       sayOfDrive(session, 'Google Drive opened OpenPresent without saying which lesson to open.');

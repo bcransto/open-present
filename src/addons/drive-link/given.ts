@@ -43,6 +43,8 @@ export interface Given {
   session: WindowLesson;
   /** Stores the window's lesson in the browser now: `Host.keepLesson`. */
   keepLesson(): Promise<boolean>;
+  /** Begins the new lesson the page was opened to begin, in the place `where` gives: `Host.beginNewLesson`. */
+  beginNewLesson(where: KeepNew): Promise<void>;
   /** Puts an item in the File menu, and gives back what takes it away again: `Host.addFileMenuItem`. */
   addFileMenuItem(item: MenuItem): () => void;
   tab: Tab;

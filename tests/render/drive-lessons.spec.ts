@@ -306,11 +306,6 @@ test.describe('opening a lesson from Google Drive', () => {
     await page.goto('./?drive_id=not%20an%20id!');
     await expect(notice(page)).toHaveText('This link’s drive_id, “not an id!”, is not a Google Drive file’s ID.');
 
-    // Drive's own New > OpenPresent.
-    await page.goto(`./?state=${encodeURIComponent(JSON.stringify({ action: 'create', folderId: science, userId: '108' }))}`);
-    await expect(notice(page)).toHaveText('A new lesson cannot be started from Google Drive yet. Make it here, save it on this Mac, and put the file in Google Drive.');
-    expect(search(page)).toBe('');
-
     await page.goto(`./?state=${encodeURIComponent(JSON.stringify({ action: 'open', ids: [] }))}`);
     await expect(notice(page)).toHaveText('Google Drive opened OpenPresent without saying which lesson to open.');
     expect(search(page)).toBe('');
