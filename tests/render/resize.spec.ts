@@ -7,7 +7,7 @@ import { clickAt, counter, dragOnPage, handle, handles, ignoreLocks, openLessonF
 import { drawnBoxes } from './helpers/seen';
 
 /**
- * Resizing by dragging. While preparing with the Select tool, the one object
+ * Resizing by dragging. While preparing, the one object
  * that is selected shows handles: the corners and sides of a rectangle or an
  * ellipse, the two ends of a line, and the two sides of a text box.
  */
@@ -72,6 +72,23 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('the handles of the one selected object', () => {
+  test('are there, and are taken hold of, with the Text tool in hand too', async ({ page }) => {
+    await page.keyboard.press('t');
+    await clickAt(page, 350, 250);
+    await page.keyboard.type('Words');
+    // Saving finishes the box and leaves it selected, whatever the tool.
+    await page.keyboard.press('Meta+s');
+    await expect(viewport(page)).toHaveAttribute('data-tool', 'text');
+    await expect(handles(page)).toHaveCount(2);
+
+    const [x, y] = (await handlePlaces(page)).right!;
+    await dragOnPage(page, [[x, y], [x - 100, y]]);
+    // Resized, where a press of the tool in hand would have started another box.
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Resize/);
+    await expect(page.locator('.op-text-editor')).toHaveCount(0);
+    expect((await handlePlaces(page)).right![0]).toBeCloseTo(x - 100, 0);
+  });
+
   test('are not there with nothing selected', async ({ page }) => {
     await expect(page.locator('.op-overlay *')).toHaveCount(0);
   });

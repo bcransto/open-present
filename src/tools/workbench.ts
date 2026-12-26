@@ -205,7 +205,8 @@ export class Workbench {
       return event.isPrimary ? this.#drawing.drawing.press(pointer) : undefined;
     }
 
-    const tool = this.#tool;
+    // A handle is the Select tool's to drag, whatever is in hand: it lies over the page, and over what a tool would do there.
+    const tool = pointer.handle === null ? this.#tool : this.#tools.select;
     const drawing = tool.begin?.(pointer, this.#drawingOver);
     if (!drawing) return tool.pointerDown(pointer);
     this.#followDrawing(drawing);

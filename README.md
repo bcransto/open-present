@@ -310,8 +310,8 @@ inside a loop of ink counts as touching it. A text box is the one exception: a b
 words, and not the empty part of it: see Text. It passes over locked objects and class ink, as a click
 does. Selecting changes nothing in the lesson, so there is nothing to undo.
 
-**Resizing.** In Prep, with the Select tool, the one object that is selected shows handles, and
-dragging one resizes it. A rectangle or an ellipse has eight, at its corners and sides, and can be
+**Resizing.** In Prep the one object that is selected shows handles, and dragging one resizes it,
+whatever tool is in hand. A rectangle or an ellipse has eight, at its corners and sides, and can be
 made no less than a point across or down. A polygon has the same eight, on the box around its
 corners, and dragging one scales its corners with the box: its outline stays as wide as it was. A polygon whose
 corners are all in one line has no size the other way to scale, so it has two handles only, at the ends of that line.
@@ -339,7 +339,7 @@ across on screen is covered by them all the same, and is moved with the arrow ke
 A key that changes the page while something is being dragged, such as `⌫` or `⌘Z`, drops the drag
 with nothing changed and then does what it does.
 
-**Turning and flipping.** In Prep, with the Select tool, the one object that is selected also shows
+**Turning and flipping.** In Prep the one object that is selected also shows
 a round handle off the middle of its top edge. Dragging it turns the object about its middle, to
 any angle, or with Shift held to steps of 15 degrees. `Esc` puts it back. The handle goes round
 with the object and stays where it is left. If it would be off the page it is on the other side of

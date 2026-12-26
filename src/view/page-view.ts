@@ -350,8 +350,10 @@ export class PageView {
 
   /**
    * The object whose handles show: the selected object, when there is just
-   * the one and it is there to be resized and turned. That is while preparing
-   * with the Select tool, and not while it is being typed in or cropped. A locked object
+   * the one and it is there to be resized and turned. That is while preparing,
+   * and not while it is being typed in or cropped. It is not asked which tool
+   * is in hand: picking any but Select lets go of the selection, so what is
+   * selected with another is what that tool has just made. A locked object
    * shows none unless locks are being ignored, and neither does a kind from a
    * newer build. Several objects are not resized or turned together, so
    * several selected show none.
@@ -359,7 +361,7 @@ export class PageView {
   #handled(page: Page, state: PageViewState): LessonObject | null {
     const [id, ...others] = state.selection;
     if (id === undefined || others.length > 0) return null;
-    if (state.teaching || state.tool !== 'select' || state.editingId !== null) return null;
+    if (state.teaching || state.editingId !== null) return null;
     const object = findObject(page, id);
     return object && !isLocked(object, state.locks) ? object : null;
   }
