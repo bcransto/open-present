@@ -323,6 +323,27 @@ test.describe('a pinch on the trackpad', () => {
     expect(under[1]).toBeCloseTo(before[1], 0);
   });
 
+  test.describe('in a browser zoomed far out', () => {
+    // A pixel of the screen is four of the page's. A scroll then lands on one of the screen's, which the browser made
+    // out to be so here does not do: it lands on any of the page's. So that much is stood in for.
+    test.use({ deviceScaleFactor: 0.25 });
+
+    test('in many small turns, does not let the page creep under the pointer', async ({ page }) => {
+      await viewport(page).evaluate((area) => {
+        const onScreen = (along: number): number => Math.round(along / 4) * 4;
+        area.scrollTo = ((left: number, top: number) => Element.prototype.scrollTo.call(area, onScreen(left), onScreen(top))) as typeof area.scrollTo;
+      });
+      const { at, under: before } = await pixelAt(page, 200, 150);
+      // Within half a pixel of the screen, which is where a scroll lands. Chrome gives the page a turn as so many of the page's pixels: four times what is asked for here.
+      await pinch(page, at, -2.5 / 4, 40);
+      await expect(percent(page)).toHaveText('272%');
+      const scale = await scaleNow(page);
+      const under = await pagePointAt(page, ...at);
+      expect(Math.abs(under[0] - before[0]) * scale).toBeLessThan(2.01);
+      expect(Math.abs(under[1] - before[1]) * scale).toBeLessThan(2.01);
+    });
+  });
+
   test('after the window has changed size, is about what is under the pointer then', async ({ page }) => {
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText('2 / 2');

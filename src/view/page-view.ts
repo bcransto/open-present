@@ -562,13 +562,15 @@ export class PageView {
 
   /**
    * Whether a part of the page is where it was to be left, across and
-   * down, to the pixel a scroll lands on. It is not where there was not
+   * down, to the pixel a scroll lands on. That is one of the screen's, which
+   * is more than one of the page's in a browser zoomed out. It is not where there was not
    * the ground to scroll it there over.
    */
   #isAt(kept: Kept): [across: boolean, down: boolean] {
     const placed = this.#placed;
     const there = kept.at === 'middle' ? null : this.#keptAt(kept.at);
-    const along = (axis: 0 | 1): boolean => !!placed && !!there && Math.abs(there.share[axis] - kept.share[axis]) * placed.sheet[axis] <= 1;
+    const pixel = Math.max(1, 1 / window.devicePixelRatio);
+    const along = (axis: 0 | 1): boolean => !!placed && !!there && Math.abs(there.share[axis] - kept.share[axis]) * placed.sheet[axis] <= pixel;
     return [along(0), along(1)];
   }
 
