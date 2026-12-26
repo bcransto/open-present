@@ -114,6 +114,11 @@ describe('a lesson kept in a Drive file', () => {
     expect(asked.filter((each) => each.method === 'PUT')).toEqual([]);
   });
 
+  it('that Drive took with a reply that names no file is said to be one that may not have been saved', async () => {
+    const { save } = kept(inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), answer(200, {}));
+    expect(await refused(save())).toBe(`“Cells.op” may not have been saved to Google Drive: Google Drive gave an answer that was not a file. ${SAVE_AS}`);
+  });
+
   // The SHA-256 of the bytes the stand-in lesson gives to be saved.
   const SENT = 'a3b4b2aa12f29e8a0f8d6b6f0b0a0b9a6e0a0c0f5f3b5c7a7f8b9c0d1e2f3a4b';
 

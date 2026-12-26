@@ -150,6 +150,16 @@ describe('making a new file once, whatever becomes of Drive’s answer', () => {
     expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(...lost.slice(0, 2), answer(503), answer(500)).fetch)).toEqual({ kind: 'not-known' });
   });
 
+  it('that Drive took with a reply that names no file is asked about by its ID, however the file was sent, and is not made again', async () => {
+    const ids = answer(200, { ids: ['new-id'] });
+    for (const start of [answer(200, {}, { Location: 'https://upload.example/session-1' }), answer(200, {})]) {
+      const taken = driveSaying(ids, start, answer(200, {}), answer(200, { ...CELLS, id: 'new-id' }));
+      expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', taken.fetch)).toMatchObject({ kind: 'saved', file: { id: 'new-id' } });
+      expect(taken.asked.at(-1)!.url).toContain('/files/new-id?');
+      expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(ids, start, answer(200, {}), answer(500)).fetch)).toEqual({ kind: 'not-known' });
+    }
+  });
+
   it('that Drive refused, or was not reached for before the lesson was sent, was not made, and Drive is not asked', async () => {
     for (const said of [[new Error('offline')], [answer(403)], [answer(200, {}, { Location: 'https://upload.example/session-1' }), answer(403)]]) {
       const drive = driveSaying(answer(200, { ids: ['new-id'] }), ...said);

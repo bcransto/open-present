@@ -166,7 +166,7 @@ export function replace(
     const sent = where
       ? await ask(where, token, fetch, { method: 'PUT', headers: { 'Content-Type': file.mimeType }, body: bytes }, bytes.byteLength)
       : await ask(`${to}&uploadType=media`, token, fetch, { method: 'PATCH', headers: { 'Content-Type': file.mimeType }, body: bytes }, bytes.byteLength);
-    return { kind: 'saved', file: fileIn(saidIn(sent)) };
+    return { kind: 'saved', file: fileIn(saidIn(sent), true) };
   });
 }
 
@@ -225,7 +225,7 @@ export function create(
           },
           bytes.byteLength,
         );
-    return { kind: 'saved', file: fileIn(saidIn(sent)) };
+    return { kind: 'saved', file: fileIn(saidIn(sent), true) };
   });
 }
 
@@ -348,9 +348,14 @@ async function wholeOf(response: Awaited<ReturnType<Fetch>>, heard: () => void):
   }
 }
 
-function fileIn(body: unknown): DriveFile {
+/**
+ * The file that an answer of Drive's tells of.
+ *
+ * @param sent whether it answers the sending of a file. One that tells of none then leaves it unsaid what came of that, as no answer does.
+ */
+function fileIn(body: unknown, sent = false): DriveFile {
   const { id, name, mimeType, headRevisionId, modifiedTime, capabilities, trashed, sha256Checksum } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
-  if (typeof id !== 'string' || typeof name !== 'string') throw new Refused({ kind: 'failed', message: 'Google Drive gave an answer that was not a file.' });
+  if (typeof id !== 'string' || typeof name !== 'string') throw new Refused({ kind: 'failed', message: 'Google Drive gave an answer that was not a file.', ...(sent ? { mayBeDone: true } : {}) });
   const revision = revisionIn({ headRevisionId, modifiedTime });
   return {
     id,
