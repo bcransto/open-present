@@ -13,7 +13,7 @@ import { forgetToken, keptToken, newIn } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
 import type { FolderNamed } from './link';
 import { askName, mayMake, newPlace } from './saving-new';
-import { SAVE_AS, TRY_AGAIN, failedWhileOn, notKnownMade } from './telling';
+import { SAVE_AS, TRY_AGAIN, WHILE_ON, failedWhileOn, notKnownMade, sayOfDrive } from './telling';
 
 /**
  * Begins a new lesson in a folder in Drive, signing in first if need be: the page then goes to Google, with a
@@ -27,14 +27,22 @@ export async function startInDrive(given: Given, lesson: LessonInDrive, folder: 
   const token = keptToken(tab);
   if (!token) return void (await lesson.signInThen(newIn(folder)));
 
+  let begun = false;
   await given.beginNewLesson(async () => {
     const name = askName(given, 'Name the new lesson:', blankLesson().lesson.title);
-    if (name === null || !(await mayMake(given, name, folder, token))) return null;
+    if (name === null) return null;
+    const underWay = `Making “${name}” in Google Drive…`;
+    // Drive can take a while to say whether the folder has the name, and the last lesson is in the window meanwhile.
+    sayOfDrive(session, underWay);
+    if (!(await mayMake(given, name, folder, token))) return null;
     return newPlace(given, lesson, {
       name,
       folder,
-      underWay: `Making “${name}” in Google Drive…`,
-      make: (bytes) => createOnce(name, folder, bytes, token, drive),
+      underWay,
+      make: (bytes) => {
+        begun = true;
+        return createOnce(name, folder, bytes, token, drive);
+      },
       signIn: async () => {
         // A token just had from Google that does not work will not work the next time either.
         if (justSignedIn) {
@@ -53,4 +61,6 @@ export async function startInDrive(given: Given, lesson: LessonInDrive, folder: 
       },
     });
   });
+  // A new lesson is saved as it begins. If none was begun, as with Cancel at a question, nothing is being made.
+  if (!begun) session.noLongerThere(WHILE_ON);
 }

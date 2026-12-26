@@ -788,7 +788,8 @@ does never meets it.
 - **Starting a new lesson in Drive.** In Google Drive, **New > More > OpenPresent** asks what the
   lesson is to be called, offering "Untitled Lesson", makes a file of that name in the folder the
   teacher is in, with one blank page, and opens the app on it. It is a Drive file from the first
-  moment, so Save sends it there. The question of a second lesson of the name is asked here too.
+  moment, so Save sends it there. The question of a second lesson of the name is asked here too, and
+  a notice says that the lesson is being made from before Drive is asked whether there is one.
   How Drive is made to list the app is below, under what the add-on needs of Google.
   - It throws nothing away, just as the app's address with `?new` does not (**Starting a new
     lesson by an address**, below): it is the same beginning of a lesson. In a tab with changes

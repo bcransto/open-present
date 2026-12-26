@@ -18,6 +18,8 @@ const ids = (): Answer => answer(200, { ids: ['new-id'] });
 const where = (): Answer => answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' });
 
 const FOLDER = { id: 'folder-1' };
+/** Said as Drive is asked whether the folder has the name, and again as the new lesson, which is in the window by then, is sent. */
+const MAKING = 'Making “Plants.op” in Google Drive…';
 
 interface Started {
   all: FakeGiven;
@@ -47,7 +49,7 @@ describe('a new lesson begun from Google Drive', () => {
     expect(JSON.parse(new TextDecoder().decode(asked[1]!.body))).toEqual({ id: 'new-id', name: 'Plants.op', parents: ['folder-1'] });
     expect(fileKept(all)).toMatchObject({ id: 'new-id' });
     expect(all.tab.at.search).toBe('?drive_id=new-id');
-    expect(all.session.notices).toEqual(['Making “Plants.op” in Google Drive…', '“Plants.op” is saved in Google Drive.']);
+    expect(all.session.notices).toEqual([MAKING, MAKING, '“Plants.op” is saved in Google Drive.']);
   });
 
   it('with Cancel at its name, or at the question of a second lesson of that name, is not begun, and Drive is sent nothing', async () => {
@@ -58,7 +60,9 @@ describe('a new lesson begun from Google Drive', () => {
     second.all.tab.answers.push(false);
     await second.start();
     expect(second.all.tab.questions).toEqual(['Name the new lesson:', 'This folder already has a lesson of that name. Make another?']);
-    for (const { all, asked } of [unnamed, second]) expect([all.begun, asked, all.session.notices]).toEqual([[null], [], []]);
+    for (const { all, asked } of [unnamed, second]) expect([all.begun, asked]).toEqual([[null], []]);
+    // Drive was asked whether the folder has the name, and the teacher was told so meanwhile, and is told it no longer.
+    expect([unnamed.all.session.notices, second.all.session.notices, second.all.session.gone]).toEqual([[], [MAKING], [WHILE_ON]]);
   });
 
   it('with no sign-in goes to Google before anything is asked, to be begun in that folder when the page is back', async () => {
@@ -128,7 +132,7 @@ describe('a new lesson begun from Google Drive', () => {
   it('with the add-on turned off while the file is made, is not kept there, and the file is said to be in Drive', async () => {
     const { all, start } = signedIn([ids(), where(), answer(200, file)]);
     const { showNotice } = all.session;
-    all.session.showNotice = (...said) => ((all.off = true), showNotice(...said));
+    all.session.showNotice = (...said) => ((all.off = all.session.notices.length > 0), showNotice(...said));
     await start();
     expect(all.session.elsewhere).toBeNull();
     expect(all.tab.at.search).toBe('');
@@ -139,7 +143,7 @@ describe('a new lesson begun from Google Drive', () => {
     for (const off of [true, false]) {
       const { all, start } = signedIn([ids(), answer(404)]);
       const { showNotice } = all.session;
-      all.session.showNotice = (...said) => ((all.off = off), showNotice(...said));
+      all.session.showNotice = (...said) => ((all.off = off && all.session.notices.length > 0), showNotice(...said));
       await start();
       const said = '“Plants.op” could not be made: Google Drive will not let OpenPresent use that folder.';
       expect(all.session.notices.at(-1)).toBe(off ? `${said} ${SAVE_AS}` : `${said} Choose File > Save, and choose the folder in Google’s window. ${SAVE_AS}`);

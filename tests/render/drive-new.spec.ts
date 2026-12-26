@@ -432,6 +432,25 @@ test.describe('while the new lesson is being made in Google Drive', () => {
   });
 });
 
+test('while Drive is asked whether the folder has the name, the teacher sees that the lesson is being made; and no longer once they say to make no second one', async ({ page, context }) => {
+  // A lesson with changes, which stays as the page is.
+  await leftByAWindow(context, 'The last lesson');
+  google.file('Plants.op', new Uint8Array([1]), { parent: science });
+  let goOn!: () => void;
+  const waiting = new Promise<void>((done) => (goOn = done));
+  google.misbehave('list', { held: () => waiting });
+  const asked = questions(page, 'Plants', false);
+  await page.goto(newIn(science));
+  await expect.poll(() => google.count('list')).toBe(1);
+  // Sooner than the five seconds after which the app waits no longer for Drive to say.
+  await expect(notice(page)).toHaveText('Making “Plants.op” in Google Drive…', { timeout: 2000 });
+  goOn();
+  await expect(boxes(page)).toHaveText('The last lesson');
+  await settled(page);
+  await expect(notice(page)).toHaveCount(0);
+  expect(asked).toEqual([NAME, SAME_NAME]);
+});
+
 test('Google Drive turned off while Drive is asked whether the folder has the name: nothing is asked or made, and the page is the app’s own again', async ({ page, context }) => {
   await leftByAWindow(context, 'The last lesson');
   let goOn!: () => void;
