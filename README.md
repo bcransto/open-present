@@ -754,8 +754,8 @@ window's autosaved lesson is back, so that bringing it back does not undo what o
 take one out for good, delete its folder and its lines in `src/addons/index.ts`, its own tests
 in `tests/unit/addons/`, and the render tests named for it, whose names begin with the first
 word of its name. `npm run test:without-addons` does just that to a copy of the project, for
-each add-on in turn, and runs the type check and the unit tests in the copy; it does not run
-the render tests there. There are two
+each add-on in turn and then for all of them at once, and runs the type check and the unit tests
+in the copy; it does not run the render tests there. There are two
 add-ons so far: one for the pens of an Epson projector, which is for one classroom's setup, and
 one for lessons kept in Google Drive.
 
@@ -1481,7 +1481,7 @@ npm run dev
 | `npm run check`       | Type-check the app, the tests and the config files           |
 | `npm test`            | Unit tests (Vitest)                                          |
 | `npm run test:render` | Render tests against the built site (Playwright, Chromium)   |
-| `npm run test:without-addons` | The check and unit tests, in a copy with each add-on taken out |
+| `npm run test:without-addons` | The check and unit tests, in a copy with each add-on taken out, and with all |
 | `npm run test:all`    | The check, both sets of tests, and the run without add-ons   |
 | `npm run test:linux`  | The render tests on Linux, in a container: see below         |
 | `npm run speed`       | Measure how long the app is busy on pages full of ink        |

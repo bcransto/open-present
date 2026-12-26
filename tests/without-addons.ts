@@ -1,6 +1,7 @@
 /**
- * Takes each add-on out of a copy of the project, as the README says one is taken out, and runs the type
- * check and the unit tests there: `npm run test:without-addons`, which `npm run test:all` runs too.
+ * Takes each add-on out of a copy of the project, as the README says one is taken out, and then all of them
+ * out of one copy, and runs the type check and the unit tests in each: `npm run test:without-addons`, which
+ * `npm run test:all` runs too.
  *
  * An add-on is taken out by deleting its folder in `src/addons/`, its lines in `src/addons/index.ts` (what
  * brings in anything of it, and its entry in the list), its own tests in `tests/unit/addons/`, and the render
@@ -79,9 +80,10 @@ function takeOut(project: string, name: string): void {
 if (import.meta.main) {
   const addons = readdirSync(join(top, 'src/addons'), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? [each.name] : []));
   let failed = false;
-  for (const name of addons) {
+  for (const out of [...addons.map((each) => [each]), ...(addons.length > 1 ? [addons] : [])]) {
+    const name = out.join(' and ');
     const project = copy();
-    takeOut(project, name);
+    for (const each of out) takeOut(project, each);
     console.log(`\nWithout ${name}: the type check and the unit tests, in ${project}`);
     const ran = ['check', 'test'].every((script) => spawnSync('npm', ['run', script, '--silent'], { cwd: project, stdio: 'inherit' }).status === 0);
     console.log(ran ? `Without ${name}: passed.` : `Without ${name}: FAILED. The copy is left in ${project}.`);

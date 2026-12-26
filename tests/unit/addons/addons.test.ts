@@ -445,19 +445,21 @@ describe('the tests', () => {
   // doing it, to a copy: `tests/without-addons.ts`. This is the quick warning of the commonest way to break it.
   it('of the app itself need no add-on: only an add-on’s own tests, in its own folder, and the render tests named for it, take anything from its code', () => {
     const addons = readdirSync(join(top, 'src/addons'), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? [each.name] : []));
+    // The folder itself brings in its `index.ts`, so its name can end what is asked for.
+    const named = (code: string): string[] => [...code.matchAll(/src\/addons\/([a-z-]+)(?![\w.-])/g)].map(([, addon]) => addon!);
     const needing = under('tests').flatMap((file) =>
-      [...readFileSync(join(top, file), 'utf8').matchAll(/src\/addons\/([a-z-]+)\//g)]
-        .map(([, addon]) => addon!)
+      named(readFileSync(join(top, file), 'utf8'))
         .filter((addon) => addons.includes(addon) && !file.startsWith(`tests/unit/addons/${addon}/`) && !file.startsWith(`tests/render/${addon.split('-')[0]}-`))
         .map((addon) => `${file} needs ${addon}`),
     );
     expect([...new Set(needing)]).toEqual([]);
+    expect(named("import pens from '../../src/addons/pens';\nimport { near } from '../../src/addons/pen-rules/near';\nimport { run } from '../../src/addons/run.ts';")).toEqual(['pens', 'pen-rules']);
   });
 
   it('can have an add-on taken out of the list of add-ons, with what brings it in and the notes above each, and the others left', () => {
     const index = readFileSync(join(top, 'src/addons/index.ts'), 'utf8');
     const addons = readdirSync(join(top, 'src/addons'), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? [each.name] : []));
-    expect(addons.length).toBeGreaterThan(0);
+    // There may be none: with every one of them taken out this is run too, and the sample below is then what is tried.
     for (const name of addons) {
       const without = withoutAddon(index, name);
       expect(without, name).not.toContain(`./${name}`);
