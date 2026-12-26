@@ -193,11 +193,12 @@ test.describe('one of everything, made in the app and by the tool', () => {
       await window.keyboard.press('Escape');
       await expect(window.locator('.op-text-editor')).toHaveCount(0);
     };
-    /** Draws with the Shape tool while preparing, by a drag, what its controls were last set to. */
+    /** Draws a shape of this kind with the Shape tool while preparing, by a drag, and goes back to Select. */
     const drawShape = async (kind: 'Rectangle' | 'Ellipse' | 'Line' | 'Polygon', from: [number, number], to: [number, number]): Promise<void> => {
       await window.keyboard.press('u');
       await shapeKindButton(window, kind).click();
       await drag(from, to);
+      await window.keyboard.press('v');
       await expect(window.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
     };
     /** Draws a polygon corner by corner, a press for each, and closes it by a press on the first. */
@@ -280,8 +281,8 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await window.keyboard.press('u');
     await shapeKindButton(window, 'Freeform').click();
     await drawFreeform([90, 540], [220, 565], [160, 630], [105, 610]);
-    await expect(window.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
     await expect(window.locator('.op-polygon')).toHaveCount(2);
+    await window.keyboard.press('v');
     // Saved here, to learn where the pointer put each of them, before anything is changed.
     const born = (await save()).lesson.pages[0]!.objects;
     expect(born.map((object) => object.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8', 'o9', 'o10', 'o11', 'o12', 'o13']);

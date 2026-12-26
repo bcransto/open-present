@@ -384,11 +384,11 @@ test.describe('the Shape tool draws a polygon with equal sides', () => {
     await expect(sides(page)).toHaveCount(0);
   });
 
-  test('a drag draws one fitted to the box dragged, standing on a side, and leaves it selected with Select active', async ({ page }) => {
+  test('a drag draws one fitted to the box dragged, standing on a side, and leaves it selected with the Shape tool still in hand', async ({ page }) => {
     await page.keyboard.press('u');
     await kindButton(page, 'Polygon').click();
     await dragOnPage(page, [[100, 100], [300, 250]]);
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Shape');
     await expect(polygonsOnPage(page)).toHaveCount(1);
     await expect(preview(page)).toHaveCount(0);
     expect(await selectedIds(page)).toEqual(['o1']);
@@ -546,6 +546,7 @@ test.describe('the Shape tool draws a polygon with equal sides', () => {
   test('is not offered as a kind for a selected rectangle to become', async ({ page }) => {
     await page.keyboard.press('u');
     await dragOnPage(page, [[100, 100], [300, 250]]);
+    await page.keyboard.press('v');
     await expectTool(page, 'Select');
     await expect(kindButton(page, 'Rectangle')).toHaveAttribute('aria-pressed', 'true');
     await expect(kindButton(page, 'Polygon')).toHaveCount(0);
@@ -608,7 +609,7 @@ async function freeform(page: Page): Promise<void> {
 const ARROW: Array<[number, number]> = [[100, 100], [300, 180], [100, 260], [160, 180]];
 
 test.describe('the Shape tool draws a polygon corner by corner', () => {
-  test('a press puts down each corner, and a press on the first one closes it, leaving it selected with Select active', async ({ page }) => {
+  test('a press puts down each corner, and a press on the first one closes it, leaving it selected with the Shape tool still in hand', async ({ page }) => {
     await freeform(page);
     await expect(sides(page)).toHaveCount(0);
     await clickAt(page, ...ARROW);
@@ -618,7 +619,7 @@ test.describe('the Shape tool draws a polygon corner by corner', () => {
     await expectTool(page, 'Shape');
 
     await clickAt(page, [100, 100]);
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Shape');
     await expect(preview(page)).toHaveCount(0);
     await expect(guide(page)).toHaveCount(0);
     await expect(polygonsOnPage(page)).toHaveCount(1);
@@ -658,13 +659,14 @@ test.describe('the Shape tool draws a polygon corner by corner', () => {
     await freeform(page);
     await clickAt(page, ...ARROW);
     await page.keyboard.press('Enter');
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Shape');
     expect(rounded((await polygonNow(page, NEW)).points)).toEqual(ARROW);
 
-    await freeform(page);
+    // The next is begun by the next press, with nothing picked again.
     await clickAt(page, [350, 300], [450, 300]);
     await page.mouse.dblclick(...(await pointOnScreen(page, 400, 380)));
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Shape');
+    await expect(guide(page)).toHaveCount(0);
     const second = (await objectsNow(page, NEW))[1] as PolygonObject;
     expect(rounded(second.points)).toEqual([[350, 300], [450, 300], [400, 380]]);
   });
@@ -676,11 +678,11 @@ test.describe('the Shape tool draws a polygon corner by corner', () => {
     await freeform(page);
     await clickAt(page, [350, 300], [450, 300]);
     await page.mouse.dblclick(...(await pointOnScreen(page, 400, 375)));
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Shape');
     await expect(polygonsOnPage(page)).toHaveCount(1);
     await expect(page.locator('.op-text-editor')).toHaveCount(0);
     expect(await selectedIds(page)).toEqual(['o2']);
-    // A double-click of its own, afterwards, opens the words as ever. It is on the words, which is where a
+    // A double-click of its own with Select, afterwards, opens the words as ever. It is on the words, which is where a
     // text box is pressed, and how far they reach is the system's fonts to say: on one they are a line that
     // ends near 478 across, and on another two lines that end near 436. So the place is worked out from
     // where they are held: just inside the bottom right corner of that, which on either is clear of the
@@ -689,6 +691,7 @@ test.describe('the Shape tool draws a polygon corner by corner', () => {
     const [handleX, handleY] = await pointOnScreen(page, 450, 375);
     const at: [number, number] = [held.x + held.width - 5, held.y + held.height - 4];
     expect(Math.hypot(at[0] - handleX, at[1] - handleY), 'clear of the nearest handle, whose hold reaches 10 pixels each way').toBeGreaterThan(20);
+    await page.keyboard.press('v');
     await page.mouse.dblclick(...at);
     await expect(page.locator('.op-text-editor')).toHaveCount(1);
   });
@@ -819,6 +822,22 @@ test.describe('a polygon being drawn corner by corner is dropped, with nothing a
     // With no drawing under way, Esc is the app's again, and goes back to Select.
     await page.keyboard.press('Escape');
     await expectTool(page, 'Select');
+  });
+
+  test('by Esc, which leaves the last polygon selected, as it was before this one was begun', async ({ page }) => {
+    await freeform(page);
+    await clickAt(page, ...ARROW, [100, 100]);
+    expect(await selectedIds(page)).toEqual(['o1']);
+    await clickAt(page, [350, 300], [450, 300]);
+    expect(await selectedIds(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(guide(page)).toHaveCount(0);
+    expect(await selectedIds(page)).toEqual(['o1']);
+    await expectTool(page, 'Shape');
+    // With nothing being drawn, Esc goes back to Select, and the polygon stays selected.
+    await page.keyboard.press('Escape');
+    await expectTool(page, 'Select');
+    expect(await selectedIds(page)).toEqual(['o1']);
   });
 
   test('by Esc while a corner is held, which drops only that corner', async ({ page }) => {

@@ -11,10 +11,11 @@ const drawing = (page: Page) => page.locator('.op-ink-drawing');
 const shapes = (page: Page) => page.locator('.op-shape');
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Tools' });
 
-/** Draws a filled rectangle in prep, and leaves the Select tool active. */
+/** Draws a filled rectangle in prep, and goes back to Select. */
 async function addShape(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('u');
   await stroke(page, from, to);
+  await page.keyboard.press('v');
   await expect(viewport(page)).toHaveAttribute('data-tool', 'select');
 }
 

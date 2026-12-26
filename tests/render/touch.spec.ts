@@ -35,7 +35,7 @@ async function fingerDrag(page: Page, from: [number, number], to: [number, numbe
   await client.detach();
 }
 
-/** Draws a rectangle with the mouse, to have something on the page. Leaves Select active. */
+/** Draws a rectangle with the mouse, to have something on the page, and goes back to Select. */
 async function addShape(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   const origin = (await sheet(page).boundingBox())!;
   await page.keyboard.press('u');
@@ -43,6 +43,7 @@ async function addShape(page: Page, from: [number, number], to: [number, number]
   await page.mouse.down();
   await page.mouse.move(origin.x + to[0], origin.y + to[1], { steps: 4 });
   await page.mouse.up();
+  await page.keyboard.press('v');
   await expect(viewport(page)).toHaveAttribute('data-tool', 'select');
 }
 

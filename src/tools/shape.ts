@@ -44,10 +44,9 @@ interface Sketch {
  * `drawFreeform`. That is not a drag but a drawing made over several presses.
  *
  * What is drawn joins the lesson when the drag ends. While preparing it goes
- * on Middle, and is left selected with the Select tool active, the same way
- * the Text tool finishes, so it can be moved or restyled at once. While
- * teaching it goes on the class layer. Nothing is selected while teaching, so
- * the Shape tool stays in hand for the next one.
+ * on Middle and is left selected, so it can be resized or restyled at once.
+ * While teaching it goes on the class layer, and nothing is selected. A drag
+ * that starts on it draws another: only the Select tool moves things.
  */
 export class ShapeTool implements Tool {
   readonly #workspace: Workspace;
@@ -61,8 +60,6 @@ export class ShapeTool implements Tool {
   /** A press on the page with a polygon to be drawn corner by corner starts one. Each press after that is its own. */
   begin(pointer: PagePointer, over: () => void): Drawing | void {
     if (!pointer.onPage || this.#workspace.shapeToDraw !== 'freeform') return;
-    // With nothing selected, the look in force is the one for new shapes.
-    this.#workspace.select([]);
     return drawFreeform(this.#workspace, this.#view, over);
   }
 
@@ -73,6 +70,7 @@ export class ShapeTool implements Tool {
 
     const workspace = this.#workspace;
     const view = this.#view;
+    const before = workspace.selection;
     // With nothing selected, the look in force is the one for new shapes.
     workspace.select([]);
     const page = workspace.page;
@@ -113,13 +111,14 @@ export class ShapeTool implements Tool {
         // A press that barely moved was a click, not a drag. Draw nothing.
         const added = sketch.add(() => workspace.newId('o'), teaching);
         if (!added) return;
-        workspace.run(added.command);
-        if (teaching) return;
-        workspace.select([added.id]);
-        workspace.setTool('select');
+        if (workspace.run(added.command)) workspace.made(added.id);
       },
 
-      cancel: () => preview.remove(),
+      cancel(why) {
+        preview.remove();
+        // Esc puts the selection back. A change of tool, mode or page has already settled it.
+        if (why === 'let-go') workspace.select(before);
+      },
     };
   }
 }

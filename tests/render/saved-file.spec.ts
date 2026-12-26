@@ -56,9 +56,10 @@ test.use({ viewport: { width: 1280, height: 900 } });
 const text = (page: Page) => page.getByRole('region', { name: 'Text' });
 const action = (page: Page) => page.getByRole('region', { name: 'Action' });
 
-/** Draws a shape of the kind last chosen, and leaves it selected with the Select tool. */
+/** Draws a shape of the kind last chosen, and goes back to Select with it selected. */
 async function drawShape(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   await stroke(page, from, to);
+  await page.keyboard.press('v');
   await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
 }
 

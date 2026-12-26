@@ -19,6 +19,18 @@ export const TOOLS_IN: Readonly<Record<Mode, readonly ToolId[]>> = {
   teach: ['select', 'shape', 'pen', 'highlighter', 'eraser', 'hand'],
 };
 
+/**
+ * The tool in hand once something has been made with one, or a text box has
+ * been finished: the same one, so that several can be made one after another.
+ *
+ * This is the one place that says so. Tools do not choose: they say what they
+ * have made (`Workspace.made`), and the window asks this. To go back to Select
+ * after each, give back `'select'` for the tools that should.
+ */
+export function toolAfterMaking(tool: ToolId): ToolId {
+  return tool;
+}
+
 /** A text box that is being typed in. The workspace holds one while editing. */
 export interface EditingHandle {
   /** Saves the box (or discards it, if it is empty) and ends the editing. */
@@ -49,6 +61,12 @@ export interface Workspace {
   /** Ids of the selected objects on the page in view. */
   readonly selection: readonly string[];
   select(ids: readonly string[]): void;
+  /**
+   * A tool has added an object to the page. While preparing it is left
+   * selected. While teaching nothing ever is. Which tool is then in hand is
+   * not the tool's to say: see `toolAfterMaking`.
+   */
+  made(id: string): void;
 
   /** Whether locks hold, or are being ignored for a moment so that locked objects can be moved. */
   readonly locks: Locks;

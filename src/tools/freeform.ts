@@ -2,7 +2,7 @@ import type { Corner } from '../format';
 import { clampToPage, cornerFinishedOn, cornersFrom, edit, nextCorner, rectOf } from '../model';
 import type { PageView } from '../view/page-view';
 import { createPolygonElement, stylePolygon } from '../view/polygon-element';
-import type { Drawing, Gesture, PagePointer, Workspace } from './types';
+import type { Drawing, Dropped, Gesture, PagePointer, Workspace } from './types';
 
 /** How near the pointer has to be to a corner to be on it, in screen pixels. */
 const CORNER_REACH = 10;
@@ -21,13 +21,16 @@ const CORNER_REACH = 10;
  * from the last corner to where the next would go, and is not part of it.
  *
  * It joins the lesson when it is finished, as one step. While preparing it
- * goes on Middle and is left selected with the Select tool active. While
- * teaching it goes on the class layer and the Shape tool stays in hand.
+ * goes on Middle and is left selected. While teaching it goes on the class
+ * layer.
  *
  * @param over called when one of its own presses has ended it, before the lesson is changed
  */
 export function drawFreeform(workspace: Workspace, view: PageView, over: () => void): Drawing {
   const page = workspace.page;
+  const before = workspace.selection;
+  // With nothing selected, the look in force is the one for new shapes.
+  workspace.select([]);
   const paint = workspace.paint;
   const teaching = workspace.mode === 'teach';
 
@@ -77,9 +80,13 @@ export function drawFreeform(workspace: Workspace, view: PageView, over: () => v
     if (corners.length < 3) return;
     const id = workspace.newId('o');
     const command = edit.addPolygon(page, id, paint, corners, teaching);
-    if (!command || !workspace.run(command) || teaching) return;
-    workspace.select([id]);
-    workspace.setTool('select');
+    if (command && workspace.run(command)) workspace.made(id);
+  };
+
+  /** Takes it all away with nothing added. Esc puts the selection back too. A change of tool, mode or page has already settled it. */
+  const drop = (why: Dropped): void => {
+    clear();
+    if (why === 'let-go') workspace.select(before);
   };
 
   /** Puts down a corner where the pointer is, or finishes the polygon if that is what a press there does. */
@@ -106,10 +113,10 @@ export function drawFreeform(workspace: Workspace, view: PageView, over: () => v
         // The corner that was held is not put down. The rest stay. With none put down, that
         // corner was all there was of the drawing, which is over: nothing is left to show for
         // it, and it must not go on taking keys and presses unseen.
-        cancel() {
+        cancel(why) {
           if (corners.length > 0) return show();
           over();
-          clear();
+          drop(why);
         },
       };
     },
@@ -123,6 +130,6 @@ export function drawFreeform(workspace: Workspace, view: PageView, over: () => v
     },
 
     finish: add,
-    cancel: clear,
+    cancel: drop,
   };
 }

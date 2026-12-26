@@ -6,7 +6,7 @@ import { readLessonFile } from '../../src/format';
 import type { ShapeObject, TextObject } from '../../src/format';
 import { isPickedColour, labelRefused } from '../../src/model';
 import { fakeDisk, readDiskFile, saveToDisk, setDisk, writeDiskFile } from './helpers/disk';
-import { clickPage, drag, expectTool, placeOf, prep, shapes, sheet, teach, toolButton, undoButton } from './helpers/page';
+import { clickPage, drag, element, expectTool, placeOf, prep, shapes, sheet, teach, toolButton, undoButton } from './helpers/page';
 
 const preview = (page: Page) => page.locator('.op-shape-preview');
 const outlineOf = (shape: Locator) => shape.locator('.op-shape-outline');
@@ -18,10 +18,11 @@ const fill = (page: Page, name: string) =>
 const outline = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Outline' }).getByRole('button', { name, exact: true });
 
-/** Draws a shape with the Shape tool. Leaves the Select tool active, with the shape selected. */
+/** Draws a shape with the Shape tool, and goes back to Select with the shape still selected. */
 async function draw(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('u');
   await drag(page, from, to);
+  await page.keyboard.press('v');
   await expectTool(page, 'Select');
 }
 
@@ -50,7 +51,7 @@ test.describe('the Shape tool', () => {
     await expect(shapeControls(page)).toBeVisible();
   });
 
-  test('a drag draws a rectangle between its two ends, and leaves it selected with Select active', async ({ page }) => {
+  test('a drag draws a rectangle between its two ends, and leaves it selected with the Shape tool still in hand', async ({ page }) => {
     await page.keyboard.press('u');
     await drag(page, [100, 120], [260, 220]);
 
@@ -64,8 +65,83 @@ test.describe('the Shape tool', () => {
     expect(await drawnAs(shapes(page))).toEqual({ kind: 'rect', fill: '#d6ecf3', stroke: '#0b6e8f', strokeWidth: '1.5' });
 
     await expect(shapes(page)).toContainClass('is-selected');
-    await expectTool(page, 'Select');
+    await expectTool(page, 'Shape');
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Shape/);
+  });
+
+  test('draws one after another, even from inside the last, and undo takes them back one at a time', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 120], [260, 220]);
+    const first = await placeOf(page, shapes(page));
+    // From the middle of the first, which is selected: it is not moved.
+    await drag(page, [180, 170], [330, 300]);
+    await drag(page, [60, 350], [160, 420]);
+    await expect(shapes(page)).toHaveCount(3);
+    await expect(page.locator('.op-shape.is-selected')).toHaveCount(1);
+    await expect(element(page, 'o3')).toContainClass('is-selected');
+    expect(await placeOf(page, element(page, 'o1'))).toEqual(first);
+
+    for (const left of [2, 1, 0]) {
+      await page.keyboard.press('Meta+z');
+      await expect(shapes(page)).toHaveCount(left);
+      await expectTool(page, 'Shape');
+    }
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('the handles of the shape just drawn resize it and turn it, and a drag from just beside one draws another', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 120], [260, 220]);
+    await drag(page, [260, 220], [300, 260]);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Resize/);
+    const place = await placeOf(page, shapes(page));
+    expect([place.right, place.bottom].map(Math.round)).toEqual([300, 260]);
+
+    const turn = await placeOf(page, page.locator('.op-turn-handle'));
+    await drag(page, [turn.x + turn.width / 2, turn.y + turn.height / 2], [400, 190]);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Turn/);
+    await page.keyboard.press('Meta+z');
+    await expect(shapes(page)).toHaveCount(1);
+    await expectTool(page, 'Shape');
+
+    // A handle is taken hold of within ten pixels of its middle.
+    await drag(page, [314, 274], [360, 320]);
+    await expect(shapes(page)).toHaveCount(2);
+  });
+
+  test('Esc, V and the Select button each go back to Select with the shape still selected, and it can then be moved', async ({ page }) => {
+    const ways = [() => page.keyboard.press('Escape'), () => page.keyboard.press('v'), () => toolButton(page, 'Select').click()];
+    for (const [index, back] of ways.entries()) {
+      await page.keyboard.press('u');
+      await drag(page, [100, 80 + index * 110], [200, 150 + index * 110]);
+      await back();
+      await expectTool(page, 'Select');
+      await expect(element(page, `o${index + 1}`)).toContainClass('is-selected');
+    }
+    await drag(page, [150, 335], [260, 345]);
+    await expect(shapes(page)).toHaveCount(3);
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Move/);
+    // Esc again, with Select in hand, lets go of it.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.is-selected')).toHaveCount(0);
+  });
+
+  test('a click without a drag lets go of the shape just drawn, and Esc part-way through a drag leaves it selected', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 120], [260, 220]);
+    await drag(page, [100, 300], [200, 400], { release: false });
+    await expect(page.locator('.is-selected')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(shapes(page)).toHaveCount(1);
+    await expect(shapes(page)).toContainClass('is-selected');
+    await expectTool(page, 'Shape');
+
+    await clickPage(page, 180, 170);
+    await expect(shapes(page)).toHaveCount(1);
+    await expect(shapes(page)).not.toContainClass('is-selected');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Shape/);
+    await expectTool(page, 'Shape');
   });
 
   test('the shape shows while it is being drawn, and is the same once the drag ends', async ({ page }) => {
@@ -393,6 +469,7 @@ test.describe('a line', () => {
     await page.keyboard.press('u');
     await kindButton(page, 'Line').click();
     await drag(page, [100, 200], [300, 200]);
+    await page.keyboard.press('v');
     await expect(shapeControls(page).getByRole('group', { name: 'Fill' })).toHaveCount(0);
     await expect(page.getByLabel('Label')).toHaveCount(0);
 
@@ -410,6 +487,7 @@ test.describe('a line', () => {
     await page.keyboard.press('u');
     await kindButton(page, 'Line').click();
     await drag(page, [100, 200], [300, 260]);
+    await page.keyboard.press('v');
     const before = await placeOf(page, shapes(page));
 
     await drag(page, [200, 230], [260, 330], { command: true });

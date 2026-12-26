@@ -16,10 +16,11 @@ async function sheetBox(page: Page) {
   return (await sheet(page).boundingBox())!;
 }
 
-/** Draws a filled rectangle with a label, which is also its name in the layers panel. */
+/** Draws a filled rectangle with a label, which is also its name in the layers panel, and goes back to Select with it selected. */
 async function addShape(page: Page, label: string, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('u');
   await drag(page, from, to);
+  await page.keyboard.press('v');
   await page.getByLabel('Label').fill(label);
   await page.getByLabel('Label').press('Enter');
   await expect(shapeNamed(page, label)).toHaveCount(1);

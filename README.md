@@ -264,6 +264,13 @@ pinch to zoom does. The crop is kept first, and then that does what it does to t
   in the middle of where the whole of it would be, as one that is not cropped is, so another part of it
   can show. Resized as usual, it shows the same part.
 
+**One after another.** The Shape tool stays in hand after it has drawn something, in Prep and in
+Teach, so the next can be drawn at once. In Prep what was just drawn is selected, and its handles
+work: see Resizing. A drag that starts anywhere else draws another, even one that starts inside what
+is selected, and a click with no drag draws nothing and lets go of the selection. To move
+something, go back to Select, with `Esc`, `V` or its button: what was selected still is. Each thing
+drawn is one step to undo.
+
 **Polygons.** The Shape tool draws a polygon in two ways, chosen beside the rectangle, the ellipse
 and the line, in Prep and in Teach.
 
@@ -281,7 +288,8 @@ and the line, in Prep and in Teach.
   colours: that is exactly what finishing would save. A ring marks each corner, a dashed line runs
   from the last one to the pointer, and the ring that a press would finish on is filled in. With
   Shift held the side being drawn is held to a multiple of 45 degrees. Fewer than three corners
-  draw nothing. `Esc` drops the whole polygon with nothing added, and so does choosing another
+  draw nothing. `Esc` drops the whole polygon with nothing added, and leaves selected what was
+  before it was begun. It is dropped too by choosing another
   tool or another kind to draw, turning the page, or going to Teach or back. `Esc` while a corner
   is held drops only that corner. A colour chosen part-way is for the next polygon: the one being
   drawn keeps the look it was begun in.
@@ -289,8 +297,8 @@ and the line, in Prep and in Teach.
 Either way a polygon is saved as its corners and nothing else, so the two sorts are the same kind
 of object afterwards. The corners of one drawn corner by corner are kept on the page; one drawn
 by a drag in Prep can run past the edge, as any shape can. It is one step to undo. In Prep it is
-left selected with the Select tool, as a new shape is. In Teach it goes on the class layer and the
-Shape tool stays in hand.
+left selected, as a new shape is. In Teach it goes on the class layer. Either way the Shape tool
+stays in hand, and the next press begins the next one.
 
 After that a polygon is an object like a rectangle: it is selected, dragged, nudged, locked, hidden
 at the start, put on any layer, lined up, grouped, copied, duplicated, dragged as a copy with
@@ -1137,7 +1145,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⌥⌘+` `⌥⇧⌘+`         | Zoom in on the page (Prep only)                            |
 | `⌥⌘−`                | Zoom out (Prep only)                                       |
 | `⌥⌘0`                | Fit the page to its area again (Prep only)                 |
-| `Esc`                | Close a menu that is open, and nothing else; otherwise finish a text box, or clear the selection, and back to Select |
+| `Esc`                | Close a menu that is open, and nothing else; otherwise finish a text box and back to Select, or put down the tool in hand for Select with what is selected kept, or with Select clear the selection |
 | `←` `↑` `Page Up`    | Previous page                                              |
 | `→` `↓` `Page Down`  | Next page                                                  |
 | `←` `→` `↑` `↓`      | Nudge what is selected by a point                          |
@@ -1446,6 +1454,12 @@ after Esc, and must leave it alone once another tool or page has settled it. A g
 when Option is pressed or let go, which can happen with the pointer still. It goes by what it was
 last told, not by the events it is handed, so a move that is repeated while the page scrolls under
 it cannot bring back a key that has since been let go.
+
+Which tool is in hand once something has been made is said in one place, `toolAfterMaking` in
+`src/tools/types.ts`: the same one. A tool never picks the next one. It tells the window what it has
+made (`made` in `src/ui/session.svelte.ts`), and the window selects that and asks the rule. The page
+view shows the handles of what is selected whatever the tool, and `Workbench` gives a press on one to
+the Select tool.
 
 A polygon drawn corner by corner is not one press but several, so it is not a gesture. It is a
 drawing made over several presses, `Drawing` in `src/tools/types.ts`, and the same file that follows

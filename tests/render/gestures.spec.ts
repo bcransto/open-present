@@ -5,10 +5,11 @@ import { counter, drag, handles, layerRow, placeOf, redoButton, rowsIn, shapes, 
 
 const ink = (page: Page): Locator => page.locator('.op-ink');
 
-/** Draws a rectangle and leaves it selected, with the Select tool active. */
+/** Draws a rectangle and goes back to Select, with it still selected. */
 async function addShape(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('u');
   await drag(page, from, to);
+  await page.keyboard.press('v');
   await expect(viewport(page)).toHaveAttribute('data-tool', 'select');
 }
 

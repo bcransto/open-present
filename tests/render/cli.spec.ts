@@ -881,9 +881,10 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     const text = page.getByRole('region', { name: 'Text' });
     const arrange = page.getByRole('region', { name: 'Arrange' });
     const action = page.getByRole('region', { name: 'Action' });
-    /** Draws a shape of the kind last chosen, and leaves it selected with the Select tool. */
+    /** Draws a shape of the kind last chosen, and goes back to Select with it selected. */
     const drawShape = async (from: [number, number], to: [number, number]): Promise<void> => {
       await stroke(page, from, to);
+      await page.keyboard.press('v');
       await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
     };
     /** Saves the lesson as it stands, and gives back the file and the lesson in it. */
@@ -1169,8 +1170,8 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await page.keyboard.press('u');
     await shapeKindButton(page, 'Freeform').click();
     for (const corner of [[80, 520], [210, 545], [150, 610], [95, 590], [80, 520]] as Array<[number, number]>) await stroke(page, corner);
-    await expect(page.locator('.op-viewport')).toHaveAttribute('data-tool', 'select');
     await expect(page.locator('.op-polygon')).toHaveCount(2);
+    await page.keyboard.press('v');
     // The library. The picture is saved as an item, which changes nothing in the lesson. The item is
     // then placed by a click, which lands it at the page's corner, o27, and dragged out onto the page, o28.
     await selectRows(page, 'Picture');

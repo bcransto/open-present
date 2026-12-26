@@ -69,7 +69,7 @@ import type {
   TextStyle,
 } from '../model';
 import { titleFromFileName } from '../model';
-import { TOOLS_IN } from '../tools/types';
+import { TOOLS_IN, toolAfterMaking } from '../tools/types';
 import { FITTED, limitZoom, zoomStepped } from '../view/zoom';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
 import { NOT_OF_KEEPING, Saving } from '../saving/rule';
@@ -832,6 +832,11 @@ export class Session implements Workspace {
     this.#selection = [...ids];
   }
 
+  made(id: string): void {
+    if (this.#mode === 'prep') this.#selection = [id];
+    this.#tool = toolAfterMaking(this.#tool);
+  }
+
   /**
    * Selects from the layers panel. A row can be chosen whatever tool is
    * active, so this finishes any typing and goes to the Select tool.
@@ -1057,12 +1062,13 @@ export class Session implements Workspace {
   }
 
   /**
-   * What Esc does: saves a text box that is being typed in, otherwise clears
-   * the selection. Either way the Select tool is left active.
+   * What Esc does: saves a text box that is being typed in, otherwise puts
+   * down the tool in hand for the Select tool, with what it made still
+   * selected, otherwise clears the selection.
    */
   escape(): void {
     if (this.#editing) this.finishEditing();
-    else this.#selection = [];
+    else if (this.#tool === 'select') this.#selection = [];
     this.#tool = 'select';
   }
 

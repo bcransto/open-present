@@ -16,6 +16,7 @@ const target = (page: Page, name: string) => action(page).getByRole('list').getB
 async function addButton(page: Page, label: string, from: [number, number], to: [number, number]): Promise<void> {
   await page.keyboard.press('u');
   await drag(page, from, to);
+  await page.keyboard.press('v');
   await page.getByLabel('Label').fill(label);
   await page.getByLabel('Label').press('Enter');
   await expect(button(page, label)).toHaveCount(1);
