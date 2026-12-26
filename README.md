@@ -738,26 +738,26 @@ nothing for it. Once on, the menu has **Turn Off Google Drive**. Turned off, it 
 lesson from Drive that is in the window is then kept nowhere, so it is marked Edited and Save
 asks where to save it, and a notice says so, and that its file in Drive is as it was last saved;
 its link is taken out of the address, as is that of a lesson still being opened, so that loading the
-page again does not turn the add-on back on; and it is its Drive file's again when the add-on is next on. Turning the add-on off undoes no choice the teacher made: a Save As
-that was under way then still moves the lesson to its file when the file is written. A lesson
-that an add-on keeps says for itself where it is kept, in what the browser stores of it, and only
-the add-on that wrote that reads it. A window opened for an add-on's lesson, as by a link, shows
-that lesson. If a window that has gone left that very lesson with changes, a window newly opened
-for it takes it up, changes and all: a teacher whose Mac restarted, and who opens the lesson from
-Drive again, finds their unsaved work in it, and is told what it is, that Drive's copy may be
-newer, and that Save will ask before replacing it. Only a window newly opened does so. A window
-that already had the lesson, and is only reloaded, takes up nothing: it shows the lesson as it was
-saved. Nor does a tab that already had the app open, and then has the lesson's link pasted into
-its address: it has been a window of the app's before, and shows the lesson as Drive has it. Any
-other lesson that another window left waits for a window opened plainly. Add-ons start once the
-window's autosaved lesson is back, so that bringing it back does not undo what one of them did. To
-take one out for good, delete its folder and its lines in `src/addons/index.ts`, its own tests
-in `tests/unit/addons/`, and the render tests named for it, whose names begin with the first
-word of its name. `npm run test:without-addons` does just that to a copy of the project, for
-each add-on in turn and then for all of them at once, and runs the type check and the unit tests
-in the copy; it does not run the render tests there. There are two
-add-ons so far: one for the pens of an Epson projector, which is for one classroom's setup, and
-one for lessons kept in Google Drive.
+page again does not turn the add-on back on; and it is its Drive file's again when the add-on is
+next on. Turning the add-on off undoes no choice the teacher made: a Save As that was under way
+then still moves the lesson to its file when the file is written. A lesson that an add-on keeps
+says for itself where it is kept, in what the browser stores of it, and only the add-on that wrote
+that reads it. A window opened for an add-on's lesson, as by a link, shows that lesson. If a window
+that has gone left that very lesson with changes, a window newly opened for it takes it up, changes
+and all: a teacher whose Mac restarted, and who opens the lesson from Drive again, finds their
+unsaved work in it, and is told what it is, that Drive's copy may be newer, and that Save will ask
+before replacing it. Only a window newly opened does so. A window that already had the lesson, and
+is only reloaded, takes up nothing: it shows the lesson as it was saved. Nor does a tab that
+already had the app open, and then has the lesson's link pasted into its address: it has been a
+window of the app's before, and shows the lesson as Drive has it. Any other lesson that another
+window left waits for a window opened plainly. Add-ons start once the window's autosaved lesson is
+back, so that bringing it back does not undo what one of them did. To take one out for good, delete
+its folder and its lines in `src/addons/index.ts`, its own tests in `tests/unit/addons/`, and the
+render tests named for it, whose names begin with the first word of its name. `npm run
+test:without-addons` does just that to a copy of the project, for each add-on in turn and then for
+all of them at once, and runs the type check and the unit tests in the copy; it does not run the
+render tests there. There are two add-ons so far: one for the pens of an Epson projector, which is
+for one classroom's setup, and one for lessons kept in Google Drive.
 
 **Lessons in Google Drive.** For a school that keeps its lessons in Google Drive. A lesson is
 opened straight from Drive in the browser and Save sends it back to the same Drive file. Nothing
@@ -783,8 +783,9 @@ does never meets it.
   makes none, which a notice says. Looking for one is part of the save: the notice that the lesson is
   being saved shows from before it, and Save pressed meanwhile asks for no second name. The app sees only the files made or opened with it, so only those are counted. If
   Drive cannot say, or takes more than five seconds, the file is made without asking: two files of
-  one name do no harm, and a lesson that could not be saved would. If Drive's answer to the making is lost, the app asks Drive
-  whether the file is there, as it does for a lesson started in Drive, below.
+  one name do no harm, and a lesson that could not be saved would. If Drive's answer to the making
+  is lost, the app asks Drive whether the file is there, as it does for a lesson started in Drive,
+  below.
 - **Starting a new lesson in Drive.** In Google Drive, **New > More > OpenPresent** asks what the
   lesson is to be called, offering "Untitled Lesson", makes a file of that name in the folder the
   teacher is in, with one blank page, and opens the app on it. It is a Drive file from the first
@@ -879,29 +880,31 @@ does never meets it.
   when a save of the lesson there works. "Changed since" goes when nothing is unsaved any
   longer: when a save has all of it, or the changes are undone. "Is saved", "not
   saved there" and "changed since" each also go when a save that works, or the add-on, puts the
-  lesson somewhere else, whenever that save was pressed. A change to the lesson takes none of them away while it is still so, and
-  neither does a save that leaves it so; the teacher can dismiss any notice, and one that has
-  gone is not said again by itself, though it come to be so again. The one exception is a
-  write that is taking long: if other words took the place of that notice and then go or are
-  dismissed while the write has still not ended, it is said again. What the app or an add-on puts in the
-  notice bar is said through one door, `Session.showNotice`, which does not compile without what
-  the words say of keeping, or that they say nothing of it; the only other words shown there are
-  the rule's own, of a save that failed or is taking long. (The Settings screen and the library
-  panel say things of their own, in their own places, which are not notices.) The sentences said with a claim are made
-  in one place, one that a save is ended with among them (`WORDS` in `src/addons/drive-link/telling.ts`), each with its claim, and the
-  add-on's tests play each of them in the world the rule is tested in, which judges it by what
-  was pressed and written: only that playing can find a claim that is wrong for its sentence
-  (`tests/unit/addons/drive-link/words.test.ts`). Whether a sentence that is said to say nothing
-  of keeping does say nothing, the compiler cannot know. A test reads the app's code for that
+  lesson somewhere else, whenever that save was pressed. A change to the lesson takes none of them
+  away while it is still so, and neither does a save that leaves it so; the teacher can dismiss any
+  notice, and one that has gone is not said again by itself, though it come to be so again. The one
+  exception is a write that is taking long: if other words took the place of that notice and then
+  go or are dismissed while the write has still not ended, it is said again. What the app or an
+  add-on puts in the notice bar is said through one door, `Session.showNotice`, which does not
+  compile without what the words say of keeping, or that they say nothing of it; the only other
+  words shown there are the rule's own, of a save that failed or is taking long. (The Settings
+  screen and the library panel say things of their own, in their own places, which are not
+  notices.) The sentences said with a claim are made in one place, one that a save is ended with
+  among them (`WORDS` in `src/addons/drive-link/telling.ts`), each with its claim, and the add-on's
+  tests play each of them in the world the rule is tested in, which judges it by what was pressed
+  and written: only that playing can find a claim that is wrong for its sentence
+  (`tests/unit/addons/drive-link/words.test.ts`). Whether a sentence that is said to say nothing of
+  keeping does say nothing, the compiler cannot know. A test reads the app's code for that
   (`tests/unit/notices.test.ts`), and it is a net with holes, which its head lists: it knows a
-  sentence of keeping only by a list of words, and it does not see words that come from an
-  error's message or are worked out as the app runs. What an add-on says that is so only while
-  it is on, as words that name its items in the File menu or say that it is opening a lesson,
-  goes when the add-on is turned off. That is so of a save that failed too, where what the teacher
-  is told to do is in the menu only while the add-on is on, or is a Save that goes to Drive only
-  then. A save that fails once it is off is told with what can be done then, which is Save As. The random runs of the rule check after every step that no notice of this kind shows
-  while untrue, and excuse none. If
-  another lesson is in the window by the time a slow save fails, only what happened is said.
+  sentence of keeping only by a list of words, and it does not see words that come from an error's
+  message or are worked out as the app runs. What an add-on says that is so only while it is on, as
+  words that name its items in the File menu or say that it is opening a lesson, goes when the
+  add-on is turned off. That is so of a save that failed too, where what the teacher is told to do
+  is in the menu only while the add-on is on, or is a Save that goes to Drive only then. A save
+  that fails once it is off is told with what can be done then, which is Save As. The random runs
+  of the rule check after every step that no notice of this kind shows while untrue, and excuse
+  none. If another lesson is in the window by the time a slow save fails, only what happened is
+  said.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the
   teacher has opened with OpenPresent, and no others. Signing in takes the whole page to Google and
   back, since a pop-up would be blocked when a link is opened. The sign-in is kept in the tab for
@@ -932,12 +935,13 @@ does never meets it.
   in the browser. Where Drive did not answer in that longer time, the notice says the
   connection may be too slow for the lesson, and names Save As to this Mac, since Save again would
   go the same way. Where the lesson was sent to its file and Drive did not say what came of it, or
-  failed as it took it, the notice says that it may not have been saved, not that it could not be. A lesson that Drive does not answer for as it is opened is told as not opened. A save
-  that seemed to fail may have reached Drive all the same, and so may one that was on its way as
-  the window was reloaded. The next Save finds the file changed, and if the file holds exactly
-  what this window sent, it asks nothing about it: only a change that is someone else's is asked
-  about. What was sent is stored in the browser with the lesson before it goes, so the window
-  that comes back after a reload still knows its own save.
+  failed as it took it, the notice says that it may not have been saved, not that it could not be.
+  A lesson that Drive does not answer for as it is opened is told as not opened. A save that seemed
+  to fail may have reached Drive all the same, and so may one that was on its way as the window was
+  reloaded. The next Save finds the file changed, and if the file holds exactly what this window
+  sent, it asks nothing about it: only a change that is someone else's is asked about. What was
+  sent is stored in the browser with the lesson before it goes, so the window that comes back after
+  a reload still knows its own save.
 - **A file in Drive's trash.** Drive still serves a file that is in its trash, and still takes a
   save over it. So the add-on asks Drive whether the file is there, each time it opens a lesson
   and before each save. A lesson whose file is in the trash is not saved into it: the teacher is
