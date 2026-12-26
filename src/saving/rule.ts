@@ -12,7 +12,8 @@
  * reached (P7). A point is where a lesson stands among its changes.
  *
  * WHERE A PRESS SAVES TO. Save As, and an add-on's way of saving to a new place: where the teacher then
- * chooses. Save: where the lesson is kept. Save on a lesson that is kept nowhere: the lesson may be on its way
+ * chooses, or has chosen: a new lesson that is begun in a place of an add-on's, as one begun from Google Drive,
+ * is a press of that kind whose place is known as it is made. Save: where the lesson is kept. Save on a lesson that is kept nowhere: the lesson may be on its way
  * to a place already, which is one that a press for this lesson chose, whose place is known, and whose save has
  * not ended. This Save goes to that place, the latest pressed if there are several, and asks nothing. If the
  * lesson is on its way nowhere, this Save asks where, as a choice of its own. That is so even while an earlier
@@ -33,7 +34,8 @@
  *     holds something this window did not last send.
  *
  * P3. Nothing is written unasked. Every write is made because Save, Save As or Save to a new place was
- *     pressed for that lesson and that place, after the write before it to that place was begun.
+ *     pressed for that lesson and that place, after the write before it to that place was begun. Beginning a
+ *     new lesson in a place is such a press: the teacher asked for it there.
  *
  * P4. A press is never without effect and without a word. It is made; or it is joined to a write to the same
  *     place that begins after it, which carries everything it would have; or the teacher is told it was not

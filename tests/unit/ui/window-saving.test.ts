@@ -14,6 +14,7 @@ import { app, beforeTheWindowIsPlayed, stepFor } from './window-app';
 
 // The app's own saving, played in the world the rule of saving is played in: what is real and what stands in is said in `window-app.ts`.
 vi.mock('../../../src/storage/autosave', async () => ({ Autosave: (await import('./this-mac')).Autosave }));
+vi.mock('../../../src/model/blank', async (own) => (await import('./this-mac')).marked(await own()));
 beforeTheWindowIsPlayed();
 
 describe('the app’s own saving, played at random in the world the rule of saving is played in', () => {

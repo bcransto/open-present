@@ -5,14 +5,14 @@ import { NOT_OF_KEEPING } from '../../../src/saving/rule';
 import { CORE_SETTINGS } from '../../../src/settings/core';
 import { FilesOnThisMac, SLOW_AFTER } from '../../../src/storage/disk';
 import { Autosaver } from '../../../src/ui/autosaver';
-import type { Elsewhere, NewPlace } from '../../../src/ui/elsewhere';
+import type { Elsewhere, KeepNew, NewPlace } from '../../../src/ui/elsewhere';
 import { Files } from '../../../src/ui/files';
 import { Session } from '../../../src/ui/session.svelte';
 import { Settings } from '../../../src/ui/settings.svelte';
 import { measureText } from '../../helpers/editing';
 import { aStep } from '../saving/runs';
-import type { Asked, Lesson, Place, Step, Window } from '../saving/world';
-import { browser, fileOf, forTeacher, handleTo } from './this-mac';
+import type { Asked, ComesBack, Lesson, Place, Step, Window } from '../saving/world';
+import { blank, browser, fileOf, forTeacher, handleTo } from './this-mac';
 import type { Disk, MacFile } from './this-mac';
 
 /**
@@ -26,7 +26,7 @@ import type { Disk, MacFile } from './this-mac';
  * (`Autosaver`). What stands in is the browser's Open and Save windows and its handles to files, which are a
  * new handle each time a file is come by, so that only the browser can say two are one file; and the app's
  * own code that reads and writes the browser's storage (`src/storage/autosave.ts`), in whose place is a
- * plain stand-in that holds one lesson (`this-mac.ts`). So that code is not held here: the app's tests hold it. The world is told of
+ * plain stand-in that holds one lesson, and those left when a new one was begun (`this-mac.ts`). So that code is not held here: the app's tests hold it. The world is told of
  * every write by the FILE it is to, whichever handle it was made through, and of where the lesson that was
  * written stood, as read from the bytes.
  *
@@ -40,8 +40,9 @@ import type { Disk, MacFile } from './this-mac';
 
 /**
  * Does what every test file that plays this window needs done before its tests. The file must also put the
- * stand-in for the browser's storage in place itself, since only a test file can:
- * `vi.mock('…/src/storage/autosave', async () => ({ Autosave: (await import('…/this-mac')).Autosave }))`.
+ * stand-in for the browser's storage in place itself, and the mark on a blank lesson, since only a test file can:
+ * `vi.mock('…/src/storage/autosave', async () => ({ Autosave: (await import('…/this-mac')).Autosave }))` and
+ * `vi.mock('…/src/model/blank', async (own) => (await import('…/this-mac')).marked(await own()))`.
  */
 export function beforeTheWindowIsPlayed(): void {
   // What the app writes down for whoever mends it, of a window that could not be shown, is not these tests'.
@@ -80,6 +81,17 @@ export interface AddonPlaces {
   wordsOnLettingGo(key: string): string;
   /** What a write to a place that fails is told as, and what can then be done. */
   wordsOfFailure(key: string): [message: string, advice: string];
+  /**
+   * The page was opened to begin a new lesson in a new place of the add-on's: the add-on does so with its own
+   * code, with `begin`, which is the app's. Its write to the place goes to the world as one to `to`.
+   */
+  startNew(begin: (where: KeepNew) => Promise<void>, to: { as: string } & Place): Promise<void>;
+  /** What it tells the teacher of a lesson begun so: while its place is made, once it is, and if it cannot be. */
+  wordsOnStarting(as: string): NonNullable<ReturnType<NonNullable<Window['wordsOnStarting']>>> & { failed: [message: string, advice: string] };
+  /** What it tells the teacher of a lesson that another window left with changes. */
+  wordsOnComingBack(key: string): string;
+  /** Whoever said words that are so only while the add-on is on is there no longer. */
+  sayerGone(): void;
 }
 
 /** Whoever says words that are so only while it is there, as the session is told of it. */
@@ -98,6 +110,8 @@ const keyOf = (elsewhere: Elsewhere): string => elsewhere.name.replace(/\.op$/, 
 export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint8Array) => Promise<void>) => AddonPlaces) {
   return (first: Lesson, _kept: Place | null, _saved: boolean, asked: Asked): Window => {
     browser.stored = null;
+    browser.left = [];
+    blank.mark = 'p1';
     /** Each lesson the world has put in the window, by a mark the session writes into every file of it, and how many changes it was opened with. */
     const lessons = new Map<string, { lesson: Lesson; changedBefore: number }>();
     const mark = (lesson: Lesson): string => {
@@ -158,8 +172,12 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
     let autosaver!: Autosaver;
     /** Whatever the window was last told to do that takes turns of its own. */
     let doing: Promise<unknown> = Promise.resolve();
-    /** A window as the app makes one as its page loads: `App.svelte`. */
-    const load = (): Promise<void> => {
+    /**
+     * A window as the app makes one as its page loads: `App.svelte`.
+     *
+     * @param plainly whether it is opened for nothing in particular, and so takes up a lesson that was left
+     */
+    const load = (plainly = true): Promise<void> => {
       session = new Session({ measureText, settings: new Settings(CORE_SETTINGS, () => ({ getItem: () => null, setItem: () => {}, removeItem: () => {} })) });
       const onThisMac = new FilesOnThisMac();
       files = new Files(session, onThisMac);
@@ -168,7 +186,7 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       if (keepsNew) session.offerToKeepNew(() => asking('save-new', newPlace));
       own?.load({ session, keepLesson: () => autosaver.keep() });
       // The lesson is stored when the test says, and not by the app's short wait. The page that was here before, and whatever it was waiting on, is gone.
-      return autosaver.start(() => false).then(() => void vi.clearAllTimers());
+      return autosaver.start(() => plainly).then(() => void vi.clearAllTimers());
     };
     const put = (lessonFile: LessonFile, kept: Place | null, isSaved: boolean): void => {
       const where = kept === null ? null : (kept as string);
@@ -192,20 +210,37 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
      * browser's storage as it was last stored there, with a handle to its file that is not the one the window
      * had. An add-on that is on takes the lesson up again, as it starts, if the lesson says it is that add-on's.
      */
-    const reload = async (): Promise<void> => {
+    const reload = async (back: ComesBack | null): Promise<void> => {
       const was = { lessonFile: { lesson: session.lesson, assets: session.assets }, elsewhere: session.elsewhere };
-      await load();
+      if (back?.blank) blank.mark = mark(back.lesson);
+      // The address names an add-on's lesson while it is in the window, and the page is then opened for that.
+      await load(!was.elsewhere);
       if (browser.stored === null) {
         // Nothing is stored of a lesson that is saved and in no file on this Mac: one an add-on keeps, which opens it again, as it is kept.
-        if (!was.elsewhere) throw new Error('A lesson that nothing keeps was not stored, and is lost.');
-        session.open(was.lessonFile, { elsewhere: placeCalled(keyOf(was.elsewhere)), readOnly: false });
-      } else if (was.elsewhere) takeUp();
+        if (was.elsewhere) session.open(was.lessonFile, { elsewhere: placeCalled(keyOf(was.elsewhere)), readOnly: false });
+      } else if (was.elsewhere || back?.kept) takeUp();
+    };
+    /**
+     * The page is opened again to begin a new lesson, by the app's address or by an add-on's: `App.svelte`. An
+     * add-on starts before it begins one, and so has taken up the lesson that is then left.
+     */
+    const startNew = async (lesson: Lesson, to: Place | null): Promise<void> => {
+      const wasElsewhere = session.elsewhere !== null;
+      await load(false);
+      if (to !== null && wasElsewhere) takeUp();
+      blank.mark = mark(lesson);
+      const page = { leave: () => autosaver.leave(), openPlainly: () => { throw new Error('A new lesson was to be begun, and was not.'); } };
+      if (to === null) return files.beginNewLesson(page);
+      const begin = (where: KeepNew): Promise<void> => files.beginNewLesson(page, where);
+      return own ? own.startNew(begin, to as { as: string } & Place) : begin(async () => newPlace(to));
     };
     /** The add-on takes up the lesson in the window, if the lesson says it is the add-on's and nothing keeps it. */
     const takeUp = (): void => {
       if (own) return own.takeUp();
       if (session.keptElsewhere && !session.file && !session.elsewhere) session.keepElsewhere(placeCalled(session.keptElsewhere.where as string));
     };
+    /** The new places that lessons were begun in, rather than saved to. */
+    const begunIn = new Set<Place>();
     /** True once something has been done that the app stores after its short wait, which is taken to be over before the next thing happens. */
     let toStore = false;
     const storing = <Args extends unknown[]>(does: (...args: Args) => void) => (...args: Args): void => {
@@ -226,9 +261,18 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       letGo: storing((from) => (own ? own.letGo() : session.leaveElsewhere(placeCalled(from as string)))),
       takeUp: storing(takeUp),
       wordsOnLettingGo: (place) => own?.wordsOnLettingGo(place as string) ?? null,
-      wordsOfFailure: (place) => (own && typeof place === 'string' && place.startsWith('Drive') ? own.wordsOfFailure(place) : null),
+      wordsOfFailure: (place) => {
+        if (!own) return null;
+        if (typeof place === 'string') return place.startsWith('Drive') ? own.wordsOfFailure(place) : null;
+        return begunIn.has(place) ? own.wordsOnStarting(place.as).failed : null;
+      },
+      wordsOnStarting: (place) => (begunIn.add(place), own?.wordsOnStarting((place as { as: string }).as) ?? null),
+      wordsOnComingBack: (place) => own?.wordsOnComingBack(place as string) ?? null,
       dismiss: () => session.dismissNotice(),
-      sayerGone: () => session.noLongerThere(SAYER),
+      sayerGone: () => {
+        session.noLongerThere(SAYER);
+        own?.sayerGone();
+      },
       say: (text, of, whileThere) => {
         // A place a notice is of is the session's own name for it: where the lesson is kept, or an add-on's place.
         const here = (session.file ?? session.elsewhere)!;
@@ -238,7 +282,8 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       },
       // Long enough for a write to this Mac to be said to be taking long.
       timePasses: () => vi.advanceTimersByTime(SLOW_AFTER),
-      reload: () => void (doing = doing.then(reload)),
+      reload: storing((_at, back) => void (doing = doing.then(() => reload(back)))),
+      startNew: storing((lesson, to) => void (doing = doing.then(() => startNew(lesson, to)))),
       changed: storing((what) => (what === 'edit' ? session.duplicatePage() : session.undo())),
       settled: async () => {
         await doing;
@@ -248,6 +293,9 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
         // What a save changes is stored only as the rule of saving says to store it: `Session.whenSaved`.
         if (toStore) await autosaver.flush();
         toStore = false;
+      },
+      get lesson() {
+        return lessons.get(session.lesson.pages[0]!.id)?.lesson ?? null;
       },
       get kept() {
         return session.file ? fileOf(session.file).name : session.elsewhere ? keyOf(session.elsewhere) : null;
@@ -271,6 +319,7 @@ export const stepFor = (keepsNew: boolean, waits = true) => (random: () => numbe
   for (;;) {
     const step = aStep(random);
     if (!keepsNew && (step.a === 'save-new' || (step.a === 'choose' && step.place === 'new'))) continue;
+    if (!keepsNew && step.a === 'start-new' && step.kept === 'in-a-place') continue;
     if (!waits && step.a === 'wait') continue;
     return step;
   }

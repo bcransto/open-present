@@ -20,13 +20,14 @@ export function aStep(random: () => number): Step {
   if (pick < 75) return { a: 'say', how: (['plain', 'while-there', 'saved-here', 'until-saved', 'kept-nowhere', 'not-kept', 'not-saved-here'] as const)[Math.floor(random() * 7)]! };
   if (pick < 83) return { a: 'edit' };
   if (pick < 86) return { a: 'undo' };
-  if (pick < 91) return { a: 'open', kept: random() < 0.3 ? null : Math.floor(random() * 3), saved: random() < 0.7 };
-  if (pick < 94) return { a: 'let-go' };
-  if (pick < 96) return { a: 'take-up' };
-  if (pick < 96.5) return { a: 'sayer-gone' };
-  if (pick < 97) return { a: 'dismiss' };
-  if (pick < 98) return { a: 'wait' };
-  return { a: 'reload', lands: random() < 0.5 };
+  if (pick < 90) return { a: 'open', kept: random() < 0.3 ? null : Math.floor(random() * 3), saved: random() < 0.7 };
+  if (pick < 92.5) return { a: 'let-go' };
+  if (pick < 94) return { a: 'take-up' };
+  if (pick < 94.5) return { a: 'sayer-gone' };
+  if (pick < 95) return { a: 'dismiss' };
+  if (pick < 96) return { a: 'wait' };
+  if (pick < 98) return { a: 'reload', lands: random() < 0.5 };
+  return { a: 'start-new', kept: random() < 0.5 ? 'nowhere' : 'in-a-place', lands: random() < 0.5 };
 }
 
 /** The fewest of these steps that still go wrong, found by leaving out what can be left out. */

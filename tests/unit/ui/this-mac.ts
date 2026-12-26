@@ -1,4 +1,5 @@
 import type { AssetMap } from '../../../src/format';
+import type * as Blank from '../../../src/model/blank';
 import type { Restored, Snapshot } from '../../../src/storage/autosave';
 
 /**
@@ -46,34 +47,62 @@ export function handleTo(file: MacFile, disk: Disk): FileSystemFileHandle {
 /** The file a handle is of. */
 export const fileOf = (handle: FileSystemFileHandle): MacFile => (handle as Handle).file;
 
-/** What the browser stores of this window's lesson. A test begins with none. */
-export const browser: { stored: { snapshot: Snapshot; assets: AssetMap } | null } = { stored: null };
+interface Stored {
+  snapshot: Snapshot;
+  assets: AssetMap;
+}
+/** What the browser stores of this window's lesson, and of the lessons left for a window opened plainly, the last left last. A test begins with none. */
+export const browser: { stored: Stored | null; left: Stored[] } = { stored: null, left: [] };
 
 /**
- * The browser's storage, in place of `Autosave`: one window's lesson, held here and nowhere else. What it
- * gives back is as it was stored, but for the file's handle, which is another handle to the same file, as what
- * comes out of the browser's storage is.
+ * The browser's storage, in place of `Autosave`: one window's lesson, and those it left when a new one was
+ * begun, held here and nowhere else. What it gives back is as it was stored, but for the file's handle, which
+ * is another handle to the same file, as what comes out of the browser's storage is.
  */
 export class Autosave {
-  static async start(): Promise<Autosave> {
-    return new Autosave();
+  readonly restored: Restored | null;
+  #left: Stored | null = null;
+
+  private constructor(leftByAnother: boolean) {
+    const kept = browser.stored;
+    const handle = (kept?.snapshot.handle as Handle | null | undefined)?.again() ?? null;
+    this.restored = kept && { snapshot: { ...kept.snapshot, handle }, assets: kept.assets, leftByAnother };
   }
 
-  get restored(): Restored | null {
-    const kept = browser.stored;
-    if (!kept) return null;
-    const handle = kept.snapshot.handle && (kept.snapshot.handle as Handle).again();
-    return { snapshot: { ...kept.snapshot, handle }, assets: kept.assets, leftByAnother: false };
+  static async start(adopts: (left: Snapshot, window: { afresh: boolean }) => boolean): Promise<Autosave> {
+    if (browser.stored) return new Autosave(false);
+    const taken = [...browser.left].reverse().find((one) => adopts(one.snapshot, { afresh: false })) ?? null;
+    browser.stored = taken;
+    browser.left = browser.left.filter((one) => one !== taken);
+    return new Autosave(taken !== null);
   }
 
   async save(snapshot: Omit<Snapshot, 'assetPaths' | 'updatedAt'>, assets: AssetMap): Promise<void> {
     browser.stored = { snapshot: { ...snapshot, assetPaths: [], updatedAt: 0 }, assets };
+    browser.left = browser.left.filter((one) => one !== this.#left);
   }
 
   async clear(): Promise<void> {
     browser.stored = null;
   }
+
+  async leave(): Promise<void> {
+    this.#left = browser.stored;
+    if (browser.stored) browser.left.push(browser.stored);
+    browser.stored = null;
+  }
 }
+
+/** The mark a blank lesson is made with: its page's id. Every blank lesson the app makes has the same one, and a test must tell them apart. */
+export const blank = { mark: 'p1' };
+/** The app's own making of a blank lesson, with that mark on what it makes: in place of `src/model/blank.ts`. */
+export const marked = (own: typeof Blank): typeof Blank => ({
+  ...own,
+  blankLesson: () => {
+    const made = own.blankLesson();
+    return { ...made, lesson: { ...made.lesson, pages: made.lesson.pages.map((page) => ({ ...page, id: blank.mark })) } };
+  },
+});
 
 /** An error written for the teacher, as the disk's and an add-on's are: what happened, and what they can do about it. */
 export const forTeacher = (message: string, advice: string): Error => Object.assign(new Error(message), { advice });

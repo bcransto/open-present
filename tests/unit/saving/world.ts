@@ -23,6 +23,9 @@ import type { OfKeeping, ToDo } from '../../../src/saving/rule';
  * What an add-on asks the teacher before it writes, as whether to replace a file that was changed in Drive.
  * The add-on's own tests hold that.
  *
+ * How the browser's storage tidies away lessons that windows left long ago. Here each is there until it comes
+ * back or is given up. The app's own tests, in a real browser, hold which are kept.
+ *
  * A window that is reloaded with a change to the lesson not yet stored: the app stores a change after a short
  * wait, and what is lost of the last moments' typing is not a matter of saving.
  */
@@ -66,7 +69,23 @@ export type Step =
   /** Time passes: every write to a file on this Mac that is under way has by now been long enough to be said to be slow. */
   | { a: 'wait' }
   /** The window is reloaded. Whatever was being written lands or is lost, and no one is told. */
-  | { a: 'reload'; lands: boolean };
+  | { a: 'reload'; lands: boolean }
+  /**
+   * The page is opened again to begin a new lesson, and whatever was being written is as for a reload. The new
+   * lesson is kept nowhere, as by the app's address with `?new`, or is saved as it is begun to a new place of an
+   * add-on's (`in-a-place`), as by Google Drive's New. The lesson that was here is left, and is what a reload
+   * brings back while the new one has nothing in it to keep.
+   */
+  | { a: 'start-new'; kept: 'nowhere' | 'in-a-place'; lands: boolean };
+
+/** A lesson that a reload brings back which is not the one that was in the window: how it stood when it was left. A blank one is new, with nothing done to it. */
+export interface ComesBack {
+  readonly lesson: Lesson;
+  readonly blank: boolean;
+  readonly kept: Place | null;
+  readonly point: number;
+  readonly saved: boolean;
+}
 
 /**
  * What an add-on says of where the lesson is kept (`SAID` has words for each): that it is kept
@@ -152,11 +171,20 @@ export interface Window {
   wordsOnLettingGo?(place: Place): string | null;
   /** What a write to a place that fails is told as, and what can then be done: for a window whose places have words of their own. Otherwise the world's. */
   wordsOfFailure?(place: Place): [message: string, advice: string] | null;
-  reload(at: number): void;
+  /** @param back the lesson that must come back, where it is not the one that was in the window */
+  reload(at: number, back: ComesBack | null): void;
+  /** The page is opened again to begin this lesson, which has nothing in it. @param place where it is to be saved as it is begun, if anywhere */
+  startNew(lesson: Lesson, place: Place | null, at: number): void;
+  /** What the teacher is told as a lesson is begun in a new place, and once the place is made: for a window whose add-on says something. */
+  wordsOnStarting?(place: Place): { underWay: string; made(how: 'as-it-stands' | 'as-it-was' | 'not-kept'): string } | null;
+  /** What the teacher is told of a lesson that was left with changes in an add-on's place, and has come back: for a window whose add-on says something. */
+  wordsOnComingBack?(place: Place): string | null;
   /** The lesson was changed, or a change undone: for a window that keeps the lesson's history itself. */
   changed?(what: 'edit' | 'undo', at: number): void;
   /** Resolves once the window has done all it will do about what it was last told: for one that does things in turns of its own. */
   settled?(): Promise<void>;
+  /** The lesson in the window, or `null` if it is none that was put there. */
+  readonly lesson: Lesson | null;
   readonly kept: Place | null;
   /** Whether the lesson is marked as saved, at the point it is at. */
   saved(at: number): boolean;
@@ -187,9 +215,10 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
    * here is at once. After that, what a save changes is stored only when the rule says to store it.
    */
   let stored = { shown, savedAt };
-  const carryOut = (todo: ToDo<Lesson, Place, number>[]): void => {
+  const carryOut = (todo: ToDo<Lesson, Place, number>[], known: Place | null = null): void => {
     for (const each of todo) {
-      if (each.do === 'ask') asked.ask(each.press, each.how);
+      if (each.do === 'ask' && known !== null) carryOut(rule.on({ is: 'chosen', press: each.press, place: known, at: 0 }));
+      else if (each.do === 'ask') asked.ask(each.press, each.how);
       else if (each.do === 'write') asked.write(each.write, each.place, each.lesson);
       else if (each.do === 'saved') {
         savedAt = { lesson: inWindow, at: each.at };
@@ -228,11 +257,27 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
     sayerGone: () => carryOut(rule.on({ is: 'sayer-gone', by: SAYER })),
     changed: (_what, at) => carryOut(rule.on({ is: 'changed', at })),
     slow: (write, message, advice) => carryOut(rule.on({ is: 'slow', write, message, advice })),
-    reload: (at) => {
+    reload: (at, back) => {
+      if (back) {
+        inWindow = back.lesson;
+        stored = { shown: back.kept, savedAt: back.saved ? { lesson: back.lesson, at: back.point } : null };
+      }
       // The lesson comes back as it was stored, with nothing under way and nothing said.
       ({ shown, savedAt } = stored);
       rule = new Saving<Lesson, Place, number>(inWindow, shown, at, savedAt?.lesson === inWindow ? { at: savedAt.at } : null);
       notice = null;
+    },
+    startNew: (begun, place, at) => {
+      inWindow = begun;
+      shown = null;
+      savedAt = { lesson: begun, at };
+      stored = { shown, savedAt };
+      rule = new Saving<Lesson, Place, number>(begun, null, at, { at });
+      notice = null;
+      if (place !== null) carryOut(rule.on({ is: 'pressed', what: 'save-new', at }), place);
+    },
+    get lesson() {
+      return inWindow;
     },
     get kept() {
       return shown;
@@ -305,6 +350,34 @@ export async function play(
   let openedAt = 0;
   let openedSaved: number | null = null;
   let letGoOf: Place | null = null;
+  /** When the lesson in the window was put there new, with nothing in it: `null` for any other. */
+  let blankSince: number | null = null;
+  /** Whether anything has been done to that lesson since, undone or not. */
+  let changed = false;
+  /** The lessons left behind when a new one was begun over them, the last left last. */
+  let left: Array<ComesBack & { readonly letGoOf: Place | null }> = [];
+  /** Whether the lesson in the window is one that was left and came back to this page: an add-on that takes it up says so. */
+  let cameBack = false;
+  /** The one of them that this page left. It is given up once the lesson in the window has something to keep. */
+  let leftHere: (typeof left)[number] | null = null;
+  /** Whether the browser keeps a copy of the lesson as it is: of one with changes, or in a file on this Mac. One that is saved in an add-on's place is opened from there again. */
+  const copied = (): boolean => {
+    const kept = keptByContract();
+    return !window.saved(point) || (kept !== null && onThisMac(kept));
+  };
+  /** A lesson is in the window as it was left, or a blank one is. */
+  const comeBack = (back: ComesBack & { readonly letGoOf: Place | null }): void => {
+    lesson = back.lesson;
+    point = back.point;
+    floor = point;
+    put = { kept: back.kept, at: clock };
+    openedAt = clock;
+    openedSaved = back.saved && back.kept !== null ? point : null;
+    blankSince = back.blank ? clock : null;
+    changed = false;
+    cameBack = !back.blank;
+    letGoOf = back.letGoOf;
+  };
   /** The notice the contract says is showing, and, for one that a save failed, what it is of. Words on where the lesson is kept are with what they say of it: `says`. */
   let said: {
     text: string;
@@ -332,6 +405,8 @@ export async function play(
     if (said?.slow && said.slow.endedAt === null && !unsaid.includes(said.slow)) unsaid.push(said.slow);
     said = next;
   };
+  /** What is said of each new place a lesson was begun in, by whoever makes it. */
+  const started = new Map<Place, NonNullable<ReturnType<NonNullable<Window['wordsOnStarting']>>>>();
   /** The write that has ended in the step now being played, if one has. */
   let ending: WriteMade | null = null;
   let wrong: string | null = null;
@@ -481,6 +556,12 @@ export async function play(
     if (!worked) tell(inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock } } : { text: message, failed: null });
     window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message, advice }, point);
     write.after = { lesson, kept: keptByContract() };
+    // Begun in a place that is now made: whoever made it says what is so of it, and of the lesson in the window.
+    const words = worked ? started.get(place) : undefined;
+    if (!words) return;
+    if (!inWindow || write.after.kept !== called(place)) tell({ text: words.made('not-kept'), failed: null, says: { notKept: place } });
+    else if (write.point === point) tell({ text: words.made('as-it-stands'), failed: null, says: { kept: place } });
+    else tell({ text: words.made('as-it-was'), failed: null, says: { changedSince: place } });
   };
 
   const put_ = (kept: Place | null): void => {
@@ -492,9 +573,11 @@ export async function play(
   const check = (): void => {
     const kept = keptByContract();
     // P5: where the lesson is kept.
+    if (window.lesson !== lesson) return fail(`Kept: ${window.lesson?.name ?? 'a lesson that was never put there'} is in the window, and ${lesson.name} should be`);
     if (window.kept !== kept) return fail(`P5: the lesson is kept in ${show(window.kept)}, and the contract says ${show(kept)}`);
-    // P5: a lesson that is kept nowhere is not marked as saved. No lesson here is new and untouched, which is the one that may be.
-    if (window.saved(point) && kept === null) return fail('P5: the lesson is marked as saved, and it is kept nowhere');
+    // P5: a lesson that is kept nowhere is not marked as saved, but for a new one that nothing has been done to.
+    if (window.saved(point) && kept === null && !(blankSince === put.at && point === 0)) return fail('P5: the lesson is marked as saved, and it is kept nowhere');
+    if (!window.saved(point) && blankSince === put.at && !changed) return fail('P5: a new lesson that nothing has been done to is marked as changed');
     // P5: marked as saved only when the last write that worked to the place it is kept in was of this lesson as it now is.
     if (window.saved(point) && kept !== null && !heldAsItIs(kept)) return fail(`P5: the lesson is marked as saved, and ${show(kept)} does not hold it as it now is`);
     // P4 and P6: a save that failed is told, with what can be done only while its lesson is in the window, and is told until something makes it untrue.
@@ -532,6 +615,7 @@ export async function play(
       if (under.length > 0) end(under[each.which % under.length]!, each.worked);
     } else if (each.a === 'edit') {
       point += 1;
+      changed = true;
       window.changed?.('edit', point);
     } else if (each.a === 'undo') {
       if (point === floor) return;
@@ -548,6 +632,8 @@ export async function play(
       letGoOf = null;
       // Whatever was said was said of the lesson that has left.
       unsay();
+      blankSince = null;
+      cameBack = false;
       window.open(lesson, kept, openedSaved !== null, point);
     } else if (each.a === 'let-go') {
       // An add-on that is turned off lets go of the lesson if it keeps it, in whichever of its places. If it does not, nothing comes of it.
@@ -562,6 +648,8 @@ export async function play(
     } else if (each.a === 'take-up') {
       if (letGoOf === null || keptByContract() !== null) return;
       put_(letGoOf);
+      const told = cameBack ? (window.wordsOnComingBack?.(letGoOf) ?? null) : null;
+      if (told !== null) tell({ text: told, failed: null, says: { notSavedIn: letGoOf, since: clock } });
       window.takeUp(letGoOf);
       letGoOf = null;
     } else if (each.a === 'dismiss') {
@@ -613,7 +701,7 @@ export async function play(
       }
       window.timePasses?.();
     } else {
-      // Reloaded: what was being written lands or is lost, unknown to the window, and every press not yet made is gone with the page.
+      // Reloaded, or opened again to begin a new lesson: what was being written lands or is lost, unknown to the window, and every press not yet made is gone with the page.
       clock += 1;
       const kept = keptByContract();
       for (const write of writes) {
@@ -630,7 +718,33 @@ export async function play(
       // What is marked as saved comes back as it was stored: it is so of what the window knew, and a write that landed unknown to it is not counted.
       said = null;
       unsaid = [];
-      window.reload(point);
+      leftHere = null;
+      cameBack = false;
+      if (each.a === 'start-new') {
+        if (copied()) {
+          leftHere = { lesson, blank: false, kept, point, saved: window.saved(point), letGoOf };
+          left.push(leftHere);
+        }
+        const place: Place | null = each.kept === 'nowhere' ? null : { made: null, as: `Drive:new ${(news += 1)}` };
+        comeBack({ lesson: newLesson(), blank: true, kept: null, point: 0, saved: true, letGoOf: null });
+        if (place !== null) {
+          clock += 1;
+          presses.push({ n: presses.length + 1, what: 'save-new', lesson, pressedAt: clock, chooses: true, place, knownAt: clock, letGo: false });
+          const words = window.wordsOnStarting?.(place) ?? null;
+          if (words) {
+            started.set(place, words);
+            tell({ text: words.underWay, failed: null, whileThere: true });
+          }
+        }
+        return window.startNew(lesson, place, point);
+      }
+      // Nothing is in the window to keep: the lesson last left comes back, or a blank one if there is none.
+      if (kept !== null || copied()) return window.reload(point, null);
+      const back = left.pop() ?? { lesson: newLesson(), blank: true, kept: null, point: 0, saved: true, letGoOf: null };
+      comeBack(back);
+      const told = back.kept !== null && !onThisMac(back.kept) ? (window.wordsOnComingBack?.(back.kept) ?? null) : null;
+      if (told !== null) said = { text: told, failed: null, says: { notSavedIn: back.kept!, since: clock } };
+      window.reload(point, back);
     }
   };
 
@@ -638,6 +752,8 @@ export async function play(
     ending = null;
     step(each);
     await window.settled?.();
+    // The lesson in the window has something to keep, so the one this page left for it is given up.
+    if (leftHere && copied()) left = left.filter((one) => one !== leftHere);
     unsayIfUntrue();
     check();
     if (wrong) return wrong;

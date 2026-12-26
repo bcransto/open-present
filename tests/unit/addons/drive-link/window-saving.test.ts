@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { contentHash } from '../../../../src/addons/drive-link/drive';
 import type { DriveFile, Fetch } from '../../../../src/addons/drive-link/drive';
 import { keepToken } from '../../../../src/addons/drive-link/kept';
+import type { Given } from '../../../../src/addons/drive-link/given';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
-import { SAVE_AS, WORDS } from '../../../../src/addons/drive-link/telling';
+import { startInDrive } from '../../../../src/addons/drive-link/starting';
+import { SAVE_AS, TRY_AGAIN, WHILE_ON, WORDS } from '../../../../src/addons/drive-link/telling';
+import { fileNameFor } from '../../../../src/model';
+import type { Elsewhere } from '../../../../src/ui/elsewhere';
 import { firstWrongOf, seeds } from '../../saving/runs';
 import { play } from '../../saving/world';
 import type { Place, Step } from '../../saving/world';
@@ -20,6 +24,7 @@ import type { Answer } from './stand-ins';
  */
 
 vi.mock('../../../../src/storage/autosave', async () => ({ Autosave: (await import('../../ui/this-mac')).Autosave }));
+vi.mock('../../../../src/model/blank', async (own) => (await import('../../ui/this-mac')).marked(await own()));
 beforeTheWindowIsPlayed();
 
 /** @param written sends a write to the world, and ends as the world then says */
@@ -38,7 +43,32 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
     return answer(200, { id, name, mimeType, headRevisionId: revision, sha256Checksum: sha256 });
   };
   /** Drive takes a file when the world says the write has ended, and is not reached at all when the world says it failed. */
+  /** The place the file that is next made is to be in the world's own terms, and the files being made, by ID. */
+  let begunIn: ({ as: string } & Place) | null = null;
+  const beingMade = new Map<string, { as: string } & Place>();
   const drive: Fetch = async (url, init) => {
+    if (url.includes('/generateIds?')) {
+      const id = idFor(begunIn!.as);
+      beingMade.set(id, begunIn!);
+      return answer(200, { ids: [id] });
+    }
+    // No folder has a file of the name: what is asked when one has is held by the add-on's own tests.
+    if (new URL(url).searchParams.has('q')) return answer(200, { files: [] });
+    if (init?.method === 'POST') {
+      const { id } = JSON.parse(new TextDecoder().decode(init.body)) as { id: string };
+      return answer(200, {}, { Location: `https://upload.example/${id}` });
+    }
+    const madeAs = beingMade.get(/\/(Drive-[A-Za-z0-9-]+)(\?|$)/.exec(url)![1]!);
+    if (madeAs) {
+      // Asked about when its making was not answered: the world said it failed, so there is none.
+      if (init?.method === undefined) return answer(404);
+      const bytes = init.body as Uint8Array;
+      await written(madeAs, bytes);
+      beingMade.delete(idFor(madeAs.as));
+      driveFile(madeAs.as);
+      driveFiles.get(idFor(madeAs.as))!.sha256 = await contentHash(bytes);
+      return driveSays(madeAs.as);
+    }
     const { key } = driveFiles.get(/\/(Drive-[A-Za-z0-9-]+)(\?|$)/.exec(url)![1]!)!;
     if (init?.method === undefined) return driveSays(key);
     if (init.method === 'PATCH') return answer(200, {}, { Location: `https://upload.example/${idFor(key)}` });
@@ -51,13 +81,16 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
 
   /** The add-on's keeping of a lesson in a Drive file, for the page as it is loaded now. */
   let lessonInDrive!: LessonInDrive;
+  let given!: Given;
+  const placeNamed = (name: string): Elsewhere => ({ name }) as Elsewhere;
   return {
     load: ({ session, keepLesson }) => {
       // Signed in, and answering OK to whatever the add-on asks: what it asks, and when, is held by its own tests.
       const tab = Object.assign(fakeTab(), { confirm: () => true });
       keepToken(tab, 'a-token', 3600);
       const choosing = { chooseLesson: async () => null, chooseFolder: async () => null };
-      lessonInDrive = new LessonInDrive({ session, keepLesson, beginNewLesson: async () => {}, addFileMenuItem: () => () => {}, tab, drive, choosing, stopped: () => false });
+      given = { session, keepLesson, beginNewLesson: async () => {}, addFileMenuItem: () => () => {}, tab, drive, choosing, stopped: () => false };
+      lessonInDrive = new LessonInDrive(given);
     },
     // Each time, the file as Drive now has it: that it is the one place is the add-on's to see to.
     placeCalled: (key) => lessonInDrive.keptIn(driveFile(key)),
@@ -65,6 +98,21 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
     takeUp: () => lessonInDrive.takeUp(),
     letGo: () => lessonInDrive.letGo(),
     wordsOnLettingGo: (key) => WORDS.keptNoLonger(key).text,
+    startNew: (begin, to) => {
+      begunIn = to;
+      const tab = Object.assign(given.tab, { ask: () => to.as });
+      return startInDrive(Object.assign(given, { beginNewLesson: begin, tab }), lessonInDrive, 'a-folder', false);
+    },
+    wordsOnStarting: (as) => ({
+      underWay: `Making “${fileNameFor(as)}” in Google Drive…`,
+      made: (how) => {
+        const place = placeNamed(`${as}.op`);
+        return (how === 'not-kept' ? WORDS.madeNotKept(place) : how === 'as-it-was' ? WORDS.savedAsSent(place) : WORDS.saved(place)).text;
+      },
+      failed: [`“${fileNameFor(as)}” could not be made in Google Drive: Google Drive could not be reached.`, TRY_AGAIN],
+    }),
+    wordsOnComingBack: (key) => WORDS.leftByAnotherWindow(placeNamed(`${key}.op`)).text,
+    sayerGone: () => given.session.noLongerThere(WHILE_ON),
     wordsOfFailure: (key) => [`“${key}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS],
   };
 }
