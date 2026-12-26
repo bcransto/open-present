@@ -218,8 +218,11 @@ export class EpsonPens {
   /**
    * Asks Chrome for the projector, and then for where the displays are.
    * Chrome only allows this from a real click.
+   *
+   * @returns what came of it, or `null` if the pens were stopped meanwhile, as Chrome's list can stay open for as long as the teacher likes
    */
-  async connect(): Promise<Connected> {
+  async connect(): Promise<Connected | null> {
+    const stopped = this.#stopping.signal;
     const usb = hid();
     if (!usb) return 'none';
     let picked: HidDevice[] = [];
@@ -228,9 +231,12 @@ export class EpsonPens {
     } catch {
       // Chrome's list was closed, or it would not show one.
     }
+    if (stopped.aborted) return null;
     for (const device of picked) await this.#open(device);
-    if (this.#opened.size === 0) return 'none';
-    if (!(await this.#ready(true))) return 'no-displays';
+    if (this.#opened.size === 0) return stopped.aborted ? null : 'none';
+    const ready = await this.#ready(true);
+    if (stopped.aborted) return null;
+    if (!ready) return 'no-displays';
     const unknown = this.#chooseDisplay();
     if (unknown) return unknown;
     return this.#opened.size >= 2 ? 'both' : 'one';

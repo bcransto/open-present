@@ -165,7 +165,10 @@ const epsonPens: Addon = ({ session, screen, addFileMenuItem, addSettings, setti
 
   addFileMenuItem({
     label: 'Connect Epson Pens…',
-    run: async () => session.showNotice(CONNECTED[await pens.connect()], NOT_OF_KEEPING, WHILE_ON),
+    run: async () => {
+      const came = await pens.connect();
+      if (came) session.showNotice(CONNECTED[came], NOT_OF_KEEPING, WHILE_ON);
+    },
   });
 
   // A press of the real mouse, trackpad or a finger is the hand's, and draws

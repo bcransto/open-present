@@ -1018,6 +1018,28 @@ test.describe("an Epson projector's pens, as an add-on", () => {
     await expect(ink(page)).toHaveCount(1);
   });
 
+  test('turned off while Chrome’s list of devices is open say nothing, and take up nothing, when it is closed or a pen is picked, though they are on again by then', async ({ page }) => {
+    // Not plugged in as the window opens, so no pen is taken up but by picking it.
+    await openedWith(page, 'projector.unplugged');
+    await page.evaluate(() => {
+      const usb = (navigator as unknown as { hid: { requestDevice(): Promise<unknown[]> } }).hid;
+      const pick = usb.requestDevice;
+      // Chrome's list stays open until the test closes it.
+      usb.requestDevice = () => new Promise((close) => Object.assign(window, { __list: async (picks: boolean) => close(picks ? await pick() : []) }));
+    });
+    for (const [picks, turnOn] of [[false, false], [false, true], [true, false]] as const) {
+      await (await fileMenu(page)).getByRole('menuitem', { name: 'Connect Epson Pens…' }).click();
+      await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn Off Epson Pens' }).click();
+      if (turnOn) await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn On Epson Pens' }).click();
+      await page.evaluate((pick) => (window as unknown as { __list(pick: boolean): Promise<void> }).__list(pick), picks);
+      // Fixed wait (nothing): whatever is said or taken up when the list closes would be by now. What came later than this is passed over.
+      await page.waitForTimeout(200);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      expect(await opened(page)).toBe(false);
+      if (!turnOn) await (await fileMenu(page)).getByRole('menuitem', { name: 'Turn On Epson Pens' }).click();
+    }
+  });
+
   test('leave nothing behind when turned off in the middle of a stroke, or of rubbing out', async ({ page }) => {
     const failed: string[] = [];
     page.on('pageerror', (error) => failed.push(error.message));
