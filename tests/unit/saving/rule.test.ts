@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NOT_OF_KEEPING, Saving } from '../../../src/saving/rule';
 import type { OfKeeping } from '../../../src/saving/rule';
 import { firstWrongOf, seeds } from './runs';
-import { SAID, play } from './world';
+import { SAID, play, ruled } from './world';
 import type { Said, Step } from './world';
 
 /**
@@ -22,6 +22,17 @@ describe('the rule of saving', () => {
   it('keeps its contract through twenty thousand runs of whatever a teacher and the places can do, in any order, from a seed that is new each time', async () => {
     expect(await firstWrongOf(playedFrom, 20_000)).toBeNull();
   }, 30_000 * playedFrom.length);
+
+  // The checking has teeth: with this, a notice that something is not saved yet would stay once it was, and agree with the window in that.
+  it('is found broken by a window whose saves work and leave the lesson marked as changed', async () => {
+    const forgetful: typeof ruled = (...given) => {
+      const window = ruled(...given);
+      let ended = false;
+      const over = <Does extends (...args: never[]) => void>(does: Does, now: boolean) => ({ value: (...args: Parameters<Does>) => ((ended = now), does(...args)) });
+      return Object.create(window, { end: over(window.end, true), open: over(window.open, false), saved: { value: (at: number) => !ended && window.saved(at) } }) as typeof window;
+    };
+    expect(await firstWrongOf([1, 2, 3], 1000, (steps) => play(steps, forgetful))).toMatch(/^P5: the lesson is marked as changed, and .* holds it as it now is/);
+  });
 
   // Each is a run that once went wrong in the app, played here against the rule. They are also found by the random runs.
   const save: Step = { a: 'save' };

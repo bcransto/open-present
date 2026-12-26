@@ -60,8 +60,9 @@
  *     after it. A save that fails leaves the lesson kept where it was. The lesson is called by its name in
  *     the place it is kept in, from when it is kept there and not before. The lesson is marked as saved only
  *     when, as far as this window knows, the last write that worked to the place it is kept in was of this
- *     lesson at the point it is at now. So a lesson that is kept nowhere is not marked as saved, whatever
- *     the place it was in holds. The one exception is a new lesson that nothing has been done to.
+ *     lesson at the point it is at now, or it was opened from there so, and it is then always so marked. So a
+ *     lesson that is kept nowhere is not marked as saved, whatever the place it was in holds. The one
+ *     exception is a new lesson that nothing has been done to, which is.
  *
  * P6. A notice that a save failed is so when it is shown. It is taken away when a save of that lesson to that
  *     place works, when a save of that lesson to any other place, pressed after the notice was shown, works,
