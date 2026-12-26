@@ -158,6 +158,23 @@ test.describe('the address with ?new, in a tab that has a lesson', () => {
     await expect(boxes(page)).toHaveText('The new lesson');
   });
 
+  test('keeps the copy of the lesson that was here for as long as nothing is done in the new one, however long that is, and gives up that copy alone once something is', async ({ context }) => {
+    await leftByAWindow(context, 'Of another window');
+    const page = await open(context, './?new');
+    await addText(page, 200, 150, 'Of this tab');
+    await stored(page, 'Of this tab');
+    answering(page, true);
+    await page.goto('./?new');
+    await expectNewLesson(page);
+    const copies = async (): Promise<string[]> => (await storedCopies(page)).flatMap((copy) => ['Of another window', 'Of this tab', 'The new lesson'].filter((words) => copy.lessonJson.includes(words))).sort();
+    // Fixed wait (nothing): for the app to have stored the new lesson, or for one with nothing in it cleared what it had stored, had that been going to take the last lesson with it. It does so 0.8 seconds after the lesson is begun. One that did so later than this is passed over.
+    await page.waitForTimeout(1500);
+    expect(await copies()).toEqual(['Of another window', 'Of this tab']);
+
+    await addText(page, 200, 150, 'The new lesson');
+    await expect.poll(copies).toEqual(['Of another window', 'The new lesson']);
+  });
+
   test('that is saved in a file asks nothing, and the lesson comes back with its file when the tab is closed and the plain address opened', async ({ context }) => {
     const page = await open(context, './');
     await addText(page, 200, 150, 'Saved words');
