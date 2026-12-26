@@ -2332,7 +2332,7 @@ test.describe('File > Save to Google Drive', () => {
     await expect(notice(page)).toHaveCount(0);
   });
 
-  test('whose folder cannot be asked for is said so only while the add-on is on: turned off, trying again would ask for a file on this Mac', async ({ page }) => {
+  test('whose folder cannot be asked for is still said so once the add-on is off, but not to try again, which would ask for a file on this Mac', async ({ page }) => {
     const asked = questions(page);
     asked.answers.push('Forces');
     await appWithDriveOn(page);
@@ -2341,7 +2341,7 @@ test.describe('File > Save to Google Drive', () => {
     await page.keyboard.press('Meta+s');
     await expect(notice(page)).toHaveText('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.');
     await fileMenu(page, 'Turn Off Google Drive');
-    await expect(notice(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveText(`Google’s window for choosing in Drive could not be fetched. ${SAVE_AS}`);
   });
 
   test('as Save does it, takes in the words still being typed in a text box, and they are in the file made', async ({ page }) => {
