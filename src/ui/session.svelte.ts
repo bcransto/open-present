@@ -1360,11 +1360,14 @@ export class Session implements Workspace {
   }
 
   /**
-   * Chooses what the Shape tool draws next. A kind of shape is also what the
-   * selected shapes become. A polygon, of either sort, is only drawn: nothing becomes one.
+   * Chooses what the Shape tool draws next. With the Select tool in hand a
+   * kind of shape is also what the selected shapes become. With the Shape tool
+   * it is not: what is selected is what was just drawn, and a kind chosen then
+   * is for the next one. A polygon, of either sort, is only drawn: nothing becomes one.
    */
   setShapeToDraw(what: ShapeToDraw): void {
     this.#shapeToDraw = what;
+    if (this.#tool === 'shape') return;
     if (what !== 'polygon' && what !== 'freeform') this.#do(edit.restyleShapes(this.page, this.#selection, { shape: what }));
   }
 

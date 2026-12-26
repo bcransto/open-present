@@ -12,7 +12,7 @@
   // The fill and outline are those of whatever is selected that has them, a
   // shape or a polygon, else of the next one drawn.
   const paint = $derived(session.paint);
-  // A kind is chosen for the next thing drawn, or for a selected shape to become.
+  // A kind is chosen for the next thing drawn with the Shape tool, or with Select for a selected shape to become.
   const showsKind = $derived(session.tool === 'shape' || session.selectedShapes.length > 0);
   // The number of sides is for a polygon about to be drawn.
   const showsSides = $derived(session.tool === 'shape' && session.shapeToDraw === 'polygon');

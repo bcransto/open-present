@@ -8,9 +8,9 @@
   // controls panel they sit in a row. While teaching there is no panel, so
   // they stack in the tool strip instead.
   //
-  // With a shape selected they are what it can become, which is a kind of
-  // shape and never a polygon. So a polygon is offered only while the Shape
-  // tool is in hand, to be drawn.
+  // With the Select tool they are what a selected shape can become, which is
+  // a kind of shape and never a polygon. So a polygon is offered only while
+  // the Shape tool is in hand, to be drawn.
   let { session, compact = false }: { session: Session; compact?: boolean } = $props();
 
   const shown = $derived(session.shapeKindShown);

@@ -198,6 +198,23 @@ test.describe('the Shape tool', () => {
     expect(await drawnAs(line)).toMatchObject({ kind: 'line', fill: 'none', stroke: '#0b6e8f' });
   });
 
+  test('a kind chosen with the Shape tool still in hand is for the next shape, and leaves the one just drawn as it is', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 100], [220, 180]);
+    await kindButton(page, 'Ellipse').click();
+    await expect(kindButton(page, 'Ellipse')).toHaveAttribute('aria-pressed', 'true');
+    expect((await drawnAs(element(page, 'o1'))).kind).toBe('rect');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Add Shape/);
+    await drag(page, [100, 300], [220, 380]);
+    expect((await drawnAs(element(page, 'o2'))).kind).toBe('ellipse');
+    expect((await drawnAs(element(page, 'o1'))).kind).toBe('rect');
+
+    // Its colours are another matter: they are for the shape just drawn, and for the next.
+    await outline(page, 'Red').click();
+    await drag(page, [300, 300], [400, 380]);
+    expect((await Promise.all(['o1', 'o2', 'o3'].map((id) => drawnAs(element(page, id))))).map(({ stroke }) => stroke)).toEqual(['#0b6e8f', '#c0392b', '#c0392b']);
+  });
+
   test('a line runs from where the drag starts to where it ends, even up and to the left', async ({ page }) => {
     await page.keyboard.press('u');
     await kindButton(page, 'Line').click();
