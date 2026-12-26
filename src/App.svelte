@@ -25,6 +25,7 @@
   import { FilesOnThisMac } from './storage/disk';
   import { keepStorage } from './storage/persist';
   import type { StorageKept } from './storage/persist';
+  import { asksForNewLesson, withoutNewLesson } from './ui/address';
   import { Autosaver } from './ui/autosaver';
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
@@ -104,15 +105,26 @@
     void keepStorage(navigator.storage).then((answer) => (storageKept = answer));
     let stopAddons = (): void => {};
     let closed = false;
-    // A window opened for a lesson of its own, as by a link, shows that lesson. Of what other windows left, it takes up only that very lesson.
-    void autosaver.start(lessonsTakenUp()).finally(() => {
+    // A page opened to begin a new lesson, by the app's own address or by an add-on's, begins it in this one way.
+    const openedForNew = { leave: () => autosaver.leave(), openPlainly: () => location.reload() };
+    const wantsNew = asksForNewLesson(location.search);
+    // A window opened for a lesson of its own, as by a link, shows that lesson. Of what other windows left, it
+    // takes up only that very lesson, and one opened to begin a new lesson takes up none.
+    void autosaver.start(wantsNew ? () => false : lessonsTakenUp()).finally(async () => {
       if (closed) return;
+      if (wantsNew) {
+        // Asked once: neither a reload nor Back asks for another.
+        history.replaceState(history.state, '', location.pathname + withoutNewLesson(location.search) + location.hash);
+        await files.beginNewLesson(openedForNew);
+        if (closed) return;
+      }
       stopAddons = startAddons({
         session,
         screen: { onPage, closeMenusOutside },
         showFileMenuItems: (items) => (fileMenuExtras = items),
         storage: () => localStorage,
         keepLesson: () => autosaver.keep(),
+        beginNewLesson: (where) => files.beginNewLesson(openedForNew, where),
         settings: { add: (list) => settings.add(list), value: (setting) => settings.value(setting), offerPlace: (place) => elsewhere.offer(place) },
       });
     });

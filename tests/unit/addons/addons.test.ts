@@ -57,7 +57,7 @@ function app(kept: KeptOnThisMac): { menu: () => string[]; choose: (label: strin
       // Fetching an add-on takes a moment.
       await new Promise((resolve) => setTimeout(resolve));
     },
-    in: { session: {}, screen: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept, keepLesson: async () => true, settings: settings() },
+    in: { session: {}, screen: {}, showFileMenuItems: (shown) => (items = shown), storage: () => kept, keepLesson: async () => true, beginNewLesson: async () => {}, settings: settings() },
   };
 }
 

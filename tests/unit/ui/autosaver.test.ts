@@ -10,7 +10,7 @@ import { measureText } from '../../helpers/editing';
  * The browser's storage, slow: each storing of a copy ends when the test says, so that a second can be asked
  * for while the first is under way. It holds whichever copy ended last, as the browser's does.
  */
-const browser = vi.hoisted(() => ({ storings: [] as Array<{ pages: number; end: () => void; fail: () => void }>, holds: null as number | null }));
+const browser = vi.hoisted(() => ({ storings: [] as Array<{ pages: number; end: () => void; fail: () => void }>, holds: null as number | null, left: [] as Array<number | null> }));
 vi.mock('../../../src/storage/autosave', () => ({
   Autosave: class {
     static async start(): Promise<unknown> {
@@ -22,6 +22,9 @@ vi.mock('../../../src/storage/autosave', () => ({
       return new Promise((done, failed) => browser.storings.push({ pages, end: () => ((browser.holds = pages), done()), fail: () => failed(new Error('The browser’s storage is full.')) }));
     }
     async clear(): Promise<void> {}
+    async leave(): Promise<void> {
+      browser.left.push(browser.holds);
+    }
   },
 }));
 
@@ -41,6 +44,7 @@ async function started(): Promise<{ session: Session; autosaver: Autosaver }> {
 beforeEach(() => {
   browser.storings.length = 0;
   browser.holds = null;
+  browser.left.length = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -103,5 +107,20 @@ describe('the copy of the lesson that the browser stores', () => {
     browser.storings[1]!.end();
     await second;
     expect(browser.holds).toBe(3);
+  });
+
+  // Left before it is stored, the lesson the next window has would be an older one than the teacher last saw.
+  it('is stored as it stands before the lesson is left for another window, after whatever storing is under way', async () => {
+    const { session, autosaver } = await started();
+    void autosaver.flush();
+    await soon();
+    session.duplicatePage();
+    const left = autosaver.leave();
+    browser.storings[0]!.end();
+    await soon();
+    expect([asked(), browser.left]).toEqual([[2, 3], []]);
+    browser.storings[1]!.end();
+    await left;
+    expect(browser.left).toEqual([3]);
   });
 });

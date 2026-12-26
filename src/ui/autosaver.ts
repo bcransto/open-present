@@ -92,6 +92,20 @@ export class Autosaver {
   }
 
   /**
+   * Stores the lesson as it stands and leaves that copy for a window opened plainly, for when a new lesson is
+   * about to take the lesson's place here: `Autosave.leave`. What is stored after this is stored apart from it.
+   */
+  async leave(): Promise<void> {
+    await this.flush();
+    const autosave = this.#autosave;
+    if (!autosave) return;
+    this.#writing = this.#writing.then(() => autosave.leave()).catch((error: unknown) => {
+      console.warn('The last lesson could not be left for another window.', error);
+    });
+    await this.#writing;
+  }
+
+  /**
    * Stores the copy now, and says whether it is there: for when the page is about to be
    * sent somewhere it will come back from, and the lesson must be here when it does.
    */

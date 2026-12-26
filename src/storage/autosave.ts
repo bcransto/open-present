@@ -10,7 +10,9 @@ import type { AssetMap } from '../format';
  * A slot that belongs to a window still open is never touched. A window that
  * was opened for a lesson of its own, as by a link, takes over only a slot
  * that holds that very lesson: any other is left for a window that is opened
- * for nothing else.
+ * for nothing else. A window that was opened to begin a new lesson takes over
+ * none, and one that had a lesson of its own leaves it in its slot, for a
+ * window opened plainly, and goes on in another: see `Autosave.leave`.
  *
  * PDFs are stored once, by their content hash, apart from the slots, so
  * saving a change writes a few kilobytes, not the whole PDF.
@@ -94,48 +96,57 @@ function openDatabase(): Promise<IDBDatabase> {
   return request(opening);
 }
 
-/** Takes a lock and holds it for as long as this window lives. False if another window has it. */
-function holdLock(name: string): Promise<boolean> {
+/** Takes a lock and holds it until what this gives is called, or this window closes. Gives `null` if another window has it. */
+function holdLock(name: string): Promise<(() => void) | null> {
   return new Promise((resolve) => {
     void navigator.locks.request(name, { ifAvailable: true }, (lock) => {
-      resolve(lock !== null);
-      // A promise that never settles keeps the lock until the window closes.
-      return lock ? new Promise<void>(() => {}) : undefined;
+      if (!lock) return resolve(null);
+      return new Promise<void>((letGo) => resolve(letGo));
     });
   });
+}
+
+/** What a window's slot is known by, and what says that the window no longer has it. */
+interface WindowId {
+  id: string;
+  letGo: () => void;
 }
 
 /**
  * This window's id. It is kept in session storage, so it survives a reload
  * and is gone when the window closes. The lock says the window is alive.
  */
-async function claimWindowId(): Promise<{ id: string; afresh: boolean }> {
+async function claimWindowId(): Promise<WindowId & { afresh: boolean }> {
   let id = sessionStorage.getItem(WINDOW_ID_KEY);
   // A window that has an id from before has been here before. One that takes another's copy of an id has not.
   let afresh = id === null;
   for (;;) {
     id ??= crypto.randomUUID();
-    if (await holdLock(WINDOW_LOCK + id)) break;
+    const letGo = await holdLock(WINDOW_LOCK + id);
+    if (letGo) {
+      sessionStorage.setItem(WINDOW_ID_KEY, id);
+      return { id, letGo, afresh };
+    }
     // A duplicated tab starts with a copy of the first one's id. Take another.
     id = null;
     afresh = true;
   }
-  sessionStorage.setItem(WINDOW_ID_KEY, id);
-  return { id, afresh };
 }
 
 export class Autosave {
   readonly #database: IDBDatabase;
-  readonly #windowId: string;
+  #window: WindowId;
+  /** The slot this window left its lesson in, which is given up once this window has another lesson to store: see `leave`. */
+  #left: string | null = null;
   /** Paths of the assets already stored, so each is written once. */
   readonly #storedAssets: Set<string>;
 
   /** The lesson this window should start with, if there is one to bring back. */
   readonly restored: Restored | null;
 
-  private constructor(database: IDBDatabase, windowId: string, storedAssets: Set<string>, restored: Restored | null) {
+  private constructor(database: IDBDatabase, window: WindowId, storedAssets: Set<string>, restored: Restored | null) {
     this.#database = database;
-    this.#windowId = windowId;
+    this.#window = window;
     this.#storedAssets = storedAssets;
     this.restored = restored;
   }
@@ -148,11 +159,11 @@ export class Autosave {
    */
   static async start(adopts: (left: Snapshot, window: WindowOpened) => boolean): Promise<Autosave> {
     const database = await openDatabase();
-    const { id: windowId, afresh } = await claimWindowId();
+    const { afresh, ...window } = await claimWindowId();
 
     // One window at a time decides which abandoned slot it takes. The lock matters: which windows are alive is
     // found out before the slots are read, and a window that started meanwhile must not be taken for one that has gone.
-    const claimed = await navigator.locks.request(ADOPTION_LOCK, () => claimSlot(database, windowId, (left) => adopts(left, { afresh })));
+    const claimed = await navigator.locks.request(ADOPTION_LOCK, () => claimSlot(database, window.id, (left) => adopts(left, { afresh })));
     const snapshot = claimed?.snapshot ?? null;
 
     const assets: AssetMap = new Map();
@@ -165,7 +176,7 @@ export class Autosave {
     }
 
     const stored = await request(database.transaction(ASSETS).objectStore(ASSETS).getAllKeys());
-    return new Autosave(database, windowId, new Set(stored.map(String)), snapshot ? { snapshot, assets, leftByAnother: claimed!.leftByAnother } : null);
+    return new Autosave(database, window, new Set(stored.map(String)), snapshot ? { snapshot, assets, leftByAnother: claimed!.leftByAnother } : null);
   }
 
   /** Stores this window's lesson, replacing what was stored before. */
@@ -185,9 +196,12 @@ export class Autosave {
     }
 
     const record: Snapshot = { ...snapshot, assetPaths: [...assets.keys()], updatedAt: Date.now() };
-    transaction.objectStore(SLOTS).put(record, this.#windowId);
+    transaction.objectStore(SLOTS).put(record, this.#window.id);
+    // Nothing is there to delete if another window has taken the lesson up since: it has it in a slot of its own.
+    if (this.#left !== null) transaction.objectStore(SLOTS).delete(this.#left);
 
     await done;
+    this.#left = null;
     for (const path of added) this.#storedAssets.add(path);
   }
 
@@ -195,8 +209,21 @@ export class Autosave {
   async clear(): Promise<void> {
     const transaction = this.#database.transaction(SLOTS, 'readwrite');
     const done = finished(transaction);
-    transaction.objectStore(SLOTS).delete(this.#windowId);
+    transaction.objectStore(SLOTS).delete(this.#window.id);
     await done;
+  }
+
+  /**
+   * Leaves this window's lesson in its slot, as a window that closes does, and goes on as another window with
+   * nothing stored: for when a new lesson is about to be begun here. A window opened plainly, this one
+   * reloaded among them, then takes the lesson up, until the new one is first stored, which gives it up.
+   */
+  async leave(): Promise<void> {
+    const was = this.#window;
+    sessionStorage.removeItem(WINDOW_ID_KEY);
+    this.#window = await claimWindowId();
+    this.#left = was.id;
+    was.letGo();
   }
 }
 

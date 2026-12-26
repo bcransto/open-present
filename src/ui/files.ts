@@ -3,8 +3,17 @@ import { blankLesson, fileNameFor } from '../model';
 import { DiskError, readFile, writeFile } from '../storage/disk';
 import type { FileOnThisMac, FilesOnThisMac } from '../storage/disk';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
+import type { KeepNew } from './elsewhere';
 import type { Session } from './session.svelte';
 import { NOT_OF_KEEPING } from '../saving/rule';
+
+/** What a page does that was opened to begin a new lesson, and that a File menu's action never needs. */
+export interface OpenedForNew {
+  /** Leaves the lesson in the window, as it stands, where a page opened plainly finds it: `Autosaver.leave`. */
+  leave(): Promise<void>;
+  /** Loads the page again at its address, which asks for nothing by now. */
+  openPlainly(): void;
+}
 
 /**
  * The File menu's actions: new, open, save. Each one tells the teacher, in a
@@ -37,6 +46,43 @@ export class Files {
   newLesson(): void {
     if (!this.mayReplaceLesson()) return;
     this.#session.open(blankLesson());
+  }
+
+  /**
+   * Begins the new lesson that this page was opened to begin: by the app's own address with `?new`, or by an
+   * add-on. It is what `newLesson` does, with the same question, and two things more, since the teacher pressed
+   * nothing in this window: the lesson that was here is left where a page opened plainly brings it back, and
+   * with nothing begun and nothing here, the page is opened plainly, so that the teacher has their last lesson.
+   *
+   * @param where for a lesson that is kept in a place of an add-on's from the first: asks for that place, once
+   *   the lesson here may go. `null` begins nothing. The making of the place is then a save of the new lesson
+   *   to a new place, as the rule of saving has it.
+   */
+  async beginNewLesson(page: OpenedForNew, where?: KeepNew): Promise<void> {
+    const session = this.#session;
+    if (!this.mayReplaceLesson()) return;
+    let agreed = session.revision;
+    /** Asks again if the lesson here was changed after the teacher said it may go. */
+    const stillMay = (): boolean => {
+      session.finishEditing();
+      if (session.revision === agreed) return true;
+      const may = this.mayReplaceLesson();
+      agreed = session.revision;
+      return may;
+    };
+    const place = (await where?.()) ?? null;
+    if (where && !place) {
+      session.finishEditing();
+      if (session.isDirty || session.file || session.elsewhere) return;
+      page.openPlainly();
+      // The page goes, and nothing that waits on this is to be done in it.
+      return new Promise<never>(() => {});
+    }
+    if (!stillMay()) return;
+    await page.leave();
+    if (!stillMay()) return;
+    session.open(blankLesson(), { mode: 'prep' });
+    if (place) session.saveNew(place);
   }
 
   /**

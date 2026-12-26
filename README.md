@@ -1131,6 +1131,30 @@ file. OpenPresent also keeps a copy of the open lesson in Chrome about a second 
 change, and brings it back when the window is reopened, so a crash or a reload loses nothing.
 The library's items are `.op` files too, in the folder chosen for them.
 
+**Starting a new lesson by an address.** The app's address with `?new` on the end,
+`https://bcransto.github.io/open-present/?new`, begins a new lesson: one blank page, kept nowhere,
+so the first Save asks for its name and where, as it does for any new lesson. It is for a bookmark.
+The plain address does what it always has, and brings back the last lesson.
+
+- **It throws nothing away.** The lesson the last window left stays kept, and the plain address
+  still brings it back, for as long as the new lesson has nothing in it to keep. Closing the tab,
+  or reloading it, before anything is done in the new lesson leaves things as they were: the
+  reload shows the last lesson. Once something is done in the new lesson, a reload brings the new
+  one back. The last lesson is still there for another window, if it was left by a window that has
+  closed. If it was in this very tab, the new lesson then takes its place, as with **File > New
+  Lesson**.
+- **In a tab with changes that are not saved,** it asks what **File > New Lesson** asks before it
+  begins, and Cancel leaves the lesson as it was. OK gives the changes up, but they are really gone
+  only once the new lesson has something to keep.
+- **It is asked once.** `?new` is out of the address before anything else is done, so neither a
+  reload nor Back begins another.
+
+What begins a lesson for a page that was opened to begin one is `Files.beginNewLesson`
+(`src/ui/files.ts`), and there is no other: an add-on whose address asks for a new lesson goes
+through it too, saying where the lesson is to be kept, and the lesson is then saved there by the
+rule of saving, as any new lesson is saved to a new place. How the last lesson is left is
+`Autosave.leave` (`src/storage/autosave.ts`).
+
 ## Shortcuts
 
 Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a text box.
@@ -2946,6 +2970,9 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   when it is cropped. They crop with the mouse, and once each with a made-up pen and a made-up finger,
   and go through everything that keeps a crop or drops one. How a crop is rounded, and that it does not
   drift, is held by `tests/unit/model/crop.test.ts`. They measure the page, and have no saved pictures.
+- **New lesson tests**, in `new-lesson.spec.ts`, open the address with `?new` in real windows with
+  the browser's own storage behind them, and close and reload them at each moment to see which
+  lesson comes back. What begins the lesson is held by `tests/unit/ui/new-lesson.test.ts`.
 - **The saved-file test** builds a lesson with the app's own tools, one of everything, saves it,
   and compares the text of the file with a copy kept from when what the app saves was last changed
   on purpose: in phase 3, when how a new text box and a shape are saved was settled. The head of

@@ -12,7 +12,7 @@ import type { Setting, SettingValue } from '../settings';
 import type { PlaceOffered, SettingsPlace } from '../settings/place';
 import { addonsTurnedOn, rememberAddons } from '../storage/remembered';
 import type { KeptOnThisMac } from '../storage/remembered';
-import type { KeptElsewhere } from '../ui/elsewhere';
+import type { KeepNew, KeptElsewhere } from '../ui/elsewhere';
 
 /** An item an add-on puts in a menu. */
 export interface MenuItem {
@@ -71,6 +71,13 @@ export interface Host<S, P> {
    * @returns false if it could not be stored, so that leaving the page would lose it
    */
   keepLesson(): Promise<boolean>;
+  /**
+   * Begins the new lesson this page was opened to begin, for an add-on whose address asked for one, as the
+   * app's own address does (`Files.beginNewLesson`). The teacher is asked first about changes that are not
+   * saved, and then `where`. Its place is made with the new lesson in it, by a save as any other; with `null`
+   * nothing is begun.
+   */
+  beginNewLesson(where: KeepNew): Promise<void>;
 }
 
 /** Starts an add-on. What it gives back stops it again, and leaves nothing of it behind. */
@@ -109,6 +116,8 @@ export interface AddonsIn<S, P> {
   storage: () => KeptOnThisMac;
   /** Stores the window's lesson in the browser now. Resolves to false if it could not be stored. */
   keepLesson(): Promise<boolean>;
+  /** Begins the new lesson this page was opened to begin: `Host.beginNewLesson`. */
+  beginNewLesson(where: KeepNew): Promise<void>;
   settings: SettingsDoor;
 }
 
@@ -173,6 +182,7 @@ export function runAddons<S, P>(app: AddonsIn<S, P>, addons: readonly Listed<S, 
       session: app.session,
       screen: app.screen,
       keepLesson: () => app.keepLesson(),
+      beginNewLesson: (where) => app.beginNewLesson(where),
       addFileMenuItem: (item) => {
         if (!running()) return () => {};
         addon.items.push(item);

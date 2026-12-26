@@ -379,9 +379,13 @@ export class Session implements Workspace {
     this.#press('save-as');
   }
 
-  /** Saves the lesson as new in a place of an add-on's, if one keeps new lessons: `offerToKeepNew`. */
-  saveNew(): void {
-    this.#press('save-new');
+  /**
+   * Saves the lesson as new in a place of an add-on's, if one keeps new lessons: `offerToKeepNew`.
+   *
+   * @param place where, if the teacher has said already: nothing is then asked
+   */
+  saveNew(place?: NewPlace): void {
+    this.#press('save-new', place);
   }
 
   /**
@@ -390,16 +394,21 @@ export class Session implements Workspace {
    * save that waits its turn does not close a box the teacher has begun since. It would close mid-word, and
    * the letters typed next would go to the page as shortcuts.
    */
-  #press(what: 'save' | 'save-as' | 'save-new'): void {
+  #press(what: 'save' | 'save-as' | 'save-new', place?: NewPlace): void {
     this.finishEditing();
     if (this.refusesSaving()) return;
-    this.#carryOut(this.#saving.on({ is: 'pressed', what, at: this.#doc.savePoint }));
+    this.#carryOut(this.#saving.on({ is: 'pressed', what, at: this.#doc.savePoint }), place);
   }
 
-  /** Does what the rule of saving says is to be done. */
-  #carryOut(todo: ToDo<LessonDocument, Place, SavePoint>[]): void {
+  /**
+   * Does what the rule of saving says is to be done.
+   *
+   * @param place where a press is to save, if that is known as it is made: it answers what the rule would have asked
+   */
+  #carryOut(todo: ToDo<LessonDocument, Place, SavePoint>[], place?: NewPlace): void {
     for (const each of todo) {
-      if (each.do === 'ask') this.#ask(each.press, each.how);
+      if (each.do === 'ask' && place) this.#carryOut(this.#saving.on({ is: 'chosen', press: each.press, place, at: this.#doc.savePoint }));
+      else if (each.do === 'ask') this.#ask(each.press, each.how);
       else if (each.do === 'write') void this.#write(each.write, each.place);
       else if (each.do === 'saved') this.#savedIn(each.place as FileOnThisMac | Elsewhere, each.at);
       else if (each.do === 'unsaved') this.#doc.markUnsaved();
