@@ -737,8 +737,8 @@ lesson from Drive turns it on, which is remembered on this Mac, and until then t
 nothing for it. Once on, the menu has **Turn Off Google Drive**. Turned off, it keeps no lesson: a
 lesson from Drive that is in the window is then kept nowhere, so it is marked Edited and Save
 asks where to save it, and a notice says so, and that its file in Drive is as it was last saved;
-its link is taken out of the address, and it is its Drive file's again
-when the add-on is next on. Turning the add-on off undoes no choice the teacher made: a Save As
+its link is taken out of the address, as is that of a lesson still being opened, so that loading the
+page again does not turn the add-on back on; and it is its Drive file's again when the add-on is next on. Turning the add-on off undoes no choice the teacher made: a Save As
 that was under way then still moves the lesson to its file when the file is written. A lesson
 that an add-on keeps says for itself where it is kept, in what the browser stores of it, and only
 the add-on that wrote that reads it. A window opened for an add-on's lesson, as by a link, shows

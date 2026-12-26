@@ -162,16 +162,17 @@ export class LessonInDrive {
   }
 
   /**
-   * For when the add-on is turned off: it keeps the window's lesson no longer, and the address does not name
-   * the file. The lesson still says which file it is, so the add-on takes it up when it is next on.
+   * For when the add-on is turned off: it keeps the window's lesson no longer, and the address names no Drive
+   * file, whether the lesson's or one that was still to be opened: loaded again at such an address, the page
+   * would turn the add-on on. The lesson still says which file it is, so the add-on takes it up when it is next on.
    */
   letGo(): void {
     const open = this.#open();
+    this.#show(null);
     if (!open) return;
     const { session } = this.#given;
     const { name } = session;
     session.leaveElsewhere(open.elsewhere);
-    this.#show(null);
     // The lesson is marked Edited from here, though nothing in it changed. The teacher is told why, and that nothing is lost.
     tell(session, WORDS.keptNoLonger(name));
   }

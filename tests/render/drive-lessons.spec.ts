@@ -2519,6 +2519,21 @@ test.describe('the Google Drive add-on turned off while Drive is answering', () 
     expect(search(page)).toBe('');
   });
 
+  test('as a lesson is opened by its link, stays off when the page is loaded again: the link is out of the address', async ({ page }) => {
+    await appWithDriveOn(page);
+    let goOn!: () => void;
+    const waiting = new Promise<void>((done) => (goOn = done));
+    google.misbehave('about', { held: () => waiting });
+    await page.goto(link(inDrive('Cells.op')));
+    await expect(notice(page)).toHaveText('Opening the lesson from Google Drive…');
+    await fileMenu(page, 'Turn Off Google Drive');
+    expect(search(page)).toBe('');
+    goOn();
+    await page.reload();
+    await expect(lessonName(page)).toHaveText('Untitled Lesson');
+    expect(await fileMenuHas(page, 'Save to Google Drive…')).toBe(false);
+  });
+
   test('as a lesson is made in Drive, does not take the window’s lesson for that file when the answer comes', async ({ page }) => {
     standIn.choose = () => science;
     const asked = questions(page);

@@ -444,10 +444,11 @@ describe('the add-on turned off with a Drive file’s lesson in the window', () 
     expect(again.file).toEqual(FILE);
   });
 
-  it('does nothing to a lesson that is no Drive file’s', () => {
+  // A page loaded again at a Drive file's link turns the add-on on.
+  it('does nothing to a lesson that is no Drive file’s, and takes the link of one that was to be opened out of the address, and nothing else', () => {
     const { all, lesson } = kept();
     all.session.elsewhere = null;
-    all.tab.at.search = '?other=1';
+    all.tab.at.search = '?other=1&drive_id=file-9';
     lesson.letGo();
     expect(all.tab.at.search).toBe('?other=1');
     expect(all.session.notices).toEqual([]);
