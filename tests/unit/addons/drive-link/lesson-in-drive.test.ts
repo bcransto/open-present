@@ -489,11 +489,10 @@ describe('the add-on turned off while a lesson is saved to its Drive file', () =
   });
 
   // Storing is for a trip to Google that is not to be made, and can take seconds in a browser whose storage does not answer.
-  it('is told so at once, with the lesson not stored for a trip first', async () => {
+  it('is told so with the lesson not stored for a trip first', async () => {
     const { all, save } = offAt(1, answer(401));
-    all.keepLesson = () => new Promise<boolean>(() => {});
-    const told = refused(save());
-    expect(await Promise.race([told, new Promise((later) => setTimeout(() => later('still waiting'), 50))])).toBe(OFF);
+    expect(await refused(save())).toBe(OFF);
+    expect(all.held).toBe(0);
   });
 
   // What it is told while the add-on is on names items of the File menu that have gone with it.
