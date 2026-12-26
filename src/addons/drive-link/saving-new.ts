@@ -11,6 +11,7 @@ import type { createOnce } from './drive';
 import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
+import type { FolderNamed } from './link';
 import { SAVE_AS, WORDS, madeNotKept, sayOfDrive, saySaved, tell } from './telling';
 
 /** How long, in milliseconds, Drive is given to say whether a folder has a file of a name, before the file is made without knowing. */
@@ -19,9 +20,8 @@ const LOOKED_WITHIN = 5000;
 /** Asked before a second file of one name is made in a folder, whichever way it came to be made. */
 const SAME_NAME = 'This folder already has a lesson of that name. Make another?';
 
-/** A folder in Drive. It has no name here when Drive itself chose it, as with New > OpenPresent: Drive gives its ID alone. */
-interface Folder {
-  id: string;
+/** A folder in Drive. It has no name here when Drive itself chose it, as with New > OpenPresent: Drive gives its ID, and at times its key. */
+interface Folder extends FolderNamed {
   name?: string;
 }
 
@@ -41,7 +41,7 @@ export function askName(given: Given, question: string, offered: string): string
  * that could not be saved would.
  */
 export async function mayMake(given: Given, name: string, folder: Folder, token: string): Promise<boolean> {
-  const looked = await Promise.race([hasFile(name, folder.id, token, given.drive), new Promise<null>((tooLate) => setTimeout(() => tooLate(null), LOOKED_WITHIN))]);
+  const looked = await Promise.race([hasFile(name, folder, token, given.drive), new Promise<null>((tooLate) => setTimeout(() => tooLate(null), LOOKED_WITHIN))]);
   if (given.stopped()) return false;
   return !(looked?.kind === 'looked' && looked.has) || given.tab.confirm(SAME_NAME);
 }

@@ -48,12 +48,14 @@ describe('what Google Drive opens the app with', () => {
 
   it('says when a new lesson is asked for', () => {
     // As Google's guide to an app's New has it: https://developers.google.com/workspace/drive/api/guides/integrate-create
-    expect(askedFor(fromDrive({ action: 'create', folderId: '0ADK06pfg', folderResourceKey: 'a-key', userId: '1234' }))).toEqual({ kind: 'new', folder: '0ADK06pfg', account: '1234' });
-    expect(askedFor(fromDrive({ action: 'create', folderId: 'f' }))).toEqual({ kind: 'new', folder: 'f' });
+    expect(askedFor(fromDrive({ action: 'create', folderId: '0ADK06pfg', folderResourceKey: 'a-key', userId: '1234' }))).toEqual({ kind: 'new', folder: { id: '0ADK06pfg', key: 'a-key' }, account: '1234' });
+    expect(askedFor(fromDrive({ action: 'create', folderId: 'f' }))).toEqual({ kind: 'new', folder: { id: 'f' } });
+    // An empty key is none, and so is what could not be put in a request.
+    for (const folderResourceKey of ['', 'a\nkey', 7]) expect(askedFor(fromDrive({ action: 'create', folderId: 'f', folderResourceKey }))).toEqual({ kind: 'new', folder: { id: 'f' } });
   });
 
   it('asks for a new lesson at the top of My Drive when it names no folder, and for nothing when what it names can be no folder', () => {
-    expect(askedFor(fromDrive({ action: 'create', userId: '1234' }))).toEqual({ kind: 'new', folder: 'root', account: '1234' });
+    expect(askedFor(fromDrive({ action: 'create', userId: '1234' }))).toEqual({ kind: 'new', folder: { id: 'root' }, account: '1234' });
     for (const folderId of ['', "f' or name != '", 'a/b', 7, {}]) expect(askedFor(fromDrive({ action: 'create', folderId, userId: '1234' })), String(folderId)).toEqual({ kind: 'not-understood' });
   });
 

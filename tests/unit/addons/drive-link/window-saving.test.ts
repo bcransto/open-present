@@ -101,7 +101,7 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
     startNew: (begin, to) => {
       begunIn = to;
       const tab = Object.assign(given.tab, { ask: () => to.as });
-      return startInDrive(Object.assign(given, { beginNewLesson: begin, tab }), lessonInDrive, 'a-folder', false);
+      return startInDrive(Object.assign(given, { beginNewLesson: begin, tab }), lessonInDrive, { id: 'a-folder' }, false);
     },
     wordsOnStarting: (as) => ({
       underWay: `Making “${fileNameFor(as)}” in Google Drive…`,

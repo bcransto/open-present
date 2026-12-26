@@ -12,6 +12,7 @@ import { createOnce } from './drive';
 import type { Given } from './given';
 import { forgetToken, keptToken, newIn } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
+import type { FolderNamed } from './link';
 import { askName, mayMake, newPlace } from './saving-new';
 import { SAVE_AS, TRY_AGAIN } from './telling';
 
@@ -19,20 +20,20 @@ import { SAVE_AS, TRY_AGAIN } from './telling';
  * Begins a new lesson in a folder in Drive, signing in first if need be: the page then goes to Google, with a
  * lesson that has changes stored first, and this is done when it is back.
  *
- * @param folder the folder's ID, as Drive gave it
+ * @param folder the folder, as Drive named it
  * @param justSignedIn whether the page is just back from Google, which it is then not sent to again
  */
-export async function startInDrive(given: Given, lesson: LessonInDrive, folder: string, justSignedIn: boolean): Promise<void> {
+export async function startInDrive(given: Given, lesson: LessonInDrive, folder: FolderNamed, justSignedIn: boolean): Promise<void> {
   const { session, tab, drive } = given;
   const token = keptToken(tab);
   if (!token) return void (await lesson.signInThen(newIn(folder)));
 
   await given.beginNewLesson(async () => {
     const name = askName(given, 'Name the new lesson:', blankLesson().lesson.title);
-    if (name === null || !(await mayMake(given, name, { id: folder }, token))) return null;
+    if (name === null || !(await mayMake(given, name, folder, token))) return null;
     return newPlace(given, lesson, {
       name,
-      folder: { id: folder },
+      folder,
       underWay: `Making “${name}” in Google Drive…`,
       make: (bytes) => createOnce(name, folder, bytes, token, drive),
       signIn: async () => {

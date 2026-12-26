@@ -262,6 +262,9 @@ export class FakeGoogle {
     return this.asked.filter((each) => each.route === route).length;
   }
 
+  /** The key Drive gives with a folder, by the folder's id, and then takes no request that names the folder without. */
+  readonly resourceKeys = new Map<string, string>();
+
   /** Makes a folder. Its id is any that Drive might give, unless one is asked for: Drive's ids can begin with a dash. */
   folder(name: string, options: { parents?: string[]; visible?: boolean; trashed?: boolean; driveId?: string; id?: string } = {}): string {
     const made: FakeFile = {
@@ -440,6 +443,11 @@ export class FakeGoogle {
   }
 
   private work(route: Route, method: string, url: URL, request: IncomingMessage, body: Uint8Array, notYet: boolean): { status: number; headers: Record<string, string>; body: Uint8Array } {
+    /** Whether a request that names a folder came with the folder's key, if it has one: https://developers.google.com/workspace/drive/api/guides/resource-keys */
+    const keyGiven = (folder: string): boolean => {
+      const key = this.resourceKeys.get(folder);
+      return key === undefined || String(request.headers['x-goog-drive-resource-keys'] ?? '').split(',').includes(`${folder}/${key}`);
+    };
     const json = (status: number, value: unknown, headers: Record<string, string> = {}) => ({ status, headers: { 'content-type': 'application/json', ...headers }, body: new TextEncoder().encode(JSON.stringify(value)) });
     const failed = (status: number, reason: string) => json(status, { error: { code: status, message: `Drive said ${reason}.`, errors: [{ reason, message: `Drive said ${reason}.` }] } });
     // A file in a shared drive is answered for only to a request that says it can take one.
@@ -485,6 +493,7 @@ export class FakeGoogle {
         // The teacher's own files the app set a property on for itself, or of a name, as the app's settings are looked for.
         const kept = /^\(appProperties has \{ key='([^']+)' and value='([^']+)' \} or name = '([^']+)'\) and 'me' in owners and trashed = false$/.exec(q);
         if (!parent && !kept) return failed(400, 'invalidQuery');
+        if (parent && !keyGiven(parent)) return failed(404, 'notFound');
         // A file in a shared drive is the drive's, and no one's own.
         const asked = (file: FakeFile): boolean =>
           parent ? file.parents.includes(parent) && (called === undefined || (file.name === called && (!file.driveId || everywhere))) : (file.appProperties?.[kept![1]!] === kept![2] || file.name === kept![3]) && !file.owner && !file.driveId;
@@ -565,7 +574,7 @@ export class FakeGoogle {
           }
           const parents = meta.parents ?? ['root'];
           // Under drive.file, a file is made only in a folder the app may see.
-          if (parents.some((parent) => parent !== 'root' && !seen(parent))) return failed(404, 'notFound');
+          if (parents.some((parent) => parent !== 'root' && !(seen(parent) && keyGiven(parent)))) return failed(404, 'notFound');
           session.name = meta.name ?? 'Untitled';
           session.parents = parents;
         }

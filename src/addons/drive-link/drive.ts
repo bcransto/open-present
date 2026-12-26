@@ -8,6 +8,8 @@
  * It is given `fetch`, so the unit tests can give it a Drive of their own.
  */
 
+import type { FolderNamed } from './link';
+
 export const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 /** What Drive is asked for to tell one saving of a file from the next, as `revisionIn` reads it. */
@@ -175,7 +177,7 @@ export function replace(
  * none, the file and what it is called are sent together in the one asking.
  *
  * @param folderId the folder's ID, as the teacher chose it, or `root` for the top of My Drive
- * @param as what kind of file it is, a lesson unless it says, what the app sets on it for itself alone, to find it by, and the ID it is to have, one Drive gave out for that
+ * @param as what kind of file it is, a lesson unless it says, what the app sets on it for itself alone, to find it by, the ID it is to have, one Drive gave out for that, and the folder's key, if Drive gave one with it
  * @returns the file as Drive knows it
  */
 export function create(
@@ -184,9 +186,10 @@ export function create(
   bytes: Uint8Array,
   token: string,
   fetch: Fetch,
-  as: { mimeType: string; appProperties?: Record<string, string>; id?: string } = { mimeType: LESSON_TYPE },
+  as: { mimeType: string; appProperties?: Record<string, string>; id?: string; folderKey?: string } = { mimeType: LESSON_TYPE },
 ): Promise<{ kind: 'saved'; file: DriveFile } | Refusal> {
   const type = as.mimeType;
+  const naming = keyFor({ id: folderId, key: as.folderKey });
   return orRefusal(async () => {
     const to = `${UPLOAD}?supportsAllDrives=true&fields=${FIELDS}`;
     const called = new TextEncoder().encode(JSON.stringify({
@@ -199,7 +202,7 @@ export function create(
       }));
     const start = await ask(`${to}&uploadType=resumable`, token, fetch, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(bytes.byteLength) },
+      headers: { ...naming, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(bytes.byteLength) },
       body: called,
     });
     const where = start.headers.get('Location');
@@ -211,7 +214,7 @@ export function create(
           fetch,
           {
             method: 'POST',
-            headers: { 'Content-Type': `multipart/related; boundary=${BOUNDARY}` },
+            headers: { ...naming, 'Content-Type': `multipart/related; boundary=${BOUNDARY}` },
             body: joined(
               new TextEncoder().encode(`--${BOUNDARY}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`),
               called,
@@ -234,10 +237,10 @@ export function create(
  *
  * @returns as `create` does, or `not-known` when Drive would not say whether the file was made
  */
-export async function createOnce(name: string, folderId: string, bytes: Uint8Array, token: string, fetch: Fetch): Promise<{ kind: 'saved'; file: DriveFile } | Refusal | { kind: 'not-known' }> {
+export async function createOnce(name: string, folder: FolderNamed, bytes: Uint8Array, token: string, fetch: Fetch): Promise<{ kind: 'saved'; file: DriveFile } | Refusal | { kind: 'not-known' }> {
   const given = await orRefusal(async () => ({ kind: 'id' as const, id: idIn(saidIn(await ask(`${FILES}/generateIds?count=1&space=drive&type=files`, token, fetch))) }));
   if (given.kind !== 'id') return given;
-  const made = await create(name, folderId, bytes, token, fetch, { mimeType: LESSON_TYPE, id: given.id });
+  const made = await create(name, folder.id, bytes, token, fetch, { mimeType: LESSON_TYPE, id: given.id, folderKey: folder.key });
   if (made.kind !== 'failed') return made;
   const there = await about(given.id, token, fetch);
   if (there.kind === 'file') return { kind: 'saved', file: there.file };
@@ -252,14 +255,20 @@ function idIn(body: unknown): string {
 }
 
 /**
+ * What a request that names a folder carries where Drive gave a key with the folder: without it Drive may say
+ * there is no such folder. It is as Google's guide has it: https://developers.google.com/workspace/drive/api/guides/resource-keys.
+ */
+const keyFor = ({ id, key }: FolderNamed): Record<string, string> => (key === undefined ? {} : { 'X-Goog-Drive-Resource-Keys': `${id}/${key}` });
+
+/**
  * Whether a folder has a file of this name, among those the app may see: the ones made or opened with it. Drive
  * keeps two files of one name in one folder without a word, so it is for whoever makes one to ask.
  */
-export function hasFile(name: string, folderId: string, token: string, fetch: Fetch): Promise<{ kind: 'looked'; has: boolean } | Refusal> {
+export function hasFile(name: string, folder: FolderNamed, token: string, fetch: Fetch): Promise<{ kind: 'looked'; has: boolean } | Refusal> {
   const quoted = name.replace(/[\\']/g, '\\$&');
-  const query = new URLSearchParams({ q: `'${folderId}' in parents and name = '${quoted}' and trashed = false`, fields: 'files(id)', pageSize: '1', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+  const query = new URLSearchParams({ q: `'${folder.id}' in parents and name = '${quoted}' and trashed = false`, fields: 'files(id)', pageSize: '1', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
   return orRefusal(async () => {
-    const listed = saidIn(await ask(`${FILES}?${query}`, token, fetch)) as { files?: unknown } | null;
+    const listed = saidIn(await ask(`${FILES}?${query}`, token, fetch, { headers: keyFor(folder) })) as { files?: unknown } | null;
     return { kind: 'looked', has: Array.isArray(listed?.files) && listed.files.length > 0 };
   });
 }

@@ -38,7 +38,7 @@ const NAME = 'Name the new lesson:';
 const SAME_NAME = 'This folder already has a lesson of that name. Make another?';
 
 /** The address Drive opens the app with. */
-const newIn = (folderId: string): string => `./?state=${encodeURIComponent(JSON.stringify({ action: 'create', folderId, folderResourceKey: '', userId: '108' }))}`;
+const newIn = (folderId: string): string => `./?state=${encodeURIComponent(JSON.stringify({ action: 'create', folderId, folderResourceKey: google.resourceKeys.get(folderId) ?? '', userId: '108' }))}`;
 const notice = (page: Page) => page.getByRole('alert').locator('span');
 const search = (page: Page): string => new URL(page.url()).search;
 const lessons = (): FakeFile[] => [...google.files.values()].filter((file) => file.name.endsWith('.op'));
@@ -97,6 +97,18 @@ test.describe('New > OpenPresent in Google Drive', () => {
     await expect(lessonState(page)).toHaveCount(0);
     expect(asked).toEqual([NAME]);
     expect(lessons()).toHaveLength(1);
+  });
+
+  test('in a folder that Drive gives a key for sends the key with each request that names the folder, after the trip to Google too', async ({ page }) => {
+    google.resourceKeys.set(science, '0-a_Key');
+    google.file('Plants.op', new Uint8Array([1]), { parent: science });
+    const asked = questions(page, 'Plants', true);
+    await page.goto(newIn(science));
+    await expect(notice(page)).toHaveText('“Plants.op” is saved in Google Drive.');
+    // The folder was looked in, and the file was made there.
+    expect(asked).toEqual([NAME, SAME_NAME]);
+    expect(google.named('Plants.op', science)).toHaveLength(2);
+    expect(standIn.signIns).toHaveLength(1);
   });
 
   test('offers Untitled Lesson as the name, and OK takes it', async ({ page }) => {

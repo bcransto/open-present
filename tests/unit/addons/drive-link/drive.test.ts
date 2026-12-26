@@ -136,27 +136,45 @@ describe('making a new file once, whatever becomes of Drive’s answer', () => {
   it('sends nothing to be made when Drive gives no ID to make it with', async () => {
     for (const said of [answer(200, {}), answer(200, { ids: [] }), answer(403, { error: { message: 'No.' } })]) {
       const drive = driveSaying(said);
-      expect(await createOnce('Cells.op', 'folder-1', BYTES, 'token', drive.fetch)).toMatchObject({ kind: 'failed' });
+      expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', drive.fetch)).toMatchObject({ kind: 'failed' });
       expect(drive.asked).toHaveLength(1);
     }
   });
 
   it('that was not answered was not made if Drive has no file of the ID, and is not known if Drive does not say', async () => {
     const lost = [answer(200, { ids: ['new-id'] }), new Error('lost')];
-    expect(await createOnce('Cells.op', 'folder-1', BYTES, 'token', driveSaying(...lost, answer(404)).fetch)).toEqual({ kind: 'failed', message: 'Google Drive could not be reached.' });
-    expect(await createOnce('Cells.op', 'folder-1', BYTES, 'token', driveSaying(...lost, answer(500)).fetch)).toEqual({ kind: 'not-known' });
-    expect(await createOnce('Cells.op', 'folder-1', BYTES, 'token', driveSaying(...lost, answer(401)).fetch)).toEqual({ kind: 'not-known' });
+    expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(...lost, answer(404)).fetch)).toEqual({ kind: 'failed', message: 'Google Drive could not be reached.' });
+    expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(...lost, answer(500)).fetch)).toEqual({ kind: 'not-known' });
+    expect(await createOnce('Cells.op', { id: 'folder-1' }, BYTES, 'token', driveSaying(...lost, answer(401)).fetch)).toEqual({ kind: 'not-known' });
   });
 });
 
 describe('looking for a file of a name in a folder', () => {
   it('asks for that name in that folder, in a shared drive too, with what would end the name in the asking written so that it does not', async () => {
     const drive = driveSaying(answer(200, { files: [{ id: 'file-1' }] }), answer(200, { files: [] }));
-    expect(await hasFile("Newton's \\ laws.op", 'folder-1', 'token', drive.fetch)).toEqual({ kind: 'looked', has: true });
-    expect(await hasFile('Cells.op', 'root', 'token', drive.fetch)).toEqual({ kind: 'looked', has: false });
+    expect(await hasFile("Newton's \\ laws.op", { id: 'folder-1' }, 'token', drive.fetch)).toEqual({ kind: 'looked', has: true });
+    expect(await hasFile('Cells.op', { id: 'root' }, 'token', drive.fetch)).toEqual({ kind: 'looked', has: false });
     const asked = drive.asked.map((each) => new URL(each.url).searchParams);
     expect(asked.map((query) => query.get('q'))).toEqual(["'folder-1' in parents and name = 'Newton\\'s \\\\ laws.op' and trashed = false", "'root' in parents and name = 'Cells.op' and trashed = false"]);
     expect([asked[0]!.get('supportsAllDrives'), asked[0]!.get('includeItemsFromAllDrives')]).toEqual(['true', 'true']);
+  });
+});
+
+describe('a folder that Drive gave a key with', () => {
+  it('has its key sent with each request that names it, however the file is sent, and with no other', async () => {
+    const folder = { id: 'folder-1', key: '0-a_Key' };
+    const file = answer(200, { id: 'new-id', name: 'Cells.op' });
+    const keysSent = async (...answers: Answer[]): Promise<unknown[]> => {
+      const drive = driveSaying(...answers);
+      await createOnce('Cells.op', folder, BYTES, 'token', drive.fetch);
+      return drive.asked.map((each) => each.headers['X-Goog-Drive-Resource-Keys']);
+    };
+    const ids = answer(200, { ids: ['new-id'] });
+    expect(await keysSent(ids, answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), file)).toEqual([undefined, 'folder-1/0-a_Key', undefined]);
+    expect(await keysSent(ids, answer(200, {}), file)).toEqual([undefined, 'folder-1/0-a_Key', 'folder-1/0-a_Key']);
+    const looked = driveSaying(answer(200, { files: [] }));
+    await hasFile('Cells.op', folder, 'token', looked.fetch);
+    expect(looked.asked[0]!.headers['X-Goog-Drive-Resource-Keys']).toBe('folder-1/0-a_Key');
   });
 });
 

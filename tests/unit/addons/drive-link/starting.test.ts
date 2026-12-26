@@ -16,6 +16,8 @@ const file = { id: 'new-id', name: 'Plants.op', mimeType: 'application/octet-str
 const ids = (): Answer => answer(200, { ids: ['new-id'] });
 const where = (): Answer => answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' });
 
+const FOLDER = { id: 'folder-1' };
+
 interface Started {
   all: FakeGiven;
   asked: Asked[];
@@ -30,7 +32,7 @@ function signedIn(answers: (Answer | Error)[], has = false): Started {
   keepToken(all.tab, 'a-token', 3600);
   all.tab.answers.push('Plants');
   const lesson = new LessonInDrive(all);
-  return { all, asked: drive.asked, start: async (justSignedIn = false) => (await startInDrive(all, lesson, 'folder-1', justSignedIn), all.session.saving) };
+  return { all, asked: drive.asked, start: async (justSignedIn = false) => (await startInDrive(all, lesson, FOLDER, justSignedIn), all.session.saving) };
 }
 
 describe('a new lesson begun from Google Drive', () => {
@@ -63,14 +65,14 @@ describe('a new lesson begun from Google Drive', () => {
     all.tab.holds.clear();
     await start();
     expect([all.tab.left.length, all.tab.questions, all.begun]).toEqual([1, [], []]);
-    expect(folderToStartIn(takeThen(all.tab))).toBe('folder-1');
+    expect(folderToStartIn(takeThen(all.tab))).toEqual(FOLDER);
   });
 
   it('whose sign-in has run out by then goes to Google to begin again; with something done in it meanwhile, it is kept, to be saved when the page is back', async () => {
     const untouched = signedIn([answer(401)]);
     void untouched.start();
     await vi.waitFor(() => expect(untouched.all.tab.left).toHaveLength(1));
-    expect(folderToStartIn(takeThen(untouched.all.tab))).toBe('folder-1');
+    expect(folderToStartIn(takeThen(untouched.all.tab))).toEqual(FOLDER);
 
     const touched = signedIn([answer(401)]);
     const { showNotice } = touched.all.session;
@@ -136,11 +138,13 @@ describe('a new lesson begun from Google Drive', () => {
 describe('the folder a new lesson is to be begun in, kept for the page that comes back from Google', () => {
   it('is read back only as a folder’s ID, and is no folder for anything else that was asked for', () => {
     const { all } = signedIn([]);
-    keepThen(all.tab, newIn('folder-1'));
-    expect(folderToStartIn(takeThen(all.tab))).toBe('folder-1');
+    keepThen(all.tab, newIn(FOLDER));
+    expect(folderToStartIn(takeThen(all.tab))).toEqual(FOLDER);
     expect(takeThen(all.tab)).toBeNull();
-    keepThen(all.tab, newIn("x' or '"));
+    keepThen(all.tab, newIn({ id: "x' or '" }));
     expect(folderToStartIn(takeThen(all.tab))).toBeNull();
+    keepThen(all.tab, newIn({ id: 'folder-1', key: '0-a_Key' }));
+    expect(folderToStartIn(takeThen(all.tab))).toEqual({ id: 'folder-1', key: '0-a_Key' });
     expect(folderToStartIn('save')).toBeNull();
     expect(folderToStartIn(null)).toBeNull();
   });

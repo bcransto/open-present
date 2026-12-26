@@ -145,7 +145,8 @@ export async function throughFakeGoogle(context: BrowserContext, google: FakeGoo
     const cors = {
       'access-control-allow-origin': origin,
       'access-control-allow-methods': 'DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT',
-      'access-control-allow-headers': 'authorization,content-type,x-upload-content-type,x-upload-content-length',
+      // That a page may send a folder's resource key is taken from Google's guide to making files, which says to: no guide speaks of browsers.
+      'access-control-allow-headers': 'authorization,content-type,x-upload-content-type,x-upload-content-length,x-goog-drive-resource-keys',
       'access-control-expose-headers': 'date,location',
     };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });

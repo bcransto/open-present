@@ -1048,9 +1048,10 @@ the address holds a `state` with `action`, `folderId`, `folderResourceKey` and `
 not known until it is tried on real Google. Whether the app, which may use only the files opened or
 made with it (`drive.file`), may make a file in the folder Drive names: no guide says, and if it may
 not, the teacher is told to choose the folder in Google's window. What Drive sends when the teacher
-is in no folder: with no `folderId` the file is made at the top of My Drive. And whether a folder
-that Drive gives a `folderResourceKey` for needs it sent back, as Google's guide says to do: it is
-not sent, and such a folder may be refused.
+is in no folder: with no `folderId` the file is made at the top of My Drive. And whether a browser
+may send the key of a folder that Drive gives a `folderResourceKey` for. It is sent back as
+[Google's guide](https://developers.google.com/workspace/drive/api/guides/resource-keys) says to, with
+the two requests that name the folder, and the guide does not speak of browsers.
 
 To take the add-on out, delete
 `src/addons/drive-link/`, and in `src/addons/index.ts` its entry in `ADDONS` and the line that
