@@ -133,7 +133,7 @@ export function fakeLesson(): FakeLesson {
   const failed = (error: unknown): void => {
     if (!(error instanceof ElsewhereError)) throw error;
     lesson.notices.push(error.advice && !lesson.movedOn ? `${error.message} ${error.advice}` : error.message);
-    lesson.noticesAbout.push(null);
+    lesson.noticesAbout.push(error.of ?? null);
     lesson.noticesBy.push(error.by ?? null);
   };
   const lesson: FakeLesson = {
