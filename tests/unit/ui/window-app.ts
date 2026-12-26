@@ -209,8 +209,12 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
      * The page is loaded again, with no warning: nothing is stored as it goes. The lesson comes back from the
      * browser's storage as it was last stored there, with a handle to its file that is not the one the window
      * had. An add-on that is on takes the lesson up again, as it starts, if the lesson says it is that add-on's.
+     *
+     * The add-on starts whatever is expected to come of it. It is the lesson that says whose it is, so a lesson
+     * that wrongly says it is kept somewhere is taken up there, and its next save is to another lesson's place.
      */
     const reload = async (back: ComesBack | null): Promise<void> => {
+      pageGoes();
       const was = { lessonFile: { lesson: session.lesson, assets: session.assets }, elsewhere: session.elsewhere };
       if (back?.blank) blank.mark = mark(back.lesson);
       // The address names an add-on's lesson while it is in the window, and the page is then opened for that.
@@ -218,19 +222,23 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       if (browser.stored === null) {
         // Nothing is stored of a lesson that is saved and in no file on this Mac: one an add-on keeps, which opens it again, as it is kept.
         if (was.elsewhere) session.open(was.lessonFile, { elsewhere: placeCalled(keyOf(was.elsewhere)), readOnly: false });
-      } else if (was.elsewhere || back?.kept) takeUp();
+      } else addonStarts();
     };
     /**
      * The page is opened again to begin a new lesson, by the app's address or by an add-on's: `App.svelte`. An
-     * add-on starts before it begins one, and so has taken up the lesson that is then left.
+     * add-on starts before it begins one, and so has taken up the lesson that is then left. For the app's own
+     * address the add-ons start once the lesson has begun.
      */
     const startNew = async (lesson: Lesson, to: Place | null): Promise<void> => {
-      const wasElsewhere = session.elsewhere !== null;
+      pageGoes();
       await load(false);
-      if (to !== null && wasElsewhere) takeUp();
+      if (to !== null) addonStarts();
       blank.mark = mark(lesson);
       const page = { leave: () => autosaver.leave(), openPlainly: () => { throw new Error('A new lesson was to be begun, and was not.'); } };
-      if (to === null) return files.beginNewLesson(page);
+      if (to === null) {
+        await files.beginNewLesson(page);
+        return addonStarts();
+      }
       const begin = (where: KeepNew): Promise<void> => files.beginNewLesson(page, where);
       return own ? own.startNew(begin, to as { as: string } & Place) : begin(async () => newPlace(to));
     };
@@ -238,6 +246,17 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
     const takeUp = (): void => {
       if (own) return own.takeUp();
       if (session.keptElsewhere && !session.file && !session.elsewhere) session.keepElsewhere(placeCalled(session.keptElsewhere.where as string));
+    };
+    /** The lessons that the add-on was turned off under, and has not taken up since: it is off while one of them is in the window. */
+    const letGoOf = new Set<Lesson>();
+    const lessonHere = (): Lesson | null => lessons.get(session.lesson.pages[0]!.id)?.lesson ?? null;
+    /** The page is about to go. A lesson that was let go and has since been saved in a place of the add-on's is one it keeps again. */
+    const pageGoes = (): void => {
+      if (session.elsewhere) letGoOf.delete(lessonHere()!);
+    };
+    /** The page has loaded, and the add-on starts, if it is on. */
+    const addonStarts = (): void => {
+      if (!letGoOf.has(lessonHere()!)) takeUp();
     };
     /** The new places that lessons were begun in, rather than saved to. */
     const begunIn = new Set<Place>();
@@ -258,8 +277,15 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       cannotBeAsked: (how) => how === 'save-as',
       end: (token, how) => ends.get(token)!(how),
       open: storing(opened),
-      letGo: storing((from) => (own ? own.letGo() : session.leaveElsewhere(placeCalled(from as string)))),
-      takeUp: storing(takeUp),
+      letGo: storing((from) => {
+        if (session.elsewhere) letGoOf.add(lessonHere()!);
+        if (own) own.letGo();
+        else session.leaveElsewhere(placeCalled(from as string));
+      }),
+      takeUp: storing(() => {
+        letGoOf.delete(lessonHere()!);
+        takeUp();
+      }),
       wordsOnLettingGo: (place) => own?.wordsOnLettingGo(place as string) ?? null,
       wordsOfFailure: (place) => {
         if (!own) return null;
@@ -295,7 +321,7 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
         toStore = false;
       },
       get lesson() {
-        return lessons.get(session.lesson.pages[0]!.id)?.lesson ?? null;
+        return lessonHere();
       },
       get kept() {
         return session.file ? fileOf(session.file).name : session.elsewhere ? keyOf(session.elsewhere) : null;

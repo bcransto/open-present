@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { BrowserContext, Page } from '@playwright/test';
-import { readLessonFile } from '../../src/format';
+import { readLessonFile, writeLessonFile } from '../../src/format';
 import { FakeGoogle } from '../helpers/fake-google.ts';
 import type { FakeFile } from '../helpers/fake-google.ts';
+import { sampleLesson } from '../helpers/sample';
 import { fakeDisk, storedCopies } from './helpers/disk';
 import { settled, throughFakeGoogle } from './helpers/google';
 import type { StandIn } from './helpers/google';
@@ -177,6 +178,27 @@ test.describe('New > OpenPresent in Google Drive', () => {
     expect(asked).toEqual([NAME, SAME_NAME, NAME, SAME_NAME]);
     expect(google.named("It's here.op", science)).toHaveLength(2);
   });
+});
+
+// The new lesson takes the place of one that says which Drive file it is. Were it to say so too, Save would put it over that file.
+test('the app’s address with ?new, over a Drive lesson with changes that are not saved: Save asks where to keep the new lesson, and the old lesson’s file is not touched', async ({ page }) => {
+  const id = google.file('Cells.op', writeLessonFile({ lesson: sampleLesson(), assets: new Map() }), { parent: science });
+  await page.goto(`./?drive_id=${id}`);
+  await expect(lessonName(page)).toHaveText('Cells');
+  await addText(page, 200, 150, 'Not saved');
+  await stored(page, 'Not saved');
+
+  const asked = questions(page, true, 'Plants');
+  standIn.choose = () => science;
+  await page.goto('./?new');
+  await expect(lessonName(page)).toHaveText('Untitled Lesson');
+  await addText(page, 200, 150, 'Chlorophyll');
+  await page.keyboard.press('Meta+s');
+  await expect(notice(page)).toHaveText('“Plants.op” is saved in Google Drive, in “Science”.');
+  expect(asked.slice(1)).toEqual(['Save to Google Drive as:']);
+  expect(google.files.get(id)!.revisions).toHaveLength(1);
+  const [made] = google.named('Plants.op', science);
+  expect(readLessonFile(made!.revisions[0]!.bytes).lesson.pages[0]!.objects).toMatchObject([{ text: 'Chlorophyll' }]);
 });
 
 test.describe('a new lesson that cannot be made in Google Drive', () => {
