@@ -110,13 +110,18 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
       const name = askName(given, 'Save to Google Drive as:', session.name);
       if (name === null) return null;
       const folder = await choosing.chooseFolder(token, name);
-      if (!folder || stopped() || !(await mayMake(given, name, folder, token))) return null;
+      if (!folder || stopped()) return null;
 
       return newPlace(given, lesson, {
         name,
         folder,
         underWay: `Saving “${name}” to Google Drive…`,
-        make: (bytes) => create(name, folder.id, bytes, token, drive),
+        make: async (bytes) => {
+          // Drive can take a while to say whether the folder has the name. Asked here, that is part of the one save under
+          // way: the teacher is told of it, and Save pressed meanwhile waits its turn and asks for no second place.
+          if (!(await mayMake(given, name, folder, token))) throw new ElsewhereError(`“${name}” was not saved to Google Drive.`, SAVE_AS);
+          return create(name, folder.id, bytes, token, drive);
+        },
         signIn: () => lesson.signInThen('save'),
         notMade: (why) => {
           const because = why.kind === 'failed' ? why.message : why.kind === 'signed-out' ? 'Drive would not take the sign-in.' : 'Drive has no such folder for you now.';

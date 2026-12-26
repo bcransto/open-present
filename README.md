@@ -780,7 +780,8 @@ does never meets it.
   was made. **File > Save to Google Drive…** does the same for any lesson, as a new file. **Save
   As…** keeps a lesson on this Mac, as ever. If the folder already has a lesson of the name, the
   teacher is asked, "This folder already has a lesson of that name. Make another?", and Cancel
-  makes none. The app sees only the files made or opened with it, so only those are counted. If
+  makes none, which a notice says. Looking for one is part of the save: the notice that the lesson is
+  being saved shows from before it, and Save pressed meanwhile asks for no second name. The app sees only the files made or opened with it, so only those are counted. If
   Drive cannot say, or takes more than five seconds, the file is made without asking: two files of
   one name do no harm, and a lesson that could not be saved would.
 - **Starting a new lesson in Drive.** In Google Drive, **New > More > OpenPresent** asks what the

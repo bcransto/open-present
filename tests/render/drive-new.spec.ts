@@ -319,6 +319,38 @@ test.describe('a new lesson that cannot be made in Google Drive', () => {
   });
 });
 
+test('Save pressed again while Drive is asked whether the folder has the name asks nothing more and makes no second file, and the teacher sees it is being saved', async ({ page }) => {
+  const asked = questions(page, 'Plants', 'Plants');
+  await page.goto(newIn(science));
+  await expectMade(page, 'Plants');
+  await page.goto('./?new');
+  await expect(lessonName(page)).toHaveText('Untitled Lesson');
+  await addText(page, 200, 150, 'Roots');
+  asked.length = 0;
+  let goOn!: () => void;
+  const waiting = new Promise<void>((done) => (goOn = done));
+  google.misbehave('list', { held: () => waiting });
+  standIn.choose = () => google.folder('Botany');
+  const before = google.count('list');
+  await page.keyboard.press('Meta+s');
+  await expect.poll(() => google.count('list')).toBe(before + 1);
+  // Sooner than the five seconds after which the app waits no longer for Drive to say.
+  await expect(notice(page)).toHaveText('Saving “Plants.op” to Google Drive…', { timeout: 2000 });
+  await addText(page, 200, 300, 'Leaves');
+  await page.keyboard.press('Meta+s');
+  await settled(page);
+  expect(asked).toEqual(['Save to Google Drive as:']);
+  expect(standIn.windows).toHaveLength(1);
+
+  goOn();
+  await expect(lessonState(page)).toHaveCount(0);
+  await settled(page);
+  const botany = [...google.files.values()].find((file) => file.name === 'Botany')!;
+  const made = google.named('Plants.op', botany.id);
+  expect(made).toHaveLength(1);
+  expect(readLessonFile(made[0]!.revisions.at(-1)!.bytes).lesson.pages[0]!.objects).toHaveLength(2);
+});
+
 test.describe('while the new lesson is being made in Google Drive', () => {
   /** Has the making of the file wait until it is told to go on, once Drive has been sent it. */
   function heldAtDrive(): { reached: () => Promise<void>; goOn: () => void } {

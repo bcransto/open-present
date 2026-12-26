@@ -174,6 +174,8 @@ describe('a lesson saved as a new file in Drive', () => {
 });
 
 describe('a lesson saved as a new file in a folder that has one of that name', () => {
+  const SAVING = 'Saving “Plants.op” to Google Drive…';
+  const NOT_SAVED = `“Plants.op” was not saved to Google Drive. ${SAVE_AS}`;
   const SAME_NAME = 'This folder already has a lesson of that name. Make another?';
   const one = async (): Promise<Answer> => answer(200, { files: [{ id: 'file-3' }] });
 
@@ -187,12 +189,20 @@ describe('a lesson saved as a new file in a folder that has one of that name', (
     expect(all.session.elsewhere!.name).toBe('Plants.op');
   });
 
-  it('and is not made, with nothing said, if the teacher does not', async () => {
+  // The place is known by then, so the rule of saving has other presses of Save waiting on it, and each is owed a word.
+  it('and is not made if the teacher does not, which is told as a save that failed', async () => {
     const { all, asked, save } = signedInTo(one);
     all.tab.answers.push(false);
     await save();
     expect(asked).toEqual([]);
-    expect([all.session.notices, all.session.elsewhere, all.session.done]).toEqual([[], null, []]);
+    expect([all.session.notices, all.session.elsewhere, all.session.done]).toEqual([[SAVING, NOT_SAVED], null, []]);
+  });
+
+  it('is said to be on its way from before Drive is asked, which can take a while', async () => {
+    const said: string[][] = [];
+    const { save } = signedInTo(async (given) => (said.push([...given.session.notices]), answer(200, { files: [] })), ...made());
+    await save();
+    expect(said).toEqual([[SAVING]]);
   });
 
   it('is not asked about when Drive cannot say, or has not in five seconds: the lesson is saved', async () => {
@@ -210,11 +220,13 @@ describe('a lesson saved as a new file in a folder that has one of that name', (
     }
   });
 
-  it('is asked nothing about, nor made, once the add-on has been turned off', async () => {
+  it('is asked nothing about, nor made, once the add-on has been turned off, and is said not to be saved', async () => {
     const { all, asked, save } = signedInTo(async (given) => ((given.off = true), one()), ...made());
     await save();
     expect(all.tab.questions).toEqual(['Save to Google Drive as:']);
-    expect([asked, all.session.notices]).toEqual([[], []]);
+    expect([asked, all.session.notices]).toEqual([[], [SAVING, NOT_SAVED]]);
+    // It is so with the add-on off, and so is not said to be so only while it is on.
+    expect(all.session.noticesBy).toHaveLength(1);
   });
 });
 
