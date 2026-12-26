@@ -9,17 +9,19 @@ import { describe, expect, it } from 'vitest';
  * looks for fixed waits in the tests and fails on one that does not say, so that the record of them is where
  * they are and does not fall behind them.
  *
- * WHAT IT FINDS. It reads each `.ts` file under `tests/` as the TypeScript compiler does, so a call is found
- * however it is laid out. A fixed wait is a call of `waitForTimeout`; of `setTimeout` or `setInterval`, bare
+ * WHAT IT FINDS. It reads each `.ts` file under `tests/` as the TypeScript compiler does, so how a call is
+ * laid out over lines makes no difference, nor whether it is in brackets or its name is given in them, as in
+ * `page['waitForTimeout'](…)`. A fixed wait is a call of `waitForTimeout`; of `setTimeout` or `setInterval`, bare
  * or of `window`, `globalThis` or `self`, with a time other than none; of `setTimeout` or `scheduler.wait`
- * from `node:timers/promises`; or of a helper that waits. A helper is a function with a name, in the tests,
+ * from `node:timers/promises`, under whatever name it is imported; or of a helper that waits. A helper is a function with a name, in the tests,
  * that makes such a call itself: straight in its body, or in what it hands to `new Promise`, `evaluate`,
- * `then`, `map`, `forEach` or `all`, which run it there and then. Its uses are found in its own file and in
- * any file that imports it by name. A use must be marked where the helper's own wait is of a kind that can
+ * `then`, `map`, `forEach`, `all` or `test.step`, which run it there and then. Its uses are found in its own
+ * file and in any file that imports it by name, from there or from a file that exports it again by name. A use must be marked where the helper's own wait is of a kind that can
  * cost something there (`KINDS`).
  *
  * WHAT IT DOES NOT FIND. A wait made by a method that is called through an object, or by a function handed
- * about as a value and called under another name. A function that only gives back something that waits later.
+ * about as a value and called under another name. One reached through all that a file exports (`import * as`,
+ * `export *`). A function that only gives back something that waits later.
  * Any other way of passing time: a timer of another library, a loop that spins, a command that sleeps. A wait
  * in a file that is not `.ts`. Whether a wait's kind and reason are right is for whoever reads them.
  *
@@ -35,7 +37,7 @@ const KINDS: Record<string, { cost: string; atEachUse: boolean }> = {
   'time itself': { atEachUse: true, cost: 'Time passing is what the test needs: it measures over it, or needs a later time than before.' },
   'stand-in': { atEachUse: false, cost: 'The slowness of a stand-in that is slow on purpose. The test waits on what follows from it, not on this.' },
   'moved clock': { atEachUse: false, cost: 'Under a clock that the test itself moves on, so no time is sat through.' },
-  pace: { atEachUse: false, cost: 'Moves as a hand does, a frame at a time.' },
+  pace: { atEachUse: false, cost: 'Moves as a hand does, a frame at a time, or holds still as one does for so many frames.' },
 };
 
 const MARK = /^\s*\/\/ Fixed wait \(([a-z -]+)\): \S.*\.$/;
@@ -64,36 +66,69 @@ function fixedWaits(sources: ReadonlyMap<string, string>): { found: Found[]; mar
       ),
     ]),
   );
+  /** What each file exports by name from another, or under another name than it has there. */
+  const exportedAgain = new Map(
+    [...parsed].map(([file, source]) => [
+      file,
+      new Map(
+        source.statements.flatMap((statement) =>
+          ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)
+            ? statement.exportClause.elements.map((each) => [each.name.text, { from: (statement.moduleSpecifier as ts.StringLiteral | undefined)?.text ?? '.', as: (each.propertyName ?? each.name).text }] as const)
+            : [],
+        ),
+      ),
+    ]),
+  );
   /** The helpers that wait, by the file they are in, with the kind of their own wait once that is known. */
   const helpers = new Map([...sources.keys()].map((file) => [file, new Map<string, string | null>()]));
 
   const noTime = (time: ts.Expression | undefined): boolean => time === undefined || (ts.isNumericLiteral(time) && Number(time.text) === 0);
+  /** What is called, out of any brackets round it. */
+  const calledIn = (call: ts.CallExpression): ts.Expression => {
+    let called: ts.Expression = call.expression;
+    while (ts.isParenthesizedExpression(called)) called = called.expression;
+    return called;
+  };
+  /** The name a thing of an object is called by, written after a point or as words in brackets, with the object. */
+  const memberOf = (called: ts.Expression): { of: string | null; name: string } | null => {
+    const of = ts.isPropertyAccessExpression(called) || ts.isElementAccessExpression(called) ? called.expression : null;
+    const name = ts.isPropertyAccessExpression(called) ? called.name.text : ts.isElementAccessExpression(called) && ts.isStringLiteralLike(called.argumentExpression) ? called.argumentExpression.text : null;
+    return of && name !== null ? { of: ts.isIdentifier(of) ? of.text : null, name } : null;
+  };
   const waitsItself = (call: ts.CallExpression, file: string): boolean => {
-    const called = call.expression;
-    if (ts.isPropertyAccessExpression(called) && called.name.text === 'waitForTimeout') return true;
-    if (ts.isPropertyAccessExpression(called) && called.name.text === 'wait' && ts.isIdentifier(called.expression) && called.expression.text === 'scheduler') return true;
-    const bare = ts.isIdentifier(called);
-    const timer = bare ? called.text : ts.isPropertyAccessExpression(called) && ts.isIdentifier(called.expression) && ['window', 'globalThis', 'self'].includes(called.expression.text) ? called.name.text : null;
+    const called = calledIn(call);
+    const member = memberOf(called);
+    if (member?.name === 'waitForTimeout') return true;
+    const nodes = (name: string): string | null => {
+      const from = imported.get(file)!.get(name);
+      return from && /^(node:)?timers(\/promises)?$/.test(from.from) ? from.as : null;
+    };
+    if (member?.name === 'wait' && member.of !== null && (nodes(member.of) ?? member.of) === 'scheduler') return true;
+    const bare = ts.isIdentifier(called) ? called.text : null;
+    const timer = bare !== null ? (nodes(bare) ?? bare) : member?.of && ['window', 'globalThis', 'self'].includes(member.of) ? member.name : null;
     if (timer !== 'setTimeout' && timer !== 'setInterval') return false;
     // Node's own timer that is waited on is given its time first, and nothing to do.
-    const waitedOn = bare && imported.get(file)!.get(timer)?.from === 'node:timers/promises';
+    const waitedOn = bare !== null && /timers\/promises$/.test(imported.get(file)!.get(bare)?.from ?? '');
     return !noTime(call.arguments[waitedOn ? 0 : 1]);
   };
   /** The helper a call uses, as the file it is in and its name there, if it is a call of one. */
   const helperUsed = (call: ts.CallExpression, file: string): { file: string; name: string } | null => {
-    if (!ts.isIdentifier(call.expression)) return null;
-    const name = call.expression.text;
-    if (helpers.get(file)!.has(name)) return { file, name };
-    const from = imported.get(file)!.get(name);
-    if (!from?.from.startsWith('.')) return null;
-    const there = `${relative('.', resolve(dirname(file), from.from)).replace(/\.ts$/, '')}.ts`;
-    return helpers.get(there)?.has(from.as) ? { file: there, name: from.as } : null;
+    const called = calledIn(call);
+    return ts.isIdentifier(called) ? helperNamed(called.text, file) : null;
+  };
+  /** The helper a name stands for in a file, followed through each file that brings it in or exports it again. */
+  const helperNamed = (name: string, file: string, through: readonly string[] = []): { file: string; name: string } | null => {
+    if (helpers.get(file)?.has(name)) return { file, name };
+    const from = through.length > 0 ? (exportedAgain.get(file)?.get(name) ?? imported.get(file)?.get(name)) : imported.get(file)!.get(name);
+    if (!from?.from.startsWith('.') || through.includes(`${file} ${name}`)) return null;
+    const there = from.from === '.' ? file : `${relative('.', resolve(dirname(file), from.from)).replace(/\.ts$/, '')}.ts`;
+    return helperNamed(from.as, there, [...through, `${file} ${name}`]);
   };
   /** Whether what is handed here is run there and then, as part of whatever hands it. */
   const runAtOnce = (made: ts.Node): boolean => {
     const to = made.parent;
     if (ts.isNewExpression(to) && ts.isIdentifier(to.expression) && to.expression.text === 'Promise') return true;
-    return ts.isCallExpression(to) && ts.isPropertyAccessExpression(to.expression) && ['evaluate', 'then', 'map', 'forEach', 'all'].includes(to.expression.name.text);
+    return ts.isCallExpression(to) && ts.isPropertyAccessExpression(to.expression) && ['evaluate', 'then', 'map', 'forEach', 'all', 'step'].includes(to.expression.name.text);
   };
   /** The name of the function a call is made in, if that function has one. */
   const madeIn = (call: ts.Node): string | null => {
@@ -197,6 +232,9 @@ describe('a fixed wait in the tests', () => {
       'await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));',
       'if (slowly) await page.waitForTimeout(wait);',
       'await scheduler.wait(300);',
+      "await page['waitForTimeout'](300);",
+      'await new Promise((done) => (setTimeout)(done, 300));',
+      "await new Promise((done) => window['setTimeout'](done, 300));",
     ];
     for (const way of ways) {
       expect(wrong(inATest(way)), way).toHaveLength(1);
@@ -205,6 +243,8 @@ describe('a fixed wait in the tests', () => {
     const nodes = (line: string): Map<string, string> => new Map([['tests/a.test.ts', `import { setTimeout } from 'node:timers/promises';\n${line}\n`]]);
     expect(wrong(nodes('await setTimeout(300);'))).toHaveLength(1);
     expect(wrong(nodes('await setTimeout(0);'))).toEqual([]);
+    const renamed = (from: string, line: string): number => wrong(new Map([['tests/a.test.ts', `import { setTimeout as sleep, scheduler as when } from '${from}';\n${line}\n`]])).length;
+    expect([renamed('node:timers/promises', 'await sleep(300);'), renamed('timers/promises', 'await when.wait(300);'), renamed('node:timers', 'sleep(done, 300);'), renamed('node:timers', 'sleep(done);')]).toEqual([1, 1, 1, 0]);
   });
 
   it('is told from what is no wait for a time', () => {
@@ -220,6 +260,14 @@ describe('a fixed wait in the tests', () => {
     // The helper's own wait, the helper that uses it, and both uses in the test.
     expect(found).toEqual(['tests/render/helpers/time.ts:2: a wait', 'tests/render/helpers/time.ts:4: sleep', 'tests/render/a.spec.ts:4: sleep', 'tests/render/a.spec.ts:5: settle']);
 
+    // Exported again from another file, there and under another name; and one that waits in a step of a test.
+    const again = new Map([
+      ['tests/render/helpers/time.ts', "import { test } from '@playwright/test';\nexport const settle = async (page: Page) => {\n  await test.step('settle', async () => {\n    await page.waitForTimeout(300);\n  });\n};\n"],
+      ['tests/render/helpers/index.ts', "import { settle } from './time';\nexport { settle as rest } from './time';\nexport { settle as calm };\n"],
+      ['tests/render/a.spec.ts', "import { calm, rest } from './helpers/index';\nawait rest(page);\nawait calm(page);\n"],
+    ]);
+    expect(wrong(again)).toEqual(['tests/render/helpers/time.ts:4: a wait', 'tests/render/a.spec.ts:2: settle', 'tests/render/a.spec.ts:3: settle']);
+
     const marked = (kind: string): Map<string, string> =>
       new Map([['tests/a.spec.ts', `import { test } from '@playwright/test';\n// Fixed wait (${kind}): as long as it takes.\nconst sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));\ntest('a', async () => {\n  await sleep(200);\n});\n`]]);
     // A use must say so again where the helper's wait can cost something there, and need not where it cannot.
@@ -233,6 +281,8 @@ describe('a fixed wait in the tests', () => {
   });
 
   it('is not found in these ways, which the head of this file says: so that what it says it does not find is so', () => {
+    const all = new Map([['tests/time.ts', 'export async function settle(page: Page) {\n  // Fixed wait (guess): for a thing.\n  await page.waitForTimeout(300);\n}\n'], ['tests/a.spec.ts', "import * as time from './time';\nimport { settle } from './all';\nawait time.settle(page);\nawait settle(page);\n"], ['tests/all.ts', "export * from './time';\n"]]);
+    expect(wrong(all)).toEqual([]);
     const through = "import { test } from '@playwright/test';\nconst clock = { sleep: (ms: number) => new Promise((done) => setTimeout(done, ms)) };\nconst later = () => () => new Promise((done) => setTimeout(done, 300));\ntest('a', async () => {\n  await clock.sleep(200);\n  await later()();\n});\n";
     // The two waits themselves are found. The use through an object, and the use of what gives back something that waits, are not.
     expect(wrong(new Map([['tests/a.spec.ts', through]]))).toEqual(['tests/a.spec.ts:2: a wait', 'tests/a.spec.ts:3: a wait']);

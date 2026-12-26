@@ -792,7 +792,7 @@ test.describe('placing an item with a finger', () => {
     }
     for (let still = 0; still < 12; still++) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(...to) });
-      // Fixed wait (pace): a finger moves a frame at a time.
+      // Fixed wait (pace): a finger holds still for a dozen frames before it lifts, so that it is not a flick.
       await page.waitForTimeout(16);
     }
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

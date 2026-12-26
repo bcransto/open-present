@@ -2947,8 +2947,8 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   that the tests' own check finds says, on the line above it, which kind it is and why
   (`// Fixed wait (kind): why.`), and that check fails on one it finds that does not
   (`tests/unit/waits.test.ts`). It reads the test files as the TypeScript compiler does and
-  finds a call of Playwright's fixed wait or of a timer however it is laid out, and each use
-  of a named helper that waits. It does not find a wait made through an object's method, by a
+  finds a call of Playwright's fixed wait or of a timer however it is laid out over lines, and each
+  use of a named helper that waits. It does not find a wait made through an object's method, by a
   function handed about under another name, or by any other way of passing time; its head says
   exactly what it finds and what it does not, and what each kind can cost. Searching the tests
   for "Fixed wait" lists those it found. Most wait for nothing to happen, which has no moment of its own
