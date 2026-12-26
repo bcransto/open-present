@@ -164,6 +164,21 @@ test.describe('the Text tool', () => {
     await expect(box(page, 'Potential')).toHaveCount(1);
   });
 
+  test('a size typed for the box being typed in is applied to it by a click elsewhere, which then starts the next', async ({ page }) => {
+    await clickPage(page, 200, 150);
+    await page.keyboard.type('Big');
+    await page.getByLabel('Size', { exact: true }).fill('36');
+    await clickPage(page, 200, 350);
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type('Next');
+    await page.keyboard.press('Escape');
+    await expect(boxes(page)).toHaveCount(2);
+    expect((await lookOf(box(page, 'Big'))).fontSize).toBe('36px');
+    await page.keyboard.press('Meta+z');
+    await page.keyboard.press('Meta+z');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
   test('Esc saves the box and leaves it selected with the Text tool in hand, and a second Esc goes back to Select', async ({ page }) => {
     await clickPage(page, 200, 150);
     await page.keyboard.type('Kinetic energy');

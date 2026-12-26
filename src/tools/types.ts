@@ -103,6 +103,13 @@ export interface Workspace {
    */
   finishTyping(): void;
 
+  /**
+   * Applies what is being typed in a field of the controls to what it was
+   * typed for, and gives the keyboard back to the page. A text box typed in on
+   * the page is not one of these: see `finishTyping`.
+   */
+  leaveField(): void;
+
   /** The formatting in force: the open edit's, else the selected box's, else the default for new boxes. */
   readonly textStyle: TextStyle;
 

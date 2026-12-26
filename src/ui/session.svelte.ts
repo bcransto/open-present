@@ -69,6 +69,7 @@ import type {
   TextStyle,
 } from '../model';
 import { titleFromFileName } from '../model';
+import { isTextTarget } from '../text-target';
 import { TOOLS_IN, toolAfterMaking } from '../tools/types';
 import { FITTED, limitZoom, zoomStepped } from '../view/zoom';
 import { ERASER_SIZE, NEW_TEXT_BOX_WIDTH } from '../settings/core';
@@ -1271,15 +1272,21 @@ export class Session implements Workspace {
     this.#tool = toolAfterMaking(this.#tool);
   }
 
+  leaveField(): void {
+    const field = document.activeElement;
+    if (!(field instanceof HTMLInputElement) || !isTextTarget(field)) return;
+    // A field applies what was typed as it loses the keyboard, as it does for Enter: see `fields.ts`.
+    field.blur();
+    // What that changed on the page is not to be taken for something that overtook what is begun next.
+    flushSync();
+  }
+
   // ---- Cropping a picture ----
 
   beginCropping(handle: CroppingHandle, objectId: string): void {
     this.finishEditing();
     this.#cropping = { handle, objectId };
     this.#selection = [objectId];
-    // The window is brought up to date here and now. A crop is dropped when the page changes under it, and
-    // the page can have changed just before it began, by a typed number its field then applied: that is not under it.
-    flushSync();
   }
 
   endCropping(): void {

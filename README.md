@@ -1208,7 +1208,8 @@ be pressed, and the buttons at the panels' edges are the way to hide and show th
 Every shortcut in the table above is defined in [`src/keymap.ts`](src/keymap.ts) and nowhere
 else. Tooltips and menus read their key names from it, and a test checks that the table matches
 it. A few keys are not shortcuts of the window, and are read where they are used: Enter in a
-number or name field, which applies what was typed (`src/ui/fields.ts`); Esc in a name field of
+number or name field, which applies what was typed (`src/ui/fields.ts`), as a press on the page does
+before it does anything else (`leaveField` in `src/ui/session.svelte.ts`); Esc in a name field of
 the library panel, which gives the name up (`src/ui/LibraryPanel.svelte`); and Esc, Enter and
 Shift while something is being dragged or drawn, which belong to that gesture
 (`src/tools/follow.ts`). A menu or a screen that is open is closed with Esc by the browser itself.

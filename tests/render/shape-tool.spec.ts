@@ -481,6 +481,52 @@ test.describe('a drawn shape', () => {
   });
 });
 
+test.describe('a field of the controls that is being typed in', () => {
+  const width = (page: Page) => page.getByLabel('Width', { exact: true });
+
+  test('is applied to the shape it was typed for by a press on the page, which then draws the next as ever', async ({ page }) => {
+    await page.keyboard.press('u');
+    await drag(page, [100, 120], [260, 220]);
+    await page.getByLabel('Label').click();
+    await page.keyboard.type('First');
+    await drag(page, [100, 300], [260, 400]);
+    await expect(shapes(page)).toHaveCount(2);
+    await expect(element(page, 'o1').locator('.op-shape-label')).toHaveText('First');
+    await expect(element(page, 'o2').locator('.op-shape-label')).toHaveText('');
+
+    // A width is for the shape it was typed for and for those drawn after, as it is when entered.
+    await width(page).fill('9');
+    await drag(page, [300, 300], [400, 400]);
+    await expect(shapes(page)).toHaveCount(3);
+    expect((await Promise.all(['o1', 'o2', 'o3'].map((id) => drawnAs(element(page, id))))).map(({ strokeWidth }) => strokeWidth)).toEqual(['1.5', '9', '9']);
+    await expect(width(page)).toHaveValue('9');
+
+    // The keyboard is the page's again.
+    await page.keyboard.press('v');
+    await expectTool(page, 'Select');
+    for (const left of [2, 2, 1, 1, 0]) {
+      await page.keyboard.press('Meta+z');
+      await expect(shapes(page)).toHaveCount(left);
+    }
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('is applied before a press with the Select tool drags the shape, or lets go of it', async ({ page }) => {
+    await draw(page, [100, 120], [260, 220]);
+    await page.getByLabel('Label').fill('Moved');
+    await drag(page, [180, 170], [280, 300], { command: true });
+    await expect(shapes(page).locator('.op-shape-label')).toHaveText('Moved');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Move/);
+
+    await width(page).fill('7');
+    await clickPage(page, 450, 450);
+    await expect(page.locator('.is-selected')).toHaveCount(0);
+    expect((await drawnAs(shapes(page))).strokeWidth).toBe('7');
+    await page.keyboard.press('u');
+    await expectTool(page, 'Shape');
+  });
+});
+
 test.describe('a line', () => {
   test('can be picked up a few pixels off its stroke, and has no fill or label controls', async ({ page }) => {
     await page.keyboard.press('u');

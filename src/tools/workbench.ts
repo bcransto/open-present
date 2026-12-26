@@ -176,8 +176,11 @@ export class Workbench {
     if (box) {
       // A press inside the box being typed in moves the caret, as usual.
       if (event.target instanceof Node && box.contains(event.target)) return;
-      this.#workspace.finishTyping();
     }
+    // First, while what a field was typed for is still selected, or being typed in. The browser would take the
+    // keyboard from the field after this press was acted on, and here it is kept from doing it at all.
+    this.#workspace.leaveField();
+    if (box) this.#workspace.finishTyping();
 
     // Stops the press from starting a text selection or moving keyboard focus.
     event.preventDefault();

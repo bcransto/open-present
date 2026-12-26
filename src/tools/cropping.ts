@@ -29,7 +29,7 @@ import type { Drawing, Gesture, PagePointer, Workspace } from './types';
  * @returns `null` if there is nothing to crop: it is no picture, or its file is not there to be seen
  */
 export function cropPicture(workspace: Workspace, view: PageView, chosen: LessonObject, over: () => void): Drawing | null {
-  // A number typed for the picture and not yet applied is applied as its field loses the keyboard. So before the picture is looked up.
+  // A button that was clicked keeps the keyboard, and is not to be pressed by a key while the picture is cropped.
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   const page = workspace.page;
   const picture = findObject(page, chosen.id);
