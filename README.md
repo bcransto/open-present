@@ -287,8 +287,9 @@ and the line, in Prep and in Teach.
   lifts. A drag straight across or straight down draws nothing: there is no room for a polygon in it.
 - **Freeform** draws one corner by corner. Each press puts down a corner, where the pointer is let
   go, so a corner can be dragged into place before that. A press on the first corner closes the
-  polygon and finishes it. So does a double-click, which is a second press on the last corner, and
-  so does `Return`. The corners put down so far are shown as the polygon they make, in its
+  polygon and finishes it, and a double-click there does no more than that. A
+  double-click on the last corner finishes it too, since its second press is on a corner already
+  put down, and so does `Return`. The corners put down so far are shown as the polygon they make, in its
   colours: that is exactly what finishing would save. A ring marks each corner, a dashed line runs
   from the last one to the pointer, and the ring that a press would finish on is filled in. With
   Shift held the side being drawn is held to a multiple of 45 degrees. Fewer than three corners

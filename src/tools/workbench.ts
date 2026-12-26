@@ -12,7 +12,7 @@ import { ShapeTool } from './shape';
 import { TapTool } from './tap';
 import { TextTool } from './text';
 import { TextEditing } from './text-editing';
-import type { Drawing, Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
+import type { Drawing, Dropped, Gesture, PagePointer, Tool, ToolId, Workspace } from './types';
 
 /**
  * Connects the page to the tools: it listens for the pointer on the page area
@@ -63,13 +63,15 @@ export class Workbench {
    * presses go to, how to drop it, and what to do when one of its own presses
    * has ended it.
    */
-  #drawing: { drawing: Drawing; drop: () => void; ended: () => void } | null = null;
+  #drawing: { drawing: Drawing; drop: (why: Dropped) => void; ended: () => void } | null = null;
   /**
    * True from when a press ends a drawing until the next press. If that
    * press was the second of a double-click, the double-click was the
    * drawing's, and is no tool's to act on.
    */
   #endedByPress = false;
+  /** True if the press before the last one ended a drawing: `#endedByPress`, as the last press found it. */
+  #followsEnd = false;
   readonly #edge: EdgeScroller;
   /** What a drag with the page held goes to, whatever the tool. */
   readonly #hand: Tool;
@@ -133,7 +135,7 @@ export class Workbench {
   cancelGesture(): void {
     // The press that is held first: it is the drawing's, and must not put down a corner in a drawing that has gone.
     this.#gesture?.drop();
-    this.#drawing?.drop();
+    this.#drawing?.drop('overtaken');
   }
 
   /**
@@ -162,6 +164,7 @@ export class Workbench {
 
   #onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || this.#isOnScrollbar(event)) return;
+    this.#followsEnd = this.#endedByPress;
     this.#endedByPress = false;
 
     if (this.#gesture) {
@@ -297,6 +300,9 @@ export class Workbench {
   #onDoubleClick = (event: MouseEvent): void => {
     // The double-click that finished a drawing did that and nothing else, whatever tool finishing left in hand.
     if (this.#endedByPress) return;
+    // Nor is its second press the start of another, if its first is what finished one: whatever that began is taken
+    // back. Only now is it known to have been a double-click, by the Mac's own measure of one.
+    if (this.#followsEnd && this.#drawing) return this.#drawing.drop('let-go');
     if (this.#editing.element || this.#view.overlay.isCover(event.target)) return;
     const drawing = this.#tool.doubleClick?.(this.#pointer(event), this.#drawingOver);
     if (drawing) this.#followDrawing(drawing);

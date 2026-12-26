@@ -129,10 +129,11 @@ export function followPointer(pointerId: number, gesture: Gesture): () => void {
  *
  * @param idle says whether no press is being followed just now
  * @returns `drop`, which drops the drawing if it has not ended already, for
- *   whoever started it to call when something overtakes it, and `end`,
- *   which stops following a drawing that has finished itself
+ *   whoever started it to call when something overtakes it or it is to be
+ *   taken back, and `end`, which stops following a drawing that has
+ *   finished itself
  */
-export function followDrawing(drawing: Omit<Drawing, 'press'>, idle: () => boolean): { drop: () => void; end: () => void } {
+export function followDrawing(drawing: Omit<Drawing, 'press'>, idle: () => boolean): { drop: (why: Dropped) => void; end: () => void } {
   let over = false;
   /** The last the pointer was heard from. It is where the pointer still is while the page scrolls. */
   let last: PointerEvent | null = null;
@@ -188,7 +189,7 @@ export function followDrawing(drawing: Omit<Drawing, 'press'>, idle: () => boole
   window.addEventListener('keydown', onKey, heard);
   window.addEventListener('keyup', onKeyUp, heard);
   return {
-    drop: () => drop('overtaken'),
+    drop,
     end: () => void stop(),
   };
 }

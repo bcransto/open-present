@@ -671,6 +671,25 @@ test.describe('the Shape tool draws a polygon corner by corner', () => {
     expect(rounded(second.points)).toEqual([[350, 300], [450, 300], [400, 380]]);
   });
 
+  for (const mode of ['preparing', 'teaching'] as const) {
+    test(`a double-click on the first corner closes it and begins no other, while ${mode}`, async ({ page }) => {
+      if (mode === 'teaching') await teach(page);
+      await freeform(page);
+      // Its first corner is clear of the corners and the middles of the sides of the box around it, where a handle would take the second press.
+      await clickAt(page, [160, 100], [300, 260], [100, 220]);
+      await page.mouse.dblclick(...(await pointOnScreen(page, 160, 100)));
+      await expect(polygonsOnPage(page)).toHaveCount(1);
+      await expect(guide(page)).toHaveCount(0);
+      expect(await selectedIds(page)).toEqual(mode === 'teaching' ? [] : ['o1']);
+      await expectTool(page, 'Shape');
+
+      // The next has the corners pressed for it and no more.
+      await clickAt(page, [350, 120], [450, 120], [400, 200], [350, 120]);
+      await expect(polygonsOnPage(page)).toHaveCount(2);
+      expect(await drawnCorners(page, 'o2')).toEqual([[350, 120], [450, 120], [400, 200]]);
+    });
+  }
+
   test('a double-click that finishes it does nothing else: it does not open a text box under the last corner for typing', async ({ page }) => {
     // Words on Upper, which stay above a polygon drawn on Middle.
     const words: LessonObject = { id: 'o1', type: 'text', layer: 'upper', z: 0, x: 360, y: 360, width: 120, text: 'Words here', fontSize: 24, bold: false, italic: false, align: 'left', color: '#1c2530' } as LessonObject;
