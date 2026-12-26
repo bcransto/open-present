@@ -3,7 +3,7 @@ import { PickerError } from '../../../../src/addons/drive-link/choosing';
 import { keepToken, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { newFileInDrive } from '../../../../src/addons/drive-link/saving-new';
-import { WHILE_ON } from '../../../../src/addons/drive-link/telling';
+import { WHILE_ON, failedWhileOn, notKnownMade } from '../../../../src/addons/drive-link/telling';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, Asked, FakeGiven } from './stand-ins';
 
@@ -67,7 +67,7 @@ function signedInTo(looking: (all: FakeGiven) => Promise<Answer>, ...answers: (A
 describe('a lesson saved as a new file in Drive', () => {
   it('whose folder could not be asked for, as when Google’s window cannot be fetched, is told as a save that failed, and with the add-on turned off meanwhile nothing is said', async () => {
     const { all, asked, save } = signedIn();
-    all.choosing.chooseFolder = async () => Promise.reject(new PickerError('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.'));
+    all.choosing.chooseFolder = async () => Promise.reject(new PickerError('Google’s window for choosing in Drive could not be fetched.', { advice: 'Check the network, and try again.' }));
     await save();
     expect(asked).toEqual([]);
     // As a save that failed, which a save that then works takes away: not as words of the add-on's own, which would stay.
@@ -78,10 +78,18 @@ describe('a lesson saved as a new file in Drive', () => {
     all.tab.answers.push('Plants');
     all.choosing.chooseFolder = async () => {
       all.off = true;
-      throw new PickerError('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.');
+      throw new PickerError('Google’s window for choosing in Drive could not be fetched.', { advice: 'Check the network, and try again.' });
     };
     await save();
     expect(all.session.notices).toHaveLength(1);
+  });
+
+  it('and not, is still said not to be with the add-on turned off, with only what can be done then', () => {
+    const on = { stopped: () => false };
+    const all = [failedWhileOn(on, 'It was not saved.', 'Choose File > Save to Google Drive….'), notKnownMade(on, 'Plants.op', 'Science', 'Save.')];
+    expect(all.map((each) => [each.by, each.onceGone])).toEqual([[WHILE_ON, SAVE_AS], [WHILE_ON, SAVE_AS]]);
+    // What happened is told apart from what to do about it: it is what stays.
+    for (const { message } of all) expect(message).not.toMatch(/File >|try again/);
   });
 
   it('is made in the folder chosen, under the name typed, and is that file’s from then on', async () => {

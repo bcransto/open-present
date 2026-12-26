@@ -184,7 +184,7 @@ describe('the add-on turned off while Drive is answering', () => {
     const { all, opening } = signedIn();
     all.choosing.chooseLesson = async () => {
       all.off = true;
-      throw new PickerError('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.');
+      throw new PickerError('Google’s window for choosing in Drive could not be fetched.', { advice: 'Check the network, and try again.' });
     };
     await opening.chosen();
     expect(all.session.notices).toEqual([]);

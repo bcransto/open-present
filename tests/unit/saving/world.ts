@@ -161,6 +161,8 @@ export interface Window {
   press(what: 'save' | 'save-as' | 'save-new', at: number): void;
   /** @param cannot for a question that could not be asked: what the teacher is told */
   choose(ask: number, place: Place | null, at: number, cannot?: string, whileThere?: boolean): void;
+  /** What its add-on says can be done about a save that failed, once the add-on is there no longer: `ONCE_GONE` if it does not say. */
+  onceGone?: string;
   /** Whether a question of this kind can fail to be asked, with the teacher told, and whether in words that are so only while whoever says them is there: for a window that settles that itself. Otherwise any can, in either sort of words. */
   cannotBeAsked?(how: 'anywhere' | 'save-as' | 'save-new'): boolean | 'while-there';
   /** @param how `lost` when the place was made and its answer was lost: for a window whose places have code of their own that finds out */
@@ -243,8 +245,8 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
   };
   return {
     press: (what, at) => carryOut(rule.on({ is: 'pressed', what, at })),
-    choose: (ask, place, at, cannot, whileThere) => carryOut(rule.on(place === null ? { is: 'not-chosen', press: ask, message: cannot, by: whileThere ? SAYER : undefined } : { is: 'chosen', press: ask, place, at })),
-    end: (write, how, at) => carryOut(rule.on({ is: 'ended', write, how: how.worked ? how : { worked: false, message: how.message, advice: how.advice, by: how.whileThere ? SAYER : undefined }, at })),
+    choose: (ask, place, at, cannot, whileThere) => carryOut(rule.on(place === null ? { is: 'not-chosen', press: ask, message: cannot, ...(whileThere ? { by: SAYER, onceGone: ONCE_GONE } : {}) } : { is: 'chosen', press: ask, place, at })),
+    end: (write, how, at) => carryOut(rule.on({ is: 'ended', write, how: how.worked ? how : { worked: false, message: how.message, advice: how.advice, ...(how.whileThere ? { by: SAYER, onceGone: ONCE_GONE } : {}) }, at })),
     open: (opened, where, isSaved, at) => {
       inWindow = opened;
       shown = where;
@@ -319,6 +321,8 @@ export const SAID: Sentences = {
 
 const MESSAGE = (place: Place): string => `“${typeof place === 'string' ? place : place.as}” could not be saved.`;
 const ADVICE = 'Use Save As to save a copy somewhere else.';
+/** What can be done about a save that failed once whoever said something else could be done is gone. */
+export const ONCE_GONE = 'Save As keeps the lesson on this Mac.';
 const CANNOT_ASK = 'The Save window could not be shown, so that save was not made.';
 const PLAIN = 'What is on the clipboard cannot be pasted.';
 const WHILE_THERE = 'The add-on is opening a lesson.';
@@ -402,6 +406,8 @@ export async function play(
     slow?: WriteMade;
     /** True for words that are so only while whoever said them is there. */
     whileThere?: boolean;
+    /** What is said instead once that one is gone, of a save that failed: that it did is so still. */
+    onceGone?: string;
     says?: { kept: Place | null } | { notKept: Place } | { notSavedIn: Place; since: number } | { changedSince: Place };
   } | null = null;
   /** P8: the writes said to be taking long while a notice that a save failed was showing, which the teacher has not been told of yet. */
@@ -581,7 +587,7 @@ export async function play(
       const sameplace = said.failed.place !== null && called(said.failed.place) === called(place);
       if (sameplace || pressedSince(said.failed.at)) unsay();
     }
-    if (!worked) tell(inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock }, whileThere } : { text: message, failed: null });
+    if (!worked) tell(inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock }, whileThere, onceGone: `${message} ${window.onceGone ?? ONCE_GONE}` } : { text: message, failed: null });
     window.end(write.token, worked ? { worked: true, as: called(place), lost: lost && typeof place !== 'string' } : { worked: false, message, advice, whileThere }, point);
     write.after = { lesson, kept: keptByContract() };
     // A new place that is now made: whoever made it says what is so of it, and of the lesson in the window.
@@ -628,7 +634,7 @@ export async function play(
       const failing = each.place === 'cannot' || each.place === 'cannot-while-there';
       const cannot = failing && (window.cannotBeAsked ? window.cannotBeAsked(how) : each.place === 'cannot-while-there' ? 'while-there' : true);
       const whileThere = cannot === 'while-there';
-      if (cannot) tell({ text: CANNOT_ASK, failed: press.lesson === lesson ? { lesson, place: null, at: clock } : null, whileThere });
+      if (cannot) tell({ text: CANNOT_ASK, failed: press.lesson === lesson ? { lesson, place: null, at: clock } : null, whileThere: whileThere && press.lesson === lesson, onceGone: `${CANNOT_ASK} ${window.onceGone ?? ONCE_GONE}` });
       const place: Place | null =
         each.place === 'closed' || failing ? null : how === 'save-new' || (how === 'anywhere' && each.place === 'new') ? { made: null, as: `Drive:new ${(news += 1)}` } : PLACES[typeof each.place === 'number' ? each.place % 2 : 0]!;
       if (place === null) press.letGo = true;
@@ -723,8 +729,9 @@ export async function play(
       tellIfSo({ text: told.text, failed: null, says: saying.says });
       window.say(told.text, told.of);
     } else if (each.a === 'sayer-gone') {
-      // P6: words that were so only while whoever said them was there go with it, and nothing else does.
-      if (said?.whileThere) unsay();
+      // P6: words that were so only while whoever said them was there go with it, and nothing else does. That a save failed is so still, with what can be done then.
+      if (said?.whileThere && said.failed) said = { text: said.onceGone!, failed: said.failed };
+      else if (said?.whileThere) unsay();
       window.sayerGone();
     } else if (each.a === 'wait') {
       // P8: each is said to be taking long, the one begun last being what is then showing, with what can be done only while its lesson is in the window.

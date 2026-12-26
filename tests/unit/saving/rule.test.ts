@@ -305,6 +305,30 @@ describe('what the rule of saving says is to be done', () => {
     expect(rule.on({ is: 'sayer-gone', by: addon })).toEqual([]);
   });
 
+  it('for a save that failed, with advice of use only while whoever gives it is there: when that one goes, say what happened still, with what can be done then, until a save that works makes it untrue', () => {
+    const addon = { an: 'add-on' };
+    const failed = { message: 'It was not saved.', advice: 'Use the add-on’s item.', by: addon, onceGone: 'Use Save As.' };
+    const still = { do: 'notice', text: 'It was not saved. Use Save As.' };
+    const written = new Saving<string, string, number>('Cells', 'A.op', 0, null);
+    written.on({ is: 'pressed', what: 'save', at: 0 });
+    expect(written.on({ is: 'ended', write: 1, how: { worked: false, ...failed }, at: 0 })).toEqual([{ do: 'notice', text: 'It was not saved. Use the add-on’s item.' }]);
+    expect(written.on({ is: 'sayer-gone', by: addon })).toEqual([still]);
+    expect(written.on({ is: 'sayer-gone', by: addon })).toEqual([]);
+    written.on({ is: 'pressed', what: 'save', at: 0 });
+    expect(written.on({ is: 'ended', write: 2, how: { worked: true }, at: 0 })).toEqual([{ do: 'saved', place: 'A.op', at: 0 }, gone, { do: 'store' }]);
+
+    // Of no place yet, as when the place could not be asked for.
+    const asked = new Saving<string, string, number>('Cells', null, 0, null);
+    asked.on({ is: 'pressed', what: 'save-new', at: 0 });
+    expect(asked.on({ is: 'not-chosen', press: 1, ...failed })).toEqual([{ do: 'notice', text: 'It was not saved. Use the add-on’s item.' }]);
+    expect(asked.on({ is: 'sayer-gone', by: addon })).toEqual([still]);
+    // Of a lesson that has left the window, only what happened is said, and it is so whoever is there.
+    asked.on({ is: 'pressed', what: 'save-new', at: 0 });
+    asked.on({ is: 'opened', lesson: 'Plants', kept: null, at: 0, saved: null });
+    expect(asked.on({ is: 'not-chosen', press: 2, ...failed })).toEqual([{ do: 'notice', text: 'It was not saved.' }]);
+    expect(asked.on({ is: 'sayer-gone', by: addon })).toEqual([]);
+  });
+
   it('for a lesson let go by the add-on that kept it: it is not saved; and taken up again in a place where nothing this window wrote was of this lesson: nothing more', () => {
     const rule = new Saving<string, string, number>('Cells', 'Drive:1', 0, { at: 0 });
     rule.on({ is: 'pressed', what: 'save', at: 0 });

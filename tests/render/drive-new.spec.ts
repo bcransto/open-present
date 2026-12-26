@@ -4,7 +4,7 @@ import { readLessonFile, writeLessonFile } from '../../src/format';
 import { FakeGoogle } from '../helpers/fake-google.ts';
 import type { FakeFile } from '../helpers/fake-google.ts';
 import { sampleLesson } from '../helpers/sample';
-import { fakeDisk, storedCopies } from './helpers/disk';
+import { fakeDisk, setDisk, storedCopies } from './helpers/disk';
 import { settled, throughFakeGoogle } from './helpers/google';
 import type { StandIn } from './helpers/google';
 import { addText, boxes, lessonName, lessonState, sheet } from './helpers/page';
@@ -430,6 +430,23 @@ test.describe('while the new lesson is being made in Google Drive', () => {
     expect(search(page)).toBe('');
     await expect(lessonName(page)).toHaveText('Untitled Lesson');
   });
+});
+
+test('Google Drive turned off after a new lesson could not be made there: that it was not is still said, with what can be done then, until the lesson is saved', async ({ page }) => {
+  google.misbehave('start', { status: 403 });
+  questions(page, 'Plants');
+  await page.goto(newIn(science));
+  await expect(notice(page)).toContainText('“Plants.op” could not be made in Google Drive:');
+  await expect(notice(page)).toContainText('Choose File > Save to try again.');
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Turn Off Google Drive' }).click();
+  await expect(notice(page)).not.toContainText('try again');
+  await expect(notice(page)).toContainText('“Plants.op” could not be made in Google Drive:');
+  await expect(notice(page)).toContainText('File > Save As keeps the lesson in this window on this Mac.');
+  await setDisk(page, { saveAs: 'OnMac.op' });
+  await page.keyboard.press('Meta+s');
+  await expect(lessonName(page)).toHaveText('OnMac');
+  await expect(notice(page)).toHaveCount(0);
 });
 
 test('while Drive is asked whether the folder has the name, the teacher sees that the lesson is being made; and no longer once they say to make no second one', async ({ page, context }) => {

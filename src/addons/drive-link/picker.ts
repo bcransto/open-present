@@ -48,7 +48,7 @@ let fetched: Promise<PickerApi> | null = null;
 /** Fetches Google's picker, once. A fetch that fails is tried again the next time. */
 function pickerApi(): Promise<PickerApi> {
   const here = window as unknown as WithGoogle;
-  const failed = (): PickerError => new PickerError('Google’s window for choosing in Drive could not be fetched. Check the network, and try again.');
+  const failed = (): PickerError => new PickerError('Google’s window for choosing in Drive could not be fetched.', { advice: 'Check the network, and try again.' });
   fetched ??= new Promise<PickerApi>((resolve, reject) => {
     const loadPicker = (): void => {
       const done = (): void => (here.google?.picker ? resolve(here.google.picker) : reject(failed()));
@@ -92,7 +92,7 @@ async function choose(token: string, title: string, views: (api: PickerApi) => V
         .build();
       picker.setVisible(true);
     } catch (error) {
-      reject(new PickerError('Google’s window for choosing in Drive could not be shown.', error));
+      reject(new PickerError('Google’s window for choosing in Drive could not be shown.', { cause: error }));
     }
   });
 }

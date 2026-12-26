@@ -134,7 +134,7 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
       // Told as a save that failed, so that a save that then works takes the words away: `Session`, which asked.
       if (error instanceof ElsewhereError) throw error;
       // To try again is to be asked by the add-on again, which is so only while it is on.
-      if (error instanceof PickerError) throw failedWhileOn(given, error.message);
+      if (error instanceof PickerError) throw failedWhileOn(given, error.message, error.advice);
       console.error(error);
       throw new ElsewhereError('The lesson could not be saved to Google Drive.');
     }

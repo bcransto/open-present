@@ -39,14 +39,15 @@ export const WHILE_ON = { addon: 'drive-link' };
 
 /**
  * A save that failed, where what the teacher can do about it is in the File menu only while the add-on is on, or
- * is a Save that goes to Drive only then. Such a notice goes as the add-on is turned off. For a save that ends
- * once it is off, the teacher is told what they can do then.
+ * is a Save that goes to Drive only then. That the save failed is so whether the add-on is on or off. So what
+ * happened is still said once it is turned off, and only the advice gives way, to what the teacher can do then;
+ * and a save that ends once it is off is told so from the first.
  *
- * @param message what happened
+ * @param message what happened, with nothing in it of what to do
  * @param advice what the teacher can do while the add-on is on
  */
 export function failedWhileOn(given: Pick<Given, 'stopped'>, message: string, advice = ''): ElsewhereError {
-  return given.stopped() ? new ElsewhereError(message, SAVE_AS) : new ElsewhereError(message, advice, { by: WHILE_ON });
+  return given.stopped() ? new ElsewhereError(message, SAVE_AS) : new ElsewhereError(message, advice, { by: WHILE_ON, onceGone: SAVE_AS });
 }
 
 /**
@@ -149,5 +150,6 @@ export function saySaved(session: WindowLesson, place: Elsewhere, folder?: strin
 export function say(session: WindowLesson, error: unknown, otherwise: string): void {
   const known = error instanceof PickerError || error instanceof ElsewhereError;
   if (!known) console.error(error);
-  sayOfDrive(session, known ? (error as Error).message : otherwise);
+  const text = known ? error.message : otherwise;
+  sayOfDrive(session, error instanceof PickerError && error.advice ? `${text} ${error.advice}` : text);
 }

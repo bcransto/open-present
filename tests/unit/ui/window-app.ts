@@ -11,6 +11,7 @@ import { Session } from '../../../src/ui/session.svelte';
 import { Settings } from '../../../src/ui/settings.svelte';
 import { measureText } from '../../helpers/editing';
 import { aStep } from '../saving/runs';
+import { ONCE_GONE } from '../saving/world';
 import type { Asked, ComesBack, Lesson, Place, Step, Window, WordsOnMaking } from '../saving/world';
 import { blank, browser, fileOf, forTeacher, handleTo } from './this-mac';
 import type { Disk, MacFile } from './this-mac';
@@ -95,6 +96,8 @@ export interface AddonPlaces {
   wordsOnSavingNew(as: string): WordsOfNew;
   /** What it tells the teacher of a lesson that was left behind with changes. */
   wordsOnComingBack(key: string): string;
+  /** What it says can be done about a save that failed, once it is turned off. */
+  onceGone: string;
   /** Whoever said words that are so only while the add-on is on is there no longer. */
   sayerGone(): void;
 }
@@ -134,7 +137,7 @@ export function app(keepsNew: boolean, addon?: (written: Written) => AddonPlaces
     const written: Written = (to, bytes) =>
       new Promise((works, fails) => {
         const token = (tokens += 1);
-        ends.set(token, (how) => (how.worked ? works(how.lost ? 'lost' : 'answered') : fails(forTeacher(how.message, how.advice, how.whileThere ? SAYER : undefined))));
+        ends.set(token, (how) => (how.worked ? works(how.lost ? 'lost' : 'answered') : fails(forTeacher(how.message, how.advice, how.whileThere ? { by: SAYER, onceGone: ONCE_GONE } : {}))));
         const { pages } = readLessonFile(bytes).lesson;
         const { lesson, changedBefore } = lessons.get(pages[0]!.id)!;
         // Each change the world makes is one more page.
@@ -283,6 +286,7 @@ export function app(keepsNew: boolean, addon?: (written: Written) => AddonPlaces
       choose: (token, to, _at, cannot) => asks.get(token)!(to, cannot),
       // Chrome's Save window, and an add-on's own code. A plain stand-in for one can always ask.
       cannotBeAsked: (how) => (how === 'save-as' ? true : own && how === 'save-new' ? 'while-there' : false),
+      onceGone: own?.onceGone,
       end: (token, how) => ends.get(token)!(how),
       open: storing(opened),
       letGo: storing((from) => {

@@ -133,6 +133,7 @@ function inDrive(written: Written): AddonPlaces {
       failed: [`“${fileNameFor(as)}” could not be made in Google Drive: Google Drive could not be reached.`, TRY_AGAIN, true],
     }),
     wordsOnComingBack: (key) => WORDS.leftBehind(placeNamed(`${key}.op`)).text,
+    onceGone: SAVE_AS,
     sayerGone: () => given.session.noLongerThere(WHILE_ON),
     wordsOfFailure: (key) => [`“${key}.op” may not have been saved to Google Drive: Google Drive could not be reached.`, SAVE_AS],
   };

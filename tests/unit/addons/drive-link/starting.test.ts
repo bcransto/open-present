@@ -63,6 +63,8 @@ describe('a new lesson begun from Google Drive', () => {
     for (const { all, asked } of [unnamed, second]) expect([all.begun, asked]).toEqual([[null], []]);
     // Drive was asked whether the folder has the name, and the teacher was told so meanwhile, and is told it no longer.
     expect([unnamed.all.session.notices, second.all.session.notices, second.all.session.gone]).toEqual([[], [MAKING], [WHILE_ON]]);
+    // With nothing said, nothing is taken back: what the add-on said before of the last lesson is so still.
+    expect(unnamed.all.session.gone).toEqual([]);
   });
 
   it('with no sign-in goes to Google before anything is asked, to be begun in that folder when the page is back', async () => {

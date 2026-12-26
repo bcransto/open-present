@@ -23,10 +23,13 @@ export interface Choosing {
   chooseFolder(token: string, fileName: string): Promise<Chosen | null>;
 }
 
-/** The window could not be shown, for a reason worth telling the teacher. `message` is fit to show. */
+/** The window could not be shown, for a reason worth telling the teacher. `message` is fit to show, and says what happened; `advice` says what they can do, if there is anything. */
 export class PickerError extends Error {
-  constructor(message: string, cause?: unknown) {
+  readonly advice: string;
+
+  constructor(message: string, { advice = '', cause }: { advice?: string; cause?: unknown } = {}) {
     super(message, { cause });
     this.name = 'PickerError';
+    this.advice = advice;
   }
 }

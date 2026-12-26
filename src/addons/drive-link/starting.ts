@@ -27,6 +27,7 @@ export async function startInDrive(given: Given, lesson: LessonInDrive, folder: 
   const token = keptToken(tab);
   if (!token) return void (await lesson.signInThen(newIn(folder)));
 
+  let said = false;
   let begun = false;
   await given.beginNewLesson(async () => {
     const name = askName(given, 'Name the new lesson:', blankLesson().lesson.title);
@@ -34,6 +35,7 @@ export async function startInDrive(given: Given, lesson: LessonInDrive, folder: 
     const underWay = `Making “${name}” in Google Drive…`;
     // Drive can take a while to say whether the folder has the name, and the last lesson is in the window meanwhile.
     sayOfDrive(session, underWay);
+    said = true;
     if (!(await mayMake(given, name, folder, token))) return null;
     return newPlace(given, lesson, {
       name,
@@ -61,6 +63,6 @@ export async function startInDrive(given: Given, lesson: LessonInDrive, folder: 
       },
     });
   });
-  // A new lesson is saved as it begins. If none was begun, as with Cancel at a question, nothing is being made.
-  if (!begun) session.noLongerThere(WHILE_ON);
+  // A new lesson is saved as it begins. If none was begun, as with Cancel at the second question, nothing is being made.
+  if (said && !begun) session.noLongerThere(WHILE_ON);
 }

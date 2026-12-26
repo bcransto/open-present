@@ -167,7 +167,7 @@ function read(sources: ReadonlyMap<string, string>): Read {
   each(ts.isNewExpression, (made, file) => {
     const with_ = made.expression.getText() === 'ElsewhereError' ? made.arguments?.[2] : undefined;
     if (!with_) return;
-    const plain = ts.isObjectLiteralExpression(with_) && with_.properties.every((property) => property.name?.getText() === 'by');
+    const plain = ts.isObjectLiteralExpression(with_) && with_.properties.every((property) => ['by', 'onceGone'].includes(property.name?.getText() ?? ''));
     const around = funcAround(made);
     if (!plain && !(inTelling(file) && around !== null && nameOf(around) === 'endedWith' && with_.getText() === '{ of: told.of }')) outOfPlace.push(`${at(made, file)}: a save is ended with ${with_.getText()}`);
   });
