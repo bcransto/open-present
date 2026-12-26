@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { folderToStartIn, keepThen, keepToken, keptToken, newIn, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { startInDrive } from '../../../../src/addons/drive-link/starting';
+import { WHILE_ON } from '../../../../src/addons/drive-link/telling';
 import { answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, Asked, FakeGiven } from './stand-ins';
 
@@ -132,6 +133,18 @@ describe('a new lesson begun from Google Drive', () => {
     expect(all.session.elsewhere).toBeNull();
     expect(all.tab.at.search).toBe('');
     expect(all.session.notices.at(-1)).toBe('“Plants.op” is in Google Drive, as it was when it was sent. The lesson in this window is not kept there.');
+  });
+
+  it('with the add-on turned off while the file is not made, is said not to have been, with only what can be done then; while it is on, its advice goes with it', async () => {
+    for (const off of [true, false]) {
+      const { all, start } = signedIn([ids(), answer(404)]);
+      const { showNotice } = all.session;
+      all.session.showNotice = (...said) => ((all.off = off), showNotice(...said));
+      await start();
+      const said = '“Plants.op” could not be made: Google Drive will not let OpenPresent use that folder.';
+      expect(all.session.notices.at(-1)).toBe(off ? `${said} ${SAVE_AS}` : `${said} Choose File > Save, and choose the folder in Google’s window. ${SAVE_AS}`);
+      expect(all.session.noticesBy.at(-1)).toBe(off ? null : WHILE_ON);
+    }
   });
 });
 

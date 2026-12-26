@@ -81,11 +81,14 @@ export class ElsewhereError extends Error {
   readonly advice: string;
   /** What the words say of where the lesson is kept, if they say something of it: they are then shown while that is so, and are no notice that a save failed. */
   readonly of?: OfKeeping<object>;
+  /** For words that are of use only while whoever says them is there, as an add-on's that name its own menu: that one, which says when it goes (`Session.noLongerThere`). */
+  readonly by?: object;
 
-  constructor(message: string, advice = '', of?: OfKeeping<object>) {
+  constructor(message: string, advice = '', { of, by }: { of?: OfKeeping<object>; by?: object } = {}) {
     super(message);
     this.name = 'ElsewhereError';
     this.advice = advice;
     this.of = of;
+    this.by = by;
   }
 }

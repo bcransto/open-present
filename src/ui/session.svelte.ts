@@ -422,15 +422,15 @@ export class Session implements Workspace {
     // Save As is always a file on this Mac. A lesson kept nowhere is an add-on's to keep, if one keeps new lessons.
     const keepNew = how === 'save-as' ? null : this.#keepNew;
     const asking: Promise<FileOnThisMac | NewPlace | null> = keepNew ? keepNew() : how === 'save-new' || !this.#hands ? Promise.resolve(null) : this.#hands.where();
-    const answer = (place: FileOnThisMac | NewPlace | null, message?: string): void =>
-      this.#carryOut(this.#saving.on(place ? { is: 'chosen', press, place, at: this.#doc.savePoint } : { is: 'not-chosen', press, message }));
+    const answer = (place: FileOnThisMac | NewPlace | null, message?: string, by?: object): void =>
+      this.#carryOut(this.#saving.on(place ? { is: 'chosen', press, place, at: this.#doc.savePoint } : { is: 'not-chosen', press, message, by }));
     void asking.then(answer, (error: unknown) => {
       // The File menu's hands fail with words for the teacher, and so does an add-on's way of keeping a new lesson where it
       // has words for it (`ElsewhereError`). They are told as a save that failed, of no place, so that a later save that works
       // takes them away. Anything else an add-on fails with is for whoever mends it.
       const worded = keepNew ? error instanceof ElsewhereError : error instanceof Error;
       if (!worded) console.error(error);
-      answer(null, worded ? (error as Error).message : undefined);
+      answer(null, worded ? (error as Error).message : undefined, (error as { by?: object } | null)?.by);
     });
   }
 
@@ -441,7 +441,7 @@ export class Session implements Workspace {
    */
   async #write(write: WriteNumber, place: Place): Promise<void> {
     const lesson = this.#doc;
-    let how: { worked: true; as?: Elsewhere } | { worked: false; message: string; advice?: string; of?: OfKeeping<Place> };
+    let how: { worked: true; as?: Elsewhere } | { worked: false; message: string; advice?: string; of?: OfKeeping<Place>; by?: object };
     let after: Saved | undefined;
     try {
       const bytes = writeLessonFile({ lesson: { ...this.lesson, title: titleFromFileName(place.name) }, assets: this.assets });
@@ -460,8 +460,8 @@ export class Session implements Workspace {
       // An error written for the teacher says what happened, and what they can do about it: `DiskError`, `ElsewhereError`.
       const advice = error instanceof Error ? (error as { advice?: unknown }).advice : undefined;
       if (typeof advice !== 'string') console.error(error);
-      const of = (error as { of?: OfKeeping<Place> }).of;
-      how = typeof advice === 'string' ? { worked: false, message: (error as Error).message, advice, of } : { worked: false, message: `“${place.name}” could not be saved.` };
+      const { of, by } = error as { of?: OfKeeping<Place>; by?: object };
+      how = typeof advice === 'string' ? { worked: false, message: (error as Error).message, advice, of, by } : { worked: false, message: `“${place.name}” could not be saved.` };
     }
     this.#carryOut(this.#saving.on({ is: 'ended', write, how, at: this.#doc.savePoint }));
     const into = how.worked ? (how.as ?? place) : null;

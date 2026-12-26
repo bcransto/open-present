@@ -134,6 +134,7 @@ export function fakeLesson(): FakeLesson {
     if (!(error instanceof ElsewhereError)) throw error;
     lesson.notices.push(error.advice && !lesson.movedOn ? `${error.message} ${error.advice}` : error.message);
     lesson.noticesAbout.push(null);
+    lesson.noticesBy.push(error.by ?? null);
   };
   const lesson: FakeLesson = {
     name: 'Cells',

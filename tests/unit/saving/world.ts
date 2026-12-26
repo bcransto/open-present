@@ -46,11 +46,12 @@ export type Step =
   | { a: 'save' }
   | { a: 'save-as' }
   | { a: 'save-new' }
-  /** Answers one of the questions of where to save: with a place there is already, with a new place of an add-on's, by closing it, or by its not being able to be asked at all, which the teacher is told. */
-  | { a: 'choose'; which: number; place: number | 'new' | 'closed' | 'cannot' }
+  /** Answers one of the questions of where to save: with a place there is already, with a new place of an add-on's, by closing it, or by its not being able to be asked at all, which the teacher is told, in words that may be of use only while whoever says them is there. */
+  | { a: 'choose'; which: number; place: number | 'new' | 'closed' | 'cannot' | 'cannot-while-there' }
   /** A question of where to save that was answered already is answered a second time, as a window that calls back twice would. */
   | { a: 'choose-again'; which: number; place: number }
-  | { a: 'end'; which: number; worked: boolean }
+  /** A write ends. `whileThere`: if it fails, what can be done about it is of use only while whoever says so is there, as an add-on that names its own menu. */
+  | { a: 'end'; which: number; worked: boolean; whileThere?: boolean }
   | { a: 'edit' }
   | { a: 'undo' }
   | { a: 'open'; kept: number | null; saved: boolean }
@@ -151,10 +152,10 @@ interface WriteMade {
 export interface Window {
   press(what: 'save' | 'save-as' | 'save-new', at: number): void;
   /** @param cannot for a question that could not be asked: what the teacher is told */
-  choose(ask: number, place: Place | null, at: number, cannot?: string): void;
-  /** Whether a question of this kind can fail to be asked, with the teacher told: for a window in which only some can. Otherwise any can. */
-  cannotBeAsked?(how: 'anywhere' | 'save-as' | 'save-new'): boolean;
-  end(write: number, how: { worked: true; as?: Place } | { worked: false; message: string; advice: string }, at: number): void;
+  choose(ask: number, place: Place | null, at: number, cannot?: string, whileThere?: boolean): void;
+  /** Whether a question of this kind can fail to be asked, with the teacher told, and whether in words that are so only while whoever says them is there: for a window that settles that itself. Otherwise any can, in either sort of words. */
+  cannotBeAsked?(how: 'anywhere' | 'save-as' | 'save-new'): boolean | 'while-there';
+  end(write: number, how: { worked: true; as?: Place } | { worked: false; message: string; advice: string; whileThere?: boolean }, at: number): void;
   open(lesson: Lesson, kept: Place | null, saved: boolean, at: number): void;
   letGo(place: Place): void;
   takeUp(place: Place): void;
@@ -169,8 +170,8 @@ export interface Window {
   timePasses?(): void;
   /** What the teacher is told as an add-on lets go of the lesson it kept in a place, if anything: for a window whose add-on says something. */
   wordsOnLettingGo?(place: Place): string | null;
-  /** What a write to a place that fails is told as, and what can then be done: for a window whose places have words of their own. Otherwise the world's. */
-  wordsOfFailure?(place: Place): [message: string, advice: string] | null;
+  /** What a write to a place that fails is told as, and what can then be done: for a window whose places have words of their own, and whether those are of use only while whoever says them is there. Otherwise the world's. */
+  wordsOfFailure?(place: Place): [message: string, advice: string, whileThere?: boolean] | null;
   /** @param back the lesson that must come back, where it is not the one that was in the window */
   reload(at: number, back: ComesBack | null): void;
   /** The page is opened again to begin this lesson, which has nothing in it. @param place where it is to be saved as it is begun, if anywhere */
@@ -231,8 +232,8 @@ export function ruled(lesson: Lesson, kept: Place | null, saved: boolean, asked:
   };
   return {
     press: (what, at) => carryOut(rule.on({ is: 'pressed', what, at })),
-    choose: (ask, place, at, cannot) => carryOut(rule.on(place === null ? { is: 'not-chosen', press: ask, message: cannot } : { is: 'chosen', press: ask, place, at })),
-    end: (write, how, at) => carryOut(rule.on({ is: 'ended', write, how, at })),
+    choose: (ask, place, at, cannot, whileThere) => carryOut(rule.on(place === null ? { is: 'not-chosen', press: ask, message: cannot, by: whileThere ? SAYER : undefined } : { is: 'chosen', press: ask, place, at })),
+    end: (write, how, at) => carryOut(rule.on({ is: 'ended', write, how: how.worked ? how : { worked: false, message: how.message, advice: how.advice, by: how.whileThere ? SAYER : undefined }, at })),
     open: (opened, where, isSaved, at) => {
       inWindow = opened;
       shown = where;
@@ -535,7 +536,7 @@ export async function play(
   };
 
   /** Ends a write, as the place itself: it holds what was sent if it worked. */
-  const end = (write: WriteMade, worked: boolean): void => {
+  const end = (write: WriteMade, worked: boolean, adviceWhileThere = false): void => {
     clock += 1;
     ending = write;
     write.endedAt = clock;
@@ -543,7 +544,8 @@ export async function play(
     const place = write.place;
     if (worked && typeof place !== 'string' && place.made === null) place.made = place.as;
     const inWindow = write.lesson === lesson;
-    const [message, advice] = window.wordsOfFailure?.(place) ?? [MESSAGE(place), ADVICE];
+    // Only an add-on's advice is of use only while it is there. What happened is so whoever is there.
+    const [message, advice, whileThere] = window.wordsOfFailure?.(place) ?? [MESSAGE(place), ADVICE, adviceWhileThere && !onThisMac(place)];
     // P8: a write that was said to be taking long is said so no longer.
     if (said?.slow === write) unsay();
     /** Whether this write is that of a press made after some moment. */
@@ -553,8 +555,8 @@ export async function play(
       const sameplace = said.failed.place !== null && called(said.failed.place) === called(place);
       if (sameplace || pressedSince(said.failed.at)) unsay();
     }
-    if (!worked) tell(inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock } } : { text: message, failed: null });
-    window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message, advice }, point);
+    if (!worked) tell(inWindow ? { text: `${message} ${advice}`, failed: { lesson: write.lesson, place, at: clock }, whileThere } : { text: message, failed: null });
+    window.end(write.token, worked ? { worked: true, as: called(place) } : { worked: false, message, advice, whileThere }, point);
     write.after = { lesson, kept: keptByContract() };
     // Begun in a place that is now made: whoever made it says what is so of it, and of the lesson in the window.
     const words = worked ? started.get(place) : undefined;
@@ -596,23 +598,25 @@ export async function play(
       clock += 1;
       // The Save window offers files, and an add-on's way of saving a new lesson makes a new place.
       // P6: a save that could not even be asked for is told as one that failed, of no place, until a save pressed after it works.
-      const cannot = each.place === 'cannot' && (window.cannotBeAsked?.(how) ?? true);
-      if (cannot) tell({ text: CANNOT_ASK, failed: press.lesson === lesson ? { lesson, place: null, at: clock } : null });
+      const failing = each.place === 'cannot' || each.place === 'cannot-while-there';
+      const cannot = failing && (window.cannotBeAsked ? window.cannotBeAsked(how) : each.place === 'cannot-while-there' ? 'while-there' : true);
+      const whileThere = cannot === 'while-there';
+      if (cannot) tell({ text: CANNOT_ASK, failed: press.lesson === lesson ? { lesson, place: null, at: clock } : null, whileThere });
       const place: Place | null =
-        each.place === 'closed' || each.place === 'cannot' ? null : how === 'save-new' || (how === 'anywhere' && each.place === 'new') ? { made: null, as: `Drive:new ${(news += 1)}` } : PLACES[each.place === 'new' ? 0 : each.place % 2]!;
+        each.place === 'closed' || failing ? null : how === 'save-new' || (how === 'anywhere' && each.place === 'new') ? { made: null, as: `Drive:new ${(news += 1)}` } : PLACES[typeof each.place === 'number' ? each.place % 2 : 0]!;
       if (place === null) press.letGo = true;
       else if (press.lesson === lesson) {
         press.place = place;
         press.knownAt = clock;
       } else press.letGo = true;
       answered.push(asked!.token);
-      window.choose(asked!.token, place, point, cannot ? CANNOT_ASK : undefined);
+      window.choose(asked!.token, place, point, cannot ? CANNOT_ASK : undefined, whileThere);
     } else if (each.a === 'choose-again') {
       // Nothing is written down: the question was answered once, and that answer stands. A write made for this one is a write nobody asked for.
       if (answered.length > 0) window.choose(answered[each.which % answered.length]!, PLACES[each.place % 2]!, point);
     } else if (each.a === 'end') {
       const under = writes.filter((write) => write.endedAt === null);
-      if (under.length > 0) end(under[each.which % under.length]!, each.worked);
+      if (under.length > 0) end(under[each.which % under.length]!, each.worked, each.whileThere);
     } else if (each.a === 'edit') {
       point += 1;
       changed = true;

@@ -7,7 +7,7 @@ import type { OfKeeping } from '../../saving/rule';
 import { ElsewhereError } from '../../ui/elsewhere';
 import type { Elsewhere } from '../../ui/elsewhere';
 import { PickerError } from './choosing';
-import type { WindowLesson } from './given';
+import type { Given, WindowLesson } from './given';
 
 /** Where a lesson that could not be saved to Drive can always be kept. It ends each notice of a save that failed. */
 export const SAVE_AS = 'File > Save As keeps the lesson in this window on this Mac.';
@@ -36,6 +36,18 @@ export const OUT_OF_TRASH = `choose File > ${SAVE_TO_DRIVE} to keep this lesson 
  * such words go (`Session.noLongerThere`).
  */
 export const WHILE_ON = { addon: 'drive-link' };
+
+/**
+ * A save that failed, where what the teacher can do about it is in the File menu only while the add-on is on, or
+ * is a Save that goes to Drive only then. Such a notice goes as the add-on is turned off. For a save that ends
+ * once it is off, the teacher is told what they can do then.
+ *
+ * @param message what happened
+ * @param advice what the teacher can do while the add-on is on
+ */
+export function failedWhileOn(given: Pick<Given, 'stopped'>, message: string, advice = ''): ElsewhereError {
+  return given.stopped() ? new ElsewhereError(message, SAVE_AS) : new ElsewhereError(message, advice, { by: WHILE_ON });
+}
 
 /** Words for the teacher, with what they say of where the lesson is kept or of what Save will do with it. */
 export interface Told {

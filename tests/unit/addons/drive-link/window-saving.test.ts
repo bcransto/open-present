@@ -109,7 +109,7 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
         const place = placeNamed(`${as}.op`);
         return (how === 'not-kept' ? WORDS.madeNotKept(place) : how === 'as-it-was' ? WORDS.savedAsSent(place) : WORDS.saved(place)).text;
       },
-      failed: [`“${fileNameFor(as)}” could not be made in Google Drive: Google Drive could not be reached.`, TRY_AGAIN],
+      failed: [`“${fileNameFor(as)}” could not be made in Google Drive: Google Drive could not be reached.`, TRY_AGAIN, true],
     }),
     wordsOnComingBack: (key) => WORDS.leftBehind(placeNamed(`${key}.op`)).text,
     sayerGone: () => given.session.noLongerThere(WHILE_ON),

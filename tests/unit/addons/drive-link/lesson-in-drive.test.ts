@@ -3,6 +3,7 @@ import { keepAccount, keepToken, keptAccount, keptToken, takeThen } from '../../
 import { contentHash } from '../../../../src/addons/drive-link/drive';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { fileSaid, sentSaid } from '../../../../src/addons/drive-link/said';
+import { WHILE_ON } from '../../../../src/addons/drive-link/telling';
 import { blankLesson } from '../../../../src/model';
 import { ElsewhereError } from '../../../../src/ui/elsewhere';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
@@ -478,6 +479,31 @@ describe('the add-on turned off while a lesson is saved to its Drive file', () =
       expect(window.all.tab.left).toEqual([]);
       expect(takeThen(window.all.tab)).toBeNull();
       expect(keptToken(window.all.tab)).toBe('a-token');
+    }
+  });
+
+  // What it is told while the add-on is on names items of the File menu that have gone with it.
+  it('is told what became of the save with only what can be done then: with no such file, or the file in the trash before the save or by its end', async () => {
+    const trashed = '“Cells.op” is in the trash in Google Drive, so it was not saved.';
+    const put = '“Cells.op” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash.';
+    const gone = '“Cells.op” is no longer in Google Drive, or you may no longer open it.';
+    for (const [window, said] of [
+      [offAt(1, answer(404)), gone],
+      [offAt(2, inDrive('rev-1'), answer(404)), gone],
+      [offAt(1, inDrive('rev-1', { trashed: true })), trashed],
+      [offAt(3, inDrive('rev-1'), answer(200, {}, { Location: 'https://www.googleapis.com/upload/there' }), inDrive('rev-2', { trashed: true })), put],
+    ] as const) {
+      expect(await refused(window.save())).toBe(`${said} ${SAVE_AS}`);
+      expect(window.all.items).toEqual([]);
+    }
+  });
+
+  it('takes away what was said of a save that failed while it was on, where that names what is in the menu only then, and leaves what is so still', async () => {
+    for (const [answers, by] of [[[answer(404)], WHILE_ON], [[inDrive('rev-1', { trashed: true })], WHILE_ON], [[answer(500)], null]] as const) {
+      const { all } = kept(...answers);
+      all.session.save();
+      await all.session.saving;
+      expect(all.session.noticesBy).toEqual([by]);
     }
   });
 

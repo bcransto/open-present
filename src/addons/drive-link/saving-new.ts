@@ -12,7 +12,7 @@ import type { Given } from './given';
 import { keptToken } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
 import type { FolderNamed } from './link';
-import { SAVE_AS, WORDS, madeNotKept, sayOfDrive, saySaved, tell } from './telling';
+import { SAVE_AS, WORDS, failedWhileOn, madeNotKept, sayOfDrive, saySaved, tell } from './telling';
 
 /** How long, in milliseconds, Drive is given to say whether a folder has a file of a name, before the file is made without knowing. */
 const LOOKED_WITHIN = 5000;
@@ -75,7 +75,7 @@ export function newPlace(given: Given, lesson: LessonInDrive, making: Making): N
       // Turned off meanwhile, the add-on keeps no lesson. It still says how the save ended, since it said one was under way:
       // as words on where the lesson is kept, which stay while they are so. The file is no place of the session's, so the
       // lesson does not come to be kept in it.
-      if (stopped()) throw new ElsewhereError(madeNotKept(made.file.name, folder.name), '', { notKept: made.file });
+      if (stopped()) throw new ElsewhereError(madeNotKept(made.file.name, folder.name), '', { of: { notKept: made.file } });
       const place = lesson.keptIn(made.file);
       return {
         place,
@@ -133,7 +133,8 @@ export function newFileInDrive(given: Given, lesson: LessonInDrive): KeepNew {
       if (stopped()) return null;
       // Told as a save that failed, so that a save that then works takes the words away: `Session`, which asked.
       if (error instanceof ElsewhereError) throw error;
-      if (error instanceof PickerError) throw new ElsewhereError(error.message);
+      // To try again is to be asked by the add-on again, which is so only while it is on.
+      if (error instanceof PickerError) throw failedWhileOn(given, error.message);
       console.error(error);
       throw new ElsewhereError('The lesson could not be saved to Google Drive.');
     }

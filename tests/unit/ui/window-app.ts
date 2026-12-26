@@ -80,14 +80,14 @@ export interface AddonPlaces {
   /** What the add-on tells the teacher as it lets go of the lesson it kept in a place. */
   wordsOnLettingGo(key: string): string;
   /** What a write to a place that fails is told as, and what can then be done. */
-  wordsOfFailure(key: string): [message: string, advice: string];
+  wordsOfFailure(key: string): [message: string, advice: string, whileOn?: boolean];
   /**
    * The page was opened to begin a new lesson in a new place of the add-on's: the add-on does so with its own
    * code, with `begin`, which is the app's. Its write to the place goes to the world as one to `to`.
    */
   startNew(begin: (where: KeepNew) => Promise<void>, to: { as: string } & Place): Promise<void>;
   /** What it tells the teacher of a lesson begun so: while its place is made, once it is, and if it cannot be. */
-  wordsOnStarting(as: string): NonNullable<ReturnType<NonNullable<Window['wordsOnStarting']>>> & { failed: [message: string, advice: string] };
+  wordsOnStarting(as: string): NonNullable<ReturnType<NonNullable<Window['wordsOnStarting']>>> & { failed: [message: string, advice: string, whileOn?: boolean] };
   /** What it tells the teacher of a lesson that was left behind with changes. */
   wordsOnComingBack(key: string): string;
   /** Whoever said words that are so only while the add-on is on is there no longer. */
@@ -120,13 +120,13 @@ export function app(keepsNew: boolean, addon?: (written: (to: Place, bytes: Uint
       return id;
     };
     let tokens = 0;
-    const ends = new Map<number, (how: { worked: true } | { worked: false; message: string; advice: string }) => void>();
+    const ends = new Map<number, (how: { worked: true } | { worked: false; message: string; advice: string; whileThere?: boolean }) => void>();
     const asks = new Map<number, (place: Place | null, cannot?: string) => void>();
     /** Sends a write to the world, saying which lesson was written and where it stood, as read from what was written. It ends as the world then says. */
     const written = (to: Place, bytes: Uint8Array): Promise<void> =>
       new Promise((works, fails) => {
         const token = (tokens += 1);
-        ends.set(token, (how) => (how.worked ? works() : fails(forTeacher(how.message, how.advice))));
+        ends.set(token, (how) => (how.worked ? works() : fails(forTeacher(how.message, how.advice, how.whileThere ? SAYER : undefined))));
         const { pages } = readLessonFile(bytes).lesson;
         const { lesson, changedBefore } = lessons.get(pages[0]!.id)!;
         // Each change the world makes is one more page.

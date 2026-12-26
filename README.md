@@ -893,7 +893,9 @@ does never meets it.
   sentence of keeping only by a list of words, and it does not see words that come from an
   error's message or are worked out as the app runs. What an add-on says that is so only while
   it is on, as words that name its items in the File menu or say that it is opening a lesson,
-  goes when the add-on is turned off. The random runs of the rule check after every step that no notice of this kind shows
+  goes when the add-on is turned off. That is so of a save that failed too, where what the teacher
+  is told to do is in the menu only while the add-on is on, or is a Save that goes to Drive only
+  then. A save that fails once it is off is told with what can be done then, which is Save As. The random runs of the rule check after every step that no notice of this kind shows
   while untrue, and excuse none. If
   another lesson is in the window by the time a slow save fails, only what happened is said.
 - **Signing in.** The app signs in to Google with the school account. It asks for the files the

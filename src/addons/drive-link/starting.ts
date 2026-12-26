@@ -7,14 +7,13 @@
  */
 
 import { blankLesson } from '../../model';
-import { ElsewhereError } from '../../ui/elsewhere';
 import { createOnce } from './drive';
 import type { Given } from './given';
 import { forgetToken, keptToken, newIn } from './kept';
 import type { LessonInDrive } from './lesson-in-drive';
 import type { FolderNamed } from './link';
 import { askName, mayMake, newPlace } from './saving-new';
-import { SAVE_AS, TRY_AGAIN } from './telling';
+import { SAVE_AS, TRY_AGAIN, failedWhileOn } from './telling';
 
 /**
  * Begins a new lesson in a folder in Drive, signing in first if need be: the page then goes to Google, with a
@@ -47,10 +46,10 @@ export async function startInDrive(given: Given, lesson: LessonInDrive, folder: 
         return lesson.signInThen(session.isDirty ? 'save' : newIn(folder));
       },
       notMade: (why) => {
-        if (why.kind === 'not-known') return new ElsewhereError(`Google Drive did not say whether “${name}” was made. Look for it in the folder in Google Drive.`, `If it is not there, choose File > Save. ${SAVE_AS}`);
-        if (why.kind === 'not-found') return new ElsewhereError(`“${name}” could not be made: Google Drive will not let OpenPresent use that folder.`, `Choose File > Save, and choose the folder in Google’s window. ${SAVE_AS}`);
+        if (why.kind === 'not-known') return failedWhileOn(given, `Google Drive did not say whether “${name}” was made. Look for it in the folder in Google Drive.`, `If it is not there, choose File > Save. ${SAVE_AS}`);
+        if (why.kind === 'not-found') return failedWhileOn(given, `“${name}” could not be made: Google Drive will not let OpenPresent use that folder.`, `Choose File > Save, and choose the folder in Google’s window. ${SAVE_AS}`);
         const because = why.kind === 'failed' ? why.message : justSignedIn ? 'Google signed you in, but Drive would not take it.' : 'Drive would not take the sign-in.';
-        return new ElsewhereError(`“${name}” could not be made in Google Drive: ${because}`, TRY_AGAIN);
+        return failedWhileOn(given, `“${name}” could not be made in Google Drive: ${because}`, TRY_AGAIN);
       },
     });
   });

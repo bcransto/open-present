@@ -13,9 +13,9 @@ export function aStep(random: () => number): Step {
   if (pick < 20) return { a: 'save' };
   if (pick < 29) return { a: 'save-as' };
   if (pick < 33) return { a: 'save-new' };
-  if (pick < 46) return { a: 'choose', which, place: random() < 0.12 ? 'closed' : random() < 0.05 ? 'cannot' : random() < 0.25 ? 'new' : Math.floor(random() * 2) };
+  if (pick < 46) return { a: 'choose', which, place: random() < 0.12 ? 'closed' : random() < 0.05 ? (random() < 0.5 ? 'cannot' : 'cannot-while-there') : random() < 0.25 ? 'new' : Math.floor(random() * 2) };
   if (pick < 48) return { a: 'choose-again', which, place: Math.floor(random() * 2) };
-  if (pick < 69) return { a: 'end', which, worked: random() < 0.8 };
+  if (pick < 69) return { a: 'end', which, worked: random() < 0.8, whileThere: random() < 0.5 };
   // What is said of where the lesson is kept is said only when it is so, so many of these come to nothing: there are more of them for that.
   if (pick < 75) return { a: 'say', how: (['plain', 'while-there', 'saved-here', 'until-saved', 'kept-nowhere', 'not-kept', 'not-saved-here'] as const)[Math.floor(random() * 7)]! };
   if (pick < 83) return { a: 'edit' };
@@ -23,8 +23,8 @@ export function aStep(random: () => number): Step {
   if (pick < 90) return { a: 'open', kept: random() < 0.3 ? null : Math.floor(random() * 3), saved: random() < 0.7 };
   if (pick < 92.5) return { a: 'let-go' };
   if (pick < 94) return { a: 'take-up' };
-  if (pick < 94.5) return { a: 'sayer-gone' };
-  if (pick < 95) return { a: 'dismiss' };
+  if (pick < 95) return { a: 'sayer-gone' };
+  if (pick < 95.5) return { a: 'dismiss' };
   if (pick < 96) return { a: 'wait' };
   if (pick < 98) return { a: 'reload', lands: random() < 0.5 };
   return { a: 'start-new', kept: random() < 0.5 ? 'nowhere' : 'in-a-place', lands: random() < 0.5 };

@@ -21,7 +21,7 @@ import type { Given } from './given';
 import { forgetAccount, forgetToken, keptToken } from './kept';
 import type { Then } from './kept';
 import { fileSaid, saying, sentSaid } from './said';
-import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, WORDS, sayOfDrive, saySaved, tell } from './telling';
+import { OUT_OF_TRASH, SAVE_AS, SIGN_IN_AGAIN, TRY_AGAIN, WORDS, failedWhileOn, sayOfDrive, saySaved, tell } from './telling';
 import { showInAddress, signIn } from './trip';
 
 /** How long, in milliseconds, the browser is given to store the lesson, whatever is waiting for it to be stored: `#stored`. */
@@ -273,7 +273,7 @@ export class LessonInDrive {
       if (mayLeave) return this.#signInToSave(open);
       // The token is of no use, so the next Save goes to Google for another.
       forgetToken(tab);
-      throw new ElsewhereError(`Google signed you in, but Drive would not take it, so “${name}” was not saved.`, TRY_AGAIN);
+      throw failedWhileOn(this.#given, `Google signed you in, but Drive would not take it, so “${name}” was not saved.`, TRY_AGAIN);
     };
 
     const token = keptToken(tab);
@@ -284,7 +284,7 @@ export class LessonInDrive {
     if (!now.file.canEdit) throw new ElsewhereError(`You may look at “${name}” in Google Drive, but not change it.`, SAVE_AS);
     // Drive would take the saving, and the lesson would be in a file the teacher threw away, where they would not look for it.
     if (now.file.trashed) {
-      throw new ElsewhereError(`“${name}” is in the trash in Google Drive, so it was not saved.`, `Restore it in Drive and save again, or ${OUT_OF_TRASH}`);
+      throw failedWhileOn(this.#given, `“${name}” is in the trash in Google Drive, so it was not saved.`, `Restore it in Drive and save again, or ${OUT_OF_TRASH}`);
     }
     // A save of this window's that was not answered may have reached Drive all the same. The file is then changed,
     // and holds exactly what this window sent: that is no one else's saving, and nothing is asked about it.
@@ -307,7 +307,7 @@ export class LessonInDrive {
     open.file = saved.file;
     // Thrown away between Drive saying it was not and the saving reaching it: the lesson is not to be called saved.
     if (saved.file.trashed) {
-      throw new ElsewhereError(`“${name}” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash.`, `Restore it in Drive, or ${OUT_OF_TRASH}`);
+      throw failedWhileOn(this.#given, `“${name}” was put in the trash in Google Drive as it was saved, so the lesson was saved into a file in the trash.`, `Restore it in Drive, or ${OUT_OF_TRASH}`);
     }
   }
 
@@ -343,7 +343,7 @@ export class LessonInDrive {
   #notSaved(open: Open, why: Exclude<Refusal, { kind: 'signed-out' }>): ElsewhereError {
     const { name } = open.file;
     if (why.kind !== 'not-found') return new ElsewhereError(`“${name}” could not be saved to Google Drive: ${why.message}`, SAVE_AS);
-    this.offerSignInAgain(open.file.id);
-    return new ElsewhereError(`“${name}” is no longer in Google Drive, or you may no longer open it.`, `${SIGN_IN_AGAIN} ${SAVE_AS}`);
+    if (!this.#given.stopped()) this.offerSignInAgain(open.file.id);
+    return failedWhileOn(this.#given, `“${name}” is no longer in Google Drive, or you may no longer open it.`, `${SIGN_IN_AGAIN} ${SAVE_AS}`);
   }
 }

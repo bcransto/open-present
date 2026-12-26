@@ -98,7 +98,8 @@
  *     say nothing is not this rule's to know.
  *     Words can also be said to be so only while whoever said them is there, as an add-on's that name its
  *     own menu, or say that it is doing something. They are taken away when that one says it is there no
- *     longer, whatever else they say.
+ *     longer, whatever else they say. A notice that a save failed can be of this kind too, where what it
+ *     tells the teacher to do is in that menu.
  *
  * P7. One place reached twice is one place. That is the caller's to make so, by the key it gives: a file on
  *     this Mac by asking the browser whether two handles are one file, an add-on's place by whatever names it
@@ -141,9 +142,10 @@ export const NOT_OF_KEEPING = 'not of keeping';
  * How a write ended. It worked: a place that did not exist until the write made it is then known by `as`. Or
  * it failed, with words for the teacher: what happened, and what they can do about it with the lesson. Those
  * are a notice that a save failed, unless they come with what they say of where the lesson is kept (`of`), as
- * of a file that was made and that the lesson is not kept in: they are then words of that kind (P6).
+ * of a file that was made and that the lesson is not kept in: they are then words of that kind (P6). `by` is for
+ * advice that is of use only while whoever gives it is there: that one, as it will be named when it goes.
  */
-export type Ended<Place> = { worked: true; as?: Place } | { worked: false; message: string; advice?: string; of?: OfKeeping<Place> };
+export type Ended<Place> = { worked: true; as?: Place } | { worked: false; message: string; advice?: string; of?: OfKeeping<Place>; by?: unknown };
 
 /** Something that happened. `at` is where the lesson in the window stands among its changes at that moment. */
 type Happened<Lesson, Place, Point> =
@@ -153,9 +155,9 @@ type Happened<Lesson, Place, Point> =
   | { is: 'chosen'; press: PressNumber; place: Place; at: Point }
   /**
    * A press is not to be made after all. Its choosing was closed; or it could not be done, and `message` says
-   * so to the teacher, as of a save that failed.
+   * so to the teacher, as of a save that failed. `by` is for a message that is so only while whoever says it is there.
    */
-  | { is: 'not-chosen'; press: PressNumber; message?: string }
+  | { is: 'not-chosen'; press: PressNumber; message?: string; by?: unknown }
   /**
    * A write has ended. It worked, or it failed with words for the teacher: what happened, and what they can
    * do about it with the lesson. A place that did not exist until the write made it is then known by `as`.
@@ -303,8 +305,8 @@ export class Saving<Lesson, Place, Point> {
         const press = this.#taken(happened.press);
         if (!press || happened.message === undefined) return [];
         // It is a save that failed, of no place yet: so until a save of that lesson, pressed after this, works.
-        if (press.lesson !== this.#lesson) return this.#say(happened.message);
-        return this.#show({ text: happened.message, after: this.#presses, failed: { place: null } });
+        const failed = press.lesson === this.#lesson ? { place: null } : undefined;
+        return this.#show({ text: happened.message, after: this.#presses, by: happened.by, failed });
       }
       case 'ended':
         return this.#ended(happened.write, happened.how, happened.at);
@@ -481,12 +483,12 @@ export class Saving<Lesson, Place, Point> {
     return this.#saved !== null && this.#saved.at === this.#at;
   }
 
-  #failed(write: Write<Lesson, Place, Point>, how: { message: string; advice?: string; of?: OfKeeping<Place> }): ToDo<Lesson, Place, Point>[] {
+  #failed(write: Write<Lesson, Place, Point>, how: { message: string; advice?: string; of?: OfKeeping<Place>; by?: unknown }): ToDo<Lesson, Place, Point>[] {
     // What the teacher can do about it is said only while that lesson is still the one in the window.
     if (write.lesson !== this.#lesson) return this.#say(how.message);
     const text = how.advice ? `${how.message} ${how.advice}` : how.message;
     // Words that say where the lesson is kept are of that kind, and stay while they are so. Any others are a notice that a save failed.
-    return this.#show({ text, after: this.#presses, ...(how.of ? { says: how.of } : { failed: { place: write.place } }) });
+    return this.#show({ text, after: this.#presses, by: how.by, ...(how.of ? { says: how.of } : { failed: { place: write.place } }) });
   }
 
   /** Says that a write is taking long, with what the teacher can do meanwhile only while its lesson is still the one in the window. */

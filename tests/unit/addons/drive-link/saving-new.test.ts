@@ -3,6 +3,7 @@ import { PickerError } from '../../../../src/addons/drive-link/choosing';
 import { keepToken, keptToken, takeThen } from '../../../../src/addons/drive-link/kept';
 import { LessonInDrive } from '../../../../src/addons/drive-link/lesson-in-drive';
 import { newFileInDrive } from '../../../../src/addons/drive-link/saving-new';
+import { WHILE_ON } from '../../../../src/addons/drive-link/telling';
 import { LESSON_BYTES, answer, driveSaying, fileKept, given } from './stand-ins';
 import type { Answer, Asked, FakeGiven } from './stand-ins';
 
@@ -68,7 +69,8 @@ describe('a lesson saved as a new file in Drive', () => {
     expect(asked).toEqual([]);
     // As a save that failed, which a save that then works takes away: not as words of the add-on's own, which would stay.
     expect(all.session.notices).toEqual(['Google’s window for choosing in Drive could not be fetched. Check the network, and try again.']);
-    expect(all.session.noticesBy).toEqual([]);
+    // To try again is of use only while the add-on is on: off, Save asks for a file on this Mac.
+    expect(all.session.noticesBy).toEqual([WHILE_ON]);
 
     all.tab.answers.push('Plants');
     all.choosing.chooseFolder = async () => {
@@ -226,7 +228,7 @@ describe('a lesson saved as a new file in a folder that has one of that name', (
     expect(all.tab.questions).toEqual(['Save to Google Drive as:']);
     expect([asked, all.session.notices]).toEqual([[], [SAVING, NOT_SAVED]]);
     // It is so with the add-on off, and so is not said to be so only while it is on.
-    expect(all.session.noticesBy).toHaveLength(1);
+    expect(all.session.noticesBy).toEqual([WHILE_ON, null]);
   });
 });
 
