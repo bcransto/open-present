@@ -288,7 +288,10 @@ export class Saving<Lesson, Place, Point> {
     }
     // P6: words on where the lesson is kept go exactly when they are so no longer, whatever it was that made them so.
     const said = this.#notice;
-    return said?.says && !this.#so(said.says, said.savedSince === true) ? [...todo, ...this.#say(null)] : todo;
+    if (!said?.says || this.#so(said.says, said.savedSince === true)) return todo;
+    // Before a write: whoever makes the place may say that it is being made as the write begins, and those words stay.
+    const begins = todo.filter((each) => each.do === 'write');
+    return [...todo.filter((each) => each.do !== 'write'), ...this.#say(null), ...begins];
   }
 
   /** Takes in something that happened, and says what is to be done about it, in order. */

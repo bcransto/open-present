@@ -223,8 +223,9 @@ describe('what the rule of saving says is to be done', () => {
     expect(rule.on({ is: 'changed', at: 1 })).toEqual([]);
     // The save to Drive lands. The lesson is still kept nowhere, and Save will still ask where.
     expect(rule.on({ is: 'ended', write: 1, how: { worked: true }, at: 1 })).toEqual([{ do: 'store' }]);
-    // The Save As is given its file: Save would now go into that file, and ask nothing.
-    expect(rule.on({ is: 'chosen', press: 2, place: 'A.op', at: 1 })).toEqual([{ do: 'write', write: 2, place: 'A.op', lesson: 'Cells' }, gone]);
+    // The Save As is given its file: Save would now go into that file, and ask nothing. The words go before the write
+    // begins: whoever makes a new place says so as its write begins, and those words are not to be taken away with these.
+    expect(rule.on({ is: 'chosen', press: 2, place: 'A.op', at: 1 })).toEqual([gone, { do: 'write', write: 2, place: 'A.op', lesson: 'Cells' }]);
     expect(rule.on({ is: 'pressed', what: 'save', at: 1 })).toEqual([]);
     // Said while the lesson is on its way, the words are not shown.
     expect(rule.on(told('kept-nowhere', 'Drive:1'))).toEqual([]);
