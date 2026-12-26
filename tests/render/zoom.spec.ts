@@ -309,6 +309,20 @@ test.describe('a pinch on the trackpad', () => {
     expect(Math.abs(under[1] - before[1]) * scale).toBeLessThan(1.01);
   });
 
+  test('after the page area has moved in the window at the size it was, is about what is under the pointer then', async ({ page }) => {
+    const { at } = await pixelAt(page, 200, 150);
+    await pinch(page, at, -20, 2);
+    // As when something above it comes and something below it goes.
+    await viewport(page).evaluate((area) => void (area.style.transform = 'translate(24px, 40px)'));
+    const scrolledBefore = await scrolled(page);
+    const before = await pagePointAt(page, ...at);
+    await pinch(page, at, -20, 1);
+    expect(await scrolled(page)).not.toEqual(scrolledBefore);
+    const under = await pagePointAt(page, ...at);
+    expect(under[0]).toBeCloseTo(before[0], 0);
+    expect(under[1]).toBeCloseTo(before[1], 0);
+  });
+
   test('after the window has changed size, is about what is under the pointer then', async ({ page }) => {
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText('2 / 2');

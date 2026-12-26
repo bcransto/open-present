@@ -46,12 +46,6 @@ interface Kept {
   at: readonly [x: number, y: number] | 'middle';
 }
 
-/** A zoom about a point on screen: where the point is, in the window's pixels, and the part of the page to leave under it. */
-interface About {
-  point: readonly [x: number, y: number];
-  kept: Kept;
-}
-
 /** How far the turning handle is from the edge of the object it turns, in screen pixels. */
 const TURN_HANDLE_REACH = 28;
 
@@ -125,13 +119,13 @@ export class PageView {
   /** How many times its fitted size the page is drawn now. */
   #zoom = FITTED;
   /** The zoom about a point that the page is to be shown with next, if one was asked for: see `zoomAbout`. */
-  #about: About | null = null;
+  #about: Kept | null = null;
   /**
    * The zoom about a point that the page was last shown with, how far the
    * page area was left scrolled, and whether the part of the page is where
    * it was to be, across and down. A pinch is many zooms about one point,
-   * and each is about the same part of the page for as long as the pointer
-   * and the scrolling are where the last left them and the page area the
+   * and each is about the same part of the page for as long as the pointer is
+   * where it was in the page area, the scrolling where the last left it and the area the
    * size it was. To ask the screen afresh each time what is under the
    * pointer would be to ask what the last scroll left there, and a scroll
    * lands on a whole pixel, up to half of one from what was asked: the page
@@ -142,7 +136,7 @@ export class PageView {
    * page pinched small. The next zoom is then about what is under the
    * pointer that way, and not what was under it before.
    */
-  #pinned: (About & { scrolled: readonly [left: number, top: number]; isThere: readonly [across: boolean, down: boolean] }) | null = null;
+  #pinned: { kept: Kept; scrolled: readonly [left: number, top: number]; isThere: readonly [across: boolean, down: boolean] } | null = null;
   /**
    * Where the page was last put, and how big the page area was then. What
    * was in the middle of the area is worked out from these and from how far
@@ -229,7 +223,7 @@ export class PageView {
     this.viewport.dataset.mode = state.teaching ? 'teach' : 'prep';
     this.#layout(keep);
     // Only if that is what the page was laid out to keep: a zoom about a point that changed no zoom kept nothing.
-    this.#pinned = about && keep === about.kept ? { ...about, scrolled: [this.viewport.scrollLeft, this.viewport.scrollTop], isThere: this.#isAt(keep) } : null;
+    this.#pinned = about && keep === about ? { kept: about, scrolled: [this.viewport.scrollLeft, this.viewport.scrollTop], isThere: this.#isAt(keep) } : null;
     this.objects.render(page, assets, state);
     this.ink.render(classInkOn(page));
     // Drawing the page again draws each stroke whole. What the eraser has taken so far stays taken.
@@ -251,10 +245,12 @@ export class PageView {
   zoomAbout(clientX: number, clientY: number): void {
     const pinned = this.#pinned;
     const area = this.viewport.getBoundingClientRect();
-    const still = pinned && pinned.point[0] === clientX && pinned.point[1] === clientY && pinned.scrolled[0] === this.viewport.scrollLeft && pinned.scrolled[1] === this.viewport.scrollTop;
-    const under = this.#keptAt([clientX - area.left - this.viewport.clientLeft, clientY - area.top - this.viewport.clientTop]);
+    const at = [clientX - area.left - this.viewport.clientLeft, clientY - area.top - this.viewport.clientTop] as const;
+    // The place is asked for in the area, and not in the window: the area can have moved under a pointer that has not.
+    const still = pinned && pinned.kept.at[0] === at[0] && pinned.kept.at[1] === at[1] && pinned.scrolled[0] === this.viewport.scrollLeft && pinned.scrolled[1] === this.viewport.scrollTop;
+    const under = this.#keptAt(at);
     const share = (axis: 0 | 1): number => (still && pinned.isThere[axis] ? pinned.kept.share[axis] : under!.share[axis]);
-    this.#about = under && { point: [clientX, clientY], kept: { share: [share(0), share(1)], at: under.at } };
+    this.#about = under && { share: [share(0), share(1)], at };
   }
 
   /**
@@ -275,7 +271,7 @@ export class PageView {
     if (!middle) return null;
     if (teaching && this.#zoom !== FITTED) this.#leftForClass = middle.share;
     if (!teaching && left && zoom !== FITTED) return { share: left, at: 'middle' };
-    if (zoom !== this.#zoom) return this.#about?.kept ?? middle;
+    if (zoom !== this.#zoom) return this.#about ?? middle;
     return turned && zoom !== FITTED ? middle : null;
   }
 
