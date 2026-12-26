@@ -127,8 +127,8 @@ export class LessonInDrive {
     const place = this.keptIn(file, sentSaid(session.keptElsewhere));
     session.keepElsewhere(place);
     this.#show(this.#open());
-    // Work that another window left is not what the teacher did here, and Drive may have moved on since: they are told what it is.
-    if (session.leftByAnotherWindow) tell(session, WORDS.leftByAnotherWindow(place));
+    // Work that was left behind is not what the teacher was last doing, and Drive may have moved on since: they are told what it is.
+    if (session.leftBehind) tell(session, WORDS.leftBehind(place));
   }
 
   /**

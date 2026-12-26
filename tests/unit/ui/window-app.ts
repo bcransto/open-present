@@ -88,7 +88,7 @@ export interface AddonPlaces {
   startNew(begin: (where: KeepNew) => Promise<void>, to: { as: string } & Place): Promise<void>;
   /** What it tells the teacher of a lesson begun so: while its place is made, once it is, and if it cannot be. */
   wordsOnStarting(as: string): NonNullable<ReturnType<NonNullable<Window['wordsOnStarting']>>> & { failed: [message: string, advice: string] };
-  /** What it tells the teacher of a lesson that another window left with changes. */
+  /** What it tells the teacher of a lesson that was left behind with changes. */
   wordsOnComingBack(key: string): string;
   /** Whoever said words that are so only while the add-on is on is there no longer. */
   sayerGone(): void;

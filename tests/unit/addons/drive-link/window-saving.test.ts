@@ -111,7 +111,7 @@ function inDrive(written: (to: Place, bytes: Uint8Array) => Promise<void>): Addo
       },
       failed: [`“${fileNameFor(as)}” could not be made in Google Drive: Google Drive could not be reached.`, TRY_AGAIN],
     }),
-    wordsOnComingBack: (key) => WORDS.leftByAnotherWindow(placeNamed(`${key}.op`)).text,
+    wordsOnComingBack: (key) => WORDS.leftBehind(placeNamed(`${key}.op`)).text,
     sayerGone: () => given.session.noLongerThere(WHILE_ON),
     wordsOfFailure: (key) => [`“${key}.op” could not be saved to Google Drive: Google Drive could not be reached.`, SAVE_AS],
   };

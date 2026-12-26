@@ -83,9 +83,9 @@ export const WORDS = {
     // They name the add-on's item in the File menu.
     whileOn: true,
   }),
-  /** The lesson is its Drive file's, with work another window left that was never saved there. */
-  leftByAnotherWindow: (place: Elsewhere): Told => ({
-    text: `This is “${place.name}” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.`,
+  /** The lesson is its Drive file's, with work that was left behind and never saved there. The words do not say who left it: another window, or this one as it began a new lesson. */
+  leftBehind: (place: Elsewhere): Told => ({
+    text: `This is “${place.name}” with changes that were not saved, as it was left earlier. The file in Google Drive may be newer: Save will ask before replacing it.`,
     of: { notSavedIn: place },
   }),
   /** Save sent the page to Google, which signed no one in: the lesson is its Drive file's still, not saved there. */

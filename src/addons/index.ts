@@ -50,7 +50,7 @@ type AddonSession = Pick<
   | 'file'
   | 'elsewhere'
   | 'keptElsewhere'
-  | 'leftByAnotherWindow'
+  | 'leftBehind'
   | 'open'
   | 'keepElsewhere'
   | 'leaveElsewhere'

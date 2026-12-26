@@ -28,7 +28,7 @@ const of = (place: Place, words: (place: Elsewhere) => Told) => {
 
 /** Every sentence there is, by which thing it says: two ways through them, so that each is played. */
 const WAYS: Array<{ [How in keyof Sentences]: keyof typeof WORDS }> = [
-  { 'saved-here': 'saved', 'until-saved': 'savedAsSent', 'kept-nowhere': 'keptNoLonger', 'not-kept': 'madeNotKept', 'not-saved-here': 'leftByAnotherWindow' },
+  { 'saved-here': 'saved', 'until-saved': 'savedAsSent', 'kept-nowhere': 'keptNoLonger', 'not-kept': 'madeNotKept', 'not-saved-here': 'leftBehind' },
   { 'saved-here': 'saved', 'until-saved': 'savedAsSent', 'kept-nowhere': 'notOpenedOverKeptNowhere', 'not-kept': 'madeNotKept', 'not-saved-here': 'notSignedInSoNotSaved' },
 ];
 
@@ -40,7 +40,7 @@ const said = (way: (typeof WAYS)[number], words: typeof WORDS = WORDS): Sentence
     // With its folder's name, and without, as when Drive chose the folder.
     madeNotKept: (lesson: string, place: Place) => of(place, (given) => words.madeNotKept(given, lesson.length % 2 ? 'Lessons' : undefined)),
     notOpenedOverKeptNowhere: () => words.notOpenedOverKeptNowhere('Cells.op') as { text: string; of: OfKeeping<Place> },
-    leftByAnotherWindow: (_lesson: string, place: Place) => of(place, (given) => words.leftByAnotherWindow(given)),
+    leftBehind: (_lesson: string, place: Place) => of(place, (given) => words.leftBehind(given)),
     notSignedInSoNotSaved: (_lesson: string, place: Place) => of(place, (given) => words.notSignedInSoNotSaved(given, 'access_denied')),
   } satisfies { [Each in keyof typeof WORDS]: Sentences[keyof Sentences] };
   return Object.fromEntries(Object.entries(way).map(([how, which]) => [how, each[which]])) as Sentences;
@@ -60,8 +60,8 @@ describe('what the Drive add-on says of where a lesson is kept', () => {
   }
 
   // The judging has teeth: these are the words as they were when they stayed on screen after a Save As to this Mac.
-  it('is found out when a sentence is said to be of something other than it says: work another window left, said as if a save that left some of it unsaved would leave it so', async () => {
-    const asItWas = { ...WORDS, leftByAnotherWindow: (place: Elsewhere): Told => ({ text: WORDS.leftByAnotherWindow(place).text, of: { changedSince: place } }) };
-    expect(await firstWrongOf([1, 2, 3], 5000, (steps) => play(steps, ruled, said(WAYS[0]!, asItWas)))).toMatch(/^P6: .*with changes that were not saved, as another window left it/);
+  it('is found out when a sentence is said to be of something other than it says: work that was left behind, said as if a save that left some of it unsaved would leave it so', async () => {
+    const asItWas = { ...WORDS, leftBehind: (place: Elsewhere): Told => ({ text: WORDS.leftBehind(place).text, of: { changedSince: place } }) };
+    expect(await firstWrongOf([1, 2, 3], 5000, (steps) => play(steps, ruled, said(WAYS[0]!, asItWas)))).toMatch(/^P6: .*with changes that were not saved, as it was left earlier/);
   }, 90_000);
 });

@@ -56,7 +56,7 @@ export class Autosaver {
           {
             handle,
             keptElsewhere: snapshot.elsewhere ?? null,
-            leftByAnotherWindow: restored.leftByAnother,
+            leftBehind: restored.leftBehind,
             unsaved: snapshot.dirty,
             pageIndex: snapshot.pageIndex,
             mode: snapshot.teaching ? 'teach' : 'prep',

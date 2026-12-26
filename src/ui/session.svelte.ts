@@ -134,8 +134,8 @@ export class Session implements Workspace {
   #elsewhere = $state.raw<Elsewhere | null>(null);
   /** What is done each time a save of the lesson is recorded: see `whenSaved`. */
   #whenSaved: (() => void) | null = null;
-  /** Whether the lesson in the window is one that another window left, taken up as this window opened: see `leftByAnotherWindow`. */
-  #leftByAnotherWindow = false;
+  /** Whether the lesson in the window is one that was left behind, taken up as this window opened: see `leftBehind`. */
+  #leftBehind = false;
   /** The rule of saving, which is told everything that happens to do with saving, and says what is to be done: see `#carryOut`. */
   readonly #saving = new Saving<LessonDocument, Place, SavePoint>(this.#doc, null, this.#doc.savePoint, null);
   /** What the session saves to files on this Mac with, once the File menu has given it: `saveFilesWith`. */
@@ -236,7 +236,7 @@ export class Session implements Workspace {
       handle?: FileOnThisMac | null;
       elsewhere?: Elsewhere | null;
       keptElsewhere?: KeptElsewhere | null;
-      leftByAnotherWindow?: boolean;
+      leftBehind?: boolean;
       pageIndex?: number;
       mode?: Mode;
     } = {},
@@ -250,7 +250,7 @@ export class Session implements Workspace {
     this.#ignoringLocks = false;
     this.#file = source.handle ?? null;
     this.#elsewhere = source.handle ? null : (source.elsewhere ?? null);
-    this.#leftByAnotherWindow = source.leftByAnotherWindow === true;
+    this.#leftBehind = source.leftBehind === true;
     const said = source.handle || this.#elsewhere ? null : (source.keptElsewhere ?? null);
     this.#saidKeptElsewhere = said && (() => said);
     this.#pageIds = file.lesson.pages.map((page) => page.id);
@@ -276,12 +276,12 @@ export class Session implements Workspace {
   }
 
   /**
-   * True if the lesson in the window is one that another window, now gone, left behind with its changes, and
-   * that this window took up as it opened. It was not the teacher's own doing in this window, so whatever
-   * takes the lesson up may want to say what it is.
+   * True if the lesson in the window is one that was left behind with its changes, and that this window took
+   * up as it opened. Another window, now gone, left it, or this one did as it began a new lesson. The teacher
+   * did not ask for it back, so whatever takes the lesson up may want to say what it is.
    */
-  get leftByAnotherWindow(): boolean {
-    return this.#leftByAnotherWindow;
+  get leftBehind(): boolean {
+    return this.#leftBehind;
   }
 
   /**

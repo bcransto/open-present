@@ -59,8 +59,8 @@ export interface Snapshot {
 export interface Restored {
   snapshot: Snapshot;
   assets: AssetMap;
-  /** True if the lesson is one that another window, now gone, left behind, and not this window's own from before a reload. */
-  leftByAnother: boolean;
+  /** True if the lesson was left behind, by a window now gone or by this one (`Autosave.leave`), and is not what this window had as it was reloaded. */
+  leftBehind: boolean;
 }
 
 /** What a window is, to whatever decides which lesson it takes up. */
@@ -176,7 +176,7 @@ export class Autosave {
     }
 
     const stored = await request(database.transaction(ASSETS).objectStore(ASSETS).getAllKeys());
-    return new Autosave(database, window, new Set(stored.map(String)), snapshot ? { snapshot, assets, leftByAnother: claimed!.leftByAnother } : null);
+    return new Autosave(database, window, new Set(stored.map(String)), snapshot ? { snapshot, assets, leftBehind: claimed!.leftBehind } : null);
   }
 
   /** Stores this window's lesson, replacing what was stored before. */
@@ -232,7 +232,7 @@ export class Autosave {
  * if it has one (a reload), otherwise the newest slot whose window is gone
  * that this window may adopt.
  */
-async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left: Snapshot) => boolean): Promise<{ snapshot: Snapshot; leftByAnother: boolean } | null> {
+async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left: Snapshot) => boolean): Promise<{ snapshot: Snapshot; leftBehind: boolean } | null> {
   const alive = new Set((await navigator.locks.query()).held?.map((lock) => lock.name));
 
   const transaction = database.transaction([SLOTS, ASSETS], 'readwrite');
@@ -245,7 +245,7 @@ async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left:
   const all = keys.map((key, index) => ({ key, snapshot: records[index]! }));
 
   let mine = all.find((slot) => slot.key === windowId)?.snapshot ?? null;
-  let leftByAnother = false;
+  let leftBehind = false;
   const kept = new Set<string>();
   const abandoned = all
     .filter((slot) => slot.key !== windowId && !alive.has(WINDOW_LOCK + slot.key))
@@ -257,7 +257,7 @@ async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left:
     const taken = abandoned.find((slot) => adopts(slot.snapshot));
     if (taken) {
       mine = taken.snapshot;
-      leftByAnother = true;
+      leftBehind = true;
       slots.put(mine, windowId);
       slots.delete(taken.key);
       kept.add(windowId);
@@ -288,5 +288,5 @@ async function claimSlot(database: IDBDatabase, windowId: string, adopts: (left:
   }
 
   await done;
-  return mine && { snapshot: mine, leftByAnother };
+  return mine && { snapshot: mine, leftBehind };
 }

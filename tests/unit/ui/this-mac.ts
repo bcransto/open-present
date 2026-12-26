@@ -63,10 +63,10 @@ export class Autosave {
   readonly restored: Restored | null;
   #left: Stored | null = null;
 
-  private constructor(leftByAnother: boolean) {
+  private constructor(leftBehind: boolean) {
     const kept = browser.stored;
     const handle = (kept?.snapshot.handle as Handle | null | undefined)?.again() ?? null;
-    this.restored = kept && { snapshot: { ...kept.snapshot, handle }, assets: kept.assets, leftByAnother };
+    this.restored = kept && { snapshot: { ...kept.snapshot, handle }, assets: kept.assets, leftBehind };
   }
 
   static async start(adopts: (left: Snapshot, window: { afresh: boolean }) => boolean): Promise<Autosave> {

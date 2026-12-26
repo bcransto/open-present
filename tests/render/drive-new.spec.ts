@@ -257,6 +257,21 @@ test.describe('a new lesson that cannot be made in Google Drive', () => {
     expect(asked).toEqual([NAME, 'Save to Google Drive as:']);
   });
 
+  test('leaves the Drive lesson that was in the tab to come back when it is loaded again, said to be as it was left, and not to be another window’s', async ({ page }) => {
+    const id = google.file('Cells.op', writeLessonFile({ lesson: sampleLesson(), assets: new Map() }), { parent: science });
+    await page.goto(`./?drive_id=${id}`);
+    await expect(lessonName(page)).toHaveText('Cells');
+    await addText(page, 200, 150, 'Not saved');
+    await stored(page, 'Not saved');
+    questions(page, true, 'Plants');
+    google.misbehave('ids', { drop: true });
+    await page.goto(newIn(science));
+    await expect(notice(page)).toContainText('“Plants.op” could not be made in Google Drive');
+    await page.reload();
+    await expect(lessonName(page)).toHaveText('Cells');
+    await expect(notice(page)).toHaveText('This is “Cells.op” with changes that were not saved, as it was left earlier. The file in Google Drive may be newer: Save will ask before replacing it.');
+  });
+
   test('because Drive is not reached, or says no, says so, and Save then asks where to keep it', async ({ page }) => {
     const asked = questions(page, 'Plants', 'Plants');
     google.misbehave('ids', { drop: true });

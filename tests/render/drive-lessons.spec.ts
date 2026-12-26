@@ -1861,7 +1861,7 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await expect(boxes(third)).toHaveText(['Kinetic energy', 'Stale work']);
     await expect(lessonState(third)).toHaveText('Edited');
     await expect(notice(third)).toHaveText(
-      'This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.',
+      'This is “Cells.op” with changes that were not saved, as it was left earlier. The file in Google Drive may be newer: Save will ask before replacing it.',
     );
     await third.keyboard.press('Meta+s');
     await expect.poll(() => asking.asked).toEqual(['“Cells.op” was changed in Google Drive after it was opened here.\n\nReplace it with the lesson in this window?']);
@@ -1877,7 +1877,7 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await fakeDisk(fresh);
     const asked = questions(fresh);
     await fresh.goto(link(id));
-    await expect(notice(fresh)).toHaveText('This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.');
+    await expect(notice(fresh)).toHaveText('This is “Cells.op” with changes that were not saved, as it was left earlier. The file in Google Drive may be newer: Save will ask before replacing it.');
 
     await setDisk(fresh, { saveAs: 'OnMac.op' });
     await fresh.keyboard.press('Meta+Shift+s');
@@ -1935,7 +1935,7 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     }, name);
     await duplicate.goto(link(id));
     await expect(boxes(duplicate)).toHaveText(['Kinetic energy', 'Left behind']);
-    await expect(notice(duplicate)).toHaveText('This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.');
+    await expect(notice(duplicate)).toHaveText('This is “Cells.op” with changes that were not saved, as it was left earlier. The file in Google Drive may be newer: Save will ask before replacing it.');
     // It has a name of its own, and the window it was copied from has its own lesson still.
     expect(await duplicate.evaluate(() => sessionStorage.getItem('openpresent.window'))).not.toBe(name);
     await other.reload();
@@ -1964,7 +1964,7 @@ test.describe('a lesson is taken for a Drive file’s only if it is that file’
     await plain.goto('./');
     await expect(boxes(plain)).toHaveText(['Kinetic energy', 'Unsaved work']);
     await expect(lessonName(plain)).toHaveText('Cells');
-    await expect(notice(plain)).toHaveText('This is “Cells.op” with changes that were not saved, as another window left it. The file in Google Drive may be newer: Save will ask before replacing it.');
+    await expect(notice(plain)).toHaveText('This is “Cells.op” with changes that were not saved, as it was left earlier. The file in Google Drive may be newer: Save will ask before replacing it.');
     // Told once: a reload of that window has the lesson as its own, and says nothing.
     await plain.reload();
     await expect(boxes(plain)).toHaveText(['Kinetic energy', 'Unsaved work']);

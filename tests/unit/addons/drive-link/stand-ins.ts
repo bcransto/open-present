@@ -99,7 +99,7 @@ export interface FakeLesson extends WindowLesson {
   /** What the lesson was stored with, to say where it is kept, when nothing keeps it there now: as it comes back after a reload. */
   said: KeptElsewhere | null;
   keepNew: KeepNew | null;
-  leftByAnotherWindow: boolean;
+  leftBehind: boolean;
   /** Whether it was changed while it was being saved: it then still has changes when that save has been taken in. */
   changedSince: boolean;
   /** Whether words are being typed into it that are not in the lesson yet: finishing the edit takes them in, which is a change. */
@@ -145,7 +145,7 @@ export function fakeLesson(): FakeLesson {
       return lesson.elsewhere?.kept ?? lesson.said;
     },
     keepNew: null,
-    leftByAnotherWindow: false,
+    leftBehind: false,
     changedSince: false,
     movedOn: false,
     typing: false,
