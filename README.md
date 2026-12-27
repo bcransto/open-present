@@ -25,7 +25,7 @@ an ordinary Chrome tab at <https://bcransto.github.io/open-present/>.
 - In **Teach** you give it. The top bar goes dark, both side panels hide, and the page fills the
   window. The pen draws class ink and the Shape tool draws shapes and polygons, all on the class layer, a text
   box, shape, polygon or picture that is not locked can be dragged, and a tap on a button shows or hides what it is
-  set to. What the pen, the highlighter, the eraser and the Shape tool need, colours and widths, a size or the kind of shape, sits
+  set to, goes to a page, or opens a web link. What the pen, the highlighter, the eraser and the Shape tool need, colours and widths, a size or the kind of shape, sits
   in the tool strip under the tools. A button that is not locked can be both: a
   press that moves is a drag, and one that does not is a tap.
 
@@ -636,9 +636,36 @@ such moves looks one way in Prep and another in Teach. The Layers panel says so:
 says how many objects on the page were moved in class, with a Reset Page button, and each of their
 rows has an arrow.
 
-**Buttons.** Any text box, shape, polygon or picture can show or hide other objects when tapped. Select it in Prep
-and tick its targets under Action. What a tap shows or hides lasts for the teaching session and
-is never saved: switching to Teach always starts from each object's own starting state.
+**Buttons.** Any text box, shape, polygon or picture can do one thing when it is tapped while
+teaching: show or hide other objects, go to a page, or open a web link. Ink cannot. Select it in
+Prep and choose which under Action, at **When tapped while teaching**. Choosing another kind
+takes the place of the one it had, in one step that Undo takes back; **Do nothing** takes it off.
+Nothing is drawn on the object to say it does something. While teaching, the pointer is a hand over
+it, and in Prep its row in the Layers panel carries a small sign for the kind of thing it does.
+
+- **Show or hide objects.** Tick its targets in the list. What a tap shows or hides lasts for the
+  teaching session and is never saved: switching to Teach always starts from each object's own
+  starting state.
+- **Go to a page.** The first page, the previous, the next, the last, a page picked from the
+  lesson's pages by its number, or **Back to where I was**. A picked page is kept by the page and
+  not by its number, so the jump still lands on it after pages are moved, added or deleted. If
+  that page is deleted the object does nothing when tapped, and Undo of the deletion brings the
+  jump back. A copy pasted into the same lesson, or a duplicate, keeps a picked page. A copy
+  pasted into another lesson, or saved to the library, loses it, since a page there is some other
+  page; the other places to go are kept. A jump with nowhere to go, such as the next page from
+  the last, does nothing.
+- **Back to where I was** goes to the page the last tap jumped from, and tapped again to the one
+  before that: a menu, a section and a part of it can be walked back out of. Only a jump made by a
+  tap counts. Turning the page with a key or a button changes nothing, so Back still returns to
+  where the jump was made from. With no jump made yet it does nothing. The trail is never saved,
+  and starts empty each time teaching starts, when a lesson is opened, and at Reset Lesson.
+- **Open a web link.** Type the address. It must be a web address, one that starts with
+  `https://` or `http://`; a bare one such as `example.com` is given `https://`, and anything
+  else is refused as it is typed, with the reason, and when a file that holds one is opened. A
+  tap while teaching opens the address in a new tab, brought to the front, which is given no hold
+  on OpenPresent's window. If the browser stops the tab, a notice says so: allow pop-ups for
+  OpenPresent and tap again. While preparing, a tap only selects, and **Open** beside the address
+  opens it. A link is never opened any other way.
 
 **The revealer.** While teaching, the revealer lays a solid black cover over the page, to be pulled
 down so that the page is shown from the top a part at a time. It is turned on and off with the
@@ -1573,12 +1600,23 @@ anything else that edits a lesson makes exactly the same changes.
 
 What happened in class has one home, `src/model/in-class.ts`: what was made in class, which is
 whatever is on the class layer (`isMadeInClass`); how far a prepared object was dragged in class
-(`classOffset`); and what is showing where a tap has changed that (`Shown`), which is the teaching
-window's and is in no lesson's file. What a tap does while teaching is one rule there, `whyNoTap`,
-which `afterTap` keeps: only an object that has something to show or hide, and is itself showing,
-can be tapped. The app's tap (`Session.canTap`, asked by `src/tools/tap.ts`) and the command line
-tool's `--tap` (`shownAfterTaps` in `src/headless/steps.ts`) both ask it, so neither can come to
-tap what the other would not. A page asked for by its number is likewise found in one place,
+(`classOffset`); and the class so far (`ClassSoFar`): what is showing where a tap has changed that
+(`Shown`) and the pages that taps have jumped from (`Trail`), which is the teaching window's and
+is in no lesson's file. What a tap does while teaching is one rule there, `tapOn`: only an object
+that has an action, and is itself showing, can be tapped, and it does the one thing `tapActionOf`
+in `src/model/actions.ts` says it does: shows and hides, goes to a page, or opens a web address.
+It gives back what the tap does and the class as it then is, and whoever tapped carries out what
+only they can: the app's tap (`Session.tap`, asked by `src/tools/tap.ts`) turns the page and
+opens the tab, and the command line tool's `--tap` (`afterTaps` in `src/headless/steps.ts`) notes
+the page and reports the address. Both go by it, so neither can come to tap what the other would
+not. A further kind of action is one more kind in `TapDoes` and one more case in `tapOn`, and the
+compiler then points at each place that has to carry it out.
+
+What can be a web link is one rule, `isWebAddress` in `src/format/link.ts`: the file's validator
+asks it, so a lesson with any other address does not open, and so does `linkFrom` in
+`src/model/link.ts`, which reads what was typed for the Action panel, the steps and the MCP
+server alike and gives the words of a refusal. `openInNewTab` in `src/ui/new-tab.ts` asks it once
+more before a tab is opened, and is the only thing that opens one. A page asked for by its number is likewise found in one place,
 `pageNumbered` in `src/model/lookup.ts`, counting from 1.
 
 A press on the page that carries on until the pointer lifts is a gesture: a drag of a shape, a
@@ -1883,7 +1921,11 @@ share are worked out in `src/model/clipboard.ts` with no screen: `canBeCopied`, 
 which says where pasted and duplicated copies land on a page. A dragged copy does not ask
 `landing`: it lands where it was dropped. `Carry` in `src/tools/carry.ts` shows a move or a drag of
 copies while it is under way, and saves either by calling the one editing function for it. Fresh ids and re-pointed links come from `copiesOf` in `src/model/references.ts`, which
-duplicating a page uses too.
+duplicating a page uses too. A jump to a chosen page is a link of another sort, to a page, and the
+same file keeps those right: deleting a page takes the jumps to it off, in the same step, and a
+paste from anywhere but the lesson that is open, or into or out of the library, takes a chosen
+page off what it copies (`withoutJumpsTo`, `withoutJumpsToPages`). Only whoever copied knows where
+a clip came from, so the window remembers the text it last copied and says so when it pastes.
 
 The library is in four places, each with one job, and adds no rule of its own about what is
 copied or pasted. `src/model/library.ts` turns a clip into an item and an item into a clip, with no
@@ -2071,11 +2113,11 @@ npm run op -- run steps.json --lesson lesson.op --library "OpenPresent Library" 
 
 - **check** says whether a file is a lesson this version can open.
 - **describe** prints each page and object, with the box every object covers where it was
-  prepared, how far it has been moved in class, and for a picture the ways it is flipped and the part
+  prepared, how far it has been moved in class, what a tap on it shows or hides, goes to or opens, and for a picture the ways it is flipped and the part
   of it that shows if it is cropped.
 - **draw** makes a picture of one page, or with `--all` of every page, as it is while preparing or
-  while teaching. While teaching, whatever was moved in class is drawn where it was moved to. `--tap` names a button that has been tapped, once for each tap, so a page can be
-  drawn part-way through a lesson. `--cover` draws it with the revealer on and says where the edge
+  while teaching. While teaching, whatever was moved in class is drawn where it was moved to. `--tap` names an object that has been tapped, once for each tap, so a page can be
+  drawn part-way through a lesson. A tap that goes to a page is followed: the tool prints the page the taps end on, and without `--page` or `--all` that is the page drawn. A tap that opens a web link opens and fetches nothing: the address is printed. A tap that would do nothing in the app is refused. `--cover` draws it with the revealer on and says where the edge
   of its cover is, in points down the page: `--cover 0` is the whole page covered. The cover is no
   part of a lesson, so there is no step for it. One pulled further than the app lets it go, into the
   strip that is always left, is refused. `--width` says how wide the sheet is drawn. `--area`, in
@@ -2136,6 +2178,7 @@ one, under the function's own name, one each for `undo` and `redo`, and two for 
 | `turnObject`, `setAngle`, `flipObject` | turn an object about its middle by `"by"` degrees clockwise, turn a text box, a shape, a picture, a polygon, a stroke of ink or a line to an `"angle"`, and flip a line, a stroke, a polygon or a picture `"across"` `horizontal` (left to right) or `vertical` |
 | `restackObjects`, `sendToLayer`, `shiftObjects` | reorder, and move between layers, which is how something made in class is kept |
 | `deleteObjects`, `setLocked`, `setStartsHidden`, `setTapTarget` | delete, lock or unlock, hide at the start, and make a button |
+| `setJump`, `setLink`, `clearTapAction` | have a tap on an object go `"to"` a page (`first`, `previous`, `next`, `last`, `back`, or `page` with the number `"toPage"`), have it open a web `"address"`, and have it do nothing. Each takes the place of whatever the tap did |
 | `groupObjects`, `ungroupObjects` | make one group of two or more objects, with whatever any of them was grouped with, and take objects and the rest of their groups out of them |
 | `copyObjects`, `cutObjects`, `pasteObjects`, `duplicateObjects`, `dragCopies` | copy or cut objects, paste what was last copied or cut onto a page, duplicate objects in place, and drag copies of objects as far as `"by"`, as a drag with Option held does |
 | `saveToLibrary`, `placeFromLibrary` | save objects to the library as an item of a `"name"`, as Save Selection does, and put the item of a `"name"` on a page: where a paste lands, as a click on it does, or with the top-left corner of it all `"at"` a point, as a drag leaves it |
@@ -2187,7 +2230,7 @@ height for a text box, a handle an object does not have, a tap on a button that 
 a resize or a deletion of an object that is locked, typing in a text box that is locked, a `style` or a `pen` that is not in braces, `null` included, a move of ink while teaching, anything moved
 onto the class layer, anything done to one stroke of class ink but rubbing it out or keeping
 it, a copy of a kind of object from a newer version, a cut of an object that is locked, a paste
-before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a button made of a stroke of ink, a button that shows or hides itself, a flip of anything but a line, ink, a polygon or a picture, a turn
+before anything has been copied, a library step with no library folder given, an item with no name or one that is not in the folder, a file in the folder that is no item, a group with a kind of object from a newer version in it, a button made of a stroke of ink, a button that shows or hides itself, a jump or a web link on a stroke of ink, a jump to the page the object is on or to a page that is not there, a web link that is not a web address, a flip of anything but a line, ink, a polygon or a picture, a turn
 or a flip of an object that is locked, a polygon with a number of sides that is not from 3 to 12 or in a box a drag would draw nothing in, and a picture whose file was not given. Where the app tidies what it is given, so does the step. A move and a dragged handle stop at
 the same limit as in the app, a page's width or height clear of the page, and a shape or a polygon is drawn no further out than that, with a box that has no width or no height left there refused. A place or a size a step sets is taken as far as that and no further, as one typed in the app is. Ink is kept on the page, and on the class layer so are a shape and a polygon. A polygon given fewer than three corners is not drawn, and the
 step says it did nothing, as the app draws nothing.
@@ -2363,7 +2406,9 @@ It offers seven tools:
 - **describe_lesson**: what `describe` prints: every page, and every object with its id and box;
   and the lesson's revision.
 - **draw_pages**: pictures of pages, with the choices `draw` has: `mode`, `tapped`, `cover`, and
-  `width` or `area`, and `density`. Each picture comes after a line that says how it was drawn. The
+  `width` or `area`, and `density`. Each picture comes after a line that says how it was drawn.
+  Taps that go to a page are followed: a line says which page they end on, and with `pages` left
+  out that is the page drawn. A tap that opens a web link opens nothing: a line says the address. The
   lesson's revision comes first.
 - **try_steps**: runs steps on a lesson or an empty one, and gives back what `run` prints, and
   pictures if asked. Nothing is saved. Run on a lesson, it gives back that lesson's revision.
