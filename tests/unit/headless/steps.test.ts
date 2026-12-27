@@ -1,13 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { strToU8 } from 'fflate';
 import { parseClip, validateLesson, writeLessonFile } from '../../../src/format';
-import type { ImageObject, InkObject, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
-import { describeLesson, runSteps, shownAfterTaps } from '../../../src/headless/steps';
+import type { ImageObject, InkObject, Lesson, LessonObject, PolygonObject, ShapeObject, TextObject } from '../../../src/format';
+import { afterTaps, describeLesson, runSteps } from '../../../src/headless/steps';
 import type { Step, StepContext } from '../../../src/headless/steps';
 import { CommandError, LessonDocument, addObject, blankLesson, hiddenOn, readLibraryItem, updateObject } from '../../../src/model';
 import type { TextMeasurer } from '../../../src/model';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { wordsAcross } from '../../helpers/editing';
+import { tapsLessonFile } from '../../helpers/taps';
 
 /** Stands in for the screen: every letter is half its font size wide, and a line is 1.25 times it tall. */
 const measureText: TextMeasurer = (text) => {
@@ -1050,6 +1051,9 @@ describe('a step for each thing a person can do in the app', () => {
   });
 });
 
+/** What is showing once objects have been tapped. */
+const shownAfterTaps = (lesson: Lesson, ids: readonly string[]) => afterTaps(lesson, ids).shown;
+
 describe('what is showing while teaching, after buttons are tapped', () => {
   it('shows what a tapped button shows, and hides it again on a second tap', () => {
     const context = fresh();
@@ -1067,12 +1071,43 @@ describe('what is showing while teaching, after buttons are tapped', () => {
     runSteps(context, REVEAL);
     const { lesson } = context.doc;
     expect(() => shownAfterTaps(lesson, ['o9'])).toThrow(new CommandError('There is no object "o9" in this lesson.'));
-    expect(() => shownAfterTaps(lesson, ['o1'])).toThrow(new CommandError('"o1" is not a button: tapping it shows and hides nothing.'));
+    expect(() => shownAfterTaps(lesson, ['o1'])).toThrow(new CommandError('"o1" does nothing when it is tapped: it shows and hides nothing, goes to no page and opens no web link.'));
 
     // A button that is itself hidden cannot be tapped until something has shown it.
     runSteps(context, [{ do: 'setTapTarget', button: 'o3', target: 'o1' }]);
     expect(() => shownAfterTaps(lesson, ['o3'])).toThrow(new CommandError('"o3" is hidden at that point, so it cannot be tapped.'));
     expect([...hiddenOn(lesson.pages[0]!, shownAfterTaps(lesson, ['o2', 'o3']))]).toEqual(['o1']);
+  });
+
+  it('follows a tap that goes to a page, and back again, and says where the taps end', async () => {
+    const { lesson } = await tapsLessonFile();
+    expect(afterTaps(lesson, [])).toMatchObject({ page: null, opens: [] });
+    expect(afterTaps(lesson, ['o4'])).toMatchObject({ page: 2, opens: [] });
+    // To page 2 and back to where the teacher was, which is the menu.
+    expect(afterTaps(lesson, ['o5', 'o12'])).toMatchObject({ page: 1 });
+    // What a button showed stays shown across a jump.
+    const there = afterTaps(lesson, ['o2', 'o6']);
+    expect(there.page).toBe(2);
+    expect([...hiddenOn(lesson.pages[0]!, there.shown)]).toEqual([]);
+    // What holds both a list to show and hide and a jump shows and hides, and goes nowhere.
+    expect(afterTaps(lesson, ['o11']).page).toBeNull();
+  });
+
+  it('refuses a tap that has nowhere to go', async () => {
+    const { lesson } = await tapsLessonFile();
+    const nowhere = (id: string): CommandError =>
+      new CommandError(`A tap on "${id}" has nowhere to go at that point: there is no such page, or it is the page "${id}" is on, or no tap has gone to a page yet for it to go back from.`);
+    expect(() => afterTaps(lesson, ['o10'])).toThrow(nowhere('o10'));
+    expect(() => afterTaps(lesson, ['o12'])).toThrow(nowhere('o12'));
+    expect(() => afterTaps(lesson, ['o9'])).toThrow(nowhere('o9'));
+  });
+
+  it('reports the address a tap would open, and fetches nothing', async () => {
+    const { lesson } = await tapsLessonFile();
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    expect(afterTaps(lesson, ['o7', 'o4', 'o8'])).toMatchObject({ page: 2, opens: ['https://example.com/', 'http://example.org/a/page?of=it#here'] });
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockRestore();
   });
 
   it('refuses to make a button of ink, or to have an object show or hide itself, as the app offers neither', () => {

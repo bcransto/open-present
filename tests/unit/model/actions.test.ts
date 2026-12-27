@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { validateObject } from '../../../src/format';
 import type { Lesson, LessonObject } from '../../../src/format';
-import { afterTap, hasAction, isShown, tapActionOf, tapTargets, whyNoTap, withTapTarget } from '../../../src/model';
-import type { Shown } from '../../../src/model';
+import { hasAction, isShown, tapActionOf, tapOn, tapTargets, whyNoTap as whyNoTapInClass, withTapTarget } from '../../../src/model';
+import type { NoTap, Shown } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
 
 /** The sample lesson: o1 is a text box that starts hidden, o2 a button that toggles o1, o3 a stroke of ink. */
@@ -12,6 +12,16 @@ function parts(lesson: Lesson = sampleLesson()) {
 }
 
 const nothingTapped: Shown = new Map();
+
+/** What is showing after a tap, with no jump made before it: what these tests of showing and hiding ask. */
+function afterTap(shown: Shown, lesson: Lesson, tapped: LessonObject): Shown {
+  return tapOn({ shown, trail: [] }, lesson, tapped).then.shown;
+}
+
+/** Why a tap does nothing, asked of an object of the sample lesson. */
+function whyNoTap(shown: Shown, object: LessonObject): NoTap | null {
+  return whyNoTapInClass({ shown, trail: [] }, sampleLesson(), object);
+}
 
 describe('an object’s tap action', () => {
   it('lists the objects it shows or hides', () => {

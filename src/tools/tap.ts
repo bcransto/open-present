@@ -9,8 +9,11 @@ const TAP_SLOP = 10;
 /**
  * What the Select tool is while teaching. Nothing on the page can be
  * selected. A tap on an object that has an action fires it: it shows or hides
- * the action's targets. A drag on a text box or a shape that is not locked
- * moves it, as far as the class is concerned: where it was prepared is kept.
+ * the action's targets, or goes to a page, or opens a web link. What a tap
+ * does, and whether it does anything, is the model's to say (`tapOn`): this
+ * tool only finds what was tapped. A drag on a text box or a shape that is
+ * not locked moves it, as far as the class is concerned: where it was
+ * prepared is kept.
  *
  * The tap goes to the topmost object under it that has an action, so a label
  * lying over a button does not get in the way, and nor does ink. The drag

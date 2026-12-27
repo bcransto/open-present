@@ -1,6 +1,6 @@
 import { isInkObject } from '../format';
-import type { InkObject, LayerName, Lesson, LessonObject, Page } from '../format';
-import { hasAction, tapTargets } from './actions';
+import type { InkObject, Jump, LayerName, Lesson, LessonObject, Page } from '../format';
+import { tapActionOf } from './actions';
 import type { TextMeasurer } from './geometry';
 import { gripOf, movesInClass } from './kinds';
 import { isLocked } from './locks';
@@ -14,9 +14,10 @@ import { drawOrder } from './order';
  * - What was made in class is on the class layer: `isMadeInClass`.
  * - How far a prepared object was dragged in class is kept on the object,
  *   beside where it was prepared: `classOffset`.
- * - What is showing, where a tap has changed that, is `Shown`. It is not in
- *   the lesson at all. It belongs to the window that is teaching, and is
- *   gone when teaching stops.
+ * - What is showing, where a tap has changed that, is `Shown`, and the pages
+ *   that taps have jumped from are the `Trail`. Neither is in the lesson at
+ *   all. Together they are `ClassSoFar`, which belongs to the window that is
+ *   teaching, and is gone when teaching stops.
  *
  * The first two are in the lesson's file, and are cleared for the next class
  * without touching what was prepared. Which kinds of object a drag moves in
@@ -107,9 +108,6 @@ export function canMoveInClass(object: LessonObject): boolean {
  */
 export type Shown = ReadonlyMap<string, boolean>;
 
-/** What is showing as teaching starts: everything as the lesson says it starts. */
-export const AS_CLASS_STARTS: Shown = new Map();
-
 /** True if the object is showing: as it starts, unless a tap has changed that. */
 export function isShown(shown: Shown, object: LessonObject): boolean {
   return shown.get(object.id) ?? object.hidden !== true;
@@ -120,29 +118,88 @@ export function hiddenOn(page: Page, shown: Shown): Set<string> {
   return new Set(page.objects.filter((object) => !isShown(shown, object)).map((object) => object.id));
 }
 
-/** Why a tap on an object does nothing while teaching: it has nothing to show or hide, or it is itself hidden. */
-export type NoTap = 'no-action' | 'hidden';
+/**
+ * The pages that taps have jumped from in this class, oldest first, by their
+ * ids: where "back to where I was" goes. A trail and not one page, so that a
+ * menu, a section of it and a part of the section can be walked back through
+ * one at a time. Only a jump made by a tap adds to it. Turning the page by a
+ * key or a button does not, so that Back still goes to the page the jump was
+ * made from, however far the teacher has turned since.
+ */
+export type Trail = readonly string[];
 
 /**
- * The rule of a tap while teaching: why a tap on this object does nothing, or
- * `null` if it does something. Only a button can be tapped, which is an
- * object with something to show or hide, and only while it is itself showing.
- * The app's tap and the command line's go by this one rule, and `afterTap`
- * keeps it, so neither can come to tap what the other would not.
+ * What the window that is teaching remembers of the class so far, beyond
+ * what the lesson holds: what is showing, and the trail of jumps. None of it
+ * is in any file. It is one value so that whatever starts a class afresh
+ * starts all of it afresh.
  */
-export function whyNoTap(shown: Shown, object: LessonObject): NoTap | null {
-  if (!hasAction(object)) return 'no-action';
-  return isShown(shown, object) ? null : 'hidden';
+export interface ClassSoFar {
+  readonly shown: Shown;
+  readonly trail: Trail;
 }
 
+/** A class as it starts: everything showing as the lesson says it starts, and nowhere to go back to. */
+export const AS_CLASS_STARTS: ClassSoFar = { shown: new Map(), trail: [] };
+
 /**
- * What is showing after an object is tapped: each of its targets that was
- * hidden is shown, and each that was showing is hidden. Targets that no longer
- * exist are passed over. Nothing changes if the tap does nothing: `whyNoTap`.
+ * Why a tap on an object does nothing while teaching: it has no action, or
+ * it is itself hidden, or its jump has nowhere to go from here.
  */
-export function afterTap(shown: Shown, lesson: Lesson, tapped: LessonObject): Shown {
-  if (whyNoTap(shown, tapped) !== null) return shown;
-  const wanted = new Set(tapTargets(tapped));
+export type NoTap = 'no-action' | 'hidden' | 'nowhere';
+
+/**
+ * What a tap on an object does while teaching, and the class as it is then.
+ * One of these for each kind of thing an object can do (`TapDoes`), and
+ * `nothing`, with why. Whoever taps carries out the part that is not the
+ * model's to do: turning to the page, opening the address.
+ */
+export type Tap =
+  | { does: 'nothing'; why: NoTap; then: ClassSoFar }
+  /** What was hidden among its targets is showing, and what was showing is hidden. */
+  | { does: 'toggle'; then: ClassSoFar }
+  /** The teacher is to be on this page. */
+  | { does: 'jump'; to: Page; then: ClassSoFar }
+  /** This web address is to be opened. The class is as it was. */
+  | { does: 'link'; address: string; then: ClassSoFar };
+
+/**
+ * The rule of a tap while teaching: what a tap on this object does, and the
+ * class as it then is. The app's tap and the command line's both go by it,
+ * so neither can come to tap what the other would not.
+ *
+ * Only an object that has an action can be tapped, and only while it is
+ * itself showing. It does the one thing `tapActionOf` says. Targets and
+ * pages that no longer exist are passed over. Nothing changes, and `then` is
+ * the very class that was given, if the tap does nothing.
+ */
+export function tapOn(now: ClassSoFar, lesson: Lesson, tapped: LessonObject): Tap {
+  const nothing = (why: NoTap): Tap => ({ does: 'nothing', why, then: now });
+  const action = tapActionOf(tapped);
+  if (!action) return nothing('no-action');
+  if (!isShown(now.shown, tapped)) return nothing('hidden');
+  switch (action.kind) {
+    case 'toggle':
+      return { does: 'toggle', then: { ...now, shown: toggled(now.shown, lesson, action.targets) } };
+    case 'jump': {
+      const from = lesson.pages.find((page) => page.objects.some((object) => object.id === tapped.id));
+      const landed = from && jumped(action.jump, now.trail, lesson, from);
+      return landed ? { does: 'jump', to: landed.to, then: { ...now, trail: landed.trail } } : nothing('nowhere');
+    }
+    case 'link':
+      return { does: 'link', address: action.address, then: now };
+  }
+}
+
+/** Why a tap on an object does nothing while teaching, or `null` if it does something: see `tapOn`. */
+export function whyNoTap(now: ClassSoFar, lesson: Lesson, object: LessonObject): NoTap | null {
+  const tap = tapOn(now, lesson, object);
+  return tap.does === 'nothing' ? tap.why : null;
+}
+
+/** What is showing once each of these targets that was hidden is shown, and each that was showing is hidden. */
+function toggled(shown: Shown, lesson: Lesson, targets: readonly string[]): Shown {
+  const wanted = new Set(targets);
   const next = new Map(shown);
   for (const page of lesson.pages) {
     for (const object of page.objects) {
@@ -150,4 +207,29 @@ export function afterTap(shown: Shown, lesson: Lesson, tapped: LessonObject): Sh
     }
   }
   return next;
+}
+
+/**
+ * Where a jump lands, made from a page, and the trail afterwards, or `null`
+ * if it has nowhere to go: no such page, or the page it was made from.
+ *
+ * Going back takes the newest page off the trail and goes there. A page on
+ * the trail that has since been deleted is passed over, and so is the page
+ * the jump is made from, where going back would look like nothing: both are
+ * dropped on the way. A page is found by its id, so one that has been moved
+ * among the others is still where Back goes. Every other jump adds the page
+ * it was made from to the trail.
+ */
+function jumped(jump: Jump, trail: Trail, lesson: Lesson, from: Page): { to: Page; trail: Trail } | null {
+  const { pages } = lesson;
+  if (jump.to === 'back') {
+    for (let last = trail.length - 1; last >= 0; last--) {
+      const to = pages.find((page) => page.id === trail[last]);
+      if (to && to !== from) return { to, trail: trail.slice(0, last) };
+    }
+    return null;
+  }
+  const here = pages.indexOf(from);
+  const to = jump.to === 'page' ? pages.find((page) => page.id === jump.page) : pages[{ first: 0, previous: here - 1, next: here + 1, last: pages.length - 1 }[jump.to]];
+  return to && to !== from ? { to, trail: [...trail, from.id] } : null;
 }

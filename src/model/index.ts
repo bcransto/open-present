@@ -40,8 +40,8 @@ export {
   touchesBox,
 } from './kinds';
 export type { FrameChange, FrameField, ObjectKind } from './kinds';
-export { AS_CLASS_STARTS, CLASS_LAYER, afterTap, asPrepared, canMoveInClass, classInkOn, classOffset, gripInClass, hiddenOn, isClassInk, isMadeInClass, isShown, movedInClassOn, whyNoTap } from './in-class';
-export type { NoTap, Shown } from './in-class';
+export { AS_CLASS_STARTS, CLASS_LAYER, asPrepared, canMoveInClass, classInkOn, classOffset, gripInClass, hiddenOn, isClassInk, isMadeInClass, isShown, movedInClassOn, tapOn, whyNoTap } from './in-class';
+export type { ClassSoFar, NoTap, Shown, Tap, Trail } from './in-class';
 export { PASTE_STEP, canBeCopied, coveredBy, landing } from './clipboard';
 export { handlesOf, keepsProportions, resizePatch } from './resize';
 export { CROP_HANDLES, cropDragged, cropHandleAt, cropPatch, pointInPicture, wholePictureOf } from './crop';

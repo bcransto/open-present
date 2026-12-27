@@ -11,7 +11,6 @@ import {
   DEFAULT_TEXT_STYLE,
   NO_PRESSURE,
   addPenPoint,
-  afterTap,
   angleOf,
   boundsOf,
   boxWithin,
@@ -54,7 +53,7 @@ import {
   tapTargets,
   textStyleOf,
   textStyleRefused,
-  whyNoTap,
+  tapOn,
 } from '../model';
 import type {
   Alignment,
@@ -1321,24 +1320,40 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
 
 /** What is said of a tap that would do nothing, for each reason the model's rule gives. */
 const NO_TAP: Record<NoTap, (id: string) => string> = {
-  'no-action': (id) => `"${id}" is not a button: tapping it shows and hides nothing.`,
+  'no-action': (id) => `"${id}" does nothing when it is tapped: it shows and hides nothing, goes to no page and opens no web link.`,
   hidden: (id) => `"${id}" is hidden at that point, so it cannot be tapped.`,
+  nowhere: (id) => `A tap on "${id}" has nowhere to go at that point: there is no such page, or it is the page "${id}" is on, or no tap has gone to a page yet for it to go back from.`,
 };
 
+/** What a class has come to once some objects have been tapped. */
+export interface AfterTaps {
+  /** What is showing. */
+  shown: Shown;
+  /** The number of the page the last tap that went to a page landed on, counted from 1, or `null` if none went anywhere. */
+  page: number | null;
+  /** The web addresses the taps would have opened in the app, in order. None was opened or fetched here: there is nobody to show a web page to. */
+  opens: string[];
+}
+
 /**
- * What is showing while teaching once these objects have been tapped, in
- * order, from how the lesson starts. Each has to be in the lesson, and a tap
- * on it has to do something at that moment, by the rule the app's own tap
- * goes by: `whyNoTap`.
+ * What a class has come to once these objects have been tapped, in order,
+ * from how the lesson starts. Each has to be in the lesson, and a tap on it
+ * has to do something at that moment, by the rule the app's own tap goes by:
+ * `tapOn`. A tap is on the object wherever it is, as if the teacher had
+ * turned to its page first.
  */
-export function shownAfterTaps(lesson: Lesson, ids: readonly string[]): Shown {
-  let shown: Shown = AS_CLASS_STARTS;
+export function afterTaps(lesson: Lesson, ids: readonly string[]): AfterTaps {
+  let now = AS_CLASS_STARTS;
+  let page: number | null = null;
+  const opens: string[] = [];
   for (const id of ids) {
-    const tapped = lesson.pages.flatMap((page) => page.objects).find((object) => object.id === id);
+    const tapped = lesson.pages.flatMap((each) => each.objects).find((object) => object.id === id);
     if (!tapped) throw new CommandError(`There is no object "${id}" in this lesson.`);
-    const why = whyNoTap(shown, tapped);
-    if (why !== null) throw new CommandError(NO_TAP[why](id));
-    shown = afterTap(shown, lesson, tapped);
+    const tap = tapOn(now, lesson, tapped);
+    if (tap.does === 'nothing') throw new CommandError(NO_TAP[tap.why](id));
+    if (tap.does === 'jump') page = lesson.pages.indexOf(tap.to) + 1;
+    if (tap.does === 'link') opens.push(tap.address);
+    now = tap.then;
   }
-  return shown;
+  return { shown: now.shown, page, opens };
 }

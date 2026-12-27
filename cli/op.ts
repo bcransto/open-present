@@ -23,7 +23,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Step } from '../src/headless/steps';
 import { LESSON_EXTENSION, isLessonFileName } from '../src/model/file-name.ts';
-import { UsageError, pageMessage, startEngine } from './engine.ts';
+import { UsageError, pageMessage, startEngine, whereTapsLed } from './engine.ts';
 import type { Engine, HowToDraw, OpenedLesson } from './engine.ts';
 
 const USAGE = `Usage:
@@ -49,8 +49,11 @@ const USAGE = `Usage:
 
 How to draw:
   --mode prep|teach   as the page is while preparing (the default) or while teaching
-  --tap <id>          while teaching, a button that has been tapped. Give it once
+  --tap <id>          while teaching, an object that has been tapped. Give it once
                       for each tap, in order. The page is drawn as the taps leave it.
+                      A tap that goes to a page is followed: without --page or
+                      --all, the page the taps end on is the one drawn. A tap that
+                      opens a web link opens nothing here: the address is printed.
   --cover <points>    while teaching, with the revealer on: how far down the page
                       its cover has been pulled. 0 covers the whole page.
   --width 612         how wide the page is drawn, in CSS pixels
@@ -96,7 +99,7 @@ function howToDraw(values: { mode?: string; tap?: string[]; cover?: string; widt
   const mode = values.mode ?? 'prep';
   if (mode !== 'prep' && mode !== 'teach') throw new UsageError('--mode must be prep or teach.');
   const tapped = values.tap ?? [];
-  if (mode === 'prep' && tapped.length > 0) throw new UsageError('--tap is for --mode teach: a button can only be tapped while teaching.');
+  if (mode === 'prep' && tapped.length > 0) throw new UsageError('--tap is for --mode teach: an object can only be tapped while teaching.');
   if (values.cover !== undefined && mode === 'prep') throw new UsageError('--cover is for --mode teach: the revealer covers a page only while teaching.');
   // Digits, with or without a decimal part, and nothing else. Left to itself
   // the language reads nothing at all, and a space, as 0, which would draw the
@@ -161,8 +164,9 @@ function saveTogether(files: ReadonlyArray<{ path: string; bytes: Buffer }>): vo
   for (const { beside, path } of written) renameSync(beside, path);
 }
 
-/** Draws every page of a lesson into a folder, and says where each went. */
+/** Draws every page of a lesson into a folder, and says where each went. Taps that would do nothing are refused before a folder is made. */
 async function drawEveryPage(lesson: OpenedLesson, folder: string, how: HowToDraw): Promise<string[]> {
+  for (const line of whereTapsLed(await lesson.afterTaps(how.tapped))) print(line);
   mkdirSync(folder, { recursive: true });
   const { pages } = await lesson.describe();
   const pictures: string[] = [];
@@ -227,9 +231,16 @@ async function main(): Promise<void> {
         return print(`Drew ${pictures.length === 1 ? 'the page' : `all ${pictures.length} pages`} as ${pictures.length === 1 ? 'it is' : 'they are'} while ${whileWhat(how)} to ${out}.`);
       }
 
-      const number = wholeNumber(values.page, 1, '--page');
-      const picture = await withEngine((engine) => engine.withLesson(bytes, how.density, (lesson) => lesson.picture(number, how)));
+      const { number, picture, led } = await withEngine((engine) =>
+        engine.withLesson(bytes, how.density, async (lesson) => {
+          const led = await lesson.afterTaps(how.tapped);
+          // The page asked for, or the one the taps end on, or the first.
+          const number = wholeNumber(values.page, led.page ?? 1, '--page');
+          return { number, picture: await lesson.picture(number, how), led };
+        }),
+      );
       writeFileSync(out, picture);
+      for (const line of whereTapsLed(led)) print(line);
       return print(`Drew page ${number} as it is while ${whileWhat(how)} to ${out}.`);
     }
 

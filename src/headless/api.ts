@@ -91,6 +91,15 @@ export interface Headless {
    */
   save(fileName: string): Base64;
   /**
+   * Where a class has come to once objects have been tapped while teaching,
+   * in order, from how the lesson starts: the number of the page the last
+   * tap that went to a page landed on, or `null` if none went anywhere, and
+   * the web addresses the taps would have opened in the app. Nothing is
+   * opened or fetched: an address is only reported. A tap that would do
+   * nothing is refused, as `show` refuses it.
+   */
+  afterTaps(tapped: string[]): { page: number | null; opens: string[] };
+  /**
    * Draws a page, as the app shows it while preparing or while teaching, and
    * resolves once it is fully drawn. The sheet is then `.op-page` on this page.
    *
@@ -103,9 +112,10 @@ export interface Headless {
    *   so where its sheet falls on the screen's pixels depends on how deep
    *   the area is, which a width alone does not say. A portrait page starts
    *   at the top whatever the depth, and is drawn whole.
-   * @param options.tapped while teaching, the ids of buttons that have been
+   * @param options.tapped while teaching, the ids of objects that have been
    *   tapped since the lesson started, in order, wherever in the lesson they
-   *   are. The page is drawn as those taps leave it.
+   *   are. The page is drawn as those taps leave it. It is the page asked
+   *   for that is drawn, wherever a tap went: `afterTaps` says where.
    * @param options.cover while teaching, where the edge of the revealer's
    *   cover is, in points down the page: everything below it is covered, and
    *   0 covers the whole page. Left out, the revealer is off. The cover is no

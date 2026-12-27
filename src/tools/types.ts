@@ -139,9 +139,9 @@ export interface Workspace {
   /** Leaves the cover's edge at a place on the page in view, when a drag of it ends. */
   pullCover(to: number): void;
 
-  /** True if tapping this object while teaching would show or hide something. */
+  /** True if tapping this object while teaching would do something: show or hide, go to a page, or open a web link. */
   canTap(objectId: string): boolean;
-  /** Fires an object's tap action: shows its hidden targets and hides its shown ones. */
+  /** Fires an object's tap action: shows its hidden targets and hides its shown ones, or goes to a page, or opens a web link in a new tab. */
   tap(objectId: string): void;
 }
 

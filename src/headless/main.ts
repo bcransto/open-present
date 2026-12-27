@@ -6,7 +6,7 @@ import { PageView } from '../view/page-view';
 import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import { PictureError, takeInPicture } from '../view/picture-file';
 import { FITTED } from '../view/zoom';
-import { describeLesson, runSteps, shownAfterTaps } from './steps';
+import { afterTaps, describeLesson, runSteps } from './steps';
 import type { StepClipboard } from './steps';
 import { PAGE_AREA_IN_THE_APP } from './api';
 import type { Base64, Headless } from './api';
@@ -88,17 +88,22 @@ const headless: Headless = {
     return toBase64(writeLessonFile({ lesson: doc.lesson, assets: doc.assets }));
   },
 
+  afterTaps(tapped) {
+    const { page, opens } = afterTaps(doc.lesson, tapped);
+    return { page, opens };
+  },
+
   async show({ page: number, mode, width, area, tapped = [], cover = null }) {
     const page = pageNumbered(doc.lesson, number);
     const teaching = mode === 'teach';
-    if (!teaching && tapped.length > 0) throw new CommandError('A button can only be tapped while teaching.');
+    if (!teaching && tapped.length > 0) throw new CommandError('An object can only be tapped while teaching.');
     if (!teaching && cover !== null) throw new CommandError('The revealer covers a page only while teaching.');
     // Whatever drives this page can hand it anything. Only a number is somewhere to draw a cover.
     if (cover !== null && !(typeof cover === 'number' && Number.isFinite(cover) && cover >= 0)) {
       throw new CommandError('The cover\u2019s edge is a number of points down the page, 0 or more.');
     }
     // As when teaching starts: whatever starts hidden is not there, until a tap shows it.
-    const hidden = teaching ? hiddenOn(page, shownAfterTaps(doc.lesson, tapped)) : new Set<string>();
+    const hidden = teaching ? hiddenOn(page, afterTaps(doc.lesson, tapped).shown) : new Set<string>();
     const draw = (): void =>
       view.show(page, doc.assets, {
         tool: 'select',

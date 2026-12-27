@@ -3,6 +3,7 @@ import { clipAssets, isShapeObject, isTextObject, parseClip, serializeClip, writ
 import type {
   AssetMap,
   Clip,
+  Jump,
   LayerName,
   Lesson,
   LessonFile,
@@ -22,7 +23,6 @@ import {
   DEFAULT_SIDES,
   DEFAULT_TEXT_STYLE,
   LessonDocument,
-  afterTap,
   blankLesson,
   canBeCopied,
   clipOfItem,
@@ -43,6 +43,8 @@ import {
   toBeCentred,
   toBeGrouped,
   wholeGroups,
+  linkFrom,
+  tapOn,
   whyNoTap,
 } from '../model';
 import type {
@@ -61,7 +63,8 @@ import type {
   InkTool,
   PenStyle,
   ShapeToDraw,
-  Shown,
+  ClassSoFar,
+  CopiedFrom,
   StackShift,
   StoredPicture,
   SavePoint,
@@ -78,6 +81,7 @@ import type { OfKeeping, PressNumber, ToDo, WriteNumber } from '../saving/rule';
 import type { FileOnThisMac } from '../storage/disk';
 import { ElsewhereError } from './elsewhere';
 import type { Elsewhere, KeepNew, KeptElsewhere, NewPlace, Saved } from './elsewhere';
+import { openInNewTab } from './new-tab';
 import type { Settings } from './settings.svelte';
 import type { CroppingHandle, EditingHandle, Mode, ToolId, Workspace } from '../tools/types';
 
@@ -91,6 +95,11 @@ interface SessionOptions {
   inkStyles?: InkStyles;
   /** This Mac's settings. */
   settings: Settings;
+  /**
+   * Opens a web address in a new tab, for a tap on an object that opens one, and says whether the browser let
+   * it. Left out, the browser's own: see `openInNewTab`.
+   */
+  openTab?: (address: string) => boolean;
 }
 
 /** Anywhere a lesson can be saved: a file on this Mac, a place an add-on keeps lessons in, or one it is yet to make. */
@@ -153,10 +162,18 @@ export class Session implements Workspace {
   #mode = $state<Mode>('prep');
   #zoom = $state(FITTED);
   /**
-   * What taps have shown and hidden while teaching. It lasts for the teaching
-   * session and is never saved: the lesson keeps only how each object starts.
+   * What taps have shown and hidden while teaching, and the pages they have
+   * jumped from. It lasts for the teaching session and is never saved: the
+   * lesson keeps only how each object starts.
    */
-  #shown = $state.raw<Shown>(AS_CLASS_STARTS);
+  #class = $state.raw<ClassSoFar>(AS_CLASS_STARTS);
+  /**
+   * The text of what this window last copied or cut, if it was from the
+   * lesson that is open. A paste of that very text is a paste within the
+   * lesson, which keeps what only makes sense there: see `edit.pasteObjects`.
+   * The clipboard itself cannot say where its text came from.
+   */
+  #copiedHere: string | null = null;
   /** An object to point out on the page, such as a tap target hovered in the controls. */
   #highlightId = $state<string | null>(null);
   /**
@@ -212,10 +229,12 @@ export class Session implements Workspace {
   #polygonSides = $state(DEFAULT_SIDES);
   readonly #measureText: TextMeasurer;
   readonly #settings: Settings;
+  readonly #openTab: (address: string) => boolean;
 
   constructor(options: SessionOptions) {
     this.#measureText = options.measureText;
     this.#settings = options.settings;
+    this.#openTab = options.openTab ?? ((address) => openInNewTab(address));
     this.#revealer = options.revealer ?? false;
     this.#inkStyles = options.inkStyles ?? DEFAULT_INK_STYLES;
     this.#stopListening = this.#listen();
@@ -245,7 +264,8 @@ export class Session implements Workspace {
     if (source.mode) this.setMode(source.mode);
     this.#stopListening();
     this.#doc = new LessonDocument(file, source);
-    this.#shown = AS_CLASS_STARTS;
+    this.#class = AS_CLASS_STARTS;
+    this.#copiedHere = null;
     this.#highlightId = null;
     this.#ignoringLocks = false;
     this.#file = source.handle ?? null;
@@ -665,8 +685,8 @@ export class Session implements Workspace {
     this.#selection = [];
     this.#highlightId = null;
     this.#ignoringLocks = false;
-    // Each time teaching starts, everything is as the lesson says it starts.
-    this.#shown = AS_CLASS_STARTS;
+    // Each time teaching starts, everything is as the lesson says it starts, and there is nowhere to go back to.
+    this.#class = AS_CLASS_STARTS;
     // And the revealer, if it is on, covers the whole page.
     this.#coverEdge = COVERS_ALL;
     this.#mode = mode;
@@ -737,25 +757,77 @@ export class Session implements Workspace {
    */
   get hiddenNow(): ReadonlySet<string> {
     void this.#revision;
-    return this.#mode === 'teach' ? hiddenOn(this.page, this.#shown) : new Set();
+    return this.#mode === 'teach' ? hiddenOn(this.page, this.#class.shown) : new Set();
   }
 
   /** True if a tap on this object on the page in view does something: only while teaching, and then as the model's rule says. */
   canTap(objectId: string): boolean {
+    void this.#revision;
     const object = findObject(this.page, objectId);
-    return this.#mode === 'teach' && object !== undefined && whyNoTap(this.#shown, object) === null;
+    return this.#mode === 'teach' && object !== undefined && whyNoTap(this.#class, this.lesson, object) === null;
   }
 
-  /** Taps an object on the page in view, while teaching. What that shows and hides is the model's to say. */
+  /**
+   * Taps an object on the page in view, while teaching. What that does is the
+   * model's to say (`tapOn`). What is left to do here is what only a window
+   * can: turn to the page a jump lands on, and open a web address.
+   */
   tap(objectId: string): void {
     const object = findObject(this.page, objectId);
-    if (this.#mode === 'teach' && object) this.#shown = afterTap(this.#shown, this.lesson, object);
+    if (this.#mode !== 'teach' || !object) return;
+    const tap = tapOn(this.#class, this.lesson, object);
+    this.#class = tap.then;
+    if (tap.does === 'jump') this.#turnTo(this.lesson.pages.indexOf(tap.to));
+    if (tap.does === 'link') this.#open(tap.address);
   }
 
   /** Adds an object to the ones the selected object shows or hides when tapped, or takes it out. */
   setTapTarget(targetId: string, included: boolean): void {
     const object = this.onlySelected;
     if (object) this.#do(edit.setTapTarget(this.page, object, targetId, included));
+  }
+
+  /** Has a tap on the selected object go to a page: a place among the pages, or a page chosen by its id. */
+  setJump(jump: Jump): void {
+    const object = this.onlySelected;
+    if (object) this.#do(edit.setJump(this.lesson, this.page, object, jump));
+  }
+
+  /**
+   * Has a tap on the selected object open a web address, from what was typed
+   * for one. What can be an address is the model's to say (`linkFrom`).
+   *
+   * @returns why what was typed cannot be a web address, in words for the teacher, or `null` if it was taken
+   */
+  setLink(typed: string): string | null {
+    const object = this.onlySelected;
+    if (!object) return null;
+    const link = linkFrom(typed);
+    if (!link.ok) return link.why;
+    this.#do(edit.setLink(this.page, object, link.address));
+    return null;
+  }
+
+  /** Has a tap on the selected object do nothing, whatever it did. */
+  clearTapAction(): void {
+    const object = this.onlySelected;
+    if (object) this.#do(edit.clearTapAction(this.page, object));
+  }
+
+  /**
+   * Opens the web address the selected object opens when tapped, while the
+   * lesson is prepared: the Open button beside the address. A link is never
+   * opened but by a tap while teaching or by this.
+   */
+  openLink(): void {
+    const address = this.onlySelected?.link;
+    if (address !== undefined) this.#open(address);
+  }
+
+  /** Opens a web address in a new tab, and tells the teacher if the browser would not. */
+  #open(address: string): void {
+    if (this.#openTab(address)) return;
+    this.showNotice('The browser stopped the web link from opening. Allow pop-ups for OpenPresent in the browser, then try again.', NOT_OF_KEEPING);
   }
 
   get highlightId(): string | null {
@@ -915,7 +987,9 @@ export class Session implements Workspace {
   copySelection(): string | null {
     if (this.#mode === 'teach') return null;
     const clip = edit.copyObjects(this.page, this.#selection, this.assets);
-    return clip && serializeClip(clip);
+    if (!clip) return null;
+    this.#copiedHere = serializeClip(clip);
+    return this.#copiedHere;
   }
 
   /**
@@ -929,7 +1003,9 @@ export class Session implements Workspace {
     const cut = edit.cutObjects(this.page, this.#selection, this.assets, this.locks);
     if (!cut) return null;
     const text = serializeClip(cut.clip);
-    return this.run(cut.command) ? text : null;
+    if (!this.run(cut.command)) return null;
+    this.#copiedHere = text;
+    return text;
   }
 
   /**
@@ -949,7 +1025,7 @@ export class Session implements Workspace {
       }
       return;
     }
-    this.#pasteClip(read.clip, null);
+    this.#pasteClip(read.clip, null, text === this.#copiedHere ? 'this-lesson' : 'elsewhere');
   }
 
   /**
@@ -957,11 +1033,11 @@ export class Session implements Workspace {
    * with the Select tool: where a paste lands, or with the corner of them all
    * at a point.
    */
-  #pasteClip(clip: Clip, at: readonly [x: number, y: number] | null): void {
+  #pasteClip(clip: Clip, at: readonly [x: number, y: number] | null, from: CopiedFrom = 'elsewhere'): void {
     // A picture from another lesson brings its file, which this lesson then holds too.
     this.#doc.takeAssets(clipAssets(clip));
     this.#addCopies((newId) =>
-      at ? edit.placeObjects(this.page, clip, at, newId, this.#measureText) : edit.pasteObjects(this.page, clip, newId, this.#measureText),
+      at ? edit.placeObjects(this.page, clip, at, newId, this.#measureText) : edit.pasteObjects(this.page, clip, newId, this.#measureText, from),
     );
   }
 
@@ -1192,6 +1268,8 @@ export class Session implements Workspace {
    */
   resetLesson(): void {
     this.finishEditing();
+    // The next class has not jumped anywhere yet, so it has nowhere to go back to.
+    this.#class = { ...this.#class, trail: [] };
     this.#do(edit.resetLesson(this.lesson));
   }
 

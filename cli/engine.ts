@@ -83,7 +83,7 @@ const REFUSALS: ReadonlyArray<string | null> = ['Error', 'CommandError'];
 /** How a page is to be drawn. */
 export interface HowToDraw {
   mode: 'prep' | 'teach';
-  /** While teaching, the ids of the buttons that have been tapped, in order. */
+  /** While teaching, the ids of the objects that have been tapped, in order. */
   tapped: string[];
   /** Where the edge of the revealer's cover is, in points down the page, or `null` with the revealer off. */
   cover: number | null;
@@ -103,6 +103,23 @@ export interface OpenedLesson {
   describe(): Promise<LessonDescription>;
   /** A picture of one page, counted from 1, as the bytes of a PNG file. */
   picture(number: number, how: HowToDraw): Promise<Buffer>;
+  /** Where taps on these objects while teaching, in order, lead: see `Headless.afterTaps`. A tap that would do nothing is refused. */
+  afterTaps(tapped: string[]): Promise<WhereTapsLed>;
+}
+
+/** Where taps led: the number of the page the last jump landed on, or `null` if none went anywhere, and the web addresses the app would have opened. */
+export type WhereTapsLed = ReturnType<Headless['afterTaps']>;
+
+/**
+ * Where taps led, in words, for whoever asked for pages drawn after them: a
+ * line for the page they end on, and a line for each web address, which the
+ * tool never opens. Nothing, if the taps only showed and hid.
+ */
+export function whereTapsLed({ page, opens }: WhereTapsLed): string[] {
+  return [
+    ...(page === null ? [] : [`The taps end on page ${page}.`]),
+    ...opens.map((address) => `In the app, a tap would have opened ${address} in a new tab. Nothing was opened here.`),
+  ];
 }
 
 /**
@@ -317,7 +334,7 @@ export async function startEngine({ endsOnSignal = true }: EngineOptions = {}): 
     withLesson: (lesson, density, use) =>
       withPage(density, async (bare) => {
         const { warnings, readOnly } = await bare.call('open', toBase64(lesson));
-        return use({ warnings, readOnly, describe: () => bare.call('describe'), picture: (number, how) => pictureOf(bare, number, how) });
+        return use({ warnings, readOnly, describe: () => bare.call('describe'), picture: (number, how) => pictureOf(bare, number, how), afterTaps: (tapped) => bare.call('afterTaps', tapped) });
       }),
 
     // The lesson is always built on a page at one screen pixel to the CSS

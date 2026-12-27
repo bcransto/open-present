@@ -15,7 +15,7 @@ import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { fromJsonSchema } from '@modelcontextprotocol/server';
 import type { CallToolResult, JsonSchemaType, McpServer, jsonSchemaValidator } from '@modelcontextprotocol/server';
-import { UsageError } from '../cli/engine.ts';
+import { UsageError, whereTapsLed } from '../cli/engine.ts';
 import type { HowToDraw, OpenedLesson } from '../cli/engine.ts';
 import type { Step } from '../src/headless/steps';
 import { LESSON_EXTENSION } from '../src/model/file-name.ts';
@@ -108,11 +108,13 @@ function drawing(limits: Limits): Record<string, Shape> {
       minItems: 1,
       maxItems: limits.pages,
       uniqueItems: true,
-      description: `Which pages, counting from 1. Left out, every page, for a lesson of no more than ${limits.pages}.`,
+      description: `Which pages, counting from 1. Left out, every page, for a lesson of no more than ${limits.pages}; or, after a tap that went to a page, the page the taps end on.`,
     },
     mode: { enum: ['prep', 'teach'], description: 'As the page is while preparing, the default, or while teaching. While teaching, what was moved in class is where it was moved to, and what starts hidden is not shown.' },
     // Every picture's caption names each tap, so the taps are bounded as what is said again with each page.
-    tapped: { type: 'array', items: LESSON_OBJECT, maxItems: 100, description: 'While teaching, the ids of the buttons that have been tapped, in order: the page is drawn as the taps leave it.' },
+    tapped: { type: 'array', items: LESSON_OBJECT, maxItems: 100, description:
+        'While teaching, the ids of the objects that have been tapped, in order: the page is drawn as the taps leave it. A tap that goes to a page is followed, and the page the taps end on is said. A tap that opens a web link opens nothing here: the address it would open is said.',
+    },
     cover: { type: 'number', minimum: 0, description: 'While teaching, with the revealer on: how far down the page its cover has been pulled, in points. 0 covers the whole page.' },
     width: { type: 'number', minimum: 1, maximum: 2000, description: `How wide the page is drawn, in CSS pixels: ${DEFAULT_WIDTH} if neither this nor area is given.` },
     area: {
@@ -180,11 +182,15 @@ function pixelsOf(size: readonly [width: number, height: number], asked: Drawing
 /** Pictures of pages of an open lesson, each after a line that says which page it is and how it is drawn. */
 async function picturesOf(lesson: OpenedLesson, asked: Drawing, limits: Limits): Promise<CallToolResult['content']> {
   const { pages } = await lesson.describe();
-  if (!asked.pages && pages.length > limits.pages) {
+  // Taps that would do nothing are refused here, before anything is drawn.
+  // Asked for while preparing, taps are left for the engine to refuse as such.
+  const led = await lesson.afterTaps(asked.mode === 'teach' ? (asked.tapped ?? []) : []);
+  const numbers = asked.pages ?? (led.page === null ? pages.map((page) => page.number) : [led.page]);
+  if (numbers.length > limits.pages && !asked.pages) {
     throw new UsageError(`The lesson has ${pages.length} pages, and at most ${limits.pages} are drawn in one call: say which, with "pages".`);
   }
   // A page that is not there is left for the engine to refuse, in its own words.
-  const drawn = pages.filter((page) => !asked.pages || asked.pages.includes(page.number));
+  const drawn = pages.filter((page) => numbers.includes(page.number));
   const pixels = drawn.reduce((total, page) => total + pixelsOf(page.size, asked), 0);
   if (pixels > limits.megapixels * 1_000_000) {
     throw new UsageError(
@@ -198,8 +204,8 @@ async function picturesOf(lesson: OpenedLesson, asked: Drawing, limits: Limits):
     width: asked.area ? null : (asked.width ?? DEFAULT_WIDTH),
     area: asked.area ?? null,
   };
-  const content: CallToolResult['content'] = [];
-  for (const number of asked.pages ?? pages.map((page) => page.number)) {
+  const content: CallToolResult['content'] = whereTapsLed(led).map((text) => ({ type: 'text', text }));
+  for (const number of numbers) {
     const picture = await lesson.picture(number, how);
     content.push({ type: 'text', text: `Page ${number}, ${asDrawn(how)}:` });
     content.push({ type: 'image', data: picture.toString('base64'), mimeType: 'image/png' });
@@ -324,7 +330,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     'draw_pages',
     {
       description:
-        'Pictures of pages of a lesson, as the app shows them while preparing or while teaching: after buttons have been tapped, with the revealer pulled part way, and the size asked. Says first which version of the lesson they are of, its revision.',
+        'Pictures of pages of a lesson, as the app shows them while preparing or while teaching: after objects have been tapped, with the revealer pulled part way, and the size asked. Says first which version of the lesson they are of, its revision.',
       readOnly: true,
     },
     object({ lesson: LESSON, ...drawing(limits) }, ['lesson']),

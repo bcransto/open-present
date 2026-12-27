@@ -263,7 +263,7 @@ test.describe('in ordinary use', () => {
     const area = await call(it.client, 'draw_pages', { lesson: id, pages: [1], area: [552, 1356] });
     expect(picturesIn(area)).toHaveLength(1);
     expectRefused(await call(it.client, 'draw_pages', { lesson: id, pages: [9] }), 'There is no page 9. The lesson has 2.');
-    expectRefused(await call(it.client, 'draw_pages', { lesson: id, tapped: ['o1'] }), 'A button can only be tapped while teaching.');
+    expectRefused(await call(it.client, 'draw_pages', { lesson: id, tapped: ['o1'] }), 'An object can only be tapped while teaching.');
   });
 
   test('tries steps on an empty lesson and on one in the folder, and saves nothing', async () => {
