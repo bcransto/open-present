@@ -105,6 +105,12 @@ import { op } from './helpers/tool';
  *   `onTap`, on each kind that takes a tap   o3 text, o4 shape, o10         yes   yes
  *                                              picture, o12 polygon (two
  *                                              targets)
+ *   `jump`, on each kind that takes a tap:   o14 text (next), o15 shape     yes   yes
+ *     to a place, to a chosen page, back       (first), o16 picture (page
+ *                                              1), o17 polygon (back)
+ *   `link`, on each kind that takes a tap    o2 text (typed bare), o5       yes   yes
+ *                                              shape, o11 picture, o13
+ *                                              polygon
  *   `movedInClass` on each kind that moves   o14 text, o15 shape, o16       yes   yes
  *                                              picture, o17 polygon, and
  *                                              the group o18 with o19
@@ -357,6 +363,12 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await setField(arrange.getByLabel('Angle'), '45');
     await arrange.getByRole('button', { name: 'Flip left to right' }).click();
     await action.getByLabel('Hidden when the lesson starts').check();
+    // One of each kind that takes a tap opens a web link when tapped: the four that start hidden. One address is typed bare, and is given https://.
+    for (const [id, typed] of [['o2', 'example.com/note'], ['o5', 'https://example.com/oval'], ['o11', 'http://example.org/picture?of=it#here'], ['o13', 'https://example.com/']] as const) {
+      await pick(id);
+      await whenTapped(window, 'Open a web link');
+      await setField(action.getByLabel('Web address'), typed);
+    }
     // One of each kind that can be in a group is in one. There is no text box in it: page 2 has a group with one.
     await pick('o5', 'o6', 'o9', 'o10', 'o12');
     await window.keyboard.press('Meta+g');
@@ -391,6 +403,15 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await setField(arrange.getByLabel('X', { exact: true }), '220');
     await setField(arrange.getByLabel('Y', { exact: true }), '140');
     await arrange.getByRole('button', { name: 'Flip top to bottom' }).click();
+    // One of each kind that takes a tap goes to a page when tapped: to the next, which a jump starts as, to a place, to a chosen page, and back.
+    const goTo = action.getByLabel('Go to', { exact: true });
+    await pick('o14');
+    await whenTapped(window, 'Go to a page');
+    for (const [id, place] of [['o15', 'The first page'], ['o16', 'Page 1'], ['o17', 'Back to where I was']] as const) {
+      await pick(id);
+      await whenTapped(window, 'Go to a page');
+      await goTo.selectOption({ label: place });
+    }
     await pick('o18', 'o19');
     await window.keyboard.press('Meta+g');
     await row('o20').getByRole('button', { name: 'Locked', exact: true }).click();
@@ -739,6 +760,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'setAngle', id: 'o13', angle: 45 },
       { do: 'flipObject', id: 'o13', across: 'horizontal' },
       { do: 'setStartsHidden', id: 'o13', hidden: true },
+      { do: 'setLink', id: 'o2', address: 'example.com/note' },
+      { do: 'setLink', id: 'o5', address: 'https://example.com/oval' },
+      { do: 'setLink', id: 'o11', address: 'http://example.org/picture?of=it#here' },
+      { do: 'setLink', id: 'o13', address: 'https://example.com/' },
       { do: 'groupObjects', ids: ['o5', 'o6', 'o9', 'o10', 'o12'] },
       ...['o1', 'o4', 'o7', 'o10', 'o12'].map((id): Step => ({ do: 'setLocked', ids: [id], locked: true })),
       { do: 'moveObjects', ids: ['o1'], by: draggedLocked, locks: 'ignored' },
@@ -754,6 +779,10 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'setFrameField', page: 2, id: 'o16', field: 'x', value: 220 },
       { do: 'setFrameField', page: 2, id: 'o16', field: 'y', value: 140 },
       { do: 'flipObject', page: 2, id: 'o16', across: 'vertical' },
+      { do: 'setJump', page: 2, id: 'o14', to: 'next' },
+      { do: 'setJump', page: 2, id: 'o15', to: 'first' },
+      { do: 'setJump', page: 2, id: 'o16', to: 'page', toPage: 1 },
+      { do: 'setJump', page: 2, id: 'o17', to: 'back' },
       { do: 'groupObjects', page: 2, ids: ['o18', 'o19'] },
       { do: 'setLocked', page: 2, ids: ['o20'], locked: true },
 
@@ -955,7 +984,6 @@ type Held = 'held' | { never: string };
 
 const INK_IS_NO_BUTTON: Held = { never: 'a stroke of ink takes no tap' };
 const INK_STAYS_PUT: Held = { never: 'ink is not dragged while teaching' };
-const TAPS_HAVE_NO_STEP_YET: Held = { never: 'the tool has no step yet that sets a jump or a link, so it could not make the same lesson' };
 const CROP_HAS_NO_STEP: Held = { never: 'the tool has no step that crops a picture, so it could not make the same lesson' };
 
 /**
@@ -965,11 +993,11 @@ const CROP_HAS_NO_STEP: Held = { never: 'the tool has no step that crops a pictu
  */
 const FIELDS: { [T in ObjectType]: Record<keyof Extract<KnownObject, { type: T }>, Held> } = {
   text: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: TAPS_HAVE_NO_STEP_YET, link: TAPS_HAVE_NO_STEP_YET,
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: 'held', link: 'held',
     x: 'held', y: 'held', width: 'held', autoWidth: 'held', text: 'held', fontSize: 'held', bold: 'held', italic: 'held', align: 'held', color: 'held', rotation: 'held',
   },
   shape: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: TAPS_HAVE_NO_STEP_YET, link: TAPS_HAVE_NO_STEP_YET,
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: 'held', link: 'held',
     shape: 'held', x: 'held', y: 'held', width: 'held', height: 'held', fill: 'held', stroke: 'held', strokeWidth: 'held', label: 'held', rotation: 'held',
   },
   ink: {
@@ -977,11 +1005,11 @@ const FIELDS: { [T in ObjectType]: Record<keyof Extract<KnownObject, { type: T }
     color: 'held', width: 'held', points: 'held', rotation: 'held',
   },
   image: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: TAPS_HAVE_NO_STEP_YET, link: TAPS_HAVE_NO_STEP_YET,
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: 'held', link: 'held',
     x: 'held', y: 'held', width: 'held', height: 'held', asset: 'held', rotation: 'held', flipHorizontal: 'held', flipVertical: 'held', crop: CROP_HAS_NO_STEP,
   },
   polygon: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: TAPS_HAVE_NO_STEP_YET, link: TAPS_HAVE_NO_STEP_YET,
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: 'held', link: 'held',
     points: 'held', fill: 'held', stroke: 'held', strokeWidth: 'held', rotation: 'held',
   },
 };
