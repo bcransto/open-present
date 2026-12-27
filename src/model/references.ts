@@ -1,9 +1,10 @@
 import type { LessonObject, Page } from '../format';
 
 /**
- * The links one object holds to others, by id. There are two kinds: a tap
- * action lists the objects it shows or hides, and a group is an id that its
- * members share. Whatever has to keep links whole when objects are copied
+ * The links an object holds to other things in its lesson, by id. There are
+ * three kinds: a tap action lists the objects it shows or hides, a group is
+ * an id that its members share, and a jump to a chosen page names the page.
+ * Whatever has to keep links whole when objects are copied or pages deleted
  * does it through here, so that a new kind of link is added in this one place.
  */
 
@@ -27,6 +28,11 @@ export type NewCopyId = (kind: 'o' | 'g') => string;
  * together are a group of their own, with a fresh id, so that they are no
  * part of the group they were copied from. A member copied without any other
  * of its group is in no group: a group of one is no group.
+ *
+ * A jump to a chosen page is a link out of the set, to a page of the lesson,
+ * and a copy keeps it: a copy made in the lesson jumps where its original
+ * does. Whatever takes copies to another lesson takes it off them, with
+ * `withoutJumpsToPages`.
  *
  * The originals are not altered. This is what duplicating a page is made of.
  *
@@ -72,6 +78,41 @@ export function withoutReferences(pages: readonly Page[], ids: ReadonlySet<strin
       if (!action || !action.toggle.some((id) => ids.has(id))) return object;
       touched = true;
       return { ...object, onTap: { ...action, toggle: action.toggle.filter((id) => !ids.has(id)) } };
+    });
+    return touched ? { ...page, objects } : page;
+  });
+}
+
+/**
+ * These objects without any jump to a chosen page: for copies that land in
+ * another lesson, where that page is not. Every other jump is found from
+ * where the teacher is, and a web link is the same anywhere, so both are
+ * kept. An object that held such a jump is a fresh copy, and the rest are
+ * the very same objects.
+ */
+export function withoutJumpsToPages(objects: readonly LessonObject[]): LessonObject[] {
+  return objects.map((object) => {
+    if (object.jump?.to !== 'page') return object;
+    const { jump: _jump, ...rest } = object;
+    return rest;
+  });
+}
+
+/**
+ * These pages with every jump to one page taken off, so nothing is left
+ * jumping to a page that is gone: a lesson opened later could give that id
+ * to a new page, and the jump would then land somewhere it was never meant
+ * to. An object that held such a jump is a fresh copy, and so is its page.
+ * Everything else is the same as it was.
+ */
+export function withoutJumpsTo(pages: readonly Page[], pageId: string): Page[] {
+  return pages.map((page) => {
+    let touched = false;
+    const objects = page.objects.map((object) => {
+      if (object.jump?.to !== 'page' || object.jump.page !== pageId) return object;
+      touched = true;
+      const { jump: _jump, ...rest } = object;
+      return rest;
     });
     return touched ? { ...page, objects } : page;
   });

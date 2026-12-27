@@ -9,7 +9,10 @@ export type { SavePoint } from './history';
 export { LessonDocument } from './document';
 export type { DocumentOptions, IdPrefix } from './document';
 export { allIds, findObject, groupIds, idsOnPage, pageNumbered, requirePage } from './lookup';
-export { hasAction, tapTargets, withTapTarget } from './actions';
+export { hasAction, tapActionOf, tapTargets, withTapTarget } from './actions';
+export type { TapDoes, TapKind } from './actions';
+export { linkFrom } from './link';
+export type { LinkTyped } from './link';
 export { alignMoves, backWithinReach, boundsOfAll, centreMoves, distributeMoves, limitMove, limitMoveInClass, measure, reachOf, roomToDraw, toBeCentred, wholeOnPage } from './arrange';
 export type { Alignment, Axis, Measured, Move } from './arrange';
 export { boxBetween, clampWithin, rectOf } from './geometry';
@@ -163,4 +166,4 @@ export {
 export type { ObjectPatch } from './commands';
 /** Everything a person can do to a lesson: `edit.addText(…)`, `edit.alignObjects(…)` and so on. */
 export * as edit from './edit';
-export type { Rubbed } from './edit';
+export type { CopiedFrom, Rubbed } from './edit';

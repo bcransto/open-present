@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateObject } from '../../../src/format';
 import type { Lesson, LessonObject } from '../../../src/format';
-import { afterTap, hasAction, isShown, tapTargets, whyNoTap, withTapTarget } from '../../../src/model';
+import { afterTap, hasAction, isShown, tapActionOf, tapTargets, whyNoTap, withTapTarget } from '../../../src/model';
 import type { Shown } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
 
@@ -25,6 +25,37 @@ describe('an object’s tap action', () => {
     expect(hasAction(button)).toBe(true);
     expect(hasAction(text)).toBe(false);
     expect(hasAction({ ...button, onTap: { toggle: [] } })).toBe(false);
+  });
+});
+
+describe('the one thing an object does when it is tapped', () => {
+  it('is nothing for an object with no action', () => {
+    expect(tapActionOf(parts().text)).toBeNull();
+  });
+
+  it('is to show and hide, to go to a page, or to open a web link', () => {
+    const { text, button } = parts();
+    expect(tapActionOf(button)).toEqual({ kind: 'toggle', targets: ['o1'] });
+    expect(tapActionOf({ ...text, jump: { to: 'next' } })).toEqual({ kind: 'jump', jump: { to: 'next' } });
+    expect(tapActionOf({ ...text, jump: { to: 'page', page: 'p3' } })).toEqual({ kind: 'jump', jump: { to: 'page', page: 'p3' } });
+    expect(tapActionOf({ ...text, link: 'https://example.com/' })).toEqual({ kind: 'link', address: 'https://example.com/' });
+  });
+
+  it('makes an object with a jump or a link one that does something', () => {
+    const { text } = parts();
+    expect(hasAction({ ...text, jump: { to: 'next' } })).toBe(true);
+    expect(hasAction({ ...text, link: 'https://example.com/' })).toBe(true);
+  });
+
+  it('is the first of the three that does anything, for an object from elsewhere that holds more than one', () => {
+    const { button } = parts();
+    const all: LessonObject = { ...button, jump: { to: 'next' }, link: 'https://example.com/' };
+    // What a copy of the app from before jumps does with it: it shows and hides.
+    expect(tapActionOf(all)).toEqual({ kind: 'toggle', targets: ['o1'] });
+    // A list with nothing in it does nothing, so the jump is what it does.
+    expect(tapActionOf({ ...all, onTap: { toggle: [] } })).toEqual({ kind: 'jump', jump: { to: 'next' } });
+    const { jump: _jump, onTap: _onTap, ...linked } = all;
+    expect(tapActionOf({ ...linked, onTap: { toggle: [] } })).toEqual({ kind: 'link', address: 'https://example.com/' });
   });
 });
 

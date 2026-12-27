@@ -1090,6 +1090,113 @@ describe('what is showing while teaching, after buttons are tapped', () => {
   });
 });
 
+describe('a jump and a web link, from steps', () => {
+  /** The question, the button and its answer, with a second and a third page. */
+  const threePages = (): StepContext => {
+    const context = fresh();
+    runSteps(context, [...REVEAL, { do: 'addBlankPage' }, { do: 'addBlankPage' }, { do: 'drawStroke', points: [[10, 10], [40, 40]] }]);
+    return context;
+  };
+  const object = (context: StepContext, id: string): LessonObject => context.doc.lesson.pages[0]!.objects.find((each) => each.id === id)!;
+
+  it('makes a tap go to a place, or to a page chosen by its number and kept by its id', () => {
+    const context = threePages();
+    expect(runSteps(context, [{ do: 'setJump', id: 'o1', to: 'next' }, { do: 'setJump', id: 'o3', to: 'page', toPage: 3 }])).toEqual([
+      { step: 'setJump', did: 'Change Action' },
+      { step: 'setJump', did: 'Change Action' },
+    ]);
+    expect(object(context, 'o1').jump).toEqual({ to: 'next' });
+    expect(object(context, 'o3').jump).toEqual({ to: 'page', page: 'p3' });
+    for (const to of ['first', 'previous', 'last', 'back'] as const) {
+      runSteps(context, [{ do: 'setJump', id: 'o1', to }]);
+      expect(object(context, 'o1').jump).toEqual({ to });
+    }
+    expect(runSteps(context, [{ do: 'setJump', id: 'o1', to: 'back' }])).toEqual([{ step: 'setJump', did: null }]);
+  });
+
+  it('makes a tap open a web link, with https:// given to an address typed without it', () => {
+    const context = threePages();
+    expect(runSteps(context, [{ do: 'setLink', id: 'o1', address: 'phet.colorado.edu/en/simulations' }])).toEqual([{ step: 'setLink', did: 'Change Action' }]);
+    expect(object(context, 'o1').link).toBe('https://phet.colorado.edu/en/simulations');
+    runSteps(context, [{ do: 'setLink', id: 'o1', address: 'http://example.com/a' }]);
+    expect(object(context, 'o1').link).toBe('http://example.com/a');
+  });
+
+  it('gives an object one action: a jump or a link takes the place of what a button showed, and is undone in one step', () => {
+    const context = threePages();
+    runSteps(context, [{ do: 'setJump', id: 'o2', to: 'last' }]);
+    expect(object(context, 'o2')).not.toHaveProperty('onTap');
+    runSteps(context, [{ do: 'setLink', id: 'o2', address: 'https://example.com/' }]);
+    expect(object(context, 'o2')).not.toHaveProperty('jump');
+    runSteps(context, [{ do: 'setTapTarget', button: 'o2', target: 'o3' }]);
+    expect(object(context, 'o2')).not.toHaveProperty('link');
+    runSteps(context, [{ do: 'undo' }, { do: 'undo' }, { do: 'undo' }]);
+    expect(object(context, 'o2')).toMatchObject({ onTap: { toggle: ['o3'] } });
+    expect(object(context, 'o2')).not.toHaveProperty('jump');
+  });
+
+  it('takes off whatever a tap did', () => {
+    const context = threePages();
+    expect(runSteps(context, [{ do: 'clearTapAction', id: 'o2' }, { do: 'clearTapAction', id: 'o2' }])).toEqual([
+      { step: 'clearTapAction', did: 'Change Action' },
+      { step: 'clearTapAction', did: null },
+    ]);
+    expect(object(context, 'o2')).not.toHaveProperty('onTap');
+  });
+
+  it('refuses what the app gives no way to do, and says why', () => {
+    const context = threePages();
+    const refused: Array<[Step, string]> = [
+      [{ do: 'setJump', id: 'o4', to: 'next' }, '"o4" is ink, which takes no tap, so it cannot go to a page.'],
+      [{ do: 'setLink', id: 'o4', address: 'https://example.com/' }, '"o4" is ink, which takes no tap, so it cannot open a web link.'],
+      [{ do: 'setJump', id: 'o1', to: 'page' }, 'Say which page to go to, with "toPage".'],
+      [{ do: 'setJump', id: 'o1', to: 'page', toPage: 9 }, 'There is no page 9. The lesson has 3.'],
+      [{ do: 'setJump', id: 'o1', to: 'page', toPage: 1 }, '"o1" is on page 1, so a tap on it cannot go there.'],
+      [{ do: 'setJump', id: 'o1', to: 'next', toPage: 2 }, '"toPage" is only for a jump to a chosen page: "to": "page".'],
+      [{ do: 'setJump', id: 'o1', to: 'sideways' as 'next' }, 'A tap can go to: page, first, previous, next, last, back.'],
+      [{ do: 'setJump', id: 'o9', to: 'next' }, 'There is no object "o9" on this page.'],
+      [{ do: 'setLink', id: 'o1', address: 'javascript:alert(1)' }, '"javascript:alert(1)" cannot be a web link. Only a web address can be opened: one that starts with https:// or http://.'],
+      [{ do: 'setLink', id: 'o1', address: 'data:text/html,hello' }, 'Only a web address can be opened'],
+      [{ do: 'setLink', id: 'o1', address: 'file:///etc/passwd' }, 'Only a web address can be opened'],
+      [{ do: 'setLink', id: 'o1', address: 'not an address' }, '"not an address" cannot be a web link. That is not a web address.'],
+      [{ do: 'setLink', id: 'o1', address: '' }, 'Type a web address, such as example.com.'],
+      [{ do: 'setLink', id: 'o1', address: 7 as unknown as string }, 'Say what address to open, with "address".'],
+    ];
+    const before = JSON.stringify(context.doc.lesson);
+    for (const [step, why] of refused) expect(() => runSteps(context, [step]), JSON.stringify(step)).toThrow(why);
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+  });
+
+  it('says of each object where a tap goes or what it opens', () => {
+    const context = threePages();
+    runSteps(context, [{ do: 'setJump', id: 'o1', to: 'page', toPage: 3 }, { do: 'setLink', id: 'o3', address: 'https://example.com/' }, { do: 'addShape', box: { x: 300, y: 300, width: 50, height: 50 } }, { do: 'setJump', id: 'o5', to: 'back' }]);
+    const said = (): Array<[string, unknown, unknown, unknown]> => describeLesson(context.doc.lesson, measureText).pages[0]!.objects.map((each) => [each.id, each.showsOrHides, each.goesTo, each.opens]);
+    expect(said()).toEqual([
+      ['o1', [], { to: 'page', page: 3 }, null],
+      ['o2', ['o3'], null, null],
+      ['o3', [], null, 'https://example.com/'],
+      ['o4', [], null, null],
+      ['o5', [], { to: 'back', page: null }, null],
+    ]);
+    // The chosen page is told by where it is now, and a page that is gone by no number at all.
+    runSteps(context, [{ do: 'movePage', page: 3, to: 2 }]);
+    expect(said()[0]).toEqual(['o1', [], { to: 'page', page: 2 }, null]);
+    context.doc.execute(updateObject('p1', 'o1', { jump: { to: 'page', page: 'gone' } }, 'Made elsewhere'));
+    expect(said()[0]).toEqual(['o1', [], { to: 'page', page: null }, null]);
+  });
+
+  it('pasted into another lesson, a copy loses its jump to a chosen page, and pasted into its own it keeps it', () => {
+    const context = threePages();
+    runSteps(context, [{ do: 'setJump', id: 'o1', to: 'page', toPage: 3 }, { do: 'copyObjects', ids: ['o1'] }, { do: 'pasteObjects', page: 2 }]);
+    expect(context.doc.lesson.pages[1]!.objects[0]!.jump).toEqual({ to: 'page', page: 'p3' });
+
+    // The same clipboard, with another lesson open: one with a page of the same id.
+    const other: StepContext = { ...fresh(), clipboard: context.clipboard };
+    runSteps(other, [{ do: 'addBlankPage' }, { do: 'addBlankPage' }, { do: 'pasteObjects' }]);
+    expect(other.doc.lesson.pages[0]!.objects[0]).not.toHaveProperty('jump');
+  });
+});
+
 describe('turning and flipping from steps', () => {
   const shapes = (): StepContext => {
     const context = fresh();
@@ -1177,6 +1284,8 @@ describe('saying what is in a lesson', () => {
       movedInClass: [0, 0],
       group: null,
       showsOrHides: ['o6'],
+      goesTo: null,
+      opens: null,
       turned: 0,
       mirrored: [],
       cropped: null,

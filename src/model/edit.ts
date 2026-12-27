@@ -1,6 +1,7 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
-import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
-import { withTapTarget } from './actions';
+import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, Jump, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
+import { tapActionOf, withTapTarget } from './actions';
+import type { TapDoes } from './actions';
 import { alignMoves, backWithinReach, centreMoves, distributeMoves, keptInReach, limitMove, limitMoveInClass, measure, roomToDraw, toBeCentred, wholeOnPage } from './arrange';
 import type { Alignment, Axis, Move } from './arrange';
 import { blankPage } from './blank';
@@ -36,7 +37,7 @@ import { findObject, objectsOn } from './lookup';
 import { drawOrder, nextZ } from './order';
 import { pictureBox } from './picture';
 import type { StoredPicture } from './picture';
-import { copiesOf } from './references';
+import { copiesOf, withoutJumpsToPages } from './references';
 import type { NewCopyId } from './references';
 import { resizePatch } from './resize';
 import type { Handle } from './resize';
@@ -939,10 +940,60 @@ export function setStartsHidden(page: Page, id: string, hidden: boolean): Comman
  * itself, or to add anything to a kind of object that takes no tap, which
  * its kind says: the Action controls offer none of those. Taking one out is
  * never stopped, so that a file made elsewhere can be put right.
+ *
+ * An object does one thing when it is tapped. So one that is given something
+ * to show or hide no longer jumps or opens a web link, in the same step.
  */
 export function setTapTarget(page: Page, button: LessonObject, targetId: string, included: boolean): Command | null {
   if (included && (!canHaveTapAction(button) || targetId === button.id || isClassInkOn(page, targetId))) return null;
-  return updateObject(page.id, button.id, { onTap: withTapTarget(button, targetId, included) }, 'Change Action');
+  const onTap = withTapTarget(button, targetId, included);
+  // Given something to show or hide, that is the one thing it does. Taking a target out leaves the rest as it is.
+  return updateObject(page.id, button.id, included ? { ...NO_TAP_ACTION, onTap } : { onTap }, 'Change Action');
+}
+
+/**
+ * Makes a tap on an object go to a page, in place of whatever it did. `null`
+ * if it jumps there already, for a kind of object that takes no tap, and for
+ * a jump to a chosen page that is not in the lesson or is the page the
+ * object is on: the Action controls offer none of those.
+ */
+export function setJump(lesson: Lesson, page: Page, object: LessonObject, jump: Jump): Command | null {
+  if (!canHaveTapAction(object)) return null;
+  if (jump.to === 'page' && (jump.page === page.id || !lesson.pages.some((each) => each.id === jump.page))) return null;
+  const now = soleAction(object);
+  if (now?.kind === 'jump' && now.jump.to === jump.to && (jump.to !== 'page' || (now.jump.to === 'page' && now.jump.page === jump.page))) return null;
+  return updateObject(page.id, object.id, { ...NO_TAP_ACTION, jump }, 'Change Action');
+}
+
+/**
+ * Makes a tap on an object open a web address, in place of whatever it did.
+ * `null` if it opens that address already, and for a kind of object that
+ * takes no tap. The command refuses an address a lesson may not hold: what
+ * is typed is made one first, by `linkFrom`.
+ */
+export function setLink(page: Page, object: LessonObject, address: string): Command | null {
+  if (!canHaveTapAction(object)) return null;
+  const now = soleAction(object);
+  if (now?.kind === 'link' && now.address === address) return null;
+  return updateObject(page.id, object.id, { ...NO_TAP_ACTION, link: address }, 'Change Action');
+}
+
+/** Takes off whatever an object does when it is tapped, all of it. `null` if it does nothing. */
+export function clearTapAction(page: Page, object: LessonObject): Command | null {
+  if (object.onTap === undefined && object.jump === undefined && object.link === undefined) return null;
+  return updateObject(page.id, object.id, NO_TAP_ACTION, 'Change Action');
+}
+
+/**
+ * Every field that says what a tap does, taken off. An object does one thing
+ * when it is tapped, so whatever gives it an action starts from this.
+ */
+const NO_TAP_ACTION = { onTap: undefined, jump: undefined, link: undefined } satisfies ObjectPatch;
+
+/** What an object does when tapped, if that is all it holds: `null` for one that does nothing, and for one from elsewhere that holds more than one action, which any change puts right. */
+function soleAction(object: LessonObject): TapDoes | null {
+  const held = [object.onTap, object.jump, object.link].filter((each) => each !== undefined).length;
+  return held === 1 ? tapActionOf(object) : null;
 }
 
 function isClassInkOn(page: Page, id: string): boolean {
@@ -1038,9 +1089,27 @@ export function cutObjects(page: Page, ids: readonly string[], assets: AssetMap,
  *
  * @param newId gives an id nothing in the lesson has, for an object (`o`) or a group (`g`). It is asked once
  *   for each object pasted, from the bottom one up, and then once for each group among them.
+ * @param from where the clip was copied from, which decides whether a jump to a chosen page is kept: see `CopiedFrom`
  */
-export function pasteObjects(page: Page, clip: Clip, newId: NewCopyId, measureText: TextMeasurer): Command | null {
-  return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, (copies) => landing(page, copies, measureText)), 'Paste');
+export function pasteObjects(page: Page, clip: Clip, newId: NewCopyId, measureText: TextMeasurer, from: CopiedFrom = 'elsewhere'): Command | null {
+  return added(page, copiesOnto(page, fromClip(clip, from), newId, measureText, (copies) => landing(page, copies, measureText)), 'Paste');
+}
+
+/**
+ * Where what a clip holds was copied from: this lesson, or anywhere else.
+ * Nothing in a clip says, so whoever pastes it does: only whoever put it on
+ * the clipboard knows it for its own. A clip is taken to be from elsewhere
+ * unless it is said to be from here.
+ */
+export type CopiedFrom = 'this-lesson' | 'elsewhere';
+
+/**
+ * What a clip holds, as it is pasted. One from another lesson loses its
+ * jumps to chosen pages: those pages are in the lesson it came from, and a
+ * page here with the same id is another page.
+ */
+function fromClip(clip: Clip, from: CopiedFrom): readonly LessonObject[] {
+  return from === 'this-lesson' ? clipObjects(clip) : withoutJumpsToPages(clipObjects(clip));
 }
 
 /**
@@ -1056,6 +1125,10 @@ export function pasteObjects(page: Page, clip: Clip, newId: NewCopyId, measureTe
  * themselves.
  *
  * The rectangle they cover is the model's to say: see `coveredBy`.
+ *
+ * What is placed so comes out of the library or goes into it, which is never
+ * the lesson it was copied in, so a jump to a chosen page is not kept: see
+ * `CopiedFrom`.
  *
  * The files the clip brings are not added here: see `pasteObjects`.
  *
@@ -1075,7 +1148,7 @@ export function placeObjects(
   const dx = wholeOnPage(at[0], covered.width, page.size[0]) - covered.left;
   const dy = wholeOnPage(at[1], covered.height, page.size[1]) - covered.top;
   const landingOf = (copies: readonly LessonObject[]): Array<[dx: number, dy: number]> => copies.map(() => [dx, dy]);
-  return added(page, copiesOnto(page, clipObjects(clip), newId, measureText, landingOf), 'Paste');
+  return added(page, copiesOnto(page, fromClip(clip, 'elsewhere'), newId, measureText, landingOf), 'Paste');
 }
 
 /**

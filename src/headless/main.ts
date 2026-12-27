@@ -7,6 +7,7 @@ import { PdfError, lessonFileFromPdf } from '../view/pdf';
 import { PictureError, takeInPicture } from '../view/picture-file';
 import { FITTED } from '../view/zoom';
 import { describeLesson, runSteps, shownAfterTaps } from './steps';
+import type { StepClipboard } from './steps';
 import { PAGE_AREA_IN_THE_APP } from './api';
 import type { Base64, Headless } from './api';
 
@@ -16,7 +17,7 @@ if (!stage) throw new Error('OpenPresent: #stage is missing from the headless pa
 const view = new PageView(stage);
 let doc = new LessonDocument(blankLesson());
 /** What steps have copied or cut. It outlives the lesson, as the Mac's clipboard does, for as long as this page is open. */
-const clipboard: { text: string | null } = { text: null };
+const clipboard: StepClipboard = { text: null };
 
 /** Puts the first page on the sheet, so there is somewhere to measure text from the start. */
 function settle(): void {

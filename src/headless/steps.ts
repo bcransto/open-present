@@ -1,5 +1,5 @@
-import { clipAssets, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
-import type { Crop, InkPoint, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
+import { JUMP_PLACES, clipAssets, isTextObject, parseClip, serializeClip, writeLessonFile } from '../format';
+import type { Crop, InkPoint, Jump, Lesson, LessonObject, Page, PreparedLayer, ShapeKind, TextObject } from '../format';
 import {
   CommandError,
   DEFAULT_PAINT,
@@ -39,6 +39,7 @@ import {
   keepsProportions,
   labelRefused,
   libraryItemOf,
+  linkFrom,
   mirroredAcross,
   objectName,
   pageNumbered,
@@ -49,6 +50,7 @@ import {
   roomToDraw,
   rotationOf,
   takenAs,
+  tapActionOf,
   tapTargets,
   textStyleOf,
   textStyleRefused,
@@ -293,8 +295,31 @@ export type Step =
   | { do: 'setLocked'; page?: number; ids: string[]; locked: boolean }
   /** Sets whether an object is hidden when the lesson starts. */
   | { do: 'setStartsHidden'; page?: number; id: string; hidden: boolean }
-  /** Makes one object show or hide another when tapped, or stops it doing so. */
+  /**
+   * Makes one object show or hide another when tapped, or stops it doing so.
+   * An object does one thing when tapped: given something to show or hide,
+   * it no longer goes to a page or opens a web link.
+   */
   | { do: 'setTapTarget'; page?: number; button: string; target: string; included?: boolean }
+  /**
+   * Makes a tap on an object go to a page while teaching, in place of
+   * whatever a tap on it did. `to` is `first` or `last` for the lesson's
+   * first or last page, `previous` or `next` for the page before or after
+   * the one the object is on, `back` for the page the teacher was on before
+   * the last jump a tap made, or `page` for a chosen page, which `toPage`
+   * names by its number, counting from 1. A chosen page is kept by its id,
+   * so the jump still lands on it when the pages are put in another order.
+   */
+  | { do: 'setJump'; page?: number; id: string; to: JumpTo; toPage?: number }
+  /**
+   * Makes a tap on an object open a web address in a new tab while teaching,
+   * in place of whatever a tap on it did. Only an address of the web is
+   * taken, one over `https` or `http`, and one given without either is
+   * given `https://`.
+   */
+  | { do: 'setLink'; page?: number; id: string; address: string }
+  /** Takes off whatever an object does when it is tapped: what it shows and hides, where it goes, or what it opens. */
+  | { do: 'clearTapAction'; page?: number; id: string }
 
   // ---- Groups ----
   /**
@@ -352,6 +377,12 @@ export type Step =
   /** Puts back the step last taken back. */
   | { do: 'redo' };
 
+/** Where a tap can go: a chosen page, or a place found from where the teacher is. */
+type JumpTo = Jump['to'];
+
+/** Every place a tap can go, in the order the app lists them. */
+const JUMPS_TO: readonly JumpTo[] = ['page', ...JUMP_PLACES];
+
 /** The two kinds of ink: drawn while preparing, or while teaching. */
 type InkKind = 'permanent' | 'class';
 
@@ -374,6 +405,17 @@ export interface StepResult {
   file?: string;
 }
 
+/**
+ * What the steps have copied or cut, and the lesson it was copied in. Only
+ * whoever copied knows a clip for that lesson's own, and a paste into the
+ * same lesson keeps what one into another does not: see `CopiedFrom`.
+ */
+export interface StepClipboard {
+  text: string | null;
+  /** The lesson the text was copied or cut from. Left out, it is taken to be from another. */
+  from?: LessonDocument;
+}
+
 /** What a step is run with: the open lesson, a way to measure text, a clipboard, and the picture files given with the steps. */
 export interface StepContext {
   doc: LessonDocument;
@@ -383,7 +425,7 @@ export interface StepContext {
    * puts on the Mac's clipboard. `null` until a step copies something. It
    * lasts as long as whoever runs the steps keeps it.
    */
-  clipboard: { text: string | null };
+  clipboard: StepClipboard;
   /**
    * The picture files given with the steps, by the names the steps call them:
    * each already in the lesson's files, as the app puts a picture's file
@@ -991,6 +1033,38 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     return { did: carryOut(doc, edit.setTapTarget(page, button, step.target, adding)) };
   },
 
+  setJump({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    const object = objectOn(page, step.id);
+    if (!canHaveTapAction(object)) throw new CommandError(`"${object.id}" is ${object.type}, which takes no tap, so it cannot go to a page.`);
+    if (!JUMPS_TO.includes(step.to)) throw new CommandError(`A tap can go to: ${JUMPS_TO.join(', ')}.`);
+    if (step.to !== 'page') {
+      if (step.toPage !== undefined) throw new CommandError('"toPage" is only for a jump to a chosen page: "to": "page".');
+      return { did: carryOut(doc, edit.setJump(doc.lesson, page, object, { to: step.to })) };
+    }
+    if (typeof step.toPage !== 'number') throw new CommandError('Say which page to go to, with "toPage".');
+    const chosen = pageNumbered(doc.lesson, step.toPage);
+    // The app lists every page but the one the object is on.
+    if (chosen === page) throw new CommandError(`"${object.id}" is on page ${step.toPage}, so a tap on it cannot go there.`);
+    return { did: carryOut(doc, edit.setJump(doc.lesson, page, object, { to: 'page', page: chosen.id })) };
+  },
+
+  setLink({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    const object = objectOn(page, step.id);
+    if (!canHaveTapAction(object)) throw new CommandError(`"${object.id}" is ${object.type}, which takes no tap, so it cannot open a web link.`);
+    if (typeof step.address !== 'string') throw new CommandError('Say what address to open, with "address".');
+    // What the app's address box makes of what is typed, and refuses: one rule for both.
+    const link = linkFrom(step.address);
+    if (!link.ok) throw new CommandError(step.address.trim() === '' ? link.why : `"${step.address}" cannot be a web link. ${link.why}`);
+    return { did: carryOut(doc, edit.setLink(page, object, link.address)) };
+  },
+
+  clearTapAction({ doc }, step) {
+    const page = pageFor(doc, step.page);
+    return { did: carryOut(doc, edit.clearTapAction(page, objectOn(page, step.id))) };
+  },
+
   // ---- Groups ----
 
   groupObjects({ doc }, step) {
@@ -1015,6 +1089,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const clip = edit.copyObjects(page, step.ids, doc.assets);
     if (!clip) return { did: null };
     clipboard.text = serializeClip(clip);
+    clipboard.from = doc;
     return { did: 'Copy' };
   },
 
@@ -1030,6 +1105,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     const text = serializeClip(cut.clip);
     const did = carryOut(doc, cut.command);
     clipboard.text = text;
+    clipboard.from = doc;
     return { did };
   },
 
@@ -1042,7 +1118,8 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // A picture copied from another lesson brings its file with it.
     doc.takeAssets(clipAssets(read.clip));
     const ids = newCopyIds(doc);
-    return { did: carryOut(doc, edit.pasteObjects(page, read.clip, ids.next, measureText)), ids: ids.given };
+    const from = clipboard.from === doc ? 'this-lesson' : 'elsewhere';
+    return { did: carryOut(doc, edit.pasteObjects(page, read.clip, ids.next, measureText, from)), ids: ids.given };
   },
 
   duplicateObjects({ doc, measureText }, step) {
@@ -1169,6 +1246,14 @@ export interface LessonDescription {
       group: string | null;
       /** The ids of the objects it shows or hides when tapped. */
       showsOrHides: string[];
+      /**
+       * Where a tap on it goes while teaching, or `null` if it goes nowhere. `to` is `first`, `previous`,
+       * `next`, `last`, `back` or `page`. For `page`, a chosen page, `page` is that page's number now,
+       * or `null` if it is no longer in the lesson, and a tap then does nothing. For the rest it is `null`.
+       */
+      goesTo: { to: JumpTo; page: number | null } | null;
+      /** The web address a tap on it opens while teaching, or `null` if it opens none. */
+      opens: string | null;
       /** How far it is turned, in degrees clockwise: 0 if it is not, and for a line, which keeps no angle. */
       turned: number;
       /**
@@ -1192,6 +1277,18 @@ export interface LessonDescription {
 }
 
 export function describeLesson(lesson: Lesson, measureText: TextMeasurer): LessonDescription {
+  const goesTo = (object: LessonObject): LessonDescription['pages'][number]['objects'][number]['goesTo'] => {
+    const does = tapActionOf(object);
+    if (does?.kind !== 'jump') return null;
+    const { jump } = does;
+    if (jump.to !== 'page') return { to: jump.to, page: null };
+    const index = lesson.pages.findIndex((page) => page.id === jump.page);
+    return { to: 'page', page: index < 0 ? null : index + 1 };
+  };
+  const opens = (object: LessonObject): string | null => {
+    const does = tapActionOf(object);
+    return does?.kind === 'link' ? does.address : null;
+  };
   return {
     title: lesson.title,
     formatVersion: lesson.formatVersion,
@@ -1211,6 +1308,8 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         movedInClass: classOffset(object),
         group: object.group ?? null,
         showsOrHides: [...tapTargets(object)],
+        goesTo: goesTo(object),
+        opens: opens(object),
         turned: rotationOf(object),
         mirrored: mirroredAcross(object),
         cropped: cropOf(object),

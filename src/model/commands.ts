@@ -4,7 +4,7 @@ import { LARGEST_PAGE_SIDE, SMALLEST_PAGE_SIDE } from './blank';
 import { CommandError } from './command';
 import type { Command } from './command';
 import { allIds, findObject, idsOnPage, requirePage } from './lookup';
-import { withReferencesSpread, withoutReferences } from './references';
+import { withReferencesSpread, withoutJumpsTo, withoutReferences } from './references';
 
 /**
  * New values for some of an object's fields. `undefined` removes an optional
@@ -102,13 +102,16 @@ export function addPage(page: Page, index?: number, label = 'Add Page'): Command
   });
 }
 
-/** Removes a page and everything on it. A lesson always keeps at least one page. */
+/**
+ * Removes a page and everything on it, and takes it off anything that showed
+ * or hid what was on it, or jumped to it. A lesson always keeps at least one page.
+ */
 export function removePage(pageId: string): Command {
   return changesPages('Delete Page', (lesson) => {
     const page = requirePage(lesson, pageId);
     if (lesson.pages.length === 1) throw new CommandError('A lesson needs at least one page.');
     const rest = lesson.pages.filter((each) => each !== page);
-    return withoutReferences(rest, new Set(page.objects.map((object) => object.id)));
+    return withoutJumpsTo(withoutReferences(rest, new Set(page.objects.map((object) => object.id))), page.id);
   });
 }
 

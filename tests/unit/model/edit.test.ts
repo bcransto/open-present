@@ -1079,6 +1079,178 @@ describe('removing, hiding and tap actions', () => {
   });
 });
 
+describe('what an object does when it is tapped', () => {
+  const lessonOf = (doc: LessonDocument) => doc.lesson;
+
+  it('is made a jump, to a place or to a chosen page by the page’s id', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.setJump(lessonOf(doc), page(), byId(page(), 'o7'), { to: 'next' }));
+    expect(byId(page(), 'o7').jump).toEqual({ to: 'next' });
+    expect(doc.undoLabel).toBe('Change Action');
+
+    run(doc, edit.setJump(lessonOf(doc), page(), byId(page(), 'o7'), { to: 'page', page: 'p2' }));
+    expect(byId(page(), 'o7').jump).toEqual({ to: 'page', page: 'p2' });
+  });
+
+  it('is made a web link', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.setLink(page(), byId(page(), 'o2'), 'https://example.com/a'));
+    expect(byId(page(), 'o2').link).toBe('https://example.com/a');
+    expect(doc.undoLabel).toBe('Change Action');
+  });
+
+  it('is one thing: a jump takes the place of what it showed and hid, a link of the jump, and a target of the link, each in one step', async () => {
+    const { doc, page } = await open();
+    const asFirst = JSON.stringify(doc.lesson);
+
+    run(doc, edit.setJump(lessonOf(doc), page(), byId(page(), 'o5'), { to: 'last' }));
+    expect(Object.keys(byId(page(), 'o5')).slice(-2)).toEqual(['label', 'jump']);
+    run(doc, edit.setLink(page(), byId(page(), 'o5'), 'https://example.com/'));
+    expect(Object.keys(byId(page(), 'o5')).slice(-2)).toEqual(['label', 'link']);
+    run(doc, edit.setTapTarget(page(), byId(page(), 'o5'), 'o6', true));
+    expect(Object.keys(byId(page(), 'o5')).slice(-2)).toEqual(['label', 'onTap']);
+    expect(byId(page(), 'o5').onTap).toEqual({ toggle: ['o6'] });
+
+    // Three steps, and each undone puts back the action before it, whole.
+    doc.undo();
+    expect(byId(page(), 'o5')).toMatchObject({ link: 'https://example.com/' });
+    expect(byId(page(), 'o5')).not.toHaveProperty('onTap');
+    doc.undo();
+    expect(byId(page(), 'o5')).toMatchObject({ jump: { to: 'last' } });
+    expect(byId(page(), 'o5')).not.toHaveProperty('link');
+    doc.undo();
+    expect(JSON.stringify(doc.lesson)).toBe(asFirst);
+    expect(doc.canUndo).toBe(false);
+  });
+
+  it('is taken off whole, whichever it was, and there is nothing to take off an object that does nothing', async () => {
+    const { doc, page } = await open();
+    run(doc, edit.clearTapAction(page(), byId(page(), 'o5')));
+    expect(byId(page(), 'o5')).not.toHaveProperty('onTap');
+    expect(doc.undoLabel).toBe('Change Action');
+    expect(edit.clearTapAction(page(), byId(page(), 'o5'))).toBeNull();
+
+    run(doc, edit.setJump(lessonOf(doc), page(), byId(page(), 'o5'), { to: 'back' }));
+    run(doc, edit.clearTapAction(page(), byId(page(), 'o5')));
+    expect(byId(page(), 'o5')).not.toHaveProperty('jump');
+    run(doc, edit.setLink(page(), byId(page(), 'o5'), 'http://example.com/'));
+    run(doc, edit.clearTapAction(page(), byId(page(), 'o5')));
+    expect(byId(page(), 'o5')).not.toHaveProperty('link');
+  });
+
+  it('leaves one action on an object from elsewhere that held all three', async () => {
+    const { doc, page } = await open();
+    doc.execute(updateObject('p1', 'o5', { jump: { to: 'next' }, link: 'https://example.com/' }, 'Made elsewhere'));
+    run(doc, edit.setJump(lessonOf(doc), page(), byId(page(), 'o5'), { to: 'first' }));
+    expect(byId(page(), 'o5')).toMatchObject({ jump: { to: 'first' } });
+    expect(byId(page(), 'o5')).not.toHaveProperty('onTap');
+    expect(byId(page(), 'o5')).not.toHaveProperty('link');
+    doc.undo();
+    run(doc, edit.clearTapAction(page(), byId(page(), 'o5')));
+    for (const field of ['onTap', 'jump', 'link']) expect(byId(page(), 'o5')).not.toHaveProperty(field);
+  });
+
+  it('is not changed by a jump or a link it already has', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setJump(lessonOf(doc), page(), byId(page(), 'o7'), { to: 'page', page: 'p2' })!);
+    expect(edit.setJump(lessonOf(doc), page(), byId(page(), 'o7'), { to: 'page', page: 'p2' })).toBeNull();
+    doc.execute(edit.setLink(page(), byId(page(), 'o7'), 'https://example.com/')!);
+    expect(edit.setLink(page(), byId(page(), 'o7'), 'https://example.com/')).toBeNull();
+  });
+
+  it('gives no jump and no link to a stroke of ink, which takes no tap', async () => {
+    const { doc, page } = await open();
+    expect(edit.setJump(lessonOf(doc), page(), byId(page(), 'o10'), { to: 'next' })).toBeNull();
+    expect(edit.setLink(page(), byId(page(), 'o10'), 'https://example.com/')).toBeNull();
+    expect(edit.setJump(lessonOf(doc), page(), byId(page(), 'k1'), { to: 'next' })).toBeNull();
+  });
+
+  it('gives no jump to a page that is not in the lesson, nor to the page the object is on', async () => {
+    const { doc, page } = await open();
+    expect(edit.setJump(lessonOf(doc), page(), byId(page(), 'o7'), { to: 'page', page: 'p9' })).toBeNull();
+    expect(edit.setJump(lessonOf(doc), page(), byId(page(), 'o7'), { to: 'page', page: 'p1' })).toBeNull();
+  });
+
+  it('refuses a link that is not a web address, and leaves the lesson as it was', async () => {
+    const { doc, page } = await open();
+    const before = JSON.stringify(doc.lesson);
+    for (const address of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'example.com', '']) {
+      expect(() => doc.execute(edit.setLink(page(), byId(page(), 'o7'), address)!), address).toThrow(CommandError);
+    }
+    expect(JSON.stringify(doc.lesson)).toBe(before);
+  });
+
+  it('works on a locked object, as a button’s targets do', async () => {
+    const { doc, page } = await open();
+    doc.execute(edit.setLocked(page(), ['o7'], true)!);
+    run(doc, edit.setJump(lessonOf(doc), page(), byId(page(), 'o7'), { to: 'next' }));
+    expect(byId(page(), 'o7')).toMatchObject({ locked: true, jump: { to: 'next' } });
+  });
+});
+
+describe('a jump to a chosen page, as the pages change', () => {
+  async function withJump(): Promise<{ doc: LessonDocument; page: () => Page }> {
+    const { doc, page } = await open();
+    doc.execute(edit.setJump(doc.lesson, page(), byId(page(), 'o7'), { to: 'page', page: 'p2' })!);
+    doc.execute(edit.setJump(doc.lesson, page(), byId(page(), 'o9'), { to: 'last' })!);
+    return { doc, page };
+  }
+
+  it('is kept by the page’s id when the pages are put in another order', async () => {
+    const { doc, page } = await withJump();
+    run(doc, edit.movePage(doc.lesson, doc.lesson.pages[1]!, 0));
+    expect(doc.lesson.pages.map((each) => each.id)).toEqual(['p2', 'p1']);
+    expect(byId(doc.lesson.pages[1]!, 'o7').jump).toEqual({ to: 'page', page: 'p2' });
+    void page;
+  });
+
+  it('is taken off when its page is deleted, with no other jump touched, and Undo puts the page and the jump back', async () => {
+    const { doc, page } = await withJump();
+    const before = JSON.stringify(doc.lesson);
+    run(doc, edit.deletePage(doc.lesson.pages[1]!));
+    expect(byId(page(), 'o7')).not.toHaveProperty('jump');
+    expect(byId(page(), 'o9').jump).toEqual({ to: 'last' });
+    // Nothing else on the page is a fresh copy: only what held the jump changed.
+    doc.undo();
+    expect(JSON.stringify(doc.lesson)).toBe(before);
+    expect(byId(page(), 'o7').jump).toEqual({ to: 'page', page: 'p2' });
+    doc.redo();
+    expect(byId(page(), 'o7')).not.toHaveProperty('jump');
+  });
+
+  it('is kept by a duplicate, a dragged copy, a paste in its own lesson and a duplicated page', async () => {
+    const { doc, page } = await withJump();
+    const newId = (kind: 'p' | 'o' | 'g'): string => doc.newId(kind);
+    doc.execute(edit.duplicateObjects(page(), ['o7'], newId, measureText)!);
+    doc.execute(edit.dragCopies(page(), ['o7'], 40, 40, newId, measureText)!);
+    doc.execute(edit.pasteObjects(page(), edit.copyObjects(page(), ['o7'], noFiles)!, newId, measureText, 'this-lesson')!);
+    doc.execute(edit.duplicatePage(doc.lesson, page(), newId));
+    const jumps = doc.lesson.pages.flatMap((each) => each.objects).filter((object) => object.jump?.to === 'page');
+    // The original, its three copies, and the four of them again on the copy of the page.
+    expect(jumps).toHaveLength(8);
+    for (const object of jumps) expect(object.jump).toEqual({ to: 'page', page: 'p2' });
+  });
+
+  it('is lost by a copy pasted into another lesson, which keeps every other jump and a web link', async () => {
+    const { doc, page } = await withJump();
+    doc.execute(edit.setLink(page(), byId(page(), 'o12'), 'https://example.com/')!);
+    const read = parseClip(serializeClip(edit.copyObjects(page(), ['o7', 'o9', 'o12'], noFiles)!));
+    if (!read.ok) throw new Error(read.why);
+
+    // The other lesson has a page with the same id, as any two lessons do: the jump is not to that page.
+    const other = new LessonDocument(await allObjectsLessonFile());
+    run(other, edit.pasteObjects(other.lesson.pages[1]!, read.clip, (kind) => other.newId(kind), measureText));
+    const pasted = other.lesson.pages[1]!.objects.slice(-3);
+    expect(pasted.map((object) => [object.jump ?? null, object.link ?? null])).toEqual([
+      [null, null],
+      [{ to: 'last' }, null],
+      [null, 'https://example.com/'],
+    ]);
+    // The clip is as it was: the copy was made without altering what was copied.
+    expect(clipObjects(read.clip)[0]!.jump).toEqual({ to: 'page', page: 'p2' });
+  });
+});
+
 describe('locking', () => {
   /** Locks these objects on the first page, as their padlocks do. */
   const lock = (doc: LessonDocument, ...ids: string[]): void => doc.execute(edit.setLocked(doc.lesson.pages[0]!, ids, true)!);

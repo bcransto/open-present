@@ -175,6 +175,38 @@ describe('placing a library item', () => {
   });
 });
 
+describe('an item made of something that jumps or opens a web link', () => {
+  it('loses a jump to a chosen page, which is not in the library, and keeps every other jump and a link', async () => {
+    const doc = new LessonDocument(await allObjectsLessonFile());
+    const page = () => doc.lesson.pages[0]!;
+    const object = (id: string): LessonObject => page().objects.find((each) => each.id === id)!;
+    doc.execute(edit.setJump(doc.lesson, page(), object('o7'), { to: 'page', page: 'p2' })!);
+    doc.execute(edit.setJump(doc.lesson, page(), object('o9'), { to: 'back' })!);
+    doc.execute(edit.setLink(page(), object('o12'), 'https://example.com/')!);
+
+    const item = libraryItemOf(edit.copyObjects(page(), ['o7', 'o9', 'o12'], doc.assets)!, 'Buttons', measureText)!;
+    const held = item.lesson.pages[0]!.objects;
+    expect(held.map((each) => [each.jump ?? null, each.link ?? null])).toEqual([
+      [null, null],
+      [{ to: 'back' }, null],
+      [null, 'https://example.com/'],
+    ]);
+    // And it is a lesson that opens.
+    expect(readLibraryItem(writeLessonFile(item))).toMatchObject({ ok: true });
+  });
+
+  it('placed, brings no jump to a chosen page even if its file was written elsewhere with one', async () => {
+    const made = libraryItemOf(edit.copyObjects((await allObjectsLessonFile()).lesson.pages[0]!, ['o7'], new Map())!, 'Elsewhere', measureText)!;
+    const page = made.lesson.pages[0]!;
+    const item: LessonFile = { ...made, lesson: { ...made.lesson, pages: [{ ...page, objects: page.objects.map((each) => ({ ...each, jump: { to: 'page' as const, page: 'p1' } })) }] } };
+
+    const doc = new LessonDocument(blankLesson());
+    doc.execute(edit.placeObjects(doc.lesson.pages[0]!, clipOfItem(item), [10, 10], (kind) => doc.newId(kind), measureText)!);
+    doc.execute(edit.pasteObjects(doc.lesson.pages[0]!, clipOfItem(item), (kind) => doc.newId(kind), measureText)!);
+    for (const placed of doc.lesson.pages[0]!.objects) expect(placed).not.toHaveProperty('jump');
+  });
+});
+
 describe('an item’s name and its file’s', () => {
   it('is the name with .op after it', () => {
     expect(itemFileName('Number line')).toBe('Number line.op');
