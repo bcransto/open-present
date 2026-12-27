@@ -31,6 +31,24 @@ export interface TapAction {
   toggle: string[];
 }
 
+/** The places a jump can go that are found from where the teacher is, and not by a page's id. */
+export const JUMP_PLACES = ['first', 'previous', 'next', 'last', 'back'] as const;
+
+/**
+ * Where a tap on an object goes while teaching.
+ *
+ * `first` and `last` are the lesson's first and last pages. `previous` and
+ * `next` are the pages before and after the one the object is on, as the
+ * lesson has them in order, and not the page the teacher came from. `back`
+ * is the page the teacher was on before the last jump a tap made: see
+ * `Trail` in `src/model/in-class.ts`.
+ *
+ * `page` is a page the teacher chose, kept by the page's own id, so that the
+ * jump still lands on it when the pages are put in another order. A jump to
+ * a page that is not in the lesson does nothing.
+ */
+export type Jump = { to: (typeof JUMP_PLACES)[number] } | { to: 'page'; page: string };
+
 interface ObjectBase {
   /** Unique within the lesson. */
   id: string;
@@ -70,7 +88,33 @@ interface ObjectBase {
    * there the members are selected one at a time.
    */
   group?: string;
+  /**
+   * What a tap on it shows and hides while teaching. An object does one
+   * thing when it is tapped, so the app writes at most one of `onTap`, `jump`
+   * and `link`, and changing one takes the others off. A file can still hold
+   * more than one: a build from before `jump` and `link` keeps them and
+   * knows nothing of them, so making a button there of an object that jumps
+   * leaves both. Such an object does the first of them that does anything,
+   * in that order, which is what `tapActionOf` in `src/model/actions.ts`
+   * says: so it does in this build what it does in that one.
+   */
   onTap?: TapAction;
+  /**
+   * Where a tap on it goes while teaching. Absent means nowhere, and an
+   * object that jumps nowhere is saved without the field.
+   *
+   * A build from before this field keeps it, as it keeps any it does not
+   * know, and a tap there does nothing.
+   */
+  jump?: Jump;
+  /**
+   * The web address a tap on it opens while teaching, in a new tab: one over
+   * `https` or `http`, which `isWebAddress` says. Anything else is refused
+   * when a lesson is opened, as any bad field is. Absent means none.
+   *
+   * A build from before this field keeps it, and a tap there does nothing.
+   */
+  link?: string;
 }
 
 /**

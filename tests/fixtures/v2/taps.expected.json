@@ -1,0 +1,293 @@
+{
+  "format": "openpresent",
+  "formatVersion": 2,
+  "title": "Taps",
+  "pages": [
+    {
+      "id": "p1",
+      "size": [
+        612,
+        792
+      ],
+      "background": null,
+      "objects": [
+        {
+          "id": "o1",
+          "type": "text",
+          "layer": "middle",
+          "z": 0,
+          "x": 60,
+          "y": 40,
+          "width": 120,
+          "autoWidth": true,
+          "text": "Taps",
+          "fontSize": 28,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530"
+        },
+        {
+          "id": "o2",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 1,
+          "x": 60,
+          "y": 110,
+          "label": "Show",
+          "onTap": {
+            "toggle": [
+              "o3"
+            ]
+          }
+        },
+        {
+          "id": "o3",
+          "type": "text",
+          "layer": "middle",
+          "z": 2,
+          "x": 240,
+          "y": 120,
+          "width": 200,
+          "text": "Shown by a tap",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "hidden": true
+        },
+        {
+          "id": "o4",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 3,
+          "x": 60,
+          "y": 180,
+          "label": "Page 2",
+          "jump": {
+            "to": "page",
+            "page": "p2"
+          }
+        },
+        {
+          "id": "o5",
+          "type": "shape",
+          "shape": "ellipse",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 4,
+          "x": 240,
+          "y": 180,
+          "label": "Next",
+          "jump": {
+            "to": "next"
+          }
+        },
+        {
+          "id": "o6",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 5,
+          "x": 420,
+          "y": 180,
+          "label": "Last",
+          "jump": {
+            "to": "last"
+          }
+        },
+        {
+          "id": "o7",
+          "type": "polygon",
+          "layer": "middle",
+          "z": 6,
+          "points": [
+            [
+              60,
+              300
+            ],
+            [
+              135,
+              250
+            ],
+            [
+              210,
+              300
+            ],
+            [
+              135,
+              350
+            ]
+          ],
+          "fill": "#fdf0c4",
+          "stroke": "#c0392b",
+          "strokeWidth": 2,
+          "link": "https://example.com/"
+        },
+        {
+          "id": "o8",
+          "type": "text",
+          "layer": "middle",
+          "z": 7,
+          "x": 240,
+          "y": 290,
+          "width": 200,
+          "text": "A web link",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "link": "http://example.org/a/page?of=it#here"
+        },
+        {
+          "id": "o9",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 8,
+          "x": 60,
+          "y": 400,
+          "label": "First",
+          "locked": true,
+          "jump": {
+            "to": "first"
+          }
+        },
+        {
+          "id": "o10",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 9,
+          "x": 240,
+          "y": 400,
+          "label": "Gone",
+          "jump": {
+            "to": "page",
+            "page": "p9"
+          }
+        },
+        {
+          "id": "o11",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 10,
+          "x": 420,
+          "y": 400,
+          "label": "Both",
+          "onTap": {
+            "toggle": [
+              "o3"
+            ]
+          },
+          "jump": {
+            "to": "last"
+          }
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "size": [
+        612,
+        792
+      ],
+      "background": null,
+      "objects": [
+        {
+          "id": "o12",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 0,
+          "x": 60,
+          "y": 110,
+          "label": "Back",
+          "jump": {
+            "to": "back"
+          }
+        },
+        {
+          "id": "o13",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 1,
+          "x": 240,
+          "y": 110,
+          "label": "Previous",
+          "jump": {
+            "to": "previous"
+          }
+        },
+        {
+          "id": "o14",
+          "type": "shape",
+          "shape": "rect",
+          "layer": "middle",
+          "width": 150,
+          "height": 44,
+          "fill": "#d6ecf3",
+          "stroke": "#0b6e8f",
+          "strokeWidth": 1.5,
+          "z": 2,
+          "x": 420,
+          "y": 110,
+          "label": "First",
+          "jump": {
+            "to": "first"
+          }
+        }
+      ]
+    }
+  ]
+}

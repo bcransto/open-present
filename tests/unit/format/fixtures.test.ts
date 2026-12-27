@@ -10,6 +10,7 @@ import { minimalPdf } from '../../helpers/minimal-pdf';
 import { picturesLessonFile } from '../../helpers/pictures-lesson';
 import { polygonsLessonFile } from '../../helpers/polygons';
 import { sampleLessonFile } from '../../helpers/sample';
+import { tapsLessonFile } from '../../helpers/taps';
 import { turnedLessonFile } from '../../helpers/turned';
 
 /**
@@ -33,6 +34,9 @@ import { turnedLessonFile } from '../../helpers/turned';
  *                                                    added to version 2
  *   tests/fixtures/v2/polygons.op                    polygons, a kind of object added to
  *                                                    version 2
+ *   tests/fixtures/v2/taps.op                        objects that jump to a page or open a web
+ *                                                    link when tapped, two optional fields
+ *                                                    added to version 2
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -53,6 +57,7 @@ const builders: Record<string, () => Promise<LessonFile>> = {
   pictures: picturesLessonFile,
   groups: groupsLessonFile,
   polygons: polygonsLessonFile,
+  taps: tapsLessonFile,
 };
 
 /**
@@ -157,6 +162,28 @@ describe('fixture lessons', () => {
     const kinds = (group: string): string[] => objects.filter((object) => object.group === group).map((object) => `${object.type} on ${object.layer}`);
     expect(kinds('g3')).toEqual(kinds('g1'));
     expect(objects.find((object) => object.id === 'o1')).not.toHaveProperty('group');
+  });
+
+  it('the fixture of taps holds every place a jump can go, two web links, a jump to a page that is gone, and an object with two actions', () => {
+    const fixture = fixturesOnDisk().find((candidate) => candidate.name === 'taps')!;
+    const objects = readLessonFile(new Uint8Array(readFileSync(fixture.op))).lesson.pages.flatMap((page) => page.objects);
+    const jumps = objects.flatMap((object) => (object.jump ? [[object.id, object.jump.to, 'page' in object.jump ? object.jump.page : null]] : []));
+    expect(jumps).toEqual([
+      ['o4', 'page', 'p2'],
+      ['o5', 'next', null],
+      ['o6', 'last', null],
+      ['o9', 'first', null],
+      ['o10', 'page', 'p9'],
+      ['o11', 'last', null],
+      ['o12', 'back', null],
+      ['o13', 'previous', null],
+      ['o14', 'first', null],
+    ]);
+    expect(objects.flatMap((object) => (object.link === undefined ? [] : [[object.id, object.link]]))).toEqual([
+      ['o7', 'https://example.com/'],
+      ['o8', 'http://example.org/a/page?of=it#here'],
+    ]);
+    expect(objects.find((object) => object.id === 'o11')).toMatchObject({ onTap: { toggle: ['o3'] }, jump: { to: 'last' } });
   });
 
   it('the brief’s sample still holds the PDF it was saved with, byte for byte', () => {

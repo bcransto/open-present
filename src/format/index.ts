@@ -5,6 +5,7 @@
  */
 export { FORMAT, FORMAT_VERSION } from './version';
 export {
+  JUMP_PLACES,
   LAYERS,
   SHAPE_KINDS,
   TEXT_ALIGNMENTS,
@@ -20,6 +21,7 @@ export type {
   ImageObject,
   InkObject,
   InkPoint,
+  Jump,
   KnownObject,
   LayerName,
   Lesson,
@@ -38,6 +40,7 @@ export type {
 } from './types';
 export { describeIssue, validateLesson, validateObject, validatePage } from './validate';
 export type { Issue, Validation } from './validate';
+export { isWebAddress } from './link';
 export { LessonFormatError } from './errors';
 export { parseLesson, serializeLesson } from './lesson-json';
 export type { OpenedLesson } from './lesson-json';

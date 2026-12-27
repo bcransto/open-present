@@ -1352,7 +1352,7 @@ fields: the order only decides whether two files are the same bytes.
 One sort of field has a place of its own when it is put on: the ones an object carries only while
 it has something to say by them, and which an action takes off and may put back. In order they are
 `label`, `autoWidth`, `rotation`, `flipHorizontal`, `flipVertical`, `crop`, `group`, `hidden`,
-`locked`, `onTap` and `movedInClass`. One that is put on goes just before the first of those after it that
+`locked`, `onTap`, `jump`, `link` and `movedInClass`. One that is put on goes just before the first of those after it that
 the object carries, and last if it carries none. That says where a field sits, and nothing of the
 numbers in other fields. A field taken off and put back is where it was among the others, and not
 moved to the end, when the fields of this sort that the object carries sit together, after its
@@ -1462,6 +1462,44 @@ object that is the only one on its page with its group is treated as being in no
 class ink is refused. A copy of the app from before the field keeps it and takes no notice of it:
 there the members are selected one at a time, and deleting some of them can leave one with the
 field, which this version reads as no group.
+
+An object that goes to a page when it is tapped while teaching carries `jump`, which says where:
+
+```json
+{ "jump": { "to": "page", "page": "p4" } }
+```
+
+`to` is `page`, `first`, `previous`, `next`, `last` or `back`. A jump to a chosen page names it in
+`page`, by the page's own id and not its number, so it lands on the same page when the pages are
+put in another order. No other jump has a `page`. `previous` and `next` are the pages before and
+after the one the object is on. `back` is the page the teacher was on before the last jump a tap
+made, which is the teaching window's to remember and is in no file. A `to` that is none of the six,
+or a chosen page with no id, is refused, as any bad field is. A jump to a page that is not in the
+lesson is not: the object does nothing when tapped. The app takes the field off when it deletes
+the page, and Undo puts both back, so only a file from elsewhere holds one.
+
+An object that opens a web link when it is tapped carries `link`, the address:
+
+```json
+{ "link": "https://example.com/a/page" }
+```
+
+It is an address of the web, over `https` or `http`, and nothing else. A lesson can come from
+anyone, so a lesson with a `link` that is anything else is refused when it is opened: one that
+would run a script, open a file on this Mac, or does not read as an address at all. What may be a
+link is one rule, `isWebAddress` in `src/format/link.ts`.
+
+Both fields were added to version 2 without moving the version. An object that does neither has
+neither, so a lesson saved before them is saved exactly as before. A copy of the app from before
+them keeps both when it saves, through a move, a lock, a copy and a duplicated page, and a tap
+there does nothing. It knows nothing of pages a jump names, so deleting a page there leaves a jump
+to it, and pasting into another lesson there carries one along.
+
+An object does one thing when it is tapped: the app writes at most one of `onTap`, `jump` and
+`link` on it, and giving it one takes the others off. A file can still hold more than one, since a
+copy of the app from before `jump` and `link` can make a button of an object that already jumps.
+Such a file opens. The object does the first of them that does anything, in that order, which is
+what it does in the older copy too, and it keeps the rest until its action is next changed.
 
 Version 2 added the class layer. Version 1 kept class ink in a list of its own on each page,
 `classInk`, of strokes that were not objects. A version 1 file, or a copy stored in the browser by

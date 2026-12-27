@@ -463,3 +463,75 @@ describe('a polygon', () => {
     expect(newer.corners).toBe('rounded');
   });
 });
+
+describe('what an object does when it is tapped', () => {
+  /** The sample's button with its fields changed, on its page: `o2`, which shows and hides `o1`. */
+  const button = (change: Loose): Loose => {
+    const lesson: Loose = sampleLesson();
+    const { onTap: _onTap, ...plain } = lesson.pages[0].objects[1];
+    return { ...plain, ...change };
+  };
+  const issues = (object: Loose): string[] => {
+    const result = validateObject(object);
+    return result.ok ? [] : result.issues.map(describeIssue);
+  };
+
+  it.each([['first'], ['previous'], ['next'], ['last'], ['back']])('may be a jump to the %s page', (to) => {
+    expect(issues(button({ jump: { to } }))).toEqual([]);
+  });
+
+  it('may be a jump to a chosen page, by the page’s id, whether or not the lesson has that page', () => {
+    expect(issues(button({ jump: { to: 'page', page: 'p2' } }))).toEqual([]);
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[1].jump = { to: 'page', page: 'a-page-that-is-gone' };
+    expect(validateLesson(lesson)).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    ['a jump that is not an object', { jump: 'next' }, 'jump must be an object'],
+    ['a jump to nowhere named', { jump: {} }, 'jump.to must be one of: page, first, previous, next, last, back'],
+    ['a jump to a place this version does not know', { jump: { to: 'random' } }, 'jump.to must be one of: page, first, previous, next, last, back'],
+    ['a jump to a chosen page that names none', { jump: { to: 'page' } }, 'jump.page must be the id of a page'],
+    ['a jump to a chosen page with no id', { jump: { to: 'page', page: '' } }, 'jump.page must be the id of a page'],
+    ['a jump to a chosen page by its number', { jump: { to: 'page', page: 2 } }, 'jump.page must be the id of a page'],
+    ['a jump that names a page and is not to a chosen page', { jump: { to: 'next', page: 'p2' } }, 'jump.page must not be given unless the jump is to a chosen page'],
+  ])('refuses %s', (_what, change, said) => {
+    expect(issues(button(change))).toEqual([said]);
+  });
+
+  it('may be a web link, over https or http', () => {
+    expect(issues(button({ link: 'https://example.com/' }))).toEqual([]);
+    expect(issues(button({ link: 'http://example.org/a/page?of=it#here' }))).toEqual([]);
+  });
+
+  it.each([
+    ['a script', 'javascript:alert(1)'],
+    ['data', 'data:text/html,hello'],
+    ['a file on this Mac', 'file:///Users/someone/secret.txt'],
+    ['an address with no scheme', 'example.com'],
+    ['what is no address at all', 'http://'],
+    ['nothing', ''],
+    ['a number', 7],
+    ['a list', ['https://example.com/']],
+  ])('refuses a link that is %s', (_what, link) => {
+    expect(issues(button({ link }))).toEqual(['link must be a web address that starts with https:// or http://']);
+  });
+
+  it('refuses a whole lesson that holds a link that is not a web address, and says where', () => {
+    const lesson: Loose = sampleLesson();
+    lesson.pages[0].objects[1].link = 'javascript:alert(document.cookie)';
+    expect(issuePaths(lesson)).toEqual(['pages[0].objects[1].link']);
+  });
+
+  it('accepts an object that holds more than one of the three, as a copy of the app from before jumps can leave one', () => {
+    expect(issues(button({ onTap: { toggle: ['o1'] }, jump: { to: 'next' }, link: 'https://example.com/' }))).toEqual([]);
+  });
+
+  it('accepts either on any kind of object, as it accepts a list to show and hide on any', () => {
+    const lesson: Loose = sampleLesson();
+    for (const object of lesson.pages[0].objects) {
+      expect(issues({ ...object, jump: { to: 'next' } }), object.type).toEqual([]);
+      expect(issues({ ...object, link: 'https://example.com/' }), object.type).toEqual([]);
+    }
+  });
+});

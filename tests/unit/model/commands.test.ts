@@ -371,6 +371,28 @@ describe('updateObject', () => {
     expect(Object.keys(lesson.pages[0]!.objects[2]!)).not.toContain('onTap');
   });
 
+  it('puts a jump and a web link after what the object shows and hides and before how far it was moved in class, whichever was put on first', () => {
+    const lesson = sampleLesson();
+    lesson.pages[0]!.objects[1]!.movedInClass = [4, 2];
+    const order = (after: Lesson): string[] => Object.keys(after.pages[0]!.objects[1]!).slice(-4);
+
+    const jumpThenLink = structuredClone(lesson);
+    updateObject('p1', 'o2', { jump: { to: 'next' } }).do(jumpThenLink);
+    updateObject('p1', 'o2', { link: 'https://example.com/' }).do(jumpThenLink);
+    expect(order(jumpThenLink)).toEqual(['onTap', 'jump', 'link', 'movedInClass']);
+
+    const linkThenJump = structuredClone(lesson);
+    updateObject('p1', 'o2', { link: 'https://example.com/' }).do(linkThenJump);
+    updateObject('p1', 'o2', { jump: { to: 'next' } }).do(linkThenJump);
+    expect(order(linkThenJump)).toEqual(['onTap', 'jump', 'link', 'movedInClass']);
+  });
+
+  it('refuses a change that would give an object a link that is not a web address', () => {
+    const lesson = sampleLesson();
+    expect(() => updateObject('p1', 'o2', { link: 'javascript:alert(1)' }).do(lesson)).toThrow('link must be a web address');
+    expect(lesson).toEqual(sampleLesson());
+  });
+
   it('removes an optional field when given undefined', () => {
     const after = roundTrip(sampleLesson(), updateObject('p1', 'o2', { onTap: undefined, label: undefined }));
     expect(Object.keys(after.pages[0]!.objects[1]!)).not.toContain('onTap');

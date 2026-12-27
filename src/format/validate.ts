@@ -1,6 +1,7 @@
 import { isFields } from './fields';
 import type { Fields } from './fields';
-import { LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isObjectType } from './types';
+import { isWebAddress } from './link';
+import { JUMP_PLACES, LAYERS, SHAPE_KINDS, TEXT_ALIGNMENTS, isObjectType } from './types';
 import type { Lesson, LessonObject, ObjectType, Page } from './types';
 import { FORMAT } from './version';
 
@@ -121,6 +122,29 @@ function checkTap(value: unknown, path: string, report: Report): void {
   }
 }
 
+/** Every word a jump's `to` can be: a chosen page, and the places found from where the teacher is. */
+const JUMPS_TO = ['page', ...JUMP_PLACES];
+
+/**
+ * Where a tap goes. A chosen page is named by its id, and need not be in the
+ * lesson: its page may have been deleted by a build that knows nothing of
+ * jumps, and a jump to nowhere does nothing.
+ */
+function checkJump(value: unknown, path: string, report: Report): void {
+  if (!isFields(value)) return report(path, 'must be an object');
+  wantOneOf(value, 'to', path, report, JUMPS_TO);
+  if (value.to === 'page') {
+    if (typeof value.page !== 'string' || value.page === '') report(at(path, 'page'), 'must be the id of a page');
+  } else if (value.page !== undefined) {
+    report(at(path, 'page'), 'must not be given unless the jump is to a chosen page');
+  }
+}
+
+/** The web address a tap opens. What may be one is said once, by `isWebAddress`. */
+function checkLink(value: unknown, path: string, report: Report): void {
+  if (!isWebAddress(value)) report(path, 'must be a web address that starts with https:// or http://');
+}
+
 /**
  * The group an object is in: the id its members share. Class ink is drawn
  * all together and never picked up, so it is never in one.
@@ -143,6 +167,8 @@ function checkObject(value: unknown, path: string, report: Report): void {
   if (value.group !== undefined) checkGroup(value, path, report);
   if (value.movedInClass !== undefined) checkOffset(value.movedInClass, at(path, 'movedInClass'), report);
   if (value.onTap !== undefined) checkTap(value.onTap, at(path, 'onTap'), report);
+  if (value.jump !== undefined) checkJump(value.jump, at(path, 'jump'), report);
+  if (value.link !== undefined) checkLink(value.link, at(path, 'link'), report);
 
   // A type from a newer build has no check of its own. It is kept and written
   // back, and never drawn.

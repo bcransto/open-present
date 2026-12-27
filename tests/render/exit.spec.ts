@@ -953,6 +953,7 @@ type Held = 'held' | { never: string };
 
 const INK_IS_NO_BUTTON: Held = { never: 'a stroke of ink takes no tap' };
 const INK_STAYS_PUT: Held = { never: 'ink is not dragged while teaching' };
+const TAPS_HAVE_NO_STEP_YET: Held = { never: 'the tool has no step yet that sets a jump or a link, so it could not make the same lesson' };
 const CROP_HAS_NO_STEP: Held = { never: 'the tool has no step that crops a picture, so it could not make the same lesson' };
 
 /**
@@ -962,23 +963,23 @@ const CROP_HAS_NO_STEP: Held = { never: 'the tool has no step that crops a pictu
  */
 const FIELDS: { [T in ObjectType]: Record<keyof Extract<KnownObject, { type: T }>, Held> } = {
   text: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: TAPS_HAVE_NO_STEP_YET, link: TAPS_HAVE_NO_STEP_YET,
     x: 'held', y: 'held', width: 'held', autoWidth: 'held', text: 'held', fontSize: 'held', bold: 'held', italic: 'held', align: 'held', color: 'held', rotation: 'held',
   },
   shape: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: TAPS_HAVE_NO_STEP_YET, link: TAPS_HAVE_NO_STEP_YET,
     shape: 'held', x: 'held', y: 'held', width: 'held', height: 'held', fill: 'held', stroke: 'held', strokeWidth: 'held', label: 'held', rotation: 'held',
   },
   ink: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: INK_STAYS_PUT, group: 'held', onTap: INK_IS_NO_BUTTON,
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: INK_STAYS_PUT, group: 'held', onTap: INK_IS_NO_BUTTON, jump: INK_IS_NO_BUTTON, link: INK_IS_NO_BUTTON,
     color: 'held', width: 'held', points: 'held', rotation: 'held',
   },
   image: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: TAPS_HAVE_NO_STEP_YET, link: TAPS_HAVE_NO_STEP_YET,
     x: 'held', y: 'held', width: 'held', height: 'held', asset: 'held', rotation: 'held', flipHorizontal: 'held', flipVertical: 'held', crop: CROP_HAS_NO_STEP,
   },
   polygon: {
-    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held',
+    id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: TAPS_HAVE_NO_STEP_YET, link: TAPS_HAVE_NO_STEP_YET,
     points: 'held', fill: 'held', stroke: 'held', strokeWidth: 'held', rotation: 'held',
   },
 };
