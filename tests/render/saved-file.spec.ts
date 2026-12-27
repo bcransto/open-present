@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { FORMAT_VERSION, readLessonFile, writeLessonFile } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { diskCalls, fakeDisk, readDiskFile } from './helpers/disk';
-import { addText, arrange, counter, fitToText, importPdf, prep, selectRows, setField, shapeKindButton as shapeKind, sheet, stroke, swatch, teach, wordsOf } from './helpers/page';
+import { addText, arrange, counter, fitToText, importPdf, prep, selectRows, setField, shapeKindButton as shapeKind, sheet, stroke, swatch, teach, wordsOf, whenTapped } from './helpers/page';
 
 /**
  * Builds a lesson with the app's own tools, one of everything, saves it, and
@@ -122,6 +122,7 @@ async function drawTheLesson(page: Page): Promise<void> {
   // The button shows the hidden text when tapped.
   await page.keyboard.press('v');
   await selectRows(page, 'Reveal');
+  await whenTapped(page, 'Show or hide objects');
   await action(page).getByRole('list').getByLabel('Energy cannot').check();
 
   // A move by an awkward amount, so the saved numbers are not round ones. Command is held for it and
@@ -159,6 +160,7 @@ async function drawTheLesson(page: Page): Promise<void> {
   await shapeKind(page, 'Rectangle').click();
   await drawShape(page, [380, 330], [430, 370]);
   await selectRows(page, 'Reveal');
+  await whenTapped(page, 'Show or hide objects');
   await action(page).getByRole('list').getByLabel('Rectangle').check();
   await selectRows(page, 'Rectangle');
   await page.keyboard.press('Backspace');

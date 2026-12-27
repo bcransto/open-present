@@ -341,3 +341,14 @@ export const library = (page: Page): Locator => page.getByRole('complementary', 
 
 /** Shapes saved on the page, not counting one that is being drawn. */
 export const shapes = (page: Page) => page.locator('.op-shape:not(.op-shape-preview)');
+
+/** What an object can be chosen to do when it is tapped while teaching, as the Action panel words the choice. */
+export type TapChoice = 'Do nothing' | 'Show or hide objects' | 'Go to a page' | 'Open a web link';
+
+/** The Action panel's choice of what the selected object does when tapped while teaching. */
+export const tapChoice = (page: Page): Locator => page.getByRole('region', { name: 'Action' }).getByLabel('When tapped while teaching');
+
+/** Chooses what the selected object does when tapped while teaching. Choosing what it does already changes nothing. */
+export async function whenTapped(page: Page, does: TapChoice): Promise<void> {
+  await tapChoice(page).selectOption({ label: does });
+}

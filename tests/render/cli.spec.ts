@@ -38,6 +38,7 @@ import {
   stroke,
   swatch,
   teach,
+  whenTapped,
   wordsOf,
 } from './helpers/page';
 import { MODES, PICTURE, expectSamePicture, fixtures, pictureName } from './helpers/pictures';
@@ -504,6 +505,7 @@ test.describe('a lesson built by the tool is the lesson the app builds', () => {
     await addText(page, 220, 128, 'The joule');
     await action.getByLabel('Hidden when the lesson starts').check();
     await selectRows(page, 'Reveal');
+    await whenTapped(page, 'Show or hide objects');
     await action.getByRole('list').getByLabel('The joule').check();
     // Saved here, before anything is lined up, to learn where the mouse put things.
     const placed = readLessonFile(await save()).lesson.pages[0]!.objects;
@@ -958,6 +960,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await setField(page.getByLabel('Label'), 'Reveal');
     await swatch(page, 'Fill', 'None').click();
     await swatch(page, 'Outline', 'Red').click();
+    await whenTapped(page, 'Show or hide objects');
     await action.getByRole('list').getByLabel('Energy cannot').check();
     await selectRows(page, 'Ellipse');
     await setField(arrange.getByLabel('X', { exact: true }), '250.5');
@@ -1011,6 +1014,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await shapeKindButton(page, 'Rectangle').click();
     await drawShape([380, 300], [430, 340]);
     await selectRows(page, 'Reveal');
+    await whenTapped(page, 'Show or hide objects');
     await action.getByRole('list').getByLabel('Rectangle').check();
     await selectRows(page, 'Rectangle');
     await page.keyboard.press('Backspace');

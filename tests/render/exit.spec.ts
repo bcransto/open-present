@@ -27,6 +27,7 @@ import {
   sheet,
   swatch,
   teach,
+  whenTapped,
   wordsOf,
 } from './helpers/page';
 import { MODES, PICTURE, expectSamePicture } from './helpers/pictures';
@@ -214,6 +215,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
         const before = (await layers(window).locator('.row').evaluateAll((rows) => rows.map((each) => (each as HTMLElement).dataset.rowId))).indexOf(id);
         // Its place among the rows of its name, which is its place among the list's entries of that name.
         const nth = places.slice(0, before).filter((each) => each === name).length;
+        await whenTapped(window, 'Show or hide objects');
         await action.getByRole('list').getByLabel(name, { exact: true }).nth(nth).check();
       }
     };

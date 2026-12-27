@@ -4,7 +4,7 @@ import { readLessonFile } from '../../src/format';
 import type { Lesson, TextObject } from '../../src/format';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { fakeDisk, readDiskFile } from './helpers/disk';
-import { addText, counter, drag, importPdf, layerRow, prep, selectRows, stroke, teach, undoButton } from './helpers/page';
+import { addText, counter, drag, importPdf, layerRow, prep, selectRows, stroke, teach, undoButton, whenTapped } from './helpers/page';
 
 /**
  * The Page menu: deleting, duplicating and moving pages, and giving a blank
@@ -105,6 +105,7 @@ test.describe('duplicating a page', () => {
     await addText(page, 90, 240, 'Kinetic energy');
     await page.getByRole('region', { name: 'Action' }).getByLabel('Hidden when the lesson starts').check();
     await selectRows(page, 'Reveal');
+    await whenTapped(page, 'Show or hide objects');
     await page.getByRole('region', { name: 'Action' }).getByRole('list').getByLabel('Kinetic energy').check();
     await teach(page);
     await page.keyboard.press('b');

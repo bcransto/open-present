@@ -1,12 +1,37 @@
 <script lang="ts">
   import { LAYERS } from '../format';
   import type { LessonObject, PreparedLayer } from '../format';
-  import { CLASS_LAYER, hasAction, isClassInk, movedInClassOn, objectKind, objectName, rowsOn, unlockedOn } from '../model';
+  import { CLASS_LAYER, isClassInk, movedInClassOn, objectKind, objectName, rowsOn, tapActionOf, unlockedOn } from '../model';
+  import type { TapKind } from '../model';
   import { followPointer } from '../tools/follow';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
   let { session }: { session: Session } = $props();
+
+  /**
+   * The small sign a row carries for what its object does when tapped while
+   * teaching, one for each kind, since nothing on the page says: a hand for
+   * showing and hiding, an arrow onto a page for going to one, and a chain
+   * link for opening a web address.
+   */
+  const TAP_SIGNS: Record<TapKind, { label: string; title: string; path: string }> = {
+    toggle: {
+      label: 'Has a tap action',
+      title: 'Shows or hides something when tapped',
+      path: 'M9 9.500V4.800a1.300 1.300 0 0 1 2.600 0v4.700l3.400.9c.8.200 1.300 1 1.200 1.800l-.5 3.100a2.500 2.500 0 0 1-2.500 2.200H10.500a2.500 2.500 0 0 1-2-1l-2.900-3.900a1.200 1.200 0 0 1 1.800-1.600z',
+    },
+    jump: {
+      label: 'Goes to a page',
+      title: 'Goes to a page when tapped',
+      path: 'M9 3.500h6.500v13H9M3 10h8.500M8.500 7l3 3-3 3',
+    },
+    link: {
+      label: 'Opens a web link',
+      title: 'Opens a web link when tapped',
+      path: 'M8.500 11.500a3 3 0 0 0 4.200 0l3-3a3 3 0 0 0-4.200-4.200l-1 1M11.500 8.500a3 3 0 0 0-4.200 0l-3 3a3 3 0 0 0 4.200 4.200l1-1',
+    },
+  };
 
   // The prepared layers, top to bottom, the way they are stacked on the page.
   // The class layer is above them all, and is set out on its own below.
@@ -142,6 +167,8 @@
   {@const name = objectName(item)}
   {@const startsHidden = item.hidden === true}
   {@const locked = item.locked === true}
+  {@const action = tapActionOf(item)}
+  {@const sign = action && TAP_SIGNS[action.kind]}
   <li class="row" class:selected class:dragging={drop?.ids.includes(item.id)} data-row-id={item.id}>
     <button
       type="button"
@@ -160,11 +187,11 @@
           <path d="M4 16 14 6M9 6h5v5" />
         </svg>
       {/if}
-      <!-- Tapping it while teaching shows or hides something. -->
-      {#if hasAction(item)}
-        <svg class="tap" viewBox="0 0 20 20" role="img" aria-label="Has a tap action">
-          <title>Shows or hides something when tapped</title>
-          <path d="M9 9.500V4.800a1.300 1.300 0 0 1 2.600 0v4.700l3.400.9c.8.200 1.300 1 1.200 1.800l-.5 3.100a2.500 2.500 0 0 1-2.500 2.200H10.500a2.500 2.500 0 0 1-2-1l-2.900-3.900a1.200 1.200 0 0 1 1.800-1.600z" />
+      <!-- Tapping it while teaching does something, and the sign says what kind of thing. -->
+      {#if sign}
+        <svg class="tap" viewBox="0 0 20 20" role="img" aria-label={sign.label}>
+          <title>{sign.title}</title>
+          <path d={sign.path} />
         </svg>
       {/if}
     </button>

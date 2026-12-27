@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readLessonFile } from '../../src/format';
 import { fakeDisk, readDiskFile, setDisk } from './helpers/disk';
-import { addText, drag, layers, prep, sheet, teach, undoButton, viewport, wordsOf } from './helpers/page';
+import { addText, drag, layers, prep, sheet, tapChoice, teach, undoButton, viewport, wordsOf, whenTapped } from './helpers/page';
 
 const action = (page: Page) => page.getByRole('region', { name: 'Action' });
 /** A shape, found by its label. */
@@ -36,6 +36,7 @@ async function revealLesson(page: Page): Promise<void> {
   await addText(page, 90, 240, 'Kinetic energy');
   await action(page).getByLabel('Hidden when the lesson starts').check();
   await selectRow(page, 'Reveal');
+  await whenTapped(page, 'Show or hide objects');
   await target(page, 'Kinetic energy').check();
   await page.keyboard.press('Escape');
 }
@@ -59,12 +60,16 @@ test.describe('setting up an action, while preparing', () => {
 
   test('list every other object on the page as something to show or hide', async ({ page }) => {
     await addButton(page, 'Reveal', [80, 100], [200, 150]);
+    await whenTapped(page, 'Show or hide objects');
     await expect(action(page)).toContainText('Add another object to this page');
 
     await addText(page, 90, 240, 'Kinetic energy');
     await page.keyboard.press('b');
     await drag(page, [300, 300], [400, 320]);
     await selectRow(page, 'Reveal');
+    // The list is there once showing and hiding is what was chosen. Nothing is in the lesson until something is ticked.
+    await expect(action(page).getByRole('list')).toHaveCount(0);
+    await whenTapped(page, 'Show or hide objects');
 
     await expect(action(page).getByRole('listitem')).toHaveText(['Ink', 'Kinetic energy']);
     await expect(target(page, 'Kinetic energy')).not.toBeChecked();
@@ -77,13 +82,14 @@ test.describe('setting up an action, while preparing', () => {
     const row = layers(page).locator('.row').filter({ has: page.locator('.name', { hasText: 'Reveal' }) });
     await expect(row.getByRole('img', { name: 'Has a tap action' })).toHaveCount(0);
 
+    await whenTapped(page, 'Show or hide objects');
     await target(page, 'Kinetic energy').check();
 
     await expect(row.getByRole('img', { name: 'Has a tap action' })).toBeVisible();
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Action/);
 
     await undoButton(page).click();
-    await expect(target(page, 'Kinetic energy')).not.toBeChecked();
+    await expect(tapChoice(page)).toHaveValue('nothing');
     await expect(row.getByRole('img', { name: 'Has a tap action' })).toHaveCount(0);
   });
 
@@ -91,6 +97,7 @@ test.describe('setting up an action, while preparing', () => {
     await addButton(page, 'Reveal', [80, 100], [200, 150]);
     await addText(page, 90, 240, 'Kinetic energy');
     await selectRow(page, 'Reveal');
+    await whenTapped(page, 'Show or hide objects');
 
     await action(page).getByRole('listitem').filter({ hasText: 'Kinetic energy' }).hover();
     await expect(text(page, 'Kinetic energy')).toContainClass('is-highlighted');
@@ -110,6 +117,7 @@ test.describe('setting up an action, while preparing', () => {
 
     // Esc lets go of the selection, which closes the panel while the pointer is still on the name.
     await selectRow(page, 'Reveal');
+    await whenTapped(page, 'Show or hide objects');
     await pointAt('Kinetic energy');
     await page.keyboard.press('Escape');
     await expect(action(page)).toHaveCount(0);
@@ -117,6 +125,7 @@ test.describe('setting up an action, while preparing', () => {
 
     // So does choosing another object with the keyboard still where it was: the list is now that object's.
     await selectRow(page, 'Reveal');
+    await whenTapped(page, 'Show or hide objects');
     await pointAt('Potential energy');
     await page.keyboard.press('Meta+a');
     await expect(text(page, 'Potential energy')).not.toContainClass('is-highlighted');
@@ -294,6 +303,7 @@ test.describe('other kinds of button', () => {
   test('a text box can be a button, and a button can hide what is showing', async ({ page }) => {
     await addButton(page, 'Diagram', [80, 100], [240, 200]);
     await addText(page, 90, 300, 'Hide the diagram');
+    await whenTapped(page, 'Show or hide objects');
     await target(page, 'Diagram').check();
     await page.keyboard.press('Escape');
     await teach(page);
@@ -311,6 +321,7 @@ test.describe('other kinds of button', () => {
     await addText(page, 90, 320, 'Answer');
     await action(page).getByLabel('Hidden when the lesson starts').check();
     await selectRow(page, 'Swap');
+    await whenTapped(page, 'Show or hide objects');
     await target(page, 'Question').check();
     await target(page, 'Answer').check();
     await page.keyboard.press('Escape');
@@ -332,8 +343,10 @@ test.describe('other kinds of button', () => {
     await addText(page, 90, 340, 'The end');
     await action(page).getByLabel('Hidden when the lesson starts').check();
     await selectRow(page, 'First');
+    await whenTapped(page, 'Show or hide objects');
     await target(page, 'Second').check();
     await selectRow(page, 'Second');
+    await whenTapped(page, 'Show or hide objects');
     await target(page, 'The end').check();
     await page.keyboard.press('Escape');
     await teach(page);

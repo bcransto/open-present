@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { sheet, viewport } from './helpers/page';
+import { sheet, viewport, whenTapped } from './helpers/page';
 
 /**
  * These tests drive the page with emulated finger touches rather than a mouse.
@@ -190,6 +190,7 @@ test.describe('a finger', () => {
     const action = page.getByRole('region', { name: 'Action' });
     await action.getByLabel('Hidden when the lesson starts').check();
     await page.getByRole('complementary', { name: 'Layers' }).locator('.row', { hasText: 'Rectangle' }).locator('.pick').click();
+    await whenTapped(page, 'Show or hide objects');
     await action.getByRole('list').getByLabel('Kinetic energy').check();
     if (locked) {
       await page

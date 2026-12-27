@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { buildPdf } from '../helpers/minimal-pdf';
-import { addText, arrange, clickPage, drag, dragRow, fitToText, layers, placeOf, rowsIn, selectRows, sheet, undoButton, wordsOf } from './helpers/page';
+import { addText, arrange, clickPage, drag, dragRow, fitToText, layers, placeOf, rowsIn, selectRows, sheet, undoButton, wordsOf, whenTapped } from './helpers/page';
 
 const group = (page: Page, name: 'Class' | 'Upper' | 'Middle' | 'Base') => layers(page).getByRole('region', { name: `${name} layer` });
 /** A row in the layers panel, found by the object's name. */
@@ -70,6 +70,7 @@ test('each kind of object has its own small picture beside its name, in both pan
 
   // The same pictures stand beside the things a button can show or hide.
   await rowButton(page, 'Button').click();
+  await whenTapped(page, 'Show or hide objects');
   const targets = page.getByRole('region', { name: 'Action' }).getByRole('list');
   for (const name of ['Words', 'Ink'] as const) {
     const icon = targets.locator('label').filter({ hasText: name }).locator('svg');
