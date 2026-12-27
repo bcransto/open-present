@@ -719,6 +719,58 @@ test.describe('the tool draws a page under the revealer as the app shows it', ()
   });
 });
 
+test.describe('the tool taps what goes to a page or opens a web link, as the app would', () => {
+  const taps = fixtures.find((fixture) => fixture.name === 'taps')!.path;
+
+  test('follows a tap to the page it lands on and back, and draws that page', async ({}, testInfo) => {
+    const out = (name: string): string => testInfo.outputPath(`${name}.png`);
+    // To the chosen page, which is then the page drawn: the same picture as page 2 asked for by number.
+    expect(await op('draw', taps, '--mode', 'teach', '--tap', 'o4', '--out', out('jumped'))).toBe(`The taps end on page 2.\nDrew page 2 as it is while teaching to ${out('jumped')}.\n`);
+    await op('draw', taps, '--mode', 'teach', '--page', '2', '--out', out('second'));
+    expect(readFileSync(out('jumped')).equals(readFileSync(out('second')))).toBe(true);
+    // There and back to where the teacher was, with a button tapped on the way, which stays as it was left.
+    expect(await op('draw', taps, '--mode', 'teach', '--tap', 'o2', '--tap', 'o5', '--tap', 'o12', '--out', out('back'))).toBe(
+      `The taps end on page 1.\nDrew page 1 as it is while teaching to ${out('back')}.\n`,
+    );
+    await op('draw', taps, '--mode', 'teach', '--tap', 'o2', '--out', out('shown'));
+    expect(readFileSync(out('back')).equals(readFileSync(out('shown')))).toBe(true);
+    // A page asked for by number is the page drawn, wherever the taps went.
+    expect(await op('draw', taps, '--mode', 'teach', '--tap', 'o4', '--page', '1', '--out', out('asked'))).toBe(`The taps end on page 2.\nDrew page 1 as it is while teaching to ${out('asked')}.\n`);
+  });
+
+  test('prints the address a tap would open, and opens nothing', async ({}, testInfo) => {
+    const out = testInfo.outputPath('linked.png');
+    expect(await op('draw', taps, '--mode', 'teach', '--tap', 'o7', '--out', out)).toBe(
+      `In the app, a tap would have opened https://example.com/ in a new tab. Nothing was opened here.\nDrew page 1 as it is while teaching to ${out}.\n`,
+    );
+  });
+
+  test('refuses a tap that has nowhere to go, and draws nothing', async ({}, testInfo) => {
+    const out = testInfo.outputPath('nowhere.png');
+    for (const id of ['o10', 'o12', 'o9']) {
+      const failed = await op('draw', taps, '--mode', 'teach', '--tap', id, '--out', out).then(
+        () => null,
+        (error: { stderr: string }) => error,
+      );
+      expect(failed?.stderr).toContain(`A tap on "${id}" has nowhere to go at that point`);
+    }
+    expect(existsSync(out)).toBe(false);
+  });
+
+  test('describes what each object goes to or opens', async () => {
+    const { pages } = JSON.parse(await op('describe', taps)) as LessonDescription;
+    const said = Object.fromEntries(pages.flatMap((page) => page.objects).map((object) => [object.id, [object.goesTo, object.opens]]));
+    expect(said).toMatchObject({
+      o2: [null, null],
+      o4: [{ to: 'page', page: 2 }, null],
+      o5: [{ to: 'next', page: null }, null],
+      o7: [null, 'https://example.com/'],
+      o10: [{ to: 'page', page: null }, null],
+      o12: [{ to: 'back', page: null }, null],
+    });
+  });
+});
+
 test.describe('a lesson the tool has built is saved before its pages are drawn', () => {
   const failure = (run: Promise<string>): Promise<{ stderr: string; code: number } | null> =>
     run.then(
@@ -1017,6 +1069,11 @@ test.describe('everything the app can do, the tool can do from steps', () => {
     await whenTapped(page, 'Show or hide objects');
     await action.getByRole('list').getByLabel('Rectangle').check();
     await selectRows(page, 'Rectangle');
+    // Before it goes, it is made to go to a page when tapped, then to open a web link instead, then to do nothing.
+    await whenTapped(page, 'Go to a page');
+    await whenTapped(page, 'Open a web link');
+    await setField(action.getByLabel('Web address'), 'example.com');
+    await whenTapped(page, 'Do nothing');
     await page.keyboard.press('Backspace');
 
     // A second page, with a text box whose words are then changed by typing in it: o9.
@@ -1338,6 +1395,9 @@ test.describe('everything the app can do, the tool can do from steps', () => {
 
       { do: 'addShape', box: anywhere },
       { do: 'setTapTarget', button: 'o3', target: 'o8' },
+      { do: 'setJump', id: 'o8', to: 'next' },
+      { do: 'setLink', id: 'o8', address: 'example.com' },
+      { do: 'clearTapAction', id: 'o8' },
       { do: 'deleteObjects', ids: ['o8'] },
 
       { do: 'addBlankPage', orientation: 'landscape', after: 1 },
@@ -1422,7 +1482,7 @@ test.describe('everything the app can do, the tool can do from steps', () => {
       'Change Text', 'Change Text', 'Resize', 'Change Width', 'Change Width', 'Hide at Start', 'Change Label', 'Change Shape', 'Change Shape', 'Change Action', 'Move', 'Resize', 'Resize', 'Resize', 'Resize',
       'Move', 'Move', 'Move', 'Align', 'Distribute', 'Center on Page', 'Change Layer', 'Reorder', 'Reorder',
       'Change Text', 'Undo Change Text', 'Redo Change Text',
-      'Add Shape', 'Change Action', 'Delete',
+      'Add Shape', 'Change Action', 'Change Action', 'Change Action', 'Change Action', 'Delete',
       'Add Page', 'Add Text', 'Edit Text',
       'Draw', 'Draw', 'Erase', 'Move', 'Reset Page', 'Move', 'Reset Lesson', 'Undo Reset Lesson', 'Draw', 'Clear Class Ink', 'Draw',
       'Duplicate Page', 'Move Page', 'Change Page Size', 'Add Page', 'Delete Page',

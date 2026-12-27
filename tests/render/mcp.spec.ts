@@ -266,6 +266,44 @@ test.describe('in ordinary use', () => {
     expectRefused(await call(it.client, 'draw_pages', { lesson: id, tapped: ['o1'] }), 'An object can only be tapped while teaching.');
   });
 
+  test('follows a tap that goes to a page, and says what address a tap would open without opening it', async () => {
+    const menu = [
+      { do: 'addShape', box: { x: 72, y: 120, width: 120, height: 40 } },
+      { do: 'addShape', box: { x: 72, y: 200, width: 120, height: 40 } },
+      { do: 'addBlankPage', orientation: 'landscape' },
+      { do: 'addShape', page: 2, box: { x: 72, y: 120, width: 120, height: 40 } },
+      { do: 'setJump', id: 'o1', to: 'page', toPage: 2 },
+      { do: 'setLink', id: 'o2', address: 'example.com/lab' },
+      { do: 'setJump', page: 2, id: 'o3', to: 'back' },
+    ];
+    const tried = (tapped: string[], pages?: number[]) => call(it.client, 'try_steps', { steps: menu, draw: { mode: 'teach', tapped, ...(pages ? { pages } : {}) } });
+
+    // The steps say what each object does, and the lesson then holds it.
+    const jumped = await tried(['o1']);
+    const { lesson } = valueOf<{ lesson: LessonDescription }>(jumped);
+    expect(lesson.pages[0]!.objects.map((object) => [object.goesTo, object.opens])).toEqual([
+      [{ to: 'page', page: 2 }, null],
+      [null, 'https://example.com/lab'],
+    ]);
+    // With no pages asked for, the page the taps end on is the one drawn.
+    expect(textOf(jumped)).toContain('The taps end on page 2.');
+    expect(textOf(jumped)).toContain('Page 2, as it is while teaching, after o1 was tapped:');
+    expect(picturesIn(jumped)).toHaveLength(1);
+    const back = await tried(['o1', 'o3']);
+    expect(textOf(back)).toContain('The taps end on page 1.');
+    expect(textOf(back)).toContain('Page 1, as it is while teaching, after o1 and o3 were tapped:');
+    // A page asked for is the page drawn.
+    expect(textOf(await tried(['o1'], [1]))).toContain('Page 1, as it is while teaching, after o1 was tapped:');
+
+    // A link is only reported. Nothing went anywhere, so every page is drawn, as with no taps.
+    const linked = await tried(['o2']);
+    expect(textOf(linked)).toContain('In the app, a tap would have opened https://example.com/lab in a new tab. Nothing was opened here.');
+    expect(picturesIn(linked)).toHaveLength(2);
+
+    expectRefused(await tried(['o3']), 'A tap on "o3" has nowhere to go at that point');
+    expectRefused(await call(it.client, 'try_steps', { steps: [...menu, { do: 'setLink', id: 'o1', address: 'javascript:alert(1)' }] }), 'cannot be a web link');
+  });
+
   test('tries steps on an empty lesson and on one in the folder, and saves nothing', async () => {
     const before = readdirSync(it.lessons).sort();
     const onEmpty = await call(it.client, 'try_steps', {
