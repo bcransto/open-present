@@ -1226,6 +1226,36 @@ file. OpenPresent also keeps a copy of the open lesson in Chrome about a second 
 change, and brings it back when the window is reopened, so a crash or a reload loses nothing.
 The library's items are `.op` files too, in the folder chosen for them.
 
+**Printing, and saving as a PDF.** **File > Print…**, or `⌘P`, prints the lesson, while preparing
+or while teaching. It asks three things and then opens the Mac's own Print window, where a printer
+is chosen or, under **PDF**, **Save as PDF**.
+
+- **Pages.** All of them, or the one in view. There are no page ranges: the Print window has its
+  own.
+- **Each page.** **As prepared** is the lesson as it starts: no class ink, nothing made in class,
+  nothing moved in class, and each object showing or hidden as it starts. It is what Reset Lesson
+  would leave, and nothing is reset to print it. **As it stands now** is the page with what was
+  drawn and made in class, each object where class left it, and, while teaching, whatever taps
+  have shown or hidden. What taps show and hide is kept only while teaching, so from Prep it prints
+  each object showing or hidden as it starts. **Class ink**, under it, can be unticked to leave
+  the class ink out of a page as it stands; what was moved stays moved.
+- **Show hidden objects** prints what is hidden too, at full strength. Left unticked, what is
+  hidden is left out.
+
+Each sheet is its own page's size and shape, edge to edge, so a lesson of Letter and landscape
+pages is saved as a PDF of those very pages. A printer prints each on the paper it has, and the
+Print window's **Scale** fits a page to paper of another size. Nothing is added: no page number
+and no lesson name.
+Text, shapes and ink are printed as outlines, sharp at any size, and words can be selected in the
+PDF. A page of a PDF behind a lesson page is printed as a picture of it, at 150 dots to the inch.
+What is beyond a page's edge is cut off, as while teaching. The revealer's cover, the zoom, a
+selection and its handles are never printed, and a web link is not a link in the PDF.
+
+Printing changes nothing in the lesson: nothing is marked edited and there is nothing for Undo.
+The lesson is stored in the browser first, since the page is stopped while the Print window is
+open. A text box being typed in is finished first. Chrome's own Print, from its menu, cannot wait
+for a lesson to be made ready, and prints one line that says to use File > Print.
+
 **Starting a new lesson by an address.** The app's address with `?new` on the end,
 `https://bcransto.github.io/open-present/?new`, begins a new lesson: one blank page, kept nowhere,
 so the first Save asks for its name and where, as it does for any new lesson. It is for a bookmark.
@@ -1746,6 +1776,28 @@ style sheet as it always was. Zoomed, it is four times the sheet each way, or th
 bigger, with the sheet in the middle. While preparing the sheet cuts nothing off, so an object off
 the page shows on the ground, and `.op-edge` draws the page's edge over it. While teaching the
 sheet cuts off everything beyond its edge, by one rule of the style sheet.
+
+What stands still of a page is drawn by a `Sheet` (`src/view/sheet.ts`): the PDF background, the
+objects and the class ink, at a size it is told. The page view puts everything that is done to a
+page round one, and print makes one for each page printed, so there is one drawing of a page.
+
+A printed lesson is a block of the app's own document, `.op-print`, that `LessonPrinter`
+(`src/ui/print.ts`) puts on the end of the body: a `Sheet` for each page, which `print.css` shows
+to a printer and to nothing else, with the app itself hidden from the printer. It is not another
+window or frame, and not a picture of the pages, so the text is measured by the ruler that
+measures it on screen and wraps as it does there. What goes on each sheet is the model's to say,
+`sheetsToPrint` in `src/model/print.ts`: which pages, each as prepared or as it stands, and what
+is hidden. A page as prepared is what `resetPage` leaves and what `asPagesStart` shows, the very
+rules Reset Lesson goes by, run on a copy. Each sheet is named paper of its own size by an
+`@page` rule written for the job, which is how a lesson of mixed pages keeps each page's shape.
+The sheets are made one at a time and read each PDF and each picture file once between them
+(`DrawnFiles`), and each PDF page is drawn at `PAPER_PIXELS_PER_INCH` and then kept as a PNG
+picture of itself (`PdfBackground.keepAsPicture`), since a drawing holds every pixel for as long
+as it is up and a picture is held packed. The block is taken down when the browser says its Print
+window has closed (`afterprint`), and before the next print whether it said so or not. A `pdf`
+command for the command line tool and the MCP server is not built. It would follow from the same
+block: the headless page would put the sheets up as `makeReady` does, and Playwright's `page.pdf`
+with `preferCSSPageSize` would write them, each its own size, as the print tests already do.
 
 One rule says where a point on screen is on the page, however the page is zoomed or scrolled:
 `sheetPoint` in the page view, by where the sheet is on screen now and how many pixels a point
@@ -3268,6 +3320,19 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   its reports are as written down in [`probes/EPSON-PEN.md`](probes/EPSON-PEN.md), that the picture lines up with the display, or
   how steady a hand is against a wall. Those were tried by hand, and want trying again after any
   change here.
+- **Print tests**, in `print.spec.ts`, print by the File menu and by `⌘P` with a stand-in where
+  the browser's Print window would be, which stops the page and cannot be driven. They look at the
+  sheets as a printer is shown them (Playwright's print media), and have Chromium write the PDF
+  it would save, read back with pdf.js: how many pages, each one's size, its words and its
+  pictures. A sheet is compared with the same page in Teach drawn at paper's size, in the same
+  run, so no reference picture is kept for them, and the lines a text box is broken into in the
+  PDF are compared with those on screen. They print as prepared and as it stands, from Prep and
+  from Teach; a lesson of sixty pages of several sizes; one that is read-only, one that has lost a
+  picture's file, and one over a PDF of many pages; twice running; and stopped part way. They
+  check that the lesson is stored before the Print window is asked for, that nothing is marked
+  edited, and that nothing is left in the document afterwards. They do not prove anything about
+  the Mac's Print window or a real printer, which are tried by hand. What is printed of a lesson
+  is a unit test, `tests/unit/model/print.test.ts`.
 - **Redraw tests**, in `redraw.spec.ts`, watch a page full of ink while one thing is done to it,
   and list what the page drawer touched. It must be only what changed: a new stroke, not every
   stroke. That is what keeps a full page as quick to write on as an empty one.
