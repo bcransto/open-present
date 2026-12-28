@@ -34,6 +34,8 @@ export type ShortcutAction =
   | ClipboardAction
   | 'edit.undo'
   | 'edit.redo'
+  | 'text.undo'
+  | 'text.redo'
   | 'page.previous'
   | 'page.next'
   | 'nudge.left'
@@ -136,6 +138,13 @@ export interface Shortcut {
    * out, it works wherever the pointer is.
    */
   overPage?: boolean;
+  /**
+   * True for a key that is a text box's while one is open on the page to
+   * be typed in. It is the box's wherever the keyboard is, in the box or
+   * with nothing, as a click on a bar leaves it: all but in a field, whose
+   * keys are the field's. With no box open it is not a shortcut at all.
+   */
+  inBox?: boolean;
 }
 
 export const KEYMAP: readonly Shortcut[] = [
@@ -194,10 +203,15 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'clipboard.copy', key: 'c', cmd: true, whileTyping: false, selected: true },
   { action: 'clipboard.cut', key: 'x', cmd: true, whileTyping: false, selected: true },
   { action: 'clipboard.paste', key: 'v', cmd: true, whileTyping: false, teaching: false },
-  // While a text box is being typed in, these are left to the box, which
-  // undoes typing rather than the last change to the lesson.
+  // Not while text is being typed: a field has an Undo of its own, the
+  // browser's, for what was typed in it, and a text box has the two below.
   { action: 'edit.undo', key: 'z', cmd: true, whileTyping: false },
   { action: 'edit.redo', key: 'z', cmd: true, shift: true, whileTyping: false },
+  // While a text box is open these take back and put back what was typed
+  // in it, and nothing else in the lesson. The browser's own Undo is kept
+  // from the box: it knows nothing of what the app has drawn there.
+  { action: 'text.undo', key: 'z', cmd: true, inBox: true },
+  { action: 'text.redo', key: 'z', cmd: true, shift: true, inBox: true },
   // With something selected while preparing, the arrows nudge it: a point at
   // a time, or ten with Shift. Held down, they keep moving it, as one step.
   { action: 'nudge.left', key: 'ArrowLeft', selected: true, repeats: true },
@@ -272,8 +286,12 @@ export interface KeyPress {
 
 /** What the window is doing when a key is pressed, which decides what some keys do. */
 export interface KeyContext {
-  /** True while key presses are going into text. */
+  /** True while key presses are going into text, or a text box on the page is open to be typed in. */
   typing: boolean;
+  /** True while a text box on the page is open to be typed in, wherever the keyboard is. */
+  editing: boolean;
+  /** True while key presses are going into a field of a panel or a screen: text that is typed in, and is not a text box on the page. */
+  inField: boolean;
   /** True while teaching, false while preparing. */
   teaching: boolean;
   /** True while something is selected. */
@@ -295,6 +313,7 @@ function worksIn(shortcut: Shortcut, context: KeyContext): boolean {
   if (context.typing && !(shortcut.whileTyping ?? shortcut.cmd ?? false)) return false;
   if (shortcut.selected !== undefined && shortcut.selected !== selected) return false;
   if (shortcut.overPage !== undefined && shortcut.overPage !== context.overPage) return false;
+  if (shortcut.inBox && (!context.editing || context.inField)) return false;
   // Space presses a control that the keyboard was taken to, wherever the pointer rests. It is that control's.
   if (shortcut.key === ' ' && context.onControl) return false;
   return shortcut.teaching === undefined || shortcut.teaching === context.teaching;

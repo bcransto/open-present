@@ -38,7 +38,7 @@ describe('Esc', () => {
     for (const tool of ['text', 'select'] as const) {
       const window = session();
       window.setTool(tool);
-      window.beginEditing({ restyle: () => {}, commit: () => window.endEditing() }, null, window.textStyle);
+      window.beginEditing({ restyle: () => {}, undo: () => {}, redo: () => {}, commit: () => window.endEditing() }, null, window.textStyle);
       window.escape();
       expect([window.isEditing, window.tool]).toEqual([false, tool]);
     }

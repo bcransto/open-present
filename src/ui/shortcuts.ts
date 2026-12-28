@@ -1,7 +1,7 @@
 import { actionFor, clipboardActionFor, isKeptFromBrowser } from '../keymap';
 import { isHeldAction } from '../keymap';
 import type { ClipboardAction, ClipboardEventName, HeldAction, KeyContext, PressAction } from '../keymap';
-import { isMenuOpen, isScreenOpen, isTextTarget } from '../text-target';
+import { isFieldTarget, isMenuOpen, isScreenOpen, isTextTarget } from '../text-target';
 
 /** Keys that only change what another key does. One pressed on its own is not another key. */
 const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt', 'CapsLock']);
@@ -17,7 +17,7 @@ const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt', 'CapsLock']);
 type ShortcutHandlers = Record<PressAction, () => void> & Record<HeldAction, (held: boolean) => void> & Record<ClipboardAction, (clipboard: DataTransfer) => void>;
 
 /** What the window is doing, as whoever owns the window can say it. Where the keyboard is, is found out here. */
-type WindowContext = Omit<KeyContext, 'onControl'>;
+type WindowContext = Omit<KeyContext, 'typing' | 'inField' | 'onControl'>;
 
 /**
  * Keeps track of the controls the keyboard has been taken to by the
@@ -133,7 +133,7 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Wi
   /** What the window is doing, as an event aimed at this target finds it. */
   const contextAt = (target: EventTarget | null): KeyContext => {
     const now = context();
-    return { ...now, typing: now.typing || isTextTarget(target), onControl: keyboard.onControl() };
+    return { ...now, typing: now.editing || isTextTarget(target), inField: isFieldTarget(target), onControl: keyboard.onControl() };
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {

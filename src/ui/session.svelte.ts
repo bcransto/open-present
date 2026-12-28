@@ -1396,6 +1396,16 @@ export class Session implements Workspace {
     this.keepCrop();
   }
 
+  /** Takes back the last step of what was typed in the text box that is open. With none open, nothing. */
+  undoTyping(): void {
+    this.#editing?.handle.undo();
+  }
+
+  /** Puts back the step of typing last taken back in the text box that is open. */
+  redoTyping(): void {
+    this.#editing?.handle.redo();
+  }
+
   finishTyping(): void {
     this.finishEditing();
     this.#tool = toolAfterMaking(this.#tool);

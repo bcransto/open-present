@@ -17,19 +17,21 @@ function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
 const held = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => press(key, { ...modifiers, repeat: true });
 
 /** Preparing, with nothing selected and nothing being typed. */
-const PREP: KeyContext = { typing: false, teaching: false, selected: false, overPage: false, onControl: false };
+const PREP: KeyContext = { typing: false, editing: false, inField: false, teaching: false, selected: false, overPage: false, onControl: false };
 /** Preparing, with something selected. */
 const SELECTED: KeyContext = { ...PREP, selected: true };
 /** Typing in a text box, which is selected as it is typed in. */
-const TYPING: KeyContext = { ...SELECTED, typing: true };
+const TYPING: KeyContext = { ...SELECTED, typing: true, editing: true };
+/** Typing in a field of a panel, with no text box open. */
+const IN_FIELD: KeyContext = { ...PREP, typing: true, inField: true };
 const TEACH: KeyContext = { ...PREP, teaching: true };
 
 /** The four arrow keys. */
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const;
 
-/** The keys that must not be bound twice in the same circumstances: the same keys, the same need for a selection, and the same mode. */
+/** The keys that must not be bound twice in the same circumstances: the same keys, the same need for a selection, the same mode, and both a text box's or neither. */
 const bindingOf = (shortcut: Shortcut): string =>
-  `${shortcut.option ? 'option+' : ''}${shortcut.cmd ? 'cmd+' : ''}${shortcut.shift ? 'shift+' : ''}${shortcut.key.toLowerCase()}${shortcut.selected === undefined ? '' : ` selected:${shortcut.selected}`}${shortcut.teaching === undefined ? '' : ` teaching:${shortcut.teaching}`}`;
+  `${shortcut.option ? 'option+' : ''}${shortcut.cmd ? 'cmd+' : ''}${shortcut.shift ? 'shift+' : ''}${shortcut.key.toLowerCase()}${shortcut.selected === undefined ? '' : ` selected:${shortcut.selected}`}${shortcut.teaching === undefined ? '' : ` teaching:${shortcut.teaching}`}${shortcut.inBox ? ' inBox' : ''}`;
 
 describe('the keymap', () => {
   it('picks tools with Pixelmator Pro’s keys', () => {
@@ -211,9 +213,28 @@ describe('the keymap', () => {
     for (const key of ['v', 't', 'Backspace', 'Delete', 'PageUp', 'PageDown']) {
       expect(actionFor(press(key), TYPING), key).toBeNull();
     }
-    // Undo and redo are left to the text box, which undoes typing.
-    expect(actionFor(press('z', { metaKey: true }), TYPING)).toBeNull();
-    expect(actionFor(press('z', { metaKey: true, shiftKey: true }), TYPING)).toBeNull();
+  });
+
+  it('while a text box is open, makes Undo and Redo the box’s own, wherever the keyboard is but in a field', () => {
+    // In the box, or with nothing: a click on a bar leaves the keyboard with nothing, and the box open.
+    for (const context of [TYPING, { ...TYPING, selected: false }]) {
+      expect(actionFor(press('z', { metaKey: true }), context)).toBe('text.undo');
+      expect(actionFor(press('Z', { metaKey: true, shiftKey: true }), context)).toBe('text.redo');
+    }
+    // In a field, they are the field's, for what was typed in it. They are left to the browser, box or no box.
+    for (const context of [{ ...TYPING, inField: true }, IN_FIELD]) {
+      expect(actionFor(press('z', { metaKey: true }), context)).toBeNull();
+      expect(actionFor(press('z', { metaKey: true, shiftKey: true }), context)).toBeNull();
+    }
+    // With no box open they are the lesson's, and never both at once.
+    for (const context of [PREP, SELECTED, TEACH]) {
+      expect(actionFor(press('z', { metaKey: true }), context)).toBe('edit.undo');
+      expect(actionFor(press('z', { metaKey: true, shiftKey: true }), context)).toBe('edit.redo');
+    }
+    // Never with Control or Option, and held down they are one press.
+    expect(actionFor(press('z', { metaKey: true, ctrlKey: true }), TYPING)).toBeNull();
+    expect(actionFor(press('z', { metaKey: true, altKey: true }), TYPING)).toBeNull();
+    expect(actionFor(held('z', { metaKey: true }), TYPING)).toBeNull();
   });
 
   it('leaves the arrows to the text box being typed in, held or not, with Shift or not, so they move the caret', () => {
@@ -278,7 +299,8 @@ describe('the keymap', () => {
   it('does nothing again for any other key held down', () => {
     // Copy, cut and paste are not acted on as key presses at all.
     for (const shortcut of KEYMAP.filter((each) => !each.repeats && !isClipboardAction(each.action))) {
-      const context = { ...(shortcut.teaching ? TEACH : shortcut.selected ? SELECTED : PREP), overPage: shortcut.overPage ?? false };
+      // A shortcut that is a text box's needs one open. Every other fires with none.
+      const context = { ...(shortcut.inBox ? TYPING : shortcut.teaching ? TEACH : shortcut.selected ? SELECTED : PREP), overPage: shortcut.overPage ?? false };
       const modifiers = { metaKey: shortcut.cmd ?? false, shiftKey: shortcut.shift ?? false, altKey: shortcut.option ?? false };
       expect(actionFor(press(shortcut.key, modifiers), context), shortcut.key).toBe(shortcut.action);
       expect(actionFor(held(shortcut.key, modifiers), context), shortcut.key).toBeNull();
@@ -408,6 +430,8 @@ describe('shortcuts as shown to a person', () => {
       'clipboard.paste': true,
       'edit.undo': true,
       'edit.redo': true,
+      'text.undo': true,
+      'text.redo': true,
       'page.previous': true,
       'page.next': true,
       'nudge.left': true,

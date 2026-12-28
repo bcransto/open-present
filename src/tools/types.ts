@@ -37,6 +37,10 @@ export interface EditingHandle {
   commit(): void;
   /** Shows a formatting change in the box straight away. */
   restyle(style: TextStyle): void;
+  /** Takes back the last step of what was typed in the box since it was opened, if there is one. Nothing else in the lesson. */
+  undo(): void;
+  /** Puts back the step last taken back, if there is one. */
+  redo(): void;
 }
 
 /** A picture that is being cropped. The workspace holds one while it is. */

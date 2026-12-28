@@ -182,6 +182,8 @@
         },
         'edit.undo': () => session.undo(),
         'edit.redo': () => session.redo(),
+        'text.undo': () => session.undoTyping(),
+        'text.redo': () => session.redoTyping(),
         'page.previous': () => session.previous(),
         'page.next': () => session.next(),
         // A point at a time, or ten with Shift.
@@ -195,7 +197,7 @@
         'nudge.farDown': () => stage.nudge(0, 10),
         'page.hold': (held) => stage.holdPage(held),
       },
-      () => ({ typing: session.isEditing, teaching: session.mode === 'teach', selected: session.selection.length > 0, overPage: stage.pointerIsOver() }),
+      () => ({ editing: session.isEditing, teaching: session.mode === 'teach', selected: session.selection.length > 0, overPage: stage.pointerIsOver() }),
       // A shortcut pressed while a picture is cropped is for the lesson with the crop kept: to undo it, to copy the picture, to turn the page.
       () => session.keepCrop(),
       () => stage.finishNudge(),

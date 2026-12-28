@@ -142,7 +142,10 @@ Select tool. A box opened by a double-click is finished by `Esc` or a click outs
 nothing else, and Select stays in hand.
 
 While a box is being typed in, `⌘Z` and `⇧⌘Z` are the box's: they take back and put back what was
-typed in it since it was opened, and nothing else in the lesson. A run of typing is one step,
+typed in it since it was opened, and nothing else in the lesson. They are the box's for as long as
+it is open, with the keyboard in it or with nothing, as a click on a bar leaves it. Only in a field
+of a panel, such as Size, are they the field's instead, for what was typed in the field, and do
+nothing to the box. A run of typing is one step,
 however long. A new step begins when the caret is moved, when deleting follows typing, with each
 word or line deleted whole, and with each paste, cut or drop. Undo puts the caret or the selection back where it was before the step.
 It goes back no further than the words the box was opened with. Once the box is finished, all
@@ -1323,6 +1326,8 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⇧⌘G`                | Ungroup what is selected (Prep only)                       |
 | `⌘Z`                 | Undo                                                       |
 | `⇧⌘Z`                | Redo                                                       |
+| `⌘Z`                 | While a text box is open: undo what was typed in it        |
+| `⇧⌘Z`                | While a text box is open: redo it                          |
 | `⌘O`                 | Open a lesson                                              |
 | `⌘S`                 | Save                                                       |
 | `⇧⌘S`                | Save As                                                    |
@@ -1372,9 +1377,10 @@ number or name field, which applies what was typed (`src/ui/fields.ts`), as a pr
 before it does anything else (`leaveField` in `src/ui/session.svelte.ts`); Esc in a name field of
 the library panel, which gives the name up (`src/ui/LibraryPanel.svelte`); Esc, Enter and
 Shift while something is being dragged or drawn, which belong to that gesture
-(`src/tools/follow.ts`); and `⌘Z` and `⇧⌘Z` while the keyboard is in a text box being typed in,
-which are that box's own Undo and Redo (`src/view/text-box-editor.ts`), as the keymap says where
-it leaves them to it. A menu or a screen that is open is closed with Esc by the browser itself.
+(`src/tools/follow.ts`). A key pressed while a text box is open may be the box's, and is in the
+keymap like any other, marked `inBox`: the box's Undo and Redo are. Undo and Redo chosen in
+Chrome's own Edit menu are not keys, and the box answers those itself
+(`src/view/text-box-editor.ts`). A menu or a screen that is open is closed with Esc by the browser itself.
 
 ## The lesson file
 
@@ -1688,9 +1694,12 @@ to the draft; while characters are being composed it waits until they are commit
 is told to the draft (`selected`) before each key, press and change in the box acts. What kind of
 change one was is `editKindOf`, from the browser's name for it, and whether it is a step of its own
 to undo is one rule, `joins`, which is Chrome's own grouping as it was measured before the draft
-took Undo over. Undo and Redo in the box are the draft's (`undone`, `redone`): the editor keeps
-the browser's own from the box, by the keys and when the browser asks by its Edit menu, and draws
-the draft's step back into the element with the selection the step holds. Nothing reaches the
+took Undo over. Undo and Redo in the box are the draft's (`undone`, `redone`). Their keys are in
+the keymap and reach the editor by the handle the window holds for the box being typed in
+(`EditingHandle`, which is also how a formatting button reaches it); the browser's own Undo is
+kept from the box, and when it is asked for by Chrome's Edit menu the editor answers that with the
+draft's too. Either way the editor first brings the draft up to the box, then draws the draft's
+step back into the element with the selection the step holds. Nothing reaches the
 lesson until the box is left: then the editor follows the box once more, so that what is kept is
 what the box holds whatever it was told of, and the words go to `editText` or `addText` as one
 step. The draft is where anything more that is kept about the words while they are typed belongs,

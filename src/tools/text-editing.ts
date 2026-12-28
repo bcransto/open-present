@@ -45,6 +45,8 @@ export class TextEditing {
     workspace.beginEditing(
       {
         restyle: (next) => box.restyle(next),
+        undo: () => box.undo(),
+        redo: () => box.redo(),
         commit: () => {
           const { text } = box.read();
           const typed = workspace.textStyle;
@@ -96,6 +98,8 @@ export class TextEditing {
     workspace.beginEditing(
       {
         restyle: (next) => box.restyle(next),
+        undo: () => box.undo(),
+        redo: () => box.redo(),
         commit: () => {
           const { text, width } = box.read();
           const typed = workspace.textStyle;

@@ -1,5 +1,6 @@
 import { cleanText, editKindOf, followed, hugWidth, redone, selected, startDraft, undone } from '../model';
 import type { EditKind, TextDraft, TextSelection, TextStyle } from '../model';
+import { isFieldTarget } from '../text-target';
 import { createObjectElement } from './object-element';
 import { styleTextBox } from './text-box';
 import type { TextBoxLook, TextRuler } from './text-box';
@@ -14,7 +15,8 @@ import type { TextBoxLook, TextRuler } from './text-box';
  * does to the box the draft is brought up to it. The draft never types.
  * What it owns is the box's Undo and Redo: the browser's own are kept from
  * it, because they do not survive the box being drawn again by the app, and
- * the draft's steps are drawn back into the box instead.
+ * the draft's steps are drawn back into the box instead. Which keys ask for
+ * them is the keymap's to say (`src/keymap.ts`), as for any key.
  */
 export class TextBoxEditor {
   readonly element: HTMLDivElement;
@@ -97,14 +99,27 @@ export class TextBoxEditor {
     return { text, width: hugWidth(width) };
   }
 
+  /** Takes back the last step of what was typed in the box since it was opened, if there is one. */
+  undo(): void {
+    this.#step(undone);
+  }
+
+  /** Puts back the step last taken back, if there is one. */
+  redo(): void {
+    this.#step(redone);
+  }
+
   destroy(): void {
     this.element.remove();
   }
 
   /**
-   * Before the browser changes the box. Its own Undo and Redo, asked for by
-   * its Edit menu or by its keys where those are not the app's, are kept
-   * from it and are the draft's. For anything else the selection is noted
+   * Before the browser changes the box. Its own Undo and Redo are always
+   * kept from it. Asked for by its Edit menu, or by its keys where those
+   * are not the app's, they are the draft's instead: unless the keyboard is
+   * in a field, where the browser, finding nothing of the field's to undo,
+   * reaches for the box. A field's Undo is the field's, as the keymap has
+   * it for the app's keys. For anything else the selection is noted
    * as it is now: if the caret has been moved since the last change, that
    * ends the step, and it is what Undo puts back.
    *
@@ -118,8 +133,7 @@ export class TextBoxEditor {
   #onBeforeInput = (event: InputEvent): void => {
     if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
       event.preventDefault();
-      // A keyboard part-way through composing has the box to itself: drawn again under it, the box would lose what is being composed.
-      if (!this.#composing) this.#show(event.inputType === 'historyUndo' ? undone(this.#caughtUp()) : redone(this.#caughtUp()));
+      if (!isFieldTarget(document.activeElement)) this.#step(event.inputType === 'historyUndo' ? undone : redone);
       return;
     }
     if (this.#hearsComposing(event)) return;
@@ -149,20 +163,9 @@ export class TextBoxEditor {
     this.#follow('composed');
   };
 
-  /**
-   * Command with Z, and with Shift for Redo, are the box's while the keyboard
-   * is in it, as Return and Esc are a drawing's while it lasts: the keymap
-   * leaves them to it. They are read here, and not left to the browser,
-   * because the browser's own Undo knows nothing of the draft.
-   */
+  /** Before a key acts in the box, whatever the key: see `#onBeforeInput` for why the selection is noted then. */
   #onKeyDown = (event: KeyboardEvent): void => {
-    const composing = this.#composing || event.isComposing;
-    if (!composing) this.#noteSelection();
-    if (event.key.toLowerCase() !== 'z' || !event.metaKey || event.ctrlKey || event.altKey) return;
-    event.preventDefault();
-    // A keyboard part-way through composing has the box to itself.
-    if (composing) return;
-    this.#show(event.shiftKey ? redone(this.#caughtUp()) : undone(this.#caughtUp()));
+    if (!this.#composing && !event.isComposing) this.#noteSelection();
   };
 
   #onPointerDown = (): void => {
@@ -206,11 +209,15 @@ export class TextBoxEditor {
   }
 
   /**
-   * Makes the draft one that Undo or Redo gave, and the box what that draft
-   * says. With nothing to undo or redo it is the same draft, and the box is
-   * left as it is.
+   * Takes the draft a step back or forward, and makes the box what the
+   * draft then says. Not while a keyboard is part-way through composing,
+   * however it is asked for: the box is that keyboard's alone until it has
+   * done, and drawn again under it the box would lose what is being
+   * composed. With nothing to undo or redo the box is left as it is.
    */
-  #show(draft: TextDraft): void {
+  #step(to: (draft: TextDraft) => TextDraft): void {
+    if (this.#composing) return;
+    const draft = to(this.#caughtUp());
     if (draft === this.#draft) return;
     this.#draft = draft;
     // A step of the draft's always changes the words, so the box is always drawn again here, as one run of plain text.

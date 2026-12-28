@@ -2,15 +2,26 @@
 const NOT_TYPED_IN = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'range', 'file', 'image']);
 
 /**
+ * True when key presses aimed at this are going into a field of a panel or a
+ * screen: text that is typed in, and is not a text box on the page. A field
+ * has an Undo of its own, the browser's, for what was typed in it. So a
+ * text box that is open leaves Undo and Redo alone while the keyboard is in
+ * a field, whether they are asked for by the keys or by the browser's menu.
+ */
+export function isFieldTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLInputElement) return !NOT_TYPED_IN.has(target.type);
+  return target.matches('textarea, select');
+}
+
+/**
  * True when key presses aimed at this are going into text: a field, or a
  * text box being edited. A key typed there belongs to the field. Whatever
  * else listens for keys asks here, so that there is one answer: the
  * shortcuts, and a drawing that Return and Esc would otherwise finish or drop.
  */
 export function isTextTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target instanceof HTMLInputElement) return !NOT_TYPED_IN.has(target.type);
-  return target.isContentEditable || target.matches('textarea, select');
+  return isFieldTarget(target) || (target instanceof HTMLElement && target.isContentEditable);
 }
 
 /**

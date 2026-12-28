@@ -823,6 +823,47 @@ test.describe('undoing in the box', () => {
     await expect(element(page, 'o1')).toHaveText('Kinetic energy');
   });
 
+  test('with the keyboard out of the box and in nothing, as a click on a bar leaves it, is still the box’s, and Redo with it', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type(' rises');
+    // A bare part of the top bar: the box stays open, and the keyboard is with nothing.
+    await page.locator('header.bar').click({ position: { x: 4, y: 4 } });
+    await expect(editor(page)).toHaveCount(1);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('Heat');
+    await page.keyboard.press('Meta+Shift+z');
+    expect(await typed(page)).toBe('Heat rises');
+    await page.keyboard.press('Meta+z');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('');
+    await page.keyboard.press('Meta+Shift+z');
+    // Nothing else in the lesson was undone or redone, and the box is as it was left.
+    await expect(editor(page)).toHaveCount(1);
+    await clickPage(page, 400, 500);
+    await expect(boxes(page)).toHaveText('Heat');
+  });
+
+  test('in the size field with nothing typed in the field, does nothing to the box, by the app’s keys or the browser’s', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type(' rises');
+    const size = page.getByLabel('Size', { exact: true });
+    await size.click();
+    // A field's Undo is the field's own. It has nothing to take back, and does not reach into the box for something.
+    for (const keys of ['Meta+z', 'ControlOrMeta+z', 'Meta+Shift+z', 'ControlOrMeta+Shift+z']) {
+      await size.press(keys);
+      expect(await typed(page), keys).toBe('Heat rises');
+    }
+    // Asked for as the browser's Edit menu asks, with the keyboard in the field: kept from the browser, and not the box's either.
+    expect(await asked(page, 'historyUndo')).toBe(false);
+    expect(await typed(page)).toBe('Heat rises');
+    // Back in the box its steps are all there.
+    await editor(page).click();
+    expect(await wordsBack(page)).toEqual(['Heat rises', 'Heat', '']);
+  });
+
   test('in the size field, of what was typed in the field, is the field’s own and leaves the box alone', async ({ page }) => {
     await startBox(page, 'Heat');
     const size = page.getByLabel('Size', { exact: true });
