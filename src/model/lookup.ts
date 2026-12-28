@@ -41,6 +41,11 @@ export function allIds(lesson: Lesson): Set<string> {
   return new Set(lesson.pages.flatMap(idsOnPage));
 }
 
+/** Every id that names a page in the lesson: its pages' own, and whatever a jump to a chosen page gives, though no page has it. */
+export function pageIdsNamed(lesson: Lesson): Set<string> {
+  return new Set(lesson.pages.flatMap((page) => [page.id, ...page.objects.flatMap((object) => (object.jump?.to === 'page' ? [object.jump.page] : []))]));
+}
+
 /** The id of every group in the lesson: whatever any object on any page gives as its group. */
 export function groupIds(lesson: Lesson): Set<string> {
   return new Set(lesson.pages.flatMap((page) => page.objects.flatMap((object) => object.group ?? [])));

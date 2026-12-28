@@ -3,7 +3,7 @@ import { CommandError } from './command';
 import type { Command } from './command';
 import { History } from './history';
 import type { SavePoint } from './history';
-import { allIds, groupIds } from './lookup';
+import { allIds, groupIds, pageIdsNamed } from './lookup';
 
 /** `p` for pages, `o` for objects, `k` for class ink strokes, `g` for groups. */
 export type IdPrefix = 'p' | 'o' | 'k' | 'g';
@@ -40,6 +40,12 @@ export class LessonDocument {
     this.assets = file.assets;
     this.readOnly = options.readOnly ?? false;
     if (options.unsaved) this.#history.markUnsaved();
+    // A page's id is held outside the lesson too: by a jump in something copied, which may be pasted
+    // after the page has gone. So no new page ever takes the id of a page this lesson had when it was
+    // opened, deleted since or not, nor one that a jump in it names though no page has it, as a copy
+    // of the app from before jumps leaves one. With `newId` never giving an id twice, a jump that
+    // has lost its page stays lost.
+    this.#lastIssued.set('p', highestNumbered('p', pageIdsNamed(this.lesson)));
   }
 
   /**
@@ -152,13 +158,7 @@ export class LessonDocument {
     const pages = this.lesson.pages;
     let found = this.#highestFound.get(prefix);
     if (found?.pages !== pages) {
-      const pattern = new RegExp(`^${prefix}(\\d+)$`);
-      let highest = 0;
-      for (const id of prefix === 'g' ? groupIds(this.lesson) : allIds(this.lesson)) {
-        const match = pattern.exec(id);
-        if (match) highest = Math.max(highest, Number(match[1]));
-      }
-      found = { pages, highest };
+      found = { pages, highest: highestNumbered(prefix, prefix === 'g' ? groupIds(this.lesson) : allIds(this.lesson)) };
       this.#highestFound.set(prefix, found);
     }
     const next = Math.max(found.highest, this.#lastIssued.get(prefix) ?? 0) + 1;
@@ -169,4 +169,15 @@ export class LessonDocument {
   #notify(): void {
     for (const listener of [...this.#listeners]) listener();
   }
+}
+
+/** The highest number among the ids that are a prefix and a number, such as `o7`, or 0 if none is. */
+function highestNumbered(prefix: IdPrefix, ids: Iterable<string>): number {
+  const pattern = new RegExp(`^${prefix}(\\d+)$`);
+  let highest = 0;
+  for (const id of ids) {
+    const match = pattern.exec(id);
+    if (match) highest = Math.max(highest, Number(match[1]));
+  }
+  return highest;
 }

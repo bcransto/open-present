@@ -166,4 +166,22 @@ describe('a jump to a chosen page, copied', () => {
         .map((object) => object.jump),
     ).toEqual([undefined, { to: 'next' }]);
   });
+
+  it('goes nowhere, pasted after its page was deleted, whatever pages are added since', async () => {
+    const { window } = await teaching();
+    window.setMode('prep');
+    window.select(['o4']);
+    const copied = window.copySelection()!;
+    window.next();
+    window.deletePage();
+    window.addBlankPage('portrait');
+    // The new page is not the one that went. Nor is it `p9`, which a jump in this lesson names though no page has it.
+    expect(window.lesson.pages.map((page) => page.id)).toEqual(['p1', 'p10']);
+    window.previous();
+    window.paste(copied);
+    const pasted = onPage(window).at(-1)!;
+    expect(pasted.jump).toEqual({ to: 'page', page: 'p2' });
+    window.setMode('teach');
+    expect(window.canTap(pasted.id)).toBe(false);
+  });
 });

@@ -3,6 +3,7 @@ import {
   CommandError,
   LessonDocument,
   addObject,
+  edit,
   removeObjects,
   setTitle,
   updateObject,
@@ -238,6 +239,23 @@ describe('newId', () => {
     expect(doc.newId('g')).toBe('g9');
     // A group's id is not an object's: each kind counts on from its own.
     expect(doc.newId('o')).toBe('o10');
+  });
+
+  it('never gives a page the id of a page the lesson had when it was opened, though that page has been deleted since', () => {
+    // What was copied before the page went still names it, and a new page with its id would be taken for it.
+    const lesson = sampleLesson();
+    lesson.pages.push({ id: 'p2', size: [612, 792], background: null, objects: [] }, { id: 'p3', size: [612, 792], background: null, objects: [] });
+    const doc = new LessonDocument({ lesson, assets: new Map() });
+    doc.execute(edit.deletePage(doc.lesson.pages[2]!));
+    expect(doc.newId('p')).toBe('p4');
+  });
+
+  it('never gives a page an id that a jump in the opened lesson names, though no page has it', () => {
+    // A copy of the app from before jumps leaves such a jump when it deletes the page.
+    const lesson = sampleLesson();
+    Object.assign(lesson.pages[0]!.objects[0]!, { jump: { to: 'page', page: 'p6' } });
+    const doc = new LessonDocument({ lesson, assets: new Map() });
+    expect(doc.newId('p')).toBe('p7');
   });
 
   it('never gives the same id twice, even if the first was not used', () => {
