@@ -3166,6 +3166,17 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   words and by the empty part of its box, with the mouse, in Prep and in Teach, and put three
   labels side by side with the Text tool. The rule itself is held by unit tests of `holdOf`. No
   test presses with a finger or a pen: the classroom panel sends what a mouse does.
+- **Typing tests**, in `typing.spec.ts`, type in a text box key by key and press by press, and look at
+  the words in the box and where the caret is: letters, Enter, the keys that delete, arrows with Shift,
+  a click, a double-click, a third click and a drag, copy, cut and paste of plain and formatted words,
+  a drop, faces and flags, a box that wraps, one that hugs its words, a turned one and one zoomed in,
+  the whole box's formatting changed part-way, and what leaving the box keeps. A keyboard that composes
+  its characters is stood in for by Chrome's own way in for one, as is the accent chosen for a held
+  key, and a face from the Mac's picker by text put in whole. So they do not prove the Mac's part of
+  any of those, from the key to the text arriving, nor dictation: those are tried by hand. The keys
+  that go by words are the Mac's on a Mac and Linux's on Linux, and the one test of a key Chrome has on
+  a Mac alone is skipped elsewhere. A click with Shift held is not tried: a test's click does not
+  stretch a selection as a hand's does. One test holds a fault as it is, and says so.
 - **Polygon tests**, in `polygons.spec.ts`, draw polygons both ways with the mouse, and work on one
   as on a rectangle. They hold a polygon being drawn corner by corner to the rules a gesture
   keeps: what is shown is what is saved, `Esc` drops it, so does a change of tool, mode, page or
