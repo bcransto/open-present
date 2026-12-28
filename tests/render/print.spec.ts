@@ -637,6 +637,34 @@ test.describe('the window, while a lesson is printed', () => {
     expect(await asked(page)).toEqual([]);
     await expect(lessonName(page)).toHaveText('Thirty');
   });
+
+  test('says so if the sheets cannot be made ready, leaves nothing up, and can be asked again or closed', async ({ page }) => {
+    await importPdf(page, 'Three.pdf', buildPdf(Array.from({ length: 3 }, () => ({ width: 612, height: 792, text: 'A slide' }))));
+    await expect(counter(page)).toHaveText('1 / 3');
+    // The browser fails at something no sheet can do without, as it might when it is out of room.
+    await page.evaluate(() => {
+      const real = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = () => {
+        HTMLCanvasElement.prototype.toBlob = real;
+        throw new Error('No room for a picture');
+      };
+    });
+    await openPrint(page);
+    const go = dialog(page).getByRole('button', { name: 'Print', exact: true });
+    await go.click();
+    await expect(dialog(page).getByRole('alert')).toHaveText('This lesson could not be made ready to print. Try again, or cancel.');
+    await expect(dialog(page).getByRole('status')).toHaveText('');
+    await expect(block(page)).toHaveCount(0);
+    expect(await asked(page)).toEqual([]);
+    await expect(go).toBeEnabled();
+
+    // The fault was the one time. Asked again, it prints, and no longer says it could not.
+    await pressPrint(page);
+    expect(await asked(page)).toEqual([{ sheets: 3 }]);
+    await closeMacDialog(page);
+    await openPrint(page);
+    await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+  });
 });
 
 test.describe('the browser’s own Print, from its menu', () => {

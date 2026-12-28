@@ -11,6 +11,8 @@
   let choices = $state<PrintChoices>({ ...PRINTED_AS_USUAL });
   /** How far the sheets have got, while they are being made ready, and `null` when they are not. */
   let making = $state<{ ready: number; of: number } | null>(null);
+  /** True once the sheets could not be made ready, until it is asked again or the screen is opened again. */
+  let failed = $state(false);
 
   /** What had the keyboard when the screen was opened, which has it back once the screen is closed. */
   let before: HTMLElement | null = null;
@@ -23,6 +25,7 @@
     if (dialog.open) return;
     session.finishEditing();
     choices = { ...PRINTED_AS_USUAL };
+    failed = false;
     before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
   }
@@ -40,7 +43,18 @@
 
   async function print(): Promise<void> {
     making = { ready: 0, of: 0 };
-    const ready = await printer.makeReady($state.snapshot(choices), (done, of) => (making = { ready: done, of }));
+    failed = false;
+    let ready: boolean;
+    try {
+      ready = await printer.makeReady($state.snapshot(choices), (done, of) => (making = { ready: done, of }));
+    } catch (error) {
+      // Half a lesson is not printed. What was made is taken down, and the screen says so and can be asked again.
+      console.error('Could not make the lesson ready to print.', error);
+      printer.stop();
+      making = null;
+      failed = true;
+      return;
+    }
     // Stopped meanwhile, by Cancel or Esc, which has closed the screen.
     if (!ready) return;
     making = null;
@@ -91,6 +105,9 @@
       {choices.as === 'now' ? 'Everything that is not showing now is printed too.' : 'Everything that starts hidden is printed too, as for an answer key.'}
     </p>
   </fieldset>
+  {#if failed}
+    <p class="failed" role="alert">This lesson could not be made ready to print. Try again, or cancel.</p>
+  {/if}
   <div class="end">
     <p class="making" role="status">{making && making.of > 0 ? `Getting page ${making.ready + 1} of ${making.of} ready…` : ''}</p>
     <button type="button" onclick={() => dialog.close()}>Cancel</button>
@@ -170,6 +187,11 @@
     flex: 1;
     margin: 0;
     color: #5b6470;
+  }
+
+  .failed {
+    margin: 0;
+    color: #a3261c;
   }
 
   button {
