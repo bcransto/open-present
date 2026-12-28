@@ -12,9 +12,11 @@
     extras?: readonly MenuItem[];
     /** Told when Settings is chosen. */
     onopensettings: () => void;
+    /** Told when Print is chosen. */
+    onprint: () => void;
   }
 
-  let { session, files, extras = [], onopensettings }: Props = $props();
+  let { session, files, extras = [], onopensettings, onprint }: Props = $props();
 
   let pdfPicker: HTMLInputElement;
 
@@ -56,6 +58,10 @@
     </button>
     <button type="button" role="menuitem" onclick={() => choose(() => files.saveAs())}>
       Save As… <kbd>{keyFor('file.saveAs')}</kbd>
+    </button>
+    <hr />
+    <button type="button" role="menuitem" onclick={() => choose(onprint)}>
+      Print… <kbd>{keyFor('file.print')}</kbd>
     </button>
     <hr />
     <button type="button" role="menuitem" disabled={!session.canResetLesson} onclick={() => choose(resetLesson)}>Reset Lesson for the Next Class…</button>

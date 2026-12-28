@@ -17,16 +17,18 @@
     ontogglelibrary: () => void;
     /** Told when Settings is chosen in the File menu. */
     onopensettings: () => void;
+    /** Told when Print is chosen in the File menu. */
+    onprint: () => void;
   }
 
-  let { session, files, fileMenuExtras = [], libraryOpen, ontogglelibrary, onopensettings }: Props = $props();
+  let { session, files, fileMenuExtras = [], libraryOpen, ontogglelibrary, onopensettings, onprint }: Props = $props();
 
   const pageNumber = $derived(session.pageIndex + 1);
 </script>
 
 <header class="bar" data-mode={session.mode}>
   <div class="start">
-    <FileMenu {session} {files} extras={fileMenuExtras} {onopensettings} />
+    <FileMenu {session} {files} extras={fileMenuExtras} {onopensettings} {onprint} />
     <!-- Pages are rearranged while preparing a lesson, not while giving it. -->
     {#if session.mode === 'prep'}
       <PageMenu {session} />

@@ -31,6 +31,19 @@ body,
   overflow: hidden;
 }
 
+/* The window is one screen deep and cuts off the rest, which is why the
+   browser's own Print would show only what is in view. For a printer the
+   document is as long as what is printed: the sheets that ui/print.ts puts
+   up, which ui/print.css shows in place of the window. */
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+}
+
 button {
   font: inherit;
 }

@@ -7,6 +7,7 @@
   import Notice from './ui/Notice.svelte';
   import SettingsDialog from './ui/SettingsDialog.svelte';
   import PanelEdge from './ui/PanelEdge.svelte';
+  import PrintDialog from './ui/PrintDialog.svelte';
   import PageStage from './ui/PageStage.svelte';
   import ToolStrip from './ui/ToolStrip.svelte';
   import TopBar from './ui/TopBar.svelte';
@@ -30,6 +31,7 @@
   import { Files } from './ui/files';
   import { Library } from './ui/library.svelte';
   import { Pictures } from './ui/pictures';
+  import { LessonPrinter } from './ui/print';
   import { closeMenusOutside, onPage } from './ui/screen';
   import { Session } from './ui/session.svelte';
   import { Settings } from './ui/settings.svelte';
@@ -68,6 +70,9 @@
   const autosaver = new Autosaver(session, disk);
   // A save is not done until what the browser stores of the lesson says so too. It is not left to the usual short wait.
   session.whenSaved(() => void autosaver.flush());
+  // What the window holds is stored before the browser's Print window opens, which stops the page until it is closed.
+  const printer = new LessonPrinter(session, () => autosaver.flush());
+  let printDialog: ReturnType<typeof PrintDialog>;
   const library = new Library(session);
   // The library takes the place of the layers while it is open, so that neither crowds the other.
   let libraryOpen = $state(false);
@@ -138,11 +143,13 @@
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onVisibility);
 
+    const stopPrinting = printer.listen();
     const stopShortcuts = listenForShortcuts(
       {
         'file.open': () => void files.open(),
         'file.save': () => void files.save(),
         'file.saveAs': () => void files.saveAs(),
+        'file.print': () => printDialog.open(),
         'tool.select': () => session.setTool('select'),
         'tool.text': () => session.setTool('text'),
         'tool.shape': () => session.setTool('shape'),
@@ -208,6 +215,7 @@
       stopFollowing();
       stopMatching();
       stopShortcuts();
+      stopPrinting();
       closed = true;
       stopAddons();
       window.removeEventListener('dragover', refuseDrop);
@@ -245,7 +253,7 @@
      Either panel can be hidden, which leaves a narrow strip to show it again by.
      While teaching, both panels go, and the page has the room. -->
 <div class="window" data-mode={session.mode} data-left={panels.left ? 'shown' : 'hidden'} data-right={panels.right ? 'shown' : 'hidden'}>
-  <TopBar {session} {files} {fileMenuExtras} libraryOpen={libraryOpen && panels.left} ontogglelibrary={toggleLibrary} onopensettings={() => settingsDialog.open()} />
+  <TopBar {session} {files} {fileMenuExtras} libraryOpen={libraryOpen && panels.left} ontogglelibrary={toggleLibrary} onopensettings={() => settingsDialog.open()} onprint={() => printDialog.open()} />
   {#if session.mode === 'prep'}
     {#if panels.left}
       {#if libraryOpen}
@@ -267,6 +275,7 @@
   <ToolStrip {session} {pictures} />
   <Notice {session} />
   <SettingsDialog bind:this={settingsDialog} {settings} {elsewhere} {storageKept} />
+  <PrintDialog bind:this={printDialog} {session} {printer} />
 </div>
 
 <style>

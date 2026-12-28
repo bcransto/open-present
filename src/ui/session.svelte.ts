@@ -45,6 +45,7 @@ import {
   toBeGrouped,
   wholeGroups,
   linkFrom,
+  sheetsToPrint,
   tapOn,
   whyNoTap,
 } from '../model';
@@ -63,6 +64,8 @@ import type {
   InkStyles,
   InkTool,
   PenStyle,
+  PrintChoices,
+  PrintedSheet,
   ShapeToDraw,
   ClassSoFar,
   CopiedFrom,
@@ -748,6 +751,17 @@ export class Session implements Workspace {
   /** Leaves the cover's edge at a place on the page in view, when a drag of it ends. How far it can go is the model's to say: see `coverPulled`. */
   pullCover(to: number): void {
     if (this.cover !== null) this.#coverEdge = to;
+  }
+
+  // ---- Printing ----
+
+  /**
+   * The sheets this lesson is printed as, with what is chosen: `sheetsToPrint`
+   * in the model, from the page in view and the class being taught. Only a
+   * window that is teaching has anything that taps have shown or hidden.
+   */
+  sheetsToPrint(choices: PrintChoices): PrintedSheet[] {
+    return sheetsToPrint(this.lesson, choices, { pageIndex: this.pageIndex, class: this.#class });
   }
 
   // ---- Tap actions ----

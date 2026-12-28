@@ -8,6 +8,8 @@ blob-report/
 # Pictures from the app that the command line tool's are compared with. Made afresh by each run.
 tests/render/cli.spec.ts-snapshots/
 tests/render/exit.spec.ts-snapshots/
+# Pictures of a page while teaching that a printed sheet is compared with. Made afresh by each run.
+tests/render/print.spec.ts-snapshots/
 
 # Local tooling
 .claude/

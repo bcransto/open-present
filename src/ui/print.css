@@ -1,0 +1,55 @@
+/* What a printer is sent: a block of the app's own document, put up by
+   print.ts for as long as the browser's Print window is open. It holds a
+   sheet for each page printed, drawn by what draws a page on screen.
+
+   For a printer the document is let run as long as its sheets by app.css,
+   beside the rule that keeps the window one screen deep.
+
+   In the window it is laid out, so that text on it is measured as it will be
+   printed, and neither seen nor pressed, and takes up no room. */
+.op-print {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* A sheet is its page and nothing else: no shadow round it as round the
+   sheet in the window, which here would be printed on the next sheet's edge. */
+.op-print > .op-page {
+  box-shadow: none;
+}
+
+@media print {
+  /* Nothing of the window is printed: not the page area, with its zoom, its
+     handles and its cover, nor a panel, nor a screen that is open over them. */
+  #app,
+  dialog {
+    display: none;
+  }
+
+  /* Fills and the highlighter are printed in their own colours without the
+     teacher ticking "Background graphics" in the Print window. */
+  .op-print {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    visibility: visible;
+    print-color-adjust: exact;
+  }
+
+  /* Each sheet is on paper of its own, whose size print.ts gives by name. */
+  .op-print > .op-page {
+    break-after: page;
+    break-inside: avoid;
+  }
+
+  .op-print > .op-page:last-child {
+    break-after: auto;
+  }
+}

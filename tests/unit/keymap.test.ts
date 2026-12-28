@@ -184,6 +184,14 @@ describe('the keymap', () => {
     expect(actionFor(press('s'), PREP)).toBeNull();
   });
 
+  it('prints with Cmd+P, while preparing, while teaching and while a text box is being typed in, so that the key never reaches the browser’s own Print', () => {
+    expect(actionFor(press('p', { metaKey: true }), PREP)).toBe('file.print');
+    expect(actionFor(press('p', { metaKey: true }), TEACH)).toBe('file.print');
+    expect(actionFor(press('p', { metaKey: true }), TYPING)).toBe('file.print');
+    expect(actionFor(press('p'), PREP)).toBeNull();
+    expect(keyFor('file.print')).toBe('⌘P');
+  });
+
   it('still saves and opens while a text box is being typed in', () => {
     expect(actionFor(press('s', { metaKey: true }), TYPING)).toBe('file.save');
     expect(actionFor(press('s', { metaKey: true, shiftKey: true }), TYPING)).toBe('file.saveAs');
@@ -367,6 +375,7 @@ describe('shortcuts as shown to a person', () => {
       'file.open': true,
       'file.save': true,
       'file.saveAs': true,
+      'file.print': true,
       'tool.select': true,
       'tool.text': true,
       'tool.shape': true,

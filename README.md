@@ -1288,6 +1288,7 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⌘O`                 | Open a lesson                                              |
 | `⌘S`                 | Save                                                       |
 | `⇧⌘S`                | Save As                                                    |
+| `⌘P`                 | Print the lesson, or save it as a PDF                      |
 
 The arrow keys do one of three things. While you are typing in a text box, they move the caret,
 and `Esc` finishes the box and leaves it selected. In Prep, with something selected, they nudge it,

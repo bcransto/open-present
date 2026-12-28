@@ -11,6 +11,7 @@ export type ShortcutAction =
   | 'file.open'
   | 'file.save'
   | 'file.saveAs'
+  | 'file.print'
   | 'tool.select'
   | 'tool.text'
   | 'tool.shape'
@@ -137,6 +138,8 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'file.open', key: 'o', cmd: true },
   { action: 'file.save', key: 's', cmd: true },
   { action: 'file.saveAs', key: 's', cmd: true, shift: true },
+  // Opens the app's own Print window. Left to the browser, these keys would print the window and not the lesson.
+  { action: 'file.print', key: 'p', cmd: true },
   { action: 'tool.select', key: 'v' },
   { action: 'tool.text', key: 't' },
   { action: 'tool.shape', key: 'u' },
