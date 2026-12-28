@@ -89,8 +89,31 @@ test.describe('setting up an action, while preparing', () => {
     await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Action/);
 
     await undoButton(page).click();
-    await expect(tapChoice(page)).toHaveValue('nothing');
+    await expect(target(page, 'Kinetic energy')).not.toBeChecked();
     await expect(row.getByRole('img', { name: 'Has a tap action' })).toHaveCount(0);
+  });
+
+  test('unticking the only target leaves the list there, so that another can be ticked in its place', async ({ page }) => {
+    await revealLesson(page);
+    await addText(page, 90, 320, 'Potential energy');
+    await selectRow(page, 'Reveal');
+    const row = layers(page).locator('.row').filter({ has: page.locator('.name', { hasText: 'Reveal' }) });
+
+    await target(page, 'Kinetic energy').uncheck();
+    // Showing and hiding is still what is chosen, with nothing ticked. The lesson holds no action that does nothing.
+    await expect(tapChoice(page)).toHaveValue('toggle');
+    await expect(target(page, 'Kinetic energy')).not.toBeChecked();
+    await expect(row.getByRole('img', { name: 'Has a tap action' })).toHaveCount(0);
+
+    await target(page, 'Potential energy').check();
+    await expect(row.getByRole('img', { name: 'Has a tap action' })).toBeVisible();
+    await expect(target(page, 'Potential energy')).toBeChecked();
+
+    // Selected afresh with nothing ticked, it is an object that does nothing.
+    await target(page, 'Potential energy').uncheck();
+    await selectRow(page, 'Potential energy');
+    await selectRow(page, 'Reveal');
+    await expect(tapChoice(page)).toHaveValue('nothing');
   });
 
   test('pointing at a target in the list points it out on the page', async ({ page }) => {

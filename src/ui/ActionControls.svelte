@@ -30,13 +30,22 @@
   };
 
   /**
-   * A kind of action chosen for an object but not yet given what it needs:
-   * objects to show or hide, or an address. The lesson is as it was until
-   * then, so that the old action gives way to the new one in a single step,
-   * which one Undo takes back. It is this panel's alone, and is let go when
-   * another object is selected.
+   * The kind of action the teacher has chosen in this panel for the selected
+   * object, while the lesson does not hold it: showing and hiding with
+   * nothing ticked, or a web link with no address yet. The lesson never holds
+   * an action that does nothing, so this is the panel's alone. It keeps the
+   * list there when the only target is unticked, so that another can be
+   * ticked in its place; and it leaves the lesson as it was until a new kind
+   * is given what it needs, so that the old action gives way to the new one
+   * in a single step, which one Undo takes back.
+   *
+   * `over` is the kind the lesson held when it was chosen, which it is to
+   * take the place of. The choice holds while the lesson has no action, or
+   * that one, or the one chosen. Anything else is the lesson changed from
+   * elsewhere, as by Undo, and the panel then shows what the lesson holds.
+   * It is let go when another object is selected.
    */
-  let pending = $state.raw<{ id: string; kind: 'toggle' | 'link' } | null>(null);
+  let pending = $state.raw<{ id: string; kind: 'toggle' | 'link'; over: TapKind | null } | null>(null);
   /** Why what was last typed for an address was refused, for the object it was typed for. */
   let refused = $state.raw<{ id: string; why: string } | null>(null);
 
@@ -59,7 +68,8 @@
         chosen: targets.has(object.id),
       }));
     const action = tapActionOf(selected);
-    const waiting = pending?.id === selected.id ? pending.kind : null;
+    const holds = pending?.id === selected.id && (action === null || action.kind === pending.kind || action.kind === pending.over);
+    const waiting = holds ? pending!.kind : null;
     const { pages } = session.lesson;
     const jump = action?.kind === 'jump' ? action.jump : null;
     return {
@@ -69,7 +79,7 @@
       canBeButton: canHaveTapAction(selected),
       others,
       /** What the choice shows: what was just chosen, if it is still waiting for what it needs, else what the lesson holds. */
-      kind: waiting ?? action?.kind ?? 'nothing',
+      kind: waiting ?? action?.kind ?? ('nothing' as const),
       /** True while what was chosen is not in the lesson yet, and the tap still does something else. */
       replaces: waiting !== null && action !== null && action.kind !== waiting,
       jump: jump === null ? null : jump.to === 'page' ? `page:${jump.page}` : jump.to,
@@ -89,7 +99,7 @@
     refused = null;
     if (kind === 'nothing') session.clearTapAction();
     else if (kind === 'jump') session.setJump({ to: 'next' });
-    else if ((kind === 'toggle' || kind === 'link') && kind !== view.kind) pending = { id: view.id, kind };
+    else if ((kind === 'toggle' || kind === 'link') && kind !== view.kind) pending = { id: view.id, kind, over: view.kind === 'nothing' ? null : view.kind };
   }
 
   function placeChosen(value: string): void {
@@ -109,7 +119,9 @@
   }
 
   function targetTicked(id: string, included: boolean): void {
-    pending = null;
+    if (!view) return;
+    // Showing and hiding stays chosen, though this may untick the last of them. It takes the place of nothing now.
+    pending = { id: view.id, kind: 'toggle', over: null };
     session.setTapTarget(id, included);
   }
 
