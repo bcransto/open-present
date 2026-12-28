@@ -1704,7 +1704,12 @@ lesson until the box is left: then the editor follows the box once more, so that
 what the box holds whatever it was told of, and the words go to `editText` or `addText` as one
 step. The draft is where anything more that is kept about the words while they are typed belongs,
 beside them in a `DraftMoment`, so that `replaced` moves it with the words and Undo takes it back
-with them.
+with them. The steps a draft keeps are not limited in number. Each holds the box's words
+before and after it, and steps that follow one another share them, so a step costs about the size
+of the words once: some 40 KB in a box of 20,000 characters, a few hundred bytes in a usual one.
+A step is made only when a run of typing ends, and the whole draft is let go when the box is
+left. A limit would be one more rule, and a teacher who met it would find Undo stopping short for
+no reason they could see.
 
 Which tool is in hand once something has been made is said in one place, `toolAfterMaking` in
 `src/tools/types.ts`: the same one. A tool never picks the next one. It tells the window what it has
