@@ -6,6 +6,9 @@ import './print.css';
 /** CSS pixels to a point: a point is a 72nd of an inch, and a CSS pixel a 96th. */
 const PIXELS_PER_POINT = 96 / 72;
 
+/** What the browser's own Print is given, since a lesson cannot be made ready for it in time. */
+const PRINTED_INSTEAD = 'To print this lesson, use File > Print in OpenPresent.';
+
 /** What is up for a printer: the block, and the sheets in it. */
 interface Up {
   block: HTMLDivElement;
@@ -21,6 +24,12 @@ interface Up {
  * text, shapes and ink are printed as outlines and not as a picture of them.
  * The browser's own Print window is then asked for. What goes on the sheets
  * is the model's to say (`sheetsToPrint`).
+ *
+ * The block is made ready first, and that waits for pictures and PDF pages
+ * to be drawn. The browser's Print, asked for from its own menu, does not
+ * wait: it tells the page (`beforeprint`) and prints what is there the
+ * moment that returns. So it is given one line that says where the app's
+ * Print is, in place of a lesson half drawn.
  *
  * While the browser's Print window is open the page is stopped: nothing
  * of the app runs until it is closed. So the lesson is stored first, as it
@@ -40,13 +49,19 @@ export class LessonPrinter {
   }
 
   /**
-   * Listens for the browser's Print window closing, by Print or by Cancel,
-   * to take down what was put up for it. Returns a function that stops listening.
+   * Listens for the browser's Print window opening and closing, however it
+   * was asked for. Returns a function that stops listening.
    */
   listen(): () => void {
+    // The app's own sheets are up by the time it asks. Anything else that asks finds nothing up, and gets the line.
+    const before = (): void => {
+      if (!this.#up) this.#putUp().block.append(Object.assign(document.createElement('p'), { textContent: PRINTED_INSTEAD }));
+    };
     const after = (): void => this.#takeDown();
+    window.addEventListener('beforeprint', before);
     window.addEventListener('afterprint', after);
     return () => {
+      window.removeEventListener('beforeprint', before);
       window.removeEventListener('afterprint', after);
       this.#takeDown();
     };

@@ -8,6 +8,7 @@ import { allObjectsLessonFile } from '../helpers/all-objects';
 import { buildPdf } from '../helpers/minimal-pdf';
 import { picturesLessonFile } from '../helpers/pictures-lesson';
 import { revealerLesson } from '../helpers/revealer';
+import { tapsLessonFile } from '../helpers/taps';
 import { fakeDisk, setDisk, storedCopies, writeDiskFile } from './helpers/disk';
 import { addText, counter, element, importPdf, layerRow, lessonName, lessonState, openLessonFile, picturesDrawn, sheet, teach, turnToPage, undoButton, wordsOf } from './helpers/page';
 import { expectSamePicture } from './helpers/pictures';
@@ -602,5 +603,28 @@ test.describe('the window, while a lesson is printed', () => {
     await page.waitForTimeout(300);
     expect(await asked(page)).toEqual([]);
     await expect(lessonName(page)).toHaveText('Thirty');
+  });
+});
+
+test.describe('the browser’s own Print, from its menu', () => {
+  test('is given one line that says where the app’s Print is, and not the window', async ({ page }) => {
+    await open(page, 'Taps', await tapsLessonFile());
+    await page.evaluate(() => void window.dispatchEvent(new Event('beforeprint')));
+    await expect(block(page)).toHaveText('To print this lesson, use File > Print in OpenPresent.');
+    await page.emulateMedia({ media: 'print' });
+    await expect(block(page)).toBeVisible();
+    await expect(page.locator('#app')).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => void window.dispatchEvent(new Event('afterprint')));
+    await expect(block(page)).toHaveCount(0);
+  });
+
+  test('comes out of Chromium as a PDF of that one line, and the window is as it was afterwards', async ({ page }) => {
+    await open(page, 'Taps', await tapsLessonFile());
+    const pdf = await pdfOf(page);
+    expect(pdf).toHaveLength(1);
+    expect(pdf[0]!.lines.map(letters)).toEqual(['Toprintthislesson,useFile>PrintinOpenPresent.']);
+    await expect(block(page)).toHaveCount(0);
+    await expect(inView(page)).toBeVisible();
   });
 });

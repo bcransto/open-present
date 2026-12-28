@@ -1,6 +1,7 @@
 /* What a printer is sent: a block of the app's own document, put up by
    print.ts for as long as the browser's Print window is open. It holds a
-   sheet for each page printed, drawn by what draws a page on screen.
+   sheet for each page printed, drawn by what draws a page on screen, or one
+   line of words when the browser's own Print was asked for.
 
    For a printer the document is let run as long as its sheets by app.css,
    beside the rule that keeps the window one screen deep.
@@ -52,4 +53,11 @@
   .op-print > .op-page:last-child {
     break-after: auto;
   }
+}
+
+/* The one line the browser's own Print is given. */
+.op-print > p {
+  margin: 0;
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  color: #000;
 }
