@@ -1,17 +1,16 @@
 import { isInkObject, isTextObject } from '../format';
 import type { AssetMap, InkPoint, LessonObject, Page } from '../format';
-import { COVER_STRIP, classInkOn, coverEdgeWithin, findObject, handlesOf, heldAboveCover, holdOf, isLocked, pastCover, roomAboveCover, rotationOf, showingOf, turnHandleOf } from '../model';
+import { COVER_STRIP, coverEdgeWithin, findObject, handlesOf, heldAboveCover, holdOf, isLocked, pastCover, roomAboveCover, rotationOf, showingOf, turnHandleOf } from '../model';
 import type { TextMeasurer } from '../model';
 import { PAGE_GUTTER, fitPage } from './fit';
 import type { Size } from './fit';
 import { handleHold, wordsComeFirst } from './handle-hold';
-import { InkLayer, drawInk, drawInkLeft } from './ink-element';
-import { ObjectLayer } from './object-layer';
+import { drawInk, drawInkLeft } from './ink-element';
+import type { InkLayer } from './ink-element';
+import type { ObjectLayer, ObjectLayerState } from './object-layer';
 import { Overlay } from './overlay';
 import type { HeldPart, ShownHandles } from './overlay';
-import type { ObjectLayerState } from './object-layer';
-import { PdfBackground } from './pdf-background';
-import { createTextRuler } from './text-box';
+import { Sheet } from './sheet';
 import type { TextRuler } from './text-box';
 import { FITTED, limitZoom, placePage, scrollKeeping } from './zoom';
 import type { Placed } from './zoom';
@@ -65,14 +64,16 @@ const NOTHING: PageViewState = {
  * Shows one page at a time inside a host element, sized by the fit rules and
  * refitted whenever the host changes size. Plain DOM, no framework.
  *
+ * The page itself is drawn by a `Sheet`, which is all of it that stands
+ * still. What is here is what is done round one and to one: where it is put
+ * and how big, zoom and scrolling, the handles, the cover, and where a
+ * pointer is on it.
+ *
  *   host
  *   └── .op-viewport   scrolls a portrait page, and a page that is zoomed
  *       └── .op-ground   what it scrolls over: the sheet and the grey round it. Nothing shows beyond it
- *           └── .op-page   the sheet, in CSS pixels
- *               ├── canvas.op-background   the PDF page, in device pixels
+ *           └── .op-page   the sheet, in CSS pixels: see sheet.ts for what it draws
  *               ├── .op-surface            the page's coordinate space, in PDF points
- *               │   ├── .op-object …                     the page's objects, each also .op-text, .op-shape, .op-ink or .op-image
- *               │   ├── svg.op-class-ink                 class ink, above them all, and not among them
  *               │   └── .op-overlay                      a box being dragged, the selected object's handles, copies being dragged and the revealer's cover, empty at rest
  *               └── .op-edge               the page's edge, drawn over whatever hangs off it while a lesson is prepared
  *
@@ -102,7 +103,7 @@ export class PageView {
   /** How big a saved text box is when drawn here. This is what the model asks for. */
   readonly measureText: TextMeasurer;
 
-  readonly #background: PdfBackground;
+  readonly #drawn: Sheet;
   /** The strokes shown part rubbed out, while the eraser is down: what is left of each, by its id. */
   #rubbed: ReadonlyMap<string, readonly InkPoint[][]> = new Map();
   readonly #resizeObserver: ResizeObserver;
@@ -164,27 +165,25 @@ export class PageView {
     this.#ground = document.createElement('div');
     this.#ground.className = 'op-ground';
 
-    this.sheet = document.createElement('div');
-    this.sheet.className = 'op-page';
+    this.#drawn = new Sheet();
+    this.sheet = this.#drawn.element;
+    // Until there is a page to show.
     this.sheet.hidden = true;
-
-    this.surface = document.createElement('div');
-    this.surface.className = 'op-surface';
+    this.surface = this.#drawn.surface;
+    this.ruler = this.#drawn.ruler;
+    this.measureText = this.#drawn.measureText;
+    this.objects = this.#drawn.objects;
+    this.ink = this.#drawn.ink;
 
     const edge = document.createElement('div');
     edge.className = 'op-edge';
 
-    this.sheet.append(this.surface, edge);
+    this.sheet.append(edge);
     this.#ground.append(this.sheet);
     this.viewport.append(this.#ground);
     host.append(this.viewport);
 
-    this.ruler = createTextRuler(this.sheet);
-    this.measureText = this.ruler.measureText;
-    this.objects = new ObjectLayer(this.surface, this.measureText);
-    this.ink = new InkLayer(this.surface);
     this.overlay = new Overlay(this.surface);
-    this.#background = new PdfBackground(this.sheet);
     this.viewport.addEventListener('scroll', this.#noteScroll);
     this.#resizeObserver = new ResizeObserver(() => {
       this.#layout();
@@ -210,8 +209,7 @@ export class PageView {
     this.#zoom = zoom;
     this.#about = null;
     if (turned) {
-      this.objects.clear();
-      this.ink.clear();
+      this.#drawn.clear();
       this.overlay.clear();
       this.#coverHeld = null;
       this.#rubbed = new Map();
@@ -226,8 +224,7 @@ export class PageView {
     this.#layout(keep);
     // Only if that is what the page was laid out to keep: a zoom about a point that changed no zoom kept nothing.
     this.#pinned = about && keep === about ? { kept: about, scrolled: [this.viewport.scrollLeft, this.viewport.scrollTop], isThere: this.#isAt(keep) } : null;
-    this.objects.render(page, assets, state);
-    this.ink.render(classInkOn(page));
+    this.#drawn.draw(page, assets, state);
     // Drawing the page again draws each stroke whole. What the eraser has taken so far stays taken.
     for (const [id, left] of this.#rubbed) this.#drawRubbed(id, left);
     this.showHandlesOf(this.#handled(page, state), page);
@@ -446,17 +443,9 @@ export class PageView {
     return coverEdgeWithin(edge, page.size[1], COVER_STRIP / this.#scale);
   }
 
-  /**
-   * Resolves once the page last shown is fully drawn: its fonts are loaded,
-   * its pictures have their files drawn, and its PDF background, if it has
-   * one, is on the sheet at the size it is now. Rejects if the background
-   * could not be drawn. Until then a picture of the page could be of a page
-   * half drawn.
-   */
-  async ready(): Promise<void> {
-    await document.fonts.ready;
-    await this.objects.picturesReady();
-    await this.#background.whenDrawn();
+  /** Resolves once the page last shown is fully drawn, and rejects if its background could not be: see `Sheet.ready`. */
+  ready(): Promise<void> {
+    return this.#drawn.ready();
   }
 
   /** Screen pixels per PDF point at the page's current size. */
@@ -557,8 +546,7 @@ export class PageView {
     this.#resizeObserver.disconnect();
     this.viewport.removeEventListener('scroll', this.#noteScroll);
     this.#stopWatchingPixelRatio();
-    this.#background.destroy();
-    this.objects.destroy();
+    this.#drawn.destroy();
     this.viewport.remove();
   }
 
@@ -611,20 +599,12 @@ export class PageView {
     const fitArea: Size = mode === 'page' ? [this.viewport.offsetWidth, this.viewport.offsetHeight] : area;
     const placed = placePage(page.size, fitArea, this.#zoom, area);
     this.#placed = placed;
-    const [width, height] = placed.sheet;
     this.#scale = placed.scale;
     // A fitted page is put in its place by the style sheet, with its gutter round it. A zoomed one is in the middle of ground of a size.
     this.#ground.style.padding = zoomed ? '' : `${PAGE_GUTTER}px`;
     this.#ground.style.width = zoomed ? `${placed.ground[0]}px` : '';
     this.#ground.style.height = zoomed ? `${placed.ground[1]}px` : '';
-    this.sheet.style.width = `${width}px`;
-    this.sheet.style.height = `${height}px`;
-    this.surface.style.width = `${pageWidth}px`;
-    this.surface.style.height = `${pageHeight}px`;
-    this.surface.style.transform = `scale(${placed.scale})`;
-    this.surface.style.setProperty('--op-scale', String(placed.scale));
-
-    this.#background.update(page.background, this.#assets, width, height);
+    this.#drawn.layOut(page, this.#assets, placed.sheet, placed.scale);
     if (keep) {
       const at = keep.at === 'middle' ? ([area[0] / 2, area[1] / 2] as const) : keep.at;
       this.viewport.scrollTo(...scrollKeeping(placed, area, [keep.share[0] * pageWidth, keep.share[1] * pageHeight], at));
