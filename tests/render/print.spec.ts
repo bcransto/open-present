@@ -10,7 +10,7 @@ import { picturesLessonFile } from '../helpers/pictures-lesson';
 import { revealerLesson } from '../helpers/revealer';
 import { tapsLessonFile } from '../helpers/taps';
 import { fakeDisk, setDisk, storedCopies, writeDiskFile } from './helpers/disk';
-import { addText, counter, element, importPdf, layerRow, lessonName, lessonState, openLessonFile, picturesDrawn, sheet, teach, turnToPage, undoButton, wordsOf } from './helpers/page';
+import { addText, counter, element, importPdf, layerRow, lessonName, lessonState, openLessonFile, picturesDrawn, prep, sheet, teach, turnToPage, undoButton, wordsOf } from './helpers/page';
 import { expectSamePicture } from './helpers/pictures';
 
 /**
@@ -45,6 +45,8 @@ declare global {
     __prints: Asked[];
     /** True from when the stand-in is asked until a test closes its window. */
     __printOpen: boolean;
+    /** How many times PDF.js has been asked to open a PDF. */
+    __pdfsOpened: number;
   }
 }
 
@@ -62,6 +64,7 @@ const printed = (page: Page, sheetIndex: number, id: string): Locator => sheets(
 const inView = (page: Page): Locator => page.locator('.op-viewport .op-page');
 const shown = (page: Page, id: string): Locator => page.locator(`.op-viewport [data-object-id="${id}"]`);
 const asked = (page: Page): Promise<Asked[]> => page.evaluate(() => window.__prints);
+const pdfsOpened = (page: Page): Promise<number> => page.evaluate(() => window.__pdfsOpened);
 
 /** Puts the stand-in where the browser's own Print is, before the app loads. */
 async function standInForPrint(page: Page): Promise<void> {
@@ -73,6 +76,13 @@ async function standInForPrint(page: Page): Promise<void> {
       window.__prints.push({ sheets: document.querySelectorAll('.op-print > .op-page').length });
       window.__printOpen = true;
     };
+    // PDF.js reads a PDF in a worker, and asks it to open one with a message of this name.
+    window.__pdfsOpened = 0;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...message: unknown[]) {
+      if ((message[0] as { action?: string } | null)?.action === 'GetDocRequest') window.__pdfsOpened++;
+      return Reflect.apply(post, this, message);
+    } as Worker['postMessage'];
     // Before the app listens, so that this hears it first.
     window.addEventListener('beforeprint', (event) => {
       if (window.__printOpen) event.stopImmediatePropagation();
@@ -292,6 +302,16 @@ test.describe('the Print window of the app’s own', () => {
     expect(await pressPrintKeyUnseen(page)).toBe(true);
   });
 
+  test('closes a menu that was left open when ⌘P opens it, and leaves none open behind it', async ({ page }) => {
+    await page.getByRole('button', { name: 'File' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Print…' })).toBeVisible();
+    await page.keyboard.press('Meta+p');
+    await expect(dialog(page)).toBeVisible();
+    await expect(page.locator('[role="menu"]:popover-open')).toHaveCount(0);
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('[role="menu"]:popover-open')).toHaveCount(0);
+  });
+
   test('is not opened by ⌘P while another screen is open, and the key is kept from the browser’s own Print all the same', async ({ page }) => {
     await page.getByRole('button', { name: 'File' }).click();
     await page.getByRole('menuitem', { name: 'Settings…' }).click();
@@ -366,6 +386,27 @@ test.describe('a lesson printed', () => {
     // Where it was prepared, to the point: its element is not shifted, as the one in view is.
     expect(await printed(page, 0, 'o2').evaluate((drawn) => drawn.style.transform)).toBe('');
     expect(await shown(page, 'o2').evaluate((drawn) => drawn.style.transform)).toContain('translate');
+  });
+
+  test('as prepared leaves the lesson in the window as class left it: what was moved, what a tap showed, and what there is to undo', async ({ page }) => {
+    await teach(page);
+    await dragInClass(page, 'o2');
+    await element(page, 'o5').click();
+    await expect(element(page, 'o6')).toBeVisible();
+    const moved = await element(page, 'o2').evaluate((drawn) => drawn.style.transform);
+    expect(moved).toContain('translate');
+    const before = { title: await page.title(), edited: await lessonState(page).allTextContents() };
+
+    await print(page);
+    await closeMacDialog(page);
+    await expect(block(page)).toHaveCount(0);
+    expect(await element(page, 'o2').evaluate((drawn) => drawn.style.transform)).toBe(moved);
+    await expect(element(page, 'o6')).toBeVisible();
+    expect({ title: await page.title(), edited: await lessonState(page).allTextContents() }).toEqual(before);
+    // The move is in the lesson still, to be reset or kept as the teacher chooses: it is there the next time it is taught.
+    await prep(page);
+    await teach(page);
+    expect(await element(page, 'o2').evaluate((drawn) => drawn.style.transform)).toBe(moved);
   });
 
   test('as prepared with hidden objects shown has them plainly, and not faint as they are while preparing', async ({ page }) => {
@@ -591,6 +632,39 @@ test.describe('lessons of other shapes and sizes', () => {
     const first = await printed(page, 0, 'o2').locator('img').getAttribute('src');
     expect(first).toMatch(/^blob:/);
     expect(await printed(page, 1, 'o15').locator('img').getAttribute('src')).toBe(first);
+  });
+
+  test('a PDF behind many pages is opened once for all the sheets, and not once a sheet', async ({ page }) => {
+    await importPdf(page, 'Twelve.pdf', buildPdf(Array.from({ length: 12 }, (_, index) => ({ width: 612, height: 792, text: `Slide ${index + 1}` }))));
+    await expect(counter(page)).toHaveText('1 / 12');
+    await expect(inView(page).locator('.op-background')).toBeVisible();
+    const opened = await pdfsOpened(page);
+    await print(page);
+    await expect(block(page).locator('img.op-background')).toHaveCount(12);
+    expect((await pdfsOpened(page)) - opened).toBe(1);
+  });
+
+  /** Whether the browser still holds what is at an address it made. */
+  const held = (page: Page, address: string): Promise<boolean> => page.evaluate((at) => fetch(at).then(() => true, () => false), address);
+
+  test('once the Mac’s window is closed, the picture kept of each PDF page is let go of', async ({ page }) => {
+    await importPdf(page, 'Two.pdf', buildPdf([{ width: 612, height: 792, text: 'One' }, { width: 612, height: 792, text: 'Two' }]));
+    await expect(counter(page)).toHaveText('1 / 2');
+    await print(page);
+    const background = (await block(page).locator('img.op-background').nth(1).getAttribute('src'))!;
+    expect(await held(page, background)).toBe(true);
+    await closeMacDialog(page);
+    expect(await held(page, background)).toBe(false);
+  });
+
+  test('once the Mac’s window is closed, the picture files read for the sheets are let go of, and the page in view keeps its own', async ({ page }) => {
+    await open(page, 'Pictures', await picturesLessonFile());
+    await print(page);
+    const picture = (await printed(page, 0, 'o2').locator('img').getAttribute('src'))!;
+    expect(await held(page, picture)).toBe(true);
+    await closeMacDialog(page);
+    expect(await held(page, picture)).toBe(false);
+    expect(await held(page, (await shown(page, 'o2').locator('img').getAttribute('src'))!)).toBe(true);
   });
 
   test('a lesson that is read-only prints as any other', async ({ page }) => {
