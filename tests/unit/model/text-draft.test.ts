@@ -163,6 +163,16 @@ describe('undoing in a draft', () => {
     expect(wordsBack(type(redone(back), '!'))).toEqual(['Heat!', 'Heat', '']);
   });
 
+  it('begins a new step with what is typed after an undo that leaves steps to undo, and after a redo', () => {
+    // Two steps, the second still open when it is undone.
+    const two = type(caretAt(type(startDraft(''), 'Heat rises'), 4), '!');
+    expect(wordsBack(two)).toEqual(['Heat! rises', 'Heat rises', '']);
+    // What is typed next is not part of the step that is left, though that step was typing too.
+    expect(wordsBack(type(undone(two), '?'))).toEqual(['Heat? rises', 'Heat rises', '']);
+    // Nor part of the step that a redo put back.
+    expect(wordsBack(type(redone(undone(two)), '?'))).toEqual(['Heat!? rises', 'Heat! rises', 'Heat rises', '']);
+  });
+
   it('remembers the selection it was last told of, whatever else has the keyboard since', () => {
     const draft = selected(type(startDraft(''), 'Heat rises'), 5, 10);
     expect(draft.selection).toEqual({ anchor: 5, focus: 10 });
