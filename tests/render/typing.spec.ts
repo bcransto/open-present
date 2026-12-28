@@ -10,10 +10,17 @@ import { boxes, clickPage, clipboardKey, editor, element, fitToText, lessonState
  * while a box is open, as against what is saved when it is left, which
  * `text-tool.spec.ts` holds.
  *
- * Every test here but those under "undoing in the box" was written against the app as it was before
- * the box being typed in was given a draft of its own (phase 3, stage 8-0), seen
- * to pass there, and passes unchanged after: they pin what typing was. The
- * keys that differ between a Mac and Linux are named once, below.
+ * Every test here but those under "undoing in the box" was written against
+ * the app as it was before the box being typed in was given a draft of its
+ * own (phase 3, stage 8-0), seen to pass there, and passes unchanged after:
+ * they pin what typing was. The keys that differ between a Mac and Linux are
+ * named once, below.
+ *
+ * Undo in the box was Chrome's own until then, and is the draft's since,
+ * by the app's keys, which are the same on Linux as on a Mac. On a Mac the
+ * tests of it passed before as well, all but the one that asks as Chrome's
+ * Edit menu does, since the draft groups typing into steps as Chrome was
+ * measured to.
  *
  * What no test here can do: press and hold a key for the Mac's accent
  * popup, dictate, or open the Mac's emoji picker. Each is stood in for by
@@ -623,6 +630,228 @@ test.describe('leaving a text box', () => {
     await saveToDisk(page);
     await expect(editor(page)).toHaveCount(0);
     await expect(lessonState(page)).toHaveCount(0);
+  });
+});
+
+test.describe('undoing in the box', () => {
+  /** The words in the box after each press of Undo, until a press changes nothing: the newest first. */
+  async function wordsBack(page: Page): Promise<string[]> {
+    const seen = [await typed(page)];
+    for (let presses = 0; presses < 12; presses++) {
+      await page.keyboard.press('Meta+z');
+      const now = await typed(page);
+      if (now === seen.at(-1)) break;
+      seen.push(now);
+    }
+    return seen;
+  }
+
+  /** Has the box told that Undo or Redo was asked for some other way than by the app's keys, as Chrome's Edit menu asks. */
+  const asked = (page: Page, what: 'historyUndo' | 'historyRedo'): Promise<boolean> =>
+    editor(page).evaluate((box, inputType) => box.dispatchEvent(new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true })), what);
+
+  test('takes back a run of typing, line breaks and all, in one step, and Redo puts it back', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('rises');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('');
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.press('Meta+Shift+z');
+    expect(await typed(page)).toBe('Heat\nrises');
+    expect(await selection(page)).toEqual([10, 10]);
+    await page.keyboard.type('!');
+    expect(await finish(page)).toBe('Heat\nrises!');
+  });
+
+  test('goes back to where the caret was moved, and to where deleting began, and takes a paste back by itself', async ({ context, page }) => {
+    await startBox(page, 'Heat');
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type(' rises');
+    await press(page, 'Backspace', 'Backspace');
+    await page.keyboard.type('ng');
+    await copyWords(context, page, ' up');
+    await clipboardKey(page, 'v');
+    await page.keyboard.type('!');
+    expect(await wordsBack(page)).toEqual(['Heat risng up!', 'Heat risng up', 'Heat risng', 'Heat rises', 'Heat', '']);
+  });
+
+  test('puts back what was selected before it was typed over, and Redo leaves the caret after what was typed', async ({ page }) => {
+    await startBox(page, 'Heat rises');
+    await press(page, 'Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft');
+    await page.keyboard.type('up');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('Heat rises');
+    expect(await selection(page)).toEqual([10, 5]);
+    await page.keyboard.press('Meta+Shift+z');
+    expect(await typed(page)).toBe('Heat up');
+    expect(await selection(page)).toEqual([7, 7]);
+  });
+
+  test('goes back to a box whose last line is empty, and typing then goes on that line as it did', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await page.keyboard.press('Enter');
+    const twoLines = (await editor(page).boundingBox())!.height;
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type('rises');
+    await page.keyboard.press('Meta+z');
+    expect((await editor(page).boundingBox())!.height).toBeCloseTo(twoLines, 0);
+    expect(await selection(page)).toEqual([5, 5]);
+    await page.keyboard.type('falls');
+    expect(await typed(page)).toBe('Heat\nfalls');
+    expect((await editor(page).boundingBox())!.height).toBeCloseTo(twoLines, 0);
+    expect(await finish(page)).toBe('Heat\nfalls');
+  });
+
+  test('goes back through a box emptied by deleting, and an emptied box is typed in as an empty one is', async ({ page }) => {
+    await startBox(page, 'x');
+    const oneLine = (await editor(page).boundingBox())!.height;
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('y');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('x');
+    await page.keyboard.press('Meta+z');
+    expect((await typed(page)).trim()).toBe('');
+    expect((await editor(page).boundingBox())!.height).toBeCloseTo(oneLine, 0);
+    await page.keyboard.type('z');
+    expect(await typed(page)).toBe('z');
+    await press(page, 'Meta+z', 'Meta+Shift+z', 'Meta+Shift+z');
+    expect(await finish(page)).toBe('z');
+  });
+
+  test('goes back to where a click moved the caret, when what came next came with no key, as a face from the picker does', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await page.mouse.click(...(await pointAtCharacter(page, 2)));
+    await page.keyboard.insertText('🙂');
+    expect(await typed(page)).toBe('He🙂at');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('Heat');
+    expect(await selection(page)).toEqual([2, 2]);
+  });
+
+  test('in a box opened by a click on its words goes back to the words and the caret as the click left them', async ({ page }) => {
+    await open(page, text('o1', {}));
+    await page.keyboard.press('t');
+    await wordsOf(element(page, 'o1')).click();
+    await expect(editor(page)).toBeFocused();
+    const [clicked] = (await selection(page))!;
+    expect(clicked).toBeLessThan(14);
+    await page.keyboard.type('abc');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('Kinetic energy');
+    expect(await selection(page)).toEqual([clicked, clicked]);
+  });
+
+  test('begins a new step where the caret was clicked away and clicked back to where it was', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await page.mouse.click(...(await pointAtCharacter(page, 1)));
+    await page.mouse.click(...(await pointAtCharacter(page, 3, 0.9)));
+    expect(await selection(page)).toEqual([4, 4]);
+    await page.keyboard.type(' rises');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('Heat');
+  });
+
+  test('goes back to where a click moved the caret, when a composing keyboard began there with no key told of', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await page.mouse.click(...(await pointAtCharacter(page, 2)));
+    const chrome = await page.context().newCDPSession(page);
+    await chrome.send('Input.imeSetComposition', { text: 'ka', selectionStart: 2, selectionEnd: 2 });
+    await chrome.send('Input.insertText', { text: 'か' });
+    expect(await typed(page)).toBe('Heかat');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('Heat');
+    expect(await selection(page)).toEqual([2, 2]);
+  });
+
+  test('leaves nothing to redo once something else is typed', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await page.keyboard.press('Meta+z');
+    await page.keyboard.type('Cold');
+    await page.keyboard.press('Meta+Shift+z');
+    expect(await typed(page)).toBe('Cold');
+  });
+
+  test('goes back no further than the words the box was opened with, and leaves the lesson alone', async ({ page }) => {
+    await open(page, text('o1', {}), text('o2', { y: 300, text: 'Potential energy' }));
+    await wordsOf(element(page, 'o2')).dblclick();
+    await page.keyboard.press(MAC ? 'Meta+ArrowDown' : 'Control+End');
+    await page.keyboard.type('!');
+    await page.keyboard.press('Escape');
+    await wordsOf(element(page, 'o1')).dblclick();
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type('?');
+    await press(page, 'Meta+z', 'Meta+z', 'Meta+z');
+    expect(await typed(page)).toBe('Kinetic energy');
+    await expect(element(page, 'o2')).toHaveText('Potential energy!');
+    // Left as it was opened, the box is no change to the lesson.
+    await page.keyboard.press('Escape');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Edit Text/);
+    await undoButton(page).click();
+    await expect(element(page, 'o2')).toHaveText('Potential energy');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('still works after the whole box’s formatting is changed, which is no step of its own', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await page.getByRole('region', { name: 'Text' }).getByRole('button', { name: 'Bold', exact: true }).click();
+    await page.keyboard.type(' rises');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('');
+    await expect(editor(page)).toHaveCSS('font-weight', '700');
+    await page.keyboard.press('Meta+Shift+z');
+    expect(await finish(page)).toBe('Heat rises');
+  });
+
+  test('what is saved on leaving is what Undo and Redo left in the box', async ({ page }) => {
+    await open(page, text('o1', {}));
+    await wordsOf(element(page, 'o1')).dblclick();
+    await page.keyboard.press(MAC ? 'Meta+ArrowDown' : 'Control+End');
+    await page.keyboard.type(' is');
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type(' motion');
+    await page.keyboard.press('Meta+z');
+    await clickPage(page, 400, 600);
+    await expect(element(page, 'o1')).toHaveText('Kinetic energy is');
+    await undoButton(page).click();
+    await expect(element(page, 'o1')).toHaveText('Kinetic energy');
+  });
+
+  test('in the size field, of what was typed in the field, is the field’s own and leaves the box alone', async ({ page }) => {
+    await startBox(page, 'Heat');
+    const size = page.getByLabel('Size', { exact: true });
+    await size.click();
+    await size.press('ControlOrMeta+a');
+    await page.keyboard.type('36');
+    await expect(size).toHaveValue('36');
+    // The browser's own keys for it, which are the field's: Command on a Mac, Control on Linux.
+    await size.press('ControlOrMeta+z');
+    await expect(size).not.toHaveValue('36');
+    expect(await typed(page)).toBe('Heat');
+    await expect(editor(page)).toHaveCount(1);
+  });
+
+  test('asked for by the browser’s own Undo and Redo, as its Edit menu asks, is the box’s too', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type(' rises');
+    // False says the box took the asking for itself, and kept the browser from answering it.
+    expect(await asked(page, 'historyUndo')).toBe(false);
+    expect(await typed(page)).toBe('Heat');
+    expect(await selection(page)).toEqual([4, 4]);
+    expect(await asked(page, 'historyRedo')).toBe(false);
+    expect(await typed(page)).toBe('Heat rises');
+    // And the keys go on from there, by the same steps.
+    expect(await wordsBack(page)).toEqual(['Heat rises', 'Heat', '']);
+  });
+
+  test('takes back what a composing keyboard committed with the typing before it, and what was typed after by itself', async ({ page }) => {
+    await startBox(page, 'ab');
+    const chrome = await page.context().newCDPSession(page);
+    await chrome.send('Input.imeSetComposition', { text: 'ka', selectionStart: 2, selectionEnd: 2 });
+    await chrome.send('Input.insertText', { text: 'か' });
+    await page.keyboard.type('cd');
+    expect(await wordsBack(page)).toEqual(['abかcd', 'abか', '']);
   });
 });
 

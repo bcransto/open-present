@@ -141,6 +141,13 @@ types in that box, whether or not another is being typed in, and so does a doubl
 Select tool. A box opened by a double-click is finished by `Esc` or a click outside it, which does
 nothing else, and Select stays in hand.
 
+While a box is being typed in, `⌘Z` and `⇧⌘Z` are the box's: they take back and put back what was
+typed in it since it was opened, and nothing else in the lesson. A run of typing is one step,
+however long. A new step begins when the caret is moved, when deleting follows typing, and with
+each paste, cut or drop. Undo puts the caret or the selection back where it was before the step.
+It goes back no further than the words the box was opened with. Once the box is finished, all
+that was typed in it is one step of the lesson's own Undo.
+
 To make a box wider or narrower, drag the handle at either side or type a width: see Resizing. For
 a label that should be only as wide as its words, tick **Fit width to text** in the Arrange
 controls. The box then hugs its words: it grows and shrinks as they are changed, and wraps only at
@@ -1363,9 +1370,11 @@ else. Tooltips and menus read their key names from it, and a test checks that th
 it. A few keys are not shortcuts of the window, and are read where they are used: Enter in a
 number or name field, which applies what was typed (`src/ui/fields.ts`), as a press on the page does
 before it does anything else (`leaveField` in `src/ui/session.svelte.ts`); Esc in a name field of
-the library panel, which gives the name up (`src/ui/LibraryPanel.svelte`); and Esc, Enter and
+the library panel, which gives the name up (`src/ui/LibraryPanel.svelte`); Esc, Enter and
 Shift while something is being dragged or drawn, which belong to that gesture
-(`src/tools/follow.ts`). A menu or a screen that is open is closed with Esc by the browser itself.
+(`src/tools/follow.ts`); and `⌘Z` and `⇧⌘Z` while the keyboard is in a text box being typed in,
+which are that box's own Undo and Redo (`src/view/text-box-editor.ts`), as the keymap says where
+it leaves them to it. A menu or a screen that is open is closed with Esc by the browser itself.
 
 ## The lesson file
 
@@ -1666,6 +1675,27 @@ after Esc, and must leave it alone once another tool or page has settled it. A g
 when Option is pressed or let go, which can happen with the pointer still. It goes by what it was
 last told, not by the events it is handed, so a move that is repeated while the page scrolls under
 it cannot bring back a key that has since been let go.
+
+A text box while it is typed in is in two places. The browser does the typing, in an element that
+takes plain text only (`src/view/text-box-editor.ts`): the caret, the keys, a paste, a drop, a
+keyboard that composes its characters. Beside it the app keeps a draft of the box
+(`src/model/text-draft.ts`), with no screen: the words, what is selected in them as two places
+counted in UTF-16 units, and the steps of the box's own Undo. A draft is a value, and its words
+change in one way, `replaced`, a span of them taken out and others put in. After each thing the
+browser does to the box, the editor reads the box's words and hands them to `followed`, which finds
+the one such change that was made (`changeBetween`, placed by where the caret was left) and makes it
+to the draft; while characters are being composed it waits until they are committed. The selection
+is told to the draft (`selected`) before each key, press and change in the box acts. What kind of
+change one was is `editKindOf`, from the browser's name for it, and whether it is a step of its own
+to undo is one rule, `joins`, which is Chrome's own grouping as it was measured before the draft
+took Undo over. Undo and Redo in the box are the draft's (`undone`, `redone`): the editor keeps
+the browser's own from the box, by the keys and when the browser asks by its Edit menu, and draws
+the draft's step back into the element with the selection the step holds. Nothing reaches the
+lesson until the box is left: then the editor follows the box once more, so that what is kept is
+what the box holds whatever it was told of, and the words go to `editText` or `addText` as one
+step. The draft is where anything more that is kept about the words while they are typed belongs,
+beside them in a `DraftMoment`, so that `replaced` moves it with the words and Undo takes it back
+with them.
 
 Which tool is in hand once something has been made is said in one place, `toolAfterMaking` in
 `src/tools/types.ts`: the same one. A tool never picks the next one. It tells the window what it has
@@ -3170,13 +3200,16 @@ Step 14 is the check, and is worth making again after anything in Cloudflare is 
   the words in the box and where the caret is: letters, Enter, the keys that delete, arrows with Shift,
   a click, a double-click, a third click and a drag, copy, cut and paste of plain and formatted words,
   a drop, faces and flags, a box that wraps, one that hugs its words, a turned one and one zoomed in,
-  the whole box's formatting changed part-way, and what leaving the box keeps. A keyboard that composes
+  the whole box's formatting changed part-way, what leaving the box keeps, and the box's own Undo
+  and Redo: what is one step, where the caret is put back, and that the lesson is left alone. A keyboard that composes
   its characters is stood in for by Chrome's own way in for one, as is the accent chosen for a held
   key, and a face from the Mac's picker by text put in whole. So they do not prove the Mac's part of
   any of those, from the key to the text arriving, nor dictation: those are tried by hand. The keys
   that go by words are the Mac's on a Mac and Linux's on Linux, and the one test of a key Chrome has on
   a Mac alone is skipped elsewhere. A click with Shift held is not tried: a test's click does not
-  stretch a selection as a hand's does. One test holds a fault as it is, and says so.
+  stretch a selection as a hand's does. One test holds a fault as it is, and says so. The rules of
+  the draft that the box is followed by are held by unit tests, `tests/unit/model/text-draft.test.ts`,
+  with seeded runs of random changes.
 - **Polygon tests**, in `polygons.spec.ts`, draw polygons both ways with the mouse, and work on one
   as on a rectangle. They hold a polygon being drawn corner by corner to the rules a gesture
   keeps: what is shown is what is saved, `Esc` drops it, so does a change of tool, mode, page or
