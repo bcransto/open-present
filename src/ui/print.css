@@ -27,9 +27,20 @@
 
 @media print {
   /* Nothing of the window is printed: not the page area, with its zoom, its
-     handles and its cover, nor a panel, nor a screen that is open over them. */
-  #app,
-  dialog {
+     handles and its cover, nor a panel, nor a screen that is open over them.
+
+     The window is kept laid out, unseen and out of the sheets' way, and not
+     taken out of the layout: taken out, the page area forgets where it was
+     scrolled to, and is at its top left corner when the Print window closes. */
+  #app {
+    position: fixed;
+    inset: 0;
+    visibility: hidden;
+  }
+
+  /* What is open over the window is not something scrolled, and a menu has a tick that shows of itself. */
+  dialog,
+  [popover] {
     display: none;
   }
 

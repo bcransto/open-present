@@ -725,6 +725,35 @@ test.describe('the window, while a lesson is printed', () => {
     await expect(sheets(page).nth(0).locator('.op-text')).toHaveText('Half typed');
   });
 
+  test('is where it was scrolled to once the Mac’s window is closed: zoomed in while preparing, and down a tall page while teaching', async ({ page }) => {
+    await open(page, 'All Objects', await allObjectsLessonFile());
+    const area = page.locator('.op-viewport');
+    /** Where the page area is scrolled to. */
+    const at = (): Promise<[number, number]> => area.evaluate((scrolled) => [scrolled.scrollLeft, scrolled.scrollTop]);
+    /** Prints, with the page laid out for the printer for as long as the Mac's window is open, as Chrome lays it out. */
+    const printAndClose = async (): Promise<void> => {
+      await print(page);
+      await page.emulateMedia({ media: 'print' });
+      await expect(page.locator('#app')).toBeHidden();
+      await page.emulateMedia({ media: 'screen' });
+      await closeMacDialog(page);
+    };
+
+    for (let times = 0; times < 3; times++) await page.keyboard.press('Meta+Alt+Equal');
+    await area.evaluate((scrolled) => scrolled.scrollTo(240, 310));
+    const zoomed = await at();
+    expect(zoomed).toEqual([240, 310]);
+    await printAndClose();
+    expect(await at()).toEqual(zoomed);
+
+    await teach(page);
+    await area.evaluate((scrolled) => scrolled.scrollTo(0, 150));
+    const down = await at();
+    expect(down).toEqual([0, 150]);
+    await printAndClose();
+    expect(await at()).toEqual(down);
+  });
+
   test('printed again with the first never said to be closed, as Chrome never leaves it, starts afresh and is not stuck', async ({ page }) => {
     await print(page);
     await print(page);
