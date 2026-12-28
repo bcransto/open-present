@@ -1,0 +1,30 @@
+page p1, 612 x 792 points, prep
+o1  order 0  opacity 1  box 60 40 63.28 35
+    words "Taps"  box 60 40 63.28 35  rgb(28, 37, 48)  28px 700 normal left
+o2  order 1  opacity 1  box 60 110 150 44
+    rect  box 60 110 150 44  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Show"  box 60 110 150 44  rgb(28, 37, 48)  14px 500 normal center
+o3  order 2  opacity 0.4  box 240 120 200 22.5
+    words "Shown by a tap"  box 240 120 200 22.5  rgb(28, 37, 48)  18px 400 normal left
+o4  order 3  opacity 1  box 60 180 150 44
+    rect  box 60 180 150 44  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Page 2"  box 60 180 150 44  rgb(28, 37, 48)  14px 500 normal center
+o5  order 4  opacity 1  box 240 180 150 44
+    ellipse  box 240 180 150 44  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Next"  box 240 180 150 44  rgb(28, 37, 48)  14px 500 normal center
+o6  order 5  opacity 1  box 420 180 150 44
+    rect  box 420 180 150 44  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Last"  box 420 180 150 44  rgb(28, 37, 48)  14px 500 normal center
+o7  order 6  opacity 1  box 60 250 150 100
+    polygon  box 60 250 150 100  fill rgb(253, 240, 196)  stroke rgb(192, 57, 43)  2px  corners 0,50 75,0 150,50 75,100
+o8  order 7  opacity 1  box 240 290 200 22.5
+    words "A web link"  box 240 290 200 22.5  rgb(28, 37, 48)  18px 400 normal left
+o9  order 8  opacity 1  box 60 400 150 44
+    rect  box 60 400 150 44  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "First"  box 60 400 150 44  rgb(28, 37, 48)  14px 500 normal center
+o10  order 9  opacity 1  box 240 400 150 44
+    rect  box 240 400 150 44  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Gone"  box 240 400 150 44  rgb(28, 37, 48)  14px 500 normal center
+o11  order 10  opacity 1  box 420 400 150 44
+    rect  box 420 400 150 44  fill rgb(214, 236, 243)  stroke rgb(11, 110, 143)  1.5px
+    words "Both"  box 420 400 150 44  rgb(28, 37, 48)  14px 500 normal center
