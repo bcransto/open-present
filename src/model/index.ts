@@ -167,3 +167,5 @@ export type { ObjectPatch } from './commands';
 /** Everything a person can do to a lesson: `edit.addText(…)`, `edit.alignObjects(…)` and so on. */
 export * as edit from './edit';
 export type { CopiedFrom, Rubbed } from './edit';
+export { PRINTED_AS_USUAL, sheetsToPrint } from './print';
+export type { PrintChoices, PrintedFrom, PrintedSheet } from './print';
