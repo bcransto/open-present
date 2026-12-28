@@ -22,7 +22,14 @@ export class TextBoxEditor {
   readonly #pageWidth: number;
   #look: TextBoxLook;
   #draft: TextDraft;
-  /** True while a keyboard that composes its characters is part-way through some. The box is the browser's alone until it has done. */
+  /**
+   * True while a keyboard that composes its characters is part-way through
+   * some. The box is the browser's alone until it has done. It is as the
+   * browser last said: at the start and the end of a composition, and with
+   * every change it makes to the box, which says whether it is part of
+   * one. So a composition whose end was never told of is over, here, at
+   * the next change that is not part of it.
+   */
   #composing = false;
   /** The kind of change the browser has said it is about to make to the box, until it has made it. */
   #coming: EditKind | null = null;
@@ -112,10 +119,11 @@ export class TextBoxEditor {
   #onBeforeInput = (event: InputEvent): void => {
     if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
       event.preventDefault();
-      this.#show(event.inputType === 'historyUndo' ? undone(this.#draft) : redone(this.#draft));
+      // A keyboard part-way through composing has the box to itself: drawn again under it, the box would lose what is being composed.
+      if (!this.#composing) this.#show(event.inputType === 'historyUndo' ? undone(this.#draft) : redone(this.#draft));
       return;
     }
-    if (this.#isComposing(event)) return;
+    if (this.#hearsComposing(event)) return;
     this.#noteSelection();
     this.#coming = editKindOf(event.inputType);
   };
@@ -127,7 +135,7 @@ export class TextBoxEditor {
    * deleted word. A change it never named beforehand is a step by itself.
    */
   #onInput = (event: Event): void => {
-    if (this.#isComposing(event as InputEvent)) return;
+    if (this.#hearsComposing(event as InputEvent)) return;
     this.#follow(this.#coming ?? 'other');
     this.#coming = null;
   };
@@ -149,7 +157,7 @@ export class TextBoxEditor {
    * because the browser's own Undo knows nothing of the draft.
    */
   #onKeyDown = (event: KeyboardEvent): void => {
-    const composing = this.#isComposing(event);
+    const composing = this.#composing || event.isComposing;
     if (!composing) this.#noteSelection();
     if (event.key.toLowerCase() !== 'z' || !event.metaKey || event.ctrlKey || event.altKey) return;
     event.preventDefault();
@@ -162,8 +170,10 @@ export class TextBoxEditor {
     if (!this.#composing) this.#noteSelection();
   };
 
-  #isComposing(event: { isComposing: boolean }): boolean {
-    return this.#composing || event.isComposing;
+  /** Takes the browser's word, given with a change to the box, for whether a composition is under way, and says what it was. */
+  #hearsComposing(change: InputEvent): boolean {
+    this.#composing = change.isComposing;
+    return this.#composing;
   }
 
   /** The words the box holds, as they would be read for saving before they are tidied. */

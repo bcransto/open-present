@@ -851,6 +851,37 @@ test.describe('undoing in the box', () => {
     expect(await wordsBack(page)).toEqual(['Heat rises', 'Heat', '']);
   });
 
+  test('asked for as the Edit menu asks while a composition is open, does nothing, and the box is followed as before once it is committed', async ({ page }) => {
+    await startBox(page, 'First.');
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type(' Second');
+    const chrome = await page.context().newCDPSession(page);
+    await chrome.send('Input.imeSetComposition', { text: 'ka', selectionStart: 2, selectionEnd: 2 });
+    // Kept from the browser, and not answered: the box is the composing keyboard's until it has done.
+    expect(await asked(page, 'historyUndo')).toBe(false);
+    expect(await asked(page, 'historyRedo')).toBe(false);
+    expect(await typed(page)).toBe('First. Secondka');
+    await chrome.send('Input.insertText', { text: 'か' });
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type(' A new paragraph.');
+    expect(await asked(page, 'historyUndo')).toBe(false);
+    expect(await typed(page)).toBe('First. Secondか');
+    expect(await asked(page, 'historyRedo')).toBe(false);
+    expect(await asked(page, 'historyRedo')).toBe(false);
+    expect(await typed(page)).toBe('First. Secondか A new paragraph.');
+    expect(await finish(page)).toBe('First. Secondか A new paragraph.');
+  });
+
+  test('goes on by the same steps after a composition that the browser never said was over', async ({ page }) => {
+    await startBox(page, 'Heat');
+    // A composition begun and never ended, as far as the box is told.
+    await editor(page).evaluate((box) => box.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
+    await page.keyboard.type(' rises');
+    await press(page, 'ArrowLeft', 'ArrowRight');
+    await page.keyboard.type('!');
+    expect(await wordsBack(page)).toEqual(['Heat rises!', 'Heat rises', '']);
+  });
+
   test('takes back what a composing keyboard committed with the typing before it, and what was typed after by itself', async ({ page }) => {
     await startBox(page, 'ab');
     const chrome = await page.context().newCDPSession(page);
