@@ -110,6 +110,13 @@ export async function importPdf(page: Page, name: string, bytes: Uint8Array): Pr
   await page.locator('input[type="file"][aria-label="PDF to start a new lesson from"]').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
 }
 
+/**
+ * Presses the key the browser copies, cuts or pastes with: Command on a Mac,
+ * Control on the Linux machines that also run these tests. The app does not
+ * look at the key. It acts on the clipboard event the browser raises for it.
+ */
+export const clipboardKey = (page: Page, key: 'c' | 'x' | 'v'): Promise<void> => page.keyboard.press(`ControlOrMeta+${key}`);
+
 export const undoButton = (page: Page): Locator => page.getByRole('button', { name: 'Undo' });
 export const redoButton = (page: Page): Locator => page.getByRole('button', { name: 'Redo' });
 

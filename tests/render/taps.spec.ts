@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { readLessonFile, writeLessonFile } from '../../src/format';
 import { tapsLessonFile } from '../helpers/taps';
 import { fakeDisk, readDiskFile } from './helpers/disk';
-import { counter, element, layers, openLessonFile, prep, selectedIds, tapChoice, teach, undoButton, whenTapped, wordsOf } from './helpers/page';
+import { clipboardKey, counter, element, layers, openLessonFile, prep, selectedIds, tapChoice, teach, undoButton, whenTapped, wordsOf } from './helpers/page';
 
 /**
  * An object that goes to a page or opens a web link when it is tapped while
@@ -357,11 +357,11 @@ test.describe('the Action panel', () => {
 test.describe('a jump to a chosen page, as the lesson changes', () => {
   test('says so in the panel when it is moved to the page it goes to, where a tap does nothing', async ({ page }) => {
     await select(page, 'o4');
-    await page.keyboard.press('Meta+x');
+    await clipboardKey(page, 'x');
     await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText('2 / 2');
-    await page.keyboard.press('Meta+v');
+    await clipboardKey(page, 'v');
 
     await expect(tapChoice(page)).toHaveValue('jump');
     await expect(goTo(page).locator('option:checked')).toHaveText('This page');
@@ -393,8 +393,8 @@ test.describe('a jump to a chosen page, as the lesson changes', () => {
 
   test('is kept by a copy pasted into the same lesson, and by a duplicate', async ({ page }) => {
     await select(page, 'o4');
-    await page.keyboard.press('Meta+c');
-    await page.keyboard.press('Meta+v');
+    await clipboardKey(page, 'c');
+    await clipboardKey(page, 'v');
     await page.keyboard.press('Meta+d');
     // The lesson was opened from a file, so Save writes straight back to it.
     await page.keyboard.press('Meta+s');

@@ -4,7 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import { CLIP_TYPE, clipOf, readLessonFile, serializeClip, writeLessonFile } from '../../src/format';
 import type { AssetMap, Lesson, LessonObject, ShapeObject, TextObject } from '../../src/format';
 import { fakeDisk, readDiskFile, writeDiskFile, setDisk } from './helpers/disk';
-import { clickAt, counter, dragOnPage, element, lessonName, openLessonFile, selectedIds, selectRows, teach, undoButton } from './helpers/page';
+import { clickAt, clipboardKey, counter, dragOnPage, element, lessonName, openLessonFile, selectedIds, selectRows, teach, undoButton } from './helpers/page';
 
 /** No files: none of the objects these tests copy needs one. */
 const noFiles: AssetMap = new Map();
@@ -51,13 +51,6 @@ function clipLesson(): Lesson {
     ],
   };
 }
-
-/**
- * Presses the key the browser copies, cuts or pastes with: Command on a Mac,
- * Control on the Linux machines that also run these tests. The app does not
- * look at the key. It acts on the clipboard event the browser raises for it.
- */
-const clipboardKey = (page: Page, key: 'c' | 'x' | 'v'): Promise<void> => page.keyboard.press(`ControlOrMeta+${key}`);
 
 const objects = (page: Page): Locator => page.locator('.op-object');
 const notice = (page: Page): Locator => page.getByRole('alert');
