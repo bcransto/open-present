@@ -31,8 +31,9 @@
   });
 </script>
 
-<!-- A picture of an item, small. It is for looking at: a press goes to whatever holds it. -->
-<div class="picture" aria-hidden="true" style:width="{page.size[0] * scale}px" style:height="{page.size[1] * scale}px">
+<!-- A picture of an item, small. It is for looking at: a press goes to whatever holds it. It is of the item's
+     page and no more: what hangs off the page is cut at its edge, as while teaching, by the same rule. -->
+<div class="picture op-cut-at-edge" aria-hidden="true" style:width="{page.size[0] * scale}px" style:height="{page.size[1] * scale}px">
   <div
     class="surface"
     bind:this={surface}
@@ -47,8 +48,6 @@
   .picture {
     position: relative;
     flex: none;
-    /* The picture is of the item's page and no more: what hangs off the page is cut at its edge, as while teaching. */
-    overflow: hidden;
     pointer-events: none;
   }
 

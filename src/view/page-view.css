@@ -51,8 +51,10 @@
     0 2px 8px rgb(0 0 0 / 14%);
 }
 
-/* While teaching, nothing beyond the edge of the page is seen or pressed. */
-.op-viewport[data-mode='teach'] .op-page {
+/* The cut at a page's edge: nothing beyond it is seen or pressed. A page is
+   cut so while teaching, and so is a picture of a library item. This is the
+   one rule for it, and whatever shows a page that way marks it with this. */
+.op-cut-at-edge {
   overflow: hidden;
 }
 

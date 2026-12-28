@@ -78,7 +78,8 @@ const NOTHING: PageViewState = {
  *
  * While a lesson is prepared an object shows whole, on the page and off it,
  * and the page can be zoomed. While teaching the page is fitted and the sheet
- * cuts off what is beyond its edge, where nothing is seen or pressed.
+ * cuts off what is beyond its edge, where nothing is seen or pressed: it is
+ * marked `op-cut-at-edge`, which page-view.css gives the one rule for.
  *
  * However the page is zoomed or scrolled, a point on screen is the same point
  * of the page by one rule, `sheetPoint`: by where the sheet is on screen and
@@ -221,6 +222,7 @@ export class PageView {
     this.sheet.dataset.pageId = page.id;
     this.viewport.dataset.tool = state.tool;
     this.viewport.dataset.mode = state.teaching ? 'teach' : 'prep';
+    this.sheet.classList.toggle('op-cut-at-edge', state.teaching);
     this.#layout(keep);
     // Only if that is what the page was laid out to keep: a zoom about a point that changed no zoom kept nothing.
     this.#pinned = about && keep === about ? { kept: about, scrolled: [this.viewport.scrollLeft, this.viewport.scrollTop], isThere: this.#isAt(keep) } : null;
