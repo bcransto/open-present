@@ -90,9 +90,8 @@ export class TextBoxEditor {
 
   /** The text as typed, tidied, and the box's width in points. */
   read(): { text: string; width: number } {
-    // Whatever the box holds now is what is kept, told of or not: characters still being composed are in it, and in no draft yet.
-    this.#follow('other');
-    const text = cleanText(this.#draft.words);
+    // Whatever the box holds now is what is kept: characters still being composed are in it, and in no draft yet.
+    const text = cleanText(this.#caughtUp().words);
     // Measured as the saved box will be, so the two always agree.
     const { width } = this.#ruler.measure(this.#look, text, this.#pageWidth);
     return { text, width: hugWidth(width) };
@@ -120,7 +119,7 @@ export class TextBoxEditor {
     if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
       event.preventDefault();
       // A keyboard part-way through composing has the box to itself: drawn again under it, the box would lose what is being composed.
-      if (!this.#composing) this.#show(event.inputType === 'historyUndo' ? undone(this.#draft) : redone(this.#draft));
+      if (!this.#composing) this.#show(event.inputType === 'historyUndo' ? undone(this.#caughtUp()) : redone(this.#caughtUp()));
       return;
     }
     if (this.#hearsComposing(event)) return;
@@ -163,7 +162,7 @@ export class TextBoxEditor {
     event.preventDefault();
     // A keyboard part-way through composing has the box to itself.
     if (composing) return;
-    this.#show(event.shiftKey ? redone(this.#draft) : undone(this.#draft));
+    this.#show(event.shiftKey ? redone(this.#caughtUp()) : undone(this.#caughtUp()));
   };
 
   #onPointerDown = (): void => {
@@ -184,6 +183,20 @@ export class TextBoxEditor {
   /** Brings the draft up to the box, after the browser has changed it: its words and what is selected, as one change. */
   #follow(kind: EditKind): void {
     this.#draft = followed(this.#draft, this.#words(), this.#selection() ?? this.#draft.selection, kind);
+  }
+
+  /**
+   * The draft, brought up to what the box holds now. The box can be changed
+   * with no word of it reaching here: by a script, by something added to
+   * the browser, by a keyboard still composing. So the draft is asked for
+   * here at the two moments it must not know less than the box: before a
+   * step of it is drawn into the box, which would wipe out what it had not
+   * heard of, and before the words are read to be saved. Such a change is
+   * a step by itself.
+   */
+  #caughtUp(): TextDraft {
+    this.#follow('other');
+    return this.#draft;
   }
 
   /** Tells the draft what is selected in the box, if the selection is in it. Elsewhere, the draft keeps the last it was told. */

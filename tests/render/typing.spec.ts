@@ -892,6 +892,62 @@ test.describe('undoing in the box', () => {
   });
 });
 
+test.describe('a box changed without the box being told, as a script or an extension of the browser changes one', () => {
+  /** Changes the words in the box from outside, with no word to the box that they changed: a letter put in, or one taken out. */
+  const changedUnseen = (page: Page, where: number, takeOut: boolean): Promise<void> =>
+    editor(page).evaluate(
+      (box, [at, out]) => {
+        const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        const nodes: Text[] = [];
+        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) nodes.push(node);
+        const node = nodes[at % Math.max(nodes.length, 1)];
+        if (!node) box.append('Q');
+        else if (out && node.length > 0) node.deleteData(at % node.length, 1);
+        else node.insertData(at % (node.length + 1), 'Q');
+      },
+      [where, takeOut] as const,
+    );
+
+  test('keeps the change through Undo and Redo, as a step of its own', async ({ page }) => {
+    await startBox(page, 'Heat');
+    await editor(page).evaluate((box) => (box.firstChild as Text).appendData(' rises'));
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('Heat');
+    await page.keyboard.press('Meta+Shift+z');
+    expect(await typed(page)).toBe('Heat rises');
+    await page.keyboard.press('Meta+z');
+    await page.keyboard.press('Meta+z');
+    expect(await typed(page)).toBe('');
+    await page.keyboard.press('Meta+Shift+z');
+    await page.keyboard.press('Meta+Shift+z');
+    expect(await finish(page)).toBe('Heat rises');
+  });
+
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    test(`at any point among typing, keeps every word through Undo and Redo, and saves what the box shows (seed ${seed})`, async ({ page }) => {
+      let state = seed;
+      const next = (below: number): number => (state = (state * 48271) % 2147483647) % below;
+      await startBox(page);
+      for (let step = 0; step < 30; step++) {
+        const what = next(8);
+        if (what < 2) await page.keyboard.type('abcdefgh'.slice(next(4), 5 + next(3)));
+        else if (what === 2) await page.keyboard.press('Enter');
+        else if (what === 3) await page.keyboard.press('Backspace');
+        else if (what === 4) await press(page, ...Array.from({ length: 1 + next(3) }, () => 'ArrowLeft'));
+        else await changedUnseen(page, next(1000), what === 5);
+        const words = await typed(page);
+        // Undo draws the box from the draft, and Redo draws it again. Neither may know less than the box held.
+        await page.keyboard.press('Meta+z');
+        await page.keyboard.press('Meta+Shift+z');
+        expect(await typed(page), `seed ${seed}, step ${step}`).toBe(words);
+      }
+      await editor(page).evaluate((box) => box.append('Z'));
+      const words = await typed(page);
+      expect(await finish(page)).toBe(words);
+    });
+  }
+});
+
 test.describe('while teaching', () => {
   test('no text box is typed in: the Text tool’s key does nothing, and a double-click on words opens nothing', async ({ page }) => {
     await open(page, text('o1', {}));
