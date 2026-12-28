@@ -132,8 +132,11 @@ export class PdfBackground {
     picture.className = 'op-background';
     picture.alt = '';
     const address = URL.createObjectURL(packed);
-    picture.src = address;
-    await picture.decode().catch(() => {});
+    // Read, and not unpacked: unpacked here, forty of them hold more than the canvases did. The printer unpacks each as it comes to it.
+    await new Promise((done) => {
+      picture.onload = picture.onerror = done;
+      picture.src = address;
+    });
     // Another background was asked for meanwhile, and this one is no longer wanted.
     if (this.#canvas !== canvas) return URL.revokeObjectURL(address);
     canvas.replaceWith(picture);
