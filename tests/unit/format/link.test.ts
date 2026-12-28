@@ -18,6 +18,9 @@ describe('a web address a lesson may hold', () => {
     ['a script', 'javascript:alert(1)'],
     ['a script in capitals', 'JavaScript:alert(1)'],
     ['a script after a space', ' javascript:alert(1)'],
+    // It has a host, as a web address has, and is still a script: the scheme is what is asked, not the shape.
+    ['a script written with a host', 'javascript://example.com/%0Aalert(1)'],
+    ['data written with a host', 'data://example.com/text/html,hello'],
     ['a script broken by a tab, which a browser reads through', 'java\tscript:alert(1)'],
     ['a script broken by a line break', 'java\nscript:alert(1)'],
     ['data', 'data:text/html,<script>alert(1)</script>'],
