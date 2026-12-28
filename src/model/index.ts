@@ -169,3 +169,5 @@ export * as edit from './edit';
 export type { CopiedFrom, Rubbed } from './edit';
 export { PRINTED_AS_USUAL, sheetsToPrint } from './print';
 export type { PrintChoices, PrintedFrom, PrintedSheet } from './print';
+export { changeBetween, editKindOf, followed, redone, replaced, selected, startDraft, undone } from './text-draft';
+export type { DraftMoment, DraftStep, EditKind, TextDraft, TextSelection } from './text-draft';

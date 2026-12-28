@@ -1,0 +1,208 @@
+/**
+ * A text box while it is being typed in: its words, what is selected in
+ * them, and the steps its own Undo goes back by. It is the app's record of
+ * the box, kept beside the element the browser types in, so that what the
+ * box holds is known here and not only to the browser.
+ *
+ * A draft is a value. Nothing changes one: each thing done to it gives the
+ * draft as it then is. Its words change in one way only, `replaced`, where
+ * a span of them is taken out and other words put in its place. Whatever
+ * else comes to be kept about the words, such as which of them are bold,
+ * belongs in a `DraftMoment` beside them, where `replaced` moves it with
+ * the words and Undo carries it back with them.
+ *
+ * Places in the words are counted as JavaScript counts them, in UTF-16
+ * units, since that is how the browser gives a selection. A face or a flag
+ * takes two or more, and no place a draft holds is ever between the two
+ * halves of one character.
+ */
+
+/** What is selected in the words: where the selection was begun and where it ends. A caret is both at one place. */
+export interface TextSelection {
+  readonly anchor: number;
+  readonly focus: number;
+}
+
+/** The words of a draft and what is selected in them, at one moment. */
+export interface DraftMoment {
+  readonly words: string;
+  readonly selection: TextSelection;
+}
+
+/** One step of a draft's Undo: the draft as it was before the step, to go back to, and as the step left it, to redo. */
+export interface DraftStep {
+  readonly before: DraftMoment;
+  readonly after: DraftMoment;
+}
+
+/**
+ * What kind of change one is, which decides whether it is a step of its own
+ * to undo: see `joins`. Typing is letters and line breaks from the keys.
+ * Deleting is the keys that delete. Composed is what a keyboard that builds
+ * its characters commits. Other is everything else: a paste, a cut, a drop.
+ */
+export type EditKind = 'typing' | 'deleting' | 'composed' | 'other';
+
+export interface TextDraft extends DraftMoment {
+  /** The steps that can be undone, the oldest first. */
+  readonly undoable: readonly DraftStep[];
+  /** The steps that were undone and can be redone, the one to redo next last. */
+  readonly redoable: readonly DraftStep[];
+  /** The kind of the last change, for as long as the next may be part of its step. `null` once that step is closed. */
+  readonly open: 'typing' | 'deleting' | null;
+}
+
+/** A draft of a box that holds these words, with the caret at their end and nothing to undo. */
+export function startDraft(words: string): TextDraft {
+  return { words, selection: { anchor: words.length, focus: words.length }, undoable: [], redoable: [], open: null };
+}
+
+const isFirstHalf = (unit: string | undefined): boolean => unit !== undefined && unit >= '\uD800' && unit <= '\uDBFF';
+const isSecondHalf = (unit: string | undefined): boolean => unit !== undefined && unit >= '\uDC00' && unit <= '\uDFFF';
+
+/** True if a place in words is between the two halves of a character that takes two. */
+function splitsCharacter(words: string, offset: number): boolean {
+  return isFirstHalf(words[offset - 1]) && isSecondHalf(words[offset]);
+}
+
+/**
+ * A place in the words for a place that was asked for: inside them, and not
+ * between the halves of a character. One that was moves to before the
+ * character, or with `after` to after it.
+ */
+function placeIn(words: string, offset: number, after = false): number {
+  const inside = Math.min(Math.max(Math.trunc(offset), 0), words.length);
+  return splitsCharacter(words, inside) ? inside + (after ? 1 : -1) : inside;
+}
+
+function momentOf(draft: DraftMoment): DraftMoment {
+  return { words: draft.words, selection: draft.selection };
+}
+
+/**
+ * Whether a change is part of the step before it, or a step of its own.
+ *
+ * This is Chrome's own rule for a text box, as it was measured before the
+ * draft took its Undo over (phase 3, stage 8-0), so that Undo in a box goes
+ * back by what it always did. A run of typing is one step, however long and
+ * however slowly typed. Deleting after typing begins a step; a run of
+ * deleting is one step, and typing that follows deleting is part of it.
+ * What a composing keyboard commits is part of the typing before it, and
+ * nothing is part of the same step after it. A paste, a cut or a drop is
+ * always a step by itself. And a step is closed, so that nothing more is
+ * part of it, when the selection moves, and by an undo or a redo.
+ */
+function joins(open: TextDraft['open'], kind: EditKind): boolean {
+  if (open === null || kind === 'other') return false;
+  return kind === 'deleting' ? open === 'deleting' : true;
+}
+
+/**
+ * The draft with what is selected changed, as an arrow or a click changes
+ * it. The places are kept inside the words. A selection that has moved
+ * closes the step, so that what is typed next is a new one. The draft goes
+ * on holding the selection when the keyboard is taken elsewhere, for
+ * whatever is pressed there that is about the words selected.
+ */
+export function selected(draft: TextDraft, anchor: number, focus: number): TextDraft {
+  const selection = { anchor: placeIn(draft.words, anchor), focus: placeIn(draft.words, focus) };
+  if (selection.anchor === draft.selection.anchor && selection.focus === draft.selection.focus) return draft;
+  return { ...draft, selection, open: null };
+}
+
+/**
+ * The draft with the words from `start` to `end` taken out and `text` put
+ * in their place: the one way a draft's words change. Typing is this with
+ * nothing taken out, deleting is this with nothing put in.
+ *
+ * @param selection what is selected afterwards, if not a caret after what was put in
+ */
+export function replaced(draft: TextDraft, start: number, end: number, text: string, kind: EditKind, selection?: TextSelection): TextDraft {
+  const from = placeIn(draft.words, Math.min(start, end));
+  // A span that takes in half a character takes in all of it. A place with no span is not one: it stays the one place.
+  const to = start === end ? from : placeIn(draft.words, Math.max(start, end), true);
+  if (from === to && text === '') return draft;
+
+  const words = draft.words.slice(0, from) + text + draft.words.slice(to);
+  const left = selection ?? { anchor: from + text.length, focus: from + text.length };
+  const after: DraftMoment = { words, selection: { anchor: placeIn(words, left.anchor), focus: placeIn(words, left.focus) } };
+  const last = draft.undoable.at(-1);
+  const undoable = last && joins(draft.open, kind) ? [...draft.undoable.slice(0, -1), { before: last.before, after }] : [...draft.undoable, { before: momentOf(draft), after }];
+  return { ...after, undoable, redoable: [], open: kind === 'typing' || kind === 'deleting' ? kind : null };
+}
+
+/**
+ * The one change that turns words as they were into words as they are: a
+ * span of the first and what is in its place in the second, or `null` if
+ * they are the same. Found by what the two begin and end alike.
+ *
+ * That alone does not say where a letter went among letters like it: an
+ * "a" typed into "aaa" could be any of four. The browser leaves the caret
+ * at the end of what it changed, so `endsAt`, where the selection now ends,
+ * settles it: as much of what follows that place as was there before is
+ * taken to be untouched. Where `endsAt` is not the end of the change, the
+ * change is still a true one, only not placed by it.
+ */
+export function changeBetween(before: string, after: string, endsAt: number): { start: number; end: number; text: string } | null {
+  if (before === after) return null;
+  const most = Math.min(before.length, after.length);
+  const alikeAtEnd = (from: number, upTo: number): number => {
+    let count = from;
+    while (count < upTo && before[before.length - 1 - count] === after[after.length - 1 - count]) count++;
+    return count;
+  };
+  // What follows the caret first, then what comes before the change, then whatever more of the end is alike.
+  let tail = alikeAtEnd(0, Math.min(most, Math.max(0, after.length - endsAt)));
+  let head = 0;
+  while (head < most - tail && before[head] === after[head]) head++;
+  tail = alikeAtEnd(tail, most - head);
+
+  // Two characters that share a half differ as wholes: the half they share is part of the change.
+  if (isFirstHalf(before[head - 1]) && (isSecondHalf(before[head]) || isSecondHalf(after[head]))) head--;
+  if (isSecondHalf(before[before.length - tail]) && (isFirstHalf(before[before.length - tail - 1]) || isFirstHalf(after[after.length - tail - 1]))) tail--;
+  return { start: head, end: before.length - tail, text: after.slice(head, after.length - tail) };
+}
+
+/**
+ * The draft brought up to the words and the selection the box now has,
+ * after the browser has typed in it: the difference is made one change to
+ * the draft. With no words changed it is the selection alone that moved.
+ */
+export function followed(draft: TextDraft, words: string, selection: TextSelection, kind: EditKind): TextDraft {
+  const change = changeBetween(draft.words, words, Math.max(selection.anchor, selection.focus));
+  if (!change) return selected(draft, selection.anchor, selection.focus);
+  return replaced(draft, change.start, change.end, change.text, kind, selection);
+}
+
+/**
+ * The draft as it was before its last step, with the selection as it was
+ * then. The same draft if there is nothing to undo.
+ */
+export function undone(draft: TextDraft): TextDraft {
+  const step = draft.undoable.at(-1);
+  if (!step) return draft;
+  return { ...step.before, undoable: draft.undoable.slice(0, -1), redoable: [...draft.redoable, step], open: null };
+}
+
+/**
+ * The draft with the step last undone done again, and the selection as that
+ * step left it. The same draft if there is nothing to redo.
+ */
+export function redone(draft: TextDraft): TextDraft {
+  const step = draft.redoable.at(-1);
+  if (!step) return draft;
+  return { ...step.after, undoable: [...draft.undoable, step], redoable: draft.redoable.slice(0, -1), open: null };
+}
+
+/** The browser's names for the changes that are typing and that are deleting, as it gives them with each change to a box. */
+const TYPING = new Set(['insertText', 'insertLineBreak', 'insertParagraph']);
+const DELETING = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$/;
+
+/**
+ * The kind of a change, from the name the browser gives it (`InputEvent.inputType`). One it has no name for, or
+ * a name not known here, is the kind that is a step by itself.
+ */
+export function editKindOf(inputType: string): EditKind {
+  if (TYPING.has(inputType)) return 'typing';
+  return DELETING.test(inputType) ? 'deleting' : 'other';
+}
