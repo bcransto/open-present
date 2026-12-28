@@ -143,6 +143,23 @@ export interface ClassSoFar {
 export const AS_CLASS_STARTS: ClassSoFar = { shown: new Map(), trail: [] };
 
 /**
+ * The class so far with these pages back as they start, for the next class:
+ * whatever a tap showed or hid on them is as the lesson says it starts. This
+ * is the part of a reset that is in no file; what a reset takes out of the
+ * lesson is `resetPage` in `edit.ts`. Reset Page is this for one page and
+ * Reset Lesson for them all. Where taps have jumped from is of no one page,
+ * so it is left: a reset of the lesson empties that too, and says so itself.
+ *
+ * The very class that was given, if no tap has changed those pages: so that
+ * whoever offers a reset can tell that there is nothing to put back.
+ */
+export function asPagesStart(now: ClassSoFar, pages: readonly Page[]): ClassSoFar {
+  const shown = new Map(now.shown);
+  for (const page of pages) for (const object of page.objects) shown.delete(object.id);
+  return shown.size === now.shown.size ? now : { ...now, shown };
+}
+
+/**
  * Why a tap on an object does nothing while teaching: it has no action, or
  * it is itself hidden, or its jump has nowhere to go from here.
  */

@@ -220,7 +220,11 @@ export type Step =
   | { do: 'rubOut'; page?: number; path: Array<[x: number, y: number]>; size?: number; inClass?: boolean; locks?: Locks }
   /** Clears all the class ink from a page, and nothing else on its class layer. */
   | { do: 'wipeClassInk'; page?: number }
-  /** Takes a page back to how it was prepared: what was moved in class goes back, and the class layer is emptied. */
+  /**
+   * Takes a page back to how it was prepared: what was moved in class goes back, and the class layer is emptied.
+   * That is all of a reset that a lesson holds. What taps showed and hid is in no lesson: a page is drawn after
+   * the taps it is told of, from how the lesson starts, so there is nothing of them here to put back.
+   */
   | { do: 'resetPage'; page?: number }
   /** Takes every page of the lesson back to how it was prepared, as one step: Reset Lesson in the File menu, without its question. */
   | { do: 'resetLesson' }

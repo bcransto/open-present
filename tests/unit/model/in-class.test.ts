@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Jump, Lesson, LessonObject, Page } from '../../../src/format';
-import { AS_CLASS_STARTS, asPrepared, isMadeInClass, movedInClassOn, tapOn, whyNoTap } from '../../../src/model';
+import { AS_CLASS_STARTS, asPagesStart, asPrepared, isMadeInClass, movedInClassOn, tapOn, whyNoTap } from '../../../src/model';
 import type { ClassSoFar } from '../../../src/model';
 import { deepFreeze } from '../../helpers/editing';
 import { sampleLesson } from '../../helpers/sample';
@@ -211,3 +211,22 @@ describe('a tap that opens a web link', () => {
     expect(tapOn({ shown: new Map([['b2', false]]), trail: [] }, lesson, linked).does).toBe('nothing');
   });
 });
+
+describe('pages put back as they start, for the next class', () => {
+  it('undoes what taps showed and hid on those pages, and leaves the other pages and the trail', () => {
+    const lesson = fivePages();
+    const now: ClassSoFar = { shown: new Map([['b1', false], ['b2', false], ['b3', true]]), trail: ['p1'] };
+    const after = asPagesStart(now, [lesson.pages[1]!, lesson.pages[2]!]);
+    expect([...after.shown]).toEqual([['b1', false]]);
+    expect(after.trail).toBe(now.trail);
+    expect([...asPagesStart(now, lesson.pages).shown]).toEqual([]);
+  });
+
+  it('is the very class it was given when no tap has changed those pages, so that it can be told there is nothing to put back', () => {
+    const lesson = fivePages();
+    const now: ClassSoFar = { shown: new Map([['b1', false]]), trail: ['p1'] };
+    expect(asPagesStart(now, [lesson.pages[3]!])).toBe(now);
+    expect(asPagesStart(AS_CLASS_STARTS, lesson.pages)).toBe(AS_CLASS_STARTS);
+  });
+});
+

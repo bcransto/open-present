@@ -17,6 +17,7 @@ import {
   CommandError,
   DEFAULT_INK_STYLES,
   AS_CLASS_STARTS,
+  asPagesStart,
   DEFAULT_PAINT,
   HAND,
   DEFAULT_SHAPE_STYLE,
@@ -1243,34 +1244,60 @@ export class Session implements Workspace {
     this.#do(edit.wipeClassInk(this.page));
   }
 
-  /** True when the page in view has something moved in class, or anything on its class layer, to put back for the next class. */
+  /*
+   * A reset puts pages back as they start, for the next class. That is one
+   * rule, `#reset`, in two parts. What a class left in the lesson, which is
+   * saved, is taken out as one step that can be undone: what was drawn in
+   * class and how far things were dragged (`edit.resetPage`). What it left
+   * in this window only, which is never saved, is simply put back: what taps
+   * showed and hid (`asPagesStart`), and the revealer's cover, which goes
+   * back over the whole page. Reset Page is the rule for the page in view
+   * and Reset Lesson for every page. Reset Lesson also empties the trail of
+   * jumps, which is of the lesson and of no one page.
+   */
+
+  /** True when a reset of these pages has anything to put back: in the lesson, or of what only this window holds. */
+  #canReset(pages: readonly Page[], inLesson: Command | null): boolean {
+    void this.#revision;
+    return inLesson !== null || asPagesStart(this.#class, pages) !== this.#class || (this.cover !== null && this.cover !== COVERS_ALL);
+  }
+
+  #reset(pages: readonly Page[], inLesson: Command | null): void {
+    this.#class = asPagesStart(this.#class, pages);
+    this.#coverEdge = COVERS_ALL;
+    this.#do(inLesson);
+  }
+
+  /** True when the page in view has anything to put back for the next class: something moved in class, anything on its class layer, something a tap showed or hid, or the revealer's cover pulled down. */
   get canResetPage(): boolean {
-    return edit.resetPage(this.page) !== null;
+    return this.#canReset([this.page], edit.resetPage(this.page));
   }
 
   /**
-   * Takes the page in view back to how it was prepared, for the next class:
-   * what was moved while teaching goes back, and the class layer is emptied.
+   * Takes the page in view back to how it starts, for the next class: what
+   * was moved while teaching goes back, the class layer is emptied, and what
+   * taps showed and hid on it is as the lesson says it starts.
    */
   resetPage(): void {
-    this.#do(edit.resetPage(this.page));
+    this.#reset([this.page], edit.resetPage(this.page));
   }
 
-  /** True when any page of the lesson has something moved in class, or anything on its class layer, to put back for the next class. */
+  /** True when any page of the lesson has anything to put back for the next class, as `canResetPage` says of one, or a tap has jumped from a page. */
   get canResetLesson(): boolean {
-    return edit.resetLesson(this.lesson) !== null;
+    return this.#class.trail.length > 0 || this.#canReset(this.lesson.pages, edit.resetLesson(this.lesson));
   }
 
   /**
-   * Takes every page of the lesson back to how it was prepared, for the next
-   * class, as one step. A text box that is being typed in is finished first,
-   * as before a lock is changed: the typing is one step and the reset another.
+   * Takes every page of the lesson back to how it starts, for the next
+   * class. What that takes out of the lesson is one step. A text box that is
+   * being typed in is finished first, as before a lock is changed: the
+   * typing is one step and the reset another.
    */
   resetLesson(): void {
     this.finishEditing();
     // The next class has not jumped anywhere yet, so it has nowhere to go back to.
     this.#class = { ...this.#class, trail: [] };
-    this.#do(edit.resetLesson(this.lesson));
+    this.#reset(this.lesson.pages, edit.resetLesson(this.lesson));
   }
 
   /** Runs an edit, unless there turned out to be nothing to do. */

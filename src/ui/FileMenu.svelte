@@ -31,8 +31,8 @@
   }
 
   function resetLesson(): void {
-    // Asked first, because it changes pages that are not in view. One Undo still brings it all back.
-    const question = `Reset every page of “${session.name}” for the next class?\n\nEverything drawn in class is removed, and everything moved in class goes back where it was prepared.`;
+    // Asked first, because it changes pages that are not in view. One Undo still brings back what it took out of the lesson.
+    const question = `Reset every page of “${session.name}” for the next class?\n\nEverything drawn in class is removed, everything moved in class goes back where it was prepared, and everything a tap showed or hid is as it starts.`;
     if (window.confirm(question)) session.resetLesson();
   }
 </script>

@@ -114,6 +114,65 @@ test.describe('a tap that goes to a page, while teaching', () => {
   });
 });
 
+test.describe('a reset for the next class', () => {
+  const resetInTheStrip = (page: Page): Locator => page.locator('.strip').getByRole('button', { name: 'Reset page for the next class', exact: true });
+  /** Chooses Reset Lesson in the File menu, and gives back what it asked. */
+  async function resetLesson(page: Page): Promise<string> {
+    let question = '';
+    page.once('dialog', (dialog) => {
+      question = dialog.message();
+      void dialog.accept();
+    });
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Reset Lesson for the Next Class…', exact: true }).click();
+    return question;
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await teach(page);
+    await expect(resetInTheStrip(page)).toBeDisabled();
+    await element(page, 'o2').click();
+    await expect(element(page, 'o3')).toBeVisible();
+  });
+
+  test('Reset Page hides again what a tap showed, with nothing to undo and the lesson not Edited', async ({ page }) => {
+    await resetInTheStrip(page).click();
+    await expect(element(page, 'o3')).toBeHidden();
+    await expect(resetInTheStrip(page)).toBeDisabled();
+    await expect(page.locator('header .state')).toHaveCount(0);
+    await prep(page);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('Reset Lesson says what it does, and does it to a page that is not in view, and Back then goes nowhere', async ({ page }) => {
+    await element(page, 'o4').click();
+    await expect(counter(page)).toHaveText('2 / 2');
+    expect(await resetLesson(page)).toBe(
+      'Reset every page of “Taps” for the next class?\n\nEverything drawn in class is removed, everything moved in class goes back where it was prepared, and everything a tap showed or hid is as it starts.',
+    );
+    await element(page, 'o12').click();
+    await expect(counter(page)).toHaveText('2 / 2');
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter(page)).toHaveText('1 / 2');
+    await expect(element(page, 'o3')).toBeHidden();
+    await expect(page.locator('header .state')).toHaveCount(0);
+  });
+
+  test('puts the revealer’s cover back over the whole page', async ({ page }) => {
+    await page.getByRole('button', { name: 'Revealer' }).click();
+    const cover = page.locator('.op-cover');
+    const edge = (): Promise<number> => cover.evaluate((it: HTMLElement) => parseFloat(it.style.top));
+    const box = (await page.locator('.op-page').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect(await edge()).toBeGreaterThan(100);
+    await resetInTheStrip(page).click();
+    expect(await edge()).toBe(0);
+  });
+});
+
 test.describe('a tap that opens a web link', () => {
   test('opens the address in a new tab, which has no hold on the app and is not told where it came from', async ({ page }) => {
     await teach(page);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LessonObject } from '../../../src/format';
+import { edit } from '../../../src/model';
 import { CORE_SETTINGS } from '../../../src/settings/core';
 import { Session } from '../../../src/ui/session.svelte';
 import { Settings } from '../../../src/ui/settings.svelte';
@@ -28,6 +29,8 @@ async function teaching(tabOpens = true): Promise<{ window: Session; opened: str
   return { window, opened };
 }
 
+/** The ids of the objects on the page in view that were moved in class. */
+const moved = (window: Session): string[] => window.page.objects.filter((object) => object.movedInClass !== undefined).map((object) => object.id);
 /** The objects of the page in view, where a paste lands. */
 const onPage = (window: Session): readonly LessonObject[] => window.page.objects;
 
@@ -88,6 +91,70 @@ describe('a tap that goes to a page, in the window', () => {
     window.tap('o4');
     window.tap('o7');
     expect([window.pageIndex, opened]).toEqual([0, []]);
+  });
+});
+
+describe('a reset for the next class, in the window', () => {
+  /** A window teaching the taps lesson with the revealer on, where `o2` has been tapped and shows `o3`. */
+  async function shown(): Promise<Session> {
+    const { window } = await teaching();
+    window.toggleRevealer();
+    window.tap('o2');
+    expect(window.hiddenNow.has('o3')).toBe(false);
+    return window;
+  }
+
+  it('Reset Page undoes what taps showed and hid on the page, though nothing in the lesson is to be put back', async () => {
+    const window = await shown();
+    expect(window.canResetPage).toBe(true);
+    window.resetPage();
+    expect(window.hiddenNow.has('o3')).toBe(true);
+    // Nothing in the lesson changed: there is no step to undo, and nothing more to reset.
+    expect([window.canUndo, window.canResetPage, window.canResetLesson]).toEqual([false, false, false]);
+  });
+
+  it('Reset Page leaves another page as it is, and where Back goes', async () => {
+    const window = await shown();
+    window.tap('o4');
+    expect(window.pageIndex).toBe(1);
+    expect(window.canResetPage).toBe(false);
+    window.resetPage();
+    expect(window.canTap('o12')).toBe(true);
+    window.tap('o12');
+    expect(window.hiddenNow.has('o3')).toBe(false);
+  });
+
+  it('Reset Lesson undoes what taps showed and hid on every page, from whichever page it is asked', async () => {
+    const window = await shown();
+    window.tap('o4');
+    expect(window.canResetLesson).toBe(true);
+    window.resetLesson();
+    expect(window.canUndo).toBe(false);
+    window.previous();
+    expect(window.hiddenNow.has('o3')).toBe(true);
+    expect(window.canResetLesson).toBe(false);
+  });
+
+  it('puts the revealer’s cover back over the whole page', async () => {
+    for (const reset of [(window: Session) => window.resetPage(), (window: Session) => window.resetLesson()]) {
+      const { window } = await teaching();
+      window.toggleRevealer();
+      window.pullCover(300);
+      expect([window.cover, window.canResetPage, window.canResetLesson]).toEqual([300, true, true]);
+      reset(window);
+      expect([window.cover, window.canResetPage, window.canResetLesson]).toEqual([0, false, false]);
+    }
+  });
+
+  it('is still one step to undo for what it takes out of the lesson, which Undo puts back; what taps did stays undone', async () => {
+    const window = await shown();
+    window.run(edit.moveInClass(window.page, ['o5'], 10, 10, measureText)!);
+    window.resetLesson();
+    expect(window.hiddenNow.has('o3')).toBe(true);
+    expect(moved(window)).toEqual([]);
+    window.undo();
+    expect(moved(window)).toEqual(['o5']);
+    expect(window.hiddenNow.has('o3')).toBe(true);
   });
 });
 

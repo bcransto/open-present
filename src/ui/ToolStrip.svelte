@@ -137,7 +137,7 @@
         type="button"
         class="clear"
         aria-label="Reset page for the next class"
-        title="Reset page for the next class: put back what was moved, and clear what was drawn in class"
+        title="Reset page for the next class: put back what was moved and what taps showed or hid, and clear what was drawn in class"
         disabled={!session.canResetPage}
         onclick={() => session.resetPage()}
       >

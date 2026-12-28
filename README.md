@@ -625,12 +625,12 @@ happened while teaching it: what is on the class layer, and how far things were 
 saved, so a reload in the middle of a lesson loses nothing. A prepared object that is dragged keeps
 its own place: it is shown where it was dragged to while teaching, and where it was prepared while
 preparing. A shape drawn in class was never prepared anywhere, so dragging it just moves it.
-**Reset Page** puts a page back for the next class, as one step that can be undone: everything
-dragged goes back, and the class layer is emptied. What was kept from it is left alone. It is the Reset button in the tool strip while teaching, and **Reset Page for the Next Class** in the Page menu while
+**Reset Page** puts a page back to how it starts, for the next class. Everything
+dragged goes back, and the class layer is emptied, as one step that can be undone. What was kept from it is left alone. What taps showed or hid on the page is as it starts again, and the revealer's cover, if it is on, is back over the whole page; neither of those is in the lesson, so they are no step to undo and do not make it Edited. It is the Reset button in the tool strip while teaching, and **Reset Page for the Next Class** in the Page menu while
 preparing. Clear, which is beside it while the eraser is in hand, takes the class ink alone and puts nothing back.
-**Reset Lesson for the Next Class…**, in the File menu while preparing and while teaching, does the same to every page of the lesson at once.
-It asks first, since it changes pages that are not in view, finishes a text box that is being typed in, keeping what was typed as a step of its own, and all of it is one step: one Undo brings everything back on every page.
-It cannot be chosen when no page has anything moved in class or anything on its class layer, as Reset Page cannot on such a page, so it never
+**Reset Lesson for the Next Class…**, in the File menu while preparing and while teaching, does the same to every page of the lesson at once, and empties where **Back to where I was** goes: after it nothing of the class is left on any page.
+It asks first, since it changes pages that are not in view, finishes a text box that is being typed in, keeping what was typed as a step of its own, and all it takes out of the lesson is one step: one Undo brings that back on every page. What taps showed or hid stays as it starts.
+It cannot be chosen when no page has anything to put back, in the lesson or of what taps and the revealer have done, as Reset Page cannot on such a page, so it never
 makes a lesson Edited by changing nothing. A copy of a page is of the page as it was prepared. While preparing, what was moved in class is drawn where it was prepared, so a page that carries
 such moves looks one way in Prep and another in Teach. The Layers panel says so: a note at its top
 says how many objects on the page were moved in class, with a Reset Page button, and each of their
@@ -1614,7 +1614,7 @@ It gives back what the tap does and the class as it then is, and whoever tapped 
 only they can: the app's tap (`Session.tap`, asked by `src/tools/tap.ts`) turns the page and
 opens the tab, and the command line tool's `--tap` (`afterTaps` in `src/headless/steps.ts`) notes
 the page and reports the address. Both go by it, so neither can come to tap what the other would
-not. A further kind of action is one more kind in `TapDoes` and one more case in `tapOn`, and the
+not. A reset puts back the part of this that is in no file with `asPagesStart`, beside `resetPage` in `src/model/edit.ts` for what a class left in the lesson; `Session` joins the two as one rule, for the page in view or for every page. A further kind of action is one more kind in `TapDoes` and one more case in `tapOn`, and the
 compiler then points at each place that has to carry it out.
 
 What can be a web link is one rule, `isWebAddress` in `src/format/link.ts`: the file's validator
