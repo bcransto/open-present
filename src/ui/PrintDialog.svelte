@@ -13,6 +13,8 @@
   let making = $state<{ ready: number; of: number } | null>(null);
   /** True once the sheets could not be made ready, until it is asked again or the screen is opened again. */
   let failed = $state(false);
+  /** How many times Print has been pressed. One pressed after another was stopped is not answered by the first as it ends. */
+  let asked = 0;
 
   /** What had the keyboard when the screen was opened, which has it back once the screen is closed. */
   let before: HTMLElement | null = null;
@@ -42,12 +44,14 @@
   const drawn = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
   async function print(): Promise<void> {
+    const mine = ++asked;
     making = { ready: 0, of: 0 };
     failed = false;
     let ready: boolean;
     try {
       ready = await printer.makeReady($state.snapshot(choices), (done, of) => (making = { ready: done, of }));
     } catch (error) {
+      if (mine !== asked) return;
       // Half a lesson is not printed. What was made is taken down, and the screen says so and can be asked again.
       console.error('Could not make the lesson ready to print.', error);
       printer.stop();
@@ -55,9 +59,10 @@
       failed = true;
       return;
     }
-    // Stopped meanwhile, by Cancel or Esc, which has closed the screen.
-    if (!ready) return;
+    if (mine !== asked) return;
     making = null;
+    // Stopped meanwhile: by Cancel or Esc, which has closed the screen, or by the browser's own Print, which leaves it to be asked again.
+    if (!ready) return;
     dialog.close();
     // The browser's Print window stops the page as it opens. The screen is drawn closed first, or it would be left showing behind that window.
     await drawn();

@@ -51,6 +51,8 @@ export class LessonPrinter {
   #up: Up | null = null;
   /** Stops the sheets that are being made ready, while they are. */
   #stopMaking: (() => void) | null = null;
+  /** True while the browser's Print is being asked for from here, which in Chrome is for as long as its window is open. */
+  #asking = false;
 
   /** @param storeFirst stores what the window holds, and resolves once it is stored */
   constructor(session: Session, storeFirst: () => Promise<void>) {
@@ -63,17 +65,21 @@ export class LessonPrinter {
    * was asked for. Returns a function that stops listening.
    */
   listen(): () => void {
-    // The app's own sheets are up by the time it asks. Anything else that asks finds nothing up, and gets the line.
+    // Chrome says this before `window.print` returns, so a Print asked for from here is known by that. Any other
+    // starts from nothing, whatever was up: sheets still being made, or those of a Print before that the browser
+    // never said was over. It gets the line.
     const before = (): void => {
-      if (!this.#up) this.#putUp().block.append(Object.assign(document.createElement('p'), { textContent: PRINTED_INSTEAD }));
+      if (this.#asking) return;
+      this.stop();
+      this.#putUp().block.append(Object.assign(document.createElement('p'), { textContent: PRINTED_INSTEAD }));
     };
-    const after = (): void => this.#takeDown();
+    const after = (): void => this.stop();
     window.addEventListener('beforeprint', before);
     window.addEventListener('afterprint', after);
     return () => {
       window.removeEventListener('beforeprint', before);
       window.removeEventListener('afterprint', after);
-      this.#takeDown();
+      this.stop();
     };
   }
 
@@ -83,7 +89,7 @@ export class LessonPrinter {
    * lesson printed again starts afresh.
    *
    * @param progress told before each sheet is made, with how many are ready and how many there are to be
-   * @returns `false` if it was stopped meanwhile, and nothing is then up
+   * @returns `false` if it was stopped meanwhile, by `stop` or by the browser's own Print, and nothing of it is then up
    */
   async makeReady(choices: PrintChoices, progress: (ready: number, of: number) => void): Promise<boolean> {
     this.stop();
@@ -129,7 +135,12 @@ export class LessonPrinter {
    * or by Cancel, and the block is taken down as it closes.
    */
   ask(): void {
-    window.print();
+    this.#asking = true;
+    try {
+      window.print();
+    } finally {
+      this.#asking = false;
+    }
   }
 
   #putUp(): Up {

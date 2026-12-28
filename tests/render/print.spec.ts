@@ -20,9 +20,14 @@ import { expectSamePicture } from './helpers/pictures';
  *
  * No test can open the Mac's Print window, and none sends anything to a
  * printer. `window.print` is replaced by a stand-in that notes it was asked
- * and what was there to print, and returns at once. The real one does not
- * return until the Mac's window is closed, and says so then with
- * `afterprint`, which a test says in its place. What a printer would be sent
+ * and what was there to print, says `beforeprint` before it returns, as
+ * Chrome's does, and returns at once. The real one does not return until the
+ * Mac's window is closed, and says so then with `afterprint`, which a test
+ * says in its place. Until a test does, the stand-in's window counts as
+ * open, and no other Print is heard of: with Chrome's window open the page
+ * is stopped and nothing else can ask for one. So the PDF a test has
+ * Chromium make meanwhile, which says `beforeprint` of its own, is that
+ * window writing what it was given. What a printer would be sent
  * is looked at in two ways: the block itself, as the page is laid out for
  * print, and the PDF that Chromium makes of the window, read back with
  * PDF.js. That is Chromium's own PDF, as Save as PDF in its Print window
@@ -38,6 +43,8 @@ interface Asked {
 declare global {
   interface Window {
     __prints: Asked[];
+    /** True from when the stand-in is asked until a test closes its window. */
+    __printOpen: boolean;
   }
 }
 
@@ -60,7 +67,16 @@ const asked = (page: Page): Promise<Asked[]> => page.evaluate(() => window.__pri
 async function standInForPrint(page: Page): Promise<void> {
   await page.addInitScript(() => {
     window.__prints = [];
-    window.print = () => void window.__prints.push({ sheets: document.querySelectorAll('.op-print > .op-page').length });
+    window.__printOpen = false;
+    window.print = () => {
+      window.dispatchEvent(new Event('beforeprint'));
+      window.__prints.push({ sheets: document.querySelectorAll('.op-print > .op-page').length });
+      window.__printOpen = true;
+    };
+    // Before the app listens, so that this hears it first.
+    window.addEventListener('beforeprint', (event) => {
+      if (window.__printOpen) event.stopImmediatePropagation();
+    });
   });
 }
 
@@ -86,7 +102,11 @@ async function print(page: Page, choose: (choices: Locator) => Promise<void> = a
 }
 
 /** Says what the browser says when its Print window is closed, by Print or by Cancel. */
-const closeMacDialog = (page: Page): Promise<void> => page.evaluate(() => void window.dispatchEvent(new Event('afterprint')));
+const closeMacDialog = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    window.__printOpen = false;
+    window.dispatchEvent(new Event('afterprint'));
+  });
 
 /** The size of each sheet as it is laid out, in CSS pixels. */
 const sheetSizes = (page: Page): Promise<Array<[number, number]>> =>
@@ -638,6 +658,32 @@ test.describe('the window, while a lesson is printed', () => {
     await expect(lessonName(page)).toHaveText('Thirty');
   });
 
+  test('is stopped by the browser’s own Print asked for while its sheets are being made ready, which gets the line, and nothing is printed of it', async ({ page }) => {
+    await importPdf(page, 'Thirty.pdf', buildPdf(Array.from({ length: 30 }, () => ({ width: 612, height: 792, text: 'A slide' }))));
+    await expect(counter(page)).toHaveText('1 / 30');
+    await openPrint(page);
+    const go = dialog(page).getByRole('button', { name: 'Print', exact: true });
+    await go.click();
+    await expect(dialog(page).getByRole('status')).toContainText('of 30');
+    const given = await page.evaluate(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+      const given = { words: document.querySelector('.op-print')?.textContent, sheets: document.querySelectorAll('.op-print > .op-page').length };
+      window.dispatchEvent(new Event('afterprint'));
+      return given;
+    });
+    expect(given).toEqual({ words: 'To print this lesson, use File > Print in OpenPresent.', sheets: 0 });
+    // The screen is as it was before Print was pressed, to be pressed again.
+    await expect(go).toBeEnabled();
+    await expect(dialog(page).getByRole('status')).toHaveText('');
+    await expect(block(page)).toHaveCount(0);
+    // Fixed wait (nothing): the browser's Print is not asked for after the sheets were dropped, which has no moment of its own to wait for.
+    await page.waitForTimeout(300);
+    expect(await asked(page)).toEqual([]);
+
+    await pressPrint(page);
+    expect(await asked(page)).toEqual([{ sheets: 30 }]);
+  });
+
   test('says so if the sheets cannot be made ready, leaves nothing up, and can be asked again or closed', async ({ page }) => {
     await importPdf(page, 'Three.pdf', buildPdf(Array.from({ length: 3 }, () => ({ width: 612, height: 792, text: 'A slide' }))));
     await expect(counter(page)).toHaveText('1 / 3');
@@ -678,6 +724,18 @@ test.describe('the browser’s own Print, from its menu', () => {
     await page.emulateMedia({ media: 'screen' });
     await page.evaluate(() => void window.dispatchEvent(new Event('afterprint')));
     await expect(block(page)).toHaveCount(0);
+  });
+
+  test('never finds the sheets of a lesson printed before, though the browser never said that its window had closed', async ({ page }) => {
+    await open(page, 'Taps', await tapsLessonFile());
+    await print(page);
+    await expect(sheets(page)).not.toHaveCount(0);
+    // The Mac's window is closed, and nothing says so.
+    await page.evaluate(() => void (window.__printOpen = false));
+    await page.evaluate(() => void window.dispatchEvent(new Event('beforeprint')));
+    await expect(block(page)).toHaveCount(1);
+    await expect(block(page)).toHaveText('To print this lesson, use File > Print in OpenPresent.');
+    await expect(sheets(page)).toHaveCount(0);
   });
 
   test('comes out of Chromium as a PDF of that one line, and the window is as it was afterwards', async ({ page }) => {
