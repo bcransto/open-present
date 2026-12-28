@@ -1528,6 +1528,11 @@ copy of the app from before `jump` and `link` can make a button of an object tha
 Such a file opens. The object does the first of them that does anything, in that order, which is
 what it does in the older copy too, and it keeps the rest until its action is next changed.
 
+A later version that adds another place for `jump.to`, or another field for what a tap does, has
+to raise the format's version number. This version refuses a file with a `to` it does not know,
+and would keep a tap field it does not know without acting on it. With the number raised it opens
+such a file read-only and says why.
+
 Version 2 added the class layer. Version 1 kept class ink in a list of its own on each page,
 `classInk`, of strokes that were not objects. A version 1 file, or a copy stored in the browser by
 the version before, opens with each of those strokes as an ink object on the class layer, in the
