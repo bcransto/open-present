@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeBetween, editKindOf, followed, redone, replaced, selected, startDraft, undone } from '../../../src/model';
-import type { EditKind, TextDraft } from '../../../src/model';
+import { changeBetween, editKindOf, followed, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
+import type { EditKind, TextDraft } from '../../../src/model/text-draft';
 import { numbersFrom } from '../../helpers/numbers';
 
 /** Types letters one at a time at the caret, as keys do. */
