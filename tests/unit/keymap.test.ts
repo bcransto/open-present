@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEYMAP, actionFor, clipboardActionFor, describeShortcut, isClipboardAction, isHeldAction, keyFor, keysFor, withKey } from '../../src/keymap';
+import { KEYMAP, actionFor, isKeptFromBrowser, clipboardActionFor, describeShortcut, isClipboardAction, isHeldAction, keyFor, keysFor, withKey } from '../../src/keymap';
 import type { KeyContext, KeyPress, Shortcut, ShortcutAction } from '../../src/keymap';
 
 /** The places on a US keyboard of the signs that have shortcuts. Plus is typed on the key that types =. */
@@ -190,6 +190,14 @@ describe('the keymap', () => {
     expect(actionFor(press('p', { metaKey: true }), TYPING)).toBe('file.print');
     expect(actionFor(press('p'), PREP)).toBeNull();
     expect(keyFor('file.print')).toBe('⌘P');
+  });
+
+  it('keeps Cmd+P from the browser while a screen is open over the window, where the key does nothing, and keeps no other key', () => {
+    expect(isKeptFromBrowser(press('p', { metaKey: true }))).toBe(true);
+    expect(isKeptFromBrowser(press('P', { metaKey: true }))).toBe(true);
+    for (const other of [press('p'), press('p', { metaKey: true, shiftKey: true }), press('p', { metaKey: true, altKey: true }), press('s', { metaKey: true }), press('o', { metaKey: true }), press('Escape')]) {
+      expect(isKeptFromBrowser(other), JSON.stringify(other)).toBe(false);
+    }
   });
 
   it('still saves and opens while a text box is being typed in', () => {

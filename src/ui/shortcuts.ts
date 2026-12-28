@@ -1,4 +1,4 @@
-import { actionFor, clipboardActionFor } from '../keymap';
+import { actionFor, clipboardActionFor, isKeptFromBrowser } from '../keymap';
 import { isHeldAction } from '../keymap';
 import type { ClipboardAction, ClipboardEventName, HeldAction, KeyContext, PressAction } from '../keymap';
 import { isMenuOpen, isScreenOpen, isTextTarget } from '../text-target';
@@ -144,7 +144,11 @@ export function listenForShortcuts(handlers: ShortcutHandlers, context: () => Wi
     }
     // Another key ends what the last one was doing, before it does anything itself.
     if (event.key !== down && !MODIFIERS.has(event.key)) letGo();
-    if (isScreenOpen()) return;
+    if (isScreenOpen()) {
+      // The screen's key, or the browser's: all but the few that the browser must never answer, which do nothing here.
+      if (isKeptFromBrowser(event)) event.preventDefault();
+      return;
+    }
     // Esc with a menu open is the menu's, to close it by. Taken here, it would not reach it.
     if (event.key === 'Escape' && isMenuOpen()) return;
     const action = actionFor(event, contextAt(event.target));

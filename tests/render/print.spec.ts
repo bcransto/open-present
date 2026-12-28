@@ -101,6 +101,17 @@ async function print(page: Page, choose: (choices: Locator) => Promise<void> = a
   await pressPrint(page);
 }
 
+/**
+ * Sends ⌘P to whatever has the keyboard, as the key itself would, and says whether the app kept it from the
+ * browser. The real key cannot be pressed for this: kept or not, nothing of the browser's shows that a test can see.
+ */
+const pressPrintKeyUnseen = (page: Page): Promise<boolean> =>
+  page.evaluate(() => {
+    const press = new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', metaKey: true, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(press);
+    return press.defaultPrevented;
+  });
+
 /** Says what the browser says when its Print window is closed, by Print or by Cancel. */
 const closeMacDialog = (page: Page): Promise<void> =>
   page.evaluate(() => {
@@ -278,12 +289,17 @@ test.describe('the Print window of the app’s own', () => {
 
   test('keeps ⌘P for itself while it is open, so that the browser’s own Print is not opened behind it', async ({ page }) => {
     await openPrint(page);
-    const taken = await page.evaluate(() => {
-      const press = new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', metaKey: true, bubbles: true, cancelable: true });
-      document.activeElement!.dispatchEvent(press);
-      return press.defaultPrevented;
-    });
-    expect(taken).toBe(true);
+    expect(await pressPrintKeyUnseen(page)).toBe(true);
+  });
+
+  test('is not opened by ⌘P while another screen is open, and the key is kept from the browser’s own Print all the same', async ({ page }) => {
+    await page.getByRole('button', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: 'Settings…' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings).toBeVisible();
+    expect(await pressPrintKeyUnseen(page)).toBe(true);
+    await expect(settings).toBeVisible();
+    await expect(dialog(page)).toBeHidden();
   });
 });
 

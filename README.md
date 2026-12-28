@@ -1254,7 +1254,8 @@ selection and its handles are never printed, and a web link is not a link in the
 Printing changes nothing in the lesson: nothing is marked edited and there is nothing for Undo.
 The lesson is stored in the browser first, since the page is stopped while the Print window is
 open. A text box being typed in is finished first. Chrome's own Print, from its menu, cannot wait
-for a lesson to be made ready, and prints one line that says to use File > Print.
+for a lesson to be made ready, and prints one line that says to use File > Print. While another
+screen is open over the window, such as Settings, `⌘P` does nothing.
 
 **Starting a new lesson by an address.** The app's address with `?new` on the end,
 `https://bcransto.github.io/open-present/?new`, begins a new lesson: one blank page, kept nowhere,

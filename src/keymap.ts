@@ -98,6 +98,11 @@ export interface Shortcut {
   /** Needs the Shift key. */
   shift?: boolean;
   /**
+   * True for a key that must never reach the browser: see `isKeptFromBrowser`.
+   * Every other key is the browser's while a screen is open over the window.
+   */
+  keptFromBrowser?: boolean;
+  /**
    * Needs the Option key, which is Alt on other keyboards. Option changes
    * what a key types: on a Mac, Option and R types ®, and Option and = types
    * ≠. So a letter, a digit or a sign with Option is matched by its place on
@@ -139,7 +144,7 @@ export const KEYMAP: readonly Shortcut[] = [
   { action: 'file.save', key: 's', cmd: true },
   { action: 'file.saveAs', key: 's', cmd: true, shift: true },
   // Opens the app's own Print window. Left to the browser, these keys would print the window and not the lesson.
-  { action: 'file.print', key: 'p', cmd: true },
+  { action: 'file.print', key: 'p', cmd: true, keptFromBrowser: true },
   { action: 'tool.select', key: 'v' },
   { action: 'tool.text', key: 't' },
   { action: 'tool.shape', key: 'u' },
@@ -322,20 +327,37 @@ function isKeyOf(shortcut: Shortcut, press: KeyPress): boolean {
   return places.length > 0 ? places.includes(press.code) : shortcut.key.toLowerCase() === press.key.toLowerCase();
 }
 
+/** True if a key press is a shortcut's keys, whatever the window is doing. */
+function isPressOf(shortcut: Shortcut, press: KeyPress): boolean {
+  return (
+    !press.ctrlKey &&
+    isKeyOf(shortcut, press) &&
+    (shortcut.option ?? false) === press.altKey &&
+    (shortcut.cmd ?? false) === press.metaKey &&
+    (shortcut.shift ?? false) === press.shiftKey
+  );
+}
+
+/**
+ * True if a key press is one the browser must never be left to answer,
+ * whatever the window is doing. While a screen such as Settings is open
+ * over the window the app's shortcuts are off, and a key goes to the screen
+ * or to the browser. The browser's answer to this one is its own Print,
+ * which prints the window and not the lesson. So whoever listens for keys
+ * keeps it from the browser then, and it does nothing.
+ */
+export function isKeptFromBrowser(press: KeyPress, keymap: readonly Shortcut[] = KEYMAP): boolean {
+  return keymap.some((shortcut) => shortcut.keptFromBrowser === true && isPressOf(shortcut, press));
+}
+
 /**
  * The action a key press stands for, or `null`. Never copy, cut or paste:
  * their keys are left to the browser, which raises a clipboard event.
  */
 export function actionFor(press: KeyPress, context: KeyContext, keymap: readonly Shortcut[] = KEYMAP): KeyAction | null {
-  if (press.ctrlKey) return null;
   for (const shortcut of keymap) {
     if (!worksIn(shortcut, context)) continue;
-    if (
-      isKeyOf(shortcut, press) &&
-      (shortcut.option ?? false) === press.altKey &&
-      (shortcut.cmd ?? false) === press.metaKey &&
-      (shortcut.shift ?? false) === press.shiftKey
-    ) {
+    if (isPressOf(shortcut, press)) {
       const { action } = shortcut;
       return isClipboardAction(action) || (press.repeat && !shortcut.repeats) ? null : action;
     }

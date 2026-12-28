@@ -68,17 +68,7 @@
     await drawn();
     printer.ask();
   }
-
-  /**
-   * Command-P while the screen is open is the screen's: it is open already. Left alone, the key would reach
-   * the browser, whose own Print would open over this one.
-   */
-  function keepPrintKey(event: KeyboardEvent): void {
-    if (dialog.open && event.key.toLowerCase() === 'p' && (event.metaKey || event.ctrlKey)) event.preventDefault();
-  }
 </script>
-
-<svelte:window onkeydown={keepPrintKey} />
 
 <dialog bind:this={dialog} class="print" aria-labelledby="print-title" onclose={closed}>
   <h2 id="print-title">Print</h2>
