@@ -83,8 +83,12 @@
       /** True while what was chosen is not in the lesson yet, and the tap still does something else. */
       replaces: waiting !== null && action !== null && action.kind !== waiting,
       jump: jump === null ? null : jump.to === 'page' ? `page:${jump.page}` : jump.to,
-      /** True for a jump to a page that is not in the lesson, which only a file from elsewhere can hold. */
-      jumpsToNoPage: jump?.to === 'page' && !pages.some((page) => page.id === jump.page),
+      /**
+       * Why a jump to a chosen page goes nowhere, if it does: its page is no longer in the lesson, or is the
+       * page the object is now on, as when it is cut and pasted there. Neither is offered, so the list
+       * has an entry of its own for it, and the panel says what a tap will do.
+       */
+      goesNowhere: jump?.to !== 'page' ? null : jump.page === session.page.id ? ('here' as const) : pages.some((page) => page.id === jump.page) ? null : ('gone' as const),
       // Every page but the one the object is on, where a jump would go nowhere.
       pages: pages.map((page, index) => ({ id: page.id, number: index + 1 })).filter((page) => page.id !== session.page.id),
       link: action?.kind === 'link' ? action.address : null,
@@ -211,12 +215,14 @@
             {#each view.pages as page (page.id)}
               <option value={`page:${page.id}`}>Page {page.number}</option>
             {/each}
-            {#if view.jumpsToNoPage}
-              <option value={view.jump} disabled>A page no longer in the lesson</option>
+            {#if view.goesNowhere !== null}
+              <option value={view.jump} disabled>{view.goesNowhere === 'here' ? 'This page' : 'A page no longer in the lesson'}</option>
             {/if}
           </select>
         </div>
-        {#if view.jumpsToNoPage}
+        {#if view.goesNowhere === 'here'}
+          <p class="hint">It is on the page it goes to, so a tap does nothing. Choose another.</p>
+        {:else if view.goesNowhere === 'gone'}
           <p class="hint">The page it went to is gone, so a tap does nothing. Choose another.</p>
         {/if}
       {:else if view.kind === 'link'}

@@ -296,6 +296,23 @@ test.describe('the Action panel', () => {
 });
 
 test.describe('a jump to a chosen page, as the lesson changes', () => {
+  test('says so in the panel when it is moved to the page it goes to, where a tap does nothing', async ({ page }) => {
+    await select(page, 'o4');
+    await page.keyboard.press('Meta+x');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toHaveText('2 / 2');
+    await page.keyboard.press('Meta+v');
+
+    await expect(tapChoice(page)).toHaveValue('jump');
+    await expect(goTo(page).locator('option:checked')).toHaveText('This page');
+    await expect(action(page)).toContainText('It is on the page it goes to, so a tap does nothing. Choose another.');
+    // Another can be chosen, and this page is then no longer offered.
+    await goTo(page).selectOption({ label: 'Page 1' });
+    await expect(goTo(page).locator('option')).toHaveText(['The first page', 'The previous page', 'The next page', 'The last page', 'Back to where I was', 'Page 1']);
+  });
+
+
   test('does nothing once its page is deleted, and Undo brings it back', async ({ page }) => {
     await page.keyboard.press('ArrowRight');
     await expect(counter(page)).toHaveText('2 / 2');
