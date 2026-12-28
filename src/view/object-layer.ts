@@ -94,14 +94,21 @@ export class ObjectLayer {
   readonly #measureText: TextMeasurer;
   readonly #drawn = new Map<string, Drawn>();
   /** The picture files of the lesson being shown. */
-  readonly #pictures = new PictureSources();
+  readonly #pictures: PictureSources;
+  /** Whether those are this layer's own to let go of, and not shared with others by whoever made it. */
+  readonly #ownsPictures: boolean;
   /** Whether the page was last drawn as it is while teaching. */
   #teaching = false;
 
-  /** @param measureText how text is measured, which says where a text box's words are, and so where it is pressed */
-  constructor(surface: HTMLElement, measureText: TextMeasurer) {
+  /**
+   * @param measureText how text is measured, which says where a text box's words are, and so where it is pressed
+   * @param pictures the lesson's picture files, where several layers of one lesson share them. Left out, it has its own.
+   */
+  constructor(surface: HTMLElement, measureText: TextMeasurer, pictures?: PictureSources) {
     this.#surface = surface;
     this.#measureText = measureText;
+    this.#pictures = pictures ?? new PictureSources();
+    this.#ownsPictures = pictures === undefined;
   }
 
   /**
@@ -255,7 +262,7 @@ export class ObjectLayer {
   /** Lets go of everything, for when the page view is done with. */
   destroy(): void {
     this.clear();
-    this.#pictures.clear();
+    if (this.#ownsPictures) this.#pictures.clear();
   }
 
   #drawnFor(id: string, create: () => HTMLElement): Drawn {

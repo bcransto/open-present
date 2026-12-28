@@ -24,6 +24,14 @@ export interface Fit {
 export const MAX_BACKGROUND_PIXELS = 40_000_000;
 
 /**
+ * How many pixels to the inch a page background is drawn with for paper. A
+ * printer has no pixels of the screen's to match, so this is chosen: enough
+ * that the small print of a worksheet is sharp on paper, and little enough
+ * that a lesson of sixty pages is made ready in seconds and not minutes.
+ */
+export const PAPER_PIXELS_PER_INCH = 150;
+
+/**
  * The size, in device pixels, to draw a page background at so that it is sharp:
  * one canvas pixel for each screen pixel. If that would be more than
  * `maxPixels`, it is scaled down, keeping its shape.

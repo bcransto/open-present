@@ -20,12 +20,20 @@ interface Target {
  *
  * While the window is being resized the last drawing is stretched to fit, and
  * a sharp one replaces it once the size settles.
+ *
+ * A sheet that is drawn once and then held with many others, as one that is
+ * printed is, has its drawing kept as a picture instead: `keepAsPicture`.
  */
 export class PdfBackground {
   readonly #sheet: HTMLElement;
-  readonly #documents = new PdfDocuments();
+  readonly #documents: PdfDocuments;
+  /** Whether the PDFs are this background's own to let go of, and not shared with others by whoever made it. */
+  readonly #ownsDocuments: boolean;
   #assets: AssetMap | null = null;
-  #canvas: HTMLCanvasElement | null = null;
+  /** What is on the sheet: the drawing, or the picture kept of it. */
+  #canvas: HTMLCanvasElement | HTMLImageElement | null = null;
+  /** The address of the picture, while it is a picture that is on the sheet. */
+  #pictureAddress: string | null = null;
   #target: Target | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** Goes up whenever what should be on screen changes, so a slow drawing can tell it is stale. */
@@ -38,20 +46,24 @@ export class PdfBackground {
   /** Why the background asked for could not be drawn, if it could not. */
   #failure: unknown = null;
 
-  constructor(sheet: HTMLElement) {
+  /** @param documents the lesson's PDFs, where several sheets of one lesson share them. Left out, it has its own. */
+  constructor(sheet: HTMLElement, documents?: PdfDocuments) {
     this.#sheet = sheet;
+    this.#documents = documents ?? new PdfDocuments();
+    this.#ownsDocuments = documents === undefined;
   }
 
   /**
    * Says what the background should be now.
    *
-   * @param width the sheet's width on screen, in CSS pixels
-   * @param height the sheet's height on screen, in CSS pixels
+   * @param width the sheet's width, in CSS pixels
+   * @param height the sheet's height, in CSS pixels
+   * @param pixelRatio how many pixels to draw to the CSS pixel: the screen's own, for a sheet in the window
    */
-  update(background: PageBackground | null, assets: AssetMap, width: number, height: number): void {
+  update(background: PageBackground | null, assets: AssetMap, width: number, height: number, pixelRatio: number): void {
     if (assets !== this.#assets) {
-      // A different lesson is open. Let go of the last one's PDFs.
-      this.#documents.clear();
+      // A different lesson is open. Its PDFs are let go of.
+      this.#documents.use(assets);
       this.#assets = assets;
       this.#target = null;
     }
@@ -63,7 +75,7 @@ export class PdfBackground {
       return;
     }
 
-    const [pixelWidth, pixelHeight] = backingSize(width, height, window.devicePixelRatio);
+    const [pixelWidth, pixelHeight] = backingSize(width, height, pixelRatio);
     const previous = this.#target;
     const target: Target = { asset: background.asset, pdfPage: background.pdfPage, bytes, pixelWidth, pixelHeight };
     const samePage = previous?.asset === target.asset && previous.pdfPage === target.pdfPage;
@@ -98,9 +110,43 @@ export class PdfBackground {
     if (this.#failure) throw this.#failure;
   }
 
+  /**
+   * Keeps the drawing as a picture of itself, once it is drawn, and lets go
+   * of the canvas it was drawn on. For a sheet that will not be drawn again
+   * and is held with many others, as a printed lesson's are: a canvas holds
+   * every pixel for as long as it lasts, eight megabytes for a Letter page
+   * at paper's sharpness, where a picture is held packed and unpacked only
+   * while it is being drawn or printed. A background that could not be drawn
+   * is left as it is, which is none.
+   *
+   * It is a PNG, which loses nothing: a PDF page is mostly words and lines,
+   * which a JPEG smears.
+   */
+  async keepAsPicture(): Promise<void> {
+    await this.whenDrawn().catch(() => {});
+    const canvas = this.#canvas;
+    if (!(canvas instanceof HTMLCanvasElement)) return;
+    const packed = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
+    if (!packed || this.#canvas !== canvas) return;
+    const picture = document.createElement('img');
+    picture.className = 'op-background';
+    picture.alt = '';
+    const address = URL.createObjectURL(packed);
+    picture.src = address;
+    await picture.decode().catch(() => {});
+    // Another background was asked for meanwhile, and this one is no longer wanted.
+    if (this.#canvas !== canvas) return URL.revokeObjectURL(address);
+    canvas.replaceWith(picture);
+    // Its pixels are let go of now, and not whenever the browser next clears up.
+    canvas.width = 0;
+    canvas.height = 0;
+    this.#canvas = picture;
+    this.#pictureAddress = address;
+  }
+
   destroy(): void {
     this.#clear();
-    this.#documents.clear();
+    if (this.#ownsDocuments) this.#documents.clear();
   }
 
   #clear(): void {
@@ -122,6 +168,8 @@ export class PdfBackground {
   #removeCanvas(): void {
     this.#canvas?.remove();
     this.#canvas = null;
+    if (this.#pictureAddress !== null) URL.revokeObjectURL(this.#pictureAddress);
+    this.#pictureAddress = null;
   }
 
   async #draw(target: Target): Promise<void> {

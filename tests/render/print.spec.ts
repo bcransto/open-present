@@ -398,6 +398,16 @@ test.describe('a lesson printed', () => {
     await expect(sheets(page).nth(0)).toHaveCSS('overflow', 'hidden');
   });
 
+  test('is drawn a sheet at a time, each PDF background kept as a picture at a printer’s sharpness and not as a canvas', async ({ page }) => {
+    await print(page);
+    await expect(block(page).locator('canvas')).toHaveCount(0);
+    const behind = sheets(page).nth(0).locator('img.op-background');
+    await expect(behind).toHaveCount(1);
+    // 150 pixels to the inch of a Letter page, 8.5 inches by 11.
+    expect(await behind.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1275, 1650]);
+    await expect(sheets(page).nth(1).locator('.op-background')).toHaveCount(0);
+  });
+
   test('is, for a printer, the sheets and nothing of the window, with colours printed as they are', async ({ page }) => {
     await print(page);
     await page.emulateMedia({ media: 'print' });
@@ -416,6 +426,9 @@ test.describe('a lesson printed', () => {
     expect(pdf.map((printedPage) => printedPage.size)).toEqual([[612, 792], [792, 612]]);
     expect(pdf[0]!.lines.map(letters)).toContain('Kineticenergy');
     expect(pdf[1]!.lines.map(letters)).toContain('Ablanklandscapepage');
+    // The first page's PDF background is a picture in it, and the second page has none.
+    expect(pdf[0]!.pictures).toBe(1);
+    expect(pdf[1]!.pictures).toBe(0);
     // Chromium's own PDF says the window's Print window was closed, and the block went with it.
     await expect(block(page)).toHaveCount(0);
   });
@@ -522,6 +535,26 @@ test.describe('lessons of other shapes and sizes', () => {
       expect(Math.abs(printedPage.size[1] - height), `page ${index + 1} is as tall as its own page`).toBeLessThan(0.5);
       expect(printedPage.lines.map(letters)).toEqual([`Page${index + 1}`]);
     }
+  });
+
+  test('a lesson over a PDF of many pages has every background drawn, one after another', async ({ page }) => {
+    await importPdf(page, 'Twelve.pdf', buildPdf(Array.from({ length: 12 }, (_, index) => ({ width: 612, height: 792, text: `Slide ${index + 1}` }))));
+    await expect(counter(page)).toHaveText('1 / 12');
+    await print(page);
+    expect(await asked(page)).toEqual([{ sheets: 12 }]);
+    await expect(block(page).locator('img.op-background')).toHaveCount(12);
+    await expect(block(page).locator('canvas')).toHaveCount(0);
+    const drawn = await block(page).locator('img.op-background').evaluateAll((all) => all.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth === 1275));
+    expect(drawn).toBe(true);
+  });
+
+  test('a picture that is on several sheets is read from the lesson once for them all', async ({ page }) => {
+    await open(page, 'Pictures', await picturesLessonFile());
+    await print(page);
+    // The picture of four quarters is on both pages: `o2` on the first and `o15` on the second.
+    const first = await printed(page, 0, 'o2').locator('img').getAttribute('src');
+    expect(first).toMatch(/^blob:/);
+    expect(await printed(page, 1, 'o15').locator('img').getAttribute('src')).toBe(first);
   });
 
   test('a lesson that is read-only prints as any other', async ({ page }) => {

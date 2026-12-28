@@ -1,18 +1,23 @@
 import type { PrintChoices, PrintedSheet } from '../model';
-import { Sheet } from '../view/sheet';
+import { PAPER_PIXELS_PER_INCH } from '../view/fit';
+import { DrawnFiles, Sheet } from '../view/sheet';
 import type { Session } from './session.svelte';
 import './print.css';
 
 /** CSS pixels to a point: a point is a 72nd of an inch, and a CSS pixel a 96th. */
 const PIXELS_PER_POINT = 96 / 72;
 
+/** How many pixels a PDF background is drawn with to the CSS pixel, for paper. */
+const PAPER_DENSITY = PAPER_PIXELS_PER_INCH / 96;
+
 /** What the browser's own Print is given, since a lesson cannot be made ready for it in time. */
 const PRINTED_INSTEAD = 'To print this lesson, use File > Print in OpenPresent.';
 
-/** What is up for a printer: the block, and the sheets in it. */
+/** What is up for a printer: the block, the sheets in it, and the lesson's files as they all draw from them. */
 interface Up {
   block: HTMLDivElement;
   sheets: Sheet[];
+  files: DrawnFiles;
 }
 
 /**
@@ -24,6 +29,11 @@ interface Up {
  * text, shapes and ink are printed as outlines and not as a picture of them.
  * The browser's own Print window is then asked for. What goes on the sheets
  * is the model's to say (`sheetsToPrint`).
+ *
+ * A lesson can be sixty pages over a PDF, all up at once. So its sheets
+ * are made one at a time, they read each PDF and each picture file once
+ * between them, and each PDF page is drawn at paper's sharpness and then
+ * kept as a picture, which is a small part of what its drawing holds.
  *
  * The block is made ready first, and that waits for pictures and PDF pages
  * to be drawn. The browser's Print, asked for from its own menu, does not
@@ -86,17 +96,18 @@ export class LessonPrinter {
     this.#stopMaking = () => (stopped = true);
     for (const [index, sheet] of planned.entries()) {
       progress(index, planned.length);
-      const drawn = new Sheet();
+      const drawn = new Sheet(up.files);
       up.sheets.push(drawn);
       drawn.element.classList.add('op-cut-at-edge');
       drawn.element.style.page = paperName(sheet.paper);
       up.block.append(drawn.element);
       const [width, height] = sheet.paper;
-      drawn.layOut(sheet.page, assets, [width * PIXELS_PER_POINT, height * PIXELS_PER_POINT], PIXELS_PER_POINT);
+      drawn.layOut(sheet.page, assets, [width * PIXELS_PER_POINT, height * PIXELS_PER_POINT], PIXELS_PER_POINT, PAPER_DENSITY);
       // As while teaching: nothing selected, nothing faint, and each object as far from its place as the page has it moved.
       drawn.draw(sheet.page, assets, { selection: [], editingId: null, teaching: true, hidden: sheet.hidden, highlightId: null, locks: 'kept' });
       // A background that cannot be drawn leaves its sheet white, as it leaves the page in the window, and the rest is printed.
       await drawn.ready().catch(() => {});
+      await drawn.keepBackgroundAsPicture();
       if (stopped) return false;
     }
     await this.#storeFirst();
@@ -125,7 +136,7 @@ export class LessonPrinter {
     const block = document.createElement('div');
     block.className = 'op-print';
     document.body.append(block);
-    this.#up = { block, sheets: [] };
+    this.#up = { block, sheets: [], files: new DrawnFiles() };
     return this.#up;
   }
 
@@ -134,6 +145,7 @@ export class LessonPrinter {
     if (!up) return;
     this.#up = null;
     for (const sheet of up.sheets) sheet.destroy();
+    up.files.release();
     up.block.remove();
   }
 }

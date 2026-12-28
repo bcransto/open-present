@@ -106,7 +106,15 @@ export async function lessonFileFromPdf(fileName: string, bytes: Uint8Array): Pr
  * An asset's path is a hash of its contents, so the path alone identifies it.
  */
 export class PdfDocuments {
+  #assets: AssetMap | null = null;
   #open = new Map<string, Promise<PDFDocumentProxy>>();
+
+  /** Says which lesson's files are being drawn from. The PDFs of any other are let go. */
+  use(assets: AssetMap): void {
+    if (assets === this.#assets) return;
+    this.clear();
+    this.#assets = assets;
+  }
 
   get(asset: string, bytes: Uint8Array): Promise<PDFDocumentProxy> {
     let pdf = this.#open.get(asset);
@@ -126,5 +134,6 @@ export class PdfDocuments {
       pdf.then(closePdf).catch(() => {});
     }
     this.#open.clear();
+    this.#assets = null;
   }
 }
