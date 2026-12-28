@@ -208,6 +208,21 @@ describe('a draft following the words in the box', () => {
     expect(moved.selection).toEqual({ anchor: 1, focus: 1 });
     expect(wordsBack(type(moved, '!'))).toEqual(['H!eat', 'Heat', '']);
   });
+
+  it('holds exactly the words it is told the box holds, whatever they are, even half a character alone', () => {
+    const HALVES = ['a', 'b', '\uD83D', '\uDE42', '\uD83C', '\uDE00', '\n'];
+    for (let seed = 1; seed <= 300; seed++) {
+      const next = numbersFrom(seed);
+      const some = (): string => Array.from({ length: Math.floor(next() * 7) }, () => HALVES[Math.floor(next() * HALVES.length)]!).join('');
+      let draft = startDraft(some());
+      for (let step = 0; step < 20; step++) {
+        const words = some();
+        const caret = Math.floor(next() * (words.length + 1));
+        draft = followed(draft, words, { anchor: caret, focus: caret }, 'typing');
+        expect(draft.words, `seed ${seed}, step ${step}`).toBe(words);
+      }
+    }
+  });
 });
 
 describe('the kind of a change, from what the browser calls it', () => {
