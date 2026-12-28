@@ -764,6 +764,12 @@ test.describe('undoing in the box', () => {
     expect(await selection(page)).toEqual([2, 2]);
   });
 
+  test('takes back one word at a time where words were deleted whole, and single letters deleted after with the last', async ({ page }) => {
+    await startBox(page, 'one two three');
+    await press(page, `${WORD}+Backspace`, `${WORD}+Backspace`, 'Backspace');
+    expect(await wordsBack(page)).toEqual(['one', 'one two ', 'one two three', '']);
+  });
+
   test('leaves nothing to redo once something else is typed', async ({ page }) => {
     await startBox(page, 'Heat');
     await page.keyboard.press('Meta+z');

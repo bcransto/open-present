@@ -38,17 +38,18 @@ export interface DraftStep {
 /**
  * What kind of change one is, which decides whether it is a step of its own
  * to undo: see `joins`. Typing is letters and line breaks from the keys.
- * Deleting is the keys that delete. Composed is what a keyboard that builds
+ * Deleting is a key that deletes one character, and deleting more is one
+ * that deletes a word or a line. Composed is what a keyboard that builds
  * its characters commits. Other is everything else: a paste, a cut, a drop.
  */
-export type EditKind = 'typing' | 'deleting' | 'composed' | 'other';
+export type EditKind = 'typing' | 'deleting' | 'deletingMore' | 'composed' | 'other';
 
 export interface TextDraft extends DraftMoment {
   /** The steps that can be undone, the oldest first. */
   readonly undoable: readonly DraftStep[];
   /** The steps that were undone and can be redone, the one to redo next last. */
   readonly redoable: readonly DraftStep[];
-  /** The kind of the last change, for as long as the next may be part of its step. `null` once that step is closed. */
+  /** Whether the last change was typing or deleting, for as long as the next may be part of its step. `null` once that step is closed. */
   readonly open: 'typing' | 'deleting' | null;
 }
 
@@ -85,15 +86,21 @@ function momentOf(draft: DraftMoment): DraftMoment {
  * This is Chrome's own rule for a text box, as it was measured before the
  * draft took its Undo over (phase 3, stage 8-0), so that Undo in a box goes
  * back by what it always did. A run of typing is one step, however long and
- * however slowly typed. Deleting after typing begins a step; a run of
- * deleting is one step, and typing that follows deleting is part of it.
- * What a composing keyboard commits is part of the typing before it, and
- * nothing is part of the same step after it. A paste, a cut or a drop is
- * always a step by itself. And a step is closed, so that nothing more is
- * part of it, when the selection moves, and by an undo or a redo.
+ * however slowly typed. Deleting after typing begins a step; single
+ * characters deleted one after another are one step, and typing that
+ * follows deleting is part of it. A word or a line deleted always begins a
+ * step, which single characters deleted after it are part of. What a
+ * composing keyboard commits is part of the typing before it, and nothing
+ * is part of the same step after it. A paste, a cut or a drop is always a
+ * step by itself. And a step is closed, so that nothing more is part of it,
+ * when the selection moves, and by an undo or a redo.
+ *
+ * It is Chrome's in all but one thing, left out as an accident of Chrome's
+ * and not a rule: there, Backspace straight after the key that deletes
+ * forward begins a step, though that key after Backspace does not.
  */
 function joins(open: TextDraft['open'], kind: EditKind): boolean {
-  if (open === null || kind === 'other') return false;
+  if (open === null || kind === 'other' || kind === 'deletingMore') return false;
   return kind === 'deleting' ? open === 'deleting' : true;
 }
 
@@ -128,7 +135,8 @@ export function replaced(draft: TextDraft, start: number, end: number, text: str
   const after: DraftMoment = { words, selection: { anchor: placeIn(words, left.anchor), focus: placeIn(words, left.focus) } };
   const last = draft.undoable.at(-1);
   const undoable = last && joins(draft.open, kind) ? [...draft.undoable.slice(0, -1), { before: last.before, after }] : [...draft.undoable, { before: momentOf(draft), after }];
-  return { ...after, undoable, redoable: [], open: kind === 'typing' || kind === 'deleting' ? kind : null };
+  const open = kind === 'typing' ? kind : kind === 'deleting' || kind === 'deletingMore' ? 'deleting' : null;
+  return { ...after, undoable, redoable: [], open };
 }
 
 /**
@@ -194,9 +202,10 @@ export function redone(draft: TextDraft): TextDraft {
   return { ...step.after, undoable: [...draft.undoable, step], redoable: draft.redoable.slice(0, -1), open: null };
 }
 
-/** The browser's names for the changes that are typing and that are deleting, as it gives them with each change to a box. */
+/** The browser's names for the changes that are typing, that delete a character, and that delete a word or a line, as it gives them with each change to a box. */
 const TYPING = new Set(['insertText', 'insertLineBreak', 'insertParagraph']);
-const DELETING = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$/;
+const DELETING = /^deleteContent(Backward|Forward)$/;
+const DELETING_MORE = /^delete(Word|SoftLine|HardLine)(Backward|Forward)$/;
 
 /**
  * The kind of a change, from the name the browser gives it (`InputEvent.inputType`). One it has no name for, or
@@ -204,5 +213,6 @@ const DELETING = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$/;
  */
 export function editKindOf(inputType: string): EditKind {
   if (TYPING.has(inputType)) return 'typing';
-  return DELETING.test(inputType) ? 'deleting' : 'other';
+  if (DELETING.test(inputType)) return 'deleting';
+  return DELETING_MORE.test(inputType) ? 'deletingMore' : 'other';
 }

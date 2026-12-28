@@ -143,8 +143,8 @@ nothing else, and Select stays in hand.
 
 While a box is being typed in, `⌘Z` and `⇧⌘Z` are the box's: they take back and put back what was
 typed in it since it was opened, and nothing else in the lesson. A run of typing is one step,
-however long. A new step begins when the caret is moved, when deleting follows typing, and with
-each paste, cut or drop. Undo puts the caret or the selection back where it was before the step.
+however long. A new step begins when the caret is moved, when deleting follows typing, with each
+word or line deleted whole, and with each paste, cut or drop. Undo puts the caret or the selection back where it was before the step.
 It goes back no further than the words the box was opened with. Once the box is finished, all
 that was typed in it is one step of the lesson's own Undo.
 

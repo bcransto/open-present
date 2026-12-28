@@ -109,6 +109,25 @@ describe('undoing in a draft', () => {
     expect(wordsBack(type(backspace(draft), 'k'))).toEqual(['Heat rink', 'Heat ring', 'Heat rises', '']);
   });
 
+  it('takes single characters deleted one after another as one step, whichever of the two keys deleted them', () => {
+    let draft = caretAt(type(startDraft(''), 'abcdef'), 4);
+    draft = backspace(backspace(draft));
+    draft = replaced(draft, 2, 3, '', 'deleting');
+    expect(wordsBack(draft)).toEqual(['abf', 'abcdef', '']);
+  });
+
+  it('begins a step with each word or line deleted, which single characters deleted after it are part of, and typing after those', () => {
+    let draft = type(startDraft(''), 'one two three');
+    draft = replaced(draft, 8, 13, '', 'deletingMore');
+    draft = replaced(draft, 4, 8, '', 'deletingMore');
+    expect(wordsBack(draft)).toEqual(['one ', 'one two ', 'one two three', '']);
+    draft = type(backspace(draft), 's');
+    expect(wordsBack(draft)).toEqual(['ones', 'one two ', 'one two three', '']);
+    // A word deleted after single characters is a step of its own all the same.
+    draft = replaced(backspace(type(startDraft(''), 'one two')), 4, 6, '', 'deletingMore');
+    expect(wordsBack(draft)).toEqual(['one ', 'one tw', 'one two', '']);
+  });
+
   it('makes a step of each paste, cut and drop, with nothing joined to it before or after', () => {
     let draft = type(startDraft(''), 'ab');
     draft = replaced(draft, 2, 2, 'PP', 'other');
@@ -226,10 +245,11 @@ describe('a draft following the words in the box', () => {
 });
 
 describe('the kind of a change, from what the browser calls it', () => {
-  it('is typing for letters and line breaks, deleting for the keys that delete, and other for all else', () => {
+  it('is typing for letters and line breaks, deleting for the keys that delete a character, deleting more for those that delete a word or a line, and other for all else', () => {
     for (const name of ['insertText', 'insertLineBreak', 'insertParagraph']) expect(editKindOf(name), name).toBe('typing');
-    for (const name of ['deleteContentBackward', 'deleteContentForward', 'deleteWordBackward', 'deleteWordForward', 'deleteSoftLineBackward', 'deleteSoftLineForward', 'deleteHardLineBackward', 'deleteHardLineForward']) {
-      expect(editKindOf(name), name).toBe('deleting');
+    for (const name of ['deleteContentBackward', 'deleteContentForward']) expect(editKindOf(name), name).toBe('deleting');
+    for (const name of ['deleteWordBackward', 'deleteWordForward', 'deleteSoftLineBackward', 'deleteSoftLineForward', 'deleteHardLineBackward', 'deleteHardLineForward']) {
+      expect(editKindOf(name), name).toBe('deletingMore');
     }
     for (const name of ['insertFromPaste', 'insertFromDrop', 'deleteByCut', 'deleteByDrag', 'insertReplacementText', 'insertCompositionText', 'historyUndo', '', 'somethingNew']) expect(editKindOf(name), name).toBe('other');
   });
@@ -237,7 +257,7 @@ describe('the kind of a change, from what the browser calls it', () => {
 
 describe('any run of changes to a draft', () => {
   const PIECES = ['a', 'b', ' ', '\n', 'é', 'e\u0301', '🙂', '🙃', '😀', '🇫🇷', 'か', 'word'];
-  const KINDS: readonly EditKind[] = ['typing', 'typing', 'typing', 'deleting', 'deleting', 'composed', 'other'];
+  const KINDS: readonly EditKind[] = ['typing', 'typing', 'typing', 'deleting', 'deleting', 'deletingMore', 'composed', 'other'];
 
   it('leaves the words a plain list of characters would have, offsets that split no character, and an undo and redo that agree', () => {
     for (let seed = 1; seed <= 200; seed++) {
@@ -258,7 +278,7 @@ describe('any run of changes to a draft', () => {
           const from = upTo(plain.length + 1);
           const to = Math.min(plain.length, from + upTo(3));
           const kind = KINDS[upTo(KINDS.length)]!;
-          const put = kind === 'deleting' ? [] : Array.from(PIECES[upTo(PIECES.length)]!);
+          const put = kind === 'deleting' || kind === 'deletingMore' ? [] : Array.from(PIECES[upTo(PIECES.length)]!);
           const start = plain.slice(0, from).join('').length;
           const end = plain.slice(0, to).join('').length;
           plain = [...plain.slice(0, from), ...put, ...plain.slice(to)];

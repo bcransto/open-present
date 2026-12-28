@@ -24,6 +24,8 @@ export class TextBoxEditor {
   #draft: TextDraft;
   /** True while a keyboard that composes its characters is part-way through some. The box is the browser's alone until it has done. */
   #composing = false;
+  /** The kind of change the browser has said it is about to make to the box, until it has made it. */
+  #coming: EditKind | null = null;
 
   /**
    * @param rotation how far the saved box is turned about its top-left corner, in degrees clockwise.
@@ -113,14 +115,21 @@ export class TextBoxEditor {
       this.#show(event.inputType === 'historyUndo' ? undone(this.#draft) : redone(this.#draft));
       return;
     }
-    if (!this.#isComposing(event)) this.#noteSelection();
+    if (this.#isComposing(event)) return;
+    this.#noteSelection();
+    this.#coming = editKindOf(event.inputType);
   };
 
-  /** After the browser has changed the box. */
+  /**
+   * After the browser has changed the box. What kind of change it was is as
+   * the browser named it beforehand. The name it gives afterwards is not to
+   * be gone by: Chrome calls a Backspace that follows a deleted word another
+   * deleted word. A change it never named beforehand is a step by itself.
+   */
   #onInput = (event: Event): void => {
-    const input = event as InputEvent;
-    if (this.#isComposing(input)) return;
-    this.#follow(editKindOf(input.inputType));
+    if (this.#isComposing(event as InputEvent)) return;
+    this.#follow(this.#coming ?? 'other');
+    this.#coming = null;
   };
 
   #onCompositionStart = (): void => {
