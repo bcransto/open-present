@@ -1,0 +1,270 @@
+{
+  "format": "openpresent",
+  "formatVersion": 2,
+  "title": "Formatted",
+  "pages": [
+    {
+      "id": "p1",
+      "size": [
+        612,
+        792
+      ],
+      "background": null,
+      "objects": [
+        {
+          "id": "o1",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 28,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 0,
+          "y": 40,
+          "text": "Marked words",
+          "runs": [
+            {
+              "start": 7,
+              "end": 12,
+              "italic": true
+            }
+          ]
+        },
+        {
+          "id": "o2",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 1,
+          "y": 110,
+          "text": "Bold, italic and underlined",
+          "runs": [
+            {
+              "start": 0,
+              "end": 4,
+              "bold": true
+            },
+            {
+              "start": 6,
+              "end": 12,
+              "italic": true
+            },
+            {
+              "start": 17,
+              "end": 27,
+              "underline": true
+            }
+          ]
+        },
+        {
+          "id": "o3",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 2,
+          "y": 160,
+          "text": "H2O and x2",
+          "runs": [
+            {
+              "start": 1,
+              "end": 2,
+              "shift": "sub"
+            },
+            {
+              "start": 9,
+              "end": 10,
+              "shift": "super"
+            }
+          ]
+        },
+        {
+          "id": "o4",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 3,
+          "y": 210,
+          "text": "All three at once, and E=mc2 too",
+          "runs": [
+            {
+              "start": 0,
+              "end": 9,
+              "bold": true,
+              "italic": true,
+              "underline": true
+            },
+            {
+              "start": 27,
+              "end": 28,
+              "bold": true,
+              "shift": "super"
+            }
+          ]
+        },
+        {
+          "id": "o5",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 4,
+          "y": 260,
+          "text": "Heat rises\nand cold air sinks",
+          "runs": [
+            {
+              "start": 5,
+              "end": 14,
+              "bold": true
+            }
+          ]
+        },
+        {
+          "id": "o6",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 5,
+          "y": 340,
+          "text": "Fire 🔥 burns",
+          "runs": [
+            {
+              "start": 0,
+              "end": 5,
+              "bold": true
+            },
+            {
+              "start": 5,
+              "end": 13,
+              "underline": true
+            }
+          ]
+        },
+        {
+          "id": "o7",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 6,
+          "y": 390,
+          "text": "A later mark is kept",
+          "runs": [
+            {
+              "start": 2,
+              "end": 7,
+              "underline": true,
+              "highlight": "#ffe066"
+            }
+          ]
+        },
+        {
+          "id": "o8",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 190,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 7,
+          "y": 440,
+          "text": "Hugs its bold words",
+          "autoWidth": true,
+          "runs": [
+            {
+              "start": 9,
+              "end": 13,
+              "bold": true
+            }
+          ]
+        },
+        {
+          "id": "o9",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": true,
+          "align": "center",
+          "color": "#1c2530",
+          "z": 8,
+          "y": 500,
+          "text": "CO2 and H2O\nx2 + y2 = z2\n10-3 m",
+          "runs": [
+            {
+              "start": 2,
+              "end": 3,
+              "shift": "sub"
+            },
+            {
+              "start": 9,
+              "end": 10,
+              "shift": "sub"
+            },
+            {
+              "start": 13,
+              "end": 14,
+              "shift": "super"
+            },
+            {
+              "start": 18,
+              "end": 19,
+              "shift": "super"
+            },
+            {
+              "start": 23,
+              "end": 24,
+              "shift": "super"
+            },
+            {
+              "start": 27,
+              "end": 29,
+              "shift": "super"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

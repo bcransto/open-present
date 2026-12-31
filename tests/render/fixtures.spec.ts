@@ -285,4 +285,22 @@ test.describe('a damaged lesson is noticed:', () => {
       await expectToBeNoticed(page, polygons, 'p1', withObjectChanged('p1', change.id, change.fields), change.tooFineForAPicture);
     });
   }
+
+  // Changes to the marks on a box's words that leave the words as they were, on the fixture of formatted words.
+  const formatted = fixtures.find((fixture) => fixture.name === 'formatted')!;
+  const marked: Array<{ name: string; id: string; fields: Record<string, unknown> }> = [
+    { name: 'a bold word made plain', id: 'o8', fields: { runs: undefined } },
+    { name: 'an italic word made upright in a bold box', id: 'o1', fields: { runs: undefined } },
+    { name: 'an underline taken off a word', id: 'o7', fields: { runs: undefined } },
+    { name: 'an underlined word made bold instead', id: 'o7', fields: { runs: [{ start: 2, end: 7, bold: true }] } },
+    { name: 'a letter below the line set on it', id: 'o3', fields: { runs: [{ start: 9, end: 10, shift: 'super' }] } },
+    { name: 'a letter above the line set below it', id: 'o3', fields: { runs: [{ start: 1, end: 2, shift: 'sub' }, { start: 9, end: 10, shift: 'sub' }] } },
+    { name: 'bold that stops a letter sooner', id: 'o5', fields: { runs: [{ start: 5, end: 13, bold: true }] } },
+    { name: 'an underline that starts after the emoji and not on it', id: 'o6', fields: { runs: [{ start: 0, end: 5, bold: true }, { start: 7, end: 13, underline: true }] } },
+  ];
+  for (const change of marked) {
+    test(change.name, async ({ page }) => {
+      await expectToBeNoticed(page, formatted, 'p1', withObjectChanged('p1', change.id, change.fields));
+    });
+  }
 });

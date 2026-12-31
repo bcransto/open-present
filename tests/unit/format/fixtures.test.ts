@@ -3,8 +3,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FORMAT_VERSION, assetsOf, pictureTypeOf, readLessonFile, validateLesson, writeLessonFile } from '../../../src/format';
-import type { LessonFile } from '../../../src/format';
+import type { LessonFile, TextObject } from '../../../src/format';
+import { runsOf } from '../../../src/model/runs';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
+import { formattedLessonFile } from '../../helpers/formatted';
 import { groupsLessonFile } from '../../helpers/groups';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { picturesLessonFile } from '../../helpers/pictures-lesson';
@@ -37,6 +39,8 @@ import { turnedLessonFile } from '../../helpers/turned';
  *   tests/fixtures/v2/taps.op                        objects that jump to a page or open a web
  *                                                    link when tapped, two optional fields
  *                                                    added to version 2
+ *   tests/fixtures/v2/formatted.op                   text boxes with marks on their words, an
+ *                                                    optional field added to version 2
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -58,6 +62,7 @@ const builders: Record<string, () => Promise<LessonFile>> = {
   groups: groupsLessonFile,
   polygons: polygonsLessonFile,
   taps: tapsLessonFile,
+  formatted: formattedLessonFile,
 };
 
 /**
@@ -184,6 +189,28 @@ describe('fixture lessons', () => {
       ['o8', 'http://example.org/a/page?of=it#here'],
     ]);
     expect(objects.find((object) => object.id === 'o11')).toMatchObject({ onTap: { toggle: ['o3'] }, jump: { to: 'last' } });
+  });
+
+  it('the fixture of formatted words holds every mark, alone and together, in each place a mark can be, each list as the app writes one', () => {
+    const fixture = fixturesOnDisk().find((candidate) => candidate.name === 'formatted')!;
+    const boxes = readLessonFile(new Uint8Array(readFileSync(fixture.op))).lesson.pages[0]!.objects as TextObject[];
+    const marked = (id: string): Array<[string, string]> => {
+      const box = boxes.find((each) => each.id === id)!;
+      return box.runs!.map(({ start, end, ...marks }) => [box.text.slice(start, end), JSON.stringify(marks)]);
+    };
+    // A bold box with a run, and a mark at the very start, in the middle and at the very end.
+    expect(boxes[0]).toMatchObject({ bold: true });
+    expect(marked('o1')).toEqual([['words', '{"italic":true}']]);
+    expect(marked('o2')).toEqual([['Bold', '{"bold":true}'], ['italic', '{"italic":true}'], ['underlined', '{"underline":true}']]);
+    expect([boxes[1]!.runs![0]!.start, boxes[1]!.runs!.at(-1)!.end]).toEqual([0, boxes[1]!.text.length]);
+    expect(marked('o3')).toEqual([['2', '{"shift":"sub"}'], ['2', '{"shift":"super"}']]);
+    expect(marked('o4')).toEqual([['All three', '{"bold":true,"italic":true,"underline":true}'], ['2', '{"bold":true,"shift":"super"}']]);
+    // Across a line break, beside an emoji and over one, and with a mark this version does not know.
+    expect(marked('o5')).toEqual([['rises\nand', '{"bold":true}']]);
+    expect(marked('o6')).toEqual([['Fire ', '{"bold":true}'], ['🔥 burns', '{"underline":true}']]);
+    expect(marked('o7')).toEqual([['later', '{"underline":true,"highlight":"#ffe066"}']]);
+    // Reading a list tolerantly gives the list itself: there is nothing in any of them to put right.
+    for (const box of boxes) expect(runsOf(box), box.id).toEqual(box.runs);
   });
 
   it('the brief’s sample still holds the PDF it was saved with, byte for byte', () => {
