@@ -140,6 +140,35 @@ export type Turned = { rotation?: number };
 export const TEXT_ALIGNMENTS = ['left', 'center', 'right'] as const;
 export type TextAlign = (typeof TEXT_ALIGNMENTS)[number];
 
+/** Where the letters of a stretch of words sit on their line: below it and smaller, or above it and smaller. */
+export const TEXT_SHIFTS = ['sub', 'super'] as const;
+export type TextShift = (typeof TEXT_SHIFTS)[number];
+
+/**
+ * What a stretch of a text box's words is marked with. A mark that is not
+ * there is not set: the app writes `true` and never `false`, though it reads
+ * `false` as not there. Below and above the line are one field, since no
+ * letter is both. A key this build does not know is another mark, from a
+ * newer one: it is kept with the letters it is on, and written back.
+ */
+export interface TextMarks {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  shift?: TextShift;
+  [later: string]: unknown;
+}
+
+/**
+ * A stretch of a text box's words and what it is marked with: from `start`
+ * up to but not including `end`, counted as JavaScript counts a string, in
+ * UTF-16 units, so that a face or a flag is two or more.
+ */
+export interface TextRun extends TextMarks {
+  start: number;
+  end: number;
+}
+
 export interface TextObject extends ObjectBase {
   type: 'text';
   x: number;
@@ -156,10 +185,24 @@ export interface TextObject extends ObjectBase {
   autoWidth?: boolean;
   text: string;
   fontSize: number;
+  /** True if every letter of the box is bold, whatever `runs` says of any. */
   bold: boolean;
+  /** True if every letter of the box is italic, whatever `runs` says of any. */
   italic: boolean;
   align: TextAlign;
   color: string;
+  /**
+   * The marks on words inside the box: which of them are bold, italic,
+   * underlined, or set below or above the line. Absent when no word is
+   * marked. A letter is bold if the box is or its stretch is, and italic
+   * likewise.
+   *
+   * The app writes them in one form: in order, none over another, none
+   * empty, none with no mark, neighbours with the same marks made one, and
+   * none ending between the two halves of a character. A file may hold them
+   * otherwise, and is read as `runsIn` in `src/model/runs.ts` says.
+   */
+  runs?: TextRun[];
   /** How far the box is turned. See `Turned`. */
   rotation?: number;
 }

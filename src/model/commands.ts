@@ -231,7 +231,7 @@ type OptionalField = KnownObject extends infer Kind ? (Kind extends unknown ? { 
  * they were once put on. Nothing reads a lesson by the order of its fields: the order only decides whether
  * two files are the same bytes.
  */
-const OPTIONAL_IN_ORDER = everyOptionalField(['label', 'autoWidth', 'rotation', 'flipHorizontal', 'flipVertical', 'crop', 'group', 'hidden', 'locked', 'onTap', 'jump', 'link', 'movedInClass']);
+const OPTIONAL_IN_ORDER = everyOptionalField(['label', 'autoWidth', 'runs', 'rotation', 'flipHorizontal', 'flipVertical', 'crop', 'group', 'hidden', 'locked', 'onTap', 'jump', 'link', 'movedInClass']);
 
 /**
  * A list of the fields that may be absent, as it is given. It does not compile if one is left out,

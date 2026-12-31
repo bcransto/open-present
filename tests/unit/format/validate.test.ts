@@ -535,3 +535,43 @@ describe('what an object does when it is tapped', () => {
     }
   });
 });
+
+describe('the marks on the words of a text box', () => {
+  const text = (runs: unknown): Loose => ({ id: 'o1', type: 'text', layer: 'middle', z: 0, x: 10, y: 10, width: 200, text: 'Heat rises', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530', runs });
+  const paths = (runs: unknown): string[] => {
+    const result = validateObject(text(runs));
+    return result.ok ? [] : result.issues.map((issue) => issue.path);
+  };
+
+  it('are a list of stretches of the words, each with where it starts and ends and what it is marked with', () => {
+    expect(paths([{ start: 0, end: 4, bold: true }])).toEqual([]);
+    expect(paths([{ start: 0, end: 4, bold: true, italic: true, underline: true, shift: 'sub' }, { start: 5, end: 10, shift: 'super' }])).toEqual([]);
+    expect(paths([])).toEqual([]);
+  });
+
+  it('are read however the stretches lie: out of order, over one another, empty, past the end of the words, or marked false', () => {
+    expect(paths([{ start: 5, end: 10, bold: true }, { start: 0, end: 7, italic: true }, { start: 3, end: 3, bold: true }, { start: 8, end: 400, underline: true }, { start: 0, end: 2, bold: false }])).toEqual([]);
+  });
+
+  it('keep a key that is not known, as every object does', () => {
+    expect(paths([{ start: 0, end: 4, bold: true, glow: { colour: '#ff0000' } }])).toEqual([]);
+  });
+
+  it('are refused when they are not a list of such stretches, with where', () => {
+    expect(paths('bold')).toEqual(['runs']);
+    expect(paths({ start: 0, end: 4 })).toEqual(['runs']);
+    expect(paths([null])).toEqual(['runs[0]']);
+    expect(paths([{ end: 4, bold: true }])).toEqual(['runs[0].start']);
+    expect(paths([{ start: 0, end: 1.5, bold: true }])).toEqual(['runs[0].end']);
+    expect(paths([{ start: -1, end: 4, bold: true }])).toEqual(['runs[0].start']);
+    expect(paths([{ start: 0, end: 4, bold: 'yes' }])).toEqual(['runs[0].bold']);
+    expect(paths([{ start: 0, end: 4, italic: 1 }])).toEqual(['runs[0].italic']);
+    expect(paths([{ start: 0, end: 4, underline: null }])).toEqual(['runs[0].underline']);
+    expect(paths([{ start: 0, end: 4, shift: 'up' }])).toEqual(['runs[0].shift']);
+  });
+
+  it('are not for a shape, whose label is not marked: there the field is one not known, and kept', () => {
+    const shape = { id: 'o2', type: 'shape', shape: 'rect', layer: 'middle', z: 1, x: 0, y: 0, width: 10, height: 10, fill: null, stroke: '#000000', strokeWidth: 1, label: 'Heat', runs: 'anything' };
+    expect(validateObject(shape)).toMatchObject({ ok: true });
+  });
+});
