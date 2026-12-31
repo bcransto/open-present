@@ -486,6 +486,36 @@ test.describe('the box being typed in, when the browser leaves it other than the
     }
   });
 
+
+  test('keeps a selection as the browser had it when a mark is put on it: the next arrow with Shift moves the end it would have moved', async ({ page }) => {
+    await open(page, other, text('o2', { text: 'Heat rises fast' }));
+    const chosen = (): Promise<string> => page.evaluate(() => getSelection()!.toString());
+    // What Chrome itself does with a word chosen by a double-click and with all the words, when the box is not drawn again.
+    const after = async (choose: () => Promise<void>, arrow: string, mark: boolean): Promise<string> => {
+      await reopen(page, 'o2');
+      await choose();
+      if (mark) await page.keyboard.press('Meta+i');
+      await page.keyboard.press(arrow);
+      const words = await chosen();
+      await page.keyboard.press('Escape');
+      await expect(editor(page)).toHaveCount(0);
+      if (mark) await undoButton(page).click();
+      return words;
+    };
+    const word = async (): Promise<void> => {
+      const box = (await editor(page).boundingBox())!;
+      await page.mouse.dblclick(box.x + box.width * 0.2, box.y + box.height / 2);
+      expect(await chosen()).toBe('rises');
+    };
+    const all = (): Promise<void> => page.keyboard.press(SELECT_ALL);
+    const backward = async (): Promise<void> => {
+      await page.keyboard.press('Shift+ArrowLeft');
+      await page.keyboard.press('Shift+ArrowLeft');
+    };
+    for (const choose of [word, all, backward]) {
+      for (const arrow of ['Shift+ArrowLeft', 'Shift+ArrowRight']) expect(await after(choose, arrow, true), `${choose.name} ${arrow}`).toBe(await after(choose, arrow, false));
+    }
+  });
 });
 
 test.describe('marks on a box that is selected and not open', () => {

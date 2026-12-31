@@ -292,14 +292,30 @@ export class TextBoxEditor {
    * them already, or with `always`: drawing it loses the browser's
    * selection, which is put back from the draft's. Never while a keyboard
    * is composing in it.
+   *
+   * A selection the browser held with no direction is put back with none.
+   * That is how it holds a word chosen by a double-click and, on a Mac,
+   * all the words chosen at once: the next arrow pressed with Shift then
+   * moves whichever end is on its side. Put back with a direction, the
+   * arrow would move the other end. With `always` the selection is a step
+   * of the draft's and not the browser's, and has the draft's direction.
    */
   #show(always = false): void {
     if (!this.#composing && (always || !isDrawnAs(this.element, this.#draft.words, this.#draft.runs))) {
+      const selection = window.getSelection();
+      const directed = always || selection?.direction !== 'none';
       drawWords(this.element, this.#draft.words, this.#draft.runs);
-      if (document.activeElement === this.element) {
-        const [anchorNode, anchorOffset] = this.#pointAt(this.#draft.selection.anchor);
-        const [focusNode, focusOffset] = this.#pointAt(this.#draft.selection.focus);
-        window.getSelection()?.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+      if (selection && document.activeElement === this.element) {
+        const { anchor, focus } = this.#draft.selection;
+        if (directed || anchor === focus) selection.setBaseAndExtent(...this.#pointAt(anchor), ...this.#pointAt(focus));
+        else {
+          // A range added to a selection is the one way the browser is given a selection with no direction.
+          const range = document.createRange();
+          range.setStart(...this.#pointAt(Math.min(anchor, focus)));
+          range.setEnd(...this.#pointAt(Math.max(anchor, focus)));
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
       }
     }
     this.#tell();
