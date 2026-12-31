@@ -1,0 +1,262 @@
+import { isFields } from '../format';
+import type { TextMarks, TextObject, TextRun } from '../format';
+
+/**
+ * The marks on words inside a text box: which stretches of them are bold,
+ * italic, underlined, or set below or above the line. Every rule about
+ * those stretches is here, and nothing else works out where one starts or
+ * ends: how they are read from a file, how they follow the words when the
+ * words change, how a mark is turned on or off over some of them, and what
+ * marks a place in the words has.
+ *
+ * The stretches are kept in one form, which is the form a file is written
+ * in: see `TextObject.runs`. Everything here but `runsIn` is given them in
+ * that form and gives them back in it. Places are counted in UTF-16 units,
+ * as a draft of an open box counts them (`src/model/text-draft.ts`), and
+ * whoever asks gives places that are not between the two halves of a
+ * character, as a draft's never are.
+ */
+
+/** The marks a button turns on and off. Below the line and above it are two buttons and one field: see `TextMarks.shift`. */
+export const TEXT_MARKS = ['bold', 'italic', 'underline', 'sub', 'super'] as const;
+export type TextMark = (typeof TEXT_MARKS)[number];
+
+/** The marks that are there or not, in the order they are written. `shift` follows them, and then any this build does not know. */
+const ON_OR_OFF = ['bold', 'italic', 'underline'] as const;
+
+const isShift = (mark: TextMark): mark is 'sub' | 'super' => mark === 'sub' || mark === 'super';
+
+/**
+ * Marks as they are kept: a mark that is off is not there at all, and the
+ * known ones come first, in one order, so that what is written does not
+ * depend on how it was arrived at.
+ */
+function kept(marks: TextMarks): TextMarks {
+  const { bold, italic, underline, shift, ...later } = marks;
+  const known = { bold, italic, underline };
+  return {
+    ...Object.fromEntries(ON_OR_OFF.flatMap((mark) => (known[mark] === true ? [[mark, true]] : []))),
+    ...(shift === undefined ? {} : { shift }),
+    ...Object.fromEntries(Object.entries(later).filter(([, value]) => value !== undefined)),
+  };
+}
+
+/** The marks of a stretch, without where it is. */
+function marksOf(run: TextRun): TextMarks {
+  const { start: _start, end: _end, ...marks } = run;
+  return marks;
+}
+
+const stretch = (start: number, end: number, marks: TextMarks): TextRun => ({ start, end, ...kept(marks) });
+
+/** Marks as one word, the same for the same marks however their keys are ordered: what two stretches are compared by. */
+function nameOf(marks: TextMarks): string {
+  return JSON.stringify(Object.entries(kept(marks)).sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0)));
+}
+
+const isMarked = (marks: TextMarks): boolean => Object.keys(kept(marks)).length > 0;
+
+/**
+ * Stretches in the one form they are kept in: in order, with none that is
+ * empty or has no mark, and neighbours that touch and are marked the same
+ * made one. They must not lie over one another when they come here.
+ */
+function joined(pieces: readonly TextRun[]): TextRun[] {
+  const out: TextRun[] = [];
+  for (const piece of [...pieces].sort((one, other) => one.start - other.start)) {
+    const marks = marksOf(piece);
+    if (piece.end <= piece.start || !isMarked(marks)) continue;
+    const last = out.at(-1);
+    if (last && last.end === piece.start && nameOf(marksOf(last)) === nameOf(marks)) out[out.length - 1] = { ...last, end: piece.end };
+    else out.push(stretch(piece.start, piece.end, marks));
+  }
+  return out;
+}
+
+/**
+ * The marks of some words as a file gives them, in the form they are kept
+ * in. This is the one rule for reading them, and it refuses nothing:
+ *
+ * - A stretch stops at the end of the words, and one wholly past it is
+ *   left out. So is one that is empty or backwards, one with no mark, and
+ *   anything that is not a stretch at all.
+ * - A mark given as `false` is a mark not given. That is so of the marks
+ *   this build knows: what a key it does not know is given as, is kept.
+ * - An end that is between the two halves of a character is moved to after
+ *   the character.
+ * - A letter under several stretches has the marks of all of them, each
+ *   laid over those before it in the list. So of two that set it below and
+ *   above the line, the later is what it is.
+ * - A key that is not known is kept, as a mark like any other.
+ */
+export function runsIn(words: string, given: unknown): TextRun[] {
+  if (!Array.isArray(given)) return [];
+  const whole = (at: number): number => {
+    const within = Math.min(Math.max(at, 0), words.length);
+    const splits = /[\uD800-\uDBFF]/.test(words[within - 1] ?? '') && /[\uDC00-\uDFFF]/.test(words[within] ?? '');
+    return splits ? within + 1 : within;
+  };
+  const laid: TextRun[] = given.flatMap((run: unknown) => {
+    if (!isFields(run) || !Number.isInteger(run.start) || !Number.isInteger(run.end)) return [];
+    const { start, end, ...marks } = run as TextRun;
+    return whole(start) < whole(end) && isMarked(marks) ? [stretch(whole(start), whole(end), marks)] : [];
+  });
+  // Between one end of any stretch and the next, every letter is under the same stretches.
+  const edges = [...new Set(laid.flatMap((run) => [run.start, run.end]))].sort((one, other) => one - other);
+  return joined(
+    edges.slice(1).map((end, index) => {
+      const start = edges[index]!;
+      const over = laid.filter((run) => run.start <= start && run.end >= end);
+      return stretch(start, end, Object.assign({}, ...over.map(marksOf)) as TextMarks);
+    }),
+  );
+}
+
+/** The marks on the words of a text box, in the form they are kept in, however its file gives them. */
+export function runsOf(text: Pick<TextObject, 'text' | 'runs'>): TextRun[] {
+  return runsIn(text.text, text.runs);
+}
+
+/** The marks of one letter, by its place: none if no stretch is over it. */
+function marksOfLetter(runs: readonly TextRun[], at: number): TextMarks {
+  const over = runs.find((run) => run.start <= at && at < run.end);
+  return over ? marksOf(over) : {};
+}
+
+/**
+ * The marks that words put in place of those from `start` to `end` take
+ * when nothing else is said. Put in place of others, they take the marks of
+ * the first letter they replace: a bold word typed over stays bold. Put in
+ * at a caret, they take the marks of the letter before it, and at the very
+ * start, where there is none, of the first letter.
+ */
+export function marksTyped(runs: readonly TextRun[], start: number, end: number): TextMarks {
+  return marksOfLetter(runs, end > start ? start : Math.max(start - 1, 0));
+}
+
+/**
+ * The marks once the words from `start` to `end` are taken out and `put`
+ * units of others are put in their place: the one way marks follow a change
+ * to the words. A stretch before the change stays, one after it moves
+ * along, one the change reaches into is cut short there, and one wholly
+ * inside it is gone.
+ *
+ * @param marks what the words put in are marked with, if not what `marksTyped` says
+ */
+export function runsReplaced(runs: readonly TextRun[], start: number, end: number, put: number, marks: TextMarks = marksTyped(runs, start, end)): TextRun[] {
+  const along = put - (end - start);
+  const before = runs.filter((run) => run.start < start).map((run) => ({ ...run, end: Math.min(run.end, start) }));
+  const after = runs.filter((run) => run.end > end).map((run) => ({ ...run, start: Math.max(run.start, end) + along, end: run.end + along }));
+  return joined([...before, stretch(start, start + put, marks), ...after]);
+}
+
+/** The marks with those of every letter from `start` to `end` changed, each from what it has. A letter no stretch is over has none. */
+function changed(runs: readonly TextRun[], start: number, end: number, change: (marks: TextMarks) => TextMarks): TextRun[] {
+  const pieces: TextRun[] = [];
+  let reached = start;
+  for (const run of runs) {
+    const from = Math.max(run.start, start);
+    const to = Math.min(run.end, end);
+    if (from >= to) {
+      pieces.push(run);
+      continue;
+    }
+    pieces.push({ ...run, end: start }, stretch(reached, from, change({})), stretch(from, to, change(marksOf(run))), { ...run, start: end });
+    reached = to;
+  }
+  return joined([...pieces, stretch(reached, end, change({}))]);
+}
+
+/** True if a mark is among some marks. */
+export function hasMark(marks: TextMarks, mark: TextMark): boolean {
+  return isShift(mark) ? marks.shift === mark : marks[mark] === true;
+}
+
+/**
+ * Some marks with one turned on or off. Below the line and above it are
+ * one field, so turning either on takes the letters off the other: this is
+ * where it is said that no letter is both.
+ */
+function marksWith(marks: TextMarks, mark: TextMark, on: boolean): TextMarks {
+  const key = isShift(mark) ? 'shift' : mark;
+  const { [key]: _was, ...rest } = marks;
+  return kept(on ? { ...rest, [key]: isShift(mark) ? mark : true } : rest);
+}
+
+/** Some marks with one turned the other way from how it is among them. */
+export function marksToggled(marks: TextMarks, mark: TextMark): TextMarks {
+  return marksWith(marks, mark, !hasMark(marks, mark));
+}
+
+/** How many of the letters from `start` to `end` have a mark. */
+function countWith(runs: readonly TextRun[], start: number, end: number, mark: TextMark): number {
+  return runs.reduce((count, run) => count + (hasMark(run, mark) ? Math.max(0, Math.min(run.end, end) - Math.max(run.start, start)) : 0), 0);
+}
+
+/**
+ * The marks with one turned on or off over the letters from `start` to
+ * `end`, as a button does to what is selected: on if any of those letters
+ * lacks it, and off if every one has it. Over no letters, nothing.
+ */
+export function runsToggled(runs: readonly TextRun[], start: number, end: number, mark: TextMark): readonly TextRun[] {
+  if (end <= start) return runs;
+  const on = countWith(runs, start, end, mark) < end - start;
+  return changed(runs, start, end, (marks) => marksWith(marks, mark, on));
+}
+
+/**
+ * The marks at a place in the words, which is what the buttons show. At a
+ * caret, where `start` is `end`, they are what a letter typed there would
+ * take. Over some letters, they are the marks every one of them has.
+ */
+export function marksAt(runs: readonly TextRun[], start: number, end: number): TextMarks {
+  if (end <= start) return marksTyped(runs, start, start);
+  const first = marksOfLetter(runs, start);
+  const shared = Object.entries(first).filter(([key, value]) => {
+    const alike = runs.filter((run) => nameOf({ [key]: run[key] }) === nameOf({ [key]: value }));
+    return alike.reduce((count, run) => count + Math.max(0, Math.min(run.end, end) - Math.max(run.start, start)), 0) === end - start;
+  });
+  return Object.fromEntries(shared);
+}
+
+/** The marks with some laid on every letter of words this long, over what each has: as a box that is bold makes every letter of it bold. */
+export function runsWith(runs: readonly TextRun[], length: number, marks: TextMarks): TextRun[] {
+  return changed(runs, 0, length, (each) => ({ ...each, ...kept(marks) }));
+}
+
+/** The marks with one of them taken off every letter. */
+export function runsWithout(runs: readonly TextRun[], mark: 'bold' | 'italic' | 'underline' | 'shift'): TextRun[] {
+  return joined(runs.map(({ [mark]: _off, ...rest }) => rest as TextRun));
+}
+
+/**
+ * The marks of words this long, sorted into what is the whole box's and
+ * what is some words': a box whose every letter is bold is a bold box, and
+ * says so by its own `bold`, with no stretch that says it again, and
+ * italic likewise. That is how a box was bold before words could be, so a
+ * box that is bold throughout is saved as it always was. A box with no
+ * words has no letter to be bold.
+ */
+export function runsSettled(runs: readonly TextRun[], length: number): { bold: boolean; italic: boolean; runs: TextRun[] } {
+  const throughout = (mark: 'bold' | 'italic'): boolean => length > 0 && countWith(runs, 0, length, mark) === length;
+  const [bold, italic] = [throughout('bold'), throughout('italic')];
+  const left = italic ? runsWithout(bold ? runsWithout(runs, 'bold') : runs, 'italic') : bold ? runsWithout(runs, 'bold') : [...runs];
+  return { bold, italic, runs: left };
+}
+
+/** Some words in pieces, each marked one way throughout, in order: what is drawn. Words under no stretch are pieces with no marks. */
+export function piecesOf(words: string, runs: readonly TextRun[]): Array<{ text: string; marks: TextMarks }> {
+  const pieces: Array<{ text: string; marks: TextMarks }> = [];
+  let reached = 0;
+  for (const run of [...runs, stretch(words.length, words.length, {})]) {
+    if (run.start > reached) pieces.push({ text: words.slice(reached, run.start), marks: {} });
+    if (run.end > run.start) pieces.push({ text: words.slice(run.start, run.end), marks: marksOf(run) });
+    reached = run.end;
+  }
+  return pieces;
+}
+
+/** True if two lists of marks, each in the form they are kept in, mark the same letters the same way. */
+export function sameRuns(one: readonly TextRun[], other: readonly TextRun[]): boolean {
+  return one.length === other.length && one.every((run, index) => run.start === other[index]!.start && run.end === other[index]!.end && nameOf(marksOf(run)) === nameOf(marksOf(other[index]!)));
+}
