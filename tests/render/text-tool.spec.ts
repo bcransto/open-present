@@ -717,7 +717,10 @@ test.describe('the text controls', () => {
 
     await clickPage(page, 150, 150);
     await page.keyboard.type('Heat');
-    expect(await lookOf(editor(page))).toMatchObject({ fontSize: '36px', fontWeight: '700' });
+    // Stage 8a: in the box being typed in, bold is on the letters, each of which can be made plain, and not on the box.
+    expect(await lookOf(editor(page))).toMatchObject({ fontSize: '36px' });
+    expect(await lookOf(editor(page).locator('.op-run'))).toMatchObject({ fontSize: '36px', fontWeight: '700' });
+    await expect(editor(page).locator('.op-run')).toHaveText('Heat');
     await page.keyboard.press('Escape');
 
     expect(await lookOf(boxes(page))).toEqual({
@@ -729,7 +732,9 @@ test.describe('the text controls', () => {
     });
   });
 
-  test('formatting changed while typing applies to the box and leaves the caret in it', async ({ page }) => {
+  // Stage 8a: Italic pressed in an open box with nothing selected is for what is typed next, and no longer for
+  // the whole box. Color is still the whole box's.
+  test('formatting changed while typing applies from there on, or to the box, and leaves the caret in it', async ({ page }) => {
     await page.keyboard.press('t');
     await clickPage(page, 150, 150);
     await page.keyboard.type('Heat');
@@ -743,7 +748,9 @@ test.describe('the text controls', () => {
     await page.keyboard.press('Escape');
 
     await expect(boxes(page)).toHaveText('Heat rises');
-    expect(await lookOf(boxes(page))).toMatchObject({ fontStyle: 'italic', color: 'rgb(11, 110, 143)' });
+    expect(await lookOf(boxes(page))).toMatchObject({ fontStyle: 'normal', color: 'rgb(11, 110, 143)' });
+    await expect(boxes(page).locator('.op-run')).toHaveText(' rises');
+    expect(await lookOf(boxes(page).locator('.op-run'))).toMatchObject({ fontStyle: 'italic', color: 'rgb(11, 110, 143)' });
     // Typing and formatting a new box is one step.
     await undoButton(page).click();
     await expect(boxes(page)).toHaveCount(0);

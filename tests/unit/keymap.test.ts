@@ -215,6 +215,22 @@ describe('the keymap', () => {
     }
   });
 
+  it('has Command with B, I and U for bold, italic and underline, and with a comma and a full stop for below and above the line, while a text box is open', () => {
+    const MARKS = [['b', 'text.bold'], ['i', 'text.italic'], ['u', 'text.underline'], [',', 'text.subscript'], ['.', 'text.superscript']] as const;
+    // In the box, or with nothing, as for the box's Undo. In a field the keys are the field's.
+    for (const [key, action] of MARKS) {
+      for (const context of [TYPING, { ...TYPING, selected: false }]) expect(actionFor(press(key, { metaKey: true }), context), key).toBe(action);
+      expect(actionFor(press(key, { metaKey: true }), { ...TYPING, inField: true }), key).toBeNull();
+      expect(actionFor(press(key, { metaKey: true }), IN_FIELD), key).toBeNull();
+    }
+    // With something selected and no box open, the first three are for the whole of the boxes selected. The other two are for letters.
+    for (const [key, action] of MARKS) expect(actionFor(press(key, { metaKey: true }), SELECTED), key).toBe(key === ',' || key === '.' ? null : action);
+    // With nothing selected, and while teaching, they do nothing. Without Command the letters are the tools' keys still.
+    for (const [key] of MARKS) for (const context of [PREP, TEACH]) expect(actionFor(press(key, { metaKey: true }), context), key).toBeNull();
+    expect(actionFor(press('b'), PREP)).toBe('tool.pen');
+    expect(actionFor(press('u'), PREP)).toBe('tool.shape');
+  });
+
   it('while a text box is open, makes Undo and Redo the box’s own, wherever the keyboard is but in a field', () => {
     // In the box, or with nothing: a click on a bar leaves the keyboard with nothing, and the box open.
     for (const context of [TYPING, { ...TYPING, selected: false }]) {
@@ -432,6 +448,11 @@ describe('shortcuts as shown to a person', () => {
       'edit.redo': true,
       'text.undo': true,
       'text.redo': true,
+      'text.bold': true,
+      'text.italic': true,
+      'text.underline': true,
+      'text.subscript': true,
+      'text.superscript': true,
       'page.previous': true,
       'page.next': true,
       'nudge.left': true,

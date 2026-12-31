@@ -336,7 +336,9 @@ test.describe('the clipboard in a text box', () => {
    * for saving it is a line further down than that, so the saved box has a blank line the box typed in never
    * showed.
    */
-  test('words that end with a line break, pasted at the end of the box, are kept with a blank line the box did not show', async ({ context, page }) => {
+  // Until stage 8a this pinned a fault: the box was saved with a blank line before the X that it had not shown,
+  // four lines for the three seen. The box is now read as it shows, so what is saved is what was seen.
+  test('words that end with a line break, pasted at the end of the box, are kept as the lines the box showed', async ({ context, page }) => {
     await startBox(page, 'ab');
     const oneLine = (await editor(page).boundingBox())!.height;
     await copyWords(context, page, 'one\ntwo\n');
@@ -344,8 +346,8 @@ test.describe('the clipboard in a text box', () => {
     await page.keyboard.type('X');
     // Three lines are seen: "abone", "two" and "X".
     expect((await editor(page).boundingBox())!.height).toBeCloseTo(oneLine * 3, 0);
-    expect(await finish(page)).toBe('abone\ntwo\n\nX');
-    expect((await boxes(page).boundingBox())!.height).toBeCloseTo(oneLine * 4, 0);
+    expect(await finish(page)).toBe('abone\ntwo\nX');
+    expect((await boxes(page).boundingBox())!.height).toBeCloseTo(oneLine * 3, 0);
   });
 
   test('words dragged in from elsewhere are dropped where the pointer is, and are then selected', async ({ context, page }) => {
@@ -534,7 +536,10 @@ test.describe('the box as it is typed in', () => {
   });
 });
 
-test.describe('the formatting of the whole box, changed while it is typed in', () => {
+// Since stage 8a, Bold and Italic pressed while a box is typed in are for the words selected in it, or for what is
+// typed next, and no longer for the whole box: the two tests here that pressed them say so. Color, size and
+// alignment are the whole box's still.
+test.describe('the formatting of the box, changed while it is typed in', () => {
   const control = (page: Page, name: string) => page.getByRole('region', { name: 'Text' }).getByRole('button', { name, exact: true });
 
   test('keeps the words, the keyboard and what is selected', async ({ page }) => {
@@ -546,8 +551,10 @@ test.describe('the formatting of the whole box, changed while it is typed in', (
       expect(await selection(page), name).toEqual([10, 5]);
       expect(await typed(page), name).toBe('Heat rises');
     }
-    await expect(editor(page)).toHaveCSS('font-weight', '700');
-    await expect(editor(page)).toHaveCSS('font-style', 'italic');
+    await expect(editor(page).locator('.op-run')).toHaveText('rises');
+    await expect(editor(page).locator('.op-run')).toHaveCSS('font-weight', '700');
+    await expect(editor(page).locator('.op-run')).toHaveCSS('font-style', 'italic');
+    await expect(editor(page)).toHaveCSS('font-weight', '400');
     await expect(editor(page)).toHaveCSS('text-align', 'center');
     await page.keyboard.type('falls');
     expect(await finish(page)).toBe('Heat falls');
@@ -798,14 +805,17 @@ test.describe('undoing in the box', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
-  test('still works after the whole box’s formatting is changed, which is no step of its own', async ({ page }) => {
+  test('still works after a mark is set for what is typed next, and after the whole box’s color is changed, neither a step of its own', async ({ page }) => {
     await startBox(page, 'Heat');
     await page.getByRole('region', { name: 'Text' }).getByRole('button', { name: 'Bold', exact: true }).click();
+    await page.getByRole('region', { name: 'Text' }).getByRole('button', { name: 'Red', exact: true }).click();
     await page.keyboard.type(' rises');
+    await expect(editor(page).locator('.op-run')).toHaveText(' rises');
     await page.keyboard.press('Meta+z');
     expect(await typed(page)).toBe('');
-    await expect(editor(page)).toHaveCSS('font-weight', '700');
+    await expect(editor(page)).toHaveCSS('color', 'rgb(192, 57, 43)');
     await page.keyboard.press('Meta+Shift+z');
+    await expect(editor(page).locator('.op-run')).toHaveCSS('font-weight', '700');
     expect(await finish(page)).toBe('Heat rises');
   });
 

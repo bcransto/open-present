@@ -36,6 +36,11 @@ export type ShortcutAction =
   | 'edit.redo'
   | 'text.undo'
   | 'text.redo'
+  | 'text.bold'
+  | 'text.italic'
+  | 'text.underline'
+  | 'text.subscript'
+  | 'text.superscript'
   | 'page.previous'
   | 'page.next'
   | 'nudge.left'
@@ -212,6 +217,17 @@ export const KEYMAP: readonly Shortcut[] = [
   // from the box: it knows nothing of what the app has drawn there.
   { action: 'text.undo', key: 'z', cmd: true, inBox: true },
   { action: 'text.redo', key: 'z', cmd: true, shift: true, inBox: true },
+  // Marks on words. While a text box is open they go on the words selected in it, or with only a caret on
+  // what is typed next. Below and above the line are on the keys Google Docs has them on.
+  { action: 'text.bold', key: 'b', cmd: true, inBox: true },
+  { action: 'text.italic', key: 'i', cmd: true, inBox: true },
+  { action: 'text.underline', key: 'u', cmd: true, inBox: true },
+  { action: 'text.subscript', key: ',', cmd: true, inBox: true },
+  { action: 'text.superscript', key: '.', cmd: true, inBox: true },
+  // With text boxes selected and none open, while preparing, the first three go on the whole of each box.
+  { action: 'text.bold', key: 'b', cmd: true, whileTyping: false, selected: true, teaching: false },
+  { action: 'text.italic', key: 'i', cmd: true, whileTyping: false, selected: true, teaching: false },
+  { action: 'text.underline', key: 'u', cmd: true, whileTyping: false, selected: true, teaching: false },
   // With something selected while preparing, the arrows nudge it: a point at
   // a time, or ten with Shift. Held down, they keep moving it, as one step.
   { action: 'nudge.left', key: 'ArrowLeft', selected: true, repeats: true },

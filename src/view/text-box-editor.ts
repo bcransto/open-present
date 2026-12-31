@@ -1,13 +1,27 @@
-import { cleanText, editKindOf, followed, hugWidth, redone, selected, startDraft, undone } from '../model';
-import type { EditKind, TextDraft, TextSelection, TextStyle } from '../model';
+import type { TextMarks, TextRun } from '../format';
+import { cleanWords, editKindOf, followed, hugWidth, marked, marksOf, redone, selected, startDraft, undone } from '../model';
+import type { EditKind, TextDraft, TextMark, TextSelection, TextStyle } from '../model';
 import { isFieldTarget } from '../text-target';
 import { createObjectElement } from './object-element';
-import { styleTextBox } from './text-box';
+import { drawWords, isDrawnAs, styleTextBox } from './text-box';
 import type { TextBoxLook, TextRuler } from './text-box';
+
+/** What a box holds when it is opened to be typed in. */
+export interface BegunWith {
+  text: string;
+  /** The marks on its words, with nothing left to the box as a whole: see `markedOf`. */
+  runs: readonly TextRun[];
+  /** The marks of the first letter typed in it whenever it is empty. */
+  blank: TextMarks;
+}
+
+/** The elements that begin a line of their own, which the browser puts in a box for a line it starts after pasted words. */
+const BLOCKS = new Set(['DIV', 'P']);
 
 /**
  * A text box that can be typed in, placed in the page surface exactly where
- * the saved box is or will be, turned as that is. It takes plain text only.
+ * the saved box is or will be, turned as that is. It takes plain text only:
+ * the marks on its words are the app's, put on by its buttons and keys.
  *
  * The browser does the typing: the caret, the keys, a paste, a keyboard that
  * composes its characters. The app keeps its own record of the box beside
@@ -17,13 +31,24 @@ import type { TextBoxLook, TextRuler } from './text-box';
  * it, because they do not survive the box being drawn again by the app, and
  * the draft's steps are drawn back into the box instead. Which keys ask for
  * them is the keymap's to say (`src/keymap.ts`), as for any key.
+ *
+ * The draft also holds which words are bold and the rest of their marks,
+ * which the browser knows nothing of. So after each thing the browser does,
+ * the box is compared with how the draft's words and marks are drawn, and
+ * drawn again from the draft if it has come apart from that: a letter typed
+ * at the edge of bold words that should not be bold, or an element the
+ * browser put in for a pasted line. A box that shows what it should is left
+ * alone, and no box is ever drawn again while a keyboard is composing in it.
  */
 export class TextBoxEditor {
   readonly element: HTMLDivElement;
   readonly #ruler: TextRuler;
   readonly #pageWidth: number;
+  readonly #showMarks: (marks: TextMarks) => void;
   #look: TextBoxLook;
   #draft: TextDraft;
+  /** The marks last given to `#showMarks`, written out, so that it is told only of a change. */
+  #shown = '';
   /**
    * True while a keyboard that composes its characters is part-way through
    * some. The box is the browser's alone until it has done. It is as the
@@ -39,11 +64,13 @@ export class TextBoxEditor {
   /**
    * @param rotation how far the saved box is turned about its top-left corner, in degrees clockwise.
    *   The box typed in is turned the same, with the separate `rotate` property, so that it is still measured upright.
+   * @param showMarks told the marks that the buttons for them should show, at the start and whenever they change
    */
-  constructor(surface: HTMLElement, ruler: TextRuler, look: TextBoxLook, text: string, pageWidth: number, rotation = 0) {
+  constructor(surface: HTMLElement, ruler: TextRuler, look: TextBoxLook, begun: BegunWith, pageWidth: number, rotation: number, showMarks: (marks: TextMarks) => void) {
     this.#ruler = ruler;
     this.#pageWidth = pageWidth;
     this.#look = look;
+    this.#showMarks = showMarks;
 
     this.element = createObjectElement('op-text');
     this.element.classList.add('op-text-editor');
@@ -52,18 +79,20 @@ export class TextBoxEditor {
     this.element.setAttribute('role', 'textbox');
     this.element.setAttribute('aria-multiline', 'true');
     this.element.setAttribute('aria-label', 'Text box');
-    this.element.textContent = text;
+    this.#draft = startDraft(begun.text, begun.runs, begun.blank);
+    drawWords(this.element, this.#draft.words, this.#draft.runs);
     styleTextBox(this.element, look, pageWidth);
     if (rotation !== 0) this.element.style.rotate = `${rotation}deg`;
     surface.append(this.element);
 
-    this.#draft = startDraft(text);
     this.element.addEventListener('beforeinput', this.#onBeforeInput);
     this.element.addEventListener('input', this.#onInput);
     this.element.addEventListener('compositionstart', this.#onCompositionStart);
     this.element.addEventListener('compositionend', this.#onCompositionEnd);
     this.element.addEventListener('keydown', this.#onKeyDown);
     this.element.addEventListener('pointerdown', this.#onPointerDown);
+    document.addEventListener('selectionchange', this.#onSelectionChange);
+    this.#tell();
   }
 
   /**
@@ -90,13 +119,25 @@ export class TextBoxEditor {
     styleTextBox(this.element, this.#look, this.#pageWidth);
   }
 
-  /** The text as typed, tidied, and the box's width in points. */
-  read(): { text: string; width: number } {
+  /** The text as typed, tidied, the marks on it, and the box's width in points. */
+  read(): { text: string; runs: readonly TextRun[]; width: number } {
     // Whatever the box holds now is what is kept: characters still being composed are in it, and in no draft yet.
-    const text = cleanText(this.#caughtUp().words);
+    const draft = this.#caughtUp();
+    const { words, runs } = cleanWords(draft.words, draft.runs);
     // Measured as the saved box will be, so the two always agree.
-    const { width } = this.#ruler.measure(this.#look, text, [], this.#pageWidth);
-    return { text, width: hugWidth(width) };
+    const { width } = this.#ruler.measure(this.#look, words, runs, this.#pageWidth);
+    return { text: words, runs, width: hugWidth(width) };
+  }
+
+  /**
+   * A mark pressed, by its button or its keys: put on the words selected or
+   * taken off them, or with only a caret, set for what is typed next. Not
+   * while a keyboard is part-way through composing, as for Undo.
+   */
+  format(mark: TextMark): void {
+    if (this.#composing) return;
+    this.#draft = marked(this.#caughtUp(), mark);
+    this.#show();
   }
 
   /** Takes back the last step of what was typed in the box since it was opened, if there is one. */
@@ -110,6 +151,7 @@ export class TextBoxEditor {
   }
 
   destroy(): void {
+    document.removeEventListener('selectionchange', this.#onSelectionChange);
     this.element.remove();
   }
 
@@ -172,20 +214,97 @@ export class TextBoxEditor {
     if (!this.#composing) this.#noteSelection();
   };
 
+  /**
+   * When the browser says the selection has changed. It says so late (see
+   * `#onBeforeInput`), which is soon enough for what this is for: the
+   * buttons show the marks at the caret once it has come to rest, and the
+   * draft knows of words selected by a drag before a button is pressed.
+   */
+  #onSelectionChange = (): void => {
+    if (this.#composing) return;
+    this.#noteSelection();
+    this.#tell();
+  };
+
   /** Takes the browser's word, given with a change to the box, for whether a composition is under way, and says what it was. */
   #hearsComposing(change: InputEvent): boolean {
     this.#composing = change.isComposing;
     return this.#composing;
   }
 
-  /** The words the box holds, as they would be read for saving before they are tidied. */
-  #words(): string {
-    return this.element.innerText;
+  /**
+   * The words the box holds, as they would be read for saving before they
+   * are tidied: all of them, or with `before`, those before a point in the
+   * box, so that the length of those is the place of that point.
+   *
+   * Text reads as itself. The browser puts an element in a box in three
+   * cases, each read as what it shows. A line break kept as an element is a
+   * line break. A line the browser starts after pasted words that end with
+   * a line break is an element that begins a line: it reads as a line break
+   * only where the words before it do not end with one, since it shows no
+   * blank line there. And the line break that stands alone in an emptied
+   * box is nothing: the box is empty.
+   */
+  #words(before?: { node: Node; offset: number }): string {
+    let words = '';
+    let done = false;
+    const read = (node: Node): void => {
+      if (node instanceof Text) {
+        words += before?.node === node ? node.data.slice(0, before.offset) : node.data;
+        done = before?.node === node;
+        return;
+      }
+      if (node instanceof HTMLBRElement) {
+        if (this.element.textContent !== '' || this.element.querySelectorAll('br').length > 1) words += '\n';
+        return;
+      }
+      if (node !== this.element && BLOCKS.has(node.nodeName) && words !== '' && !words.endsWith('\n')) words += '\n';
+      for (const [index, child] of [...node.childNodes].entries()) {
+        done ||= before?.node === node && before.offset === index;
+        if (done) return;
+        read(child);
+      }
+    };
+    read(this.element);
+    return words;
   }
 
-  /** Brings the draft up to the box, after the browser has changed it: its words and what is selected, as one change. */
+  /**
+   * Brings the draft up to the box, after the browser has changed it: its
+   * words and what is selected, as one change. Then the box is made to show
+   * what the draft says, if it does not.
+   */
   #follow(kind: EditKind): void {
     this.#draft = followed(this.#draft, this.#words(), this.#selection() ?? this.#draft.selection, kind);
+    this.#show();
+  }
+
+  /**
+   * Makes the box show the draft's words with their marks, and the buttons
+   * the marks at the caret. The box is drawn again only if it does not show
+   * them already, or with `always`: drawing it loses the browser's
+   * selection, which is put back from the draft's. Never while a keyboard
+   * is composing in it.
+   */
+  #show(always = false): void {
+    if (!this.#composing && (always || !isDrawnAs(this.element, this.#draft.words, this.#draft.runs))) {
+      drawWords(this.element, this.#draft.words, this.#draft.runs);
+      if (document.activeElement === this.element) {
+        const [anchorNode, anchorOffset] = this.#pointAt(this.#draft.selection.anchor);
+        const [focusNode, focusOffset] = this.#pointAt(this.#draft.selection.focus);
+        window.getSelection()?.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+      }
+    }
+    this.#tell();
+  }
+
+  /** Tells whoever shows the buttons for marks what they should show now, if that has changed. */
+  #tell(): void {
+    const marks = marksOf(this.#draft);
+    const written = JSON.stringify(marks);
+    if (written === this.#shown) return;
+    this.#shown = written;
+    this.#showMarks(marks);
   }
 
   /**
@@ -220,12 +339,8 @@ export class TextBoxEditor {
     const draft = to(this.#caughtUp());
     if (draft === this.#draft) return;
     this.#draft = draft;
-    // A step of the draft's always changes the words, so the box is always drawn again here, as one run of plain text.
-    this.element.textContent = draft.words;
-    if (document.activeElement !== this.element) return;
-    const [anchorNode, anchorOffset] = this.#pointAt(draft.selection.anchor);
-    const [focusNode, focusOffset] = this.#pointAt(draft.selection.focus);
-    window.getSelection()?.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+    // Drawn again whatever it shows, so that the selection is put where the step left it.
+    this.#show(true);
   }
 
   /** What is selected in the box, as places in its words, or `null` if the selection is not in the box. */
@@ -236,25 +351,9 @@ export class TextBoxEditor {
     return { anchor: this.#placeOf(anchorNode, selection.anchorOffset), focus: this.#placeOf(focusNode, selection.focusOffset) };
   }
 
-  /**
-   * How far into the box's words a point in the box is, counted in the text
-   * the box holds before that point.
-   *
-   * That is the place in the words as they are read wherever the box holds
-   * text alone, which is nearly always. The browser puts an element in a
-   * box in two cases, and a place after such an element is given short by
-   * the line break the element reads as. One is the line break that stands
-   * in an emptied box, which the caret is never put after. The other is the
-   * line the browser starts after pasted words that end with a line break.
-   * A place given short there is still inside the words, and the draft
-   * still holds the words exactly: only where Undo puts the caret back, in
-   * a box that has had such a paste, can be a character out.
-   */
+  /** How far into the box's words a point in the box is: the length of the words before it, read as `#words` reads them. */
   #placeOf(node: Node, offset: number): number {
-    const before = document.createRange();
-    before.selectNodeContents(this.element);
-    before.setEnd(node, offset);
-    return before.toString().length;
+    return this.#words({ node, offset }).length;
   }
 
   /** The point in the box that is a place in its words: the other way from `#placeOf`. */

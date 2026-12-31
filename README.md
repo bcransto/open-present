@@ -156,8 +156,27 @@ a label that should be only as wide as its words, tick **Fit width to text** in 
 controls. The box then hugs its words: it grows and shrinks as they are changed, and wraps only at
 a line break or the page's right edge. One parked on the grey to the right of the page, with no
 edge ahead of it, wraps at the page's own width, so it is out there as it would be at the page's
-left edge. Unticked, it wraps at the width it then has. Size, bold,
-italic, how the lines are set and colour are for the whole box, not for words inside it.
+left edge. Unticked, it wraps at the width it then has. Size, how the lines are set and colour are
+for the whole box, not for words inside it.
+
+**Bold, italic, underline, subscript and superscript** can be on some words of a box and not others.
+While a box is being typed in, select words and press the button in the Text controls, or its keys:
+`⌘B`, `⌘I`, `⌘U`, `⌘,` for subscript and `⌘.` for superscript. The mark goes on all the words
+selected, or comes off them if every one had it. Pressed with nothing selected, it is for what is
+typed next, and goes on being typed until it is pressed again or the caret is put somewhere else.
+A letter is never both below the line and above it: choosing one takes off the other. Letters below
+and above the line are smaller and do not move the lines of a box apart. A button is lit when the
+words selected all have its mark, or when what is typed next will. New letters are as the letter
+before them is, and at the very start of a box as its first letter is. Words pasted in are plain
+words and take the marks at the caret, whatever they had where they were copied, and words typed or
+pasted over a selection are as the first letter of it was. A mark put on selected words is a step
+of the box's own Undo. The label of a shape takes no marks.
+
+With text boxes selected and none open, **Bold**, **Italic** and **Underline** (or `⌘B`, `⌘I`, `⌘U`)
+are for the whole of each box: the mark goes on every word, in place of whatever some words had of
+it, or comes off every word if the first box selected had it throughout. Subscript and superscript
+are for letters, so their buttons wait for a box to be open. With the Text tool in hand and no box,
+Bold and Italic set what the next new box starts with.
 
 A text box takes a press only where its words are. Its box is as wide as it was made, and the
 empty part of it is passed through: a press there lands on whatever is under it, or on the page.
@@ -1328,6 +1347,14 @@ Tool keys follow Pixelmator Pro. Single keys are off while you are typing in a t
 | `⇧⌘Z`                | Redo                                                       |
 | `⌘Z`                 | While a text box is open: undo what was typed in it        |
 | `⇧⌘Z`                | While a text box is open: redo it                          |
+| `⌘B`                 | While a text box is open: bold, for the words selected or what is typed next |
+| `⌘I`                 | While a text box is open: italic                           |
+| `⌘U`                 | While a text box is open: underline                        |
+| `⌘,`                 | While a text box is open: subscript, below the line        |
+| `⌘.`                 | While a text box is open: superscript, above the line      |
+| `⌘B`                 | With text boxes selected: bold, for the whole of each box  |
+| `⌘I`                 | With text boxes selected: italic, for the whole of each    |
+| `⌘U`                 | With text boxes selected: underline, for the whole of each |
 | `⌘O`                 | Open a lesson                                              |
 | `⌘S`                 | Save                                                       |
 | `⇧⌘S`                | Save As                                                    |
@@ -1418,6 +1445,34 @@ a dragged handle used to write. It is read and means the same as no field. It is
 is while the box is left alone, moved, restyled or typed in, and is taken off when the box is next
 given another width, or is told to fit its words and then not to.
 
+A text box whose words are not all drawn alike carries `runs`, a list of the marks on stretches of
+its words. Each entry has `start` and `end`, which count places in `text` as JavaScript counts them
+(UTF-16 units), the stretch being from `start` up to and not including `end`, and one or more
+marks: `bold: true`, `italic: true`, `underline: true`, and `shift`, which is `"sub"` for letters
+below the line or `"super"` for letters above it. A letter is bold if the box's own `bold` is true
+or a run over it says so, and the same for italic; underline and `shift` are on runs only. The app
+writes the list in one form: in order, no two entries overlapping, none empty, none with no mark, a
+mark that is off left out and never written `false`, entries that touch and have the same marks
+made one, no entry beginning or ending between the two halves of a character that takes two places,
+and no `runs` at all for a box with none. A bold or italic that comes to be on every letter of a
+box is written as the box's own `bold` or `italic` and not as a run. The field was added to
+version 2 without moving the version: a copy of the app from before it keeps the list and saves it
+back, and draws the words plain. If that copy changes the words, the list is saved as it was and
+may then mark other letters than it did.
+
+A list in a file that is not in that form is read by one rule and drawn accordingly, and the file
+is left as it is until the box is next changed, when the list is written in the app's form. Entries
+are laid over one another in the order they are listed, so where two overlap a letter has the marks
+of both, and the later one's `shift`. An entry is cut off at the end of the words. One that is then
+empty, or runs backwards, or has no mark, or is not an entry at all, is passed over. A mark given
+as `false` is not given. An entry that ends or begins between the halves of a character is moved to
+take in the whole character. A field of an entry that this version does not know is kept as a mark
+of its own, carried with the letters it is on, and draws nothing. A list that is not a list, or an
+entry whose `start` or `end` is not a whole number from 0 up, or whose known mark is not of the
+right type, makes the file one this version refuses, as any field of the wrong type does. The rule
+is `runsIn` in [`src/model/runs.ts`](src/model/runs.ts), where everything about marks on words is
+kept: how they move when words change, what a new letter takes, and how a mark is put on or off.
+
 Where `autoWidth` comes among a box's fields depends on how the box came to hug its words. It is
 after `width` in a box from when a new box hugged them, and in one that was ticked to it is where the next paragraph says. A
 changed field keeps its place, a new one goes last, and nothing reads a lesson by the order of its
@@ -1425,7 +1480,7 @@ fields: the order only decides whether two files are the same bytes.
 
 One sort of field has a place of its own when it is put on: the ones an object carries only while
 it has something to say by them, and which an action takes off and may put back. In order they are
-`label`, `autoWidth`, `rotation`, `flipHorizontal`, `flipVertical`, `crop`, `group`, `hidden`,
+`label`, `autoWidth`, `runs`, `rotation`, `flipHorizontal`, `flipVertical`, `crop`, `group`, `hidden`,
 `locked`, `onTap`, `jump`, `link` and `movedInClass`. One that is put on goes just before the first of those after it that
 the object carries, and last if it carries none. That says where a field sits, and nothing of the
 numbers in other fields. A field taken off and put back is where it was among the others, and not
@@ -1702,9 +1757,16 @@ draft's too. Either way the editor first brings the draft up to the box, then dr
 step back into the element with the selection the step holds. Nothing reaches the
 lesson until the box is left: then the editor follows the box once more, so that what is kept is
 what the box holds whatever it was told of, and the words go to `editText` or `addText` as one
-step. The draft is where anything more that is kept about the words while they are typed belongs,
-beside them in a `DraftMoment`, so that `replaced` moves it with the words and Undo takes it back
-with them. The steps a draft keeps are not limited in number. Each holds the box's words
+step. The marks on the words (bold and the rest) are kept beside them in each `DraftMoment`, so
+that `replaced` moves them with the words, by the rule in `src/model/runs.ts`, and Undo takes them
+back with them; a mark pressed is `marked`. While a box is open every letter carries its own marks,
+a bold box's bold among them (`markedOf`), and what the box as a whole is said to be is settled
+again when it is saved (`asSaved`). The browser knows nothing of the marks, so after each thing it
+does the editor compares the box with how the draft is drawn (`isDrawnAs`) and draws it again from
+the draft, with the selection put back, only if they differ, and never while a keyboard is
+composing. The editor reads the box's words itself (`#words`), as what the box shows, and not by
+`innerText`, which reads a blank line that is not shown after pasted words that end with a line
+break. The steps a draft keeps are not limited in number. Each holds the box's words
 before and after it, and steps that follow one another share them, so a step costs about the size
 of the words once: some 40 KB in a box of 20,000 characters, a few hundred bytes in a usual one.
 A step is made only when a run of typing ends, and the whole draft is let go when the box is
@@ -2272,7 +2334,7 @@ one, under the function's own name, one each for `undo` and `redo`, and two for 
 | Steps | What they do |
 | --- | --- |
 | `addBlankPage`, `duplicatePage`, `deletePage`, `movePage`, `setPageSize` | add a page, copy one, delete one, move one, and give a blank one a size |
-| `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting, and whether it hugs them |
+| `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting (and with `restyleText`, underline the whole box), and whether it hugs them. Marks on some words of a box are kept, and follow its words, but no step puts them on |
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change the fill and outline of shapes and polygons and the kind of shapes, and label a shape |
 | `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag from one corner of the box to the other draws one; with `"inClass": true` while teaching |
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
@@ -2506,8 +2568,8 @@ It offers seven tools:
 
 - **list_lessons**: the lessons in the folder, each with an id and the name of its file. In Drive,
   two can have one name, each with its own id.
-- **describe_lesson**: what `describe` prints: every page, and every object with its id and box;
-  and the lesson's revision.
+- **describe_lesson**: what `describe` prints: every page, and every object with its id and box,
+  and for a text box the marks some of its words have (`marksOnWords`); and the lesson's revision.
 - **draw_pages**: pictures of pages, with the choices `draw` has: `mode`, `tapped`, `cover`, and
   `width` or `area`, and `density`. Each picture comes after a line that says how it was drawn.
   Taps that go to a page are followed: a line says which page they end on, and with `pages` left

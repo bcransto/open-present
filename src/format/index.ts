@@ -9,7 +9,6 @@ export {
   LAYERS,
   SHAPE_KINDS,
   TEXT_ALIGNMENTS,
-  TEXT_SHIFTS,
   isInkObject,
   isKnownObject,
   isObjectType,
@@ -39,7 +38,6 @@ export type {
   TextMarks,
   TextObject,
   TextRun,
-  TextShift,
   Turned,
 } from './types';
 export { describeIssue, validateLesson, validateObject, validatePage } from './validate';

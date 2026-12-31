@@ -1,5 +1,5 @@
-import type { Page } from '../format';
-import type { Command, IdPrefix, InkTool, Locks, Paint, PenStyle, ShapeToDraw, TextStyle } from '../model';
+import type { Page, TextMarks } from '../format';
+import type { Command, IdPrefix, InkTool, Locks, Paint, PenStyle, ShapeToDraw, TextMark, TextStyle } from '../model';
 
 export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'highlighter' | 'eraser' | 'hand';
 
@@ -35,8 +35,10 @@ export function toolAfterMaking(tool: ToolId): ToolId {
 export interface EditingHandle {
   /** Saves the box (or discards it, if it is empty) and ends the editing. */
   commit(): void;
-  /** Shows a formatting change in the box straight away. */
+  /** Shows a change to the formatting of the whole box in the box straight away: its size, its color, how it is aligned. */
   restyle(style: TextStyle): void;
+  /** A mark pressed: put on the words selected in the box or taken off them, or with only a caret, set for what is typed next. */
+  format(mark: TextMark): void;
   /** Takes back the last step of what was typed in the box since it was opened, if there is one. Nothing else in the lesson. */
   undo(): void;
   /** Puts back the step last taken back, if there is one. */
@@ -90,6 +92,8 @@ export interface Workspace {
    * @param style the formatting the box starts with
    */
   beginEditing(handle: EditingHandle, objectId: string | null, style: TextStyle): void;
+  /** Told by the box being typed in which marks the buttons for them should show: those at its caret, or of the words selected in it. */
+  showTextMarks(marks: TextMarks): void;
   /** Called by the handle once its box has been saved or discarded. */
   endEditing(): void;
   /**

@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { TextAlign } from '../format';
-  import { LARGEST_TEXT_SIZE, SMALLEST_TEXT_SIZE, TEXT_SIZE_STEP, textSizeFrom } from '../model';
+  import { withKey } from '../keymap';
+  import type { ShortcutAction } from '../keymap';
+  import { LARGEST_TEXT_SIZE, SMALLEST_TEXT_SIZE, TEXT_SIZE_STEP, hasMark, textSizeFrom } from '../model';
+  import type { TextMark } from '../model';
   import { keepCaret, leaveOnEnter } from './fields';
   import ColourPicker from './ColourPicker.svelte';
   import type { Session } from './session.svelte';
@@ -8,6 +11,16 @@
   let { session }: { session: Session } = $props();
 
   const style = $derived(session.textStyle);
+  const marks = $derived(session.textMarks);
+
+  /** The marks that go on words, each with the button that puts it on: its name, the keys for it, and what the button shows. */
+  const markButtons: Array<{ mark: TextMark; name: string; action: ShortcutAction; glyph: string; small?: string }> = [
+    { mark: 'bold', name: 'Bold', action: 'text.bold', glyph: 'B' },
+    { mark: 'italic', name: 'Italic', action: 'text.italic', glyph: 'I' },
+    { mark: 'underline', name: 'Underline', action: 'text.underline', glyph: 'U' },
+    { mark: 'sub', name: 'Subscript', action: 'text.subscript', glyph: 'x', small: '2' },
+    { mark: 'super', name: 'Superscript', action: 'text.superscript', glyph: 'x', small: '2' },
+  ];
 
   const alignments: Array<{ value: TextAlign; name: string; lines: string }> = [
     { value: 'left', name: 'Align left', lines: 'M4 5h12M4 8.5h7M4 12h12M4 15.5h7' },
@@ -45,29 +58,21 @@
 
   <div class="row">
     <span class="label" id="text-style-label">Style</span>
-    <div class="group" role="group" aria-labelledby="text-style-label">
-      <button
-        type="button"
-        class="toggle"
-        aria-label="Bold"
-        aria-pressed={style.bold}
-        title="Bold"
-        onmousedown={keepCaret}
-        onclick={() => session.setTextStyle({ bold: !style.bold })}
-      >
-        <span class="glyph bold">B</span>
-      </button>
-      <button
-        type="button"
-        class="toggle"
-        aria-label="Italic"
-        aria-pressed={style.italic}
-        title="Italic"
-        onmousedown={keepCaret}
-        onclick={() => session.setTextStyle({ italic: !style.italic })}
-      >
-        <span class="glyph italic">I</span>
-      </button>
+    <div class="group marks" role="group" aria-labelledby="text-style-label">
+      {#each markButtons as button (button.mark)}
+        <button
+          type="button"
+          class="toggle"
+          aria-label={button.name}
+          aria-pressed={hasMark(marks, button.mark)}
+          title={withKey(button.name, button.action)}
+          disabled={!session.canToggleTextMark(button.mark)}
+          onmousedown={keepCaret}
+          onclick={() => session.toggleTextMark(button.mark)}
+        >
+          <span class="glyph {button.mark}">{button.glyph}{#if button.small}<span class="small">{button.small}</span>{/if}</span>
+        </button>
+      {/each}
     </div>
   </div>
 
@@ -171,8 +176,18 @@
     cursor: pointer;
   }
 
-  .toggle:hover {
+  /* Five in a row, where the panel has room for five only if each is a little narrower than the rest. */
+  .marks .toggle {
+    width: 30px;
+  }
+
+  .toggle:hover:not(:disabled) {
     background: var(--chrome-hover);
+  }
+
+  .toggle:disabled {
+    color: var(--text-disabled);
+    cursor: default;
   }
 
   .toggle[aria-pressed='true'] {
@@ -193,6 +208,24 @@
 
   .glyph.italic {
     font-style: italic;
+  }
+
+  .glyph.underline {
+    text-decoration: underline;
+  }
+
+  /* The small figure of the buttons for below and above the line, set where the mark sets a letter. */
+  .glyph .small {
+    font-size: 0.65em;
+    line-height: 0;
+  }
+
+  .glyph.sub .small {
+    vertical-align: sub;
+  }
+
+  .glyph.super .small {
+    vertical-align: super;
   }
 
   svg {

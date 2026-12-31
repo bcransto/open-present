@@ -200,7 +200,7 @@ describe('a save, as the session carries it out', () => {
     const disk = hands(window);
     const typing = (): { commits: number } => {
       const box = { commits: 0 };
-      window.beginEditing({ commit: () => ((box.commits += 1), window.endEditing()), restyle: () => {}, undo: () => {}, redo: () => {} }, null, window.textStyle);
+      window.beginEditing({ commit: () => ((box.commits += 1), window.endEditing()), restyle: () => {}, format: () => {}, undo: () => {}, redo: () => {} }, null, window.textStyle);
       return box;
     };
     disk.choose = file('Cells.op');

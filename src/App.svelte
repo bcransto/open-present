@@ -184,6 +184,11 @@
         'edit.redo': () => session.redo(),
         'text.undo': () => session.undoTyping(),
         'text.redo': () => session.redoTyping(),
+        'text.bold': () => session.toggleTextMark('bold'),
+        'text.italic': () => session.toggleTextMark('italic'),
+        'text.underline': () => session.toggleTextMark('underline'),
+        'text.subscript': () => session.toggleTextMark('sub'),
+        'text.superscript': () => session.toggleTextMark('super'),
         'page.previous': () => session.previous(),
         'page.next': () => session.next(),
         // A point at a time, or ten with Shift.

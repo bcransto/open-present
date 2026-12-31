@@ -78,6 +78,12 @@ import { op } from './helpers/tool';
  *   Text that wraps, saved the one way it    o2 was given a width, and o33  yes   yes
  *     now is, however it came to wrap          was ticked and unticked.
  *                                              Neither has an `autoWidth`.
+ *   Text with marks on its words             o2 is underlined, which is a   yes   yes
+ *                                              mark on every word of it.
+ *                                              The tool marks whole boxes
+ *                                              only; marks on some words
+ *                                              are made by typing in the
+ *                                              app (formatted-text.spec.ts)
  *   Shape: rectangle, ellipse, line, with    o4, o5, o6                     yes   yes
  *     a fill or none, an outline or none,
  *     an outline's width, a label              (o4 and o5 have labels)
@@ -306,6 +312,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
     await pick('o2');
     await setField(arrange.getByLabel('W', { exact: true }), '170');
     await text.getByRole('button', { name: 'Italic', exact: true }).click();
+    await text.getByRole('button', { name: 'Underline', exact: true }).click();
     await text.getByRole('button', { name: 'Align center', exact: true }).click();
     await action.getByLabel('Hidden when the lesson starts').check();
     // A text box that is a button, set right and turned. It shows the highlighter.
@@ -719,6 +726,7 @@ test.describe('one of everything, made in the app and by the tool', () => {
       { do: 'sendToLayer', ids: ['o1'], layer: 'upper' },
       { do: 'setFrameField', id: 'o2', field: 'width', value: 170 },
       { do: 'restyleText', ids: ['o2'], style: { italic: true } },
+      { do: 'restyleText', ids: ['o2'], style: { underline: true } },
       { do: 'restyleText', ids: ['o2'], style: { align: 'center' } },
       { do: 'setStartsHidden', id: 'o2', hidden: true },
       { do: 'restyleText', ids: ['o3'], style: { align: 'right' } },
@@ -994,7 +1002,7 @@ const CROP_HAS_NO_STEP: Held = { never: 'the tool has no step that crops a pictu
 const FIELDS: { [T in ObjectType]: Record<keyof Extract<KnownObject, { type: T }>, Held> } = {
   text: {
     id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: 'held', link: 'held',
-    x: 'held', y: 'held', width: 'held', autoWidth: 'held', text: 'held', fontSize: 'held', bold: 'held', italic: 'held', align: 'held', color: 'held', rotation: 'held',
+    x: 'held', y: 'held', width: 'held', autoWidth: 'held', text: 'held', fontSize: 'held', bold: 'held', italic: 'held', align: 'held', color: 'held', runs: 'held', rotation: 'held',
   },
   shape: {
     id: 'held', type: 'held', layer: 'held', z: 'held', hidden: 'held', locked: 'held', movedInClass: 'held', group: 'held', onTap: 'held', jump: 'held', link: 'held',

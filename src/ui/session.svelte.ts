@@ -10,6 +10,7 @@ import type {
   LessonObject,
   Page,
   ShapeObject,
+  TextMarks,
   TextObject,
 } from '../format';
 import {
@@ -31,10 +32,13 @@ import {
   edit,
   findObject,
   groupedWith,
+  hasMark,
   hiddenOn,
   inkStyleOf,
   isSideCount,
   libraryItemOf,
+  markedOf,
+  marksAt,
   pageInViewAfter,
   pageNumbered,
   paintOf,
@@ -67,6 +71,7 @@ import type {
   PrintChoices,
   PrintedSheet,
   ShapeToDraw,
+  TextMark,
   ClassSoFar,
   CopiedFrom,
   StackShift,
@@ -223,6 +228,8 @@ export class Session implements Workspace {
   #cropping = $state.raw<{ handle: CroppingHandle; objectId: string } | null>(null);
   /** The formatting of the box being typed in, which is not in the lesson yet. */
   #draftStyle = $state.raw<TextStyle | null>(null);
+  /** The marks at the caret of the text box being typed in, or of the words selected in it, as the box last told them. */
+  #draftMarks = $state.raw<TextMarks>({});
   /** The formatting the next new text box starts with. */
   #textDefaults = $state.raw<TextStyle>({ ...DEFAULT_TEXT_STYLE });
   /** The fill and outline of the next shape or polygon drawn. */
@@ -1386,9 +1393,14 @@ export class Session implements Workspace {
     this.#selection = objectId ? [objectId] : [];
   }
 
+  showTextMarks(marks: TextMarks): void {
+    this.#draftMarks = marks;
+  }
+
   endEditing(): void {
     this.#editing = null;
     this.#draftStyle = null;
+    this.#draftMarks = {};
   }
 
   finishEditing(): void {
@@ -1467,6 +1479,46 @@ export class Session implements Workspace {
     }
 
     this.#do(edit.restyleText(this.page, this.#selection, change, this.#measureText));
+  }
+
+  /**
+   * The marks the buttons for them show. While a box is typed in, those at
+   * its caret or of the words selected in it. Otherwise those that every
+   * letter of the first selected text box has, and with none selected, the
+   * bold and italic that new boxes start with.
+   */
+  get textMarks(): TextMarks {
+    if (this.#editing) return this.#draftMarks;
+    const [first] = this.#selectedText;
+    if (first) return marksAt(markedOf(first), 0, first.text.length);
+    return { bold: this.#textDefaults.bold, italic: this.#textDefaults.italic };
+  }
+
+  /**
+   * True if pressing a mark would do something. In a box being typed in,
+   * any mark. Bold, italic and underline also go on the whole of each
+   * selected text box, and bold and italic are set for new boxes with the
+   * Text tool. Below and above the line are for letters, so for an open box.
+   */
+  canToggleTextMark(mark: TextMark): boolean {
+    if (this.#editing) return true;
+    if (mark === 'sub' || mark === 'super') return false;
+    return this.#selectedText.length > 0 || (mark !== 'underline' && this.#tool === 'text');
+  }
+
+  /**
+   * A mark pressed, by its button or its keys. In the box being typed in it
+   * is the box's to act on. Otherwise it is put on the whole of the selected
+   * text boxes, or taken off them if the first has it throughout, as one
+   * step; and bold and italic become what new boxes start with.
+   */
+  toggleTextMark(mark: TextMark): void {
+    if (!this.canToggleTextMark(mark)) return;
+    if (this.#editing) return this.#editing.handle.format(mark);
+    if (mark === 'sub' || mark === 'super') return;
+    const on = !hasMark(this.textMarks, mark);
+    if (mark === 'underline') this.#do(edit.restyleText(this.page, this.#selection, { underline: on }, this.#measureText));
+    else this.setTextStyle({ [mark]: on });
   }
 
   get #selectedText(): TextObject[] {
