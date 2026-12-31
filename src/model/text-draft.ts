@@ -1,15 +1,24 @@
+import type { TextMarks, TextRun } from '../format';
+import { marksAt, marksToggled, marksTyped, runsReplaced, runsToggled } from './runs';
+import type { TextMark } from './runs';
+
 /**
- * A text box while it is being typed in: its words, what is selected in
- * them, and the steps its own Undo goes back by. It is the app's record of
+ * A text box while it is being typed in: its words, the marks on them, what
+ * is selected in them, and the steps its own Undo goes back by. It is the app's record of
  * the box, kept beside the element the browser types in, so that what the
  * box holds is known here and not only to the browser.
  *
  * A draft is a value. Nothing changes one: each thing done to it gives the
  * draft as it then is. Its words change in one way only, `replaced`, where
- * a span of them is taken out and other words put in its place. Whatever
- * else comes to be kept about the words, such as which of them are bold,
- * belongs in a `DraftMoment` beside them, where `replaced` moves it with
- * the words and Undo carries it back with them.
+ * a span of them is taken out and other words put in its place. Which of
+ * them are bold, and the rest of their marks, are kept in a `DraftMoment`
+ * beside them, where `replaced` moves the marks with the words and Undo
+ * carries them back with them. How marks move, and what a new letter takes,
+ * is the one rule of `./runs`, used here and not said again.
+ *
+ * The marks a draft holds are all there is to how each letter looks: a box
+ * that is bold as a whole is given to a draft with every letter bold, and
+ * taken from it the same way (see `markedOf` and `asSaved` in `./text`).
  *
  * Places in the words are counted as JavaScript counts them, in UTF-16
  * units, since that is how the browser gives a selection. A face or a flag
@@ -23,9 +32,11 @@ export interface TextSelection {
   readonly focus: number;
 }
 
-/** The words of a draft and what is selected in them, at one moment. */
+/** The words of a draft, the marks on them and what is selected in them, at one moment. */
 export interface DraftMoment {
   readonly words: string;
+  /** The marks on the words, as a list the app writes: see `TextObject.runs`. */
+  readonly runs: readonly TextRun[];
   readonly selection: TextSelection;
 }
 
@@ -51,11 +62,26 @@ export interface TextDraft extends DraftMoment {
   readonly redoable: readonly DraftStep[];
   /** Whether the last change was typing or deleting, for as long as the next may be part of its step. `null` once that step is closed. */
   readonly open: 'typing' | 'deleting' | null;
+  /**
+   * The marks of what is typed next at the caret, when they are not those
+   * the words there would give it: set by a mark pressed with nothing
+   * selected, and by the words going from a box that is emptied. `null`
+   * otherwise. Kept through what is typed and deleted at the caret, so that
+   * typing below the line goes on until its mark is pressed again, and
+   * dropped when the caret is put somewhere else, and by an undo or a redo.
+   */
+  readonly typing: TextMarks | null;
+  /** The marks of the first letter typed in the box when it is empty and nothing else says: those the box was begun with. */
+  readonly blank: TextMarks;
 }
 
-/** A draft of a box that holds these words, with the caret at their end and nothing to undo. */
-export function startDraft(words: string): TextDraft {
-  return { words, selection: { anchor: words.length, focus: words.length }, undoable: [], redoable: [], open: null };
+/**
+ * A draft of a box that holds these words, marked so, with the caret at their end and nothing to undo.
+ *
+ * @param blank the marks of the first letter typed in it whenever it is empty
+ */
+export function startDraft(words: string, runs: readonly TextRun[] = [], blank: TextMarks = {}): TextDraft {
+  return { words, runs, selection: { anchor: words.length, focus: words.length }, undoable: [], redoable: [], open: null, typing: null, blank };
 }
 
 const isFirstHalf = (unit: string | undefined): boolean => unit !== undefined && unit >= '\uD800' && unit <= '\uDBFF';
@@ -77,7 +103,26 @@ function placeIn(words: string, offset: number, after = false): number {
 }
 
 function momentOf(draft: DraftMoment): DraftMoment {
-  return { words: draft.words, selection: draft.selection };
+  return { words: draft.words, runs: draft.runs, selection: draft.selection };
+}
+
+/** Where a draft's selection begins and ends, the lesser place first. */
+function spanOf({ selection }: DraftMoment): [from: number, to: number] {
+  return [Math.min(selection.anchor, selection.focus), Math.max(selection.anchor, selection.focus)];
+}
+
+/** The marks a letter typed at a place in a draft's words is given, when nothing set says otherwise. */
+function marksTypedAt(draft: TextDraft, place: number): TextMarks {
+  return draft.words === '' ? draft.blank : marksTyped(draft.runs, place, place);
+}
+
+/**
+ * The marks that the buttons for them show for a draft: with a caret, those
+ * of what is typed next, and with words selected, those all of them have.
+ */
+export function marksOf(draft: TextDraft): TextMarks {
+  const [from, to] = spanOf(draft);
+  return to > from ? marksAt(draft.runs, from, to) : (draft.typing ?? marksTypedAt(draft, from));
 }
 
 /**
@@ -114,7 +159,7 @@ function joins(open: TextDraft['open'], kind: EditKind): boolean {
 export function selected(draft: TextDraft, anchor: number, focus: number): TextDraft {
   const selection = { anchor: placeIn(draft.words, anchor), focus: placeIn(draft.words, focus) };
   if (selection.anchor === draft.selection.anchor && selection.focus === draft.selection.focus) return draft;
-  return { ...draft, selection, open: null };
+  return { ...draft, selection, open: null, typing: null };
 }
 
 /**
@@ -132,11 +177,37 @@ export function replaced(draft: TextDraft, start: number, end: number, text: str
 
   const words = draft.words.slice(0, from) + text + draft.words.slice(to);
   const left = selection ?? { anchor: from + text.length, focus: from + text.length };
-  const after: DraftMoment = { words, selection: { anchor: placeIn(words, left.anchor), focus: placeIn(words, left.focus) } };
-  const last = draft.undoable.at(-1);
-  const undoable = last && joins(draft.open, kind) ? [...draft.undoable.slice(0, -1), { before: last.before, after }] : [...draft.undoable, { before: momentOf(draft), after }];
+  // What was set for the caret holds for a change made at the caret, and goes on holding after it.
+  const [caret, caretEnd] = spanOf(draft);
+  const set = caret === caretEnd && from <= caret && caret <= to ? draft.typing : null;
+  const marks = set ?? (to > from ? marksTyped(draft.runs, from, to) : marksTypedAt(draft, from));
+  const after: DraftMoment = { words, runs: runsReplaced(draft.runs, from, to, text.length, marks), selection: { anchor: placeIn(words, left.anchor), focus: placeIn(words, left.focus) } };
   const open = kind === 'typing' ? kind : kind === 'deleting' || kind === 'deletingMore' ? 'deleting' : null;
-  return { ...after, undoable, redoable: [], open };
+  // A box emptied goes on typing as the words that went were marked.
+  const typing = set ?? (words === '' && to > from ? marks : null);
+  return { ...stepped(draft, after, joins(draft.open, kind)), open, typing };
+}
+
+/** The draft after a step that left it as `after`: a step of its own to undo, or part of the one before. */
+function stepped(draft: TextDraft, after: DraftMoment, joined: boolean): TextDraft {
+  const last = draft.undoable.at(-1);
+  const undoable = last && joined ? [...draft.undoable.slice(0, -1), { before: last.before, after }] : [...draft.undoable, { before: momentOf(draft), after }];
+  return { ...draft, ...after, undoable, redoable: [] };
+}
+
+/**
+ * The draft after a mark is pressed, by its button or its keys.
+ *
+ * With words selected it is put on all of them, or taken off all of them if
+ * every one had it, and that is a step of its own to undo. With only a
+ * caret no word changes and there is nothing to undo: what is typed next
+ * has the mark, or is without it.
+ */
+export function marked(draft: TextDraft, mark: TextMark): TextDraft {
+  const [from, to] = spanOf(draft);
+  if (from === to) return { ...draft, typing: marksToggled(marksOf(draft), mark) };
+  const after = { ...momentOf(draft), runs: runsToggled(draft.runs, from, to, mark) };
+  return { ...stepped(draft, after, false), open: null, typing: null };
 }
 
 /**
@@ -189,7 +260,7 @@ export function followed(draft: TextDraft, words: string, selection: TextSelecti
 export function undone(draft: TextDraft): TextDraft {
   const step = draft.undoable.at(-1);
   if (!step) return draft;
-  return { ...step.before, undoable: draft.undoable.slice(0, -1), redoable: [...draft.redoable, step], open: null };
+  return { ...draft, ...step.before, undoable: draft.undoable.slice(0, -1), redoable: [...draft.redoable, step], open: null, typing: null };
 }
 
 /**
@@ -199,7 +270,7 @@ export function undone(draft: TextDraft): TextDraft {
 export function redone(draft: TextDraft): TextDraft {
   const step = draft.redoable.at(-1);
   if (!step) return draft;
-  return { ...step.after, undoable: [...draft.undoable, step], redoable: draft.redoable.slice(0, -1), open: null };
+  return { ...draft, ...step.after, undoable: [...draft.undoable, step], redoable: draft.redoable.slice(0, -1), open: null, typing: null };
 }
 
 /** The browser's names for the changes that are typing, that delete a character, and that delete a word or a line, as it gives them with each change to a box. */

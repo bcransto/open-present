@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { changeBetween, editKindOf, followed, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
+import { changeBetween, editKindOf, followed, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
+import { TEXT_MARKS, hasMark, piecesOf, runsIn } from '../../../src/model/runs';
+import type { TextRun } from '../../../src/format';
 import type { EditKind, TextDraft } from '../../../src/model/text-draft';
 import { numbersFrom } from '../../helpers/numbers';
 
@@ -180,6 +182,116 @@ describe('undoing in a draft', () => {
   });
 });
 
+describe('the marks on the words of a draft', () => {
+  const BOLD = { bold: true };
+  /** A draft of "Heat rises" with "Heat" bold, and the caret at its end. */
+  const heat = (): TextDraft => startDraft('Heat rises', [{ start: 0, end: 4, bold: true }]);
+  const select = (draft: TextDraft, from: number, to: number): TextDraft => selected(draft, from, to);
+
+  it('are those the box had, and none for a box with none', () => {
+    expect(heat().runs).toEqual([{ start: 0, end: 4, bold: true }]);
+    expect(startDraft('Heat').runs).toEqual([]);
+  });
+
+  it('move with the words: letters typed before them push them along, and letters deleted take theirs with them', () => {
+    expect(type(caretAt(heat(), 0), 'A ').runs).toEqual([{ start: 0, end: 6, bold: true }]);
+    expect(type(caretAt(heat(), 5), 'air ').runs).toEqual([{ start: 0, end: 4, bold: true }]);
+    expect(replaced(heat(), 2, 7, '', 'deleting').runs).toEqual([{ start: 0, end: 2, bold: true }]);
+  });
+
+  it('are given to new letters as the letter before has them, and at the very start as the first letter has them', () => {
+    expect(type(caretAt(heat(), 4), 'ed').runs).toEqual([{ start: 0, end: 6, bold: true }]);
+    expect(type(caretAt(heat(), 10), '!').runs).toEqual([{ start: 0, end: 4, bold: true }]);
+    expect(type(caretAt(startDraft('Heat rises', [{ start: 5, end: 10, bold: true }]), 0), 'x').runs).toEqual([{ start: 6, end: 11, bold: true }]);
+  });
+
+  it('are given to words put in place of others as the first of those had them', () => {
+    expect(replaced(heat(), 2, 7, 'XY', 'other').runs).toEqual([{ start: 0, end: 4, bold: true }]);
+    expect(replaced(heat(), 4, 10, ' sinks', 'other').runs).toEqual([{ start: 0, end: 4, bold: true }]);
+    expect(followed(select(heat(), 0, 10), 'Cold', { anchor: 4, focus: 4 }, 'typing').runs).toEqual([{ start: 0, end: 4, bold: true }]);
+  });
+
+  it('are changed over the words selected by pressing a mark: on if any of them is without it, and off if all have it', () => {
+    const all = marked(select(heat(), 0, 10), 'bold');
+    expect(all.runs).toEqual([{ start: 0, end: 10, bold: true }]);
+    expect(all.selection).toEqual({ anchor: 0, focus: 10 });
+    expect(marked(all, 'bold').runs).toEqual([]);
+    expect(marked(select(heat(), 7, 5), 'italic').runs).toEqual([{ start: 0, end: 4, bold: true }, { start: 5, end: 7, italic: true }]);
+  });
+
+  it('never hold a letter both below the line and above it: one takes the place of the other', () => {
+    const lowered = marked(select(startDraft('x2'), 1, 2), 'sub');
+    expect(lowered.runs).toEqual([{ start: 1, end: 2, shift: 'sub' }]);
+    expect(marked(lowered, 'super').runs).toEqual([{ start: 1, end: 2, shift: 'super' }]);
+    expect(marked(marked(lowered, 'super'), 'super').runs).toEqual([]);
+  });
+
+  it('make a mark pressed over selected words a step of its own to undo, which Redo puts back', () => {
+    const typed = type(startDraft(''), 'Heat');
+    const bold = marked(select(typed, 0, 4), 'bold');
+    expect(undone(bold)).toMatchObject({ words: 'Heat', runs: [], selection: { anchor: 0, focus: 4 } });
+    expect(redone(undone(bold))).toMatchObject({ words: 'Heat', runs: [{ start: 0, end: 4, bold: true }], selection: { anchor: 0, focus: 4 } });
+    expect(undone(undone(bold)).words).toBe('');
+    // Typing after it is a new step, and takes the marks with it when undone.
+    const more = type(caretAt(bold, 4), 'ed');
+    expect(more.runs).toEqual([{ start: 0, end: 6, bold: true }]);
+    expect(undone(more)).toMatchObject({ words: 'Heat', runs: [{ start: 0, end: 4, bold: true }] });
+  });
+
+  it('with only a caret, set what is typed next and change no word, so there is nothing to undo', () => {
+    const ready = marked(heat(), 'italic');
+    expect(ready.runs).toEqual(heat().runs);
+    expect(ready.undoable).toEqual([]);
+    expect(marksOf(ready)).toEqual({ italic: true });
+    expect(type(ready, 'ab').runs).toEqual([{ start: 0, end: 4, bold: true }, { start: 10, end: 12, italic: true }]);
+    // Pressed twice it is as it was.
+    expect(marksOf(marked(ready, 'italic'))).toEqual({});
+    expect(type(marked(ready, 'italic'), 'ab').runs).toEqual(heat().runs);
+  });
+
+  it('go on being typed as set through the letters typed and deleted there, until the caret is put somewhere else', () => {
+    const lowered = type(marked(type(startDraft(''), 'H'), 'sub'), '2');
+    expect(lowered.runs).toEqual([{ start: 1, end: 2, shift: 'sub' }]);
+    // A slip put right: the letter deleted, and the next still below the line.
+    expect(type(backspace(lowered), '3').runs).toEqual([{ start: 1, end: 2, shift: 'sub' }]);
+    // Pressed again, what follows is on the line.
+    expect(type(marked(lowered, 'sub'), 'O').runs).toEqual([{ start: 1, end: 2, shift: 'sub' }]);
+    // Set after bold letters and then left: the caret moved away and back types as the letter before it.
+    const left = caretAt(caretAt(marked(caretAt(heat(), 4), 'bold'), 0), 4);
+    expect(marksOf(left)).toEqual(BOLD);
+    expect(type(left, 's').runs).toEqual([{ start: 0, end: 5, bold: true }]);
+    // And set, then undone to: Undo and Redo leave nothing set.
+    expect(marksOf(undone(marked(type(heat(), '!'), 'bold')))).toEqual({});
+  });
+
+  it('say what a button should show: with a caret what will be typed, and with words selected what all of them share', () => {
+    expect(marksOf(caretAt(heat(), 2))).toEqual(BOLD);
+    expect(marksOf(caretAt(heat(), 4))).toEqual(BOLD);
+    expect(marksOf(caretAt(heat(), 5))).toEqual({});
+    expect(marksOf(select(heat(), 0, 4))).toEqual(BOLD);
+    expect(marksOf(select(heat(), 2, 7))).toEqual({});
+  });
+
+  it('are, for the first letter of an empty box, those the box was begun with, and after it is emptied those of the words that went', () => {
+    const fresh = startDraft('', [], BOLD);
+    expect(marksOf(fresh)).toEqual(BOLD);
+    expect(type(fresh, 'Hi').runs).toEqual([{ start: 0, end: 2, bold: true }]);
+    // Typed, undone and typed again, it is still as the box was begun.
+    expect(type(undone(type(fresh, 'Hi')), 'Yo').runs).toEqual([{ start: 0, end: 2, bold: true }]);
+    const emptied = replaced(select(startDraft('Heat', [{ start: 0, end: 4, italic: true }]), 0, 4), 0, 4, '', 'deleting');
+    expect(marksOf(emptied)).toEqual({ italic: true });
+    expect(type(emptied, 'x').runs).toEqual([{ start: 0, end: 1, italic: true }]);
+    // A mark set in an empty box is typed with.
+    expect(type(marked(startDraft(''), 'underline'), 'x').runs).toEqual([{ start: 0, end: 1, underline: true }]);
+  });
+
+  it('keep a mark this version does not know on the letters that have it, and give it to letters typed after them', () => {
+    const later = startDraft('Heat', [{ start: 0, end: 4, highlight: '#ffe066' } as TextRun]);
+    expect(type(later, 's').runs).toEqual([{ start: 0, end: 5, highlight: '#ffe066' }]);
+    expect(marked(selected(later, 0, 2), 'bold').runs).toEqual([{ start: 0, end: 2, bold: true, highlight: '#ffe066' }, { start: 2, end: 4, highlight: '#ffe066' }]);
+  });
+});
+
 describe('the one change between the words as they were and as they are', () => {
   it('is none when they are the same', () => {
     expect(changeBetween('Heat', 'Heat', 4)).toBeNull();
@@ -265,6 +377,14 @@ describe('the kind of a change, from what the browser calls it', () => {
   });
 });
 
+/** The marks of each place in a draft's words, one entry for each, written out so that two can be compared: `{"sub":true}` for a letter below the line. */
+function lettersOf(draft: TextDraft): string[] {
+  return piecesOf(draft.words, draft.runs).flatMap(({ text, marks }) => {
+    const named = JSON.stringify(Object.fromEntries(TEXT_MARKS.filter((mark) => hasMark(marks, mark)).map((mark) => [mark, true])));
+    return Array.from({ length: text.length }, () => named);
+  });
+}
+
 describe('any run of changes to a draft', () => {
   const PIECES = ['a', 'b', ' ', '\n', 'é', 'e\u0301', '🙂', '🙃', '😀', '🇫🇷', 'か', 'word'];
   const KINDS: readonly EditKind[] = ['typing', 'typing', 'typing', 'deleting', 'deleting', 'deletingMore', 'composed', 'other'];
@@ -275,7 +395,9 @@ describe('any run of changes to a draft', () => {
       const upTo = (count: number): number => Math.floor(next() * count);
       /** The same words, kept as a plain list of whole characters. */
       let plain: string[] = Array.from(PIECES[upTo(PIECES.length)]!.repeat(upTo(3)));
-      const first = startDraft(plain.join(''));
+      // Some of the words it begins with are marked, in a list that is read as any list in a file is.
+      const begunWith = plain.join('');
+      const first = startDraft(begunWith, runsIn(begunWith, [{ start: upTo(3), end: 1 + upTo(begunWith.length + 1), bold: true }, { start: upTo(4), end: upTo(begunWith.length + 2), shift: 'sub' }]));
       let draft = first;
       /** Every state the words have been in, to see that Undo only ever goes back to one of them, in order. */
       const been: string[] = [draft.words];
@@ -295,14 +417,43 @@ describe('any run of changes to a draft', () => {
           const wordsBefore = draft.words;
           const words = plain.join('');
           const caret = start + put.join('').length;
-          draft = upTo(2) === 0 ? replaced(draft, start, end, put.join(''), kind) : followed(draft, words, { anchor: caret, focus: caret }, kind);
+          const marksBefore = lettersOf(draft);
+          const direct = upTo(2) === 0;
+          draft = direct ? replaced(draft, start, end, put.join(''), kind) : followed(draft, words, { anchor: caret, focus: caret }, kind);
           expect(draft.words, note).toBe(words);
+          // Told the change itself, every letter outside it is marked as it was, and what was put in is marked alike throughout.
+          // Told only the words, the draft may take another change that gives them, among letters that are the same.
+          if (direct) {
+            const now = lettersOf(draft);
+            expect(now.slice(0, start), note).toEqual(marksBefore.slice(0, start));
+            expect(now.slice(caret), note).toEqual(marksBefore.slice(end));
+            expect(new Set(now.slice(start, caret)).size, note).toBeLessThanOrEqual(1);
+          }
           if (been.at(-1) !== words) been.push(words);
           // A change that changed something leaves nothing to redo.
           if (words !== wordsBefore) expect(redone(draft), note).toBe(draft);
-        } else if (what < 8) {
+        } else if (what < 7) {
           // The selection moved, to anywhere, the middle of a character included.
           draft = selected(draft, upTo(draft.words.length + 2) - 1, upTo(draft.words.length + 2) - 1);
+        } else if (what < 8) {
+          // A mark pressed. Over words selected it changes those letters and no others, and all of them alike, as one step that Undo takes back whole.
+          const mark = TEXT_MARKS[upTo(TEXT_MARKS.length)]!;
+          const [from, to] = [Math.min(draft.selection.anchor, draft.selection.focus), Math.max(draft.selection.anchor, draft.selection.focus)];
+          const pressed = marked(draft, mark);
+          expect(pressed.words, note).toBe(draft.words);
+          expect(pressed.selection, note).toEqual(draft.selection);
+          const [was, now] = [lettersOf(draft), lettersOf(pressed)];
+          expect([now.slice(0, from), now.slice(to)], note).toEqual([was.slice(0, from), was.slice(to)]);
+          if (to > from) {
+            const had = was.slice(from, to).every((letter) => letter.includes(`"${mark}"`));
+            expect(now.slice(from, to).every((letter) => letter.includes(`"${mark}"`) !== had), note).toBe(true);
+            expect(lettersOf(undone(pressed)), note).toEqual(was);
+            expect(undone(pressed).undoable, note).toEqual(draft.undoable);
+          } else {
+            expect(pressed.undoable, note).toBe(draft.undoable);
+            expect(hasMark(marksOf(pressed), mark), note).toBe(!hasMark(marksOf(draft), mark));
+          }
+          draft = pressed;
         } else {
           // Undo and then redo come back to the same words, the same steps, and the selection the last change left.
           const back = undone(draft);
@@ -312,6 +463,7 @@ describe('any run of changes to a draft', () => {
             expect(again.undoable, note).toEqual(draft.undoable);
             expect(again.redoable, note).toEqual(draft.redoable);
             expect(again.selection, note).toEqual(draft.undoable.at(-1)!.after.selection);
+            expect(again.runs, note).toEqual(draft.runs);
             expect(been, note).toContain(back.words);
           }
           if (what === 9) {
@@ -322,6 +474,8 @@ describe('any run of changes to a draft', () => {
         }
         expect(isWhole(draft.words, draft.selection.anchor), note).toBe(true);
         expect(isWhole(draft.words, draft.selection.focus), note).toBe(true);
+        // The marks are always a list as the app writes one: reading it as a file's list is read changes nothing.
+        expect(runsIn(draft.words, draft.runs), note).toEqual(draft.runs);
         for (const { before, after } of [...draft.undoable, ...draft.redoable]) {
           for (const moment of [before, after]) {
             expect(isWhole(moment.words, moment.selection.anchor), note).toBe(true);
@@ -338,9 +492,11 @@ describe('any run of changes to a draft', () => {
         expect(been, `seed ${seed}`).toContain(now.words);
       }
       expect(now.words, `seed ${seed}`).toBe(first.words);
+      expect(now.runs, `seed ${seed}`).toEqual(first.runs);
       // And Redo, pressed as many times, comes back to where Undo began.
       for (; presses > 0; presses--) now = redone(now);
       expect(now.words, `seed ${seed}`).toBe(draft.words);
+      expect(now.runs, `seed ${seed}`).toEqual(draft.runs);
       expect(now.selection, `seed ${seed}`).toEqual(draft.undoable.at(-1)?.after.selection ?? draft.selection);
     }
   });
