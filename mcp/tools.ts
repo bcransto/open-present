@@ -315,7 +315,7 @@ export function addTools(server: McpServer, { store, keeper, steps, changes, lim
     'describe_lesson',
     {
       description:
-        'What is in a lesson: its title, and each page with every object on it, its id, kind, layer and the box it covers in points, how far it was moved in class, its group, what it shows or hides when tapped, and whether it is locked or starts hidden. readOnly is true for a lesson saved by a newer version, which can be shown but not changed. revision is which version of the lesson this is, which change_lesson is to be given.',
+        'What is in a lesson: its title, and each page with every object on it, its id, kind, layer and the box it covers in points, how far it was moved in class, its group, what it shows or hides when tapped, whether it is locked or starts hidden, and for a text box which marks (bold, italic, underline, sub, super) some of its words have, as marksOnWords: which words is seen with draw_pages. readOnly is true for a lesson saved by a newer version, which can be shown but not changed. revision is which version of the lesson this is, which change_lesson is to be given.',
       readOnly: true,
     },
     object({ lesson: LESSON }, ['lesson']),

@@ -31,6 +31,8 @@ import {
   hugWidth,
   isBlank,
   eraserRefused,
+  TEXT_MARKS,
+  hasMark,
   isClassInk,
   isLocked,
   itemFileName,
@@ -48,6 +50,7 @@ import {
   readLibraryItem,
   roomToDraw,
   rotationOf,
+  runsOf,
   takenAs,
   tapActionOf,
   tapTargets,
@@ -77,6 +80,8 @@ import type {
   StackShift,
   StoredPicture,
   TextMeasurer,
+  TextMark,
+  TextRestyle,
   TextStyle,
 } from '../model';
 
@@ -147,8 +152,13 @@ export type Step =
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
   /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. A locked box is typed in only with locks ignored. */
   | { do: 'editText'; page?: number; id: string; words: string; style?: Partial<TextStyle>; locks?: Locks }
-  /** Changes the formatting of the text boxes among these objects. */
-  | { do: 'restyleText'; page?: number; ids: string[]; style: Partial<TextStyle> }
+  /**
+   * Changes the formatting of the text boxes among these objects, each as a whole. `underline` underlines every
+   * word of a box, or with `false` none of them, and `bold` and `italic` do the same, in place of whatever some
+   * of its words had of that mark. No step marks some words of a box and not others: that is done by typing in
+   * the app. A box's marks on some of its words are kept by every step, and follow the words `editText` changes.
+   */
+  | { do: 'restyleText'; page?: number; ids: string[]; style: TextRestyle }
   /** Sets whether a text box hugs its words or wraps at its width. */
   | { do: 'setFitsWidth'; page?: number; id: string; fits: boolean }
 
@@ -664,6 +674,7 @@ function lookFrom<T extends object>(
 
 // Each of these has to name every one, or it does not compile.
 const TEXT_LOOK: Record<keyof TextStyle, true> = { fontSize: true, bold: true, italic: true, align: true, color: true };
+const WHOLE_TEXT_LOOK: Record<keyof TextRestyle, true> = { ...TEXT_LOOK, underline: true };
 const PAINT_LOOK: Record<keyof Paint, true> = { fill: true, stroke: true, strokeWidth: true };
 const SHAPE_LOOK: Record<keyof ShapeStyle, true> = { shape: true, ...PAINT_LOOK };
 const PEN_LOOK: Record<keyof PenStyle, true> = { color: true, width: true };
@@ -769,7 +780,7 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
   restyleText({ doc, measureText }, step) {
     const page = pageFor(doc, step.page);
     objectsOn(page, step.ids);
-    return { did: carryOut(doc, edit.restyleText(page, step.ids, lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused), measureText)) };
+    return { did: carryOut(doc, edit.restyleText(page, step.ids, lookFrom<TextRestyle>(step.style, WHOLE_TEXT_LOOK, 'style', textStyleRefused), measureText)) };
   },
 
   setFitsWidth({ doc, measureText }, step) {
@@ -1271,6 +1282,12 @@ export interface LessonDescription {
        */
       cropped: Crop | null;
       /**
+       * The marks that some or all of a text box's words have beside what the box as a whole is: any of `bold`,
+       * `italic`, `underline`, `sub` for letters below the line and `super` for letters above it. Empty for a
+       * box with none, and for every other kind. Which words have them is seen in a picture of the page.
+       */
+      marksOnWords: TextMark[];
+      /**
        * The rectangle it covers where it was prepared, in points: the upright
        * rectangle around it as it is drawn, turned if it is. `null` for a kind from a newer version.
        */
@@ -1316,6 +1333,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         turned: rotationOf(object),
         mirrored: mirroredAcross(object),
         cropped: cropOf(object),
+        marksOnWords: isTextObject(object) ? TEXT_MARKS.filter((mark) => runsOf(object).some((run) => hasMark(run, mark))) : [],
         box: boundsOf(object, page, measureText),
       })),
     })),

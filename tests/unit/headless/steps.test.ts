@@ -197,6 +197,21 @@ describe('a step for each thing a person can do in the app', () => {
     expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
   });
 
+  it('underlines the whole of a text box, bold and italic being the box’s own, and keeps the marks on words through a change of them', () => {
+    const context = built();
+    const words = object<TextObject>(context, 'o1').text;
+    expect(did(context, [{ do: 'restyleText', ids: ['o1'], style: { underline: true } }])).toEqual(['Change Text']);
+    expect(object<TextObject>(context, 'o1').runs).toEqual([{ start: 0, end: words.length, underline: true }]);
+    expect(did(context, [{ do: 'restyleText', ids: ['o1'], style: { underline: true } }])).toEqual([null]);
+    // Words put before the others are underlined as the first letter is, and the rest are underlined still.
+    runSteps(context, [{ do: 'editText', id: 'o1', words: `So: ${words}` }]);
+    expect(object<TextObject>(context, 'o1').runs).toEqual([{ start: 0, end: words.length + 4, underline: true }]);
+    // What a description of the lesson says of it, so that the marks are not invisible to whoever reads one.
+    expect(describeLesson(context.doc.lesson, measureText).pages[0]!.objects.map((each) => each.marksOnWords)).toEqual([['underline'], [], []]);
+    expect(did(context, [{ do: 'restyleText', ids: ['o1'], style: { underline: false } }])).toEqual(['Change Text']);
+    expect(object<TextObject>(context, 'o1')).not.toHaveProperty('runs');
+  });
+
   it('changes the formatting of text boxes, and measures again the ones that hug their words', () => {
     const context = built();
     // The question is told to hug its words. The answer wraps at the width it was given when new.
@@ -886,7 +901,8 @@ describe('a step for each thing a person can do in the app', () => {
     const text = 'style has no "colour". It has: fontSize, bold, italic, align, color.';
     expect(attempt({ do: 'addText', at: [0, 0], words: 'Hi', style: { colour: '#c0392b' } as object })).toThrow(text);
     expect(attempt({ do: 'editText', id: 'o1', words: 'Hi', style: { colour: '#c0392b' } as object })).toThrow(text);
-    expect(attempt({ do: 'restyleText', ids: ['o1'], style: { colour: '#c0392b' } as object })).toThrow(text);
+    // The step that restyles whole boxes can underline them too, which is not a field of a box's own formatting.
+    expect(attempt({ do: 'restyleText', ids: ['o1'], style: { colour: '#c0392b' } as object })).toThrow('style has no "colour". It has: fontSize, bold, italic, align, color, underline.');
     expect(attempt({ do: 'restyleShapes', ids: ['o2'], style: { outline: null } as object })).toThrow(
       'style has no "outline". It has: shape, fill, stroke, strokeWidth.',
     );
@@ -1324,6 +1340,7 @@ describe('saying what is in a lesson', () => {
       turned: 0,
       mirrored: [],
       cropped: null,
+      marksOnWords: [],
       box: { left: 100, top: 320, width: 110, height: 34 },
     });
     expect(first.o6).toMatchObject({ name: 'The answer is 42 joules', startsHidden: true });

@@ -26,7 +26,9 @@ export interface TextStyle {
  * Underlining is no field of a box. It is a mark on its words, and asked
  * of the whole box it is put on all of them.
  */
-export type TextRestyle = Partial<TextStyle> & { underline?: boolean };
+export interface TextRestyle extends Partial<TextStyle> {
+  underline?: boolean;
+}
 
 export const DEFAULT_TEXT_STYLE: Readonly<TextStyle> = {
   fontSize: 18,
