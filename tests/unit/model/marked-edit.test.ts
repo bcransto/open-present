@@ -89,6 +89,32 @@ describe('a text box whose words are changed with nothing said of their marks, a
     expect(text('o1')).toMatchObject({ bold: false, italic: false, runs: [{ start: 5, end: 10, underline: true }] });
   });
 
+  it('made not bold throughout along with it has no bold word left, though the box itself was not bold: as a whole box made not bold is left', () => {
+    // Bold on every letter by a stretch, as the app would not write it but a file may, and bold on one word.
+    for (const runs of [[bold(0, 10)], [bold(0, 4), { start: 5, end: 10, italic: true }]]) {
+      const restyled = open(box('o1', 'Heat rises', { runs }));
+      run(restyled.doc, edit.restyleText(restyled.page(), ['o1'], { bold: false }, measureText));
+      const typed = open(box('o1', 'Heat rises', { runs }));
+      run(typed.doc, edit.editText(typed.page(), typed.text('o1'), 'Heat rises', textStyleOf(typed.text('o1')), 99, { bold: false }));
+      expect(typed.text('o1')).toEqual(restyled.text('o1'));
+      expect(typed.text('o1').runs ?? []).toEqual(runs.filter((each) => !each.bold));
+    }
+  });
+
+  it('is bold throughout by its own field when that is asked of it, whatever its own formatting is said to be', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises', { runs: [bold(0, 4), italic(5, 10)] }));
+    run(doc, edit.editText(page(), text('o1'), 'Heat rises fast', textStyleOf(text('o1')), 99, { bold: true }));
+    // The words put on the end are italic, as the letter before them is.
+    expect(text('o1')).toMatchObject({ bold: true, italic: false, runs: [italic(5, 15)] });
+  });
+
+  it('holds the marks on its words before how it is turned, as a box given them by any change does', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises', { rotation: 30, group: 'g1' }), box('o2', 'Cold sinks', { autoWidth: true, rotation: 30 }));
+    run(doc, edit.restyleText(page(), ['o1', 'o2'], { underline: true }, measureText));
+    expect(Object.keys(text('o1')).slice(-3)).toEqual(['runs', 'rotation', 'group']);
+    expect(Object.keys(text('o2')).slice(-3)).toEqual(['autoWidth', 'runs', 'rotation']);
+  });
+
   it('is left as it is when nothing is different, however its marks are written', () => {
     // Written as the app would not: out of order, and bold throughout said by a stretch.
     const written = box('o1', 'Heat rises', { runs: [bold(4, 10), bold(0, 4)] });

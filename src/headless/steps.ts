@@ -150,7 +150,11 @@ export type Step =
    * small letters. `textStyleRefused` in the model says so.
    */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
-  /** Changes the words in a text box, as typing in it does, and its formatting if given. Left with nothing to see, the box is removed. A locked box is typed in only with locks ignored. */
+  /**
+   * Changes the words in a text box, as typing in it does, and its formatting if given: `bold` and `italic` are of
+   * the whole box, as `restyleText` has them. Left with nothing to see, the box is removed. A locked box is typed in
+   * only with locks ignored.
+   */
   | { do: 'editText'; page?: number; id: string; words: string; style?: Partial<TextStyle>; locks?: Locks }
   /**
    * Changes the formatting of the text boxes among these objects, each as a whole. `underline` underlines every
@@ -770,11 +774,13 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // A press on a locked box finds no box in the app, so there is no typing in one: the page asks `isLocked` what a
     // press lands on, and this asks it too. The editing function is not told of locks, since it has only what was typed.
     refuseLocked([text], 'typed in', locksFor(step));
-    // The box keeps the formatting it has, but for what the step changes.
-    const style: TextStyle = { ...textStyleOf(text), ...lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused) };
+    // The box keeps the formatting it has, but for what the step changes. Bold and italic given are of the whole box,
+    // as `restyleText` has them, and the editing function is told of them apart from the box's own fields.
+    const { bold, italic, ...look } = lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused);
+    const style: TextStyle = { ...textStyleOf(text), ...look };
     // Measured as the box will be drawn. Only a box that hugs its words keeps the result.
-    const width = hugWidth(measureText({ ...text, ...style, text: words }, page.size[0]).width);
-    return { did: carryOut(doc, edit.editText(page, text, words, style, width)) };
+    const width = hugWidth(measureText({ ...text, ...style, bold: bold ?? text.bold, italic: italic ?? text.italic, text: words }, page.size[0]).width);
+    return { did: carryOut(doc, edit.editText(page, text, words, style, width, { ...(bold === undefined ? {} : { bold }), ...(italic === undefined ? {} : { italic }) })) };
   },
 
   restyleText({ doc, measureText }, step) {

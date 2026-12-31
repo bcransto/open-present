@@ -212,6 +212,25 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object<TextObject>(context, 'o1')).not.toHaveProperty('runs');
   });
 
+  it('makes a whole text box bold or not as it changes its words, by the rule that restyling it goes by', () => {
+    const marked = (): StepContext => {
+      const context = built();
+      // Bold on one word and italic on every letter, each said by the words and not by the box.
+      context.doc.execute(updateObject(context.doc.lesson.pages[0]!.id, 'o1', { text: 'Heat rises', runs: [{ start: 0, end: 4, bold: true, italic: true }, { start: 4, end: 10, italic: true }] }));
+      return context;
+    };
+    for (const style of [{ bold: false }, { italic: false }, { bold: true }, { bold: false, italic: false }]) {
+      const [typed, restyled] = [marked(), marked()];
+      runSteps(typed, [{ do: 'editText', id: 'o1', words: 'Heat rises', style }]);
+      runSteps(restyled, [{ do: 'restyleText', ids: ['o1'], style }]);
+      expect(object<TextObject>(typed, 'o1'), JSON.stringify(style)).toEqual(object<TextObject>(restyled, 'o1'));
+    }
+    // With nothing said of them, the marks on its words stay.
+    const typed = marked();
+    runSteps(typed, [{ do: 'editText', id: 'o1', words: 'Heat rises fast', style: { fontSize: 30 } }]);
+    expect(object<TextObject>(typed, 'o1')).toMatchObject({ bold: false, italic: true, fontSize: 30, runs: [{ start: 0, end: 4, bold: true }] });
+  });
+
   it('changes the formatting of text boxes, and measures again the ones that hug their words', () => {
     const context = built();
     // The question is told to hug its words. The answer wraps at the width it was given when new.

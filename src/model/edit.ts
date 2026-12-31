@@ -246,24 +246,31 @@ function runsFollowing(text: TextObject, words: string): readonly TextRun[] {
  * `italic` and its `runs` as its file had them, however the box that was
  * typed in would have written them.
  *
+ * @param style the box's own formatting. Its `bold` and `italic` are the box's own fields, laid on every letter.
  * @param measuredWidth how wide the words are now, kept only by a box that hugs them
- * @param runs the marks on the words, beside what `style` makes the whole box. Left out, the marks the box
- *   had follow its words to where they now are, and a mark that `style` puts on the whole box or takes off it
- *   is taken off every word, as `restyleText` takes it.
+ * @param marks what is said of the marks on the words. A list is the marks of every letter as they were typed,
+ *   beside what `style` makes the whole box. Otherwise the marks the box had follow its words to where they now
+ *   are, and then each of `bold` and `italic` given here is put on every letter of the box or taken off every
+ *   one, as `restyleText` does it: `markedThroughout` is the one rule for both.
  */
-export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number, runs?: readonly TextRun[]): Command | null {
+export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number, marks: readonly TextRun[] | Pick<TextRestyle, 'bold' | 'italic'> = {}): Command | null {
   if (isBlank(words)) return removed(page, [text.id], 'Delete Text');
 
   const { bold, italic, ...look } = style;
-  let marks: Pick<TextObject, 'bold' | 'italic' | 'runs'> = { bold, italic, runs: [...(runs ?? runsFollowing(text, words))] };
-  if (!runs) {
-    for (const mark of ['bold', 'italic'] as const) if (style[mark] !== text[mark]) marks = markedThroughout({ text: words, ...marks }, mark, style[mark]);
+  let marked: Pick<TextObject, 'bold' | 'italic' | 'runs'>;
+  if (isList(marks)) marked = { bold, italic, runs: [...marks] };
+  else {
+    marked = { bold, italic, runs: [...runsFollowing(text, words)] };
+    for (const mark of ['bold', 'italic'] as const) {
+      const on = marks[mark];
+      if (on !== undefined) marked = markedThroughout({ text: words, ...marked }, mark, on);
+    }
   }
-  const looksAsItDid = words === text.text && sameRuns(markedOf({ text: words, ...marks }), markedOf(text));
+  const looksAsItDid = words === text.text && sameRuns(markedOf({ text: words, ...marked }), markedOf(text));
 
   const patch: Record<string, unknown> = {};
   const current = text as unknown as Record<string, unknown>;
-  for (const [key, value] of Object.entries({ text: words, ...look, ...(looksAsItDid ? {} : asSaved(markedOf({ text: words, ...marks }), words.length)) })) {
+  for (const [key, value] of Object.entries({ text: words, ...look, ...(looksAsItDid ? {} : asSaved(markedOf({ text: words, ...marked }), words.length)) })) {
     if (!isSameField(current[key], value)) patch[key] = value;
   }
   if (Object.keys(patch).length === 0) return null;
@@ -272,6 +279,9 @@ export function editText(page: Page, text: TextObject, words: string, style: Tex
   if (text.autoWidth ?? false) patch.width = measuredWidth;
   return updateObject(page.id, text.id, patch, 'Edit Text');
 }
+
+/** True for a list, said so that a list that is not to be changed is known for one too. */
+const isList = (value: unknown): value is readonly unknown[] => Array.isArray(value);
 
 /** True if a field of an object is what it would be changed to. A list, as the marks on a box's words are, is the same list if it reads the same. */
 function isSameField(has: unknown, wanted: unknown): boolean {
