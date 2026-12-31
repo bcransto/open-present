@@ -231,6 +231,17 @@ describe('a step for each thing a person can do in the app', () => {
     expect(object<TextObject>(typed, 'o1')).toMatchObject({ bold: false, italic: true, fontSize: 30, runs: [{ start: 0, end: 4, bold: true }] });
   });
 
+  it('refuses bold, italic or underlining that is not true or false, in a step that makes a text box or changes one, and changes nothing', () => {
+    const context = built();
+    const before = JSON.stringify(context.doc.lesson);
+    for (const [mark, given] of [['bold', 'yes'], ['italic', 0], ['underline', 1], ['bold', null]] as const) {
+      const style = { [mark]: given } as object;
+      const steps: Step[] = [{ do: 'restyleText', ids: ['o1'], style }, ...(mark === 'underline' ? [] : ([{ do: 'editText', id: 'o1', words: 'Heat', style }, { do: 'addText', at: [9, 9], words: 'Heat', style }] as Step[]))];
+      for (const step of steps) expect(() => runSteps(context, [step]), `${step.do} ${mark}`).toThrow(`${mark} must be true or false.`);
+    }
+    expect(JSON.stringify(context.doc.lesson)).toBe(before);
+  });
+
   it('changes the formatting of text boxes, and measures again the ones that hug their words', () => {
     const context = built();
     // The question is told to hug its words. The answer wraps at the width it was given when new.

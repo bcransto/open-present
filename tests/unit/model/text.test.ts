@@ -215,6 +215,13 @@ describe('textSizeFrom', () => {
 });
 
 describe('textStyleRefused', () => {
+  it('refuses bold, italic or underlining given as anything but true or false, and takes either of those', () => {
+    for (const mark of ['bold', 'italic', 'underline'] as const) {
+      for (const given of ['yes', 0, 1, null, undefined]) expect(textStyleRefused({ [mark]: given }), `${mark} ${String(given)}`).toBe(`${mark} must be true or false.`);
+      for (const given of [true, false]) expect(textStyleRefused({ [mark]: given })).toBeNull();
+    }
+  });
+
   it('refuses nothing the text controls give', () => {
     expect(textStyleRefused(DEFAULT_TEXT_STYLE)).toBeNull();
     expect(textStyleRefused({})).toBeNull();

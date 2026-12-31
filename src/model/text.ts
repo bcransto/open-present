@@ -55,17 +55,22 @@ export function textSizeFrom(typed: number): number {
 
 /**
  * Why formatting is not what the text controls give, in words for whoever
- * asked for it, or `null` if it is. It goes by the size and the colour
- * alone: bold, italic and the way lines are set have no values a lesson
- * file can hold and a control cannot give.
+ * asked for it, or `null` if it is. It goes by the size and the colour,
+ * and by bold, italic and underlining being on or off and nothing else:
+ * a whole box is given those through `markedThroughout`, which would take
+ * any other value for one of the two. The way lines are set has no value
+ * a lesson file can hold and a control cannot give.
  *
  * Only what is given is looked at, so that a change to one thing is not
  * refused for another that the text already has. And this is for
  * formatting being made or changed: a lesson that was saved with more
  * than the controls give is opened, worked on and saved as it is.
  */
-export function textStyleRefused(given: Readonly<Partial<Record<keyof TextStyle, unknown>>>): string | null {
+export function textStyleRefused(given: Readonly<Partial<Record<keyof TextRestyle, unknown>>>): string | null {
   const { fontSize, color } = given;
+  for (const mark of ['bold', 'italic', 'underline'] as const) {
+    if (mark in given && typeof given[mark] !== 'boolean') return `${mark} must be true or false.`;
+  }
   if ('fontSize' in given && !(typeof fontSize === 'number' && textSizeFrom(fontSize) === fontSize)) {
     return `fontSize must be a whole number from ${SMALLEST_TEXT_SIZE} to ${LARGEST_TEXT_SIZE}, which are the sizes the app makes text.`;
   }
