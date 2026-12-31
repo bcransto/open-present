@@ -95,7 +95,7 @@ export class TextBoxEditor {
     // Whatever the box holds now is what is kept: characters still being composed are in it, and in no draft yet.
     const text = cleanText(this.#caughtUp().words);
     // Measured as the saved box will be, so the two always agree.
-    const { width } = this.#ruler.measure(this.#look, text, this.#pageWidth);
+    const { width } = this.#ruler.measure(this.#look, text, [], this.#pageWidth);
     return { text, width: hugWidth(width) };
   }
 

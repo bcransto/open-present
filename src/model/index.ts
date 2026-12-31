@@ -172,5 +172,7 @@ export * as edit from './edit';
 export type { CopiedFrom, Rubbed } from './edit';
 export { PRINTED_AS_USUAL, sheetsToPrint } from './print';
 export type { PrintChoices, PrintedFrom, PrintedSheet } from './print';
+export { TEXT_MARKS, hasMark, piecesOf, runsOf } from './runs';
+export type { TextMark } from './runs';
 export { editKindOf, followed, redone, selected, startDraft, undone } from './text-draft';
 export type { EditKind, TextDraft, TextSelection } from './text-draft';

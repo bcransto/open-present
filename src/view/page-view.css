@@ -424,6 +424,37 @@
   pointer-events: none;
 }
 
+/* Words inside a text box that are marked, each stretch in an element of its
+   own. A stretch with no mark is the box's words alone, and a box that is bold
+   or italic itself makes every stretch so. */
+.op-run.is-bold {
+  font-weight: 700;
+}
+
+.op-run.is-italic {
+  font-style: italic;
+}
+
+.op-run.is-underlined {
+  text-decoration-line: underline;
+}
+
+/* Letters below the line and above it. They are smaller, and take no height
+   of their own, so the lines of a box are as far apart with them as without. */
+.op-run.is-sub,
+.op-run.is-super {
+  font-size: 0.65em;
+  line-height: 0;
+}
+
+.op-run.is-sub {
+  vertical-align: sub;
+}
+
+.op-run.is-super {
+  vertical-align: super;
+}
+
 .op-text-hold {
   position: absolute;
   top: 0;

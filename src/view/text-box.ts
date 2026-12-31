@@ -1,6 +1,6 @@
-import type { Page, TextObject } from '../format';
-import { TEXT_LINE_HEIGHT, holdOf } from '../model';
-import type { TextMeasurer, TextSize, TextStyle } from '../model';
+import type { Page, TextMarks, TextObject, TextRun } from '../format';
+import { TEXT_LINE_HEIGHT, TEXT_MARKS, hasMark, holdOf, piecesOf, runsOf } from '../model';
+import type { TextMark, TextMeasurer, TextSize, TextStyle } from '../model';
 import { createObjectElement } from './object-element';
 
 /** Makes the element for a saved text box, to be placed in the page surface. */
@@ -58,40 +58,102 @@ export function styleTextBox(element: HTMLElement, look: TextBoxLook, pageWidth:
   style.color = look.color;
 }
 
+/** The class that draws each mark, on the element round a stretch of words that has it. The stylesheet says what each looks like. */
+const DRAWN_AS: Record<TextMark, string> = { bold: 'is-bold', italic: 'is-italic', underline: 'is-underlined', sub: 'is-sub', super: 'is-super' };
+
+/** How a stretch of words with these marks is drawn, as the classes of the element round it: none for words drawn as the box draws them. */
+function lookOf(marks: TextMarks): string {
+  return TEXT_MARKS.filter((mark) => hasMark(marks, mark))
+    .map((mark) => DRAWN_AS[mark])
+    .join(' ');
+}
+
+/** A stretch of a box's words that is drawn one way throughout. */
+export interface DrawnWords {
+  words: string;
+  /** The classes it is drawn by, or none for words drawn as the box draws them. */
+  look: string;
+}
+
+/**
+ * The words of a box as they are drawn: in stretches, each drawn one way.
+ * Two stretches whose marks differ only by one this build does not know,
+ * and so does not draw, are one stretch here.
+ */
+export function drawnWords(words: string, runs: readonly TextRun[]): DrawnWords[] {
+  const drawn: DrawnWords[] = [];
+  for (const { text, marks } of piecesOf(words, runs)) {
+    const look = lookOf(marks);
+    const last = drawn.at(-1);
+    if (last?.look === look) last.words += text;
+    else drawn.push({ words: text, look });
+  }
+  return drawn;
+}
+
+/** What is drawn for a stretch of words: the words alone where they are drawn as the box draws them, and an element round them otherwise. */
+function nodeFor({ words, look }: DrawnWords): Node {
+  if (look === '') return document.createTextNode(words);
+  const marked = document.createElement('span');
+  marked.className = `op-run ${look}`;
+  marked.textContent = words;
+  return marked;
+}
+
+/**
+ * Draws words with their marks into a text box's element, in place of any
+ * drawn there before. This is the one place that says how marked words are
+ * drawn: a saved box, the box being typed in and a box that is only
+ * measured all draw them here, so a word is as wide and as bold in one as
+ * in another.
+ *
+ * @param before what the words are put before, if the element holds something after them that is not words
+ */
+export function drawWords(element: HTMLElement, words: string, runs: readonly TextRun[], before: ChildNode | null = null): void {
+  while (element.firstChild && element.firstChild !== before) element.firstChild.remove();
+  for (const stretch of drawnWords(words, runs)) element.insertBefore(nodeFor(stretch), before);
+}
+
+/** What each text box's element was last drawn from, so that words are drawn again only when they or their marks have changed. */
+const lastDrawn = new WeakMap<HTMLElement, TextObject>();
+
 /**
  * Draws a saved text box into its element: its place, its formatting and its
  * words, and the part of it that takes a press.
  *
  * The box itself takes no press, as the box round a shape takes none. Inside
- * it, beside its words, is an empty element that does: the box's hold, laid
+ * it, after its words, is an empty element that does: the box's hold, laid
  * where the model says a text box is picked up, which is where its words
  * are. So a press on the empty part of a wide box goes to whatever is under
  * it, and what the page lets be pressed is what the model says is held.
  */
 export function drawTextObject(element: HTMLElement, text: TextObject, page: Page, measureText: TextMeasurer): void {
   styleTextBox(element, { ...text, autoWidth: text.autoWidth ?? false }, page.size[0]);
-  const { words, hold } = partsOf(element);
-  if (words.data !== text.text) words.data = text.text;
+  const hold = holdIn(element);
+  const last = lastDrawn.get(element);
+  // An object in a lesson is never altered, so the same words and the same list of marks are drawn already.
+  if (last?.text !== text.text || last.runs !== text.runs) drawWords(element, text.text, runsOf(text), hold);
+  lastDrawn.set(element, text);
   // In the box's own frame, before it is turned: the element is turned as a whole, and its hold with it.
   const held = holdOf(text, page, measureText)!.box;
   hold.style.left = `${held.left - text.x}px`;
   hold.style.width = `${held.width}px`;
 }
 
-/** A text box's words and its hold, made the first time it is drawn. The hold is as deep as the box, which the stylesheet says. */
-function partsOf(element: HTMLElement): { words: Text; hold: HTMLElement } {
-  const [words, hold] = element.childNodes;
-  if (words instanceof Text && hold instanceof HTMLElement) return { words, hold };
-  const made = { words: document.createTextNode(''), hold: document.createElement('div') };
-  made.hold.className = 'op-text-hold';
-  element.replaceChildren(made.words, made.hold);
-  return made;
+/** A text box's hold, made the first time the box is drawn, and kept after its words. It is as deep as the box, which the stylesheet says. */
+function holdIn(element: HTMLElement): HTMLElement {
+  const last = element.lastElementChild;
+  if (last instanceof HTMLElement && last.classList.contains('op-text-hold')) return last;
+  const hold = document.createElement('div');
+  hold.className = 'op-text-hold';
+  element.append(hold);
+  return hold;
 }
 
 /** Measures text boxes as the page draws them, in points. */
 export interface TextRuler {
-  /** The size of a box with this look holding these words, and where in it the words are. */
-  measure(look: TextBoxLook, words: string, pageWidth: number): TextSize;
+  /** The size of a box with this look holding these words, marked so, and where in it the words are. */
+  measure(look: TextBoxLook, words: string, runs: readonly TextRun[], pageWidth: number): TextSize;
   /** The same for a saved text box, which is what the model asks for. */
   measureText: TextMeasurer;
 }
@@ -110,13 +172,13 @@ export interface TextRuler {
  * size comes back exactly as it was laid out.
  */
 export function createTextRuler(sheet: HTMLElement): TextRuler {
-  const measure = (look: TextBoxLook, words: string, pageWidth: number): TextSize => {
+  const measure = (look: TextBoxLook, words: string, runs: readonly TextRun[], pageWidth: number): TextSize => {
     const host = document.createElement('div');
     host.className = 'op-surface';
     host.style.visibility = 'hidden';
     const element = createTextElement();
     styleTextBox(element, look, pageWidth);
-    element.textContent = words;
+    drawWords(element, words, runs);
     host.append(element);
     sheet.append(host);
     const box = element.getBoundingClientRect();
@@ -129,6 +191,6 @@ export function createTextRuler(sheet: HTMLElement): TextRuler {
   };
   return {
     measure,
-    measureText: (text, pageWidth) => measure({ ...text, autoWidth: text.autoWidth ?? false }, text.text, pageWidth),
+    measureText: (text, pageWidth) => measure({ ...text, autoWidth: text.autoWidth ?? false }, text.text, runsOf(text), pageWidth),
   };
 }
