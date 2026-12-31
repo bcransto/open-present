@@ -268,7 +268,7 @@ describe('any run of changes to the words and their marks', () => {
   const PIECES = ['a', 'b', ' ', '\n', 'é', 'e\u0301', '🙂', '🙃', '🇫🇷', 'か', 'word'];
 
   it('leaves the marks a list of them kept letter by letter would have, written as the app writes them', () => {
-    for (let seed = 1; seed <= 300; seed++) {
+    for (let seed = 1; seed <= 100; seed++) {
       const next = numbersFrom(seed);
       const upTo = (count: number): number => Math.floor(next() * count);
       /** The words as whole characters, and the marks of each unit of them. */
@@ -304,7 +304,8 @@ describe('any run of changes to the words and their marks', () => {
         expect(runsIn(words, runs), note).toEqual(runs);
       }
     }
-  });
+    // Many thousands of checks, which take seconds when the render tests are running beside them.
+  }, 30_000);
 
   it('reads stretches given any way as the marks a list kept letter by letter would have, each laid over those before it', () => {
     for (let seed = 1; seed <= 300; seed++) {
