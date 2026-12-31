@@ -1,10 +1,17 @@
-import type { TextAlign, TextObject } from '../format';
+import type { TextAlign, TextObject, TextRun } from '../format';
 import { A_PICKED_COLOUR, isPickedColour } from './colour';
 import { saved } from './hundredths';
 import { NARROWEST_TEXT_BOX } from './kinds';
+import { runsMarked, runsOf, runsReplaced, runsSettled, runsWith } from './runs';
+import type { TextMark } from './runs';
 import { TEXT_LINE_HEIGHT } from './text-hold';
 
-/** The formatting of a text box. It applies to the whole box, not to words inside it. */
+/**
+ * The formatting of a text box as a whole: what a box is given when it is
+ * made, and what the controls set of one that is selected. Bold and italic
+ * here are the box's own, for every letter of it. Marks on words inside a
+ * box are beside this, in its `runs`: see `src/model/runs.ts`.
+ */
 export interface TextStyle {
   fontSize: number;
   bold: boolean;
@@ -12,6 +19,14 @@ export interface TextStyle {
   align: TextAlign;
   color: string;
 }
+
+/**
+ * What can be asked of a whole text box that is already there: any of its
+ * formatting, and underlining for every letter of it or for none.
+ * Underlining is no field of a box. It is a mark on its words, and asked
+ * of the whole box it is put on all of them.
+ */
+export type TextRestyle = Partial<TextStyle> & { underline?: boolean };
 
 export const DEFAULT_TEXT_STYLE: Readonly<TextStyle> = {
   fontSize: 18,
@@ -61,9 +76,60 @@ export function textStyleOf(object: TextObject): TextStyle {
   return { fontSize, bold, italic, align, color };
 }
 
+/**
+ * Words as typed, tidied for saving, with the marks on them: one kind of
+ * line break, and no empty lines at the end. This is the one tidying there
+ * is. Each thing it does to the words it does to the marks, so that a mark
+ * stays on the letters it was on.
+ */
+export function cleanWords(typed: string, runs: readonly TextRun[]): { words: string; runs: readonly TextRun[] } {
+  let words = typed;
+  let marks = runs;
+  for (let at = words.indexOf('\r'); at >= 0; at = words.indexOf('\r', at + 1)) {
+    const end = words[at + 1] === '\n' ? at + 2 : at + 1;
+    words = `${words.slice(0, at)}\n${words.slice(end)}`;
+    marks = runsReplaced(marks, at, end, 1);
+  }
+  const kept = words.replace(/\n+$/, '');
+  return { words: kept, runs: runsReplaced(marks, kept.length, words.length, 0) };
+}
+
 /** Text as typed, tidied for saving: one kind of line break, and no empty lines at the end. */
 export function cleanText(typed: string): string {
-  return typed.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+  return cleanWords(typed, []).words;
+}
+
+/**
+ * The marks of every letter of a text box, as each letter is drawn: the
+ * marks on its words with the box's own laid on every letter. A letter is
+ * bold if the box is or its stretch is, and this is where that is said.
+ * A box being typed in works on these, where the box's own bold is no
+ * different from a word's, and `asSaved` sorts them back when it is left.
+ */
+export function markedOf(text: Pick<TextObject, 'text' | 'runs' | 'bold' | 'italic'>): TextRun[] {
+  return runsWith(runsOf(text), text.text.length, { bold: text.bold, italic: text.italic });
+}
+
+/**
+ * How a text box says the marks of every letter of words this long: the
+ * other way from `markedOf`. Bold or italic on every letter is the box's
+ * own, and what is left is its words', with no such field at all when
+ * nothing is left.
+ */
+export function asSaved(marked: readonly TextRun[], length: number): Pick<TextObject, 'bold' | 'italic' | 'runs'> {
+  const { bold, italic, runs } = runsSettled(marked, length);
+  return { bold, italic, runs: runs.length > 0 ? [...runs] : undefined };
+}
+
+/**
+ * How a text box says its marks once one of them is put on every letter of
+ * it, or taken off every letter: what a control does to a box that is
+ * selected and not being typed in. For bold and italic that is the box's
+ * own field, with no word left marked so.
+ */
+export function markedThroughout(text: Pick<TextObject, 'text' | 'runs' | 'bold' | 'italic'>, mark: TextMark, on: boolean): Pick<TextObject, 'bold' | 'italic' | 'runs'> {
+  const { length } = text.text;
+  return asSaved(runsMarked(markedOf(text), 0, length, mark, on), length);
 }
 
 /** True for text with nothing to see in it. A box left like this is discarded. */

@@ -193,15 +193,23 @@ function countWith(runs: readonly TextRun[], start: number, end: number, mark: T
   return runs.reduce((count, run) => count + (hasMark(run, mark) ? Math.max(0, Math.min(run.end, end) - Math.max(run.start, start)) : 0), 0);
 }
 
+/** True if every letter from `start` to `end` has a mark. Of no letters it is not true. */
+export function isMarkedOver(runs: readonly TextRun[], start: number, end: number, mark: TextMark): boolean {
+  return end > start && countWith(runs, start, end, mark) === end - start;
+}
+
+/** The marks with one put on every letter from `start` to `end`, or taken off every one. Over no letters, nothing. */
+export function runsMarked(runs: readonly TextRun[], start: number, end: number, mark: TextMark, on: boolean): readonly TextRun[] {
+  return end > start ? changed(runs, start, end, (marks) => marksWith(marks, mark, on)) : runs;
+}
+
 /**
  * The marks with one turned on or off over the letters from `start` to
  * `end`, as a button does to what is selected: on if any of those letters
- * lacks it, and off if every one has it. Over no letters, nothing.
+ * lacks it, and off if every one has it.
  */
 export function runsToggled(runs: readonly TextRun[], start: number, end: number, mark: TextMark): readonly TextRun[] {
-  if (end <= start) return runs;
-  const on = countWith(runs, start, end, mark) < end - start;
-  return changed(runs, start, end, (marks) => marksWith(marks, mark, on));
+  return runsMarked(runs, start, end, mark, !isMarkedOver(runs, start, end, mark));
 }
 
 /**
@@ -224,11 +232,6 @@ export function runsWith(runs: readonly TextRun[], length: number, marks: TextMa
   return changed(runs, 0, length, (each) => ({ ...each, ...kept(marks) }));
 }
 
-/** The marks with one of them taken off every letter. */
-export function runsWithout(runs: readonly TextRun[], mark: 'bold' | 'italic' | 'underline' | 'shift'): TextRun[] {
-  return joined(runs.map(({ [mark]: _off, ...rest }) => rest as TextRun));
-}
-
 /**
  * The marks of words this long, sorted into what is the whole box's and
  * what is some words': a box whose every letter is bold is a bold box, and
@@ -237,11 +240,10 @@ export function runsWithout(runs: readonly TextRun[], mark: 'bold' | 'italic' | 
  * box that is bold throughout is saved as it always was. A box with no
  * words has no letter to be bold.
  */
-export function runsSettled(runs: readonly TextRun[], length: number): { bold: boolean; italic: boolean; runs: TextRun[] } {
-  const throughout = (mark: 'bold' | 'italic'): boolean => length > 0 && countWith(runs, 0, length, mark) === length;
-  const [bold, italic] = [throughout('bold'), throughout('italic')];
-  const left = italic ? runsWithout(bold ? runsWithout(runs, 'bold') : runs, 'italic') : bold ? runsWithout(runs, 'bold') : [...runs];
-  return { bold, italic, runs: left };
+export function runsSettled(runs: readonly TextRun[], length: number): { bold: boolean; italic: boolean; runs: readonly TextRun[] } {
+  const [bold, italic] = [isMarkedOver(runs, 0, length, 'bold'), isMarkedOver(runs, 0, length, 'italic')];
+  const withoutBold = bold ? runsMarked(runs, 0, length, 'bold', false) : runs;
+  return { bold, italic, runs: italic ? runsMarked(withoutBold, 0, length, 'italic', false) : withoutBold };
 }
 
 /** Some words in pieces, each marked one way throughout, in order: what is drawn. Words under no stretch are pieces with no marks. */

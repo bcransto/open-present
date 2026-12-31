@@ -139,17 +139,20 @@ export {
   SMALLEST_TEXT_SIZE,
   TEXT_BOX_SHARES,
   TEXT_SIZE_STEP,
+  asSaved,
   cleanText,
+  cleanWords,
   hugWidth,
   isBlank,
   keepOnPage,
+  markedOf,
   newTextBoxWidth,
   placeTextBox,
   textSizeFrom,
   textStyleOf,
   textStyleRefused,
 } from './text';
-export type { TextStyle } from './text';
+export type { TextRestyle, TextStyle } from './text';
 export { TEXT_LINE_HEIGHT } from './text-hold';
 export {
   addObject,

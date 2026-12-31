@@ -1,5 +1,5 @@
 import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
-import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, Jump, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject } from '../format';
+import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, Jump, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject, TextRun } from '../format';
 import { tapActionOf, withTapTarget } from './actions';
 import type { TapDoes } from './actions';
 import { alignMoves, backWithinReach, centreMoves, distributeMoves, keptInReach, limitMove, limitMoveInClass, measure, roomToDraw, toBeCentred, wholeOnPage } from './arrange';
@@ -47,8 +47,10 @@ import type { Paint, ShapeBox, ShapeStyle } from './shape';
 import { restack, shiftInStack } from './stack';
 import { facePatch, turnPatch } from './turn';
 import type { StackPatch, StackShift } from './stack';
-import { hugWidth, isBlank, newTextBoxCorner, newTextBoxWidth } from './text';
-import type { TextStyle } from './text';
+import { runsOf, runsReplaced, sameRuns } from './runs';
+import { asSaved, hugWidth, isBlank, markedOf, markedThroughout, newTextBoxCorner, newTextBoxWidth } from './text';
+import type { TextRestyle, TextStyle } from './text';
+import { changeBetween } from './text-draft';
 
 /**
  * Everything a person can do to a lesson, each as a plain function.
@@ -203,6 +205,7 @@ function measuredAgain(object: LessonObject, patch: ObjectPatch, pageWidth: numb
  *
  * @param at where its top-left corner is wanted, in points. It is kept on the page, as a click is.
  * @param share how much of its page's width it is given, one of `TEXT_BOX_SHARES`
+ * @param runs the marks on its words, beside what `style` makes the whole box, in the form they are kept in
  */
 export function addText(
   page: Page,
@@ -211,29 +214,57 @@ export function addText(
   words: string,
   style: TextStyle,
   share?: number,
+  runs: readonly TextRun[] = [],
 ): Command | null {
   if (isBlank(words)) return null;
   // Wherever it is wanted, it goes where a click could have put it: on the page, and on the hundredths.
   const [x, y] = newTextBoxCorner(at.x, at.y, page.size);
   const width = newTextBoxWidth(page.size[0], x, share);
-  const object: TextObject = { id, type: 'text', layer: 'middle', z: nextZ(page, 'middle'), x, y, width, text: words, ...style };
+  const object: TextObject = { id, type: 'text', layer: 'middle', z: nextZ(page, 'middle'), x, y, width, text: words, ...style, ...(runs.length > 0 ? { runs: [...runs] } : {}) };
   return addObject(page.id, object, 'Add Text');
 }
 
 /**
- * Changes a text box to what was typed in it: its words, and its formatting if
- * that was changed on the way. A box left with nothing to see is removed.
- * `null` if nothing is different.
+ * The marks on a text box's words once its words are changed to others,
+ * with nothing said of how: each mark stays on the letters it was on. The
+ * change is taken to be one stretch of the old words with others in its
+ * place, found by what the two begin and end alike, as the change to a box
+ * being typed in is found.
+ */
+function runsFollowing(text: TextObject, words: string): readonly TextRun[] {
+  const change = changeBetween(text.text, words, words.length);
+  return change ? runsReplaced(runsOf(text), change.start, change.end, change.text.length) : runsOf(text);
+}
+
+/**
+ * Changes a text box to what was typed in it: its words, the marks on them,
+ * and its formatting if that was changed on the way. A box left with nothing
+ * to see is removed. `null` if nothing is different.
+ *
+ * How the box's marks are written is changed only if some letter looks
+ * different: a box whose letters are all as they were keeps its `bold`, its
+ * `italic` and its `runs` as its file had them, however the box that was
+ * typed in would have written them.
  *
  * @param measuredWidth how wide the words are now, kept only by a box that hugs them
+ * @param runs the marks on the words, beside what `style` makes the whole box. Left out, the marks the box
+ *   had follow its words to where they now are, and a mark that `style` puts on the whole box or takes off it
+ *   is taken off every word, as `restyleText` takes it.
  */
-export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number): Command | null {
+export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number, runs?: readonly TextRun[]): Command | null {
   if (isBlank(words)) return removed(page, [text.id], 'Delete Text');
+
+  const { bold, italic, ...look } = style;
+  let marks: Pick<TextObject, 'bold' | 'italic' | 'runs'> = { bold, italic, runs: [...(runs ?? runsFollowing(text, words))] };
+  if (!runs) {
+    for (const mark of ['bold', 'italic'] as const) if (style[mark] !== text[mark]) marks = markedThroughout({ text: words, ...marks }, mark, style[mark]);
+  }
+  const looksAsItDid = words === text.text && sameRuns(markedOf({ text: words, ...marks }), markedOf(text));
 
   const patch: Record<string, unknown> = {};
   const current = text as unknown as Record<string, unknown>;
-  for (const [key, value] of Object.entries({ text: words, ...style })) {
-    if (current[key] !== value) patch[key] = value;
+  for (const [key, value] of Object.entries({ text: words, ...look, ...(looksAsItDid ? {} : asSaved(markedOf({ text: words, ...marks }), words.length)) })) {
+    if (!isSameField(current[key], value)) patch[key] = value;
   }
   if (Object.keys(patch).length === 0) return null;
   // A box that hugs its text is re-measured, but only when something changed:
@@ -242,23 +273,38 @@ export function editText(page: Page, text: TextObject, words: string, style: Tex
   return updateObject(page.id, text.id, patch, 'Edit Text');
 }
 
+/** True if a field of an object is what it would be changed to. A list, as the marks on a box's words are, is the same list if it reads the same. */
+function isSameField(has: unknown, wanted: unknown): boolean {
+  return has === wanted || (Array.isArray(has) && Array.isArray(wanted) && JSON.stringify(has) === JSON.stringify(wanted));
+}
+
 /**
  * Changes the formatting of the text boxes among these objects, leaving any
  * that already have it. A box that hugs its words is as wide as they are, so
  * its width is measured again in the new formatting and saved with it.
+ *
+ * Bold, italic and underlining here are of the whole box: every letter of
+ * it is made so, or none is. For bold and italic that is the box's own
+ * field, with the mark taken off every word. Underlining has no field of
+ * the box's, and is a mark on all its words. `markedThroughout` says both.
  */
 export function restyleText(
   page: Page,
   ids: readonly string[],
-  change: Partial<TextStyle>,
+  change: TextRestyle,
   measureText: TextMeasurer,
 ): Command | null {
+  const { bold, italic, underline, ...look } = change;
   const commands: Command[] = [];
   for (const text of objectsOn(page, ids).filter(isTextObject)) {
-    if (!differsFrom(text, change)) continue;
-    const patch: ObjectPatch = { ...change };
-    if (text.autoWidth) patch.width = hugWidth(measureText({ ...text, ...change }, page.size[0]).width);
-    commands.push(updateObject(page.id, text.id, patch, 'Change Text'));
+    let marked: ObjectPatch = {};
+    for (const [mark, on] of Object.entries({ bold, italic, underline }) as Array<['bold' | 'italic' | 'underline', boolean | undefined]>) {
+      if (on !== undefined) marked = markedThroughout({ ...text, ...marked }, mark, on);
+    }
+    const current = text as unknown as Record<string, unknown>;
+    const differing = Object.fromEntries(Object.entries({ ...look, ...marked }).filter(([key, value]) => !isSameField(current[key], value)));
+    if (Object.keys(differing).length === 0) continue;
+    commands.push(updateObject(page.id, text.id, measuredAgain(text, differing, page.size[0], measureText), 'Change Text'));
   }
   return asOne('Change Text', commands);
 }

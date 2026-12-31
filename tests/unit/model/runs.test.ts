@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TextMarks, TextRun } from '../../../src/format';
-import { TEXT_MARKS, hasMark, marksAt, marksToggled, marksTyped, piecesOf, runsIn, runsOf, runsReplaced, runsSettled, runsToggled, runsWith, runsWithout, sameRuns } from '../../../src/model/runs';
+import { TEXT_MARKS, hasMark, isMarkedOver, marksAt, marksToggled, marksTyped, piecesOf, runsIn, runsOf, runsMarked, runsReplaced, runsSettled, runsToggled, runsWith, sameRuns } from '../../../src/model/runs';
 import type { TextMark } from '../../../src/model/runs';
 import { numbersFrom } from '../../helpers/numbers';
 
@@ -184,9 +184,13 @@ describe('the marks of a whole box', () => {
     expect(runsWith([], 0, { bold: true })).toEqual([]);
   });
 
-  it('are taken off every letter of it', () => {
-    expect(runsWithout([bold(0, 2), { start: 2, end: 4, bold: true, italic: true }, italic(4, 6)], 'bold')).toEqual([italic(2, 6)]);
-    expect(runsWithout([{ start: 0, end: 2, shift: 'sub' }], 'shift')).toEqual([]);
+  it('are put on every letter of a stretch, or taken off every one, whatever each had', () => {
+    expect(runsMarked([bold(0, 2), { start: 2, end: 4, bold: true, italic: true }, italic(4, 6)], 0, 6, 'bold', false)).toEqual([italic(2, 6)]);
+    expect(runsMarked([bold(0, 2)], 1, 4, 'bold', true)).toEqual([bold(0, 4)]);
+    expect(runsMarked([{ start: 0, end: 2, shift: 'sub' }], 0, 2, 'sub', false)).toEqual([]);
+    expect(isMarkedOver([bold(0, 2), { start: 2, end: 4, bold: true, italic: true }], 0, 4, 'bold')).toBe(true);
+    expect(isMarkedOver([bold(0, 2), { start: 2, end: 4, bold: true, italic: true }], 0, 4, 'italic')).toBe(false);
+    expect(isMarkedOver([bold(0, 2)], 1, 1, 'bold')).toBe(false);
   });
 
   it('are the box’s own where every letter is bold or every letter italic, and the words’ otherwise', () => {
