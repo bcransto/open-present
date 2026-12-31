@@ -418,6 +418,76 @@ test.describe('marks on words in the box being typed in', () => {
   });
 });
 
+test.describe('the box being typed in, when the browser leaves it other than the app drew it', () => {
+  const other = text('o1', { text: 'Title' });
+  const SELECT_ALL = MAC ? 'Meta+a' : 'Control+a';
+  const inside = (page: Page): Promise<string> => editor(page).evaluate((box) => box.innerHTML);
+
+  // Chrome empties such a box down to the element round its last words, and writes the look of the letter that went onto that element.
+  for (const [first, last, shown] of [
+    [{ bold: true }, { underline: true }, 'b:xyz'],
+    [{ italic: true }, { bold: true }, 'i:xyz'],
+    [{ underline: true }, { bold: true }, 'u:xyz'],
+    [{ shift: 'sub' }, { bold: true }, '_:xyz'],
+  ] as const) {
+    test(`shows what is saved when all its words are deleted after a line break and others typed: ${shown}`, async ({ page }) => {
+      await open(page, other, text('o2', { runs: [{ start: 0, end: 4, ...first }, { start: 5, end: 10, ...last }] }));
+      for (const emptied of ['Backspace', 'Delete', 'cut']) {
+        await reopen(page, 'o2');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press(SELECT_ALL);
+        if (emptied === 'cut') await clipboardKey(page, 'x');
+        else await page.keyboard.press(emptied);
+        await page.keyboard.type('xyz');
+        // The box emptied types on in the marks of the first of the words that went, and shows no other.
+        expect(await seen(editor(page)), emptied).toBe(shown);
+        await finish(page);
+        expect(await seen(element(page, 'o2')), emptied).toBe(shown);
+        await undoButton(page).click();
+      }
+    });
+  }
+
+  test('types on in the marks of the first of the words that went, when it is emptied after a line break that had other marks', async ({ page }) => {
+    await open(page, other, text('o2', { runs: [bold(0, 4)] }));
+    await reopen(page, 'o2');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press(SELECT_ALL);
+    await page.keyboard.press('Backspace');
+    await expect(control(page, 'Bold')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.type('xy');
+    expect(await seen(editor(page))).toBe('b:xy');
+    await finish(page);
+    expect((await kept(page))[1]).toEqual({ text: 'xy', bold: true, italic: false });
+  });
+
+  test('holds nothing once it is emptied, as a box just begun holds nothing', async ({ page }) => {
+    await open(page, other, text('o2', { runs: [bold(0, 4)] }));
+    await reopen(page, 'o2');
+    // Chrome leaves a line break of its own in a box it has emptied, which is no word of the box's.
+    for (let letter = 0; letter < 10; letter++) await page.keyboard.press('Backspace');
+    expect(await inside(page)).toBe('');
+  });
+
+  test('is drawn again without anything written onto it that the app did not draw', async ({ page }) => {
+    await open(page, other, text('o2', { runs: [bold(0, 4)] }));
+    await reopen(page, 'o2');
+    const asDrawn = await inside(page);
+    for (const written of ['style', 'title', 'element', 'empty'] as const) {
+      await editor(page).evaluate((box, written) => {
+        const marked = box.querySelector('span')!;
+        if (written === 'style') marked.style.fontStyle = 'italic';
+        if (written === 'title') marked.title = 'Heat';
+        if (written === 'element') marked.innerHTML = '<b>Heat</b>';
+        if (written === 'empty') box.append(document.createElement('span'));
+        box.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      }, written);
+      expect(await inside(page), written).toBe(asDrawn);
+    }
+  });
+
+});
+
 test.describe('marks on a box that is selected and not open', () => {
   test('are put on the whole box by Bold, Italic and Underline, in place of whatever its words had of that mark, and taken off the same way', async ({ page }) => {
     await open(page, text('o1', { runs: [bold(0, 4), { start: 5, end: 10, underline: true }] }));

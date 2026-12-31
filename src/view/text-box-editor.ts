@@ -237,15 +237,22 @@ export class TextBoxEditor {
    * are tidied: all of them, or with `before`, those before a point in the
    * box, so that the length of those is the place of that point.
    *
-   * Text reads as itself. The browser puts an element in a box in three
+   * Text reads as itself. The browser puts an element in a box in two
    * cases, each read as what it shows. A line break kept as an element is a
    * line break. A line the browser starts after pasted words that end with
    * a line break is an element that begins a line: it reads as a line break
    * only where the words before it do not end with one, since it shows no
-   * blank line there. And the line break that stands alone in an emptied
-   * box is nothing: the box is empty.
+   * blank line there.
+   *
+   * And a box that holds one line break and nothing else holds no words:
+   * that is what the browser leaves in a box it has emptied, to keep the
+   * caret a line to stand on, as an element or, where the words ended with
+   * a line break, as text.
    */
   #words(before?: { node: Node; offset: number }): string {
+    const text = this.element.textContent;
+    const breaks = this.element.querySelectorAll('br').length;
+    if ((text === '' && breaks <= 1) || (text === '\n' && breaks === 0)) return '';
     let words = '';
     let done = false;
     const read = (node: Node): void => {
@@ -255,7 +262,7 @@ export class TextBoxEditor {
         return;
       }
       if (node instanceof HTMLBRElement) {
-        if (this.element.textContent !== '' || this.element.querySelectorAll('br').length > 1) words += '\n';
+        words += '\n';
         return;
       }
       if (node !== this.element && BLOCKS.has(node.nodeName) && words !== '' && !words.endsWith('\n')) words += '\n';

@@ -91,11 +91,14 @@ function drawnWords(words: string, runs: readonly TextRun[]): DrawnWords[] {
   return drawn;
 }
 
+/** The one attribute of the element round marked words: its classes, which begin with this and go on with those of its marks. */
+const MARKED = 'op-run ';
+
 /** What is drawn for a stretch of words: the words alone where they are drawn as the box draws them, and an element round them otherwise. */
 function nodeFor({ words, look }: DrawnWords): Node {
   if (look === '') return document.createTextNode(words);
   const marked = document.createElement('span');
-  marked.className = `op-run ${look}`;
+  marked.className = MARKED + look;
   marked.textContent = words;
   return marked;
 }
@@ -115,23 +118,36 @@ export function drawWords(element: HTMLElement, words: string, runs: readonly Te
 }
 
 /**
+ * The stretch of words a node in a text box's element draws, if it is one
+ * that `nodeFor` makes: text, or an element round text that has its
+ * classes and nothing else. Anything more is not the app's drawing: an
+ * element of another kind, one inside another, or an attribute the browser
+ * has written onto one, as Chrome writes the look of a letter it deleted
+ * onto the element the caret is left in.
+ */
+function stretchDrawnBy(node: Node): DrawnWords | null {
+  if (node instanceof Text) return { words: node.data, look: '' };
+  const own = node instanceof HTMLSpanElement && node.attributes.length === 1 && node.className.startsWith(MARKED) && [...node.childNodes].every((child) => child instanceof Text);
+  return own ? { words: node.textContent, look: node.className.slice(MARKED.length) } : null;
+}
+
+/**
  * True if a text box's element holds exactly what `drawWords` would draw
- * for these words and marks, however its text is split into pieces. A line
- * break the browser keeps as an element of its own counts as the line break
- * it reads as. So a box that the browser has typed in is drawn again only
- * when what it shows has come apart from what it should.
+ * for these words and marks, and nothing else. The one thing let pass is
+ * text in more pieces than it was drawn in, which is how the browser leaves
+ * what is typed. So a box that the browser has typed in is drawn again when
+ * what it holds has come apart from what it should in any way, and is left
+ * alone otherwise.
  */
 export function isDrawnAs(element: HTMLElement, words: string, runs: readonly TextRun[]): boolean {
   const held: DrawnWords[] = [];
   for (const node of element.childNodes) {
-    let look: string;
-    if (node instanceof Text || node instanceof HTMLBRElement) look = '';
-    else if (node instanceof HTMLSpanElement && node.classList.contains('op-run') && [...node.childNodes].every((child) => child instanceof Text)) look = node.className.slice('op-run '.length);
-    else return false;
-    const text = node instanceof HTMLBRElement ? '\n' : (node.textContent ?? '');
+    const stretch = stretchDrawnBy(node);
+    if (!stretch) return false;
     const last = held.at(-1);
-    if (last?.look === look) last.words += text;
-    else if (text !== '') held.push({ words: text, look });
+    // Pieces of text side by side are one stretch, and a piece with nothing in it is none. An element is always a stretch of its own.
+    if (stretch.look === '' && last?.look === '') last.words += stretch.words;
+    else if (stretch.look !== '' || stretch.words !== '') held.push(stretch);
   }
   const wanted = drawnWords(words, runs);
   return held.length === wanted.length && held.every((stretch, index) => stretch.words === wanted[index]!.words && stretch.look === wanted[index]!.look);
