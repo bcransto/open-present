@@ -1764,9 +1764,13 @@ a bold box's bold among them (`markedOf`), and what the box as a whole is said t
 again when it is saved (`asSaved`). The browser knows nothing of the marks, so after each thing it
 does the editor compares the box with how the draft is drawn (`isDrawnAs`) and draws it again from
 the draft, with the selection put back, only if they differ, and never while a keyboard is
-composing. The editor reads the box's words itself (`#words`), as what the box shows, and not by
-`innerText`, which reads a blank line that is not shown after pasted words that end with a line
-break. The steps a draft keeps are not limited in number. Each holds the box's words
+composing. They differ unless the box holds exactly what `drawWords` makes: Chrome writes the look
+of a letter it deleted onto the element the caret is left in, as a style of its own, and that is
+not the app's drawing. A selection the browser held with no direction, as it holds a word chosen
+by a double-click, is put back with none. The editor reads the box's words itself (`#words`), as
+what the box shows, and not by `innerText`, which reads a blank line that is not shown after
+pasted words that end with a line break. A box that holds one line break and nothing else, which
+is what Chrome leaves in a box it has emptied, holds no words. The steps a draft keeps are not limited in number. Each holds the box's words
 before and after it, and steps that follow one another share them, so a step costs about the size
 of the words once: some 40 KB in a box of 20,000 characters, a few hundred bytes in a usual one.
 A step is made only when a run of typing ends, and the whole draft is let go when the box is
@@ -2334,7 +2338,7 @@ one, under the function's own name, one each for `undo` and `redo`, and two for 
 | Steps | What they do |
 | --- | --- |
 | `addBlankPage`, `duplicatePage`, `deletePage`, `movePage`, `setPageSize` | add a page, copy one, delete one, move one, and give a blank one a size |
-| `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting (and with `restyleText`, underline the whole box), and whether it hugs them. Marks on some words of a box are kept, and follow its words, but no step puts them on |
+| `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting (and with `restyleText`, underline the whole box), and whether it hugs them. Marks on some words of a box are kept, and follow its words, but no step puts them on. `bold` and `italic` given to `editText` are of the whole box, as `restyleText` has them: in place of whatever some of its words had of that mark |
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change the fill and outline of shapes and polygons and the kind of shapes, and label a shape |
 | `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag from one corner of the box to the other draws one; with `"inClass": true` while teaching |
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |

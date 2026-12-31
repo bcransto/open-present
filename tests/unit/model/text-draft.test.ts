@@ -285,6 +285,21 @@ describe('the marks on the words of a draft', () => {
     expect(type(marked(startDraft(''), 'underline'), 'x').runs).toEqual([{ start: 0, end: 1, underline: true }]);
   });
 
+  it('set for what is typed next are for what is typed at the caret: words changed anywhere else take the marks they would have, and end what was set', () => {
+    // Bold pressed with the caret after "Heat rises", where the letters are plain.
+    const set = marked(heat(), 'bold');
+    expect(set.typing).toEqual(BOLD);
+    // Words put in elsewhere, as a drop puts them or a script, are as the letters there are.
+    const elsewhere = replaced(set, 7, 7, 'x', 'other', { anchor: 8, focus: 8 });
+    expect(elsewhere.runs).toEqual([{ start: 0, end: 4, bold: true }]);
+    expect(elsewhere.typing).toBeNull();
+    // And words taken out elsewhere end it as well.
+    expect(replaced(set, 5, 7, '', 'other').typing).toBeNull();
+    // At the caret it holds, for a letter put in and for the one before the caret taken out.
+    expect(replaced(set, 10, 10, 'x', 'typing').runs).toEqual([{ start: 0, end: 4, bold: true }, { start: 10, end: 11, bold: true }]);
+    expect(replaced(set, 9, 10, '', 'deleting').typing).toEqual(BOLD);
+  });
+
   it('keep a mark this version does not know on the letters that have it, and give it to letters typed after them', () => {
     const later = startDraft('Heat', [{ start: 0, end: 4, highlight: '#ffe066' } as TextRun]);
     expect(type(later, 's').runs).toEqual([{ start: 0, end: 5, highlight: '#ffe066' }]);

@@ -487,6 +487,42 @@ test.describe('the box being typed in, when the browser leaves it other than the
   });
 
 
+  test('reads a line the browser begins as an element as a line break, where the words before it do not end with one', async ({ page }) => {
+    await open(page, other, text('o2', { text: 'ab' }));
+    await reopen(page, 'o2');
+    await editor(page).evaluate((box) => {
+      const line = document.createElement('div');
+      line.textContent = 'two';
+      box.append(line);
+      box.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+    expect(await inside(page)).toBe('ab\ntwo');
+    await finish(page);
+    expect((await kept(page))[1]!.text).toBe('ab\ntwo');
+  });
+
+  test('has a mark put on words that reached it with no word to the app, and keeps the words', async ({ page }) => {
+    await open(page, other, text('o2', { text: 'Heat' }));
+    await reopen(page, 'o2');
+    // Changed as a script or something added to the browser changes it: the app is not told.
+    await editor(page).evaluate((box) => {
+      box.firstChild!.textContent = 'Heat rises';
+      getSelection()!.setBaseAndExtent(box.firstChild!, 5, box.firstChild!, 10);
+    });
+    await control(page, 'Bold').click();
+    expect(await seen(editor(page))).toBe('Heat |b:rises');
+  });
+
+  test('saves no mark past the end of its words, when marked line breaks at the end are left off', async ({ page }) => {
+    await open(page, other);
+    await startBox(page, 'Hi');
+    await page.keyboard.press('Meta+u');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await finish(page);
+    expect((await kept(page))[1]).toEqual({ text: 'Hi', bold: false, italic: false });
+  });
+
   test('keeps a selection as the browser had it when a mark is put on it: the next arrow with Shift moves the end it would have moved', async ({ page }) => {
     await open(page, other, text('o2', { text: 'Heat rises fast' }));
     const chosen = (): Promise<string> => page.evaluate(() => getSelection()!.toString());
