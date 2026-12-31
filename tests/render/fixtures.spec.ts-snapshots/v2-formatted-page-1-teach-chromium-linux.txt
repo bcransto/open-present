@@ -1,0 +1,37 @@
+page p1, 612 x 792 points, teach
+o1  order 0  opacity 1  box 60 40 420 35
+    words "Marked "  box 60 40 420 35  rgb(28, 37, 48)  28px 700 normal left
+    words "words"  box 165.83 42 82.47 31  rgb(28, 37, 48)  28px 700 italic left
+o2  order 1  opacity 1  box 60 110 420 25
+    words ",  and "  box 60 110 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "Bold"  box 60 111 44.44 22  rgb(28, 37, 48)  20px 700 normal left
+    words "italic"  box 115.56 111 40.02 22  rgb(28, 37, 48)  20px 400 italic left
+    words "underlined"  box 200.06 111 93.42 22  rgb(28, 37, 48)  20px 400 normal left
+o3  order 2  opacity 1  box 60 160 420 25
+    words "HO and x"  box 60 160 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "2"  box 74.45 171 7.23 15  rgb(28, 37, 48)  13px 400 normal left
+    words "2"  box 151.73 158.34 7.23 15  rgb(28, 37, 48)  13px 400 normal left
+o4  order 3  opacity 1  box 60 210 420 25
+    words " at once, and E=mc too"  box 60 210 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "All three"  box 60 211 80.03 22  rgb(28, 37, 48)  20px 700 italic left
+    words "2"  box 312.92 208.34 7.23 15  rgb(28, 37, 48)  13px 700 normal left
+o5  order 4  opacity 1  box 60 260 420 50
+    words "Heat  cold air sinks"  box 60 260 420 50  rgb(28, 37, 48)  20px 400 normal left
+    words "rises\nand"  box 60 261 94.53 47  rgb(28, 37, 48)  20px 700 normal left
+o6  order 5  opacity 1  box 60 340 420 25
+    words "Fire "  box 60 341 42.25 22  rgb(28, 37, 48)  20px 700 normal left
+    words "🔥 burns"  box 102.25 341 80.59 22  rgb(28, 37, 48)  20px 400 normal left
+o7  order 6  opacity 1  box 60 390 420 25
+    words "A  mark is kept"  box 60 390 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "later"  box 77.8 391 38.91 22  rgb(28, 37, 48)  20px 400 normal left
+o8  order 7  opacity 1  box 60 440 178.94 25
+    words "Hugs its  words"  box 60 440 178.94 25  rgb(28, 37, 48)  20px 400 normal left
+    words "bold"  box 137.81 441 42.22 22  rgb(28, 37, 48)  20px 700 normal left
+o9  order 8  opacity 1  box 60 500 420 75
+    words "CO and HO\nx + y = z\n10 m"  box 60 500 420 75  rgb(28, 37, 48)  20px 400 italic center
+    words "2"  box 240.52 511 7.23 15  rgb(28, 37, 48)  13px 400 italic center
+    words "2"  box 306.69 511 7.23 15  rgb(28, 37, 48)  13px 400 italic center
+    words "2"  box 231.34 523.34 7.23 15  rgb(28, 37, 48)  13px 400 italic center
+    words "2"  box 271.38 523.34 7.23 15  rgb(28, 37, 48)  13px 400 italic center
+    words "2"  box 311.41 523.34 7.23 15  rgb(28, 37, 48)  13px 400 italic center
+    words "-3"  box 264.23 548.34 11.56 15  rgb(28, 37, 48)  13px 400 italic center
