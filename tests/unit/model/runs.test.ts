@@ -36,6 +36,24 @@ describe('the marks of a text box, as they are read from a file', () => {
     expect(runsIn('Heat rises', [{ start: 0, end: 4, bold: true, italic: false }, { start: 5, end: 8, underline: false }])).toEqual([bold(0, 4)]);
   });
 
+  it('keep a key that is not known whatever it is given as, `false` too, since what `false` means of it is not known', () => {
+    expect(runsIn('Heat rises', [{ start: 0, end: 4, later: false }])).toEqual([{ start: 0, end: 4, later: false }]);
+    expect(runsIn('Heat rises', [{ start: 0, end: 4, bold: true, later: null }])).toEqual([{ start: 0, end: 4, bold: true, later: null }]);
+  });
+
+  it('keep a key that is not known whatever it is named, the name every object has for what it is made from among them', () => {
+    // Read from a file, the key is the stretch's own, as any key is.
+    const given = '[{"start":0,"end":4,"__proto__":true},{"start":2,"end":6,"bold":true}]';
+    const kept = '[{"start":0,"end":2,"__proto__":true},{"start":2,"end":4,"bold":true,"__proto__":true},{"start":4,"end":6,"bold":true}]';
+    expect(JSON.stringify(runsIn('Heat rises', JSON.parse(given)))).toBe(kept);
+    // And it stays on its letters as any mark does, when the words change and when a mark is put on them.
+    const one = runsIn('Heat rises', JSON.parse('[{"start":0,"end":4,"__proto__":true}]'));
+    expect(JSON.stringify(runsReplaced(one, 4, 4, 1))).toBe('[{"start":0,"end":5,"__proto__":true}]');
+    expect(JSON.stringify(runsMarked(one, 0, 4, 'italic', true))).toBe('[{"start":0,"end":4,"italic":true,"__proto__":true}]');
+    expect(JSON.stringify(runsWith(one, 4, { bold: true }))).toBe('[{"start":0,"end":4,"bold":true,"__proto__":true}]');
+    expect(JSON.stringify(marksAt(one, 0, 4))).toBe('{"__proto__":true}');
+  });
+
   it('make one of neighbours that touch and are marked the same', () => {
     expect(runsIn('Heat rises', [bold(0, 2), bold(2, 4), bold(5, 7)])).toEqual([bold(0, 4), bold(5, 7)]);
   });

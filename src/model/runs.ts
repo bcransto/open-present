@@ -107,7 +107,8 @@ export function runsIn(words: string, given: unknown): TextRun[] {
     edges.slice(1).map((end, index) => {
       const start = edges[index]!;
       const over = laid.filter((run) => run.start <= start && run.end >= end);
-      return stretch(start, end, Object.assign({}, ...over.map(marksOf)) as TextMarks);
+      // Spread one over another, which keeps a key as a stretch's own whatever it is named. Assigned, one named `__proto__` would be lost.
+      return stretch(start, end, over.reduce<TextMarks>((marks, run) => ({ ...marks, ...marksOf(run) }), {}));
     }),
   );
 }
