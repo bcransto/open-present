@@ -303,4 +303,20 @@ test.describe('a damaged lesson is noticed:', () => {
       await expectToBeNoticed(page, formatted, 'p1', withObjectChanged('p1', change.id, change.fields));
     });
   }
+
+  // Changes to the web links on a box's words that leave the words as they were, on the fixture of links on words.
+  // A link that opens another page is not among them: nothing drawn says where a link goes. The fixture's own test reads that.
+  const wordLinks = fixtures.find((fixture) => fixture.name === 'word-links')!;
+  const linked: Array<{ name: string; id: string; fields: Record<string, unknown> }> = [
+    { name: 'a link taken off a word', id: 'o3', fields: { runs: undefined } },
+    { name: 'a link that stops a letter sooner', id: 'o4', fields: { runs: [{ start: 19, end: 23, link: 'http://example.org/a/page?of=it#here' }] } },
+    { name: 'a link that stops at the end of its line and does not go on to the next', id: 'o5', fields: { runs: [{ start: 17, end: 26, link: 'https://example.com/heat' }] } },
+    { name: 'a link that starts after the emoji and not on it', id: 'o6', fields: { runs: [{ start: 0, end: 5, link: 'https://example.com/heat' }, { start: 7, end: 13, link: 'https://example.org/light' }] } },
+    { name: 'a linked word made bold and no link', id: 'o9', fields: { runs: [{ start: 27, end: 36, bold: true }] } },
+  ];
+  for (const change of linked) {
+    test(change.name, async ({ page }) => {
+      await expectToBeNoticed(page, wordLinks, 'p1', withObjectChanged('p1', change.id, change.fields));
+    });
+  }
 });

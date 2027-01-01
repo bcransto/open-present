@@ -1,0 +1,321 @@
+{
+  "format": "openpresent",
+  "formatVersion": 2,
+  "title": "Word Links",
+  "pages": [
+    {
+      "id": "p1",
+      "size": [
+        612,
+        792
+      ],
+      "background": null,
+      "objects": [
+        {
+          "id": "o1",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 28,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 0,
+          "y": 40,
+          "text": "Links on words"
+        },
+        {
+          "id": "o2",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 1,
+          "y": 110,
+          "text": "Heat is at the start",
+          "runs": [
+            {
+              "start": 0,
+              "end": 4,
+              "link": "https://example.com/heat"
+            }
+          ]
+        },
+        {
+          "id": "o3",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 2,
+          "y": 160,
+          "text": "In the middle is light, and more",
+          "runs": [
+            {
+              "start": 17,
+              "end": 22,
+              "link": "https://example.org/light"
+            }
+          ]
+        },
+        {
+          "id": "o4",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 3,
+          "y": 210,
+          "text": "At the very end is sound",
+          "runs": [
+            {
+              "start": 19,
+              "end": 24,
+              "link": "http://example.org/a/page?of=it#here"
+            }
+          ]
+        },
+        {
+          "id": "o5",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 4,
+          "y": 260,
+          "text": "A link runs from this line\nto the next line, and stops",
+          "runs": [
+            {
+              "start": 17,
+              "end": 38,
+              "link": "https://example.com/heat"
+            }
+          ]
+        },
+        {
+          "id": "o6",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 5,
+          "y": 340,
+          "text": "Fire 🔥 burns",
+          "runs": [
+            {
+              "start": 0,
+              "end": 5,
+              "link": "https://example.com/heat"
+            },
+            {
+              "start": 5,
+              "end": 13,
+              "link": "https://example.org/light"
+            }
+          ]
+        },
+        {
+          "id": "o7",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 6,
+          "y": 390,
+          "text": "Bold heat, and underlined light",
+          "runs": [
+            {
+              "start": 0,
+              "end": 4,
+              "bold": true,
+              "link": "https://example.com/heat"
+            },
+            {
+              "start": 4,
+              "end": 9,
+              "link": "https://example.com/heat"
+            },
+            {
+              "start": 15,
+              "end": 31,
+              "underline": true,
+              "link": "https://example.org/light"
+            }
+          ]
+        },
+        {
+          "id": "o8",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 7,
+          "y": 440,
+          "text": "heatlight touch",
+          "runs": [
+            {
+              "start": 0,
+              "end": 4,
+              "link": "https://example.com/heat"
+            },
+            {
+              "start": 4,
+              "end": 9,
+              "link": "https://example.org/light"
+            }
+          ]
+        },
+        {
+          "id": "o9",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 8,
+          "y": 490,
+          "text": "The box opens one page and this word another",
+          "link": "https://example.com/heat",
+          "runs": [
+            {
+              "start": 27,
+              "end": 36,
+              "link": "https://example.org/light"
+            }
+          ]
+        },
+        {
+          "id": "o10",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 9,
+          "y": 570,
+          "text": "The box turns the page and this word opens one",
+          "jump": {
+            "to": "next"
+          },
+          "runs": [
+            {
+              "start": 27,
+              "end": 36,
+              "link": "http://example.org/a/page?of=it#here"
+            }
+          ]
+        },
+        {
+          "id": "o11",
+          "type": "text",
+          "layer": "middle",
+          "x": 60,
+          "width": 420,
+          "fontSize": 20,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 10,
+          "y": 650,
+          "text": "H2O, and a bold box",
+          "runs": [
+            {
+              "start": 1,
+              "end": 2,
+              "shift": "sub",
+              "link": "https://example.com/heat"
+            },
+            {
+              "start": 11,
+              "end": 15,
+              "link": "https://example.org/light"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "size": [
+        792,
+        612
+      ],
+      "background": null,
+      "objects": [
+        {
+          "id": "o12",
+          "type": "text",
+          "layer": "middle",
+          "x": 300,
+          "width": 160,
+          "fontSize": 20,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "color": "#1c2530",
+          "z": 11,
+          "y": 120,
+          "text": "Turned words\nstill open",
+          "autoWidth": true,
+          "rotation": 30,
+          "jump": {
+            "to": "back"
+          },
+          "runs": [
+            {
+              "start": 7,
+              "end": 18,
+              "link": "https://example.com/heat"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

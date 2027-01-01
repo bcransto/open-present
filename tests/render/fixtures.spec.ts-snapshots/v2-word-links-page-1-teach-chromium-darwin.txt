@@ -1,0 +1,37 @@
+page p1, 612 x 792 points, teach
+o1  order 0  opacity 1  box 60 40 420 35
+    words "Links on words"  box 60 40 420 35  rgb(28, 37, 48)  28px 700 normal left
+o2  order 1  opacity 1  box 60 110 420 25
+    words " is at the start"  box 60 110 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "Heat"  box 60 111 41.77 23  rgb(11, 87, 208)  20px 400 normal left
+o3  order 2  opacity 1  box 60 160 420 25
+    words "In the middle is , and more"  box 60 160 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "light"  box 196.37 161 37.73 23  rgb(11, 87, 208)  20px 400 normal left
+o4  order 3  opacity 1  box 60 210 420 25
+    words "At the very end is "  box 60 210 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "sound"  box 215.95 211 54.3 23  rgb(11, 87, 208)  20px 400 normal left
+o5  order 4  opacity 1  box 60 260 420 50
+    words "A link runs from  line, and stops"  box 60 260 420 50  rgb(28, 37, 48)  20px 400 normal left
+    words "this line\nto the next"  box 60 261 207.87 48  rgb(11, 87, 208)  20px 400 normal left
+o6  order 5  opacity 1  box 60 340 420 25
+    words "Fire "  box 60 341 37.08 23  rgb(11, 87, 208)  20px 400 normal left
+    words "🔥 burns"  box 97.08 341 77.02 23  rgb(11, 87, 208)  20px 400 normal left
+o7  order 6  opacity 1  box 60 390 420 25
+    words ", and "  box 60 390 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "Bold"  box 60 391 42.41 23  rgb(11, 87, 208)  20px 700 normal left
+    words " heat"  box 102.41 391 43.47 23  rgb(11, 87, 208)  20px 400 normal left
+    words "underlined light"  box 193.23 391 135.42 23  rgb(11, 87, 208)  20px 400 normal left
+o8  order 7  opacity 1  box 60 440 420 25
+    words " touch"  box 60 440 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "heat"  box 60 441 38.66 23  rgb(11, 87, 208)  20px 400 normal left
+    words "light"  box 98.66 441 37.73 23  rgb(11, 87, 208)  20px 400 normal left
+o9  order 8  opacity 1  box 60 490 420 25
+    words "The box opens one page and  another"  box 60 490 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "this word"  box 318.03 491 80.05 23  rgb(11, 87, 208)  20px 400 normal left
+o10  order 9  opacity 1  box 60 570 420 50
+    words "The box turns the page and  opens one"  box 60 570 420 50  rgb(28, 37, 48)  20px 400 normal left
+    words "this word"  box 304.81 571 80.05 23  rgb(11, 87, 208)  20px 400 normal left
+o11  order 10  opacity 1  box 60 650 420 25
+    words "HO, and a  box"  box 60 650 420 25  rgb(28, 37, 48)  20px 700 normal left
+    words "2"  box 74.97 662 8.3 16  rgb(11, 87, 208)  13px 700 normal left
+    words "bold"  box 162.84 651 41.56 23  rgb(11, 87, 208)  20px 700 normal left

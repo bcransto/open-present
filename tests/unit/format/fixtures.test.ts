@@ -7,6 +7,7 @@ import type { LessonFile, TextObject } from '../../../src/format';
 import { runsOf } from '../../../src/model/runs';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { formattedLessonFile } from '../../helpers/formatted';
+import { wordLinksLessonFile } from '../../helpers/word-links';
 import { groupsLessonFile } from '../../helpers/groups';
 import { minimalPdf } from '../../helpers/minimal-pdf';
 import { picturesLessonFile } from '../../helpers/pictures-lesson';
@@ -41,6 +42,8 @@ import { turnedLessonFile } from '../../helpers/turned';
  *                                                    added to version 2
  *   tests/fixtures/v2/formatted.op                   text boxes with marks on their words, an
  *                                                    optional field added to version 2
+ *   tests/fixtures/v2/word-links.op                  text boxes with web links on their words, a
+ *                                                    mark added to version 2
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -63,6 +66,7 @@ const builders: Record<string, () => Promise<LessonFile>> = {
   polygons: polygonsLessonFile,
   taps: tapsLessonFile,
   formatted: formattedLessonFile,
+  'word-links': wordLinksLessonFile,
 };
 
 /**
@@ -211,6 +215,36 @@ describe('fixture lessons', () => {
     expect(marked('o7')).toEqual([['later', '{"underline":true,"highlight":"#ffe066"}']]);
     // Reading a list tolerantly gives the list itself: there is nothing in any of them to put right.
     for (const box of boxes) expect(runsOf(box), box.id).toEqual(box.runs);
+  });
+
+  it('the fixture of links on words holds a link in each place one can be, beside each thing it can be beside, each list as the app writes one', () => {
+    const fixture = fixturesOnDisk().find((candidate) => candidate.name === 'word-links')!;
+    const boxes = readLessonFile(new Uint8Array(readFileSync(fixture.op))).lesson.pages.flatMap((page) => page.objects) as TextObject[];
+    const box = (id: string): TextObject => boxes.find((each) => each.id === id)!;
+    const marked = (id: string): Array<[string, string]> => box(id).runs!.map(({ start, end, ...marks }) => [box(id).text.slice(start, end), JSON.stringify(marks)]);
+    const [heat, light, sound] = ['https://example.com/heat', 'https://example.org/light', 'http://example.org/a/page?of=it#here'];
+    // At the very start, in the middle and at the very end.
+    expect(marked('o2')).toEqual([['Heat', `{"link":"${heat}"}`]]);
+    expect(box('o2').runs![0]!.start).toBe(0);
+    expect(marked('o3')).toEqual([['light', `{"link":"${light}"}`]]);
+    expect(marked('o4')).toEqual([['sound', `{"link":"${sound}"}`]]);
+    expect(box('o4').runs![0]!.end).toBe(box('o4').text.length);
+    // Across a line break, and beside an emoji and over one.
+    expect(marked('o5')).toEqual([['this line\nto the next', `{"link":"${heat}"}`]]);
+    expect(marked('o6')).toEqual([['Fire ', `{"link":"${heat}"}`], ['🔥 burns', `{"link":"${light}"}`]]);
+    // With bold on part of one link, with an underline, and below the line: the link written after the other marks.
+    expect(marked('o7')).toEqual([['Bold', `{"bold":true,"link":"${heat}"}`], [' heat', `{"link":"${heat}"}`], ['underlined light', `{"underline":true,"link":"${light}"}`]]);
+    expect(marked('o11')).toEqual([['2', `{"shift":"sub","link":"${heat}"}`], ['bold', `{"link":"${light}"}`]]);
+    expect(box('o11').bold).toBe(true);
+    // Two links that touch and open different pages are two entries.
+    expect(marked('o8')).toEqual([['heat', `{"link":"${heat}"}`], ['light', `{"link":"${light}"}`]]);
+    expect(box('o8').runs![0]!.end).toBe(box('o8').runs![1]!.start);
+    // In a box with a link of its own, in one that jumps, and in one that is turned.
+    expect([box('o9').link, marked('o9')]).toEqual([heat, [['this word', `{"link":"${light}"}`]]]);
+    expect([box('o10').jump, marked('o10')]).toEqual([{ to: 'next' }, [['this word', `{"link":"${sound}"}`]]]);
+    expect([box('o12').rotation, box('o12').jump, marked('o12')]).toEqual([30, { to: 'back' }, [['words\nstill', `{"link":"${heat}"}`]]]);
+    // Reading a list tolerantly gives the list itself: there is nothing in any of them to put right.
+    for (const each of boxes) expect(runsOf(each), each.id).toEqual(each.runs ?? []);
   });
 
   it('the brief’s sample still holds the PDF it was saved with, byte for byte', () => {
