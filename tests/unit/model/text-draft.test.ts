@@ -482,6 +482,14 @@ describe('a color on the words of a draft', () => {
     expect(type(caretAt(caretAt(ready, 0), 4), 'ed').runs).toEqual([red(7, 12)]);
   });
 
+  it('set for what is typed next inside a web link, leaves those letters in the link', () => {
+    const HEAT = 'https://example.com/heat';
+    const linked = startDraft('Heat rises', [{ start: 0, end: 4, link: HEAT }]);
+    expect(type(colored(caretAt(linked, 2), GREEN), 'x').runs).toEqual([{ start: 0, end: 2, link: HEAT }, { start: 2, end: 3, link: HEAT, color: GREEN }, { start: 3, end: 5, link: HEAT }]);
+    // At the very end of the link the letters typed are outside it, as any are, and have the color all the same.
+    expect(type(colored(caretAt(linked, 4), GREEN), 'x').runs).toEqual([{ start: 0, end: 4, link: HEAT }, { start: 4, end: 5, color: GREEN }]);
+  });
+
   it('goes on to what is typed after colored words, as every mark but a link does, and not to what is typed before them', () => {
     expect(type(caretAt(rises(), 10), 's').runs).toEqual([red(5, 11)]);
     expect(type(caretAt(rises(), 5), 'a').runs).toEqual([red(6, 11)]);
@@ -595,6 +603,13 @@ describe('a draft following the words in the box', () => {
     expect(followed(bold, 'axb cd', { anchor: 1, focus: 2 }, 'other').runs).toEqual([{ start: 0, end: 2, bold: true }]);
     // With only a caret there is nothing selected to have been replaced.
     expect(followed(selected(bold, 1, 1), 'aab cd', { anchor: 2, focus: 2 }, 'typing').runs).toEqual([{ start: 0, end: 2, bold: true }]);
+    // Words that begin as the old did and end otherwise: more than what was selected has changed, and the draft holds the words it is told.
+    const inside = selected(startDraft('abcd', [{ start: 0, end: 1, bold: true }]), 1, 3);
+    expect(followed(inside, 'aXe', { anchor: 2, focus: 2 }, 'other')).toMatchObject({ words: 'aXe', runs: [{ start: 0, end: 1, bold: true }] });
+    // Words shorter than what stood before the selection and after it together: letters outside it went too. "ab" begins
+    // with what "abab" has before its third letter and ends with what it has after, and is not those with nothing between.
+    const third = selected(startDraft('abab', [{ start: 2, end: 4, bold: true }]), 2, 3);
+    expect(followed(third, 'ab', { anchor: 1, focus: 1 }, 'deleting')).toMatchObject({ words: 'ab', runs: [{ start: 1, end: 2, bold: true }] });
   });
 
   it('holds exactly the words it is told the box holds, whatever they are, even half a character alone', () => {

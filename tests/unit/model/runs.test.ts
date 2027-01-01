@@ -238,6 +238,9 @@ describe('the marks of a whole box', () => {
     // Not where a letter has none of its own, or another: then the box keeps its color and the words theirs.
     expect(runsSettled([color(0, 5)], 6, INK)).toEqual({ bold: false, italic: false, color: INK, runs: [color(0, 5)] });
     expect(runsSettled([color(0, 2), color(2, 6, GREEN)], 6, INK)).toEqual({ bold: false, italic: false, color: INK, runs: [color(0, 2), color(2, 6, GREEN)] });
+    // Nor where the first letter and the last have the one color and a letter between them has none.
+    expect(runsSettled([color(0, 2), color(4, 6)], 6, INK)).toEqual({ bold: false, italic: false, color: INK, runs: [color(0, 2), color(4, 6)] });
+    expect(runsSettled([color(0, 2), bold(2, 4), color(4, 6)], 6, INK)).toEqual({ bold: false, italic: false, color: INK, runs: [color(0, 2), bold(2, 4), color(4, 6)] });
     // A box with no words has no letter to have a color.
     expect(runsSettled([], 0, INK)).toEqual({ bold: false, italic: false, color: INK, runs: [] });
   });
@@ -555,6 +558,9 @@ describe('the color that the control for it shows', () => {
       { color: GREEN, start: 4, end: 9 },
       { color: RED, start: 15, end: 18 },
     ]);
+    // Two stretches of the one color with letters of no color between them are two, though those letters are marked or not.
+    expect(colorsIn([color(0, 2), color(4, 6)])).toEqual([{ color: RED, start: 0, end: 2 }, { color: RED, start: 4, end: 6 }]);
+    expect(colorsIn([color(0, 2), bold(2, 4), color(4, 6)])).toEqual([{ color: RED, start: 0, end: 2 }, { color: RED, start: 4, end: 6 }]);
     expect(colorsIn([])).toEqual([]);
     expect(colorsIn([bold(0, 4)])).toEqual([]);
   });
