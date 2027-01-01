@@ -1,0 +1,4 @@
+page p2, 792 x 612 points, prep
+o12  order 0  opacity 1  box 275 120 128.6 103.11  turned 30
+    words "Turned  in color"  box 275 120 128.6 103.11  rgb(28, 37, 48)  20px 400 normal left
+    words "words\nstill"  box 275.5 142.52 127.6 58.08  rgb(192, 57, 43)  20px 400 normal left

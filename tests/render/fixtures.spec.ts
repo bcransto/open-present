@@ -319,4 +319,21 @@ test.describe('a damaged lesson is noticed:', () => {
       await expectToBeNoticed(page, wordLinks, 'p1', withObjectChanged('p1', change.id, change.fields));
     });
   }
+
+  // Changes to the colors on a box's words that leave the words as they were, on the fixture of colors on words.
+  const wordColors = fixtures.find((fixture) => fixture.name === 'word-colors')!;
+  const colored: Array<{ name: string; id: string; fields: Record<string, unknown> }> = [
+    { name: 'a color taken off a word', id: 'o2', fields: { runs: undefined } },
+    { name: 'a word given another color', id: 'o4', fields: { runs: [{ start: 19, end: 25, color: '#0b6e8f' }] } },
+    { name: 'a color that stops a letter sooner', id: 'o4', fields: { runs: [{ start: 19, end: 24, color: '#6b3fa0' }] } },
+    { name: 'a color that stops at the end of its line and does not go on to the next', id: 'o5', fields: { runs: [{ start: 18, end: 27, color: '#c0392b' }] } },
+    { name: 'a color taken off a linked word, which is then a link’s color', id: 'o8', fields: { runs: [{ start: 2, end: 10, link: 'https://example.com/heat' }, { start: 18, end: 35, link: 'https://example.com/heat' }] } },
+    { name: 'a linked word in a colored box that loses the color it holds of its own', id: 'o10', fields: { runs: [{ start: 18, end: 26, color: '#c0392b' }, { start: 33, end: 42, link: 'https://example.com/heat' }] } },
+    { name: 'a box whose color is changed back with its words left as they were', id: 'o9', fields: { color: '#1c2530' } },
+  ];
+  for (const change of colored) {
+    test(change.name, async ({ page }) => {
+      await expectToBeNoticed(page, wordColors, 'p1', withObjectChanged('p1', change.id, change.fields));
+    });
+  }
 });

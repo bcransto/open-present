@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FORMAT_VERSION, assetsOf, pictureTypeOf, readLessonFile, validateLesson, writeLessonFile } from '../../../src/format';
 import type { LessonFile, TextObject } from '../../../src/format';
+import { asSaved, markedOf } from '../../../src/model';
 import { runsOf } from '../../../src/model/runs';
 import { allObjectsLessonFile } from '../../helpers/all-objects';
 import { formattedLessonFile } from '../../helpers/formatted';
+import { wordColorsLessonFile } from '../../helpers/word-colors';
 import { wordLinksLessonFile } from '../../helpers/word-links';
 import { groupsLessonFile } from '../../helpers/groups';
 import { minimalPdf } from '../../helpers/minimal-pdf';
@@ -44,6 +46,8 @@ import { turnedLessonFile } from '../../helpers/turned';
  *                                                    optional field added to version 2
  *   tests/fixtures/v2/word-links.op                  text boxes with web links on their words, a
  *                                                    mark added to version 2
+ *   tests/fixtures/v2/word-colors.op                 text boxes with colors on their words, a
+ *                                                    mark added to version 2
  *
  * A fixture is written once and never rewritten. After bumping FORMAT_VERSION,
  * add the new version's files with:
@@ -67,6 +71,7 @@ const builders: Record<string, () => Promise<LessonFile>> = {
   taps: tapsLessonFile,
   formatted: formattedLessonFile,
   'word-links': wordLinksLessonFile,
+  'word-colors': wordColorsLessonFile,
 };
 
 /**
@@ -245,6 +250,40 @@ describe('fixture lessons', () => {
     expect([box('o12').rotation, box('o12').jump, marked('o12')]).toEqual([30, { to: 'back' }, [['words\nstill', `{"link":"${heat}"}`]]]);
     // Reading a list tolerantly gives the list itself: there is nothing in any of them to put right.
     for (const each of boxes) expect(runsOf(each), each.id).toEqual(each.runs ?? []);
+  });
+
+  it('the fixture of colors on words holds a color in each place one can be, beside each thing it can be beside, each box as the app saves one', () => {
+    const fixture = fixturesOnDisk().find((candidate) => candidate.name === 'word-colors')!;
+    const boxes = readLessonFile(new Uint8Array(readFileSync(fixture.op))).lesson.pages.flatMap((page) => page.objects) as TextObject[];
+    const box = (id: string): TextObject => boxes.find((each) => each.id === id)!;
+    const marked = (id: string): Array<[string, string]> => box(id).runs!.map(({ start, end, ...marks }) => [box(id).text.slice(start, end), JSON.stringify(marks)]);
+    const [ink, red, green, blue, purple, heat] = ['#1c2530', '#c0392b', '#1e7b34', '#0b6e8f', '#6b3fa0', 'https://example.com/heat'];
+    // At the very start, in the middle and at the very end, and two that touch.
+    expect(marked('o2')).toEqual([['Red', `{"color":"${red}"}`]]);
+    expect(box('o2').runs![0]!.start).toBe(0);
+    expect(marked('o3')).toEqual([['green', `{"color":"${green}"}`], ['red', `{"color":"${red}"}`], ['blue', `{"color":"${blue}"}`]]);
+    expect(box('o3').runs![1]!.end).toBe(box('o3').runs![2]!.start);
+    expect(marked('o4')).toEqual([['purple', `{"color":"${purple}"}`]]);
+    expect(box('o4').runs![0]!.end).toBe(box('o4').text.length);
+    // Across a line break, and beside an emoji and over one.
+    expect(marked('o5')).toEqual([['this line\nto the next', `{"color":"${red}"}`]]);
+    expect(marked('o6')).toEqual([['Fire ', `{"color":"${red}"}`], ['🔥 burns', `{"color":"${green}"}`]]);
+    // With bold, with an underline, and below the line: the color written after the other marks, and after a link.
+    expect(marked('o7')).toEqual([['Bold red', `{"bold":true,"color":"${red}"}`], ['underlined green', `{"underline":true,"color":"${green}"}`], ['2', `{"shift":"sub","color":"${blue}"}`]]);
+    expect(marked('o8')).toEqual([['red link', `{"link":"${heat}","color":"${red}"}`], ['link as links are', `{"link":"${heat}"}`]]);
+    // A box whose whole color was changed has the color and no word has one. A box with every word colored has it too,
+    // but for its linked word, which holds the color of its box as its own.
+    expect([box('o9').color, marked('o9')]).toEqual([green, [['link', `{"link":"${heat}"}`]]]);
+    expect([box('o10').color, marked('o10')]).toEqual([blue, [['red word', `{"color":"${red}"}`], ['blue link', `{"link":"${heat}","color":"${blue}"}`]]]);
+    expect([box('o11').color, box('o11').bold, marked('o11')]).toEqual([purple, true, [['ink word', `{"color":"${ink}"}`]]]);
+    expect([box('o12').rotation, box('o12').autoWidth, marked('o12')]).toEqual([30, true, [['words\nstill', `{"color":"${red}"}`]]]);
+    for (const each of boxes) {
+      // Reading a list tolerantly gives the list itself: there is nothing in any of them to put right.
+      expect(runsOf(each), each.id).toEqual(each.runs ?? []);
+      // And the box says its color, its bold and its marks as the app would on saving it: a box left as it was opened is left as it was written.
+      const { bold, italic, color, runs } = each;
+      expect(asSaved(markedOf(each), each.text.length, each.color), each.id).toEqual({ bold, italic, color, runs });
+    }
   });
 
   it('the brief’s sample still holds the PDF it was saved with, byte for byte', () => {
