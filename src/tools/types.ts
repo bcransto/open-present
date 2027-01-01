@@ -35,7 +35,7 @@ export function toolAfterMaking(tool: ToolId): ToolId {
 export interface EditingHandle {
   /** Saves the box (or discards it, if it is empty) and ends the editing. */
   commit(): void;
-  /** Shows a change to the formatting of the whole box in the box straight away: its size, its color, how it is aligned. */
+  /** Shows a change to the formatting of the whole box in the box straight away: its size, how it is aligned. A color picked while it is typed in is for words, and goes to `color`. */
   restyle(style: TextStyle): void;
   /** A mark pressed: put on the words selected in the box or taken off them, or with only a caret, set for what is typed next. */
   format(mark: TextMark): void;
