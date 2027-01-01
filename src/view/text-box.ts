@@ -70,9 +70,18 @@ const DRAWN_AS: Record<TextMark, string> = { bold: 'is-bold', italic: 'is-italic
  */
 const DRAWN_AS_LINK = 'is-link';
 
+/**
+ * The class of words that have a color of their own. The color itself is
+ * no class, since it may be any color: it is the one style of the element
+ * (`nodeFor`). The class is there so that every element round words says
+ * by its classes alone that something is drawn of them, and words with
+ * none are the box's words and are in no element.
+ */
+const DRAWN_AS_COLORED = 'is-colored';
+
 /** How a stretch of words with these marks is drawn, as the classes of the element round it: none for words drawn as the box draws them. */
 function lookOf(marks: TextMarks): string {
-  return [...TEXT_MARKS.filter((mark) => hasMark(marks, mark)).map((mark) => DRAWN_AS[mark]), ...(marks.link === undefined ? [] : [DRAWN_AS_LINK])].join(' ');
+  return [...TEXT_MARKS.filter((mark) => hasMark(marks, mark)).map((mark) => DRAWN_AS[mark]), ...(marks.link === undefined ? [] : [DRAWN_AS_LINK]), ...(marks.color === undefined ? [] : [DRAWN_AS_COLORED])].join(' ');
 }
 
 /** A stretch of a box's words that is drawn one way throughout. */
@@ -82,6 +91,21 @@ interface DrawnWords {
   look: string;
   /** The web address it opens, if it is a link. Not drawn, but two links that touch and open different pages are two stretches. */
   link?: string;
+  /** The color it has of its own, if it has one: what its element is styled with, as the browser writes that style. */
+  ink: string | null;
+}
+
+/**
+ * The style that draws words in a color, as the browser writes it on an
+ * element. It is the browser's own writing of it that is kept and looked
+ * for, so that what `nodeFor` puts on an element and what `isDrawnAs`
+ * looks for there are the same text, whatever way the lesson wrote the
+ * color.
+ */
+function inkOf(color: string): string | null {
+  const probe = document.createElement('span');
+  probe.style.color = color;
+  return probe.getAttribute('style');
 }
 
 /**
@@ -97,20 +121,22 @@ function drawnWords(words: string, runs: readonly TextRun[]): DrawnWords[] {
   for (const { text, marks } of piecesOf(words, runs)) {
     const look = lookOf(marks);
     const last = drawn.at(-1);
-    if (last?.look === look && last.link === marks.link) last.words += text;
-    else drawn.push({ words: text, look, link: marks.link });
+    const ink = marks.color === undefined ? null : inkOf(marks.color);
+    if (last?.look === look && last.link === marks.link && last.ink === ink) last.words += text;
+    else drawn.push({ words: text, look, link: marks.link, ink });
   }
   return drawn;
 }
 
-/** The one attribute of the element round marked words: its classes, which begin with this and go on with those of its marks. */
+/** The classes of the element round marked words, which begin with this and go on with those of its marks. Words with a color of their own have one attribute more, the style that is their color, and no element has any other. */
 const MARKED = 'op-run ';
 
 /** What is drawn for a stretch of words: the words alone where they are drawn as the box draws them, and an element round them otherwise. */
-function nodeFor({ words, look }: DrawnWords): Node {
+function nodeFor({ words, look, ink }: DrawnWords): Node {
   if (look === '') return document.createTextNode(words);
   const marked = document.createElement('span');
   marked.className = MARKED + look;
+  if (ink !== null) marked.style.cssText = ink;
   marked.textContent = words;
   return marked;
 }
@@ -147,15 +173,19 @@ export function placeDrawnBy(box: HTMLElement, stretch: Element): number | null 
 /**
  * The stretch of words a node in a text box's element draws, if it is one
  * that `nodeFor` makes: text, or an element round text that has its
- * classes and nothing else. Anything more is not the app's drawing: an
- * element of another kind, one inside another, or an attribute the browser
- * has written onto one, as Chrome writes the look of a letter it deleted
- * onto the element the caret is left in.
+ * classes, a style if its words have a color, and nothing else. Anything
+ * more is not the app's drawing: an element of another kind, one inside
+ * another, or an attribute the browser has written onto one, as Chrome
+ * writes the look of a letter it deleted onto the element the caret is
+ * left in. Chrome writes that as a style, which is why the style an
+ * element has is handed on whole, to be held against the one style the
+ * app would write: a color with anything added to it is not the app's.
  */
 function stretchDrawnBy(node: Node): DrawnWords | null {
-  if (node instanceof Text) return { words: node.data, look: '' };
-  const own = node instanceof HTMLSpanElement && node.attributes.length === 1 && node.className.startsWith(MARKED) && [...node.childNodes].every((child) => child instanceof Text);
-  return own ? { words: node.textContent, look: node.className.slice(MARKED.length) } : null;
+  if (node instanceof Text) return { words: node.data, look: '', ink: null };
+  if (!(node instanceof HTMLSpanElement && node.className.startsWith(MARKED) && [...node.childNodes].every((child) => child instanceof Text))) return null;
+  const ink = node.getAttribute('style');
+  return node.attributes.length === (ink === null ? 1 : 2) ? { words: node.textContent, look: node.className.slice(MARKED.length), ink } : null;
 }
 
 /**
@@ -177,7 +207,7 @@ export function isDrawnAs(element: HTMLElement, words: string, runs: readonly Te
     else if (stretch.look !== '' || stretch.words !== '') held.push(stretch);
   }
   const wanted = drawnWords(words, runs);
-  return held.length === wanted.length && held.every((stretch, index) => stretch.words === wanted[index]!.words && stretch.look === wanted[index]!.look);
+  return held.length === wanted.length && held.every((stretch, index) => stretch.words === wanted[index]!.words && stretch.look === wanted[index]!.look && stretch.ink === wanted[index]!.ink);
 }
 
 /** What each text box's element was last drawn from, so that words are drawn again only when they or their marks have changed. */
