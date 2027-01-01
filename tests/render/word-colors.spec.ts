@@ -245,6 +245,38 @@ test.describe('a color on words in the box being typed in', () => {
     expect((await kept(page))[1]).toEqual({ text: 'Read that page now', color: BOX, runs: [color(5, 9)] });
   });
 
+  test('is shown by the control against the color of its own box, whatever that is: words with none are the box’s color', async ({ page }) => {
+    await open(page, other, text('o2', { color: GREEN, runs: [color(0, 4)] }));
+    await reopen(page, 'o2');
+    for (const [from, to, lit, mixed] of [
+      [7, 7, ['Green'], false],
+      [5, 9, ['Green'], false],
+      [0, 4, ['Red'], false],
+      [2, 7, [], true],
+    ] as const) {
+      await select(page, from, to);
+      await expect.poll(async () => [await pressed(page), await mixedNote(page).isVisible()], `letters ${from} to ${to}`).toEqual([lit, mixed]);
+    }
+  });
+
+  test('leaves the box as it is drawn while words are typed in it and beside it: the browser’s own writing of a color is the one looked for', async ({ page }) => {
+    await open(page, other, text('o2', { runs: [color(0, 4), color(10, 14, '#1E7B34')] }));
+    await reopen(page, 'o2');
+    await editor(page).evaluate((box) => {
+      (window as unknown as { __drawn: number }).__drawn = 0;
+      new MutationObserver((changes) => {
+        if (changes.some((change) => change.type === 'childList')) (window as unknown as { __drawn: number }).__drawn += 1;
+      }).observe(box, { childList: true });
+    });
+    // From the last place to the first, so that each is where it was when the box was opened.
+    for (const at of [12, 7, 2]) {
+      await select(page, at, at);
+      await page.keyboard.type('x');
+    }
+    expect(await colorsSeen(editor(page))).toEqual([['Rexad', RED_DRAWN], [' thxis ', INK], ['paxge', GREEN_DRAWN], [' now', INK]]);
+    expect(await page.evaluate(() => (window as unknown as { __drawn: number }).__drawn)).toBe(0);
+  });
+
   test('with only a caret, is the color of what is typed next, and changes no word', async ({ page }) => {
     await open(page, other, text('o2', {}));
     await reopen(page, 'o2');
