@@ -140,7 +140,7 @@ function checkJump(value: unknown, path: string, report: Report): void {
   }
 }
 
-/** The web address a tap opens. What may be one is said once, by `isWebAddress`. */
+/** The web address a tap opens, on an object or on some words of a text box. What may be one is said once, by `isWebAddress`. */
 function checkLink(value: unknown, path: string, report: Report): void {
   if (!isWebAddress(value)) report(path, 'must be a web address that starts with https:// or http://');
 }
@@ -148,7 +148,7 @@ function checkLink(value: unknown, path: string, report: Report): void {
 /**
  * The marks on the words of a text box. Each stretch has to be made as one
  * is: a whole number for where it starts and where it ends, and each mark
- * it gives of the sort that mark is. How the stretches lie is not looked at
+ * it gives of the sort that mark is, a link among them. How the stretches lie is not looked at
  * here. Out of order, over one another, empty or past the end of the words,
  * they are read by one rule, `runsIn` in `src/model/runs.ts`, and a file
  * that holds them so is still a lesson.
@@ -162,6 +162,7 @@ function checkRuns(value: unknown, path: string, report: Report): void {
     wantNumber(run, 'end', where, report, { integer: true, min: 0 });
     for (const mark of ['bold', 'italic', 'underline']) if (run[mark] !== undefined) wantBoolean(run, mark, where, report);
     if (run.shift !== undefined) wantOneOf(run, 'shift', where, report, TEXT_SHIFTS);
+    if (run.link !== undefined) checkLink(run.link, at(where, 'link'), report);
   });
 }
 

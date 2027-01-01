@@ -156,6 +156,13 @@ export interface TextMarks {
   italic?: boolean;
   underline?: boolean;
   shift?: TextShift;
+  /**
+   * The web address a tap on these words opens while teaching, in a new
+   * tab: one that `isWebAddress` accepts, as an object's own `link` is, and
+   * refused like it when a lesson is opened. Words that touch and open
+   * different addresses are two stretches, never one.
+   */
+  link?: string;
   [later: string]: unknown;
 }
 

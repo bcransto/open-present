@@ -570,6 +570,28 @@ describe('the marks on the words of a text box', () => {
     expect(paths([{ start: 0, end: 4, shift: 'up' }])).toEqual(['runs[0].shift']);
   });
 
+  it('may hold a web link on a stretch, over https or http, as an object may', () => {
+    expect(paths([{ start: 0, end: 4, link: 'https://example.com/' }])).toEqual([]);
+    expect(paths([{ start: 0, end: 4, bold: true, link: 'http://example.org/a/page?of=it#here' }, { start: 4, end: 10, link: 'https://example.com/' }])).toEqual([]);
+  });
+
+  it.each([
+    ['a script', 'javascript:alert(1)'],
+    ['a file on this Mac', 'file:///etc/passwd'],
+    ['what it shows itself', 'data:text/html,hello'],
+    ['a bare name', 'example.com'],
+    ['nothing', ''],
+    ['not text', 7],
+    ['false', false],
+    ['null', null],
+  ])('are refused with a link on a stretch that is %s, in the words a link on an object is refused in', (_what, link) => {
+    const result = validateObject(text([{ start: 0, end: 4, bold: true }, { start: 5, end: 10, link }]));
+    expect(result.ok ? [] : result.issues).toEqual([{ path: 'runs[1].link', message: 'must be a web address that starts with https:// or http://' }]);
+    // The very words, and the very rule, that an object's own link is refused by.
+    const onObject = validateObject({ ...text(undefined), link });
+    expect(onObject.ok ? [] : onObject.issues.map((issue) => issue.message)).toEqual(['must be a web address that starts with https:// or http://']);
+  });
+
   it('are not for a shape, whose label is not marked: there the field is one not known, and kept', () => {
     const shape = { id: 'o2', type: 'shape', shape: 'rect', layer: 'middle', z: 1, x: 0, y: 0, width: 10, height: 10, fill: null, stroke: '#000000', strokeWidth: 1, label: 'Heat', runs: 'anything' };
     expect(validateObject(shape)).toMatchObject({ ok: true });

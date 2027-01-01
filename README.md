@@ -1460,6 +1460,20 @@ version 2 without moving the version: a copy of the app from before it keeps the
 back, and draws the words plain. If that copy changes the words, the list is saved as it was and
 may then mark other letters than it did.
 
+An entry may also carry `link`, the web address a tap on those words opens while teaching:
+
+```json
+{ "start": 4, "end": 9, "link": "https://example.com/a/page" }
+```
+
+It is a mark like the others, so it can share an entry with them, and it is written after `shift`.
+It has to be a web address by the rule an object's own `link` goes by, `isWebAddress`, and a
+lesson with one that is not is refused when it is opened, in the same words. Entries that touch
+are made one only when their every mark is the same, the address among them: words that touch
+and open different addresses stay two entries. This too was added to version 2 without moving the
+version. A copy of the app from before it takes `link` on an entry for a mark it does not know:
+it keeps it with its letters, draws the words as if they had none, and a tap there does nothing.
+
 A list in a file that is not in that form is read by one rule and drawn accordingly, and the file
 is left as it is until the box is next changed, when the list is written in the app's form. Entries
 are laid over one another in the order they are listed, so where two overlap a letter has the marks
@@ -1469,7 +1483,7 @@ as `false` is not given. An entry that ends or begins between the halves of a ch
 take in the whole character. A field of an entry that this version does not know is kept as a mark
 of its own, carried with the letters it is on, and draws nothing. A list that is not a list, or an
 entry whose `start` or `end` is not a whole number from 0 up, or whose known mark is not of the
-right type, makes the file one this version refuses, as any field of the wrong type does. The rule
+right type, or whose `link` is not a web address, makes the file one this version refuses, as any field of the wrong type does. The rule
 is `runsIn` in [`src/model/runs.ts`](src/model/runs.ts), where everything about marks on words is
 kept: how they move when words change, what a new letter takes, and how a mark is put on or off.
 
