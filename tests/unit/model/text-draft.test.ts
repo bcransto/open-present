@@ -835,5 +835,7 @@ describe('any run of changes to a draft', () => {
       expect(now.runs, `seed ${seed}`).toEqual(draft.runs);
       expect(now.selection, `seed ${seed}`).toEqual(draft.undoable.at(-1)?.after.selection ?? draft.selection);
     }
-  });
+    // Twelve thousand steps, each with its checks: under two seconds alone, and over the usual five when the
+    // render tests are running beside them. A limit, not a wait: the test ends when its last check does.
+  }, 30_000);
 });
