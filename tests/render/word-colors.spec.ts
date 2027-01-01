@@ -461,7 +461,10 @@ test.describe('any run of typing, selecting and coloring in a box', () => {
         if (what < 3) {
           const start = upTo(draft.words.length + 1);
           const end = Math.min(draft.words.length, start + upTo(4));
-          await select(page, start, end);
+          // A selection that is already the one wanted is no move, to the model and to a teacher. The keys would
+          // get there by way of the start of the words, and whether the box saw that on the way depends on the moment:
+          // seen, it is a move, and a color waiting for what is typed next is dropped.
+          if (start !== draft.selection.anchor || end !== draft.selection.focus) await select(page, start, end);
           draft = selected(draft, start, end);
         } else if (what < 5) {
           const letter = 'ab '[upTo(3)]!;
