@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeBetween, editKindOf, followed, linkControlOf, linkOf, linked, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
+import { changeBetween, colorOf, colored, editKindOf, followed, linkControlOf, linkOf, linked, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
 import { TEXT_MARKS, hasMark, piecesOf, runsIn } from '../../../src/model/runs';
 import type { TextRun } from '../../../src/format';
 import type { EditKind, TextDraft } from '../../../src/model/text-draft';
@@ -431,6 +431,84 @@ describe('a web link on the words of a draft', () => {
   });
 });
 
+describe('a color on the words of a draft', () => {
+  const INK = '#1c2530';
+  const RED = '#c0392b';
+  const GREEN = '#1e7b34';
+  const HEAT = 'https://example.com/heat';
+  const red = (start: number, end: number): TextRun => ({ start, end, color: RED });
+  /** A draft of "Heat rises fast" with "rises" red, and the caret at its end. */
+  const rises = (): TextDraft => startDraft('Heat rises fast', [red(5, 10)]);
+
+  it('is put on the words selected, in place of any they had, as a step of its own that Undo takes back and Redo puts on again, with the words still selected', () => {
+    const green = colored(selected(rises(), 0, 7), GREEN);
+    expect(green).toMatchObject({ words: 'Heat rises fast', runs: [{ start: 0, end: 7, color: GREEN }, red(7, 10)], selection: { anchor: 0, focus: 7 } });
+    expect(green.undoable).toHaveLength(1);
+    expect(undone(green)).toMatchObject({ runs: [red(5, 10)], selection: { anchor: 0, focus: 7 } });
+    expect(redone(undone(green)).runs).toEqual(green.runs);
+    // Selected from the end back to the start, it is the same letters.
+    expect(colored(selected(rises(), 7, 0), GREEN).runs).toEqual(green.runs);
+  });
+
+  it('leaves the other marks of the words it is put on, and the link they are in', () => {
+    const draft = startDraft('Heat rises', [{ start: 0, end: 4, bold: true, link: HEAT }]);
+    expect(colored(selected(draft, 2, 7), RED).runs).toEqual([{ start: 0, end: 2, bold: true, link: HEAT }, { start: 2, end: 4, bold: true, link: HEAT, color: RED }, red(4, 7)]);
+  });
+
+  it('is a step even in the middle of typing, and ends the step that was being typed', () => {
+    const typed = type(startDraft(''), 'Heat');
+    const more = type(caretAt(colored(selected(typed, 0, 4), RED), 4), 'ed');
+    expect(more.runs).toEqual([red(0, 6)]);
+    expect(wordsBack(more)).toEqual(['Heated', 'Heat', 'Heat', '']);
+    expect(undone(undone(more)).runs).toEqual([]);
+    // Though the words were left selected by the typing itself, and what is typed over them next is typing too.
+    const over = type(colored(replaced(startDraft(''), 0, 0, 'Heat', 'typing', { anchor: 0, focus: 4 }), RED), 'x');
+    expect(wordsBack(over)).toEqual(['x', 'Heat', 'Heat', '']);
+  });
+
+  it('is the same draft, with no step made, when every word selected has that color already', () => {
+    const draft = selected(rises(), 5, 10);
+    expect(colored(draft, RED)).toBe(draft);
+  });
+
+  it('with only a caret, is the color of what is typed next and changes no word, so there is nothing to undo', () => {
+    const ready = colored(caretAt(rises(), 4), GREEN);
+    expect(ready.runs).toEqual(rises().runs);
+    expect(ready.undoable).toEqual([]);
+    expect(type(ready, 'ed').runs).toEqual([{ start: 4, end: 6, color: GREEN }, red(7, 12)]);
+    // It is kept with a mark set beside it, whichever was set first, and dropped when the caret is put somewhere else.
+    expect(type(marked(ready, 'bold'), 'e').runs[0]).toEqual({ start: 4, end: 5, bold: true, color: GREEN });
+    expect(type(colored(marked(caretAt(rises(), 4), 'bold'), GREEN), 'e').runs[0]).toEqual({ start: 4, end: 5, bold: true, color: GREEN });
+    expect(type(caretAt(caretAt(ready, 0), 4), 'ed').runs).toEqual([red(7, 12)]);
+  });
+
+  it('goes on to what is typed after colored words, as every mark but a link does, and not to what is typed before them', () => {
+    expect(type(caretAt(rises(), 10), 's').runs).toEqual([red(5, 11)]);
+    expect(type(caretAt(rises(), 5), 'a').runs).toEqual([red(6, 11)]);
+  });
+
+  it('is the color of words typed over colored ones, and of what is typed in a box emptied of them', () => {
+    expect(replaced(rises(), 5, 15, 'falls', 'other').runs).toEqual([red(5, 10)]);
+    const emptied = replaced(startDraft('Heat', [red(0, 4)]), 0, 4, '', 'deleting');
+    expect(type(emptied, 'Hot').runs).toEqual([red(0, 3)]);
+  });
+
+  it('tells the control for it what to show: the one color of the words selected or of what is typed next, and none where they are not one color or are drawn as a link is', () => {
+    const draft = startDraft('Heat rises fast', [red(5, 10), { start: 11, end: 13, link: HEAT }, { start: 13, end: 15, link: HEAT, color: GREEN }]);
+    const shown = (from: number, to: number): string | null => colorOf(selected(draft, from, to), INK);
+    expect([shown(0, 4), shown(5, 10), shown(7, 9), shown(13, 15)]).toEqual([INK, RED, RED, GREEN]);
+    expect([shown(3, 7), shown(11, 13), shown(11, 15), shown(0, 15)]).toEqual([null, null, null, null]);
+    // A caret: after a red letter what is typed is red, before one it is the color of the box, and inside a link with no color it is drawn as the link is.
+    expect([shown(10, 10), shown(5, 5), shown(0, 0), shown(12, 12), shown(14, 14)]).toEqual([RED, INK, INK, null, GREEN]);
+    // Inside a link it is still drawn as the link is, whatever mark is set for what is typed next there.
+    expect(colorOf(marked(caretAt(draft, 12), 'bold'), INK)).toBeNull();
+    // What was picked for the caret is shown at once, and in an empty box the color it was begun with.
+    expect(colorOf(colored(caretAt(draft, 2), GREEN), INK)).toBe(GREEN);
+    expect(colorOf(startDraft('', [], { color: RED }), INK)).toBe(RED);
+    expect(colorOf(startDraft(''), INK)).toBe(INK);
+  });
+});
+
 describe('the one change between the words as they were and as they are', () => {
   it('is none when they are the same', () => {
     expect(changeBetween('Heat', 'Heat', 4)).toBeNull();
@@ -547,6 +625,11 @@ function linksOf(draft: TextDraft): Array<string | null> {
   return piecesOf(draft.words, draft.runs).flatMap(({ text, marks }) => Array.from({ length: text.length }, () => marks.link ?? null));
 }
 
+/** The color each place in a draft's words has of its own, one entry for each, and `null` for a letter with none. */
+function colorsOf(draft: TextDraft): Array<string | null> {
+  return piecesOf(draft.words, draft.runs).flatMap(({ text, marks }) => Array.from({ length: text.length }, () => marks.color ?? null));
+}
+
 function lettersOf(draft: TextDraft): string[] {
   return piecesOf(draft.words, draft.runs).flatMap(({ text, marks }) => {
     const named = JSON.stringify(Object.fromEntries(TEXT_MARKS.filter((mark) => hasMark(marks, mark)).map((mark) => [mark, true])));
@@ -557,6 +640,8 @@ function lettersOf(draft: TextDraft): string[] {
 describe('any run of changes to a draft', () => {
   const ADDRESSES = ['https://example.com/heat', 'https://example.org/light', 'http://example.net/sound?of=it#here'];
   const PIECES = ['a', 'b', ' ', '\n', 'é', 'e\u0301', '🙂', '🙃', '😀', '🇫🇷', 'か', 'word'];
+  const COLORS = ['#c0392b', '#1e7b34', '#C0392B'];
+  const BOX_COLOR = '#1c2530';
   const KINDS: readonly EditKind[] = ['typing', 'typing', 'typing', 'deleting', 'deleting', 'deletingMore', 'composed', 'other'];
 
   it('leaves the words a plain list of characters would have, offsets that split no character, and an undo and redo that agree', () => {
@@ -567,13 +652,13 @@ describe('any run of changes to a draft', () => {
       let plain: string[] = Array.from(PIECES[upTo(PIECES.length)]!.repeat(upTo(3)));
       // Some of the words it begins with are marked, in a list that is read as any list in a file is.
       const begunWith = plain.join('');
-      const first = startDraft(begunWith, runsIn(begunWith, [{ start: upTo(3), end: 1 + upTo(begunWith.length + 1), bold: true }, { start: upTo(4), end: upTo(begunWith.length + 2), shift: 'sub' }, { start: upTo(3), end: upTo(begunWith.length + 2), link: ADDRESSES[0] }]));
+      const first = startDraft(begunWith, runsIn(begunWith, [{ start: upTo(3), end: 1 + upTo(begunWith.length + 1), bold: true }, { start: upTo(4), end: upTo(begunWith.length + 2), shift: 'sub' }, { start: upTo(3), end: upTo(begunWith.length + 2), link: ADDRESSES[0] }, { start: upTo(4), end: upTo(begunWith.length + 2), color: COLORS[0] }]));
       let draft = first;
       /** Every state the words have been in, to see that Undo only ever goes back to one of them, in order. */
       const been: string[] = [draft.words];
 
       for (let step = 0; step < 60; step++) {
-        const what = upTo(12);
+        const what = upTo(14);
         const note = `seed ${seed}, step ${step}`;
         if (what < 6) {
           // A change: some characters replaced by others, given in whole characters or told to the draft as the box's new words.
@@ -589,6 +674,7 @@ describe('any run of changes to a draft', () => {
           const caret = start + put.join('').length;
           const marksBefore = lettersOf(draft);
           const linksBefore = linksOf(draft);
+          const colorsBefore = colorsOf(draft);
           const direct = upTo(2) === 0;
           if (!direct && end > start && words !== wordsBefore && upTo(2) === 0) {
             // With the words to be replaced selected first, as the browser has them before it types over them, being told
@@ -614,6 +700,10 @@ describe('any run of changes to a draft', () => {
             const around = end > start ? linksBefore.slice(start, end) : start > 0 && start < linksBefore.length ? linksBefore.slice(start - 1, start + 1) : [null];
             const inLink = around.every((each) => each === around[0]) ? around[0]! : null;
             expect(links.slice(start, caret), note).toEqual(Array.from({ length: caret - start }, () => inLink));
+            // And of colors: every letter outside keeps its own, and what was put in is one color throughout.
+            const colors = colorsOf(draft);
+            expect([colors.slice(0, start), colors.slice(caret)], note).toEqual([colorsBefore.slice(0, start), colorsBefore.slice(end)]);
+            expect(new Set(colors.slice(start, caret)).size, note).toBeLessThanOrEqual(1);
           }
           if (been.at(-1) !== words) been.push(words);
           // A change that changed something leaves nothing to redo.
@@ -668,6 +758,31 @@ describe('any run of changes to a draft', () => {
             expect(given, note).toBe(draft);
           }
           draft = given;
+        } else if (what >= 12) {
+          // A color picked. Over words selected it is on exactly those, in place of what each had, as one step that Undo takes
+          // back whole. With a caret no word changes, and it is the color of what is typed next.
+          const color = COLORS[upTo(COLORS.length)]!;
+          const [from, to] = [Math.min(draft.selection.anchor, draft.selection.focus), Math.max(draft.selection.anchor, draft.selection.focus)];
+          const was = colorsOf(draft);
+          const picked = colored(draft, color);
+          expect(picked.words, note).toBe(draft.words);
+          expect(picked.selection, note).toEqual(draft.selection);
+          expect([lettersOf(picked), linksOf(picked)], note).toEqual([lettersOf(draft), linksOf(draft)]);
+          expect(colorsOf(picked), note).toEqual(was.map((each, at) => (at >= from && at < to ? color : each)));
+          expect(colorOf(picked, BOX_COLOR), note).toBe(color);
+          if (to === from) {
+            expect(picked.undoable, note).toBe(draft.undoable);
+            expect(picked.runs, note).toBe(draft.runs);
+            expect(colorsOf(type(picked, 'x'))[from], note).toBe(color);
+          } else if (was.slice(from, to).some((each) => each !== color)) {
+            expect(picked.undoable, note).toHaveLength(draft.undoable.length + 1);
+            expect(colorsOf(undone(picked)), note).toEqual(was);
+            expect(undone(picked).undoable, note).toEqual(draft.undoable);
+            expect(redone(undone(picked)).runs, note).toEqual(picked.runs);
+          } else {
+            expect(picked, note).toBe(draft);
+          }
+          draft = picked;
         } else {
           // Undo and then redo come back to the same words, the same steps, and the selection the last change left.
           const back = undone(draft);

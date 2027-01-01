@@ -1,5 +1,5 @@
 import type { TextMarks, TextRun } from '../format';
-import { linkAt, marksAt, marksPending, marksToggled, marksTyped, runsLinked, runsReplaced, runsToggled, sameRuns } from './runs';
+import { colorAt, colorDrawn, linkAt, marksAt, marksPending, marksToggled, marksTyped, runsColored, runsLinked, runsReplaced, runsToggled, sameRuns } from './runs';
 import type { LinkAt, TextMark } from './runs';
 
 /**
@@ -249,6 +249,42 @@ export function linked(draft: TextDraft, address: string | null): TextDraft {
   const runs = over ? runsLinked(draft.runs, over.start, over.end, address) : draft.runs;
   if (sameRuns(runs, draft.runs)) return draft;
   return { ...stepped(draft, { ...momentOf(draft), runs }, false), open: null };
+}
+
+/**
+ * The color that the control for it shows for a draft of a box of a color:
+ * with words selected, the one color all of them are drawn in, and with a
+ * caret, the color of what is typed next. `null` where the words are not
+ * all one color, or are drawn as a web link is, which is no color a lesson
+ * holds (`colorDrawn`).
+ *
+ * The box's color is given because a draft does not hold it. A letter in a
+ * draft has a color only if it was given one of its own, and is otherwise
+ * the color of its box, whatever that is or comes to be.
+ */
+export function colorOf(draft: TextDraft, boxColor: string): string | null {
+  const [from, to] = spanOf(draft);
+  if (to > from) return colorAt(draft.runs, from, to, boxColor);
+  // What is typed is in the link its place is in, whatever is set for it: `runsReplaced` says so, and this says it after it.
+  return colorDrawn({ ...(draft.typing ?? marksTypedAt(draft, from)), link: linkOf(draft)?.address }, boxColor);
+}
+
+/**
+ * The draft after a color is picked by the control for it.
+ *
+ * With words selected it is put on all of them, in place of any color each
+ * had, and that is a step of its own to undo, which ends a step that was
+ * being typed. The very draft that was given, with no step, if every one
+ * of them had it already. With only a caret no word changes and there is
+ * nothing to undo: what is typed next is that color, with whatever marks
+ * it was going to have.
+ */
+export function colored(draft: TextDraft, color: string): TextDraft {
+  const [from, to] = spanOf(draft);
+  if (from === to) return { ...draft, typing: marksPending({ ...marksOf(draft), color }) };
+  const runs = runsColored(draft.runs, from, to, color);
+  if (sameRuns(runs, draft.runs)) return draft;
+  return { ...stepped(draft, { ...momentOf(draft), runs }, false), open: null, typing: null };
 }
 
 /**
