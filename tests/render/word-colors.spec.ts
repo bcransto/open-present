@@ -110,6 +110,14 @@ test.describe('a saved text box with a color on some of its words', () => {
 
 /** The keys that take the caret to the very start and the very end of a box's words differ between a Mac and the rest. */
 const TO_START = process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home';
+/**
+ * The app's own keys for Undo and Redo in a box, which are Command with Z on every machine: in the keymap
+ * `cmd` is the Command key and never Control. Control with Z, on a machine that is not a Mac, is left to
+ * Chrome. Its Undo reaches the box only when Chrome has something of its own to take back there, and its
+ * Redo never does, since the box keeps every Undo of Chrome's from happening.
+ */
+const UNDO = 'Meta+z';
+const REDO = 'Meta+Shift+z';
 const TO_END = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
 
 /** Opens a saved box to be typed in, with the caret at the end of its words. */
@@ -335,9 +343,9 @@ test.describe('a color on words in the box being typed in', () => {
       await select(page, 5, 9);
       await dropWords(page, 'XY', at);
       expect(await colorsSeen(editor(page))).toEqual(seen);
-      await page.keyboard.press('ControlOrMeta+z');
+      await page.keyboard.press(UNDO);
       expect(await colorsSeen(editor(page))).toEqual([['Read ', INK], ['th', RED_DRAWN], ['is', GREEN_DRAWN], [' page now', INK]]);
-      await page.keyboard.press('ControlOrMeta+Shift+z');
+      await page.keyboard.press(REDO);
       expect(await colorsSeen(editor(page))).toEqual(seen);
       await finish(page);
       expect((await kept(page))[1]!.runs).toEqual(runs);
@@ -434,17 +442,17 @@ test.describe('a color on words in the box being typed in', () => {
     await page.keyboard.type('!');
     await select(page, 5, 9);
     await swatch(page, 'Red').click();
-    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press(UNDO);
     expect(await colorsSeen(editor(page))).toEqual([['Read this page now!', INK]]);
     expect(await selectedWords(page)).toBe('this');
-    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.keyboard.press(REDO);
     expect(await colorsSeen(editor(page))).toEqual([['Read ', INK], ['this', RED_DRAWN], [' page now!', INK]]);
-    await page.keyboard.press('ControlOrMeta+z');
-    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press(UNDO);
+    await page.keyboard.press(UNDO);
     expect(await colorsSeen(editor(page))).toEqual([['Read this page now', INK]]);
     // Once the box is left, the lesson's Undo takes back all that was done in it as one step.
-    await page.keyboard.press('ControlOrMeta+Shift+z');
-    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.keyboard.press(REDO);
+    await page.keyboard.press(REDO);
     await finish(page);
     await undoButton(page).click();
     expect(await colorsSeen(element(page, 'o2'))).toEqual([['Read this page now', INK]]);
@@ -581,7 +589,7 @@ test.describe('any run of typing, selecting and coloring in a box', () => {
           draft = marked(draft, 'bold');
         } else {
           const back = upTo(2) === 0;
-          await page.keyboard.press(back ? 'ControlOrMeta+z' : 'ControlOrMeta+Shift+z');
+          await page.keyboard.press(back ? UNDO : REDO);
           draft = back ? undone(draft) : redone(draft);
         }
         expect((await editor(page).evaluate((box) => box.textContent)) === draft.words, note).toBe(true);

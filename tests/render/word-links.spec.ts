@@ -586,7 +586,8 @@ test.describe('a web link on words in the box being typed in', () => {
     expect(await seen(editor(page))).toBe('Read [this] page now');
     // The link first and then bold: the step Undo takes back is the button's, and the link is still there.
     await editor(page).focus();
-    await page.keyboard.press('ControlOrMeta+z');
+    // The app's own key for it, Command on every machine (see the keymap), as everywhere else in this file.
+    await page.keyboard.press('Meta+z');
     await finish(page);
     expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 9)] }]);
   });
