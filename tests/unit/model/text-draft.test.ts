@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeBetween, editKindOf, followed, linkOf, linked, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
+import { changeBetween, editKindOf, followed, linkControlOf, linkOf, linked, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
 import { TEXT_MARKS, hasMark, piecesOf, runsIn } from '../../../src/model/runs';
 import type { TextRun } from '../../../src/format';
 import type { EditKind, TextDraft } from '../../../src/model/text-draft';
@@ -313,6 +313,19 @@ describe('a web link on the words of a draft', () => {
   /** A draft of "Read this page now" with "this page" a link, and the caret at its end. */
   const page = (): TextDraft => startDraft('Read this page now', [{ start: 5, end: 14, link: HEAT }]);
   const link = (start: number, end: number, address = HEAT): TextRun => ({ start, end, link: address });
+
+  it('tells the control for it what to show: the one link at the caret or over the selection, and whether an address or a removal would change anything', () => {
+    const whole = { address: HEAT, start: 5, end: 14 };
+    // A caret inside the link: the link, which can be changed or taken off.
+    expect(linkControlOf(caretAt(page(), 8))).toEqual({ link: whole, canSet: true, canRemove: true });
+    // A caret at its edge or in other words: nothing to put an address on, and nothing to take off.
+    for (const at of [5, 14, 2, 18]) expect(linkControlOf(caretAt(page(), at)), String(at)).toEqual({ link: null, canSet: false, canRemove: false });
+    // Words selected within it, and words that reach outside it: those show no one link, and still have one to take off.
+    expect(linkControlOf(selected(page(), 6, 9))).toEqual({ link: whole, canSet: true, canRemove: true });
+    expect(linkControlOf(selected(page(), 9, 2))).toEqual({ link: null, canSet: true, canRemove: true });
+    // Words selected that have no link on any letter.
+    expect(linkControlOf(selected(page(), 0, 4))).toEqual({ link: null, canSet: true, canRemove: false });
+  });
 
   it('grows by what is typed inside it, a line break too, and not by what is typed at its end or its start', () => {
     expect(type(caretAt(page(), 9), ' big').runs).toEqual([link(5, 18)]);

@@ -217,6 +217,22 @@ export function linkOf(draft: TextDraft): LinkAt | null {
   return linkAt(draft.runs, ...spanOf(draft));
 }
 
+/** What the control for a web link on words shows for a draft, and what it can do there. */
+export interface DraftLink {
+  /** The one link the caret is in, or that every word selected is in. */
+  readonly link: LinkAt | null;
+  /** True if an address given now would go on some words: there are words selected, or a link at the caret to change. */
+  readonly canSet: boolean;
+  /** True if there is a link to take off: the one at the caret, or one on any of the words selected. */
+  readonly canRemove: boolean;
+}
+
+export function linkControlOf(draft: TextDraft): DraftLink {
+  const [from, to] = spanOf(draft);
+  const link = linkOf(draft);
+  return { link, canSet: to > from || link !== null, canRemove: linked(draft, null) !== draft };
+}
+
 /**
  * The draft after a web link is given by the control for one, or with
  * `null` taken off. With words selected it is put on exactly those, in

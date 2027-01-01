@@ -174,5 +174,5 @@ export { PRINTED_AS_USUAL, sheetsToPrint } from './print';
 export type { PrintChoices, PrintedFrom, PrintedSheet } from './print';
 export { TEXT_MARKS, hasMark, marksAt, piecesOf, runsOf } from './runs';
 export type { TextMark } from './runs';
-export { editKindOf, followed, marked, marksOf, redone, selected, startDraft, undone } from './text-draft';
-export type { EditKind, TextDraft, TextSelection } from './text-draft';
+export { editKindOf, followed, linkControlOf, linked, marked, marksOf, redone, selected, startDraft, undone } from './text-draft';
+export type { DraftLink, EditKind, TextDraft, TextSelection } from './text-draft';
