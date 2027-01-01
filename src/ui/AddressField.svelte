@@ -64,10 +64,23 @@
    * a press that does not: on a button that leaves the keyboard where it
    * is, which would otherwise do its work before the address was on what
    * it was typed for. A press in the field is to put the caret in what is
-   * typed there, and the field's own buttons say below what becomes of it.
+   * typed there. The field's own buttons say below what becomes of it, and
+   * say it at their click, not here: a field that takes an address may be
+   * begun afresh by whoever shows it, and a button replaced between its
+   * press and its release is never clicked.
    */
   function pressedOutside(event: PointerEvent): void {
     if (!(event.target instanceof Node && whole.contains(event.target))) give();
+  }
+
+  /**
+   * Open opens what the field shows. So an address still being typed is
+   * handed over first, as Enter would, and if it is refused nothing opens:
+   * the address there was is not the one the teacher is looking at.
+   */
+  function open(): void {
+    give();
+    if (refused === null) onopen();
   }
 
   /** Remove takes the link away, and what was being typed for one with it. */
@@ -116,7 +129,7 @@
       onkeydown={keyed}
     />
   </div>
-  <button type="button" disabled={address === null} title="Open the web address in a new tab" onmousedown={keepCaret} onclick={onopen}>Open</button>
+  <button type="button" disabled={address === null} title="Open the web address in a new tab" onmousedown={keepCaret} onclick={open}>Open</button>
   {#if onremove}
     <button type="button" aria-label="Remove link" disabled={!canRemove} title="Take the web link off these words" onmousedown={keepCaret} onclick={remove}>Remove</button>
   {/if}

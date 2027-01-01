@@ -610,16 +610,34 @@ test.describe('a web link on words in the box being typed in', () => {
     expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now' }]);
   });
 
-  test('opens the link there is by its Open button while another address is being typed, and goes on holding what is typed', async ({ page }) => {
+  test('is given an address still being typed by its Open button, which then opens that address', async ({ page }) => {
     await open(page, other, read({ runs: [link(5, 14)] }));
     await reopen(page, 'o2');
     await select(page, 7, 7);
     await wordAddress(page).fill(LIGHT);
-    await tabOpenedBy(page, () => openWordLink(page).click(), HEAT);
-    await expect(wordAddress(page)).toHaveValue(LIGHT);
-    await wordAddress(page).press('Enter');
+    await tabOpenedBy(page, () => openWordLink(page).click(), LIGHT);
     await expect(wordAddress(page)).toHaveValue(LIGHT);
     expect(await seen(editor(page))).toBe('Read [this page] now');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 14, LIGHT)] }]);
+  });
+
+  test('is opened by no Open button while what is typed for it cannot be a web address: the field says why, and the link is as it was', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await select(page, 7, 7);
+    for (const [typed, why] of [
+      ['mailto:someone@example.com', 'Only a web address can be opened: one that starts with https:// or http://.'],
+      ['', 'Type a web address, such as example.com.'],
+    ] as const) {
+      await wordAddress(page).fill(typed);
+      await openWordLink(page).click();
+      await expect(refusal(page)).toHaveText(why);
+      await expect(wordAddress(page)).toHaveValue(typed);
+    }
+    expect(page.context().pages()).toHaveLength(1);
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 14)] }]);
   });
 
   test('is not given an address still being typed by a press in its own field', async ({ page }) => {

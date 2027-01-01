@@ -214,6 +214,34 @@ test.describe('a tap that opens a web link', () => {
     expect(await tab.evaluate(() => [window.opener === null, document.referrer])).toEqual([true, '']);
   });
 
+  test('the Open button takes an address still being typed before it opens, so that what opens is what the field shows', async ({ page }) => {
+    await select(page, 'o7');
+    await address(page).fill('example.com/new');
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), action(page).getByRole('button', { name: 'Open' }).click()]);
+    await tab.waitForURL('https://example.com/new');
+    await expect(address(page)).toHaveValue('https://example.com/new');
+    // Kept as one step, as if Enter had been pressed first.
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Action/);
+    await undoButton(page).click();
+    await expect(address(page)).toHaveValue('https://example.com/');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('the Open button opens nothing while what is typed cannot be a web address, and says why', async ({ page }) => {
+    await select(page, 'o7');
+    for (const [typed, why] of [
+      ['javascript:alert(1)', 'Only a web address can be opened: one that starts with https:// or http://.'],
+      ['', 'Type a web address, such as example.com.'],
+    ] as const) {
+      await address(page).fill(typed);
+      await action(page).getByRole('button', { name: 'Open' }).click();
+      await expect(action(page).locator('.refused')).toHaveText(why);
+      await expect(address(page)).toHaveValue(typed);
+    }
+    expect(page.context().pages()).toHaveLength(1);
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
   test('while preparing a tap on what jumps only selects it', async ({ page }) => {
     await element(page, 'o4').click();
     expect(await selectedIds(page)).toEqual(['o4']);
