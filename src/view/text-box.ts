@@ -61,11 +61,18 @@ export function styleTextBox(element: HTMLElement, look: TextBoxLook, pageWidth:
 /** The class that draws each mark, on the element round a stretch of words that has it. The stylesheet says what each looks like. */
 const DRAWN_AS: Record<TextMark, string> = { bold: 'is-bold', italic: 'is-italic', underline: 'is-underlined', sub: 'is-sub', super: 'is-super' };
 
+/**
+ * The class that draws words that are a web link, which the stylesheet
+ * says the look of, and, while teaching, lets take a press of their own.
+ * That they are a link is all that is drawn of it: where it goes is the
+ * lesson's to say, and no element is given an address the browser could
+ * follow by itself.
+ */
+const DRAWN_AS_LINK = 'is-link';
+
 /** How a stretch of words with these marks is drawn, as the classes of the element round it: none for words drawn as the box draws them. */
 function lookOf(marks: TextMarks): string {
-  return TEXT_MARKS.filter((mark) => hasMark(marks, mark))
-    .map((mark) => DRAWN_AS[mark])
-    .join(' ');
+  return [...TEXT_MARKS.filter((mark) => hasMark(marks, mark)).map((mark) => DRAWN_AS[mark]), ...(marks.link === undefined ? [] : [DRAWN_AS_LINK])].join(' ');
 }
 
 /** A stretch of a box's words that is drawn one way throughout. */
@@ -73,20 +80,24 @@ interface DrawnWords {
   words: string;
   /** The classes it is drawn by, or none for words drawn as the box draws them. */
   look: string;
+  /** The web address it opens, if it is a link. Not drawn, but two links that touch and open different pages are two stretches. */
+  link?: string;
 }
 
 /**
  * The words of a box as they are drawn: in stretches, each drawn one way.
  * Two stretches whose marks differ only by one this build does not know,
- * and so does not draw, are one stretch here.
+ * and so does not draw, are one stretch here. Two that differ by the web
+ * address they open are drawn alike and are still two, so that no stretch
+ * is ever part of two links, and a press on one is a press on one link.
  */
 function drawnWords(words: string, runs: readonly TextRun[]): DrawnWords[] {
   const drawn: DrawnWords[] = [];
   for (const { text, marks } of piecesOf(words, runs)) {
     const look = lookOf(marks);
     const last = drawn.at(-1);
-    if (last?.look === look) last.words += text;
-    else drawn.push({ words: text, look });
+    if (last?.look === look && last.link === marks.link) last.words += text;
+    else drawn.push({ words: text, look, link: marks.link });
   }
   return drawn;
 }

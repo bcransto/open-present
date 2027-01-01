@@ -439,6 +439,15 @@
   text-decoration-line: underline;
 }
 
+/* Words that are a web link, wherever a page is drawn: underlined, which
+   with words that are underlined besides is the one line, and in a blue that
+   reads on a white page and on the pale colors a page is given, darker than
+   the blue a browser gives a link. This is the one rule for how a link looks. */
+.op-run.is-link {
+  color: #0b57d0;
+  text-decoration-line: underline;
+}
+
 /* Letters below the line and above it. They are smaller, and take no height
    of their own, so the lines of a box are as far apart with them as without. */
 .op-run.is-sub,

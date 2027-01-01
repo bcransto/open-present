@@ -558,6 +558,18 @@ test.describe('a printed sheet, beside the page as it is taught from', () => {
     await expectSheetIsThePageTaught(page, testInfo, 612, 0, 'pictures-page-1');
   });
 
+  test('is the same picture, for a page with web links on words: they are printed underlined and in the color of a link, as they are drawn', async ({ page }, testInfo) => {
+    const words: TextObject = { id: 'o1', type: 'text', layer: 'middle', z: 0, x: 72, y: 72, width: 320, text: 'Read this page now\nand that one', fontSize: 24, bold: false, italic: false, align: 'left', color: '#1c2530', runs: [{ start: 5, end: 14, link: 'https://example.com/this' }, { start: 23, end: 27, underline: true, link: 'https://example.org/that' }] };
+    const lesson: Lesson = { format: 'openpresent', formatVersion: 2, title: 'Links', pages: [{ id: 'p1', size: [612, 792], background: null, objects: [words] }] };
+    await open(page, 'Links', { lesson, assets: new Map() });
+    await expectSheetIsThePageTaught(page, testInfo, 612, 0, 'links-page-1');
+    // And up for a printer once more, to be asked how the words on the sheet are drawn.
+    await print(page, (choices) => choices.getByRole('radio', { name: 'As it stands now' }).check());
+    await page.emulateMedia({ media: 'print' });
+    const drawn = await printed(page, 0, 'o1').locator('.op-run').evaluateAll((runs) => runs.map((run) => [run.textContent, getComputedStyle(run).color, getComputedStyle(run).textDecorationLine]));
+    expect(drawn).toEqual([['this page', 'rgb(11, 87, 208)', 'underline'], ['that', 'rgb(11, 87, 208)', 'underline']]);
+  });
+
   test('is the same lines of text, for a printer, as the page in view has', async ({ page }) => {
     await open(page, 'All Objects', await allObjectsLessonFile());
     await teach(page);
