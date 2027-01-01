@@ -577,6 +577,34 @@ test.describe('a web link on words in the box being typed in', () => {
     expect(await keptShown()).toBeNull();
   });
 
+  test('leaves no words shown as selected once its box is finished with words selected in it', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    // Finishing takes the box away with the keyboard in it, which the box hears of as the keyboard leaving.
+    await finish(page);
+    expect(await page.evaluate(() => CSS.highlights.has('op-kept-selection'))).toBe(false);
+  });
+
+  test('works in a browser that cannot show words as selected while the keyboard is elsewhere: nothing goes wrong, and only that is missing', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    await page.evaluate(() => {
+      // As a browser is that has no highlights of its own to give.
+      delete (CSS as { highlights?: unknown }).highlights;
+    });
+    expect(await page.evaluate(() => 'highlights' in CSS)).toBe(false);
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    await linkTo(page, HEAT);
+    expect(await seen(editor(page))).toBe('Read [this] page now');
+    await expect(editor(page)).toBeFocused();
+    await finish(page);
+    expect(await seen(element(page, 'o2'))).toBe('Read [this] page now');
+    expect(errors).toEqual([]);
+  });
+
   test('is opened in a new tab by the Open button beside it, and by no click on the words', async ({ page }) => {
     await open(page, other, read({ runs: [link(5, 14)] }));
     await reopen(page, 'o2');

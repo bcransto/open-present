@@ -43,6 +43,13 @@ const BLOCKS = new Set(['DIV', 'P']);
 /** The name the stylesheet knows the words by that are selected in a box the keyboard has left. */
 const KEPT_SELECTION = 'op-kept-selection';
 
+/**
+ * Where the browser keeps stretches of a page to be shown apart, or nothing
+ * in a browser that has no such thing. There the words selected in a box
+ * the keyboard has left are not shown, and nothing else is different.
+ */
+const highlights = (): HighlightRegistry | undefined => (globalThis.CSS as Partial<typeof CSS> | undefined)?.highlights;
+
 export class TextBoxEditor {
   readonly element: HTMLDivElement;
   readonly #ruler: TextRuler;
@@ -179,9 +186,11 @@ export class TextBoxEditor {
   }
 
   destroy(): void {
-    CSS.highlights.delete(KEPT_SELECTION);
     document.removeEventListener('selectionchange', this.#onSelectionChange);
+    // Taken away with the keyboard in it, the box is told the keyboard has left, and would show its words as selected for a field to act on.
+    this.element.removeEventListener('blur', this.#onBlur);
     this.element.remove();
+    highlights()?.delete(KEPT_SELECTION);
   }
 
   /**
@@ -263,14 +272,16 @@ export class TextBoxEditor {
    */
   #showKept = (): void => {
     const [from, to] = [this.#draft.selection.anchor, this.#draft.selection.focus].sort((a, b) => a - b) as [number, number];
+    const shown = highlights();
+    if (!shown) return;
     if (document.activeElement === this.element || from === to) {
-      CSS.highlights.delete(KEPT_SELECTION);
+      shown.delete(KEPT_SELECTION);
       return;
     }
     const range = document.createRange();
     range.setStart(...this.#pointAt(from));
     range.setEnd(...this.#pointAt(to));
-    CSS.highlights.set(KEPT_SELECTION, new Highlight(range));
+    shown.set(KEPT_SELECTION, new Highlight(range));
   };
 
   /**
