@@ -256,6 +256,32 @@ test.describe('a tap on linked words, while teaching', () => {
     expect(page.context().pages()).toHaveLength(1);
   });
 
+  test('is still a tap when the press wanders a little, as a finger does, and moves nothing: about ten pixels on screen is how far', async ({ page }) => {
+    await open(page, text('o1', { runs: [link(5, 14)] }), text('o2', { locked: true, runs: [link(5, 14)] }));
+    await teach(page);
+    /** Presses on the linked words of a box, moves that far on screen and lets go. */
+    const pressAndWander = async (id: string, dx: number, dy: number): Promise<void> => {
+      const [x, y] = await middleOf(element(page, id));
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 3 });
+      await page.mouse.up();
+    };
+    const before = (await element(page, 'o1').boundingBox())!;
+    // Eight and a half pixels from where it went down: a tap, on a box that a drag would have moved.
+    await tabOpenedBy(page, () => pressAndWander('o1', 6, 6), HEAT);
+    expect(await element(page, 'o1').boundingBox()).toEqual(before);
+    // Eleven and a bit: no tap. On a locked box it is no drag either, so nothing happens at all.
+    await pressAndWander('o2', 8, 8);
+    await expect(notice(page)).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(2);
+    // And on the box that can be moved, that far is a drag of it.
+    await pressAndWander('o1', 8, 8);
+    const after = (await element(page, 'o1').boundingBox())!;
+    expect([Math.round(after.x - before.x), Math.round(after.y - before.y)]).toEqual([8, 8]);
+    expect(page.context().pages()).toHaveLength(2);
+  });
+
   test('is a drag of the box instead when the press wanders, and opens nothing', async ({ page }) => {
     await open(page, text('o1', { runs: [link(5, 14)] }));
     await teach(page);
