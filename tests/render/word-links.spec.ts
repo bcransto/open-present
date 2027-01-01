@@ -432,6 +432,20 @@ test.describe('a web link on words in the box being typed in', () => {
     expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read all this whole pages now', runs: [link(9, 24)] }]);
   });
 
+  test('is not on a word typed over words that were not all in it, though the word begins or ends with a letter they did', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 9), { start: 15, end: 18, bold: true }] }));
+    await reopen(page, 'o2');
+    // "this" is the link, and " page" after it is not: "that" replaces letters that were not all in the link.
+    await select(page, 5, 14);
+    await page.keyboard.type('that');
+    expect(await seen(editor(page))).toBe('Read that now');
+    // "now" is bold and the space before it is not. "w" typed over both is marked as the space was, and is not the old "w" left behind.
+    await select(page, 9, 13);
+    await page.keyboard.type('w');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read thatw' }]);
+  });
+
   test('takes in words pasted inside it, and not words pasted at its edge', async ({ context, page }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await open(page, other, read({ runs: [link(5, 14)] }));

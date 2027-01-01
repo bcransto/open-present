@@ -1811,9 +1811,14 @@ keyboard that composes its characters. Beside it the app keeps a draft of the bo
 counted in UTF-16 units, and the steps of the box's own Undo. A draft is a value, and its words
 change in one way, `replaced`, a span of them taken out and others put in. After each thing the
 browser does to the box, the editor reads the box's words and hands them to `followed`, which finds
-the one such change that was made (`changeBetween`, placed by where the caret was left) and makes it
-to the draft; while characters are being composed it waits until they are committed. The selection
-is told to the draft (`selected`) before each key, press and change in the box acts. What kind of
+the one such change that was made and makes it to the draft; while characters are being composed it
+waits until they are committed. The selection is told to the draft (`selected`) before each key,
+press and change in the box acts, so the draft knows what was selected when the browser changed the
+words. Where words were selected, and the new words are the old with something in place of exactly
+those and the caret just after it, that is the change (`changeOfSelected`): a word typed over a
+selection replaces all of it, though it begins with the letter the old words began with. Only
+otherwise is the change found by comparing the words (`changeBetween`, placed by where the caret
+was left). What kind of
 change one was is `editKindOf`, from the browser's name for it, and whether it is a step of its own
 to undo is one rule, `joins`, which is Chrome's own grouping as it was measured before the draft
 took Undo over. Undo and Redo in the box are the draft's (`undone`, `redone`). Their keys are in

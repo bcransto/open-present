@@ -489,6 +489,31 @@ describe('a draft following the words in the box', () => {
     expect(wordsBack(type(moved, '!'))).toEqual(['H!eat', 'Heat', '']);
   });
 
+  it('takes words put in place of those selected as a change to exactly those, though the new begin or end with a letter the old did', () => {
+    const LINK = 'https://example.com/heat';
+    // "this" is a link and " page" is not. Typed over both, the first letter is put in place of all nine: it replaces letters not all in the link.
+    const linked = selected(startDraft('Read this page', [{ start: 5, end: 9, link: LINK }]), 5, 14);
+    expect(followed(linked, 'Read t', { anchor: 6, focus: 6 }, 'typing').runs).toEqual([]);
+    // "a" is bold and "b" is not. A "b" typed over both is marked as the first of them was, and is no letter of the old words left behind.
+    const bold = selected(startDraft('ab', [{ start: 0, end: 1, bold: true }]), 0, 2);
+    expect(followed(bold, 'b', { anchor: 1, focus: 1 }, 'typing').runs).toEqual([{ start: 0, end: 1, bold: true }]);
+    // Selected from its end to its start, the same.
+    expect(followed(selected(bold, 2, 0), 'b', { anchor: 1, focus: 1 }, 'typing').runs).toEqual([{ start: 0, end: 1, bold: true }]);
+    // And Undo puts back the words that were selected, selected.
+    const typed = followed(linked, 'Read t', { anchor: 6, focus: 6 }, 'typing');
+    expect(undone(typed)).toMatchObject({ words: 'Read this page', runs: [{ start: 5, end: 9, link: LINK }], selection: { anchor: 5, focus: 14 } });
+  });
+
+  it('goes by the words alone where they are not the old with something in place of what was selected, or the caret is not left after it', () => {
+    const bold = selected(startDraft('ab cd', [{ start: 0, end: 1, bold: true }]), 0, 2);
+    // A letter put in elsewhere, as a drop does it: the words selected are as they were.
+    expect(followed(bold, 'ab cxd', { anchor: 5, focus: 5 }, 'other').runs).toEqual([{ start: 0, end: 1, bold: true }]);
+    // Words dropped among those selected, which are left selected themselves: the letters round them keep their marks.
+    expect(followed(bold, 'axb cd', { anchor: 1, focus: 2 }, 'other').runs).toEqual([{ start: 0, end: 2, bold: true }]);
+    // With only a caret there is nothing selected to have been replaced.
+    expect(followed(selected(bold, 1, 1), 'aab cd', { anchor: 2, focus: 2 }, 'typing').runs).toEqual([{ start: 0, end: 2, bold: true }]);
+  });
+
   it('holds exactly the words it is told the box holds, whatever they are, even half a character alone', () => {
     const HALVES = ['a', 'b', '\uD83D', '\uDE42', '\uD83C', '\uDE00', '\n'];
     for (let seed = 1; seed <= 300; seed++) {
@@ -565,6 +590,13 @@ describe('any run of changes to a draft', () => {
           const marksBefore = lettersOf(draft);
           const linksBefore = linksOf(draft);
           const direct = upTo(2) === 0;
+          if (!direct && end > start && words !== wordsBefore && upTo(2) === 0) {
+            // With the words to be replaced selected first, as the browser has them before it types over them, being told
+            // only the new words is being told the change itself, whatever letters the old and the new share.
+            const over = selected(draft, upTo(2) === 0 ? start : end, start + end - (upTo(2) === 0 ? start : end));
+            const [from, to] = [Math.min(over.selection.anchor, over.selection.focus), Math.max(over.selection.anchor, over.selection.focus)];
+            if (from === start && to === end) expect(followed(over, words, { anchor: caret, focus: caret }, kind), note).toEqual(replaced(over, start, end, put.join(''), kind));
+          }
           draft = direct ? replaced(draft, start, end, put.join(''), kind) : followed(draft, words, { anchor: caret, focus: caret }, kind);
           expect(draft.words, note).toBe(words);
           // Told the change itself, every letter outside it is marked as it was, and what was put in is marked alike throughout.

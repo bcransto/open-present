@@ -284,13 +284,40 @@ export function changeBetween(before: string, after: string, endsAt: number): { 
 }
 
 /**
+ * The change that put other words in place of exactly those a draft has
+ * selected, if that is what made its words the ones given: they are the old
+ * words with something where the selected ones were, and the caret is left
+ * just after it, as the browser leaves it after typing or pasting over a
+ * selection, or deleting one. `null` with nothing selected, and for words
+ * that came about some other way.
+ *
+ * This is asked before the words are compared, because comparing cannot
+ * tell: "that" typed over "this" begins with the letter the old word began
+ * with, and by the letters alone that one was never replaced. It was, and
+ * what is put in takes its marks, and is in a link or not, by all that it
+ * replaced.
+ */
+function changeOfSelected(draft: DraftMoment, words: string, endsAt: number): { start: number; end: number; text: string } | null {
+  const [from, to] = spanOf(draft);
+  const after = draft.words.length - to;
+  const isInPlace = to > from && endsAt === words.length - after && endsAt >= from && words.startsWith(draft.words.slice(0, from)) && words.endsWith(draft.words.slice(to));
+  return isInPlace ? { start: from, end: to, text: words.slice(from, endsAt) } : null;
+}
+
+/**
  * The draft brought up to the words and the selection the box now has,
  * after the browser has typed in it: the difference is made one change to
  * the draft. With no words changed it is the selection alone that moved.
+ *
+ * The draft is told what is selected before each thing the browser does to
+ * the box. So where it has words selected and the new words are the old
+ * with something in their place, that is the change (`changeOfSelected`).
+ * Only otherwise is it found by comparing the words (`changeBetween`).
  */
 export function followed(draft: TextDraft, words: string, selection: TextSelection, kind: EditKind): TextDraft {
-  const change = changeBetween(draft.words, words, Math.max(selection.anchor, selection.focus));
-  if (!change) return selected(draft, selection.anchor, selection.focus);
+  if (words === draft.words) return selected(draft, selection.anchor, selection.focus);
+  const endsAt = Math.max(selection.anchor, selection.focus);
+  const change = changeOfSelected(draft, words, endsAt) ?? changeBetween(draft.words, words, endsAt)!;
   return replaced(draft, change.start, change.end, change.text, kind, selection);
 }
 
