@@ -156,8 +156,8 @@ a label that should be only as wide as its words, tick **Fit width to text** in 
 controls. The box then hugs its words: it grows and shrinks as they are changed, and wraps only at
 a line break or the page's right edge. One parked on the grey to the right of the page, with no
 edge ahead of it, wraps at the page's own width, so it is out there as it would be at the page's
-left edge. Unticked, it wraps at the width it then has. Size, how the lines are set and colour are
-for the whole box, not for words inside it.
+left edge. Unticked, it wraps at the width it then has. Size and how the lines are set are for
+the whole box, not for words inside it.
 
 **Bold, italic, underline, subscript and superscript** can be on some words of a box and not others.
 While a box is being typed in, select words and press the button in the Text controls, or its keys:
@@ -177,6 +177,32 @@ are for the whole of each box: the mark goes on every word, in place of whatever
 it, or comes off every word if the first box selected had it throughout. Subscript and superscript
 are for letters, so their buttons wait for a box to be open. With the Text tool in hand and no box,
 Bold and Italic set what the next new box starts with.
+
+**A color** can be on some words of a box too. While the box is being typed in, select words and
+pick a color under **Color** in the Text controls: the words selected take it, and the keyboard
+stays in the box with them still selected. Picked with nothing selected, it is the color of what
+is typed next, until another is picked or the caret is put somewhere else. Letters typed after
+colored words are their color, as letters typed after bold words are bold, and words typed or
+pasted over a selection are the color of its first letter. **Another color** opens the browser's
+own color window, and gives the keyboard back to the box once a color is chosen there. The swatch
+that is lit is the color at the caret, or of the words selected if they are all one color; when
+they are not, none is lit and **More than one color** is written under the swatches. A color put
+on selected words is a step of the box's own Undo. A color picked in an open box is for its words
+only: it does not become the color new boxes start with.
+
+With a text box selected and not open, a color is for the whole box, as it always was, and it now
+takes the place of any colors its words had: every word is the new color. That is also how to
+clear the colors of words. To give one word back the color of its box, select it and pick that
+color. A box whose words were all given one color, one at a time or together, is saved as a box of
+that color.
+
+A linked word that is given a color is drawn in that color and stays underlined, so it still
+reads as a link, and a tap on it still opens it. A linked word with no color of its own is a
+link's blue, whatever the color of its box. Coloring every word of an open box colors its linked
+words with the rest. Coloring the whole box while it is not open leaves linked words blue, and
+turns back to blue any that had a color. Colors on words are drawn wherever a page is: in Prep,
+while teaching, in thumbnails, in print and in the pictures the command line tool and the MCP
+server draw. The label of a shape is one color throughout.
 
 **A web link** can be on some words of a box. While the box is being typed in, select the words
 and type the address at **Web link on words** in the Text controls, then press Enter: the keyboard
@@ -1806,6 +1832,44 @@ box, so the editor notes its selection as the keyboard leaves and shows it with 
 (`op-kept-selection`) until the keyboard is back. No `<a>` is ever drawn, in a box that is typed
 in or any other: linked words are a `span` with a class, like bold ones, and only
 `openInNewTab` opens anything.
+
+A color on some words of a text box is a mark on those words too (`color` on a run), and goes by
+the rules every mark but a link goes by: a new letter takes the color of the letter before it,
+and words put in place of others the color of the first of those (`marksTyped`, `runsReplaced`).
+Nothing was added for that. What is the color's own is in `src/model/runs.ts` beside the rest:
+`runsColored` puts one on letters or takes it off, `colorDrawn` says what color some marks are
+drawn in in a box of a color (theirs, else the box's, and none a lesson holds for an uncolored
+link), `colorAt` and `colorsMixed` say what the control shows, and `colorsIn` lists the colored
+stretches for a description of a lesson. Two colors are the same color whatever their capitals
+(`isSameColor` in `src/format/color.ts`).
+
+What is the box's and what is its words' is sorted where it was for bold, `runsSettled`, asked
+through `asSaved` in `src/model/text.ts` whenever a box that was typed in is saved. A color that
+every letter has is the box's own. A color the box has is written on no word, but for words that
+are a link, where it is what keeps them from a link's color. A box being typed in does not know
+the color of its box: a letter in a draft has a color only if it was given one, so the draft's
+rules need no color to be handed round, and `colorOf` and `colorControlOf` in
+`src/model/text-draft.ts` are given the box's when the control asks. `colored` there is the pick
+itself: a step of the box's Undo over a selection, and with a caret the color of what is typed
+next, kept where a mark set for the caret is kept (`typing`).
+
+There are two ways a whole box is given a color, and they differ on purpose. In an open box with
+every word selected, each letter takes the color, linked ones too, and saving folds it into the
+box's own. On a box that is selected and not open (`restyleText`, which the step of that name
+and the `editText` step's `color` also are), `coloredThroughout` in `src/model/text.ts` sets the
+box's color and takes every word's color off, a linked word's too, as `markedThroughout` does
+for bold.
+
+Colored words are drawn by `drawWords` like any marked words: a `span` with the class
+`is-colored` and one style, the color, which beats the stylesheet's color for a link while the
+link's underline, another declaration, stays. The style is the one thing `drawWords` writes that
+is no class, and `isDrawnAs` holds an element's style to the very text the app writes for that
+color (`inkOf`): Chrome writes the look of a deleted letter onto an element as a style, and that
+must never pass for the app's drawing. The control is `ColourPicker.svelte` as before, asked by
+`Session.setTextColor`, which sends a pick to the open box (`EditingHandle.color`) or, with none
+open, on to `setTextStyle`. `TextControls.svelte` then hands the keyboard back
+(`returnToText`), which is for Another color, a field that takes it; `resume` leaves a box alone
+that never lost it.
 
 What can be a web link is one rule, `isWebAddress` in `src/format/link.ts`: the file's validator
 asks it, so a lesson with any other address does not open, and so does `linkFrom` in
