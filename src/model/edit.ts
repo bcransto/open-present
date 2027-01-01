@@ -48,7 +48,7 @@ import { restack, shiftInStack } from './stack';
 import { facePatch, turnPatch } from './turn';
 import type { StackPatch, StackShift } from './stack';
 import { runsOf, runsReplaced, sameRuns } from './runs';
-import { asSaved, hugWidth, isBlank, markedOf, markedThroughout, newTextBoxCorner, newTextBoxWidth } from './text';
+import { asSaved, coloredThroughout, hugWidth, isBlank, markedOf, markedThroughout, newTextBoxCorner, newTextBoxWidth } from './text';
 import type { TextRestyle, TextStyle } from './text';
 import { changeBetween } from './text-draft';
 
@@ -251,9 +251,10 @@ function runsFollowing(text: TextObject, words: string): readonly TextRun[] {
  * @param marks what is said of the marks on the words. A list is the marks of every letter as they were typed,
  *   beside what `style` makes the whole box. Otherwise the marks the box had follow its words to where they now
  *   are, and then each of `bold` and `italic` given here is put on every letter of the box or taken off every
- *   one, as `restyleText` does it: `markedThroughout` is the one rule for both.
+ *   one, and a `color` given here is made the whole box's, as `restyleText` does it: `markedThroughout` and
+ *   `coloredThroughout` are the one rule for both.
  */
-export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number, marks: readonly TextRun[] | Pick<TextRestyle, 'bold' | 'italic'> = {}): Command | null {
+export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number, marks: readonly TextRun[] | Pick<TextRestyle, 'bold' | 'italic' | 'color'> = {}): Command | null {
   if (isBlank(words)) return removed(page, [text.id], 'Delete Text');
 
   const { bold, italic, color, ...look } = style;
@@ -265,6 +266,7 @@ export function editText(page: Page, text: TextObject, words: string, style: Tex
       const on = marks[mark];
       if (on !== undefined) marked = markedThroughout({ text: words, ...marked }, mark, on);
     }
+    if (marks.color !== undefined) marked = { ...marked, ...coloredThroughout({ text: words, ...marked }, marks.color) };
   }
   const now = asSaved(markedOf({ text: words, ...marked }), words.length, marked.color);
   const looksAsItDid = words === text.text && sameLook(now, asSaved(markedOf(text), words.length, text.color));
@@ -310,15 +312,16 @@ export function restyleText(
   change: TextRestyle,
   measureText: TextMeasurer,
 ): Command | null {
-  const { bold, italic, underline, ...look } = change;
+  const { bold, italic, underline, color, ...look } = change;
   const commands: Command[] = [];
   for (const text of objectsOn(page, ids).filter(isTextObject)) {
     let marked: ObjectPatch = {};
     for (const [mark, on] of Object.entries({ bold, italic, underline }) as Array<['bold' | 'italic' | 'underline', boolean | undefined]>) {
       if (on !== undefined) marked = markedThroughout({ ...text, ...marked }, mark, on);
     }
+    // After the marks, since a mark put on every letter says the color the box has with it.
+    if (color !== undefined) marked = { ...marked, ...coloredThroughout({ ...text, ...marked }, color) };
     const current = text as unknown as Record<string, unknown>;
-    // A mark put on every letter says the color the box has with it, and a color asked for with it is the one the box is given.
     const differing = Object.fromEntries(Object.entries({ ...marked, ...look }).filter(([key, value]) => !isSameField(current[key], value)));
     if (Object.keys(differing).length === 0) continue;
     commands.push(updateObject(page.id, text.id, measuredAgain(text, differing, page.size[0], measureText), 'Change Text'));

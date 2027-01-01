@@ -249,6 +249,19 @@ describe('a step for each thing a person can do in the app', () => {
       runSteps(restyled, [{ do: 'restyleText', ids: ['o1'], style }]);
       expect(object<TextObject>(typed, 'o1'), JSON.stringify(style)).toEqual(object<TextObject>(restyled, 'o1'));
     }
+    // A color is the whole box's in both too, and no word keeps one of its own.
+    const colored = (): StepContext => {
+      const context = built();
+      context.doc.execute(updateObject(context.doc.lesson.pages[0]!.id, 'o1', { text: 'Heat rises', runs: [{ start: 0, end: 4, color: '#c0392b' }, { start: 5, end: 10, bold: true, color: '#1e7b34' }] }));
+      return context;
+    };
+    for (const style of [{ color: '#1e7b34' }, { color: '#1e7b34', bold: false }, { color: object<TextObject>(built(), 'o1').color }]) {
+      const [typed, restyled] = [colored(), colored()];
+      runSteps(typed, [{ do: 'editText', id: 'o1', words: 'Heat rises', style }]);
+      runSteps(restyled, [{ do: 'restyleText', ids: ['o1'], style }]);
+      expect(object<TextObject>(typed, 'o1'), JSON.stringify(style)).toEqual(object<TextObject>(restyled, 'o1'));
+      expect((object<TextObject>(typed, 'o1').runs ?? []).some((run) => run.color !== undefined), JSON.stringify(style)).toBe(false);
+    }
     // With nothing said of them, the marks on its words stay.
     const typed = marked();
     runSteps(typed, [{ do: 'editText', id: 'o1', words: 'Heat rises fast', style: { fontSize: 30 } }]);

@@ -2,7 +2,7 @@ import type { TextAlign, TextObject, TextRun } from '../format';
 import { A_PICKED_COLOUR, isPickedColour } from './colour';
 import { saved } from './hundredths';
 import { NARROWEST_TEXT_BOX } from './kinds';
-import { runsMarked, runsOf, runsReplaced, runsSettled, runsWith } from './runs';
+import { colorsIn, runsColored, runsMarked, runsOf, runsReplaced, runsSettled, runsWith } from './runs';
 import type { TextMark } from './runs';
 import { TEXT_LINE_HEIGHT } from './text-hold';
 
@@ -24,7 +24,8 @@ export interface TextStyle {
  * What can be asked of a whole text box that is already there: any of its
  * formatting, and underlining for every letter of it or for none.
  * Underlining is no field of a box. It is a mark on its words, and asked
- * of the whole box it is put on all of them.
+ * of the whole box it is put on all of them. Bold, italic and a color
+ * asked of the whole box are the box's own, and are taken off its words.
  */
 export interface TextRestyle extends Partial<TextStyle> {
   underline?: boolean;
@@ -140,6 +141,21 @@ export function asSaved(marked: readonly TextRun[], length: number, color: strin
 export function markedThroughout(text: Pick<TextObject, 'text' | 'runs' | 'bold' | 'italic' | 'color'>, mark: TextMark, on: boolean): Pick<TextObject, 'bold' | 'italic' | 'color' | 'runs'> {
   const { length } = text.text;
   return asSaved(runsMarked(markedOf(text), 0, length, mark, on), length, text.color);
+}
+
+/**
+ * How a text box says its color and its marks once the whole of it is given
+ * a color: what the color control does to a box that is selected and not
+ * being typed in. The color is the box's own, and no word keeps one of its
+ * own, as no word stays bold in a box made bold. So words that are a web
+ * link are a link's color again. Marks with no color among them are left
+ * as they were written.
+ */
+export function coloredThroughout(text: Pick<TextObject, 'text' | 'runs'>, color: string): Pick<TextObject, 'color' | 'runs'> {
+  const marks = runsOf(text);
+  if (colorsIn(marks).length === 0) return { color, runs: text.runs };
+  const left = runsColored(marks, 0, text.text.length, null);
+  return { color, runs: left.length > 0 ? [...left] : undefined };
 }
 
 /** True for text with nothing to see in it. A box left like this is discarded. */

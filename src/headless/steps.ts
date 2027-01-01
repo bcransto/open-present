@@ -152,16 +152,16 @@ export type Step =
    */
   | { do: 'addText'; page?: number; at: [x: number, y: number]; words: string; style?: Partial<TextStyle> }
   /**
-   * Changes the words in a text box, as typing in it does, and its formatting if given: `bold` and `italic` are of
-   * the whole box, as `restyleText` has them. Left with nothing to see, the box is removed. A locked box is typed in
-   * only with locks ignored.
+   * Changes the words in a text box, as typing in it does, and its formatting if given: `bold`, `italic` and `color`
+   * are of the whole box, as `restyleText` has them. Left with nothing to see, the box is removed. A locked box is
+   * typed in only with locks ignored.
    */
   | { do: 'editText'; page?: number; id: string; words: string; style?: Partial<TextStyle>; locks?: Locks }
   /**
    * Changes the formatting of the text boxes among these objects, each as a whole. `underline` underlines every
    * word of a box, or with `false` none of them, and `bold` and `italic` do the same, in place of whatever some
-   * of its words had of that mark. No step marks some words of a box and not others: that is done by typing in
-   * the app. A box's marks on some of its words are kept by every step, and follow the words `editText` changes.
+   * of its words had of that mark. `color` is the color of the whole box, in place of any color some of its words
+   * had. No step marks or colors some words of a box and not others: that is done by typing in the app. A box's marks on some of its words are kept by every step, and follow the words `editText` changes.
    */
   | { do: 'restyleText'; page?: number; ids: string[]; style: TextRestyle }
   /** Sets whether a text box hugs its words or wraps at its width. */
@@ -775,13 +775,13 @@ const STEPS: { [K in StepName]: (context: StepContext, step: StepOf<K>) => Omit<
     // A press on a locked box finds no box in the app, so there is no typing in one: the page asks `isLocked` what a
     // press lands on, and this asks it too. The editing function is not told of locks, since it has only what was typed.
     refuseLocked([text], 'typed in', locksFor(step));
-    // The box keeps the formatting it has, but for what the step changes. Bold and italic given are of the whole box,
-    // as `restyleText` has them, and the editing function is told of them apart from the box's own fields.
-    const { bold, italic, ...look } = lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused);
+    // The box keeps the formatting it has, but for what the step changes. Bold, italic and a color given are of the
+    // whole box, as `restyleText` has them, and the editing function is told of them apart from the box's own fields.
+    const { bold, italic, color, ...look } = lookFrom(step.style, TEXT_LOOK, 'style', textStyleRefused);
     const style: TextStyle = { ...textStyleOf(text), ...look };
     // Measured as the box will be drawn. Only a box that hugs its words keeps the result.
     const width = hugWidth(measureText({ ...text, ...style, bold: bold ?? text.bold, italic: italic ?? text.italic, text: words }, page.size[0]).width);
-    return { did: carryOut(doc, edit.editText(page, text, words, style, width, { ...(bold === undefined ? {} : { bold }), ...(italic === undefined ? {} : { italic }) })) };
+    return { did: carryOut(doc, edit.editText(page, text, words, style, width, { ...(bold === undefined ? {} : { bold }), ...(italic === undefined ? {} : { italic }), ...(color === undefined ? {} : { color }) })) };
   },
 
   restyleText({ doc, measureText }, step) {

@@ -238,6 +238,52 @@ describe('a whole text box made bold or italic, or not', () => {
   });
 });
 
+describe('a whole text box given a color', () => {
+  const link = (start: number, end: number, more: Partial<TextRun> = {}): TextRun => ({ start, end, link: HEAT, ...more });
+
+  it('is that color by its own field, with the color taken off every word of it and the other marks left', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises fast', { runs: [color(0, 4), { start: 5, end: 10, bold: true, color: GREEN }, link(11, 15, { color: RED })] }));
+    run(doc, edit.restyleText(page(), ['o1'], { color: GREEN }, measureText));
+    // The linked word is a link's blue again: it has no color of its own, which is how a lesson says so.
+    expect(text('o1')).toMatchObject({ color: GREEN, runs: [bold(5, 10), link(11, 15)] });
+    expect(doc.undoLabel).toBe('Change Text');
+    doc.undo();
+    expect(text('o1')).toMatchObject({ color: INK, runs: [color(0, 4), { start: 5, end: 10, bold: true, color: GREEN }, link(11, 15, { color: RED })] });
+  });
+
+  it('holds no marks at all when the colors were all its words had', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises', { runs: [color(0, 4)] }));
+    run(doc, edit.restyleText(page(), ['o1'], { color: GREEN }, measureText));
+    expect(text('o1')).toEqual(box('o1', 'Heat rises', { color: GREEN }));
+  });
+
+  it('has its word colors taken off though it is given the color it has', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises', { runs: [color(0, 4)] }), box('o2', 'Heat'));
+    run(doc, edit.restyleText(page(), ['o1', 'o2'], { color: INK }, measureText));
+    expect(text('o1')).toEqual(box('o1', 'Heat rises'));
+    expect(edit.restyleText(page(), ['o1', 'o2'], { color: INK }, measureText)).toBeNull();
+  });
+
+  it('is given it after a mark asked for with it, whichever is said first', () => {
+    for (const change of [{ bold: true, color: GREEN }, { color: GREEN, bold: true }]) {
+      const { doc, page, text } = open(box('o1', 'Heat rises', { runs: [color(0, 10), bold(0, 4)] }));
+      run(doc, edit.restyleText(page(), ['o1'], change, measureText));
+      expect(text('o1')).toEqual(box('o1', 'Heat rises', { bold: true, color: GREEN }));
+    }
+  });
+
+  it('is changed the same by words typed again with that color as by the color alone, and follows its words first', () => {
+    const colored = (): ReturnType<typeof open> => open(box('o1', 'Heat rises fast', { runs: [color(0, 4), link(11, 15, { color: RED, underline: true })] }));
+    const [typed, restyled] = [colored(), colored()];
+    run(typed.doc, edit.editText(typed.page(), typed.text('o1'), 'Heat rises fast', textStyleOf(typed.text('o1')), 99, { color: GREEN }));
+    run(restyled.doc, edit.restyleText(restyled.page(), ['o1'], { color: GREEN }, measureText));
+    expect(typed.text('o1')).toEqual(restyled.text('o1'));
+    // With other words, the link is on the letters it was on and no word has a color.
+    run(typed.doc, edit.editText(typed.page(), typed.text('o1'), 'The heat rises fast', textStyleOf(typed.text('o1')), 99, { color: RED }));
+    expect(typed.text('o1')).toMatchObject({ color: RED, runs: [link(15, 19, { underline: true })] });
+  });
+});
+
 describe('a whole text box underlined, or not', () => {
   it('has the mark on every letter of it, since a box has no field for it, and has it on none when it is taken off', () => {
     const { doc, page, text } = open(box('o1', 'Heat', { runs: [{ start: 0, end: 2, underline: true }, bold(2, 3)] }), box('o2', 'rises', { autoWidth: true, width: 45 }));

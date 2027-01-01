@@ -2431,7 +2431,7 @@ one, under the function's own name, one each for `undo` and `redo`, and two for 
 | Steps | What they do |
 | --- | --- |
 | `addBlankPage`, `duplicatePage`, `deletePage`, `movePage`, `setPageSize` | add a page, copy one, delete one, move one, and give a blank one a size |
-| `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting (and with `restyleText`, underline the whole box), and whether it hugs them. Marks on some words of a box are kept, and follow its words, but no step puts them on. `bold` and `italic` given to `editText` are of the whole box, as `restyleText` has them: in place of whatever some of its words had of that mark |
+| `addText`, `editText`, `restyleText`, `setFitsWidth` | type a text box, change its words, its formatting (and with `restyleText`, underline the whole box), and whether it hugs them. Marks on some words of a box are kept, and follow its words, but no step puts them on. `bold`, `italic` and `color` given to `editText` are of the whole box, as `restyleText` has them: in place of whatever some of its words had of that mark or of a color |
 | `addShape`, `restyleShapes`, `labelShapes` | draw a shape, while preparing or with `"inClass": true` while teaching, change the fill and outline of shapes and polygons and the kind of shapes, and label a shape |
 | `addPolygon` | draw a polygon through its corners, `"points"`, as when it is drawn corner by corner, or with a number of equal `"sides"` from 3 to 12 fitted to a `"box"`, as a drag from one corner of the box to the other draws one; with `"inClass": true` while teaching |
 | `addPicture` | add a picture from a `"file"`, in the middle of the page or with its middle `"at"` a point |
