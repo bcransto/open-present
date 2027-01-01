@@ -152,6 +152,16 @@ function linkAround(runs: readonly TextRun[], at: number): LinkAt | null {
   return { address, start: runs[first]!.start, end: runs[last]!.end };
 }
 
+/** Every link on the words, in order, each once and whole: for whatever lists them, as a description of a lesson does. */
+export function linksIn(runs: readonly TextRun[]): LinkAt[] {
+  const links: LinkAt[] = [];
+  for (const run of runs) {
+    // A stretch that starts inside the link before it is more of that link, with other marks.
+    if (run.link !== undefined && run.start >= (links.at(-1)?.end ?? 0)) links.push(linkAround(runs, run.start)!);
+  }
+  return links;
+}
+
 /**
  * The link that a place in the words is in, or `null` if it is in none.
  * Letters from `start` to `end` are in a link if every one of them is, and

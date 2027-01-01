@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TextMarks, TextRun } from '../../../src/format';
-import { TEXT_MARKS, hasMark, isMarkedOver, linkAt, marksAt, marksPending, marksToggled, marksTyped, piecesOf, runsIn, runsLinked, runsOf, runsMarked, runsReplaced, runsSettled, runsToggled, runsWith, sameRuns } from '../../../src/model/runs';
+import { TEXT_MARKS, hasMark, isMarkedOver, linkAt, linksIn, marksAt, marksPending, marksToggled, marksTyped, piecesOf, runsIn, runsLinked, runsOf, runsMarked, runsReplaced, runsSettled, runsToggled, runsWith, sameRuns } from '../../../src/model/runs';
 import type { TextMark } from '../../../src/model/runs';
 import { numbersFrom } from '../../helpers/numbers';
 
@@ -252,6 +252,18 @@ describe('a web link on some of the words', () => {
   it('is a mark of its stretch, written after the others this version knows and before any it does not', () => {
     const given = [{ start: 0, end: 4, later: 1, link: HEAT, shift: 'sub', underline: true, italic: true, bold: true }];
     expect(JSON.stringify(runsIn('Heat rises', given))).toBe(`[{"start":0,"end":4,"bold":true,"italic":true,"underline":true,"shift":"sub","link":"${HEAT}","later":1}]`);
+  });
+
+  it('are listed in order, each once with how far it reaches, whatever other marks part its words', () => {
+    const runs = runsIn('Read this page now', [{ start: 0, end: 2, bold: true }, { start: 5, end: 7, link: HEAT }, { start: 7, end: 9, bold: true, link: HEAT }, { start: 9, end: 14, link: LIGHT }, { start: 15, end: 18, link: HEAT }]);
+    expect(linksIn(runs)).toEqual([
+      { address: HEAT, start: 5, end: 9 },
+      { address: LIGHT, start: 9, end: 14 },
+      { address: HEAT, start: 15, end: 18 },
+    ]);
+    expect(linksIn([])).toEqual([]);
+    // Each is the link its own letters are in.
+    for (const link of linksIn(runs)) expect(linkAt(runs, link.start, link.end)).toEqual(link);
   });
 
   it('is read as not given when it is not a web address: nothing else is ever drawn as a link or opened', () => {

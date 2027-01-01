@@ -197,6 +197,30 @@ describe('a step for each thing a person can do in the app', () => {
     expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
   });
 
+  it('moves the web links on words with a change of the words, by the rule typing goes by, and a description says which words open what', () => {
+    const context = built();
+    const heat = 'https://example.com/heat';
+    const light = 'https://example.org/light';
+    // A step sets no link on words: the lesson is given one as a file may hold it.
+    context.doc.execute(updateObject('p1', 'o1', { text: 'Read this page now', runs: [{ start: 5, end: 9, bold: true, link: heat }, { start: 9, end: 14, link: heat }, { start: 15, end: 18, link: light }] }));
+    const linksOf = () => describeLesson(context.doc.lesson, measureText).pages[0]!.objects.find((each) => each.id === 'o1')!.wordLinks;
+    // Nothing is listed for a box with none, or for what is no text box.
+    expect(describeLesson(context.doc.lesson, measureText).pages[0]!.objects.filter((each) => each.id !== 'o1').map((each) => each.wordLinks)).toEqual([[], []]);
+    // One entry for each link, with its words, though bold parts the first in two.
+    expect(linksOf()).toEqual([{ words: 'this page', opens: heat }, { words: 'now', opens: light }]);
+    // Words put inside a link are part of it.
+    runSteps(context, [{ do: 'editText', id: 'o1', words: 'Read this whole page now' }]);
+    expect(linksOf()).toEqual([{ words: 'this whole page', opens: heat }, { words: 'now', opens: light }]);
+    // Words put before a link's first letter or after its last are not.
+    runSteps(context, [{ do: 'editText', id: 'o1', words: 'Read all this whole page now' }]);
+    runSteps(context, [{ do: 'editText', id: 'o1', words: 'Read all this whole page now, please' }]);
+    expect(linksOf()).toEqual([{ words: 'this whole page', opens: heat }, { words: 'now', opens: light }]);
+    // A link whose words are all taken away is gone.
+    runSteps(context, [{ do: 'editText', id: 'o1', words: 'Read all now, please' }]);
+    expect(linksOf()).toEqual([{ words: 'now', opens: light }]);
+    expect(object<TextObject>(context, 'o1').runs).toEqual([{ start: 9, end: 12, link: light }]);
+  });
+
   it('underlines the whole of a text box, bold and italic being the box’s own, and keeps the marks on words through a change of them', () => {
     const context = built();
     const words = object<TextObject>(context, 'o1').text;
@@ -1371,6 +1395,7 @@ describe('saying what is in a lesson', () => {
       mirrored: [],
       cropped: null,
       marksOnWords: [],
+      wordLinks: [],
       box: { left: 100, top: 320, width: 110, height: 34 },
     });
     expect(first.o6).toMatchObject({ name: 'The answer is 42 joules', startsHidden: true });

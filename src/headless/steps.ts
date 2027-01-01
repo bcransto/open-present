@@ -38,6 +38,7 @@ import {
   itemFileName,
   itemNameOf,
   keepsProportions,
+  linksIn,
   labelRefused,
   libraryItemOf,
   linkFrom,
@@ -1294,6 +1295,12 @@ export interface LessonDescription {
        */
       marksOnWords: TextMark[];
       /**
+       * The web links on words of a text box, in order: the words of each, and the address a tap on them opens
+       * while teaching, in place of what a tap on the box does. Empty for a box with none, and for every other
+       * kind. Two that read alike are told apart in a picture of the page.
+       */
+      wordLinks: Array<{ words: string; opens: string }>;
+      /**
        * The rectangle it covers where it was prepared, in points: the upright
        * rectangle around it as it is drawn, turned if it is. `null` for a kind from a newer version.
        */
@@ -1340,6 +1347,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         mirrored: mirroredAcross(object),
         cropped: cropOf(object),
         marksOnWords: isTextObject(object) ? TEXT_MARKS.filter((mark) => runsOf(object).some((run) => hasMark(run, mark))) : [],
+        wordLinks: isTextObject(object) ? linksIn(runsOf(object)).map((link) => ({ words: object.text.slice(link.start, link.end), opens: link.address })) : [],
         box: boundsOf(object, page, measureText),
       })),
     })),
