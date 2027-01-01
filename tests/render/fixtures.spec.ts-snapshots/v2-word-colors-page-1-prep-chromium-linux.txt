@@ -1,0 +1,39 @@
+page p1, 612 x 792 points, prep
+o1  order 0  opacity 1  box 60 40 420 35
+    words "Colors on words"  box 60 40 420 35  rgb(28, 37, 48)  28px 700 normal left
+o2  order 1  opacity 1  box 60 110 420 25
+    words " is at the start"  box 60 110 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "Red"  box 60 111 36.7 22  rgb(192, 57, 43)  20px 400 normal left
+o3  order 2  opacity 1  box 60 160 420 25
+    words "In the middle is , and  touch"  box 60 160 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "green"  box 200.08 161 51.16 22  rgb(30, 123, 52)  20px 400 normal left
+    words "red"  box 301.28 161 28.91 22  rgb(192, 57, 43)  20px 400 normal left
+    words "blue"  box 330.19 161 37.81 22  rgb(11, 110, 143)  20px 400 normal left
+o4  order 3  opacity 1  box 60 210 420 25
+    words "At the very end is "  box 60 210 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "purple"  box 220.08 211 55.61 22  rgb(107, 63, 160)  20px 400 normal left
+o5  order 4  opacity 1  box 60 260 420 50
+    words "A color runs from  line, and stops"  box 60 260 420 50  rgb(28, 37, 48)  20px 400 normal left
+    words "this line\nto the next"  box 60 261 224.53 47  rgb(192, 57, 43)  20px 400 normal left
+o6  order 5  opacity 1  box 60 340 420 25
+    words "Fire "  box 60 341 40 22  rgb(192, 57, 43)  20px 400 normal left
+    words "🔥 burns"  box 100 341 80.59 22  rgb(30, 123, 52)  20px 400 normal left
+o7  order 6  opacity 1  box 60 390 420 25
+    words ", , and HO"  box 60 390 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "Bold red"  box 60 391 81.12 22  rgb(192, 57, 43)  20px 700 normal left
+    words "underlined green"  box 152.25 391 150.13 22  rgb(30, 123, 52)  20px 400 normal left
+    words "2"  box 366.86 401 7.23 15  rgb(11, 110, 143)  13px 400 normal left
+o8  order 7  opacity 1  box 60 440 420 25
+    words "A , and a "  box 60 440 420 25  rgb(28, 37, 48)  20px 400 normal left
+    words "red link"  box 77.8 441 64.48 22  rgb(192, 57, 43)  20px 400 normal left
+    words "link as links are"  box 209 441 136.72 22  rgb(11, 87, 208)  20px 400 normal left
+o9  order 8  opacity 1  box 60 490 420 25
+    words "The whole box was made green, its  too"  box 60 490 420 25  rgb(30, 123, 52)  20px 400 normal left
+    words "link"  box 380.17 491 30.02 22  rgb(11, 87, 208)  20px 400 normal left
+o10  order 9  opacity 1  box 60 540 420 25
+    words "A blue box with a  and a "  box 60 540 420 25  rgb(11, 110, 143)  20px 400 normal left
+    words "red word"  box 216.78 541 77.81 22  rgb(192, 57, 43)  20px 400 normal left
+    words "blue link"  box 355.77 541 73.39 22  rgb(11, 110, 143)  20px 400 normal left
+o11  order 10  opacity 1  box 60 590 420 25
+    words "A bold purple box with an "  box 60 590 420 25  rgb(107, 63, 160)  20px 700 normal left
+    words "ink word"  box 309.25 591 82.23 22  rgb(28, 37, 48)  20px 700 normal left
