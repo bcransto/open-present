@@ -278,11 +278,14 @@ test.describe('a color on words in the box being typed in', () => {
   });
 
   /**
-   * Drops words on the box being typed in at a place in its words, as words dragged from another window are
-   * dropped: the browser is handed the drag, and does with it what it does with a real one.
+   * Drops words on the box being typed in at a place in its words, dragged there with the mouse from
+   * another document: a frame put on top of the window for the test, which hands over the words as a drag
+   * from another window does. The drag itself is the browser's own, from the press to the drop. (Words
+   * dragged from the app's own document are another thing: the browser will not drop those on what is
+   * selected in that document.)
    */
   async function dropWords(page: Page, words: string, at: number): Promise<void> {
-    const point = await editor(page).evaluate((box, at) => {
+    const to = await editor(page).evaluate((box, at) => {
       const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       let left = at;
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -296,9 +299,26 @@ test.describe('a color on words in the box being typed in', () => {
       }
       throw new Error(`The box has no letter ${at}.`);
     }, at);
-    const chrome = await page.context().newCDPSession(page);
-    const data = { items: [{ mimeType: 'text/plain', data: words }], dragOperationsMask: 1 };
-    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await chrome.send('Input.dispatchDragEvent', { type, ...point, data });
+    const from = await page.evaluate(async (words) => {
+      const source = document.createElement('iframe');
+      source.id = 'dragged-from';
+      source.style.cssText = 'position: fixed; left: 0; top: 0; width: 80px; height: 40px; z-index: 99999; border: 0; background: #fff;';
+      source.srcdoc = '<body style="margin: 0"><div draggable="true" style="padding: 10px">words</div>';
+      await new Promise((loaded) => {
+        source.addEventListener('load', loaded);
+        document.body.append(source);
+      });
+      source.contentDocument!.querySelector('div')!.addEventListener('dragstart', (event) => {
+        event.dataTransfer!.setData('text/plain', words);
+        event.dataTransfer!.effectAllowed = 'copy';
+      });
+      return { x: 20, y: 20 };
+    }, words);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await page.mouse.up();
+    await page.locator('#dragged-from').evaluate((source) => source.remove());
   }
 
   // The draft takes words put in place of a selection as a change to all of it, and would wrongly do so here if it
