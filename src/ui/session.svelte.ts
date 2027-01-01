@@ -58,6 +58,7 @@ import type {
   Axis,
   Command,
   DocumentOptions,
+  DraftLink,
   FrameField,
   IdPrefix,
   Locks,
@@ -230,6 +231,8 @@ export class Session implements Workspace {
   #draftStyle = $state.raw<TextStyle | null>(null);
   /** The marks at the caret of the text box being typed in, or of the words selected in it, as the box last told them. */
   #draftMarks = $state.raw<TextMarks>({});
+  /** What the control for a web link on words shows, as the box being typed in last told it. `null` with no box open. */
+  #draftLink = $state.raw<DraftLink | null>(null);
   /** The formatting the next new text box starts with. */
   #textDefaults = $state.raw<TextStyle>({ ...DEFAULT_TEXT_STYLE });
   /** The fill and outline of the next shape or polygon drawn. */
@@ -1397,14 +1400,16 @@ export class Session implements Workspace {
     this.#selection = objectId ? [objectId] : [];
   }
 
-  showTextMarks(marks: TextMarks): void {
+  showTextMarks(marks: TextMarks, link: DraftLink): void {
     this.#draftMarks = marks;
+    this.#draftLink = link;
   }
 
   endEditing(): void {
     this.#editing = null;
     this.#draftStyle = null;
     this.#draftMarks = {};
+    this.#draftLink = null;
   }
 
   finishEditing(): void {
@@ -1523,6 +1528,48 @@ export class Session implements Workspace {
     const on = !hasMark(this.textMarks, mark);
     if (mark === 'underline') this.#do(edit.restyleText(this.page, this.#selection, { underline: on }, this.#measureText));
     else this.setTextStyle({ [mark]: on });
+  }
+
+  /**
+   * What the control for a web link on words shows: the link at the caret
+   * of the box being typed in, or on the words selected in it, and what can
+   * be done there. `null` with no box open: a link on words is given to
+   * words, and only an open box has words selected. The object fresh from
+   * the box at each change, so that a field is begun afresh for it.
+   */
+  get wordLink(): DraftLink | null {
+    return this.#draftLink;
+  }
+
+  /**
+   * Puts a web link on words of the box being typed in, from what was typed
+   * for one. What can be an address is the model's to say (`linkFrom`), as
+   * for an object's link, and which words it goes on is the box's.
+   *
+   * @returns why what was typed cannot be a web address, in words for the teacher, or `null` if it was taken
+   */
+  setWordLink(typed: string): string | null {
+    if (!this.#editing) return null;
+    const link = linkFrom(typed);
+    if (!link.ok) return link.why;
+    this.#editing.handle.link(link.address);
+    return null;
+  }
+
+  /** Takes the web link off words of the box being typed in: the words selected, or the whole link its caret is in. */
+  removeWordLink(): void {
+    this.#editing?.handle.link(null);
+  }
+
+  /** Opens the web link the control for one on words shows, while the lesson is prepared: the Open button beside it. */
+  openWordLink(): void {
+    const address = this.#draftLink?.link?.address;
+    if (address !== undefined) this.#open(address);
+  }
+
+  /** Gives the keyboard back to the box being typed in, after a field of its controls had it. */
+  returnToText(): void {
+    this.#editing?.handle.resume();
   }
 
   get #selectedText(): TextObject[] {

@@ -56,6 +56,8 @@ export class TextEditing {
       {
         restyle: (next) => box.restyle(lettersOwn(next)),
         format: (mark) => box.format(mark),
+        link: (address) => box.link(address),
+        resume: () => box.resume(),
         undo: () => box.undo(),
         redo: () => box.redo(),
         commit: () => {
@@ -74,7 +76,7 @@ export class TextEditing {
       null,
       style,
     );
-    const box = new TextBoxEditor(this.#view.surface, this.#view.ruler, look, begun, page.size[0], 0, (marks) => workspace.showTextMarks(marks));
+    const box = new TextBoxEditor(this.#view.surface, this.#view.ruler, look, begun, page.size[0], 0, (marks, link) => workspace.showTextMarks(marks, link));
     this.#box = box;
     box.focus();
   }
@@ -104,6 +106,8 @@ export class TextEditing {
       {
         restyle: (next) => box.restyle(lettersOwn(next)),
         format: (mark) => box.format(mark),
+        link: (address) => box.link(address),
+        resume: () => box.resume(),
         undo: () => box.undo(),
         redo: () => box.redo(),
         commit: () => {
@@ -128,7 +132,7 @@ export class TextEditing {
       { text: object.text, runs: markedOf(object), blank: { bold: object.bold, italic: object.italic } },
       page.size[0],
       rotationOf(object),
-      (marks) => workspace.showTextMarks(marks),
+      (marks, link) => workspace.showTextMarks(marks, link),
     );
     this.#box = box;
     box.focus(at);

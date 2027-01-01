@@ -443,6 +443,11 @@
    with words that are underlined besides is the one line, and in a blue that
    reads on a white page and on the pale colors a page is given, darker than
    the blue a browser gives a link. This is the one rule for how a link looks. */
+/* The words selected in a box that is typed in, while the keyboard is in a field that acts on them. */
+.op-text-editor::highlight(op-kept-selection) {
+  background: rgb(11 110 143 / 25%);
+}
+
 .op-run.is-link {
   color: #0b57d0;
   text-decoration-line: underline;

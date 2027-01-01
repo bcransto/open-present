@@ -5,6 +5,7 @@
   import { LARGEST_TEXT_SIZE, SMALLEST_TEXT_SIZE, TEXT_SIZE_STEP, hasMark, textSizeFrom } from '../model';
   import type { TextMark } from '../model';
   import { keepCaret, leaveOnEnter } from './fields';
+  import AddressField from './AddressField.svelte';
   import ColourPicker from './ColourPicker.svelte';
   import type { Session } from './session.svelte';
 
@@ -12,6 +13,7 @@
 
   const style = $derived(session.textStyle);
   const marks = $derived(session.textMarks);
+  const wordLink = $derived(session.wordLink);
 
   /** The marks that go on words, each with the button that puts it on: its name, the keys for it, and what the button shows. */
   const markButtons: Array<{ mark: TextMark; name: string; action: ShortcutAction; glyph: string; small?: string }> = [
@@ -103,6 +105,25 @@
       onpick={(color) => color && session.setTextStyle({ color })}
     />
   </div>
+
+  {#if wordLink}
+    <!-- For words, so only while a box is typed in. Begun afresh whenever the box says something else of the link there,
+         so that what was typed for one link, and what was said of it, is never left in the field for another. -->
+    {#key wordLink}
+      <AddressField
+        id="text-word-link"
+        label="Web link on words"
+        address={wordLink.link?.address ?? null}
+        disabled={!wordLink.canSet}
+        placeholder={wordLink.canSet ? 'example.com' : 'Select words to link'}
+        take={(typed) => session.setWordLink(typed)}
+        onopen={() => session.openWordLink()}
+        onremove={() => session.removeWordLink()}
+        canRemove={wordLink.canRemove}
+        onentered={() => session.returnToText()}
+      />
+    {/key}
+  {/if}
 </section>
 
 <style>

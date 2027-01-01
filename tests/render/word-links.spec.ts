@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import type { Lesson, TextObject, TextRun } from '../../src/format';
-import { writeLessonFile } from '../../src/format';
-import { fakeDisk } from './helpers/disk';
-import { counter, element, openLessonFile, selectedIds, sheet, teach, toolButton, viewport, wordsOf } from './helpers/page';
+import { readLessonFile, writeLessonFile } from '../../src/format';
+import { fakeDisk, readDiskFile, saveToDisk } from './helpers/disk';
+import { clickPage, clipboardKey, counter, editor, element, openLessonFile, selectedIds, sheet, teach, toolButton, undoButton, viewport, whenTapped, wordsOf } from './helpers/page';
 
 /**
  * Words inside a text box that are a web link: how they are drawn wherever
@@ -278,5 +278,332 @@ test.describe('a tap on linked words, while preparing', () => {
     expect(await selectedIds(page)).toEqual(['o1']);
     await expect(notice(page)).toHaveCount(0);
     expect(page.context().pages()).toHaveLength(1);
+  });
+});
+
+const MAC = process.platform === 'darwin';
+const textPanel = (page: Page): Locator => page.getByRole('region', { name: 'Text' });
+/** The field for the web address of the words selected in the box being typed in, and the two buttons beside it. */
+const wordAddress = (page: Page): Locator => textPanel(page).getByLabel('Web link on words');
+const removeLink = (page: Page): Locator => textPanel(page).getByRole('button', { name: 'Remove link' });
+const openWordLink = (page: Page): Locator => textPanel(page).getByRole('button', { name: 'Open' });
+const refusal = (page: Page): Locator => textPanel(page).locator('.refused');
+
+/** The words of a box as they are seen, in one line, each stretch drawn as a link in square brackets: `Read [this page] now`. */
+async function seen(box: Locator): Promise<string> {
+  return box.evaluate((box, color) => {
+    // One stretch for each element the words are drawn in, however many pieces the browser keeps its words in.
+    return [...box.childNodes]
+      .map((node) => {
+        const style = node instanceof Element ? getComputedStyle(node) : null;
+        return style?.color === color && style.textDecorationLine === 'underline' ? `[${node.textContent}]` : node.textContent;
+      })
+      .join('');
+  }, LINK_COLOR);
+}
+
+/** Opens a saved box to be typed in, with the caret at the end of its words. */
+async function reopen(page: Page, id: string): Promise<void> {
+  await wordsOf(element(page, id)).dblclick();
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.press(MAC ? 'Meta+ArrowDown' : 'Control+End');
+}
+
+/** Selects letters of the box being typed in with the keys, from one place in its words to another. The same place twice puts the caret there. */
+async function select(page: Page, from: number, to: number): Promise<void> {
+  await page.keyboard.press(MAC ? 'Meta+ArrowUp' : 'Control+Home');
+  for (let at = 0; at < from; at++) await page.keyboard.press('ArrowRight');
+  for (let at = from; at < to; at++) await page.keyboard.press('Shift+ArrowRight');
+}
+
+/** Types an address into the field for the words' link and presses Enter. */
+async function linkTo(page: Page, typed: string): Promise<void> {
+  await wordAddress(page).fill(typed);
+  await wordAddress(page).press('Enter');
+}
+
+/** Finishes the box being typed in. */
+async function finish(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(editor(page)).toHaveCount(0);
+}
+
+/** What the lesson file holds of each text box once saved: its words, the marks on them, and the link of the box itself. */
+async function kept(page: Page): Promise<Array<Pick<TextObject, 'text' | 'runs' | 'link'>>> {
+  await saveToDisk(page);
+  const { lesson } = readLessonFile((await readDiskFile(page, 'Links.op'))!);
+  return (lesson.pages[0]!.objects as TextObject[]).map(({ text, runs, link }) => ({ text, ...(runs ? { runs } : {}), ...(link === undefined ? {} : { link }) }));
+}
+
+/** What is selected in the page, as the browser holds it. */
+const selectedWords = (page: Page): Promise<string> => page.evaluate(() => String(window.getSelection()));
+
+test.describe('a web link on words in the box being typed in', () => {
+  // Every test begins in a lesson that has one box already, out of the way, so that it has a file to be saved to.
+  const other = text('o1', { text: 'Title' });
+  const read = (change: Partial<TextObject> = {}): TextObject => text('o2', change);
+
+  test('is put on the words selected by an address typed in the Text controls, which gives a bare one https:// and hands the keyboard back with the words still selected', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 14);
+    await linkTo(page, 'example.com/heat');
+    expect(await seen(editor(page))).toBe('Read [this page] now');
+    await expect(wordAddress(page)).toHaveValue(HEAT);
+    await expect(editor(page)).toBeFocused();
+    expect(await selectedWords(page)).toBe('this page');
+    // Nothing the browser could follow is put in a box that is typed in.
+    expect(await editor(page).locator('a, [href]').count()).toBe(0);
+    await finish(page);
+    expect(await seen(element(page, 'o2'))).toBe('Read [this page] now');
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 14)] }]);
+  });
+
+  test('is put on words of a new box too, and saved with it', async ({ page }) => {
+    await open(page, other);
+    await page.keyboard.press('t');
+    await clickPage(page, 150, 400);
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type('See here');
+    await select(page, 4, 8);
+    await linkTo(page, HEAT);
+    expect(await seen(editor(page))).toBe('See [here]');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'See here', runs: [link(4, 8)] }]);
+  });
+
+  test('has its address shown while the caret is inside it, and none at its very start, at its very end or in other words, where there is nothing to link', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    for (const [at, shown] of [[7, HEAT], [13, HEAT], [5, ''], [14, ''], [2, ''], [6, HEAT]] as const) {
+      await select(page, at, at);
+      await expect(wordAddress(page), String(at)).toHaveValue(shown);
+      if (shown === '') await expect(wordAddress(page), String(at)).toBeDisabled();
+      else await expect(wordAddress(page), String(at)).toBeEnabled();
+      await expect(removeLink(page), String(at)).toBeEnabled({ enabled: shown !== '' });
+    }
+    // Words selected within the one link show it. Words that reach outside it show none, and can be given one.
+    await select(page, 6, 9);
+    await expect(wordAddress(page)).toHaveValue(HEAT);
+    await select(page, 0, 9);
+    await expect(wordAddress(page)).toHaveValue('');
+    await expect(wordAddress(page)).toBeEnabled();
+  });
+
+  test('is changed as a whole by a new address typed while the caret is inside it', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await select(page, 8, 8);
+    await linkTo(page, LIGHT);
+    await expect(wordAddress(page)).toHaveValue(LIGHT);
+    expect(await seen(editor(page))).toBe('Read [this page] now');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 14, LIGHT)] }]);
+  });
+
+  test('is taken off as a whole by Remove link while the caret is inside it, and off the selected words alone while some are selected', async ({ page }) => {
+    await open(page, other, read({ runs: [link(0, 4, LIGHT), link(5, 14)] }));
+    await reopen(page, 'o2');
+    await select(page, 2, 2);
+    await removeLink(page).click();
+    // The button does not take the keyboard from the box.
+    await expect(editor(page)).toBeFocused();
+    expect(await seen(editor(page))).toBe('Read [this page] now');
+    await select(page, 9, 12);
+    await removeLink(page).click();
+    expect(await seen(editor(page))).toBe('Read [this] pa[ge] now');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 9), link(12, 14)] }]);
+  });
+
+  test('takes in what is typed inside it, and not what is typed at its very end or its very start', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await select(page, 9, 9);
+    await page.keyboard.type(' whole');
+    expect(await seen(editor(page))).toBe('Read [this whole page] now');
+    await select(page, 20, 20);
+    await page.keyboard.type('s');
+    expect(await seen(editor(page))).toBe('Read [this whole page]s now');
+    await select(page, 5, 5);
+    await page.keyboard.type('all ');
+    expect(await seen(editor(page))).toBe('Read all [this whole page]s now');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read all this whole pages now', runs: [link(9, 24)] }]);
+  });
+
+  test('takes in words pasted inside it, and not words pasted at its edge', async ({ context, page }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await page.evaluate(() => navigator.clipboard.writeText(' one'));
+    await select(page, 9, 9);
+    await clipboardKey(page, 'v');
+    expect(await seen(editor(page))).toBe('Read [this one page] now');
+    await select(page, 18, 18);
+    await clipboardKey(page, 'v');
+    expect(await seen(editor(page))).toBe('Read [this one page] one now');
+  });
+
+  test('goes on across a line started inside it, is shorter for letters deleted from it, and loses what is cut from across its edge', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await select(page, 9, 10);
+    await page.keyboard.press('Enter');
+    expect(await seen(editor(page))).toBe('Read [this\npage] now');
+    await select(page, 6, 8);
+    await page.keyboard.press('Backspace');
+    expect(await seen(editor(page))).toBe('Read [ts\npage] now');
+    // From inside the link to past its end.
+    await select(page, 10, 14);
+    await clipboardKey(page, 'x');
+    expect(await seen(editor(page))).toBe('Read [ts\npa]ow');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read ts\npaow', runs: [link(5, 10)] }]);
+  });
+
+  test('is a step of the box’s own Undo when it is put on, changed or taken off, and Redo puts each back', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    await linkTo(page, HEAT);
+    await select(page, 7, 7);
+    await linkTo(page, LIGHT);
+    await removeLink(page).click();
+    expect(await seen(editor(page))).toBe('Read this page now');
+    await page.keyboard.press('Meta+z');
+    expect(await seen(editor(page))).toBe('Read [this] page now');
+    await expect(wordAddress(page)).toHaveValue(LIGHT);
+    await page.keyboard.press('Meta+z');
+    await expect(wordAddress(page)).toHaveValue(HEAT);
+    await page.keyboard.press('Meta+z');
+    expect(await seen(editor(page))).toBe('Read this page now');
+    await page.keyboard.press('Shift+Meta+z');
+    await page.keyboard.press('Shift+Meta+z');
+    expect(await seen(editor(page))).toBe('Read [this] page now');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 9, LIGHT)] }]);
+    // Out of the box, the whole of what was done in it is one step of the lesson's.
+    await undoButton(page).click();
+    expect(await seen(element(page, 'o2'))).toBe('Read this page now');
+  });
+
+  test('is there when the box is left and opened again, and the saved file holds what the box showed', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 0, 4);
+    await linkTo(page, HEAT);
+    await select(page, 4, 9);
+    await linkTo(page, LIGHT);
+    await finish(page);
+    await reopen(page, 'o2');
+    expect(await seen(editor(page))).toBe('[Read][ this] page now');
+    await select(page, 2, 2);
+    await expect(wordAddress(page)).toHaveValue(HEAT);
+    await select(page, 6, 6);
+    await expect(wordAddress(page)).toHaveValue(LIGHT);
+    // Between two links that touch, the caret is in neither.
+    await select(page, 4, 4);
+    await expect(wordAddress(page)).toHaveValue('');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(0, 4), link(4, 9, LIGHT)] }]);
+  });
+
+  test('is not made of what cannot be a web address: the field says why, keeps what was typed to be put right, and the words are as they were', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    await linkTo(page, 'mailto:someone@example.com');
+    await expect(refusal(page)).toHaveText('Only a web address can be opened: one that starts with https:// or http://.');
+    await expect(wordAddress(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(wordAddress(page)).toHaveValue('mailto:someone@example.com');
+    expect(await seen(editor(page))).toBe('Read this page now');
+    await linkTo(page, HEAT);
+    await expect(refusal(page)).toHaveCount(0);
+    expect(await seen(editor(page))).toBe('Read [this] page now');
+  });
+
+  test('is kept when the address is typed and the page is clicked without Enter, which finishes the box', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    await wordAddress(page).fill(HEAT);
+    await clickPage(page, 400, 600);
+    await expect(editor(page)).toHaveCount(0);
+    expect(await seen(element(page, 'o2'))).toBe('Read [this] page now');
+  });
+
+  test('leaves Undo in its address field to the field: the keys there take back what was typed there, and nothing in the box', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await page.keyboard.type('!');
+    await select(page, 5, 9);
+    await wordAddress(page).click();
+    await page.keyboard.type('exam');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(wordAddress(page)).toHaveValue('');
+    await expect(editor(page)).toHaveText('Read this page now!');
+    // The words are still selected, though the keyboard is in the field: the address goes on them.
+    await linkTo(page, HEAT);
+    expect(await seen(editor(page))).toBe('Read [this] page now!');
+  });
+
+  test('has the words it will go on still shown as selected while the keyboard is in its address field, and not after', async ({ page }) => {
+    /** The words the box shows as selected while the keyboard is elsewhere, or `null` if it shows none. */
+    const keptShown = (): Promise<string | null> =>
+      page.evaluate(() => {
+        const [range] = [...(CSS.highlights.get('op-kept-selection') ?? [])];
+        return range ? String(range) : null;
+      });
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    expect(await keptShown()).toBeNull();
+    await wordAddress(page).click();
+    expect(await keptShown()).toBe('this');
+    expect(await editor(page).evaluate((box) => getComputedStyle(box, '::highlight(op-kept-selection)').backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    // Still those words once they are a link, which draws the box again.
+    await wordAddress(page).fill(HEAT);
+    await wordAddress(page).press('Tab');
+    expect(await seen(editor(page))).toBe('Read [this] page now');
+    expect(await keptShown()).toBe('this');
+    await editor(page).click();
+    expect(await keptShown()).toBeNull();
+    // A caret is not shown as anything.
+    await select(page, 2, 2);
+    await textPanel(page).getByLabel('Size').click();
+    expect(await keptShown()).toBeNull();
+    await finish(page);
+    expect(await keptShown()).toBeNull();
+  });
+
+  test('is opened in a new tab by the Open button beside it, and by no click on the words', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await expect(openWordLink(page)).toBeDisabled();
+    await tapWords(page, editor(page));
+    expect(page.context().pages()).toHaveLength(1);
+    await expect(openWordLink(page)).toBeEnabled();
+    const tab = await tabOpenedBy(page, () => openWordLink(page).click(), HEAT);
+    await expect(tab.getByText('A web page')).toBeVisible();
+    await expect(editor(page)).toHaveCount(1);
+  });
+
+  test('is apart from the link of the box itself: each has its own field, and a box that is selected and not open has only its own', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 9, LIGHT)] }));
+    await wordsOf(element(page, 'o2')).click();
+    expect(await selectedIds(page)).toEqual(['o2']);
+    await expect(wordAddress(page)).toHaveCount(0);
+    await whenTapped(page, 'Open a web link');
+    const boxAddress = page.getByRole('region', { name: 'Action' }).getByLabel('Web address');
+    await boxAddress.fill(HEAT);
+    await boxAddress.press('Enter');
+    expect(await seen(element(page, 'o2'))).toBe('Read [this] page now');
+    await reopen(page, 'o2');
+    await select(page, 7, 7);
+    await expect(wordAddress(page)).toHaveValue(LIGHT);
+    await expect(boxAddress).toHaveValue(HEAT);
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 9, LIGHT)], link: HEAT }]);
   });
 });

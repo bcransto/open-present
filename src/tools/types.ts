@@ -1,5 +1,5 @@
 import type { Page, TextMarks } from '../format';
-import type { Command, IdPrefix, InkTool, Locks, Paint, PenStyle, ShapeToDraw, TextMark, TextStyle } from '../model';
+import type { Command, DraftLink, IdPrefix, InkTool, Locks, Paint, PenStyle, ShapeToDraw, TextMark, TextStyle } from '../model';
 
 export type ToolId = 'select' | 'text' | 'shape' | 'pen' | 'highlighter' | 'eraser' | 'hand';
 
@@ -39,6 +39,10 @@ export interface EditingHandle {
   restyle(style: TextStyle): void;
   /** A mark pressed: put on the words selected in the box or taken off them, or with only a caret, set for what is typed next. */
   format(mark: TextMark): void;
+  /** A web link given for words of the box, or with `null` taken off them: the words selected in it, or the whole link its caret is in. */
+  link(address: string | null): void;
+  /** Gives the keyboard back to the box, after a field outside it had it. */
+  resume(): void;
   /** Takes back the last step of what was typed in the box since it was opened, if there is one. Nothing else in the lesson. */
   undo(): void;
   /** Puts back the step last taken back, if there is one. */
@@ -92,8 +96,12 @@ export interface Workspace {
    * @param style the formatting the box starts with
    */
   beginEditing(handle: EditingHandle, objectId: string | null, style: TextStyle): void;
-  /** Told by the box being typed in which marks the buttons for them should show: those at its caret, or of the words selected in it. */
-  showTextMarks(marks: TextMarks): void;
+  /**
+   * Told by the box being typed in which marks the buttons for them should
+   * show, those at its caret or of the words selected in it, and what the
+   * control for a web link on words should show there.
+   */
+  showTextMarks(marks: TextMarks, link: DraftLink): void;
   /** Called by the handle once its box has been saved or discarded. */
   endEditing(): void;
   /**

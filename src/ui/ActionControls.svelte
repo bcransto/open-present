@@ -3,7 +3,7 @@
   import type { Jump } from '../format';
   import { canHaveTapAction, isClassInk, objectKind, objectName, stackOf, tapActionOf, tapTargets } from '../model';
   import type { TapKind } from '../model';
-  import { leaveOnEnter } from './fields';
+  import AddressField from './AddressField.svelte';
   import KindIcon from './KindIcon.svelte';
   import type { Session } from './session.svelte';
 
@@ -46,8 +46,6 @@
    * It is let go when another object is selected.
    */
   let pending = $state.raw<{ id: string; kind: 'toggle' | 'link'; over: TapKind | null } | null>(null);
-  /** Why what was last typed for an address was refused, for the object it was typed for. */
-  let refused = $state.raw<{ id: string; why: string } | null>(null);
 
   // What the panel shows for the one selected object. An object that changes
   // is replaced by a fresh copy, so this is worked out again when it does.
@@ -92,7 +90,6 @@
       // Every page but the one the object is on, where a jump would go nowhere.
       pages: pages.map((page, index) => ({ id: page.id, number: index + 1 })).filter((page) => page.id !== session.page.id),
       link: action?.kind === 'link' ? action.address : null,
-      refused: refused?.id === selected.id ? refused.why : null,
     };
   });
 
@@ -100,7 +97,6 @@
   function kindChosen(kind: string): void {
     if (!view) return;
     pending = null;
-    refused = null;
     if (kind === 'nothing') session.clearTapAction();
     else if (kind === 'jump') session.setJump({ to: 'next' });
     else if ((kind === 'toggle' || kind === 'link') && kind !== view.kind) pending = { id: view.id, kind, over: view.kind === 'nothing' ? null : view.kind };
@@ -111,15 +107,11 @@
     session.setJump(jump);
   }
 
-  /** Takes what was typed for an address, or says why it cannot be one and leaves it in the box to be put right. */
-  function addressTyped(event: Event & { currentTarget: HTMLInputElement }): void {
-    if (!view) return;
-    const why = session.setLink(event.currentTarget.value);
-    refused = why === null ? null : { id: view.id, why };
-    if (why !== null) return;
-    pending = null;
-    // What is kept may be more than was typed: a bare address is given https://.
-    event.currentTarget.value = session.onlySelected?.link ?? '';
+  /** Takes what was typed for an address, or says why it cannot be one. */
+  function addressTyped(typed: string): string | null {
+    const why = session.setLink(typed);
+    if (why === null) pending = null;
+    return why;
   }
 
   function targetTicked(id: string, included: boolean): void {
@@ -139,15 +131,14 @@
     return () => session.highlight(null);
   });
 
-  // What was chosen and not finished, and what was said of an address, are
-  // of one object. They are let go when another is selected, and only then:
-  // the panel is worked out afresh at every change, with the same object.
+  // What was chosen and not finished is of one object. It is let go when
+  // another is selected, and only then: the panel is worked out afresh at
+  // every change, with the same object.
   const selectedId = $derived(session.onlySelected?.id ?? null);
   $effect(() => {
     void selectedId;
     return () => {
       pending = null;
-      refused = null;
     };
   });
 </script>
@@ -226,32 +217,10 @@
           <p class="hint">The page it went to is gone, so a tap does nothing. Choose another.</p>
         {/if}
       {:else if view.kind === 'link'}
-        <div class="address">
-          <div class="choice">
-            <label for="action-address">Web address</label>
-            <!-- Keyed by the object, so that what was typed for one is never left in the box for another. -->
-            {#key view.id}
-              <input
-                id="action-address"
-                type="text"
-                inputmode="url"
-                autocapitalize="off"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="example.com"
-                value={view.link ?? ''}
-                aria-invalid={view.refused !== null}
-                aria-describedby={view.refused === null ? undefined : 'action-address-refused'}
-                onchange={addressTyped}
-                onkeydown={leaveOnEnter}
-              />
-            {/key}
-          </div>
-          <button type="button" disabled={view.link === null} title="Open the web address in a new tab" onclick={() => session.openLink()}>Open</button>
-        </div>
-        {#if view.refused !== null}
-          <p id="action-address-refused" class="refused" aria-live="polite">{view.refused}</p>
-        {/if}
+        <!-- Keyed by the object, so that what was typed for one, and what was said of it, is never left in the field for another. -->
+        {#key view.id}
+          <AddressField id="action-address" label="Web address" address={view.link} take={addressTyped} onopen={() => session.openLink()} />
+        {/key}
       {/if}
     {/if}
   </section>
@@ -284,11 +253,6 @@
     font-size: 0.8125rem;
   }
 
-  .refused {
-    font-size: 0.8125rem;
-    color: #a4262c;
-  }
-
   .choice {
     display: grid;
     gap: 4px;
@@ -297,52 +261,16 @@
     color: var(--text-muted);
   }
 
-  .address {
-    display: flex;
-    align-items: end;
-    gap: 6px;
-  }
-
-  .address .choice {
-    flex: 1;
-  }
-
-  select,
-  input[type='text'],
-  button {
+  select {
+    width: 100%;
+    min-width: 0;
     height: 30px;
+    padding: 0 8px;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: #fff;
     color: var(--text);
     font: inherit;
-  }
-
-  select,
-  input[type='text'] {
-    width: 100%;
-    min-width: 0;
-    padding: 0 8px;
-  }
-
-  input[type='text'] {
-    user-select: text;
-  }
-
-  button {
-    flex: none;
-    padding: 0 10px;
-    cursor: pointer;
-  }
-
-  button:hover:not(:disabled) {
-    background: var(--chrome-hover);
-  }
-
-  button:disabled {
-    background: none;
-    color: var(--text-disabled);
-    cursor: default;
   }
 
   ul {
@@ -387,7 +315,6 @@
   }
 
   select:focus-visible,
-  button:focus-visible,
   input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
