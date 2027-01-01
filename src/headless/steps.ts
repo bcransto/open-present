@@ -32,6 +32,7 @@ import {
   isBlank,
   eraserRefused,
   TEXT_MARKS,
+  colorsIn,
   hasMark,
   isClassInk,
   isLocked,
@@ -1301,6 +1302,12 @@ export interface LessonDescription {
        */
       wordLinks: Array<{ words: string; opens: string }>;
       /**
+       * The words of a text box that have a color of their own, in order: the words of each stretch, and its
+       * color as the file holds it. Its other words are the color of the box, but for linked words with none
+       * of their own, which are drawn as a link is. Empty for a box with none, and for every other kind.
+       */
+      wordColors: Array<{ words: string; color: string }>;
+      /**
        * The rectangle it covers where it was prepared, in points: the upright
        * rectangle around it as it is drawn, turned if it is. `null` for a kind from a newer version.
        */
@@ -1348,6 +1355,7 @@ export function describeLesson(lesson: Lesson, measureText: TextMeasurer): Lesso
         cropped: cropOf(object),
         marksOnWords: isTextObject(object) ? TEXT_MARKS.filter((mark) => runsOf(object).some((run) => hasMark(run, mark))) : [],
         wordLinks: isTextObject(object) ? linksIn(runsOf(object)).map((link) => ({ words: object.text.slice(link.start, link.end), opens: link.address })) : [],
+        wordColors: isTextObject(object) ? colorsIn(runsOf(object)).map((each) => ({ words: object.text.slice(each.start, each.end), color: each.color })) : [],
         box: boundsOf(object, page, measureText),
       })),
     })),

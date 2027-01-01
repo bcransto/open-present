@@ -197,6 +197,23 @@ describe('a step for each thing a person can do in the app', () => {
     expect(objects(context).map((each) => each.id)).toEqual(['o1', 'o2']);
   });
 
+  it('says in a description which words of a text box have a color of their own, and moves the colors with a change of the words', () => {
+    const context = built();
+    // A step colors no words: the lesson is given them as a file may hold them.
+    context.doc.execute(updateObject('p1', 'o1', { text: 'Read this page now', runs: [{ start: 5, end: 9, bold: true, color: '#c0392b' }, { start: 9, end: 14, color: '#c0392b' }, { start: 15, end: 18, link: 'https://example.com/heat', color: '#1e7b34' }] }));
+    const colorsOf = () => describeLesson(context.doc.lesson, measureText).pages[0]!.objects.find((each) => each.id === 'o1')!.wordColors;
+    // Nothing is listed for a box with none, or for what is no text box.
+    expect(describeLesson(context.doc.lesson, measureText).pages[0]!.objects.filter((each) => each.id !== 'o1').map((each) => each.wordColors)).toEqual([[], []]);
+    // One entry for each color, with its words, though bold parts the first in two.
+    expect(colorsOf()).toEqual([{ words: 'this page', color: '#c0392b' }, { words: 'now', color: '#1e7b34' }]);
+    // Words typed after colored ones take their color, and the others keep theirs.
+    runSteps(context, [{ do: 'editText', id: 'o1', words: 'Read this pages now' }]);
+    expect(colorsOf()).toEqual([{ words: 'this pages', color: '#c0392b' }, { words: 'now', color: '#1e7b34' }]);
+    // A color given to the whole box is the box's, and no word has one.
+    runSteps(context, [{ do: 'restyleText', ids: ['o1'], style: { color: '#1e7b34' } }]);
+    expect(colorsOf()).toEqual([]);
+  });
+
   it('moves the web links on words with a change of the words, by the rule typing goes by, and a description says which words open what', () => {
     const context = built();
     const heat = 'https://example.com/heat';
@@ -1409,6 +1426,7 @@ describe('saying what is in a lesson', () => {
       cropped: null,
       marksOnWords: [],
       wordLinks: [],
+      wordColors: [],
       box: { left: 100, top: 320, width: 110, height: 34 },
     });
     expect(first.o6).toMatchObject({ name: 'The answer is 42 joules', startsHidden: true });

@@ -2666,8 +2666,9 @@ It offers seven tools:
 - **list_lessons**: the lessons in the folder, each with an id and the name of its file. In Drive,
   two can have one name, each with its own id.
 - **describe_lesson**: what `describe` prints: every page, and every object with its id and box,
-  and for a text box the marks some of its words have (`marksOnWords`) and the web links on its
-  words, each with its words and its address (`wordLinks`); and the lesson's revision.
+  and for a text box the marks some of its words have (`marksOnWords`), the web links on its
+  words, each with its words and its address (`wordLinks`), and the words that have a color of
+  their own, each with its words and its color (`wordColors`); and the lesson's revision.
 - **draw_pages**: pictures of pages, with the choices `draw` has: `mode`, `tapped`, `cover`, and
   `width` or `area`, and `density`. Each picture comes after a line that says how it was drawn.
   Taps that go to a page are followed: a line says which page they end on, and with `pages` left
