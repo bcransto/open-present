@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeBetween, colorOf, colored, editKindOf, followed, linkControlOf, linkOf, linked, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
+import { changeBetween, colorControlOf, colorOf, colored, editKindOf, followed, linkControlOf, linkOf, linked, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
 import { TEXT_MARKS, hasMark, piecesOf, runsIn } from '../../../src/model/runs';
 import type { TextRun } from '../../../src/format';
 import type { EditKind, TextDraft } from '../../../src/model/text-draft';
@@ -500,6 +500,11 @@ describe('a color on the words of a draft', () => {
     expect([shown(3, 7), shown(11, 13), shown(11, 15), shown(0, 15)]).toEqual([null, null, null, null]);
     // A caret: after a red letter what is typed is red, before one it is the color of the box, and inside a link with no color it is drawn as the link is.
     expect([shown(10, 10), shown(5, 5), shown(0, 0), shown(12, 12), shown(14, 14)]).toEqual([RED, INK, INK, null, GREEN]);
+    // And whether it is because the words are of more than one color that there is none to show: not so for a link alone, or a caret.
+    const mixed = (from: number, to: number): boolean => colorControlOf(selected(draft, from, to), INK).mixed;
+    expect([mixed(3, 7), mixed(11, 15), mixed(0, 15), mixed(7, 3)]).toEqual([true, true, true, true]);
+    expect([mixed(11, 13), mixed(5, 10), mixed(12, 12), mixed(5, 5)]).toEqual([false, false, false, false]);
+    expect(colorControlOf(selected(draft, 5, 10), INK)).toEqual({ color: RED, mixed: false });
     // Inside a link it is still drawn as the link is, whatever mark is set for what is typed next there.
     expect(colorOf(marked(caretAt(draft, 12), 'bold'), INK)).toBeNull();
     // What was picked for the caret is shown at once, and in an empty box the color it was begun with.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TextMarks, TextRun } from '../../../src/format';
-import { TEXT_MARKS, colorAt, colorDrawn, colorsIn, hasMark, isMarkedOver, linkAt, linksIn, marksAt, marksPending, marksToggled, marksTyped, piecesOf, runsColored, runsIn, runsLinked, runsOf, runsMarked, runsReplaced, runsSettled, runsToggled, runsWith, sameRuns } from '../../../src/model/runs';
+import { TEXT_MARKS, colorAt, colorsMixed, colorDrawn, colorsIn, hasMark, isMarkedOver, linkAt, linksIn, marksAt, marksPending, marksToggled, marksTyped, piecesOf, runsColored, runsIn, runsLinked, runsOf, runsMarked, runsReplaced, runsSettled, runsToggled, runsWith, sameRuns } from '../../../src/model/runs';
 import type { TextMark } from '../../../src/model/runs';
 import { numbersFrom } from '../../helpers/numbers';
 
@@ -537,6 +537,15 @@ describe('the color that the control for it shows', () => {
     expect(colorAt([color(0, 2, '#1C2530')], 0, 4, INK)).toBe('#1C2530');
     expect(colorAt([color(2, 4, '#1C2530')], 0, 4, INK)).toBe(INK);
     expect(colorAt(runs, 0, 4, RED)).toBe(RED);
+  });
+
+  it('is said to be mixed over letters drawn in more than one color, where words drawn as a link is are one color and not the color of any other', () => {
+    const mixed = (start: number, end: number): boolean => colorsMixed(runs, start, end, INK);
+    expect([mixed(0, 4), mixed(14, 18), mixed(5, 9), mixed(10, 14), mixed(7, 7), mixed(3, 3)]).toEqual([false, false, false, false, false, false]);
+    expect([mixed(2, 5), mixed(4, 6), mixed(8, 11), mixed(0, 18)]).toEqual([true, true, true, true]);
+    // The color of the box written on a letter is the color of a letter with none, whatever its capitals.
+    expect(colorsMixed([color(0, 2, '#1C2530')], 0, 4, INK)).toBe(false);
+    expect(colorsMixed([color(0, 2, INK)], 0, 4, RED)).toBe(true);
   });
 
   it('are listed in order, each stretch of one color once with how far it reaches, whatever other marks part its words', () => {

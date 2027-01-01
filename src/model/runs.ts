@@ -320,6 +320,24 @@ export function colorDrawn(marks: TextMarks, boxColor: string): string | null {
  */
 export function colorAt(runs: readonly TextRun[], start: number, end: number, boxColor: string): string | null {
   if (end <= start) return colorDrawn(marksTyped(runs, start, start), boxColor);
+  const drawn = colorsDrawn(runs, start, end, boxColor);
+  return drawn.every((color) => isDrawnAlike(color, drawn[0]!)) ? drawn[0]! : null;
+}
+
+/**
+ * True if the letters from `start` to `end`, in a box of a color, are
+ * drawn in more than one color: what the control for a color says of
+ * words it can show no one color for. Words drawn as a link is are one
+ * color among themselves, and are mixed with any others. Over no letters,
+ * never.
+ */
+export function colorsMixed(runs: readonly TextRun[], start: number, end: number, boxColor: string): boolean {
+  const drawn = colorsDrawn(runs, start, end, boxColor);
+  return drawn.some((color) => !isDrawnAlike(color, drawn[0]!));
+}
+
+/** The color each stretch of the letters from `start` to `end` is drawn in, in order, as `colorDrawn` says it: with `null` for a link's. None over no letters. */
+function colorsDrawn(runs: readonly TextRun[], start: number, end: number, boxColor: string): Array<string | null> {
   const drawn: Array<string | null> = [];
   let reached = start;
   for (const run of runs) {
@@ -331,8 +349,12 @@ export function colorAt(runs: readonly TextRun[], start: number, end: number, bo
     reached = to;
   }
   if (reached < end) drawn.push(boxColor);
-  const first = drawn[0]!;
-  return drawn.every((color) => color !== null && first !== null && isSameColor(color, first)) ? first : null;
+  return drawn;
+}
+
+/** True if two colors, each as `colorDrawn` says one, are the same to look at. */
+function isDrawnAlike(one: string | null, other: string | null): boolean {
+  return one === null || other === null ? one === other : isSameColor(one, other);
 }
 
 /** A stretch of the words that has one color of its own throughout. */

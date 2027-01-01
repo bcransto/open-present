@@ -1,5 +1,5 @@
 import type { TextMarks, TextRun } from '../format';
-import { colorAt, colorDrawn, linkAt, marksAt, marksPending, marksToggled, marksTyped, runsColored, runsLinked, runsReplaced, runsToggled, sameRuns } from './runs';
+import { colorAt, colorDrawn, colorsMixed, linkAt, marksAt, marksPending, marksToggled, marksTyped, runsColored, runsLinked, runsReplaced, runsToggled, sameRuns } from './runs';
 import type { LinkAt, TextMark } from './runs';
 
 /**
@@ -267,6 +267,18 @@ export function colorOf(draft: TextDraft, boxColor: string): string | null {
   if (to > from) return colorAt(draft.runs, from, to, boxColor);
   // What is typed is in the link its place is in, whatever is set for it: `runsReplaced` says so, and this says it after it.
   return colorDrawn({ ...(draft.typing ?? marksTypedAt(draft, from)), link: linkOf(draft)?.address }, boxColor);
+}
+
+/** What the control for a color shows for a draft. */
+export interface DraftColor {
+  /** The one color, as `colorOf` says it. */
+  readonly color: string | null;
+  /** True if there is none to show because the words selected are drawn in more than one. */
+  readonly mixed: boolean;
+}
+
+export function colorControlOf(draft: TextDraft, boxColor: string): DraftColor {
+  return { color: colorOf(draft, boxColor), mixed: colorsMixed(draft.runs, ...spanOf(draft), boxColor) };
 }
 
 /**
