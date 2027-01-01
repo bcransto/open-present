@@ -751,6 +751,42 @@ test.describe('a web link on words in the box being typed in', () => {
     expect(errors).toEqual([]);
   });
 
+  test('is put on words that reached the box with no word to the app, and keeps those words', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    // Changed as a script or something added to the browser changes it: the app is not told.
+    await editor(page).evaluate((box) => {
+      box.firstChild!.textContent = 'Read THAT page now';
+      getSelection()!.setBaseAndExtent(box.firstChild!, 5, box.firstChild!, 9);
+    });
+    await linkTo(page, HEAT);
+    expect(await seen(editor(page))).toBe('Read [THAT] page now');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read THAT page now', runs: [link(5, 9)] }]);
+  });
+
+  test('is left as it is by Remove link while a keyboard is part-way through composing a character in it, and the box is not drawn again under that keyboard', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await select(page, 7, 7);
+    await expect(removeLink(page)).toBeEnabled();
+    const chrome = await page.context().newCDPSession(page);
+    await editor(page).evaluate((box) => {
+      (window as unknown as { __drawn: number }).__drawn = 0;
+      new MutationObserver((changes) => {
+        if (changes.some((change) => change.type === 'childList')) (window as unknown as { __drawn: number }).__drawn += 1;
+      }).observe(box, { childList: true });
+    });
+    await chrome.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 });
+    await removeLink(page).click();
+    expect(await page.evaluate(() => (window as unknown as { __drawn: number }).__drawn)).toBe(0);
+    await chrome.send('Input.insertText', { text: '漢' });
+    expect(await seen(editor(page))).toBe('Read [th漢is page] now');
+    // Once the character is committed, the button does its work.
+    await removeLink(page).click();
+    expect(await seen(editor(page))).toBe('Read th漢is page now');
+  });
+
   test('is opened in a new tab by the Open button beside it, and by no click on the words', async ({ page }) => {
     await open(page, other, read({ runs: [link(5, 14)] }));
     await reopen(page, 'o2');
