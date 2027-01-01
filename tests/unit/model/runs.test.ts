@@ -415,6 +415,52 @@ describe('a web link on some of the words', () => {
   });
 });
 
+const RED = '#c0392b';
+const GREEN = '#1e7b34';
+const color = (start: number, end: number, value = RED): TextRun => ({ start, end, color: value });
+
+describe('a color on some of the words', () => {
+  it('is a mark of its stretch, written after its link and before any mark this version does not know', () => {
+    const given = [{ start: 0, end: 4, later: 1, color: RED, link: HEAT, shift: 'sub', underline: true, italic: true, bold: true }];
+    expect(JSON.stringify(runsIn('Heat rises', given))).toBe(`[{"start":0,"end":4,"bold":true,"italic":true,"underline":true,"shift":"sub","link":"${HEAT}","color":"${RED}","later":1}]`);
+  });
+
+  it('is kept as it is written, capitals and a see-through part with it, as the color of a box is', () => {
+    expect(runsIn('Heat rises', [color(0, 4, '#C0392B'), color(5, 10, '#ffe60080')])).toEqual([color(0, 4, '#C0392B'), color(5, 10, '#ffe60080')]);
+  });
+
+  it('is read as not given when it is no color a box could have: a lesson with one is refused before it is read, and nothing else draws one', () => {
+    for (const bad of ['red', '#fff', 'c0392b', '', 7, false, null, { is: RED }]) {
+      expect(runsIn('Heat rises', [{ start: 0, end: 4, color: bad }]), String(bad)).toEqual([]);
+      expect(runsIn('Heat rises', [{ start: 0, end: 4, bold: true, color: bad }]), String(bad)).toEqual([bold(0, 4)]);
+    }
+  });
+
+  it('is one stretch with a neighbour only when the color is written the very same, and every other mark with it', () => {
+    expect(runsIn('Heat rises', [color(0, 2), color(2, 4)])).toEqual([color(0, 4)]);
+    expect(runsIn('Heat rises', [color(0, 2), color(2, 4, GREEN)])).toEqual([color(0, 2), color(2, 4, GREEN)]);
+    expect(runsIn('Heat rises', [color(0, 2), { start: 2, end: 4, bold: true, color: RED }])).toEqual([color(0, 2), { start: 2, end: 4, bold: true, color: RED }]);
+    expect(runsIn('Heat rises', [color(0, 2), bold(2, 4)])).toEqual([color(0, 2), bold(2, 4)]);
+  });
+
+  it('is laid over the color before it where two stretches lie over one another, as any mark is', () => {
+    expect(runsIn('Heat rises', [color(0, 6), color(4, 10, GREEN)])).toEqual([color(0, 4), color(4, 10, GREEN)]);
+  });
+
+  it('moves with its words, and goes on in what is typed after its last letter or put in place of its letters: the rule of every mark but a link', () => {
+    const runs = [color(5, 10)];
+    expect(runsReplaced(runs, 0, 0, 2)).toEqual([color(7, 12)]);
+    expect(runsReplaced(runs, 10, 10, 3)).toEqual([color(5, 13)]);
+    expect(runsReplaced(runs, 7, 7, 3)).toEqual([color(5, 13)]);
+    // At its very start the letter before is what a new letter goes by, and that one has no color.
+    expect(runsReplaced(runs, 5, 5, 3)).toEqual([color(8, 13)]);
+    expect(runsReplaced(runs, 5, 8, 1)).toEqual([color(5, 8)]);
+    expect(runsReplaced(runs, 4, 10, 0)).toEqual([]);
+    expect(marksTyped(runs, 10, 10)).toEqual({ color: RED });
+    expect(marksPending({ bold: true, link: HEAT, color: RED })).toEqual({ bold: true, color: RED });
+  });
+});
+
 /** A mark for each letter: the plain way of keeping them, which the stretches are checked against. */
 type Letters = TextMarks[];
 

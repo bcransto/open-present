@@ -1,3 +1,4 @@
+import { isHexColor } from './color';
 import { isFields } from './fields';
 import type { Fields } from './fields';
 import { isWebAddress } from './link';
@@ -15,7 +16,6 @@ export type Validation<T> = { ok: true; value: T } | { ok: false; issues: Issue[
 
 type Report = (path: string, message: string) => void;
 
-const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
 const ASSET_PATH = /^assets\/[\w.-]+$/;
 
 /** True if the value is the path of a file kept inside a lesson file: straight inside `assets/`, and nowhere else. */
@@ -68,7 +68,7 @@ function wantOneOf(o: Fields, key: string, path: string, report: Report, allowed
 function wantColor(o: Fields, key: string, path: string, report: Report, nullable = false): void {
   const value = o[key];
   if (nullable && value === null) return;
-  if (typeof value !== 'string' || !HEX_COLOR.test(value)) {
+  if (!isHexColor(value)) {
     report(at(path, key), `must be a hex color such as #1c2530${nullable ? ', or null' : ''}`);
   }
 }
@@ -148,7 +148,7 @@ function checkLink(value: unknown, path: string, report: Report): void {
 /**
  * The marks on the words of a text box. Each stretch has to be made as one
  * is: a whole number for where it starts and where it ends, and each mark
- * it gives of the sort that mark is, a link among them. How the stretches lie is not looked at
+ * it gives of the sort that mark is, a link and a color among them. How the stretches lie is not looked at
  * here. Out of order, over one another, empty or past the end of the words,
  * they are read by one rule, `runsIn` in `src/model/runs.ts`, and a file
  * that holds them so is still a lesson.
@@ -163,6 +163,7 @@ function checkRuns(value: unknown, path: string, report: Report): void {
     for (const mark of ['bold', 'italic', 'underline']) if (run[mark] !== undefined) wantBoolean(run, mark, where, report);
     if (run.shift !== undefined) wantOneOf(run, 'shift', where, report, TEXT_SHIFTS);
     if (run.link !== undefined) checkLink(run.link, at(where, 'link'), report);
+    if (run.color !== undefined) wantColor(run, 'color', where, report);
   });
 }
 

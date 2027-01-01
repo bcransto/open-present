@@ -592,6 +592,27 @@ describe('the marks on the words of a text box', () => {
     expect(onObject.ok ? [] : onObject.issues.map((issue) => issue.message)).toEqual(['must be a web address that starts with https:// or http://']);
   });
 
+  it('may hold a color on a stretch, written as the box writes its own: with capitals or small letters, and see-through or not', () => {
+    expect(paths([{ start: 0, end: 4, color: '#c0392b' }])).toEqual([]);
+    expect(paths([{ start: 0, end: 4, bold: true, link: 'https://example.com/', color: '#C0392B' }, { start: 4, end: 10, color: '#ffe60080' }])).toEqual([]);
+  });
+
+  it.each([
+    ['a named color', 'red'],
+    ['three digits', '#fff'],
+    ['no #', 'c0392b'],
+    ['nothing', ''],
+    ['not text', 7],
+    ['false', false],
+    ['null', null],
+  ])('are refused with a color on a stretch that is %s, in the words the color of a box is refused in', (_what, color) => {
+    const result = validateObject(text([{ start: 0, end: 4, bold: true }, { start: 5, end: 10, color }]));
+    expect(result.ok ? [] : result.issues).toEqual([{ path: 'runs[1].color', message: 'must be a hex color such as #1c2530' }]);
+    // The very words, and the very rule, that the box's own color is refused by.
+    const onBox = validateObject({ ...text(undefined), color });
+    expect(onBox.ok ? [] : onBox.issues).toEqual([{ path: 'color', message: 'must be a hex color such as #1c2530' }]);
+  });
+
   it('are not for a shape, whose label is not marked: there the field is one not known, and kept', () => {
     const shape = { id: 'o2', type: 'shape', shape: 'rect', layer: 'middle', z: 1, x: 0, y: 0, width: 10, height: 10, fill: null, stroke: '#000000', strokeWidth: 1, label: 'Heat', runs: 'anything' };
     expect(validateObject(shape)).toMatchObject({ ok: true });

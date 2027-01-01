@@ -1,13 +1,14 @@
-import { isFields, isWebAddress } from '../format';
+import { isFields, isHexColor, isWebAddress } from '../format';
 import type { TextMarks, TextObject, TextRun } from '../format';
 
 /**
  * The marks on words inside a text box: which stretches of them are bold,
- * italic, underlined, or set below or above the line, and which are a web
- * link. Every rule about those stretches is here, and nothing else works
- * out where one starts or ends: how they are read from a file, how they
- * follow the words when the words change, how a mark is turned on or off
- * over some of them, and what marks a place in the words has.
+ * italic, underlined, or set below or above the line, which are a web
+ * link, and which have a color of their own. Every rule about those
+ * stretches is here, and nothing else works out where one starts or ends:
+ * how they are read from a file, how they follow the words when the words
+ * change, how a mark is turned on or off over some of them, and what marks
+ * a place in the words has.
  *
  * A link is a mark like the others in all but one thing, which is said in
  * `linkAt`: new letters are in a link only when they are put inside one,
@@ -25,7 +26,7 @@ import type { TextMarks, TextObject, TextRun } from '../format';
 export const TEXT_MARKS = ['bold', 'italic', 'underline', 'sub', 'super'] as const;
 export type TextMark = (typeof TEXT_MARKS)[number];
 
-/** The marks that are there or not, in the order they are written. `shift` follows them, then `link`, and then any this build does not know. */
+/** The marks that are there or not, in the order they are written. `shift` follows them, then `link`, then `color`, and then any this build does not know. */
 const ON_OR_OFF = ['bold', 'italic', 'underline'] as const;
 
 const isShift = (mark: TextMark): mark is 'sub' | 'super' => mark === 'sub' || mark === 'super';
@@ -35,15 +36,17 @@ const isShift = (mark: TextMark): mark is 'sub' | 'super' => mark === 'sub' || m
  * known ones come first, in one order, so that what is written does not
  * depend on how it was arrived at. A link that is no web address is a link
  * that is not there: a lesson with one is refused before it comes here, and
- * whatever else might bring one is not drawn as a link, nor opened.
+ * whatever else might bring one is not drawn as a link, nor opened. A color
+ * that is none a box could have is likewise not there, and is never drawn.
  */
 function kept(marks: TextMarks): TextMarks {
-  const { bold, italic, underline, shift, link, ...later } = marks;
+  const { bold, italic, underline, shift, link, color, ...later } = marks;
   const known = { bold, italic, underline };
   return {
     ...Object.fromEntries(ON_OR_OFF.flatMap((mark) => (known[mark] === true ? [[mark, true]] : []))),
     ...(shift === undefined ? {} : { shift }),
     ...(isWebAddress(link) ? { link } : {}),
+    ...(isHexColor(color) ? { color } : {}),
     ...Object.fromEntries(Object.entries(later).filter(([, value]) => value !== undefined)),
   };
 }
@@ -89,7 +92,8 @@ function joined(pieces: readonly TextRun[]): TextRun[] {
  *   anything that is not a stretch at all.
  * - A mark given as `false` is a mark not given. That is so of the marks
  *   this build knows: what a key it does not know is given as, is kept.
- * - A link that is not a web address is a link not given.
+ * - A link that is not a web address is a link not given, and a color
+ *   that is none a box could have is a color not given.
  * - An end that is between the two halves of a character is moved to after
  *   the character.
  * - A letter under several stretches has the marks of all of them, each

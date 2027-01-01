@@ -163,6 +163,13 @@ export interface TextMarks {
    * different addresses are two stretches, never one.
    */
   link?: string;
+  /**
+   * The color these words are drawn in, where it is not the box's: written
+   * as the box's own `color` is, held to what that may be (`isHexColor`),
+   * and refused like it when a lesson is opened. On words that are a link
+   * it is drawn in place of the color of a link.
+   */
+  color?: string;
   [later: string]: unknown;
 }
 
@@ -200,9 +207,10 @@ export interface TextObject extends ObjectBase {
   color: string;
   /**
    * The marks on words inside the box: which of them are bold, italic,
-   * underlined, or set below or above the line. Absent when no word is
-   * marked. A letter is bold if the box is or its stretch is, and italic
-   * likewise.
+   * underlined, or set below or above the line, which are a web link, and
+   * which have a color of their own. Absent when no word is marked. A
+   * letter is bold if the box is or its stretch is, and italic likewise,
+   * and it is the color its stretch gives it, or else the box's.
    *
    * The app writes them in one form: in order, none over another, none
    * empty, none with no mark, neighbours with the same marks made one, and

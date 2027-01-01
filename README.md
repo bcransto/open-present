@@ -1500,6 +1500,23 @@ and open different addresses stay two entries. This too was added to version 2 w
 version. A copy of the app from before it takes `link` on an entry for a mark it does not know:
 it keeps it with its letters, draws the words as if they had none, and a tap there does nothing.
 
+An entry may also carry `color`, the color those words are drawn in where it is not the box's:
+
+```json
+{ "start": 4, "end": 9, "color": "#c0392b" }
+```
+
+It is written as the box's own `color` is and held to the same rule, `isHexColor` in
+[`src/format/color.ts`](src/format/color.ts): `#` and six hex digits, or eight. A lesson with one
+that is not is refused when it is opened, in the words the color of a box is refused in. It is a
+mark like the others and is written after `link`, so the keys of an entry are always in this
+order: `start`, `end`, `bold`, `italic`, `underline`, `shift`, `link`, `color`, and then any this
+version does not know. Entries that touch are made one only when their colors are written the very
+same, as every other mark must be. On words that are a link it is drawn in place of the color of a
+link, and the line under them stays. This too was added to version 2 without moving the version. A
+copy of the app from before it takes `color` on an entry for a mark it does not know: it keeps it
+with its letters and draws the words in the box's color.
+
 A list in a file that is not in that form is read by one rule and drawn accordingly, and the file
 is left as it is until the box is next changed, when the list is written in the app's form. Entries
 are laid over one another in the order they are listed, so where two overlap a letter has the marks
@@ -1509,7 +1526,7 @@ as `false` is not given. An entry that ends or begins between the halves of a ch
 take in the whole character. A field of an entry that this version does not know is kept as a mark
 of its own, carried with the letters it is on, and draws nothing. A list that is not a list, or an
 entry whose `start` or `end` is not a whole number from 0 up, or whose known mark is not of the
-right type, or whose `link` is not a web address, makes the file one this version refuses, as any field of the wrong type does. The rule
+right type, or whose `link` is not a web address, or whose `color` is not a color, makes the file one this version refuses, as any field of the wrong type does. The rule
 is `runsIn` in [`src/model/runs.ts`](src/model/runs.ts), where everything about marks on words is
 kept: how they move when words change, what a new letter takes, and how a mark is put on or off.
 
