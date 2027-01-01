@@ -14,6 +14,14 @@
   const style = $derived(session.textStyle);
   const marks = $derived(session.textMarks);
   const wordLink = $derived(session.wordLink);
+  const color = $derived(session.textColor);
+
+  /** A color picked. The keyboard goes back to a box being typed in, which Another color, a field, took it from. */
+  function pickColor(picked: string | null): void {
+    if (picked === null) return;
+    session.setTextColor(picked);
+    session.returnToText();
+  }
 
   /** The marks that go on words, each with the button that puts it on: its name, the keys for it, and what the button shows. */
   const markButtons: Array<{ mark: TextMark; name: string; action: ShortcutAction; glyph: string; small?: string }> = [
@@ -99,11 +107,12 @@
 
   <div class="row top">
     <span class="label" id="text-colour-label">Color</span>
-    <ColourPicker
-      value={style.color}
-      labelledby="text-colour-label"
-      onpick={(color) => color && session.setTextStyle({ color })}
-    />
+    <div>
+      <ColourPicker value={color.color} labelledby="text-colour-label" onpick={pickColor} />
+      {#if color.mixed}
+        <p class="note">More than one color</p>
+      {/if}
+    </div>
   </div>
 
   {#if wordLink}
@@ -164,6 +173,12 @@
   label,
   .label {
     color: var(--text-muted);
+  }
+
+  .note {
+    margin: 6px 0 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
   }
 
   input[type='number'] {

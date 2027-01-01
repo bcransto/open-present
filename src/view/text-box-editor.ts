@@ -1,6 +1,6 @@
 import type { TextMarks, TextRun } from '../format';
-import { cleanWords, editKindOf, followed, hugWidth, linkControlOf, linked, marked, marksOf, redone, selected, startDraft, undone } from '../model';
-import type { DraftLink, EditKind, TextDraft, TextMark, TextSelection, TextStyle } from '../model';
+import { cleanWords, colorControlOf, colored, editKindOf, followed, hugWidth, linkControlOf, linked, marked, marksOf, redone, selected, startDraft, undone } from '../model';
+import type { DraftColor, DraftLink, EditKind, TextDraft, TextMark, TextSelection, TextStyle } from '../model';
 import { isFieldTarget } from '../text-target';
 import { createObjectElement } from './object-element';
 import { drawWords, isDrawnAs, styleTextBox } from './text-box';
@@ -54,7 +54,7 @@ export class TextBoxEditor {
   readonly element: HTMLDivElement;
   readonly #ruler: TextRuler;
   readonly #pageWidth: number;
-  readonly #showMarks: (marks: TextMarks, link: DraftLink) => void;
+  readonly #showMarks: (marks: TextMarks, link: DraftLink, color: DraftColor) => void;
   #look: TextBoxLook;
   #draft: TextDraft;
   /** What was last given to `#showMarks`, written out, so that it is told only of a change. */
@@ -75,9 +75,9 @@ export class TextBoxEditor {
    * @param rotation how far the saved box is turned about its top-left corner, in degrees clockwise.
    *   The box typed in is turned the same, with the separate `rotate` property, so that it is still measured upright.
    * @param showMarks told the marks that the buttons for them should show, and what the control for a web link
-   *   on words should, at the start and whenever either changes
+   *   on words and the control for a color should, at the start and whenever any of them changes
    */
-  constructor(surface: HTMLElement, ruler: TextRuler, look: TextBoxLook, begun: BegunWith, pageWidth: number, rotation: number, showMarks: (marks: TextMarks, link: DraftLink) => void) {
+  constructor(surface: HTMLElement, ruler: TextRuler, look: TextBoxLook, begun: BegunWith, pageWidth: number, rotation: number, showMarks: (marks: TextMarks, link: DraftLink, color: DraftColor) => void) {
     this.#ruler = ruler;
     this.#pageWidth = pageWidth;
     this.#look = look;
@@ -168,8 +168,28 @@ export class TextBoxEditor {
     this.#showKept();
   }
 
-  /** Gives the keyboard back to the box, with the selection it had when the keyboard left it for a field. */
+  /**
+   * A color picked by the control for one: put on the words selected, or
+   * with only a caret, made the color of what is typed next. The control
+   * may be a field that took the keyboard, so the selection is the one the
+   * draft holds, as for a link, and whoever asks hands the keyboard back
+   * after (`resume`). Not while a keyboard is part-way through composing,
+   * as for Undo.
+   */
+  color(color: string): void {
+    if (this.#composing) return;
+    this.#draft = colored(this.#caughtUp(), color);
+    this.#show();
+  }
+
+  /**
+   * Gives the keyboard back to the box, with the selection it had when the
+   * keyboard left it for a field. A box that has the keyboard still is left
+   * as it is: its selection is the browser's own, which may be one with no
+   * direction, and put back from the draft it would be given one (`#show`).
+   */
   resume(): void {
+    if (document.activeElement === this.element) return;
     this.element.focus({ preventScroll: true });
     const { anchor, focus } = this.#draft.selection;
     window.getSelection()?.setBaseAndExtent(...this.#pointAt(anchor), ...this.#pointAt(focus));
@@ -391,14 +411,16 @@ export class TextBoxEditor {
     this.#tell();
   }
 
-  /** Tells whoever shows the buttons for marks and the control for a link what they should show now, if that has changed. */
+  /** Tells whoever shows the buttons for marks, the control for a link and the control for a color what they should show now, if that has changed. */
   #tell(): void {
     const marks = marksOf(this.#draft);
     const link = linkControlOf(this.#draft);
-    const written = JSON.stringify([marks, link]);
+    // The draft holds no color for its box, which is the box's own formatting, here.
+    const color = colorControlOf(this.#draft, this.#look.color);
+    const written = JSON.stringify([marks, link, color]);
     if (written === this.#shown) return;
     this.#shown = written;
-    this.#showMarks(marks, link);
+    this.#showMarks(marks, link, color);
   }
 
   /**

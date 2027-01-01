@@ -748,7 +748,8 @@ test.describe('the text controls', () => {
     await page.keyboard.press('Escape');
 
     await expect(boxes(page)).toHaveText('Heat rises');
-    expect(await lookOf(boxes(page))).toMatchObject({ fontStyle: 'normal', color: 'rgb(11, 110, 143)' });
+    // Stage 8c: a color picked in a box being typed in is for words, as italic is, and with only a caret for what is typed next. The box keeps its own.
+    expect(await lookOf(boxes(page))).toMatchObject({ fontStyle: 'normal', color: 'rgb(28, 37, 48)' });
     await expect(boxes(page).locator('.op-run')).toHaveText(' rises');
     expect(await lookOf(boxes(page).locator('.op-run'))).toMatchObject({ fontStyle: 'italic', color: 'rgb(11, 110, 143)' });
     // Typing and formatting a new box is one step.

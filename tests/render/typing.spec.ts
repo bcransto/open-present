@@ -805,15 +805,16 @@ test.describe('undoing in the box', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
-  test('still works after a mark is set for what is typed next, and after the whole box’s color is changed, neither a step of its own', async ({ page }) => {
+  // Until stage 8c the whole box's change here was its color. In a box being typed in, a color is now for words, so it is the setting of its lines.
+  test('still works after a mark is set for what is typed next, and after the whole box’s lines are set another way, neither a step of its own', async ({ page }) => {
     await startBox(page, 'Heat');
     await page.getByRole('region', { name: 'Text' }).getByRole('button', { name: 'Bold', exact: true }).click();
-    await page.getByRole('region', { name: 'Text' }).getByRole('button', { name: 'Red', exact: true }).click();
+    await page.getByRole('region', { name: 'Text' }).getByRole('button', { name: 'Align center', exact: true }).click();
     await page.keyboard.type(' rises');
     await expect(editor(page).locator('.op-run')).toHaveText(' rises');
     await page.keyboard.press('Meta+z');
     expect(await typed(page)).toBe('');
-    await expect(editor(page)).toHaveCSS('color', 'rgb(192, 57, 43)');
+    await expect(editor(page)).toHaveCSS('text-align', 'center');
     await page.keyboard.press('Meta+Shift+z');
     await expect(editor(page).locator('.op-run')).toHaveCSS('font-weight', '700');
     expect(await finish(page)).toBe('Heat rises');

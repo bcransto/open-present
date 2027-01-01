@@ -58,6 +58,7 @@ import type {
   Axis,
   Command,
   DocumentOptions,
+  DraftColor,
   DraftLink,
   FrameField,
   IdPrefix,
@@ -233,6 +234,8 @@ export class Session implements Workspace {
   #draftMarks = $state.raw<TextMarks>({});
   /** What the control for a web link on words shows, as the box being typed in last told it. `null` with no box open. */
   #draftLink = $state.raw<DraftLink | null>(null);
+  /** What the control for a color shows, as the text box being typed in last said it. `null` with none open. */
+  #draftColor = $state.raw<DraftColor | null>(null);
   /** The formatting the next new text box starts with. */
   #textDefaults = $state.raw<TextStyle>({ ...DEFAULT_TEXT_STYLE });
   /** The fill and outline of the next shape or polygon drawn. */
@@ -1400,9 +1403,10 @@ export class Session implements Workspace {
     this.#selection = objectId ? [objectId] : [];
   }
 
-  showTextMarks(marks: TextMarks, link: DraftLink): void {
+  showTextMarks(marks: TextMarks, link: DraftLink, color: DraftColor): void {
     this.#draftMarks = marks;
     this.#draftLink = link;
+    this.#draftColor = color;
   }
 
   endEditing(): void {
@@ -1410,6 +1414,7 @@ export class Session implements Workspace {
     this.#draftStyle = null;
     this.#draftMarks = {};
     this.#draftLink = null;
+    this.#draftColor = null;
   }
 
   finishEditing(): void {
@@ -1488,6 +1493,30 @@ export class Session implements Workspace {
     }
 
     this.#do(edit.restyleText(this.page, this.#selection, change, this.#measureText));
+  }
+
+  /**
+   * What the control for the color of text shows. While a box is typed in,
+   * the color at its caret or of the words selected in it, with no color
+   * where those are of more than one, which it says, or are drawn as a web
+   * link is. Otherwise the color of the first selected text box, and with
+   * none selected, the color new boxes start with.
+   */
+  get textColor(): DraftColor {
+    return this.#draftColor ?? { color: this.textStyle.color, mixed: false };
+  }
+
+  /**
+   * A color picked by the control for the color of text. In the box being
+   * typed in it is for words, and the box's to act on: the words selected,
+   * or what is typed next. It is not the color of that box as a whole, nor
+   * what new boxes start with, as a mark pressed there is not. Otherwise it
+   * is formatting as any other is: of the selected text boxes, each as a
+   * whole, and of new boxes.
+   */
+  setTextColor(color: string): void {
+    if (this.#editing) this.#editing.handle.color(color);
+    else this.setTextStyle({ color });
   }
 
   /**
