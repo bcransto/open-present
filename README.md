@@ -178,6 +178,32 @@ it, or comes off every word if the first box selected had it throughout. Subscri
 are for letters, so their buttons wait for a box to be open. With the Text tool in hand and no box,
 Bold and Italic set what the next new box starts with.
 
+**A web link** can be on some words of a box. While the box is being typed in, select the words
+and type the address at **Web link on words** in the Text controls, then press Enter: the keyboard
+goes back to the box with the words still selected. While the keyboard is in the field the words
+stay marked on the page. The address is read as an object's link is: it must be a web address, a
+bare one such as `example.com` is given `https://`, and anything else is refused with the reason
+and left in the field to be put right. Linked words are underlined and drawn in blue, in Prep,
+while teaching, in thumbnails, in print and in the pictures the command line tool and the MCP
+server draw. With the caret inside a link, the field shows its address: typing another changes
+the whole link, **Remove** takes the whole link off, and **Open** opens it in a new tab. With
+words selected, Remove takes the link off those words alone. A caret at the very start or the
+very end of a link is not in it, so the field is empty and waits for words to be selected.
+
+A link grows by what is typed or pasted inside it, a new line too. What is typed at its very end
+or its very start is not part of it, so a sentence can go on after a linked word. Words typed or
+pasted over a selection are in a link only if everything they take the place of was in that one
+link. Two links that touch and open different pages stay two. Putting a link on words, changing
+it and taking it off are each a step of the box's own Undo.
+
+While teaching, a tap on linked words opens their address in a new tab, as a tap on an object
+that opens a web link does, and the pointer is a hand over them. It does that in place of what a
+tap on the box would do: a box that shows and hides, goes to a page or opens a link of its own
+still does so from a tap on its other words. Nothing else about the box changes: it can still be
+dragged by its linked words, and a press that wanders is a drag and opens nothing. While
+preparing, a tap on linked words only selects the box. A link on words is for a box that is open:
+with a box selected and not open, the address under Action is the box's own.
+
 A text box takes a press only where its words are. Its box is as wide as it was made, and the
 empty part of it is passed through: a press there lands on whatever is under it, or on the page.
 So short labels can stand side by side on a line, though their boxes overlap, and a button under
@@ -1732,6 +1758,33 @@ opens the tab, and the command line tool's `--tap` (`afterTaps` in `src/headless
 the page and reports the address. Both go by it, so neither can come to tap what the other would
 not. A reset puts back the part of this that is in no file with `asPagesStart`, beside `resetPage` in `src/model/edit.ts` for what a class left in the lesson; `Session` joins the two as one rule, for the page in view or for every page. A further kind of action is one more kind in `TapDoes` and one more case in `tapOn`, and the
 compiler then points at each place that has to carry it out.
+
+A web link on some words of a text box is a mark on those words (`link` on a run), and its rules
+are with the other marks' in `src/model/runs.ts`. `linkAt` says which link a place in the words
+is in, and is the one thing that sets a link apart from the other marks: a caret is in a link
+only with linked letters on both sides. New letters go by it (`runsReplaced`), so typing in a
+box, a paste and the `editText` step all move links alike; `runsLinked` puts one on or takes it
+off, and `linksIn` lists them for a description of a lesson. A tap finds them through
+`tapActionOf(object, letter)`: given the place of the letter that was tapped, a text box's link
+on that letter comes before the box's own action, and `tapOn` passes the place on. The place is
+found in the view and nowhere else: `PageView.lettersAt` asks the browser what is drawn under
+the press, and for a stretch of linked words answers with the place of its first letter
+(`placeDrawnBy` in `src/view/text-box.ts`, which is beside `drawWords` because it reads what that
+draws). A stretch never spans two links, so its first letter says which. The stylesheet makes a
+linked stretch take a press only while teaching with the Select tool, which is the one case a
+tap is asked about; everywhere else the words' holder takes it as before. `src/tools/tap.ts`
+hands the place to `Session.tap`. The command line tool's `--tap` names an object and no letter,
+so it does the box's own action.
+
+In Prep the link is the draft's, like any mark: `linked` in `src/model/text-draft.ts` is a step
+of the box's Undo, and `linkControlOf` says what the control shows. The editor tells the window
+that with the marks (`showTextMarks`), and is reached by the handle (`EditingHandle.link`). The
+field is `src/ui/AddressField.svelte`, which the Action controls use for an object's link too and
+which knows neither: it is given an address and hands back what was typed. It is outside the
+box, so the editor notes its selection as the keyboard leaves and shows it with a CSS highlight
+(`op-kept-selection`) until the keyboard is back. No `<a>` is ever drawn, in a box that is typed
+in or any other: linked words are a `span` with a class, like bold ones, and only
+`openInNewTab` opens anything.
 
 What can be a web link is one rule, `isWebAddress` in `src/format/link.ts`: the file's validator
 asks it, so a lesson with any other address does not open, and so does `linkFrom` in
