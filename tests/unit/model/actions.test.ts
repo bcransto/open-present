@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateObject } from '../../../src/format';
-import type { Lesson, LessonObject } from '../../../src/format';
+import type { Lesson, LessonObject, TextObject } from '../../../src/format';
 import { hasAction, isShown, tapActionOf, tapOn, tapTargets, whyNoTap as whyNoTapInClass, withTapTarget } from '../../../src/model';
 import type { NoTap, Shown } from '../../../src/model';
 import { sampleLesson } from '../../helpers/sample';
@@ -49,6 +49,42 @@ describe('the one thing an object does when it is tapped', () => {
     expect(tapActionOf({ ...text, jump: { to: 'next' } })).toEqual({ kind: 'jump', jump: { to: 'next' } });
     expect(tapActionOf({ ...text, jump: { to: 'page', page: 'p3' } })).toEqual({ kind: 'jump', jump: { to: 'page', page: 'p3' } });
     expect(tapActionOf({ ...text, link: 'https://example.com/' })).toEqual({ kind: 'link', address: 'https://example.com/' });
+  });
+
+  it('is, for a tap on a letter of a text box that is in a web link, to open that link, whatever the box itself does', () => {
+    const { text } = parts();
+    // "Kinetic energy", with "Kinetic" a link and the "e" after the space another.
+    const words = { ...text, runs: [{ start: 0, end: 7, link: 'https://example.com/kinetic' }, { start: 8, end: 9, bold: true, link: 'https://example.org/e' }] } as TextObject;
+    expect(tapActionOf(words, 0)).toEqual({ kind: 'link', address: 'https://example.com/kinetic' });
+    expect(tapActionOf(words, 6)).toEqual({ kind: 'link', address: 'https://example.com/kinetic' });
+    expect(tapActionOf(words, 8)).toEqual({ kind: 'link', address: 'https://example.org/e' });
+    // Over the box's own link, its jump, and what it shows and hides.
+    for (const own of [{ link: 'https://example.com/box' }, { jump: { to: 'next' } as const }, { onTap: { toggle: ['o2'] } }]) {
+      expect(tapActionOf({ ...words, ...own }, 3)).toEqual({ kind: 'link', address: 'https://example.com/kinetic' });
+    }
+  });
+
+  it('is the box’s own for a tap on a letter in no link, and for a tap that is on no letter', () => {
+    const { text } = parts();
+    const words = { ...text, runs: [{ start: 0, end: 7, link: 'https://example.com/kinetic' }] } as TextObject;
+    expect(tapActionOf(words, 7)).toBeNull();
+    expect(tapActionOf(words, 10)).toBeNull();
+    expect(tapActionOf(words)).toBeNull();
+    expect(tapActionOf(words, 400)).toBeNull();
+    const linked = { ...words, link: 'https://example.com/box' };
+    expect(tapActionOf(linked, 10)).toEqual({ kind: 'link', address: 'https://example.com/box' });
+    expect(tapActionOf(linked)).toEqual({ kind: 'link', address: 'https://example.com/box' });
+    expect(tapActionOf({ ...words, jump: { to: 'next' } }, 9)).toEqual({ kind: 'jump', jump: { to: 'next' } });
+  });
+
+  it('is not changed by a letter for an object that has no words to link', () => {
+    const { button } = parts();
+    expect(tapActionOf(button, 0)).toEqual({ kind: 'toggle', targets: ['o1'] });
+  });
+
+  it('does not make a box a button that its linked words are all there is to tap in', () => {
+    const { text } = parts();
+    expect(hasAction({ ...text, runs: [{ start: 0, end: 7, link: 'https://example.com/kinetic' }] } as TextObject)).toBe(false);
   });
 
   it('makes an object with a jump or a link one that does something', () => {

@@ -1,10 +1,14 @@
+import { isTextObject } from '../format';
 import type { Jump, LessonObject, TapAction } from '../format';
+import { linkAt, runsOf } from './runs';
 
 /**
  * An object's tap action, as the lesson holds it: the one thing the object
  * does when it is tapped. It shows and hides other objects, or goes to a
- * page, or opens a web link. What a tap then does while teaching, and what
- * is showing, is no part of the lesson: see `in-class.ts`.
+ * page, or opens a web link. Words in a text box can be a web link of their
+ * own, which a tap on them opens whatever the box does. What a tap then
+ * does while teaching, and what is showing, is no part of the lesson: see
+ * `in-class.ts`.
  */
 
 /**
@@ -33,8 +37,18 @@ export type TapKind = TapDoes['kind'];
  * hide, jump, link. Showing and hiding comes first because it is all that
  * older build acts on, so the object does the same thing in both. A list
  * with nothing in it does nothing, and is passed over.
+ *
+ * Before any of those, a tap that lands on a letter of a text box that is
+ * in a web link opens that link: the words win over their box. On its other
+ * words, and wherever the tap is not known to be on a letter, the box does
+ * what the box does.
+ *
+ * @param letter the place in a text box's words of the letter the tap landed on, as its `runs` count places, if
+ *   it landed on one. Whoever draws the words says which: nothing here knows where a letter is on a page.
  */
-export function tapActionOf(object: LessonObject): TapDoes | null {
+export function tapActionOf(object: LessonObject, letter?: number): TapDoes | null {
+  const words = letter !== undefined && isTextObject(object) ? linkAt(runsOf(object), letter, letter + 1) : null;
+  if (words) return { kind: 'link', address: words.address };
   const targets = tapTargets(object);
   if (targets.length > 0) return { kind: 'toggle', targets };
   if (object.jump !== undefined) return { kind: 'jump', jump: object.jump };
@@ -47,7 +61,7 @@ export function tapTargets(object: LessonObject): readonly string[] {
   return object.onTap?.toggle ?? [];
 }
 
-/** True if the object has something to do when it is tapped. */
+/** True if the object itself has something to do when it is tapped: wherever on it the tap lands, and not only on words of it that are a link. */
 export function hasAction(object: LessonObject): boolean {
   return tapActionOf(object) !== null;
 }

@@ -186,13 +186,16 @@ export type Tap =
  * so neither can come to tap what the other would not.
  *
  * Only an object that has an action can be tapped, and only while it is
- * itself showing. It does the one thing `tapActionOf` says. Targets and
+ * itself showing. It does the one thing `tapActionOf` says, which for a tap
+ * on linked words of a text box is to open their link. Targets and
  * pages that no longer exist are passed over. Nothing changes, and `then` is
  * the very class that was given, if the tap does nothing.
+ *
+ * @param letter the place in a text box's words of the letter the tap landed on, if it landed on one: see `tapActionOf`
  */
-export function tapOn(now: ClassSoFar, lesson: Lesson, tapped: LessonObject): Tap {
+export function tapOn(now: ClassSoFar, lesson: Lesson, tapped: LessonObject, letter?: number): Tap {
   const nothing = (why: NoTap): Tap => ({ does: 'nothing', why, then: now });
-  const action = tapActionOf(tapped);
+  const action = tapActionOf(tapped, letter);
   if (!action) return nothing('no-action');
   if (!isShown(now.shown, tapped)) return nothing('hidden');
   switch (action.kind) {
@@ -209,8 +212,8 @@ export function tapOn(now: ClassSoFar, lesson: Lesson, tapped: LessonObject): Ta
 }
 
 /** Why a tap on an object does nothing while teaching, or `null` if it does something: see `tapOn`. */
-export function whyNoTap(now: ClassSoFar, lesson: Lesson, object: LessonObject): NoTap | null {
-  const tap = tapOn(now, lesson, object);
+export function whyNoTap(now: ClassSoFar, lesson: Lesson, object: LessonObject, letter?: number): NoTap | null {
+  const tap = tapOn(now, lesson, object, letter);
   return tap.does === 'nothing' ? tap.why : null;
 }
 

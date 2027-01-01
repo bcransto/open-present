@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Jump, Lesson, LessonObject, Page } from '../../../src/format';
+import type { Jump, Lesson, LessonObject, Page, TextObject } from '../../../src/format';
 import { AS_CLASS_STARTS, asPagesStart, asPrepared, isMadeInClass, movedInClassOn, tapOn, whyNoTap } from '../../../src/model';
 import type { ClassSoFar } from '../../../src/model';
 import { deepFreeze } from '../../helpers/editing';
@@ -195,6 +195,9 @@ describe('back to where I was', () => {
   });
 });
 
+/** A text box that shows, with the id of the box on the second of the five pages, whose words "Read this page" have "this" a web link. */
+const readThisPage = (): TextObject => ({ id: 'b2', type: 'text', layer: 'middle', z: 0, x: 72, y: 140, width: 300, text: 'Read this page', fontSize: 18, bold: false, italic: false, align: 'left', color: '#1c2530', runs: [{ start: 5, end: 9, link: 'https://example.com/this' }] });
+
 describe('a tap that opens a web link', () => {
   it('says the address, and changes nothing of the class', () => {
     const lesson = fivePages();
@@ -209,6 +212,37 @@ describe('a tap that opens a web link', () => {
     const lesson = fivePages();
     const linked: LessonObject = { ...box(lesson, 'b2'), link: 'https://example.com/a' };
     expect(tapOn({ shown: new Map([['b2', false]]), trail: [] }, lesson, linked).does).toBe('nothing');
+  });
+
+  it('says the address of the linked words a tap lands on, and for the rest of the box does what the box does', () => {
+    const lesson = fivePages();
+    const words = readThisPage();
+    const now: ClassSoFar = { shown: new Map([['b4', false]]), trail: ['p1'] };
+    expect(tapOn(now, lesson, words, 6)).toEqual({ does: 'link', address: 'https://example.com/this', then: now });
+    expect(whyNoTap(now, lesson, words, 6)).toBeNull();
+    // A plain box does nothing where its words are not linked.
+    expect(tapOn(now, lesson, words, 2)).toEqual({ does: 'nothing', why: 'no-action', then: now });
+    expect(tapOn(now, lesson, words)).toEqual({ does: 'nothing', why: 'no-action', then: now });
+    expect(whyNoTap(now, lesson, words, 2)).toBe('no-action');
+    // A box that opens a link of its own opens that one there.
+    const both: LessonObject = { ...words, link: 'https://example.com/box' };
+    expect(tapOn(now, lesson, both, 2)).toEqual({ does: 'link', address: 'https://example.com/box', then: now });
+    expect(tapOn(now, lesson, both, 6)).toEqual({ does: 'link', address: 'https://example.com/this', then: now });
+  });
+
+  it('leaves the trail alone for a tap on linked words in a box that jumps, and jumps for a tap on its other words', () => {
+    const lesson = fivePages();
+    // The page an object is on is found by its id, so this box stands where `b2` is, on the second page.
+    const words: LessonObject = { ...readThisPage(), jump: { to: 'next' } };
+    const now: ClassSoFar = { shown: new Map(), trail: [] };
+    expect(tapOn(now, lesson, words, 6)).toEqual({ does: 'link', address: 'https://example.com/this', then: now });
+    expect(tapOn(now, lesson, words, 2)).toMatchObject({ does: 'jump', to: { id: 'p3' }, then: { trail: ['p2'] } });
+  });
+
+  it('opens nothing from linked words in a box that is hidden', () => {
+    const lesson = fivePages();
+    const words = readThisPage();
+    expect(tapOn({ shown: new Map([['b2', false]]), trail: [] }, lesson, words, 6)).toEqual({ does: 'nothing', why: 'hidden', then: { shown: new Map([['b2', false]]), trail: [] } });
   });
 });
 
