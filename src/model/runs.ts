@@ -1,13 +1,17 @@
-import { isFields } from '../format';
+import { isFields, isWebAddress } from '../format';
 import type { TextMarks, TextObject, TextRun } from '../format';
 
 /**
  * The marks on words inside a text box: which stretches of them are bold,
- * italic, underlined, or set below or above the line. Every rule about
- * those stretches is here, and nothing else works out where one starts or
- * ends: how they are read from a file, how they follow the words when the
- * words change, how a mark is turned on or off over some of them, and what
- * marks a place in the words has.
+ * italic, underlined, or set below or above the line, and which are a web
+ * link. Every rule about those stretches is here, and nothing else works
+ * out where one starts or ends: how they are read from a file, how they
+ * follow the words when the words change, how a mark is turned on or off
+ * over some of them, and what marks a place in the words has.
+ *
+ * A link is a mark like the others in all but one thing, which is said in
+ * `linkAt`: new letters are in a link only when they are put inside one,
+ * where the others are taken from the letter before.
  *
  * The stretches are kept in one form, which is the form a file is written
  * in: see `TextObject.runs`. Everything here but `runsIn` is given them in
@@ -21,7 +25,7 @@ import type { TextMarks, TextObject, TextRun } from '../format';
 export const TEXT_MARKS = ['bold', 'italic', 'underline', 'sub', 'super'] as const;
 export type TextMark = (typeof TEXT_MARKS)[number];
 
-/** The marks that are there or not, in the order they are written. `shift` follows them, and then any this build does not know. */
+/** The marks that are there or not, in the order they are written. `shift` follows them, then `link`, and then any this build does not know. */
 const ON_OR_OFF = ['bold', 'italic', 'underline'] as const;
 
 const isShift = (mark: TextMark): mark is 'sub' | 'super' => mark === 'sub' || mark === 'super';
@@ -29,14 +33,17 @@ const isShift = (mark: TextMark): mark is 'sub' | 'super' => mark === 'sub' || m
 /**
  * Marks as they are kept: a mark that is off is not there at all, and the
  * known ones come first, in one order, so that what is written does not
- * depend on how it was arrived at.
+ * depend on how it was arrived at. A link that is no web address is a link
+ * that is not there: a lesson with one is refused before it comes here, and
+ * whatever else might bring one is not drawn as a link, nor opened.
  */
 function kept(marks: TextMarks): TextMarks {
-  const { bold, italic, underline, shift, ...later } = marks;
+  const { bold, italic, underline, shift, link, ...later } = marks;
   const known = { bold, italic, underline };
   return {
     ...Object.fromEntries(ON_OR_OFF.flatMap((mark) => (known[mark] === true ? [[mark, true]] : []))),
     ...(shift === undefined ? {} : { shift }),
+    ...(isWebAddress(link) ? { link } : {}),
     ...Object.fromEntries(Object.entries(later).filter(([, value]) => value !== undefined)),
   };
 }
@@ -82,6 +89,7 @@ function joined(pieces: readonly TextRun[]): TextRun[] {
  *   anything that is not a stretch at all.
  * - A mark given as `false` is a mark not given. That is so of the marks
  *   this build knows: what a key it does not know is given as, is kept.
+ * - A link that is not a web address is a link not given.
  * - An end that is between the two halves of a character is moved to after
  *   the character.
  * - A letter under several stretches has the marks of all of them, each
@@ -124,15 +132,60 @@ function marksOfLetter(runs: readonly TextRun[], at: number): TextMarks {
   return over ? marksOf(over) : {};
 }
 
+/** Where a link is among the words, all of it, and the web address it opens. */
+export interface LinkAt {
+  address: string;
+  start: number;
+  end: number;
+}
+
+/** The link one letter is in, by its place: the address, and as far each way as the letters beside it open the same one. */
+function linkAround(runs: readonly TextRun[], at: number): LinkAt | null {
+  const over = runs.findIndex((run) => run.start <= at && at < run.end);
+  const address = runs[over]?.link;
+  if (address === undefined) return null;
+  // A link whose letters are not all bold, say, is several stretches that touch.
+  const goesOn = (one: TextRun | undefined, next: TextRun | undefined): boolean => one?.link === address && next?.link === address && one.end === next.start;
+  let [first, last] = [over, over];
+  while (goesOn(runs[first - 1], runs[first])) first--;
+  while (goesOn(runs[last], runs[last + 1])) last++;
+  return { address, start: runs[first]!.start, end: runs[last]!.end };
+}
+
+/**
+ * The link that a place in the words is in, or `null` if it is in none.
+ * Letters from `start` to `end` are in a link if every one of them is, and
+ * it is the same link. A caret, where `start` is `end`, is in a link only
+ * if the letters on both sides of it are: at either end of a link it is
+ * not in it, nor between two links that touch.
+ *
+ * This is the one thing that sets a link apart from the other marks, and it
+ * is what new letters go by: those put in place of others are in the link
+ * the others were all in, and those typed at a caret are in the link the
+ * caret is in. So a link grows by what is typed inside it, and typing on
+ * after its last word, or before its first, is not part of it.
+ */
+export function linkAt(runs: readonly TextRun[], start: number, end: number): LinkAt | null {
+  const link = linkAround(runs, end > start ? start : start - 1);
+  return link && link.end >= Math.max(end, start + 1) ? link : null;
+}
+
+/** Some marks without a link among them: what can be set for letters yet to be typed. Whether those are in a link is for where they are typed to say. */
+export function marksPending(marks: TextMarks): TextMarks {
+  const { link: _link, ...rest } = marks;
+  return rest;
+}
+
 /**
  * The marks that words put in place of those from `start` to `end` take
  * when nothing else is said. Put in place of others, they take the marks of
  * the first letter they replace: a bold word typed over stays bold. Put in
  * at a caret, they take the marks of the letter before it, and at the very
- * start, where there is none, of the first letter.
+ * start, where there is none, of the first letter. All but a link, which
+ * they are in only where `linkAt` says that place is in one.
  */
 export function marksTyped(runs: readonly TextRun[], start: number, end: number): TextMarks {
-  return marksOfLetter(runs, end > start ? start : Math.max(start - 1, 0));
+  return kept({ ...marksOfLetter(runs, end > start ? start : Math.max(start - 1, 0)), link: linkAt(runs, start, end)?.address });
 }
 
 /**
@@ -142,13 +195,14 @@ export function marksTyped(runs: readonly TextRun[], start: number, end: number)
  * along, one the change reaches into is cut short there, and one wholly
  * inside it is gone.
  *
- * @param marks what the words put in are marked with, if not what `marksTyped` says
+ * @param marks what the words put in are marked with, if not what `marksTyped` says. Never a link: whatever
+ *   is given, they are in the link that place is in and no other.
  */
 export function runsReplaced(runs: readonly TextRun[], start: number, end: number, put: number, marks: TextMarks = marksTyped(runs, start, end)): TextRun[] {
   const along = put - (end - start);
   const before = runs.filter((run) => run.start < start).map((run) => ({ ...run, end: Math.min(run.end, start) }));
   const after = runs.filter((run) => run.end > end).map((run) => ({ ...run, start: Math.max(run.start, end) + along, end: run.end + along }));
-  return joined([...before, stretch(start, start + put, marks), ...after]);
+  return joined([...before, stretch(start, start + put, { ...marks, link: linkAt(runs, start, end)?.address }), ...after]);
 }
 
 /** The marks with those of every letter from `start` to `end` changed, each from what it has. A letter no stretch is over has none. */
@@ -211,6 +265,15 @@ export function runsMarked(runs: readonly TextRun[], start: number, end: number,
  */
 export function runsToggled(runs: readonly TextRun[], start: number, end: number, mark: TextMark): readonly TextRun[] {
   return runsMarked(runs, start, end, mark, !isMarkedOver(runs, start, end, mark));
+}
+
+/**
+ * The marks with a web link put on every letter from `start` to `end`, in
+ * place of any link each was in, or with `null` every one of them taken
+ * out of the link it was in. Over no letters, nothing.
+ */
+export function runsLinked(runs: readonly TextRun[], start: number, end: number, address: string | null): readonly TextRun[] {
+  return end > start ? changed(runs, start, end, (marks) => ({ ...marks, link: address ?? undefined })) : runs;
 }
 
 /**

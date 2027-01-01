@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { TextMarks, TextRun } from '../../../src/format';
-import { TEXT_MARKS, hasMark, isMarkedOver, marksAt, marksToggled, marksTyped, piecesOf, runsIn, runsOf, runsMarked, runsReplaced, runsSettled, runsToggled, runsWith, sameRuns } from '../../../src/model/runs';
+import { TEXT_MARKS, hasMark, isMarkedOver, linkAt, marksAt, marksPending, marksToggled, marksTyped, piecesOf, runsIn, runsLinked, runsOf, runsMarked, runsReplaced, runsSettled, runsToggled, runsWith, sameRuns } from '../../../src/model/runs';
 import type { TextMark } from '../../../src/model/runs';
 import { numbersFrom } from '../../helpers/numbers';
 
 const bold = (start: number, end: number): TextRun => ({ start, end, bold: true });
 const italic = (start: number, end: number): TextRun => ({ start, end, italic: true });
+
+const HEAT = 'https://example.com/heat';
+const LIGHT = 'https://example.org/light';
+const SOUND = 'http://example.net/sound?of=it#here';
+const link = (start: number, end: number, address = HEAT): TextRun => ({ start, end, link: address });
 
 describe('the marks of a text box, as they are read from a file', () => {
   it('are none for a box with no such field, and for a field that is no list', () => {
@@ -243,6 +248,161 @@ describe('two lists of marks', () => {
   });
 });
 
+describe('a web link on some of the words', () => {
+  it('is a mark of its stretch, written after the others this version knows and before any it does not', () => {
+    const given = [{ start: 0, end: 4, later: 1, link: HEAT, shift: 'sub', underline: true, italic: true, bold: true }];
+    expect(JSON.stringify(runsIn('Heat rises', given))).toBe(`[{"start":0,"end":4,"bold":true,"italic":true,"underline":true,"shift":"sub","link":"${HEAT}","later":1}]`);
+  });
+
+  it('is read as not given when it is not a web address: nothing else is ever drawn as a link or opened', () => {
+    for (const bad of ['javascript:alert(1)', 'example.com', '', 7, false, null, { to: HEAT }]) {
+      expect(runsIn('Heat rises', [{ start: 0, end: 4, link: bad }]), String(bad)).toEqual([]);
+      expect(runsIn('Heat rises', [{ start: 0, end: 4, bold: true, link: bad }]), String(bad)).toEqual([bold(0, 4)]);
+    }
+  });
+
+  it('is one stretch with a neighbour only when the address is the very same, and every other mark with it', () => {
+    expect(runsIn('Heat rises', [link(0, 2), link(2, 4)])).toEqual([link(0, 4)]);
+    expect(runsIn('Heat rises', [link(0, 2), link(2, 4, LIGHT)])).toEqual([link(0, 2), link(2, 4, LIGHT)]);
+    expect(runsIn('Heat rises', [link(0, 2), link(2, 4, `${HEAT}#`)])).toEqual([link(0, 2), link(2, 4, `${HEAT}#`)]);
+    expect(runsIn('Heat rises', [link(0, 2), { start: 2, end: 4, bold: true, link: HEAT }])).toEqual([link(0, 2), { start: 2, end: 4, bold: true, link: HEAT }]);
+  });
+
+  it('moves with its words, shrinks with letters taken out of it and is gone when all of them are', () => {
+    expect(runsReplaced([link(5, 10)], 0, 0, 3)).toEqual([link(8, 13)]);
+    expect(runsReplaced([link(2, 8)], 4, 6, 0)).toEqual([link(2, 6)]);
+    expect(runsReplaced([link(2, 8)], 0, 4, 0)).toEqual([link(0, 4)]);
+    expect(runsReplaced([link(2, 8)], 2, 8, 0)).toEqual([]);
+  });
+
+  it('takes in letters typed inside it', () => {
+    expect(runsReplaced([link(2, 8)], 5, 5, 3)).toEqual([link(2, 11)]);
+    expect(runsReplaced([link(2, 8)], 3, 3, 1)).toEqual([link(2, 9)]);
+    expect(runsReplaced([link(2, 8)], 7, 7, 1)).toEqual([link(2, 9)]);
+    // Inside it still where its letters are not all marked alike otherwise.
+    expect(runsReplaced([link(2, 5), { start: 5, end: 8, bold: true, link: HEAT }], 5, 5, 1)).toEqual([link(2, 6), { start: 6, end: 9, bold: true, link: HEAT }]);
+  });
+
+  it('does not take in letters typed at its very end, which take the other marks of the letter before them and not its link', () => {
+    expect(runsReplaced([link(2, 8)], 8, 8, 3)).toEqual([link(2, 8)]);
+    expect(runsReplaced([{ start: 2, end: 8, bold: true, link: HEAT }], 8, 8, 3)).toEqual([{ start: 2, end: 8, bold: true, link: HEAT }, bold(8, 11)]);
+    expect(runsReplaced([{ start: 2, end: 8, bold: true, link: HEAT }, bold(8, 10)], 8, 8, 1)).toEqual([{ start: 2, end: 8, bold: true, link: HEAT }, bold(8, 11)]);
+  });
+
+  it('does not take in letters typed at its very start, nor at the very start of the words', () => {
+    expect(runsReplaced([link(2, 8)], 2, 2, 3)).toEqual([link(5, 11)]);
+    expect(runsReplaced([link(0, 4)], 0, 0, 2)).toEqual([link(2, 6)]);
+    expect(runsReplaced([{ start: 0, end: 4, italic: true, link: HEAT }], 0, 0, 2)).toEqual([italic(0, 2), { start: 2, end: 6, italic: true, link: HEAT }]);
+  });
+
+  it('does not take in letters typed where it touches another link: they are in neither', () => {
+    expect(runsReplaced([link(0, 4), link(4, 8, LIGHT)], 4, 4, 1)).toEqual([link(0, 4), link(5, 9, LIGHT)]);
+  });
+
+  it('takes in words put in place of letters that were all of them in it, and only then', () => {
+    // Some of its letters, and all of them: a linked word typed over is still the link.
+    expect(runsReplaced([link(2, 8)], 3, 6, 1)).toEqual([link(2, 6)]);
+    expect(runsReplaced([link(2, 8)], 2, 8, 4)).toEqual([link(2, 6)]);
+    expect(runsReplaced([link(2, 8)], 2, 5, 1)).toEqual([link(2, 6)]);
+    // Reaching out of it at either end, or over two of them, or over two that open different pages.
+    expect(runsReplaced([link(2, 8)], 1, 5, 2)).toEqual([link(3, 6)]);
+    expect(runsReplaced([link(2, 8)], 5, 9, 2)).toEqual([link(2, 5)]);
+    expect(runsReplaced([link(2, 4), link(6, 8)], 3, 7, 2)).toEqual([link(2, 3), link(5, 6)]);
+    expect(runsReplaced([link(2, 4), link(4, 8, LIGHT)], 3, 6, 2)).toEqual([link(2, 3), link(5, 7, LIGHT)]);
+    // The other marks are the first replaced letter's, as ever, whatever becomes of the link.
+    expect(runsReplaced([{ start: 2, end: 8, bold: true, link: HEAT }], 5, 9, 2)).toEqual([{ start: 2, end: 5, bold: true, link: HEAT }, bold(5, 7)]);
+  });
+
+  it('is never given to new letters by the marks they are told to take: only by where they are put', () => {
+    expect(runsReplaced([], 0, 0, 2, { link: HEAT })).toEqual([]);
+    expect(runsReplaced([link(0, 4)], 4, 4, 2, { bold: true, link: HEAT })).toEqual([link(0, 4), bold(4, 6)]);
+    expect(runsReplaced([link(0, 4)], 2, 2, 2, { bold: true, link: LIGHT })).toEqual([link(0, 2), { start: 2, end: 4, bold: true, link: HEAT }, link(4, 6)]);
+    expect(runsReplaced([link(0, 4)], 2, 2, 2, {})).toEqual([link(0, 6)]);
+    expect(marksPending({ bold: true, shift: 'sub', link: HEAT, later: 1 })).toEqual({ bold: true, shift: 'sub', later: 1 });
+  });
+
+  it('is among the marks new letters take only where they would be in it', () => {
+    const runs = [{ start: 2, end: 8, bold: true, link: HEAT }];
+    expect(marksTyped(runs, 5, 5)).toEqual({ bold: true, link: HEAT });
+    expect(marksTyped(runs, 8, 8)).toEqual({ bold: true });
+    expect(marksTyped(runs, 2, 2)).toEqual({});
+    expect(marksTyped(runs, 2, 8)).toEqual({ bold: true, link: HEAT });
+    expect(marksTyped(runs, 5, 9)).toEqual({ bold: true });
+  });
+
+  it('is put on every letter of a stretch, over whatever link each had, and leaves their other marks', () => {
+    expect(runsLinked([], 2, 6, HEAT)).toEqual([link(2, 6)]);
+    expect(runsLinked([bold(0, 4)], 2, 6, HEAT)).toEqual([bold(0, 2), { start: 2, end: 4, bold: true, link: HEAT }, link(4, 6)]);
+    expect(runsLinked([link(0, 8)], 2, 6, LIGHT)).toEqual([link(0, 2), link(2, 6, LIGHT), link(6, 8)]);
+    expect(runsLinked([link(0, 3), link(3, 8, LIGHT)], 0, 8, SOUND)).toEqual([link(0, 8, SOUND)]);
+  });
+
+  it('is taken off every letter of a stretch, and only those', () => {
+    expect(runsLinked([link(0, 8)], 2, 6, null)).toEqual([link(0, 2), link(6, 8)]);
+    expect(runsLinked([{ start: 0, end: 8, underline: true, link: HEAT }], 0, 8, null)).toEqual([{ start: 0, end: 8, underline: true }]);
+    expect(runsLinked([bold(0, 4)], 0, 4, null)).toEqual([bold(0, 4)]);
+  });
+
+  it('is not put on or taken off over no letters, and what is no web address is put on nothing', () => {
+    const runs = [link(0, 4)];
+    expect(runsLinked(runs, 2, 2, LIGHT)).toBe(runs);
+    expect(runsLinked(runs, 2, 2, null)).toBe(runs);
+    expect(runsLinked([], 0, 4, 'javascript:alert(1)')).toEqual([]);
+  });
+
+  describe('at a place in the words, which the control for it shows', () => {
+    const runs: TextRun[] = [link(2, 5), { start: 5, end: 8, bold: true, link: HEAT }, link(8, 10, LIGHT), bold(12, 14)];
+
+    it('is, at a caret, the link a letter typed there would be in, with the whole of where it is', () => {
+      expect(linkAt(runs, 3, 3)).toEqual({ address: HEAT, start: 2, end: 8 });
+      // Through a change of its other marks it is still the one link.
+      expect(linkAt(runs, 5, 5)).toEqual({ address: HEAT, start: 2, end: 8 });
+      expect(linkAt(runs, 9, 9)).toEqual({ address: LIGHT, start: 8, end: 10 });
+    });
+
+    it('is none at a caret at either end of one, or between two, or in words with none', () => {
+      expect(linkAt(runs, 2, 2)).toBeNull();
+      expect(linkAt(runs, 8, 8)).toBeNull();
+      expect(linkAt(runs, 10, 10)).toBeNull();
+      expect(linkAt(runs, 0, 0)).toBeNull();
+      expect(linkAt(runs, 13, 13)).toBeNull();
+      expect(linkAt([link(0, 4)], 0, 0)).toBeNull();
+      expect(linkAt([link(0, 4)], 4, 4)).toBeNull();
+    });
+
+    it('is, over some letters, the link every one of them is in', () => {
+      expect(linkAt(runs, 3, 4)).toEqual({ address: HEAT, start: 2, end: 8 });
+      expect(linkAt(runs, 2, 8)).toEqual({ address: HEAT, start: 2, end: 8 });
+      expect(linkAt(runs, 4, 7)).toEqual({ address: HEAT, start: 2, end: 8 });
+      expect(linkAt(runs, 9, 10)).toEqual({ address: LIGHT, start: 8, end: 10 });
+    });
+
+    it('is none over letters that are not all in one: some in none, or in two that open different pages', () => {
+      expect(linkAt(runs, 1, 4)).toBeNull();
+      expect(linkAt(runs, 7, 9)).toBeNull();
+      expect(linkAt(runs, 9, 11)).toBeNull();
+      expect(linkAt(runs, 12, 14)).toBeNull();
+      expect(linkAt([link(0, 2), link(4, 6)], 0, 6)).toBeNull();
+    });
+
+    it('agrees with the marks the buttons show there', () => {
+      expect(marksAt(runs, 3, 3)).toEqual({ link: HEAT });
+      expect(marksAt(runs, 6, 6)).toEqual({ bold: true, link: HEAT });
+      expect(marksAt(runs, 8, 8)).toEqual({ bold: true });
+      expect(marksAt(runs, 4, 7)).toEqual({ link: HEAT });
+      expect(marksAt(runs, 7, 9)).toEqual({});
+    });
+  });
+
+  it('is part of the piece it is drawn in', () => {
+    expect(piecesOf('Heat rises', [link(0, 4), { start: 5, end: 10, underline: true, link: LIGHT }])).toEqual([
+      { text: 'Heat', marks: { link: HEAT } },
+      { text: ' ', marks: {} },
+      { text: 'rises', marks: { underline: true, link: LIGHT } },
+    ]);
+  });
+});
+
 /** A mark for each letter: the plain way of keeping them, which the stretches are checked against. */
 type Letters = TextMarks[];
 
@@ -263,6 +423,29 @@ function plainWith(marks: TextMarks, mark: TextMark, on: boolean): TextMarks {
   return on ? { ...others, [mark]: true } : others;
 }
 
+const ADDRESSES = [HEAT, LIGHT, SOUND];
+
+/** The link of each letter from `start` to `end` of a list kept letter by letter, if every one of them is in the same one. */
+function plainLinkOver(letters: Letters, start: number, end: number): string | undefined {
+  const first = letters[start]?.link;
+  return end > start && letters.slice(start, end).every((marks) => marks.link === first) ? first : undefined;
+}
+
+/**
+ * The link that words put in place of those from `start` to `end` are in, of a list kept letter by letter: the
+ * one every replaced letter was in, or with none replaced, the one the letters on both sides are in.
+ */
+function plainLinkTyped(letters: Letters, start: number, end: number): string | undefined {
+  if (end > start) return plainLinkOver(letters, start, end);
+  return start > 0 && start < letters.length ? plainLinkOver(letters, start - 1, start + 1) : undefined;
+}
+
+/** Marks with a link put in them or left out of them. */
+function plainLinked(marks: TextMarks, address: string | undefined): TextMarks {
+  const { link: _was, ...rest } = marks;
+  return address === undefined ? rest : { ...rest, link: address };
+}
+
 /** What the app writes, and nothing else: see `TextObject.runs`. */
 function expectNormal(runs: readonly TextRun[], words: string, note: string): void {
   let last: TextRun | null = null;
@@ -272,7 +455,9 @@ function expectNormal(runs: readonly TextRun[], words: string, note: string): vo
     expect(end, note).toBeGreaterThan(start);
     expect(end, note).toBeLessThanOrEqual(words.length);
     expect(Object.keys(marks).length, note).toBeGreaterThan(0);
-    for (const [key, value] of Object.entries(marks)) expect(key === 'shift' ? ['sub', 'super'] : [true], note).toContain(value);
+    for (const [key, value] of Object.entries(marks)) expect(key === 'shift' ? ['sub', 'super'] : key === 'link' ? ADDRESSES : [true], note).toContain(value);
+    // The keys in the one order they are written in.
+    expect(Object.keys(marks), note).toEqual(['bold', 'italic', 'underline', 'shift', 'link'].filter((key) => key in marks));
     for (const edge of [start, end]) expect(/[\uD800-\uDBFF]/.test(words[edge - 1] ?? '') && /[\uDC00-\uDFFF]/.test(words[edge] ?? ''), `${note}: ${edge} splits a character`).toBe(false);
     if (last && last.end === start) {
       const { start: _start, end: _end, ...before } = last;
@@ -300,13 +485,20 @@ describe('any run of changes to the words and their marks', () => {
         const to = Math.min(plain.length, from + upTo(4));
         const start = plain.slice(0, from).join('').length;
         const end = plain.slice(0, to).join('').length;
-        if (upTo(5) < 3) {
+        const kind = upTo(7);
+        if (kind < 3) {
           const put = upTo(4) === 0 ? '' : PIECES[upTo(PIECES.length)]!;
-          const told = upTo(4) === 0 ? ([{}, { bold: true }, { shift: 'sub' }, { italic: true, underline: true }] satisfies TextMarks[])[upTo(4)]! : undefined;
-          const taken = told ?? (end > start ? letters[start]! : start > 0 ? letters[start - 1]! : (letters[0] ?? {}));
+          const told = upTo(4) === 0 ? ([{}, { bold: true }, { shift: 'sub' }, { italic: true, underline: true }, { bold: true, link: LIGHT }] satisfies TextMarks[])[upTo(5)]! : undefined;
+          // A link is never among the marks new letters are told to take: it is theirs by where they are put, whatever they are told.
+          const taken = plainLinked(told ?? (end > start ? letters[start]! : start > 0 ? letters[start - 1]! : (letters[0] ?? {})), plainLinkTyped(letters, start, end));
           letters = [...letters.slice(0, start), ...Array.from({ length: put.length }, () => taken), ...letters.slice(end)];
           plain = [...plain.slice(0, from), ...Array.from(put), ...plain.slice(to)];
           runs = runsReplaced(runs, start, end, put.length, told);
+        } else if (kind < 5) {
+          // A link put on some letters, one of several addresses, or taken off them.
+          const address = upTo(4) === 0 ? null : ADDRESSES[upTo(ADDRESSES.length)]!;
+          letters = letters.map((marks, at) => (at >= start && at < end ? plainLinked(marks, address ?? undefined) : marks));
+          runs = [...runsLinked(runs, start, end, address)];
         } else {
           const mark = TEXT_MARKS[upTo(TEXT_MARKS.length)]!;
           const on = letters.slice(start, end).some((marks) => !plainHas(marks, mark));
@@ -318,6 +510,16 @@ describe('any run of changes to the words and their marks', () => {
         const words = plain.join('');
         expectNormal(runs, words, note);
         expect(lettersOf(runs, words.length), note).toEqual(letters);
+        // The link at a place is the one a letter typed there would be in, and all of it: as far each way as letters are in it.
+        // Asked of places in the words as they now are, none of them inside a character.
+        const places = [upTo(plain.length + 1), upTo(plain.length + 1)].map((count) => plain.slice(0, count).join('').length).sort((one, other) => one - other) as [number, number];
+        for (const [a, b] of [[places[0], places[0]], [places[1], places[1]], places] as const) {
+          const address = plainLinkTyped(letters, a, b);
+          let [first, last] = [a, b];
+          while (address !== undefined && first > 0 && letters[first - 1]!.link === address) first--;
+          while (address !== undefined && last < letters.length && letters[last]!.link === address) last++;
+          expect(linkAt(runs, a, b), `${note}, the link from ${a} to ${b}`).toEqual(address === undefined ? null : { address, start: first, end: last });
+        }
         // Read as a file's would be, they are what they were: what the app writes is what it reads.
         expect(runsIn(words, runs), note).toEqual(runs);
       }
