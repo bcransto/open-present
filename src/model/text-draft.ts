@@ -1,6 +1,6 @@
 import type { TextMarks, TextRun } from '../format';
-import { marksAt, marksToggled, marksTyped, runsReplaced, runsToggled } from './runs';
-import type { TextMark } from './runs';
+import { linkAt, marksAt, marksPending, marksToggled, marksTyped, runsLinked, runsReplaced, runsToggled, sameRuns } from './runs';
+import type { LinkAt, TextMark } from './runs';
 
 /**
  * A text box while it is being typed in: its words, the marks on them, what
@@ -69,6 +69,8 @@ export interface TextDraft extends DraftMoment {
    * otherwise. Kept through what is typed and deleted at the caret, so that
    * typing below the line goes on until its mark is pressed again, and
    * dropped when the caret is put somewhere else, and by an undo or a redo.
+   * Never a link: what is typed is in a link by where it is typed, and
+   * nothing is set for it beforehand.
    */
   readonly typing: TextMarks | null;
   /** The marks of the first letter typed in the box when it is empty and nothing else says: those the box was begun with. */
@@ -183,8 +185,8 @@ export function replaced(draft: TextDraft, start: number, end: number, text: str
   const marks = set ?? (to > from ? marksTyped(draft.runs, from, to) : marksTypedAt(draft, from));
   const after: DraftMoment = { words, runs: runsReplaced(draft.runs, from, to, text.length, marks), selection: { anchor: placeIn(words, left.anchor), focus: placeIn(words, left.focus) } };
   const open = kind === 'typing' ? kind : kind === 'deleting' || kind === 'deletingMore' ? 'deleting' : null;
-  // A box emptied goes on typing as the words that went were marked.
-  const typing = set ?? (words === '' && to > from ? marks : null);
+  // A box emptied goes on typing as the words that went were marked, though not in any link they were.
+  const typing = set ?? (words === '' && to > from ? marksPending(marks) : null);
   return { ...stepped(draft, after, joins(draft.open, kind)), open, typing };
 }
 
@@ -205,9 +207,32 @@ function stepped(draft: TextDraft, after: DraftMoment, joined: boolean): TextDra
  */
 export function marked(draft: TextDraft, mark: TextMark): TextDraft {
   const [from, to] = spanOf(draft);
-  if (from === to) return { ...draft, typing: marksToggled(marksOf(draft), mark) };
+  if (from === to) return { ...draft, typing: marksPending(marksToggled(marksOf(draft), mark)) };
   const after = { ...momentOf(draft), runs: runsToggled(draft.runs, from, to, mark) };
   return { ...stepped(draft, after, false), open: null, typing: null };
+}
+
+/** The web link that the control for one shows for a draft: the one its caret is in, or every word selected in it, and how far that link reaches. */
+export function linkOf(draft: TextDraft): LinkAt | null {
+  return linkAt(draft.runs, ...spanOf(draft));
+}
+
+/**
+ * The draft after a web link is given by the control for one, or with
+ * `null` taken off. With words selected it is put on exactly those, in
+ * place of any link some of them were in, or taken off exactly those. With
+ * only a caret, it is the whole of the link the caret is in that is given
+ * the address or taken off, and a caret in no link changes nothing.
+ *
+ * It is a step of its own to undo, and ends a step that was being typed.
+ * The very draft that was given, with no step, if no letter's link changes.
+ */
+export function linked(draft: TextDraft, address: string | null): TextDraft {
+  const [from, to] = spanOf(draft);
+  const over = to > from ? { start: from, end: to } : linkOf(draft);
+  const runs = over ? runsLinked(draft.runs, over.start, over.end, address) : draft.runs;
+  if (sameRuns(runs, draft.runs)) return draft;
+  return { ...stepped(draft, { ...momentOf(draft), runs }, false), open: null };
 }
 
 /**

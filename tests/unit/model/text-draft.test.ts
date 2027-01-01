@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeBetween, editKindOf, followed, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
+import { changeBetween, editKindOf, followed, linkOf, linked, marked, marksOf, redone, replaced, selected, startDraft, undone } from '../../../src/model/text-draft';
 import { TEXT_MARKS, hasMark, piecesOf, runsIn } from '../../../src/model/runs';
 import type { TextRun } from '../../../src/format';
 import type { EditKind, TextDraft } from '../../../src/model/text-draft';
@@ -307,6 +307,117 @@ describe('the marks on the words of a draft', () => {
   });
 });
 
+describe('a web link on the words of a draft', () => {
+  const HEAT = 'https://example.com/heat';
+  const LIGHT = 'https://example.org/light';
+  /** A draft of "Read this page now" with "this page" a link, and the caret at its end. */
+  const page = (): TextDraft => startDraft('Read this page now', [{ start: 5, end: 14, link: HEAT }]);
+  const link = (start: number, end: number, address = HEAT): TextRun => ({ start, end, link: address });
+
+  it('grows by what is typed inside it, a line break too, and not by what is typed at its end or its start', () => {
+    expect(type(caretAt(page(), 9), ' big').runs).toEqual([link(5, 18)]);
+    expect(type(caretAt(page(), 9), '\n').runs).toEqual([link(5, 15)]);
+    expect(type(caretAt(page(), 14), 's').runs).toEqual([link(5, 14)]);
+    expect(type(caretAt(page(), 5), 'all ').runs).toEqual([link(9, 18)]);
+  });
+
+  it('takes in what is pasted inside it, and not what is pasted at its edge', () => {
+    expect(replaced(caretAt(page(), 9), 9, 9, ' one', 'other').runs).toEqual([link(5, 18)]);
+    expect(replaced(caretAt(page(), 14), 14, 14, ' one', 'other').runs).toEqual([link(5, 14)]);
+    expect(replaced(caretAt(page(), 5), 5, 5, 'one ', 'other').runs).toEqual([link(9, 18)]);
+  });
+
+  it('shrinks by what is deleted or cut from it, and is gone with its last letter', () => {
+    expect(replaced(page(), 7, 12, '', 'deleting').runs).toEqual([link(5, 9)]);
+    expect(replaced(page(), 2, 7, '', 'other').runs).toEqual([link(2, 9)]);
+    expect(replaced(page(), 5, 14, '', 'other').runs).toEqual([]);
+  });
+
+  it('is put on the words selected, as a step of its own that Undo takes back and Redo puts on again, with the words still selected', () => {
+    const plain = selected(startDraft('Read this page now'), 5, 14);
+    const made = linked(plain, HEAT);
+    expect(made).toMatchObject({ words: 'Read this page now', runs: [link(5, 14)], selection: { anchor: 5, focus: 14 } });
+    expect(undone(made)).toMatchObject({ runs: [], selection: { anchor: 5, focus: 14 }, undoable: [] });
+    expect(redone(undone(made))).toMatchObject({ runs: [link(5, 14)], selection: { anchor: 5, focus: 14 } });
+    // Whichever way the words were selected, and over other marks, which stay.
+    expect(linked(selected(startDraft('Read this', [{ start: 0, end: 9, bold: true }]), 9, 5), HEAT).runs).toEqual([{ start: 0, end: 5, bold: true }, { start: 5, end: 9, bold: true, link: HEAT }]);
+  });
+
+  it('is put on exactly the words selected, over any link some of them had', () => {
+    expect(linked(selected(page(), 10, 18), LIGHT).runs).toEqual([link(5, 10), link(10, 18, LIGHT)]);
+    expect(linked(selected(page(), 7, 9), LIGHT).runs).toEqual([link(5, 7), link(7, 9, LIGHT), link(9, 14)]);
+  });
+
+  it('is changed as a whole, and taken off as a whole, with only a caret inside it', () => {
+    const inside = caretAt(page(), 9);
+    const changed = linked(inside, LIGHT);
+    expect(changed).toMatchObject({ runs: [link(5, 14, LIGHT)], selection: { anchor: 9, focus: 9 } });
+    expect(undone(changed)).toMatchObject({ runs: [link(5, 14)], selection: { anchor: 9, focus: 9 } });
+    const off = linked(inside, null);
+    expect(off.runs).toEqual([]);
+    expect(undone(off).runs).toEqual([link(5, 14)]);
+    // A link whose words are not all marked alike is still one link.
+    const mixed = caretAt(startDraft('Read this page now', [link(5, 9), { start: 9, end: 14, bold: true, link: HEAT }]), 7);
+    expect(linked(mixed, null).runs).toEqual([{ start: 9, end: 14, bold: true }]);
+  });
+
+  it('is taken off the words selected and no others', () => {
+    expect(linked(selected(page(), 0, 9), null).runs).toEqual([link(9, 14)]);
+  });
+
+  it('is a step even in the middle of typing, and ends the step that was being typed', () => {
+    const typed = type(startDraft(''), 'Heat');
+    const made = linked(selected(typed, 0, 4), HEAT);
+    const more = type(caretAt(made, 2), 'x');
+    expect(more.undoable).toHaveLength(3);
+    expect(undone(more).runs).toEqual([link(0, 4)]);
+    expect(undone(undone(more)).runs).toEqual([]);
+    // With the caret left where it is: typing, the address changed, typing again are three steps, and Undo takes the last typing alone.
+    const on = type(linked(type(caretAt(page(), 9), 'x'), LIGHT), 'y');
+    expect(on.undoable).toHaveLength(3);
+    expect(undone(on)).toMatchObject({ words: 'Read thisx page now', runs: [link(5, 15, LIGHT)] });
+    expect(undone(undone(on))).toMatchObject({ words: 'Read thisx page now', runs: [link(5, 15)] });
+  });
+
+  it('is left as it is, with no step made, where there is nothing to do: a caret in no link, or a link that is the same already, or none to take off', () => {
+    for (const draft of [caretAt(page(), 2), caretAt(page(), 5), caretAt(page(), 14), page()]) {
+      expect(linked(draft, LIGHT)).toBe(draft);
+      expect(linked(draft, null)).toBe(draft);
+    }
+    const all = selected(page(), 5, 14);
+    expect(linked(all, HEAT)).toBe(all);
+    const none = selected(page(), 0, 4);
+    expect(linked(none, null)).toBe(none);
+  });
+
+  it('says what the control for it shows: the link the caret or every selected word is in, all of it', () => {
+    expect(linkOf(caretAt(page(), 9))).toEqual({ address: HEAT, start: 5, end: 14 });
+    expect(linkOf(selected(page(), 6, 8))).toEqual({ address: HEAT, start: 5, end: 14 });
+    expect(linkOf(selected(page(), 14, 5))).toEqual({ address: HEAT, start: 5, end: 14 });
+    expect(linkOf(caretAt(page(), 14))).toBeNull();
+    expect(linkOf(caretAt(page(), 5))).toBeNull();
+    expect(linkOf(selected(page(), 2, 8))).toBeNull();
+    expect(linkOf(page())).toBeNull();
+  });
+
+  it('is never among the marks set for what is typed next: a mark pressed inside a link does not carry the link out of it', () => {
+    // Bold pressed with the caret before the last letter of the link, that letter deleted, and typing on: bold, and after the link.
+    const set = marked(caretAt(page(), 13), 'bold');
+    expect(set.typing).toEqual({ bold: true });
+    const atEnd = replaced(set, 13, 14, '', 'deleting');
+    expect(type(atEnd, 's').runs).toEqual([link(5, 13), { start: 13, end: 14, bold: true }]);
+    // Typed where the mark was pressed, it is bold and in the link, since that is where it is.
+    expect(type(set, 'x').runs).toEqual([link(5, 13), { start: 13, end: 14, bold: true, link: HEAT }, link(14, 15)]);
+  });
+
+  it('is not typed on with in a box emptied of linked words, though their other marks are', () => {
+    const emptied = replaced(selected(startDraft('Heat', [{ start: 0, end: 4, italic: true, link: HEAT }]), 0, 4), 0, 4, '', 'deleting');
+    expect(emptied.typing).toEqual({ italic: true });
+    expect(marksOf(emptied)).toEqual({ italic: true });
+    expect(type(emptied, 'x').runs).toEqual([{ start: 0, end: 1, italic: true }]);
+  });
+});
+
 describe('the one change between the words as they were and as they are', () => {
   it('is none when they are the same', () => {
     expect(changeBetween('Heat', 'Heat', 4)).toBeNull();
@@ -393,6 +504,11 @@ describe('the kind of a change, from what the browser calls it', () => {
 });
 
 /** The marks of each place in a draft's words, one entry for each, written out so that two can be compared: `{"sub":true}` for a letter below the line. */
+/** The web address each place in a draft's words opens, one entry for each, and `null` for a letter in no link. */
+function linksOf(draft: TextDraft): Array<string | null> {
+  return piecesOf(draft.words, draft.runs).flatMap(({ text, marks }) => Array.from({ length: text.length }, () => marks.link ?? null));
+}
+
 function lettersOf(draft: TextDraft): string[] {
   return piecesOf(draft.words, draft.runs).flatMap(({ text, marks }) => {
     const named = JSON.stringify(Object.fromEntries(TEXT_MARKS.filter((mark) => hasMark(marks, mark)).map((mark) => [mark, true])));
@@ -401,6 +517,7 @@ function lettersOf(draft: TextDraft): string[] {
 }
 
 describe('any run of changes to a draft', () => {
+  const ADDRESSES = ['https://example.com/heat', 'https://example.org/light', 'http://example.net/sound?of=it#here'];
   const PIECES = ['a', 'b', ' ', '\n', 'é', 'e\u0301', '🙂', '🙃', '😀', '🇫🇷', 'か', 'word'];
   const KINDS: readonly EditKind[] = ['typing', 'typing', 'typing', 'deleting', 'deleting', 'deletingMore', 'composed', 'other'];
 
@@ -412,13 +529,13 @@ describe('any run of changes to a draft', () => {
       let plain: string[] = Array.from(PIECES[upTo(PIECES.length)]!.repeat(upTo(3)));
       // Some of the words it begins with are marked, in a list that is read as any list in a file is.
       const begunWith = plain.join('');
-      const first = startDraft(begunWith, runsIn(begunWith, [{ start: upTo(3), end: 1 + upTo(begunWith.length + 1), bold: true }, { start: upTo(4), end: upTo(begunWith.length + 2), shift: 'sub' }]));
+      const first = startDraft(begunWith, runsIn(begunWith, [{ start: upTo(3), end: 1 + upTo(begunWith.length + 1), bold: true }, { start: upTo(4), end: upTo(begunWith.length + 2), shift: 'sub' }, { start: upTo(3), end: upTo(begunWith.length + 2), link: ADDRESSES[0] }]));
       let draft = first;
       /** Every state the words have been in, to see that Undo only ever goes back to one of them, in order. */
       const been: string[] = [draft.words];
 
       for (let step = 0; step < 60; step++) {
-        const what = upTo(10);
+        const what = upTo(12);
         const note = `seed ${seed}, step ${step}`;
         if (what < 6) {
           // A change: some characters replaced by others, given in whole characters or told to the draft as the box's new words.
@@ -433,6 +550,7 @@ describe('any run of changes to a draft', () => {
           const words = plain.join('');
           const caret = start + put.join('').length;
           const marksBefore = lettersOf(draft);
+          const linksBefore = linksOf(draft);
           const direct = upTo(2) === 0;
           draft = direct ? replaced(draft, start, end, put.join(''), kind) : followed(draft, words, { anchor: caret, focus: caret }, kind);
           expect(draft.words, note).toBe(words);
@@ -443,6 +561,14 @@ describe('any run of changes to a draft', () => {
             expect(now.slice(0, start), note).toEqual(marksBefore.slice(0, start));
             expect(now.slice(caret), note).toEqual(marksBefore.slice(end));
             expect(new Set(now.slice(start, caret)).size, note).toBeLessThanOrEqual(1);
+            // The same of links. And what was put in is in a link only by where it was put: the one every letter it
+            // replaced was in, or with none replaced, the one the letters on both sides of it are in. Whatever was set
+            // for what is typed next, and whether it was typed, pasted or composed.
+            const links = linksOf(draft);
+            expect([links.slice(0, start), links.slice(caret)], note).toEqual([linksBefore.slice(0, start), linksBefore.slice(end)]);
+            const around = end > start ? linksBefore.slice(start, end) : start > 0 && start < linksBefore.length ? linksBefore.slice(start - 1, start + 1) : [null];
+            const inLink = around.every((each) => each === around[0]) ? around[0]! : null;
+            expect(links.slice(start, caret), note).toEqual(Array.from({ length: caret - start }, () => inLink));
           }
           if (been.at(-1) !== words) been.push(words);
           // A change that changed something leaves nothing to redo.
@@ -469,6 +595,34 @@ describe('any run of changes to a draft', () => {
             expect(hasMark(marksOf(pressed), mark), note).toBe(!hasMark(marksOf(draft), mark));
           }
           draft = pressed;
+        } else if (what < 10) {
+          // A link given by its control, one of several addresses, or taken off. Over words selected it is on exactly those, or off
+          // exactly those. With a caret it is the whole link the caret is in that changes, and nothing if it is in none.
+          const address = upTo(3) === 0 ? null : ADDRESSES[upTo(ADDRESSES.length)]!;
+          const [from, to] = [Math.min(draft.selection.anchor, draft.selection.focus), Math.max(draft.selection.anchor, draft.selection.focus)];
+          const was = linksOf(draft);
+          const inside = from > 0 && from < was.length && was[from - 1] === was[from] ? was[from]! : null;
+          let [first, last] = [from, to];
+          if (to === from && inside !== null) {
+            while (first > 0 && was[first - 1] === inside) first--;
+            while (last < was.length && was[last] === inside) last++;
+          }
+          const given = linked(draft, address);
+          expect(given.words, note).toBe(draft.words);
+          expect(given.selection, note).toEqual(draft.selection);
+          expect(lettersOf(given), note).toEqual(lettersOf(draft));
+          expect(linksOf(given), note).toEqual(was.map((each, at) => (at >= first && at < last ? address : each)));
+          expect(linkOf(given)?.address ?? null, note).toBe(to > from || inside !== null ? address : null);
+          if (was.slice(first, last).some((each) => each !== address)) {
+            // A step of its own, which Undo takes back whole and Redo puts on again.
+            expect(given.undoable, note).toHaveLength(draft.undoable.length + 1);
+            expect(linksOf(undone(given)), note).toEqual(was);
+            expect(undone(given).undoable, note).toEqual(draft.undoable);
+            expect(redone(undone(given)).runs, note).toEqual(given.runs);
+          } else {
+            expect(given, note).toBe(draft);
+          }
+          draft = given;
         } else {
           // Undo and then redo come back to the same words, the same steps, and the selection the last change left.
           const back = undone(draft);
@@ -481,7 +635,7 @@ describe('any run of changes to a draft', () => {
             expect(again.runs, note).toEqual(draft.runs);
             expect(been, note).toContain(back.words);
           }
-          if (what === 9) {
+          if (what === 11) {
             draft = back;
             plain = Array.from(draft.words);
             if (been.at(-1) !== draft.words) been.push(draft.words);
@@ -491,6 +645,8 @@ describe('any run of changes to a draft', () => {
         expect(isWhole(draft.words, draft.selection.focus), note).toBe(true);
         // The marks are always a list as the app writes one: reading it as a file's list is read changes nothing.
         expect(runsIn(draft.words, draft.runs), note).toEqual(draft.runs);
+        // And nothing set for what is typed next is ever a link.
+        expect(Object.keys(draft.typing ?? {}), note).not.toContain('link');
         for (const { before, after } of [...draft.undoable, ...draft.redoable]) {
           for (const moment of [before, after]) {
             expect(isWhole(moment.words, moment.selection.anchor), note).toBe(true);
