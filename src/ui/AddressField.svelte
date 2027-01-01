@@ -83,10 +83,14 @@
     if (refused === null) onopen();
   }
 
-  /** Remove takes the link away, and what was being typed for one with it. */
+  /**
+   * Remove takes the link away, and what was being typed for one with it.
+   * The field is emptied first because taking a link away has this field
+   * begun afresh, and a field taken away with the keyboard in it is still
+   * told it has changed: what it held would be handed over after all.
+   */
   function remove(): void {
     field.value = '';
-    refused = null;
     onremove?.();
   }
 
