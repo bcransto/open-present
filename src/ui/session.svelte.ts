@@ -782,11 +782,15 @@ export class Session implements Workspace {
     return this.#mode === 'teach' ? hiddenOn(this.page, this.#class.shown) : new Set();
   }
 
-  /** True if a tap on this object on the page in view does something: only while teaching, and then as the model's rule says. */
-  canTap(objectId: string): boolean {
+  /**
+   * True if a tap on this object on the page in view does something: only while teaching, and then as the model's rule says.
+   *
+   * @param letter the place in a text box's words of the letter the tap is on, if the page says it is on one
+   */
+  canTap(objectId: string, letter?: number): boolean {
     void this.#revision;
     const object = findObject(this.page, objectId);
-    return this.#mode === 'teach' && object !== undefined && whyNoTap(this.#class, this.lesson, object) === null;
+    return this.#mode === 'teach' && object !== undefined && whyNoTap(this.#class, this.lesson, object, letter) === null;
   }
 
   /**
@@ -794,10 +798,10 @@ export class Session implements Workspace {
    * model's to say (`tapOn`). What is left to do here is what only a window
    * can: turn to the page a jump lands on, and open a web address.
    */
-  tap(objectId: string): void {
+  tap(objectId: string, letter?: number): void {
     const object = findObject(this.page, objectId);
     if (this.#mode !== 'teach' || !object) return;
-    const tap = tapOn(this.#class, this.lesson, object);
+    const tap = tapOn(this.#class, this.lesson, object, letter);
     this.#class = tap.then;
     if (tap.does === 'jump') this.#turnTo(this.lesson.pages.indexOf(tap.to));
     if (tap.does === 'link') this.#open(tap.address);

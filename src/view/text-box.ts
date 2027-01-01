@@ -89,7 +89,8 @@ interface DrawnWords {
  * Two stretches whose marks differ only by one this build does not know,
  * and so does not draw, are one stretch here. Two that differ by the web
  * address they open are drawn alike and are still two, so that no stretch
- * is ever part of two links, and a press on one is a press on one link.
+ * is ever part of two links: a press on one is a press on the link of its
+ * first letter (`placeDrawnBy`).
  */
 function drawnWords(words: string, runs: readonly TextRun[]): DrawnWords[] {
   const drawn: DrawnWords[] = [];
@@ -126,6 +127,21 @@ function nodeFor({ words, look }: DrawnWords): Node {
 export function drawWords(element: HTMLElement, words: string, runs: readonly TextRun[], before: ChildNode | null = null): void {
   while (element.firstChild && element.firstChild !== before) element.firstChild.remove();
   for (const stretch of drawnWords(words, runs)) element.insertBefore(nodeFor(stretch), before);
+}
+
+/**
+ * The place in a text box's words of the first letter that an element in
+ * the box draws, as the box's `runs` count places, or `null` if it is not
+ * one of the elements `drawWords` put round a stretch of that box's words.
+ * This is how a press on drawn words is told to the model, which knows
+ * places in the words and not where they are on a page: every letter of a
+ * stretch is marked as its first is.
+ */
+export function placeDrawnBy(box: HTMLElement, stretch: Element): number | null {
+  if (stretch.parentElement !== box || !stretch.className.startsWith(MARKED)) return null;
+  let place = 0;
+  for (let before = stretch.previousSibling; before; before = before.previousSibling) place += (before.textContent ?? '').length;
+  return place;
 }
 
 /**

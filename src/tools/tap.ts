@@ -9,9 +9,11 @@ const TAP_SLOP = 10;
 /**
  * What the Select tool is while teaching. Nothing on the page can be
  * selected. A tap on an object that has an action fires it: it shows or hides
- * the action's targets, or goes to a page, or opens a web link. What a tap
+ * the action's targets, or goes to a page, or opens a web link, and a tap on
+ * words of a text box that are a web link opens theirs. What a tap
  * does, and whether it does anything, is the model's to say (`tapOn`): this
- * tool only finds what was tapped. A drag on a text box or a shape that is
+ * tool only finds what was tapped, and for a text box which of its words,
+ * as the page tells it (`lettersAt`). A drag on a text box or a shape that is
  * not locked moves it, as far as the class is concerned: where it was
  * prepared is kept.
  *
@@ -45,7 +47,8 @@ export class TapTool implements Tool {
     const page = workspace.page;
     // Only what is showing is under the pointer: an object hidden while teaching is not drawn at all.
     const under = view.objectsAt(pointer.clientX, pointer.clientY);
-    const button = under.find((id) => workspace.canTap(id));
+    const letters = view.lettersAt(pointer.clientX, pointer.clientY);
+    const button = under.find((id) => workspace.canTap(id, letters.get(id)));
     const object = under
       .map((id) => findObject(page, id))
       .find((each): each is LessonObject => each !== undefined && canMoveInClass(each));
@@ -86,7 +89,7 @@ export class TapTool implements Tool {
           return;
         }
         const wandered = Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY);
-        if (button !== undefined && wandered <= TAP_SLOP) workspace.tap(button);
+        if (button !== undefined && wandered <= TAP_SLOP) workspace.tap(button, letters.get(button));
       },
 
       cancel: showInPlace,

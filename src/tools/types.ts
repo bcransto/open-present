@@ -147,10 +147,17 @@ export interface Workspace {
   /** Leaves the cover's edge at a place on the page in view, when a drag of it ends. */
   pullCover(to: number): void;
 
-  /** True if tapping this object while teaching would do something: show or hide, go to a page, or open a web link. */
-  canTap(objectId: string): boolean;
-  /** Fires an object's tap action: shows its hidden targets and hides its shown ones, or goes to a page, or opens a web link in a new tab. */
-  tap(objectId: string): void;
+  /**
+   * True if tapping this object while teaching would do something: show or hide, go to a page, or open a web link.
+   *
+   * @param letter the place in a text box's words of the letter the tap is on, if it is on one that the page says takes a press
+   */
+  canTap(objectId: string, letter?: number): boolean;
+  /**
+   * Fires an object's tap action: shows its hidden targets and hides its shown ones, or goes to a page, or opens a web
+   * link in a new tab. A tap on words of a text box that are a web link opens theirs.
+   */
+  tap(objectId: string, letter?: number): void;
 }
 
 /** A pointer event on the page area, in the terms tools think in. */

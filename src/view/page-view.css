@@ -473,6 +473,27 @@
   touch-action: none;
 }
 
+/* While teaching with the Select tool, words that are a web link take a
+   press of their own, over the box's hold, so that the page can say which
+   words a tap landed on and the pointer over them is a link's. Everywhere
+   else they take none: while preparing, a press on them is a press on their
+   box, and with a pen in hand it draws. */
+.op-viewport[data-mode='teach'][data-tool='select'] .op-run.is-link {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Words are set in line and can carry no touch-action of their own, so a
+   finger on linked words goes by their box's: a drag that starts on them
+   moves the box and does not scroll, as one that starts on its hold does.
+   A box that is locked is given the page's own by the rule for what cannot
+   be dragged while teaching, further down. */
+.op-viewport[data-mode='teach'] .op-text {
+  touch-action: none;
+}
+
 .op-viewport[data-mode='prep'][data-tool='select'] .op-text {
   cursor: move;
 }

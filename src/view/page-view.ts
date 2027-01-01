@@ -11,6 +11,7 @@ import type { ObjectLayer, ObjectLayerState } from './object-layer';
 import { Overlay } from './overlay';
 import type { HeldPart, ShownHandles } from './overlay';
 import { Sheet } from './sheet';
+import { placeDrawnBy } from './text-box';
 import type { TextRuler } from './text-box';
 import { FITTED, limitZoom, placePage, scrollKeeping } from './zoom';
 import type { Placed } from './zoom';
@@ -516,6 +517,26 @@ export class PageView {
       if (id !== undefined && !ids.includes(id)) ids.push(id);
     }
     return ids;
+  }
+
+  /**
+   * For each text box with words drawn under a point on screen that take a
+   * press of their own, the place in the box's words of the first letter
+   * of the stretch that is under it, by the box's id. Which words take a
+   * press is the stylesheet's to say: while teaching, those that are a web
+   * link. A tap is told to the model by this, which knows places in words
+   * and not where a word is on a page. Found as the browser finds what is
+   * under a pointer, so a box that is turned, and a page zoomed or
+   * scrolled, need nothing worked out here.
+   */
+  lettersAt(clientX: number, clientY: number): Map<string, number> {
+    const places = new Map<string, number>();
+    for (const element of document.elementsFromPoint(clientX, clientY)) {
+      const box = element.closest<HTMLElement>('[data-object-id]');
+      const place = box ? placeDrawnBy(box, element) : null;
+      if (box && place !== null && !places.has(box.dataset.objectId!)) places.set(box.dataset.objectId!, place);
+    }
+    return places;
   }
 
   /**
