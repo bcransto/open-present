@@ -277,6 +277,53 @@ test.describe('a color on words in the box being typed in', () => {
     expect(await page.evaluate(() => (window as unknown as { __drawn: number }).__drawn)).toBe(0);
   });
 
+  /**
+   * Drops words on the box being typed in at a place in its words, as words dragged from another window are
+   * dropped: the browser is handed the drag, and does with it what it does with a real one.
+   */
+  async function dropWords(page: Page, words: string, at: number): Promise<void> {
+    const point = await editor(page).evaluate((box, at) => {
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      let left = at;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (left <= node.nodeValue!.length) {
+          const range = document.createRange();
+          range.setStart(node, left);
+          const rect = range.getBoundingClientRect();
+          return { x: rect.left, y: rect.top + rect.height / 2 };
+        }
+        left -= node.nodeValue!.length;
+      }
+      throw new Error(`The box has no letter ${at}.`);
+    }, at);
+    const chrome = await page.context().newCDPSession(page);
+    const data = { items: [{ mimeType: 'text/plain', data: words }], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await chrome.send('Input.dispatchDragEvent', { type, ...point, data });
+  }
+
+  // The draft takes words put in place of a selection as a change to all of it, and would wrongly do so here if it
+  // still believed "this" selected when the drop came: "XY" after "this" is "this" with something in its place. It
+  // does not, because the browser puts the caret where the words are dropped before it says they are coming.
+  for (const [where, at, seen, runs] of [
+    ['at the end of the words selected', 9, [['Read ', INK], ['th', RED_DRAWN], ['isXY', GREEN_DRAWN], [' page now', INK]], [color(5, 7), color(7, 11, GREEN)]],
+    ['among the words selected', 7, [['Read ', INK], ['thXY', RED_DRAWN], ['is', GREEN_DRAWN], [' page now', INK]], [color(5, 9), color(9, 11, GREEN)]],
+    ['at the start of the words selected', 5, [['Read XY', INK], ['th', RED_DRAWN], ['is', GREEN_DRAWN], [' page now', INK]], [color(7, 9), color(9, 11, GREEN)]],
+  ] as const) {
+    test(`is kept by every letter when words are dragged in from elsewhere and dropped ${where}, and the words dropped are a step to undo`, async ({ page }) => {
+      await open(page, other, text('o2', { runs: [color(5, 7), color(7, 9, GREEN)] }));
+      await reopen(page, 'o2');
+      await select(page, 5, 9);
+      await dropWords(page, 'XY', at);
+      expect(await colorsSeen(editor(page))).toEqual(seen);
+      await page.keyboard.press('ControlOrMeta+z');
+      expect(await colorsSeen(editor(page))).toEqual([['Read ', INK], ['th', RED_DRAWN], ['is', GREEN_DRAWN], [' page now', INK]]);
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      expect(await colorsSeen(editor(page))).toEqual(seen);
+      await finish(page);
+      expect((await kept(page))[1]!.runs).toEqual(runs);
+    });
+  }
+
   test('with only a caret, is the color of what is typed next, and changes no word', async ({ page }) => {
     await open(page, other, text('o2', {}));
     await reopen(page, 'o2');
