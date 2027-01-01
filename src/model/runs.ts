@@ -1,4 +1,4 @@
-import { isFields, isHexColor, isWebAddress } from '../format';
+import { isFields, isHexColor, isSameColor, isWebAddress } from '../format';
 import type { TextMarks, TextObject, TextRun } from '../format';
 
 /**
@@ -291,6 +291,70 @@ export function runsLinked(runs: readonly TextRun[], start: number, end: number,
 }
 
 /**
+ * The marks with a color put on every letter from `start` to `end`, in
+ * place of any color each had of its own, or with `null` taken off every
+ * one of them, which are then the color of their box. Over no letters,
+ * nothing.
+ */
+export function runsColored(runs: readonly TextRun[], start: number, end: number, color: string | null): readonly TextRun[] {
+  return end > start ? changed(runs, start, end, (marks) => ({ ...marks, color: color ?? undefined })) : runs;
+}
+
+/**
+ * The color that words with some marks are drawn in, in a box of a color,
+ * as far as a lesson says it: their own, and else the box's. But `null`
+ * for words that are a web link and have none of their own. Those are
+ * drawn as a link is, which is the stylesheet's to say and no color a
+ * lesson holds.
+ */
+export function colorDrawn(marks: TextMarks, boxColor: string): string | null {
+  return marks.color ?? (marks.link === undefined ? boxColor : null);
+}
+
+/**
+ * The color at a place in the words of a box of a color, which is what the
+ * control for it shows. At a caret, where `start` is `end`, it is the color
+ * a letter typed there would be. Over some letters, it is the one color
+ * every one of them is drawn in, as the first of them writes it, and `null`
+ * where they are not all one color, or any is drawn as a link is.
+ */
+export function colorAt(runs: readonly TextRun[], start: number, end: number, boxColor: string): string | null {
+  if (end <= start) return colorDrawn(marksTyped(runs, start, start), boxColor);
+  const drawn: Array<string | null> = [];
+  let reached = start;
+  for (const run of runs) {
+    const [from, to] = [Math.max(run.start, start), Math.min(run.end, end)];
+    if (from >= to) continue;
+    // Letters between two stretches are under none, and are the color of the box.
+    if (from > reached) drawn.push(boxColor);
+    drawn.push(colorDrawn(run, boxColor));
+    reached = to;
+  }
+  if (reached < end) drawn.push(boxColor);
+  const first = drawn[0]!;
+  return drawn.every((color) => color !== null && first !== null && isSameColor(color, first)) ? first : null;
+}
+
+/** A stretch of the words that has one color of its own throughout. */
+export interface ColorAt {
+  color: string;
+  start: number;
+  end: number;
+}
+
+/** Every stretch of the words that has a color of its own, in order, each once and whole, whatever other marks part its letters: for whatever lists them, as a description of a lesson does. */
+export function colorsIn(runs: readonly TextRun[]): ColorAt[] {
+  const colors: ColorAt[] = [];
+  for (const run of runs) {
+    if (run.color === undefined) continue;
+    const last = colors.at(-1);
+    if (last && last.end === run.start && last.color === run.color) last.end = run.end;
+    else colors.push({ color: run.color, start: run.start, end: run.end });
+  }
+  return colors;
+}
+
+/**
  * The marks at a place in the words, which is what the buttons show. At a
  * caret, where `start` is `end`, they are what a letter typed there would
  * take. Over some letters, they are the marks every one of them has.
@@ -311,17 +375,31 @@ export function runsWith(runs: readonly TextRun[], length: number, marks: TextMa
 }
 
 /**
- * The marks of words this long, sorted into what is the whole box's and
- * what is some words': a box whose every letter is bold is a bold box, and
- * says so by its own `bold`, with no stretch that says it again, and
- * italic likewise. That is how a box was bold before words could be, so a
- * box that is bold throughout is saved as it always was. A box with no
- * words has no letter to be bold.
+ * The marks of words this long, in a box of a color, sorted into what is
+ * the whole box's and what is some words': how a box is saved.
+ *
+ * A box whose every letter is bold is a bold box, and says so by its own
+ * `bold`, with no stretch that says it again, and italic likewise. That is
+ * how a box was bold before words could be, so a box that is bold
+ * throughout is saved as it always was. A box with no words has no letter
+ * to be bold.
+ *
+ * Color is sorted the same way. A box whose every letter has the one color
+ * of its own is a box of that color. And no stretch gives words the color
+ * their box has, which they are drawn in without it: all but words that
+ * are a web link, which without a color of their own are drawn in the
+ * color of a link. So on those, and only those, the color of the box is
+ * kept as theirs.
  */
-export function runsSettled(runs: readonly TextRun[], length: number): { bold: boolean; italic: boolean; runs: readonly TextRun[] } {
+export function runsSettled(runs: readonly TextRun[], length: number, color: string): { bold: boolean; italic: boolean; color: string; runs: readonly TextRun[] } {
   const [bold, italic] = [isMarkedOver(runs, 0, length, 'bold'), isMarkedOver(runs, 0, length, 'italic')];
   const withoutBold = bold ? runsMarked(runs, 0, length, 'bold', false) : runs;
-  return { bold, italic, runs: italic ? runsMarked(withoutBold, 0, length, 'italic', false) : withoutBold };
+  const words = italic ? runsMarked(withoutBold, 0, length, 'italic', false) : withoutBold;
+  const own = colorsIn(words);
+  const everyLetterIs = own.length > 0 && own[0]!.start === 0 && own.at(-1)!.end === length && own.every((each, index) => isSameColor(each.color, own[0]!.color) && each.start === (own[index - 1]?.end ?? 0));
+  const ofBox = everyLetterIs ? own[0]!.color : color;
+  const saysItAgain = (marks: TextMarks): boolean => marks.color !== undefined && marks.link === undefined && isSameColor(marks.color, ofBox);
+  return { bold, italic, color: ofBox, runs: changed(words, 0, length, (marks) => (saysItAgain(marks) ? { ...marks, color: undefined } : marks)) };
 }
 
 /** Some words in pieces, each marked one way throughout, in order: what is drawn. Words under no stretch are pieces with no marks. */

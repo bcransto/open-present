@@ -1513,7 +1513,11 @@ mark like the others and is written after `link`, so the keys of an entry are al
 order: `start`, `end`, `bold`, `italic`, `underline`, `shift`, `link`, `color`, and then any this
 version does not know. Entries that touch are made one only when their colors are written the very
 same, as every other mark must be. On words that are a link it is drawn in place of the color of a
-link, and the line under them stays. This too was added to version 2 without moving the version. A
+link, and the line under them stays. A color that comes to be on every letter of a box is written
+as the box's own `color` and not on its words, as bold is; and no entry gives words the color their
+box has, which they are drawn in without it. The one exception is words that are a link: without a
+color of their own they are the color of a link, so on them the color of the box is kept
+(`runsSettled`). This too was added to version 2 without moving the version. A
 copy of the app from before it takes `color` on an entry for a mark it does not know: it keeps it
 with its letters and draws the words in the box's color.
 

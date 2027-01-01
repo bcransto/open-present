@@ -1,4 +1,4 @@
-import { clipObjects, clipOf, isInkObject, isShapeObject, isTextObject } from '../format';
+import { clipObjects, clipOf, isInkObject, isSameColor, isShapeObject, isTextObject } from '../format';
 import type { AssetMap, Clip, ImageObject, InkObject, InkPoint, Jump, LayerName, Lesson, LessonObject, Page, PolygonObject, ShapeObject, TextObject, TextRun } from '../format';
 import { tapActionOf, withTapTarget } from './actions';
 import type { TapDoes } from './actions';
@@ -256,21 +256,22 @@ function runsFollowing(text: TextObject, words: string): readonly TextRun[] {
 export function editText(page: Page, text: TextObject, words: string, style: TextStyle, measuredWidth: number, marks: readonly TextRun[] | Pick<TextRestyle, 'bold' | 'italic'> = {}): Command | null {
   if (isBlank(words)) return removed(page, [text.id], 'Delete Text');
 
-  const { bold, italic, ...look } = style;
-  let marked: Pick<TextObject, 'bold' | 'italic' | 'runs'>;
-  if (isList(marks)) marked = { bold, italic, runs: [...marks] };
+  const { bold, italic, color, ...look } = style;
+  let marked: Pick<TextObject, 'bold' | 'italic' | 'color' | 'runs'>;
+  if (isList(marks)) marked = { bold, italic, color, runs: [...marks] };
   else {
-    marked = { bold, italic, runs: [...runsFollowing(text, words)] };
+    marked = { bold, italic, color, runs: [...runsFollowing(text, words)] };
     for (const mark of ['bold', 'italic'] as const) {
       const on = marks[mark];
       if (on !== undefined) marked = markedThroughout({ text: words, ...marked }, mark, on);
     }
   }
-  const looksAsItDid = words === text.text && sameRuns(markedOf({ text: words, ...marked }), markedOf(text));
+  const now = asSaved(markedOf({ text: words, ...marked }), words.length, marked.color);
+  const looksAsItDid = words === text.text && sameLook(now, asSaved(markedOf(text), words.length, text.color));
 
   const patch: Record<string, unknown> = {};
   const current = text as unknown as Record<string, unknown>;
-  for (const [key, value] of Object.entries({ text: words, ...look, ...(looksAsItDid ? {} : asSaved(markedOf({ text: words, ...marked }), words.length)) })) {
+  for (const [key, value] of Object.entries({ text: words, ...look, ...(looksAsItDid ? {} : now) })) {
     if (!isSameField(current[key], value)) patch[key] = value;
   }
   if (Object.keys(patch).length === 0) return null;
@@ -278,6 +279,11 @@ export function editText(page: Page, text: TextObject, words: string, style: Tex
   // measuring alone must not count as an edit.
   if (text.autoWidth ?? false) patch.width = measuredWidth;
   return updateObject(page.id, text.id, patch, 'Edit Text');
+}
+
+/** True if two text boxes with the same words, each as `asSaved` says its marks, draw every letter alike: the one form a box is saved in is the same for the same look. */
+function sameLook(one: Pick<TextObject, 'bold' | 'italic' | 'color' | 'runs'>, other: Pick<TextObject, 'bold' | 'italic' | 'color' | 'runs'>): boolean {
+  return one.bold === other.bold && one.italic === other.italic && isSameColor(one.color, other.color) && sameRuns(one.runs ?? [], other.runs ?? []);
 }
 
 /** True for a list, said so that a list that is not to be changed is known for one too. */
@@ -312,7 +318,8 @@ export function restyleText(
       if (on !== undefined) marked = markedThroughout({ ...text, ...marked }, mark, on);
     }
     const current = text as unknown as Record<string, unknown>;
-    const differing = Object.fromEntries(Object.entries({ ...look, ...marked }).filter(([key, value]) => !isSameField(current[key], value)));
+    // A mark put on every letter says the color the box has with it, and a color asked for with it is the one the box is given.
+    const differing = Object.fromEntries(Object.entries({ ...marked, ...look }).filter(([key, value]) => !isSameField(current[key], value)));
     if (Object.keys(differing).length === 0) continue;
     commands.push(updateObject(page.id, text.id, measuredAgain(text, differing, page.size[0], measureText), 'Change Text'));
   }

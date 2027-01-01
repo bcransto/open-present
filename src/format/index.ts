@@ -42,7 +42,7 @@ export type {
 } from './types';
 export { describeIssue, validateLesson, validateObject, validatePage } from './validate';
 export type { Issue, Validation } from './validate';
-export { isHexColor } from './color';
+export { isHexColor, isSameColor } from './color';
 export { isWebAddress } from './link';
 export { LessonFormatError } from './errors';
 export { parseLesson, serializeLesson } from './lesson-json';

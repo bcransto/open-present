@@ -10,3 +10,12 @@ const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
 export function isHexColor(value: unknown): value is string {
   return typeof value === 'string' && HEX_COLOR.test(value);
 }
+
+/**
+ * True if two colors a lesson may hold are one color. Capitals and small
+ * letters are the same digits, so a color is the same however it is
+ * written. One that is see-through is not the one that is not.
+ */
+export function isSameColor(one: string, other: string): boolean {
+  return one.toLowerCase() === other.toLowerCase();
+}

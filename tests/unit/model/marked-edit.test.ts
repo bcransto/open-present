@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Lesson, Page, TextObject, TextRun } from '../../../src/format';
-import { DEFAULT_TEXT_STYLE, LessonDocument, cleanText, cleanWords, edit, markedOf, textStyleOf } from '../../../src/model';
+import { DEFAULT_TEXT_STYLE, LessonDocument, asSaved, cleanText, cleanWords, edit, markedOf, textStyleOf } from '../../../src/model';
 import { ids, measureText, run } from '../../helpers/editing';
 
 /**
@@ -11,6 +11,12 @@ import { ids, measureText, run } from '../../helpers/editing';
 
 const bold = (start: number, end: number): TextRun => ({ start, end, bold: true });
 const italic = (start: number, end: number): TextRun => ({ start, end, italic: true });
+
+const INK = DEFAULT_TEXT_STYLE.color;
+const RED = '#c0392b';
+const GREEN = '#1e7b34';
+const HEAT = 'https://example.com/heat';
+const color = (start: number, end: number, value = RED): TextRun => ({ start, end, color: value });
 
 const box = (id: string, words: string, change: Partial<TextObject> = {}): TextObject => ({ id, type: 'text', layer: 'middle', z: Number(id.slice(1)), x: 40, y: 40 * Number(id.slice(1)), width: 300, text: words, ...DEFAULT_TEXT_STYLE, ...change });
 
@@ -146,6 +152,60 @@ describe('a text box left as it was typed, with the marks of its words given', (
     const { doc, page, text } = open(box('o1', 'Heat', { autoWidth: true, width: 36 }));
     run(doc, edit.editText(page(), text('o1'), 'Heat', textStyleOf(text('o1')), 41.5, [bold(0, 2)]));
     expect(text('o1')).toMatchObject({ width: 41.5, runs: [bold(0, 2)] });
+  });
+});
+
+describe('how a text box says the marks of every letter of it', () => {
+  it('is by its own bold, italic and color for what every letter is, and by its words’ marks for the rest, with no such field when none is left', () => {
+    expect(asSaved([{ start: 0, end: 4, bold: true, color: RED }], 4, INK)).toEqual({ bold: true, italic: false, color: RED, runs: undefined });
+    expect(asSaved([color(0, 2), italic(2, 4)], 4, INK)).toEqual({ bold: false, italic: false, color: INK, runs: [color(0, 2), italic(2, 4)] });
+    expect(asSaved([color(0, 2, INK)], 4, INK)).toEqual({ bold: false, italic: false, color: INK, runs: undefined });
+  });
+});
+
+describe('a text box left as it was typed, with colors on its words', () => {
+  it('holds them on those words, and keeps its own color', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises'));
+    run(doc, edit.editText(page(), text('o1'), 'Heat rises', textStyleOf(text('o1')), 99, [color(0, 4), { start: 5, end: 10, bold: true, color: GREEN }]));
+    expect(text('o1')).toEqual(box('o1', 'Heat rises', { runs: [color(0, 4), { start: 5, end: 10, bold: true, color: GREEN }] }));
+    expect(doc.undoLabel).toBe('Edit Text');
+    doc.undo();
+    expect(text('o1')).toEqual(box('o1', 'Heat rises'));
+    doc.redo();
+    expect(text('o1').runs).toEqual([color(0, 4), { start: 5, end: 10, bold: true, color: GREEN }]);
+  });
+
+  it('is of the color that every letter of it was given, by its own field, with no word that says it again', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises', { runs: [bold(0, 4)] }));
+    run(doc, edit.editText(page(), text('o1'), 'Heat rises', textStyleOf(text('o1')), 99, [{ start: 0, end: 4, bold: true, color: RED }, color(4, 10)]));
+    expect(text('o1')).toEqual(box('o1', 'Heat rises', { color: RED, runs: [bold(0, 4)] }));
+  });
+
+  it('has no word that is given the color the box has, but for a word that is a web link, which would be the color of a link without it', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises', { runs: [color(0, 4), { start: 5, end: 10, link: HEAT }] }));
+    run(doc, edit.editText(page(), text('o1'), 'Heat rises', textStyleOf(text('o1')), 99, [color(0, 4, INK), { start: 5, end: 10, link: HEAT, color: INK }]));
+    expect(text('o1')).toEqual(box('o1', 'Heat rises', { runs: [{ start: 5, end: 10, link: HEAT, color: INK }] }));
+  });
+
+  it('is not changed when every letter looks as it did, though its color could be written another way', () => {
+    // Written as the app would not: a color on every letter, which is the box's to say, and the color of the box said again on a word.
+    const { page, text } = open(box('o1', 'Heat', { runs: [color(0, 4)] }), box('o2', 'Heat', { runs: [color(0, 2, '#1C2530')] }));
+    expect(edit.editText(page(), text('o1'), 'Heat', textStyleOf(text('o1')), 99, markedOf(text('o1')))).toBeNull();
+    expect(edit.editText(page(), text('o2'), 'Heat', textStyleOf(text('o2')), 99, markedOf(text('o2')))).toBeNull();
+    // Nor when a word of it is given the color it is drawn in already.
+    expect(edit.editText(page(), text('o2'), 'Heat', textStyleOf(text('o2')), 99, [color(0, 4, INK)])).toBeNull();
+    // Nor when every letter is given the color of the box, written in small letters where the file has capitals.
+    const { page: capitals, text: written } = open(box('o1', 'Heat', { color: '#C0392B' }));
+    expect(edit.editText(capitals(), written('o1'), 'Heat', textStyleOf(written('o1')), 99, [color(0, 4, RED)])).toBeNull();
+  });
+
+  it('follows its words when they are changed with nothing said of their marks, as every mark does', () => {
+    const { doc, page, text } = open(box('o1', 'Heat rises', { runs: [color(5, 10)] }));
+    run(doc, edit.editText(page(), text('o1'), 'Heat slowly rises', textStyleOf(text('o1')), 99));
+    expect(text('o1').runs).toEqual([color(12, 17)]);
+    // Words added after the last colored letter go on in its color.
+    run(doc, edit.editText(page(), text('o1'), 'Heat slowly rises up', textStyleOf(text('o1')), 99));
+    expect(text('o1').runs).toEqual([color(12, 20)]);
   });
 });
 

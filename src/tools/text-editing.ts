@@ -68,8 +68,8 @@ export class TextEditing {
           if (isBlank(text)) return;
 
           const id = workspace.newId('o');
-          const saved = asSaved(runs, text.length);
-          const command = edit.addText(page, id, { x, y }, text, { ...typed, bold: saved.bold, italic: saved.italic }, share, saved.runs);
+          const saved = asSaved(runs, text.length, typed.color);
+          const command = edit.addText(page, id, { x, y }, text, { ...typed, bold: saved.bold, italic: saved.italic, color: saved.color }, share, saved.runs);
           if (command && workspace.run(command)) workspace.made(id);
         },
       },

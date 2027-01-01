@@ -118,14 +118,17 @@ export function markedOf(text: Pick<TextObject, 'text' | 'runs' | 'bold' | 'ital
 }
 
 /**
- * How a text box says the marks of every letter of words this long: the
- * other way from `markedOf`. Bold or italic on every letter is the box's
- * own, and what is left is its words', with no such field at all when
- * nothing is left.
+ * How a text box of a color says the marks of every letter of words this
+ * long: the other way from `markedOf`. Bold or italic on every letter is
+ * the box's own, and so is a color that every letter has. What is left is
+ * its words', with no such field at all when nothing is left. What is the
+ * box's and what is its words' is sorted in one place, `runsSettled`.
+ *
+ * @param color the color the box has, which it keeps unless every letter has another
  */
-export function asSaved(marked: readonly TextRun[], length: number): Pick<TextObject, 'bold' | 'italic' | 'runs'> {
-  const { bold, italic, runs } = runsSettled(marked, length);
-  return { bold, italic, runs: runs.length > 0 ? [...runs] : undefined };
+export function asSaved(marked: readonly TextRun[], length: number, color: string): Pick<TextObject, 'bold' | 'italic' | 'color' | 'runs'> {
+  const settled = runsSettled(marked, length, color);
+  return { bold: settled.bold, italic: settled.italic, color: settled.color, runs: settled.runs.length > 0 ? [...settled.runs] : undefined };
 }
 
 /**
@@ -134,9 +137,9 @@ export function asSaved(marked: readonly TextRun[], length: number): Pick<TextOb
  * selected and not being typed in. For bold and italic that is the box's
  * own field, with no word left marked so.
  */
-export function markedThroughout(text: Pick<TextObject, 'text' | 'runs' | 'bold' | 'italic'>, mark: TextMark, on: boolean): Pick<TextObject, 'bold' | 'italic' | 'runs'> {
+export function markedThroughout(text: Pick<TextObject, 'text' | 'runs' | 'bold' | 'italic' | 'color'>, mark: TextMark, on: boolean): Pick<TextObject, 'bold' | 'italic' | 'color' | 'runs'> {
   const { length } = text.text;
-  return asSaved(runsMarked(markedOf(text), 0, length, mark, on), length);
+  return asSaved(runsMarked(markedOf(text), 0, length, mark, on), length, text.color);
 }
 
 /** True for text with nothing to see in it. A box left like this is discarded. */
