@@ -279,7 +279,14 @@ test.describe('the Action panel', () => {
     await address(page).fill('example.com/lab');
     await address(page).press('Enter');
     await expect(address(page)).toHaveValue('https://example.com/lab');
+    // Enter let go of the field, so that the keys are the tools' and the pages' again.
+    await expect(address(page)).not.toBeFocused();
     await expect(sign(page, 'o2', 'Opens a web link')).toBeVisible();
+    // The same address typed again in short is shown whole again, though nothing of the lesson changed.
+    await address(page).fill('example.com/lab');
+    await address(page).press('Enter');
+    await expect(address(page)).toHaveValue('https://example.com/lab');
+    await expect(undoButton(page)).toHaveAttribute('title', /Undo Change Action/);
     await expect(sign(page, 'o2', 'Has a tap action')).toHaveCount(0);
     await undoButton(page).click();
     await expect(tapChoice(page)).toHaveValue('toggle');

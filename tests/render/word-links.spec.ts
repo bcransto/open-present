@@ -558,6 +558,8 @@ test.describe('a web link on words in the box being typed in', () => {
     await expect(wordAddress(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(wordAddress(page)).toHaveValue('mailto:someone@example.com');
     expect(await seen(editor(page))).toBe('Read this page now');
+    // The keyboard is not handed back to the box with an address still to put right: what was typed next would go over the words selected.
+    await expect(editor(page)).not.toBeFocused();
     await linkTo(page, HEAT);
     await expect(refusal(page)).toHaveCount(0);
     expect(await seen(editor(page))).toBe('Read [this] page now');
@@ -571,6 +573,110 @@ test.describe('a web link on words in the box being typed in', () => {
     await clickPage(page, 400, 600);
     await expect(editor(page)).toHaveCount(0);
     expect(await seen(element(page, 'o2'))).toBe('Read [this] page now');
+  });
+
+  test('is given the address typed, by a press on a button that leaves the keyboard in the field, before the button does its own work', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    await wordAddress(page).click();
+    await page.keyboard.type('example.com/heat');
+    // Bold keeps the caret where it is, so the field is never told the keyboard has left it.
+    await textPanel(page).getByRole('button', { name: 'Bold' }).click();
+    expect(await seen(editor(page))).toBe('Read [this] page now');
+    // The link first and then bold: the step Undo takes back is the button's, and the link is still there.
+    await editor(page).focus();
+    await page.keyboard.press('ControlOrMeta+z');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [link(5, 9)] }]);
+  });
+
+  test('has what was being typed for it dropped by Remove link, which takes the link off all the same', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await select(page, 5, 14);
+    await wordAddress(page).fill(LIGHT);
+    await removeLink(page).click();
+    expect(await seen(editor(page))).toBe('Read this page now');
+    await expect(wordAddress(page)).toHaveValue('');
+    // The field is begun afresh whenever the link it shows changes. The one that went hears of no press after it.
+    await textPanel(page).getByRole('button', { name: 'Italic' }).click();
+    await textPanel(page).getByRole('button', { name: 'Italic' }).click();
+    expect(await seen(editor(page))).toBe('Read this page now');
+    expect(errors).toEqual([]);
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now' }]);
+  });
+
+  test('opens the link there is by its Open button while another address is being typed, and goes on holding what is typed', async ({ page }) => {
+    await open(page, other, read({ runs: [link(5, 14)] }));
+    await reopen(page, 'o2');
+    await select(page, 7, 7);
+    await wordAddress(page).fill(LIGHT);
+    await tabOpenedBy(page, () => openWordLink(page).click(), HEAT);
+    await expect(wordAddress(page)).toHaveValue(LIGHT);
+    await wordAddress(page).press('Enter');
+    await expect(wordAddress(page)).toHaveValue(LIGHT);
+    expect(await seen(editor(page))).toBe('Read [this page] now');
+  });
+
+  test('is not given an address still being typed by a press in its own field', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    await wordAddress(page).click();
+    await page.keyboard.type('example.com/hea');
+    // A press in the field is to put the caret somewhere in what is typed there.
+    await wordAddress(page).click();
+    expect(await seen(editor(page))).toBe('Read this page now');
+    await expect(wordAddress(page)).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.type('t');
+    await page.keyboard.press('Enter');
+    expect(await seen(editor(page))).toBe('Read [this] page now');
+  });
+
+  test('says nothing of a field that is left with nothing typed in it, or with what was typed taken out again', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    await wordAddress(page).click();
+    await textPanel(page).getByRole('button', { name: 'Italic' }).click();
+    await expect(refusal(page)).toHaveCount(0);
+    await select(page, 5, 9);
+    await wordAddress(page).click();
+    await page.keyboard.type('x');
+    await page.keyboard.press('Backspace');
+    await textPanel(page).getByRole('heading', { name: 'Text' }).click();
+    await expect(refusal(page)).toHaveCount(0);
+    await expect(wordAddress(page)).toHaveValue('');
+    // Nor of one that was refused and then emptied again.
+    await linkTo(page, 'mailto:someone@example.com');
+    await expect(refusal(page)).toHaveCount(1);
+    await wordAddress(page).fill('');
+    await textPanel(page).getByRole('heading', { name: 'Text' }).click();
+    await expect(refusal(page)).toHaveCount(0);
+    expect(await seen(editor(page))).toBe('Read this page now');
+  });
+
+  test('is not given an address that was being typed when its box was finished, on words of the next box', async ({ page }) => {
+    await open(page, other, read());
+    await reopen(page, 'o2');
+    await select(page, 5, 9);
+    await wordAddress(page).click();
+    await page.keyboard.type('example.com/heat');
+    // Esc finishes the box from wherever the keyboard is, and the field goes with it, never told the keyboard has left.
+    await page.keyboard.press('Escape');
+    await expect(editor(page)).toHaveCount(0);
+    expect(await seen(element(page, 'o2'))).toBe('Read this page now');
+    await reopen(page, 'o2');
+    await select(page, 0, 4);
+    await textPanel(page).getByRole('button', { name: 'Italic' }).click();
+    expect(await seen(editor(page))).toBe('Read this page now');
+    await finish(page);
+    expect(await kept(page)).toEqual([{ text: 'Title' }, { text: 'Read this page now', runs: [{ start: 0, end: 4, italic: true }] }]);
   });
 
   test('leaves Undo in its address field to the field: the keys there take back what was typed there, and nothing in the box', async ({ page }) => {

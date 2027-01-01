@@ -7,8 +7,8 @@
    *
    * What was typed is handed over when the field is left or Enter is
    * pressed, and also at a press anywhere outside the field, before that
-   * press is acted on: a press on the page can change what is selected, and
-   * the address was typed for what was selected before it.
+   * press is acted on: the address was typed for what was selected before
+   * it, and a button may be about to change that.
    */
   import { keepCaret } from './fields';
 
@@ -41,31 +41,48 @@
   } = $props();
 
   let field: HTMLInputElement;
+  /** The field with its buttons. */
+  let whole: HTMLElement;
   /** Why what was last typed was refused. It stays in the field to be put right. */
   let refused = $state<string | null>(null);
-  /** True while the field holds something typed that has not been handed over. */
-  let typed = false;
 
+  /**
+   * Hands over what the field holds, if that is not the address there is.
+   * A field that shows the address, or nothing where there is none, has
+   * had nothing typed in it, or had it taken out again: nothing is handed
+   * over, and nothing is said of it any longer.
+   */
   function give(): void {
-    if (!typed) return;
-    typed = false;
-    refused = take(field.value);
+    refused = field.value === (address ?? '') ? null : take(field.value);
     // What is kept may be more than was typed: a bare address is given https://.
     if (refused === null) field.value = address ?? '';
   }
 
+  /**
+   * A press anywhere outside the field and its buttons, before it is acted
+   * on. A press on the page makes the field let go by itself. This is for
+   * a press that does not: on a button that leaves the keyboard where it
+   * is, which would otherwise do its work before the address was on what
+   * it was typed for. A press in the field is to put the caret in what is
+   * typed there, and the field's own buttons say below what becomes of it.
+   */
   function pressedOutside(event: PointerEvent): void {
-    if (event.target !== field) give();
+    if (!(event.target instanceof Node && whole.contains(event.target))) give();
   }
 
-  /** Watches for a press outside the field while the keyboard is in it. */
-  function watch(on: boolean): void {
-    if (on) document.addEventListener('pointerdown', pressedOutside, true);
-    else document.removeEventListener('pointerdown', pressedOutside, true);
+  /** Remove takes the link away, and what was being typed for one with it. */
+  function remove(): void {
+    field.value = '';
+    refused = null;
+    onremove?.();
   }
 
-  // A field taken away with the keyboard still in it is never told it has left.
-  $effect(() => () => watch(false));
+  // For as long as the field is there, and no longer: one taken away with the keyboard in it is never told it has
+  // left, and what was being typed in it is for nothing that is pressed afterwards.
+  $effect(() => {
+    document.addEventListener('pointerdown', pressedOutside, true);
+    return () => document.removeEventListener('pointerdown', pressedOutside, true);
+  });
 
   function keyed(event: KeyboardEvent): void {
     if (event.key !== 'Enter') return;
@@ -78,7 +95,7 @@
   }
 </script>
 
-<div class="address" class:two-rows={onremove !== undefined}>
+<div bind:this={whole} class="address" class:two-rows={onremove !== undefined}>
   <div class="field">
     <!-- Named by a label beside it, not around it, so that its name is those words alone. -->
     <label for={id}>{label}</label>
@@ -95,16 +112,13 @@
       value={address ?? ''}
       aria-invalid={refused !== null}
       aria-describedby={refused === null ? undefined : `${id}-refused`}
-      oninput={() => (typed = true)}
       onchange={give}
       onkeydown={keyed}
-      onfocus={() => watch(true)}
-      onblur={() => watch(false)}
     />
   </div>
   <button type="button" disabled={address === null} title="Open the web address in a new tab" onmousedown={keepCaret} onclick={onopen}>Open</button>
   {#if onremove}
-    <button type="button" aria-label="Remove link" disabled={!canRemove} title="Take the web link off these words" onmousedown={keepCaret} onclick={onremove}>Remove</button>
+    <button type="button" aria-label="Remove link" disabled={!canRemove} title="Take the web link off these words" onmousedown={keepCaret} onclick={remove}>Remove</button>
   {/if}
 </div>
 {#if refused !== null}
